@@ -126,7 +126,7 @@
     "claims-pr-authors": "cancelled",
     "adopt-multi-repo": "cancelled",
     "issue-from-transcript": "cancelled",
-    "suite-health": "partial",
+    "suite-health": "merged",
     "guard-trust": "merged",
     "gate-truth": "merged",
     "deliver-evidence": "merged",
@@ -140,45 +140,484 @@
     "consumer-delivery": "merged",
     "docs-wording": "merged",
     "retire-vk": "merged",
-    "suite-trust": "partial",
+    "suite-trust": "merged",
     "triage-pages": "merged",
-    "train-truth": "pr-open",
-    "run-durability": "pr-open",
+    "train-truth": "merged",
+    "run-durability": "merged",
     "dispatch-safety": "merged",
     "owed-followups": "merged",
     "stealth-gitlab": "merged",
-    "closeout-truth": "proposed",
-    "hook-hardening": "pr-open",
-    "triage-hardening": "proposed",
-    "merge-readiness": "proposed",
-    "consumer-followups": "pr-open"
+    "closeout-truth": "merged",
+    "hook-hardening": "merged",
+    "triage-hardening": "merged",
+    "merge-readiness": "merged",
+    "consumer-followups": "merged",
+    "landing-method": "merged",
+    "queue-followups": "merged",
+    "closeout-state": "merged",
+    "export-drift": "merged",
+    "arch-shared-helpers": "merged",
+    "arch-run-ledger": "merged",
+    "arch-isolation-split": "merged",
+    "arch-plan-ops-split": "merged",
+    "triage-privacy": "merged",
+    "ops-gate-truth": "merged",
+    "silent-failures": "merged",
+    "ci-hygiene": "merged",
+    "arch-triage-leaves": "merged",
+    "arch-run-verdict": "merged",
+    "arch-isolation-gc": "merged",
+    "arch-triage-ports": "merged",
+    "arch-plan-ops-record": "merged",
+    "tester-gate-walker": "merged",
+    "gitea-ci": "merged",
+    "release-app-hardening-2": "merged",
+    "s2-alacarte-settings": "merged",
+    "board-session-state": "merged",
+    "s1-followups": "merged",
+    "tester-gate-auto-pass": "merged",
+    "gate-blockers-shared": "merged",
+    "herdr-restart-truth": "merged",
+    "opencode-child-guard": "merged",
+    "forge-text-redaction": "merged",
+    "push-settings-gate": "merged",
+    "closeout-across-release": "merged",
+    "ci-evidence-truth": "merged",
+    "queue-followups-2": "merged",
+    "test-flakes": "merged",
+    "hygiene-sweep": "merged",
+    "queue-overlap-authority": "merged",
+    "driver-truth": "merged",
+    "closeout-stale-migrate": "proposed",
+    "driver-resilience": "merged",
+    "restart-fresh-sessions": "merged",
+    "post-merge-steps": "merged",
+    "consumer-ci-pin": "merged",
+    "gate-truth-2": "partial",
+    "omp-parent-path": "merged",
+    "harness-vocabulary": "merged",
+    "rework-cleanup": "merged",
+    "model-family-warning": "merged",
+    "test-plan-headings": "merged",
+    "model-path-wrap": "merged",
+    "scope-test-path": "merged",
+    "epic-triage": "merged",
+    "workflow-solo": "merged",
+    "model-load-refusal": "merged",
+    "architecture-freshness": "merged",
+    "unknown-placement-plans": "merged",
+    "scaffold-config-target": "merged",
+    "planless-proof-renewal": "merged",
+    "release-train-finishes": "merged",
+    "pre-split-branch-carry": "merged",
+    "config-reads-fresh-clone": "merged",
+    "killed-suite-evidence": "merged",
+    "epic-index-refresh": "merged",
+    "reviewed-note-conflicts": "merged",
+    "station-bindings": "merged",
+    "host-capacity": "merged",
+    "ready-tickets": "merged",
+    "release-facts": "merged",
+    "queue-landing": "merged",
+    "ops-replay": "merged",
+    "write-containment": "merged",
+    "isolation-reaping": "partial",
+    "session-isolation-target": "merged",
+    "ops-gate-host": "merged",
+    "epic-intake": "merged",
+    "triage-board-fixes": "merged",
+    "driver-fixes": "merged",
+    "forge-writes": "merged",
+    "placement-text": "merged",
+    "docs-and-validator": "merged",
+    "suite-steadiness": "merged",
+    "quiet-leftovers": "merged",
+    "gate-records": "merged",
+    "small-gate-edges": "merged",
+    "forge-choice-leftovers": "merged"
   },
   "issues": {
-    "super-fr#1581": {
+    "super-fr#2259": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#2258": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#2254": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#2253": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#2250": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#2242": {
       "state": "open",
       "tier": 3
+    },
+    "super-fr#2235": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2218": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2212": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2189": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2188": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2180": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2161": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2155": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2154": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2110": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2089": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2087": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#2079": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2068": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#2066": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2065": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2040": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#2039": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2032": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2030": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2014": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#2007": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#2006": {
+      "state": "open",
+      "tier": 1
+    },
+    "super-fr#2004": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#1994": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1986": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1971": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1956": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1955": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1954": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1939": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1938": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1937": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1936": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1934": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1933": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#1932": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1926": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1925": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1923": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#1922": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1916": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1912": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1908": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1901": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1887": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1885": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1884": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1879": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#1876": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1872": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1871": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1868": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1866": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1865": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1834": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1818": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1815": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1812": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1808": {
+      "state": "open",
+      "tier": 3
+    },
+    "super-fr#1798": {
+      "state": "open",
+      "tier": 1
+    },
+    "super-fr#1796": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1790": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1781": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1768": {
+      "state": "open",
+      "tier": 2
+    },
+    "super-fr#1748": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1730": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1724": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1714": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1712": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1697": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1693": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1674": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1673": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1672": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1671": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1670": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1659": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1657": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1656": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1652": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1651": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1642": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1638": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1619": {
+      "state": "open",
+      "tier": null
+    },
+    "super-fr#1613": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1609": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1600": {
+      "state": "open",
+      "tier": null
     },
     "super-fr#1580": {
       "state": "open",
       "tier": 4
     },
-    "super-fr#1579": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1578": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1577": {
-      "state": "open",
-      "tier": 3
-    },
     "super-fr#1576": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1575": {
       "state": "open",
       "tier": 4
     },
@@ -186,183 +625,11 @@
       "state": "open",
       "tier": 3
     },
-    "super-fr#1572": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1569": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1561": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1557": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1556": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1555": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1554": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1553": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1552": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1545": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1543": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1542": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1541": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1540": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1539": {
-      "state": "open",
-      "tier": 4
-    },
     "super-fr#1534": {
       "state": "open",
       "tier": 4
     },
-    "super-fr#1524": {
-      "state": "open",
-      "tier": 1
-    },
-    "super-fr#1523": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1522": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1521": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1520": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1519": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1518": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1517": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1516": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1515": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1514": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1513": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1512": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1511": {
-      "state": "open",
-      "tier": 1
-    },
-    "super-fr#1510": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1509": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1508": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1507": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1500": {
-      "state": "open",
-      "tier": 1
-    },
-    "super-fr#1497": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1496": {
-      "state": "open",
-      "tier": 3
-    },
-    "super-fr#1494": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1493": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1492": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1491": {
-      "state": "open",
-      "tier": 3
-    },
     "super-fr#1489": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1484": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1481": {
-      "state": "open",
-      "tier": 2
-    },
-    "super-fr#1476": {
       "state": "open",
       "tier": 4
     },
@@ -374,10 +641,6 @@
       "state": "open",
       "tier": 4
     },
-    "super-fr#1463": {
-      "state": "open",
-      "tier": 3
-    },
     "super-fr#1430": {
       "state": "open",
       "tier": 2
@@ -387,10 +650,6 @@
       "tier": 4
     },
     "super-fr#1404": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1391": {
       "state": "open",
       "tier": 4
     },
@@ -406,15 +665,7 @@
       "state": "open",
       "tier": null
     },
-    "super-fr#1367": {
-      "state": "open",
-      "tier": null
-    },
     "super-fr#1366": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1365": {
       "state": "open",
       "tier": null
     },
@@ -438,39 +689,11 @@
       "state": "open",
       "tier": null
     },
-    "super-fr#1359": {
-      "state": "open",
-      "tier": null
-    },
     "super-fr#1356": {
       "state": "open",
       "tier": null
     },
-    "super-fr#1355": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1354": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1353": {
-      "state": "open",
-      "tier": null
-    },
     "super-fr#1352": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1351": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1350": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1349": {
       "state": "open",
       "tier": null
     },
@@ -486,18 +709,6 @@
       "state": "open",
       "tier": null
     },
-    "super-fr#1345": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1344": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1343": {
-      "state": "open",
-      "tier": null
-    },
     "super-fr#1342": {
       "state": "open",
       "tier": null
@@ -506,27 +717,11 @@
       "state": "open",
       "tier": null
     },
-    "super-fr#1340": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1338": {
-      "state": "open",
-      "tier": null
-    },
     "super-fr#1336": {
       "state": "open",
       "tier": null
     },
     "super-fr#1318": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1312": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1310": {
       "state": "open",
       "tier": 4
     },
@@ -539,10 +734,6 @@
       "tier": null
     },
     "super-fr#1302": {
-      "state": "open",
-      "tier": null
-    },
-    "super-fr#1294": {
       "state": "open",
       "tier": null
     },
@@ -578,10 +769,6 @@
       "state": "open",
       "tier": 4
     },
-    "super-fr#1233": {
-      "state": "open",
-      "tier": null
-    },
     "super-fr#1229": {
       "state": "open",
       "tier": 4
@@ -589,10 +776,6 @@
     "super-fr#1216": {
       "state": "open",
       "tier": 3
-    },
-    "super-fr#1214": {
-      "state": "open",
-      "tier": null
     },
     "super-fr#1212": {
       "state": "open",
@@ -618,19 +801,19 @@
       "state": "open",
       "tier": 4
     },
-    "super-fr#1194": {
-      "state": "open",
-      "tier": null
-    },
     "super-fr#1193": {
       "state": "open",
       "tier": 4
     },
     "super-fr#1192": {
       "state": "open",
-      "tier": 4
+      "tier": 3
     },
     "super-fr#1191": {
+      "state": "open",
+      "tier": 4
+    },
+    "super-fr#1189": {
       "state": "open",
       "tier": 4
     },
@@ -638,19 +821,7 @@
       "state": "open",
       "tier": null
     },
-    "super-fr#1179": {
-      "state": "open",
-      "tier": 4
-    },
     "super-fr#1175": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1174": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1156": {
       "state": "open",
       "tier": 4
     },
@@ -675,10 +846,6 @@
       "tier": 4
     },
     "super-fr#1077": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#1075": {
       "state": "open",
       "tier": 4
     },
@@ -735,10 +902,6 @@
       "tier": 4
     },
     "super-fr#580": {
-      "state": "open",
-      "tier": 4
-    },
-    "super-fr#556": {
       "state": "open",
       "tier": 4
     },
@@ -874,6 +1037,10 @@
       "state": "closed",
       "tier": 4
     },
+    "super-fr#1075": {
+      "state": "closed",
+      "tier": 4
+    },
     "super-fr#1076": {
       "state": "closed",
       "tier": 4
@@ -906,6 +1073,10 @@
       "state": "closed",
       "tier": 4
     },
+    "super-fr#1156": {
+      "state": "closed",
+      "tier": 4
+    },
     "super-fr#1159": {
       "state": "closed",
       "tier": 4
@@ -921,6 +1092,14 @@
     "super-fr#1166": {
       "state": "closed",
       "tier": 3
+    },
+    "super-fr#1174": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1179": {
+      "state": "closed",
+      "tier": 4
     },
     "super-fr#1181": {
       "state": "closed",
@@ -1086,6 +1265,10 @@
       "state": "closed",
       "tier": 2
     },
+    "super-fr#1310": {
+      "state": "closed",
+      "tier": 4
+    },
     "super-fr#1375": {
       "state": "closed",
       "tier": 3
@@ -1103,6 +1286,10 @@
       "tier": 2
     },
     "super-fr#1390": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1391": {
       "state": "closed",
       "tier": 4
     },
@@ -1234,13 +1421,29 @@
       "state": "closed",
       "tier": 2
     },
+    "super-fr#1463": {
+      "state": "closed",
+      "tier": 3
+    },
     "super-fr#1468": {
       "state": "closed",
       "tier": 3
     },
+    "super-fr#1476": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1481": {
+      "state": "closed",
+      "tier": 2
+    },
     "super-fr#1483": {
       "state": "closed",
       "tier": 4
+    },
+    "super-fr#1484": {
+      "state": "closed",
+      "tier": 2
     },
     "super-fr#1485": {
       "state": "closed",
@@ -1254,19 +1457,1199 @@
       "state": "closed",
       "tier": 2
     },
+    "super-fr#1491": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1492": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1493": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1494": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1496": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1497": {
+      "state": "closed",
+      "tier": 3
+    },
     "super-fr#1499": {
       "state": "closed",
       "tier": 2
+    },
+    "super-fr#1500": {
+      "state": "closed",
+      "tier": 1
     },
     "super-fr#1501": {
       "state": "closed",
       "tier": 2
     },
+    "super-fr#1507": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1508": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1509": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1510": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1511": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1512": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1513": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1514": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1515": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1516": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1517": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1518": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1519": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1520": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1521": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1522": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1523": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1524": {
+      "state": "closed",
+      "tier": 1
+    },
     "super-fr#1527": {
       "state": "closed",
       "tier": 3
     },
+    "super-fr#1539": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1540": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1541": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1542": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1543": {
+      "state": "closed",
+      "tier": 4
+    },
     "super-fr#1544": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1545": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1552": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1553": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1554": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1555": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1556": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1557": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1561": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1569": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1572": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1575": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1577": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1578": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1579": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1581": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1590": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1591": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1592": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1594": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1595": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1596": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1597": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1598": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1599": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1601": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1603": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1604": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1605": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1606": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1607": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1610": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1611": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1612": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1617": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1621": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1626": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1631": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1632": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1633": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1634": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1636": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1637": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1647": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1653": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1654": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1655": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1658": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1663": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1667": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1668": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1675": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1676": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1677": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1680": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1682": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1689": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1690": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1692": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1695": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1698": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1699": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1700": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1701": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1702": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1705": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1711": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1719": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1725": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1727": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1731": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1732": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1733": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1739": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1742": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1752": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1753": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1756": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1757": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1758": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1761": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1763": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1764": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1765": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1766": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1767": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1769": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1770": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1772": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1773": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1774": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1775": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1776": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1777": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1778": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1779": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1780": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1785": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1786": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1787": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1788": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1791": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1794": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1795": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1799": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1800": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1801": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1802": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1813": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1814": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1816": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1819": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1821": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1822": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1823": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1824": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1826": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1827": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1828": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1829": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1830": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1832": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1833": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1835": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1837": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1843": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1845": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1847": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1848": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1849": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1851": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1852": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1853": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1854": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1855": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1857": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1860": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1861": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1862": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1863": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1864": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1869": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1875": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1880": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1881": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1882": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1883": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1886": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1893": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1894": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1895": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1896": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1897": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1898": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1899": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1900": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1903": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1904": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1905": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#1910": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1911": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1913": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1919": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1920": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1921": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1930": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1931": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1942": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#1952": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1953": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1959": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#1980": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#1995": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2010": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2012": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#2022": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2023": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2027": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#2029": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2031": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2035": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2037": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2038": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2043": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2054": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2060": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2061": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2067": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2069": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2070": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2071": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2081": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2082": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2083": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2084": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2085": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2088": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2090": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2094": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2109": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2114": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#2115": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2116": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2117": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2118": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2119": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2120": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2121": {
+      "state": "closed",
+      "tier": 1
+    },
+    "super-fr#2122": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2136": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2137": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2143": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2147": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2148": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2149": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2150": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2151": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2152": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2163": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2164": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2166": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2168": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2169": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2170": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2171": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2172": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2173": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2174": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2175": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2177": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2178": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2179": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2181": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2182": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2184": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2185": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2186": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2187": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2194": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2195": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2197": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2198": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2201": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2202": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2203": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2204": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2205": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2206": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2207": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2210": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2211": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2213": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2214": {
+      "state": "closed",
+      "tier": 2
+    },
+    "super-fr#2216": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2221": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2222": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2223": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2225": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2229": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2231": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2233": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2237": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2241": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2243": {
+      "state": "closed",
+      "tier": 3
+    },
+    "super-fr#2246": {
+      "state": "closed",
+      "tier": 4
+    },
+    "super-fr#2247": {
       "state": "closed",
       "tier": 4
     },
@@ -1369,6 +2752,10 @@
     "super-fr#553": {
       "state": "closed",
       "tier": 2
+    },
+    "super-fr#556": {
+      "state": "closed",
+      "tier": 4
     },
     "super-fr#558": {
       "state": "closed",
@@ -2144,59 +3531,475 @@
     }
   },
   "prs": {
-    "derio-net/super-fr#1525": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 31,
-        "fail": 0,
-        "pending": 0
-      }
-    },
-    "derio-net/super-fr#1250": {
-      "state": "OPEN",
+    "derio-net/super-fr#2106": {
+      "state": "MERGED",
       "draft": false,
-      "checks": {
-        "pass": 30,
-        "fail": 2,
-        "pending": 0
-      }
+      "checks": {}
     },
-    "derio-net/super-fr#1107": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 0,
-        "fail": 0,
-        "pending": 0
-      }
+    "derio-net/super-fr#2244": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
     },
-    "derio-net/super-fr#1080": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 8,
-        "fail": 0,
-        "pending": 0
-      }
+    "derio-net/super-fr#1809": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
     },
-    "derio-net/super-fr#1079": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 8,
-        "fail": 0,
-        "pending": 0
-      }
+    "derio-net/super-fr#2105": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
     },
-    "derio-net/super-fr#476": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 8,
-        "fail": 0,
-        "pending": 0
-      }
+    "derio-net/super-fr#1746": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1737": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1792": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1734": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1789": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2108": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2230": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1797": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1890": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1762": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1749": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1811": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1810": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1755": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1782": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1902": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1760": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2141": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1735": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1736": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1909": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1759": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1817": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1914": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1747": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1850": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1838": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1844": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1771": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1891": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1856": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2255": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2228": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2256": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1825": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2239": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1935": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1840": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1892": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1889": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2257": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1948": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1907": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2248": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1915": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2219": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2226": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2196": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2234": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2103": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2104": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2107": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2080": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2095": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2097": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2238": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2162": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2101": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2140": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2227": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2132": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2129": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2125": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2127": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2131": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2130": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2126": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2128": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2138": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2139": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2252": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2167": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2190": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2236": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2191": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2193": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2192": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2220": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2199": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2209": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2200": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2240": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2232": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2245": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2251": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1533": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1720": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1723": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1721": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1722": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
     },
     "derio-net/super-fr#1040": {
       "state": "MERGED",
@@ -2223,12 +4026,32 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1726": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1548": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1583": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#694": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
     },
     "derio-net/super-fr#1041": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1560": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2258,12 +4081,27 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1478": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#652": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1708": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#820": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1679": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2279,6 +4117,11 @@
       "checks": {}
     },
     "derio-net/super-fr#873": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1480": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2299,6 +4142,11 @@
       "checks": {}
     },
     "derio-net/super-fr#678": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1465": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2328,12 +4176,32 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1564": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#1048": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
     },
     "derio-net/super-fr#995": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1630": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1529": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1550": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2428,6 +4296,11 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1628": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#1032": {
       "state": "MERGED",
       "draft": false,
@@ -2448,7 +4321,17 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1479": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#828": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1549": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2513,6 +4396,11 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1477": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#1024": {
       "state": "MERGED",
       "draft": false,
@@ -2524,6 +4412,11 @@
       "checks": {}
     },
     "derio-net/super-fr#1028": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1573": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2558,6 +4451,11 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1551": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#729": {
       "state": "MERGED",
       "draft": false,
@@ -2569,6 +4467,11 @@
       "checks": {}
     },
     "derio-net/super-fr#1010": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1502": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2608,6 +4511,11 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1503": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#786": {
       "state": "MERGED",
       "draft": false,
@@ -2628,6 +4536,11 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1568": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#1009": {
       "state": "MERGED",
       "draft": false,
@@ -2643,6 +4556,21 @@
       "draft": false,
       "checks": {}
     },
+    "derio-net/super-fr#1570": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1470": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1531": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
     "derio-net/super-fr#738": {
       "state": "MERGED",
       "draft": false,
@@ -2654,6 +4582,11 @@
       "checks": {}
     },
     "derio-net/super-fr#734": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1532": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2683,72 +4616,207 @@
       "draft": false,
       "checks": {}
     },
-    "derio-net/super-fr#1559": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 31,
-        "fail": 0,
-        "pending": 0
-      }
-    },
-    "derio-net/super-fr#1583": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 3,
-        "fail": 0,
-        "pending": 25
-      }
-    },
-    "derio-net/super-fr#1564": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 22,
-        "fail": 9,
-        "pending": 0
-      }
-    },
-    "derio-net/super-fr#1568": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 0,
-        "fail": 0,
-        "pending": 0
-      }
-    },
-    "derio-net/super-fr#1573": {
-      "state": "OPEN",
-      "draft": true,
-      "checks": {
-        "pass": 31,
-        "fail": 0,
-        "pending": 0
-      }
-    },
-    "derio-net/super-fr#1149": {
+    "derio-net/super-fr#1504": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
     },
-    "derio-net/super-fr#1158": {
+    "derio-net/super-fr#1079": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#1080": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#1107": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#1250": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1457": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
     },
-    "derio-net/super-fr#1150": {
+    "derio-net/super-fr#1458": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
     },
-    "derio-net/super-fr#1138": {
+    "derio-net/super-fr#1616": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1661": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1688": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
     },
-    "derio-net/super-fr#1151": {
+    "derio-net/super-fr#1738": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1754": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1783": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#2086": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#314": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#468": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#474": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#476": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#478": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#479": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#480": {
+      "state": "CLOSED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#536": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#560": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#564": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#567": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#568": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#571": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#642": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#685": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#726": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#747": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#817": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#852": {
+      "state": "CLOSED",
+      "draft": true,
+      "checks": {}
+    },
+    "derio-net/super-fr#853": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#969": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#372": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#487": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#513": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1058": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1088": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1139": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2758,107 +4826,17 @@
       "draft": false,
       "checks": {}
     },
-    "derio-net/super-fr#1533": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1504": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1480": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1548": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1532": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1503": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1529": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1470": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1478": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1560": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1477": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1479": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1502": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1460": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1465": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1531": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1551": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1549": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1570": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
-    "derio-net/super-fr#1550": {
-      "state": "MERGED",
-      "draft": false,
-      "checks": {}
-    },
     "derio-net/super-fr#1195": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1217": {
+      "state": "MERGED",
+      "draft": false,
+      "checks": {}
+    },
+    "derio-net/super-fr#1874": {
       "state": "MERGED",
       "draft": false,
       "checks": {}
@@ -2866,16 +4844,24 @@
   },
   "acceptance": {
     "counts": {
-      "ci": 587,
-      "walk-owed": 36,
-      "manual": 4,
-      "walked": 50,
+      "ci": 952,
+      "walked": 94,
+      "walk-owed": 28,
+      "manual": 5,
       "not-implemented": 14,
       "unwired": 1,
       "scheduled": 1
     },
     "rows": {
+      "fr-debugging-run-cursor": "ci",
       "forge-sso-html-refusal": "ci",
+      "herdr-omp-live": "walked",
+      "drive-pass-boundary": "ci",
+      "herdr-core-recover": "ci",
+      "drive-fetch-once": "ci",
+      "omp-live-subagents": "walked",
+      "omp-live-gates": "walked",
+      "drive-session-supervisor": "ci",
       "acceptance-init-scaffold": "ci",
       "acceptance-check-gate": "ci",
       "acceptance-archive-twin": "ci",
@@ -2895,6 +4881,7 @@
       "acceptance-report-drift-gate": "ci",
       "acceptance-report-formats": "ci",
       "acceptance-report-dual": "ci",
+      "omp-artifact-stamps": "ci",
       "repair-quiet-on-pending": "ci",
       "spec-sweep-pending-slice-hold": "ci",
       "archive-no-spec-sweep-flag": "ci",
@@ -2958,6 +4945,7 @@
       "cloud-triage-version-drift": "ci",
       "cloud-triage-repo-agents": "ci",
       "cloud-triage-cloud-remedy": "ci",
+      "batch-readiness-verdict": "ci",
       "closeout-branch-brief": "ci",
       "archive-branch-every-artifact": "ci",
       "status-reports-owed-artifacts": "ci",
@@ -2971,20 +4959,75 @@
       "ci-actions-sha-pinned": "ci",
       "ci-actions-dependabot-updates": "walked",
       "ci-ok-single-required-check": "ci",
+      "ci-reads-fr-branches": "ci",
+      "ci-off-main": "ci",
+      "state-pushes-untriggered": "ci",
+      "ci-deferred-drafts": "walked",
+      "ci-request-on-demand": "ci",
+      "ci-ready-reuse": "walk-owed",
+      "ci-workflows-pin-the-python-floor": "ci",
+      "ci-workflows-least-privilege-token": "ci",
       "fr-repo-root-override": "ci",
+      "help-names-the-placements-own-place": "ci",
       "cncd-runner-ingest-dispatch": "ci",
+      "cancel-undispatched-no-checkout": "ci",
+      "herdr-classic-intact": "ci",
+      "quiet-brief-hands-over-to-closeout-feature": "ci",
+      "drive-conflict-early": "ci",
       "scaffold-pins-fr": "ci",
       "scaffold-pins-actions": "ci",
+      "consumer-pipeline-migrates": "ci",
+      "consumer-pipeline-pin-follows-writer": "ci",
+      "acceptance-check-flags-unpinned-pipeline": "ci",
+      "own-ci-not-consumer-pipeline": "ci",
+      "scaffold-renders-current-pipeline": "ci",
+      "consumer-pipeline-live": "walk-owed",
+      "push-names-workflow-permission": "ci",
+      "hand-written-pipelines-are-pinned": "ci",
       "invariants-tripwires": "ci",
       "agent-skill-instructions-are-executable": "ci",
+      "debt-writes-trust-pr-authors": "ci",
+      "debt-bot-is-known-by-account-type": "ci",
+      "debt-unsupported-forge-named": "ci",
+      "pr-settle-skills": "ci",
+      "unreadable-spec-is-refused": "ci",
+      "repo-declares-ci-tests-evidence": "ci",
+      "pr-settle-deliver": "ci",
       "fr-ops-gate-stage": "ci",
       "fr-ops-live-first-run": "walked",
+      "devops-quiet-head-free": "ci",
+      "devops-dod-unreadable-exits-2": "ci",
+      "devops-label-rechecked": "ci",
+      "devops-stage3-no-rewrite": "ci",
+      "tgw-ops-gate-per-env": "ci",
       "vk-runner-removed": "ci",
       "dispatch-docs-name-no-vk": "ci",
       "dispatch-unit-declared-by-shape": "not-implemented",
       "multi-repo-spec-fanout": "not-implemented",
       "reachability-derived-from-inputs": "ci",
       "shape-resolution-fails-loud": "ci",
+      "illustrated-site-reading": "ci",
+      "illustrated-site-navigation": "ci",
+      "batch-merge-needs-deliver": "ci",
+      "drive-failure-ledger": "ci",
+      "tgw-gate-instances": "ci",
+      "epic-artifact-kind": "ci",
+      "epic-decisions-journal": "ci",
+      "epic-spec-link": "ci",
+      "epic-issue-index": "walked",
+      "epic-sub-issues": "walked",
+      "epic-close-invariant": "walked",
+      "epic-wayfinding-skill": "walked",
+      "epic-forge-live": "walked",
+      "epic-publication-recovery": "walked",
+      "wayfinding-decision-trail": "ci",
+      "wayfinding-live-answer": "walked",
+      "forge-read-failure-named": "ci",
+      "tgw-ledger-instances": "ci",
+      "planless-gate-refusals-name-working-commands": "ci",
+      "run-leftovers-phase": "ci",
+      "tea-fail-soft-login-page": "ci",
+      "tgw-handoffs": "ci",
       "harness-detect-nearest-in-mixed-env": "ci",
       "harness-parity-declared": "ci",
       "harness-parity-derived-check": "ci",
@@ -3003,8 +5046,11 @@
       "hermes-isolation-gate-edits": "ci",
       "hermes-isolation-gate-bash": "ci",
       "hermes-fr-goal-delegation": "walk-owed",
+      "solo-lifecycle": "ci",
       "installer-removes-vk-residue": "ci",
       "installer-names-no-vk-residue": "ci",
+      "install-warns-on-fr-refusal": "ci",
+      "bootstrap-unreadable-tag-refuses": "ci",
       "isolation-suite-lifecycle": "walked",
       "isolation-guard-base-deny": "ci",
       "isolation-fr-rename": "ci",
@@ -3013,6 +5059,8 @@
       "init-migrate-removed": "ci",
       "isolation-up-requires-branch": "ci",
       "stale-vk-profile-refused": "ci",
+      "scaffold-leaves-nothing-half-made": "ci",
+      "profile-names-print-clean": "ci",
       "guard-run-start-enters-isolation": "ci",
       "scaffold-uv-env-outside-bind-mount": "ci",
       "isolation-gc-fetch-is-bounded": "ci",
@@ -3055,7 +5103,12 @@
       "audit-pages-regenerated": "ci",
       "deliver-pr-body-every-forge": "ci",
       "cloud-triage-ci-evidence": "ci",
+      "run-leftovers-budget-ask": "ci",
+      "run-leftovers-gate": "ci",
+      "run-leftovers-lens-return": "ci",
       "auto-archive-merged-plans": "ci",
+      "batch-merge-live-drive": "walk-owed",
+      "ci-ok-required-on-main": "walked",
       "migrate-creates-missing-spec-table": "ci",
       "migrate-stages-git-changes": "ci",
       "multibackend-gitlab-tracking": "walked",
@@ -3065,6 +5118,12 @@
       "gitlab-contents-reads-live": "walked",
       "gitlab-selfhosted-host-targeting": "walk-owed",
       "forge-errors-are-not-absence": "ci",
+      "herdr-core-draft-guard": "ci",
+      "shared-ts-core": "ci",
+      "host-capacity-one-count": "ci",
+      "host-capacity-slot-until-gone": "ci",
+      "host-capacity-limits": "ci",
+      "host-capacity-command": "ci",
       "opencode-skills-in-repo": "walked",
       "opencode-skills-installer": "walked",
       "opencode-isolation-enforcement": "ci",
@@ -3084,9 +5143,13 @@
       "opencode-2-nag": "walked",
       "opencode-2-sentinel": "walked",
       "opencode-2-bind-unbind": "walked",
+      "opencode-child-shell-guard": "walked",
+      "opencode-child-sentinel-root": "walked",
+      "opencode-child-guard-ci": "ci",
       "opencode-plugin-single-idle-nudge": "ci",
       "opencode-plugin-delivered": "ci",
-      "opencode-rules-delivered": "walk-owed",
+      "opencode-rules-delivered": "walked",
+      "opencode-gates-session-directory": "ci",
       "opencode-subagent-mirror": "ci",
       "opencode-subagent-dispatch": "walked",
       "opencode-subagent-tiering": "ci",
@@ -3094,17 +5157,44 @@
       "opencode-tier-binding-reaches-dispatch": "ci",
       "opencode-handlers-session-directory": "ci",
       "herdr-opencode-restart": "ci",
+      "wave-queue-operator-entry": "ci",
+      "wave-queue-operator-preapproval": "ci",
+      "herdr-core-docs": "ci",
+      "omp-operator-docs": "ci",
+      "reowed-step-is-one-debt": "ci",
+      "pr-shape-section": "ci",
+      "tgw-gate-pass-order": "ci",
+      "pr-settle-override": "ci",
+      "switch-is-named-where-it-is": "ci",
+      "conversion-check-sees-lost-provenance": "ci",
       "plan-manual-phase-trailing": "ci",
       "status-sweep-merge-evidence": "ci",
       "archive-refuses-unmerged-plan": "ci",
       "plan-create-creates-missing-table": "ci",
       "plan-create-table-errors-name-header": "ci",
       "plan-rework-missing-table-stays-strict": "ci",
+      "solo-debug": "ci",
+      "tgw-probe-trust": "ci",
+      "tgw-probes": "ci",
+      "fr-history-audit": "ci",
+      "fr-history-concurrency": "ci",
+      "fr-fragment-review-contract": "manual",
+      "batch-readiness-other-entries": "ci",
+      "ready-tickets-listed": "ci",
+      "ready-tickets-one-decision": "ci",
+      "ready-tickets-unreadable-named": "ci",
+      "ready-tickets-source": "ci",
+      "ready-tickets-read-only": "ci",
+      "tgw-answers": "ci",
+      "solo-boundaries": "ci",
+      "drive-red-drafts": "ci",
+      "camel-case-tokens-are-masked": "ci",
       "cli-starts-from-a-clean-install": "unwired",
       "smoke-suite-automated": "not-implemented",
       "release-on-merge": "not-implemented",
       "prs-never-conflict-on-version": "ci",
       "version-floor-guard": "ci",
+      "pr-settle-setting": "ci",
       "run-resolve-advances": "ci",
       "run-dispatch-holder-recorded": "ci",
       "run-dispatch-refuses-second": "ci",
@@ -3143,15 +5233,62 @@
       "runner-capability-refusal": "ci",
       "tracker-partial-mapping": "ci",
       "runner-unit-refusal": "ci",
+      "gitea-matrix-no-persisted-token": "ci",
+      "pr-settle-verb": "ci",
+      "pr-settle-live": "walked",
+      "solo-live-handoff": "walked",
       "spec-writers-one-canonical-form": "ci",
       "spec-status-warns-malformed-row": "ci",
+      "solo-manifests": "ci",
+      "hosts-check-names-impossible-bindings": "ci",
+      "stations-repo-declares-access": "ci",
+      "stations-guarded-configuration": "ci",
+      "profile-reach-form": "ci",
+      "solo-ci": "ci",
       "fr-ops-testplan-tags": "ci",
+      "template-fixture-copies-independent": "ci",
+      "scenario-tier-deselected-locally": "ci",
+      "fast-tier-advisory-and-refused": "ci",
       "debt-token-scope-github": "ci",
-      "debt-credentials-gitea-gitlab": "walk-owed",
+      "swap-labels-retry-converges": "ci",
+      "drive-activity-log": "ci",
+      "ops-gap-pin-fails-closed": "ci",
+      "tgw-walker": "ci",
+      "tgw-live-walk": "walk-owed",
+      "debt-credentials-gitea-gitlab": "walked",
+      "epic-triage": "ci",
+      "triage-reopened-parent": "ci",
+      "batch-card-waits-for": "ci",
+      "batch-card-background-wait": "ci",
+      "batch-lane-owners": "ci",
+      "batch-dwell-ledger": "ci",
+      "batch-card-dwell-line": "ci",
+      "batch-wave-time-summary": "ci",
+      "batch-background-live": "walked",
       "triage-closed-recovery": "ci",
       "triage-closed-recovery-refusals": "ci",
       "triage-closed-recovery-repair": "ci",
       "triage-closed-recovery-live": "walk-owed",
+      "adopt-asks-before-close-and-delete": "ci",
+      "shared-files-same-answer": "ci",
+      "board-agrees-with-the-driver": "ci",
+      "queue-report-fits-phone": "ci",
+      "watch-yields-to-a-driver": "ci",
+      "claims-follow-the-commands-policy": "ci",
+      "loose-gated-pr-rows-walked-pass": "ci",
+      "loose-gated-pr-awaiting-live": "ci",
+      "loose-gated-pr-no-pass-without-evidence": "ci",
+      "loose-gated-pr-batch-guards": "ci",
+      "closed-out-batch-gated-pr-pass": "ci",
+      "lock-files-are-private": "ci",
+      "issue-reference-refused": "ci",
+      "batch-readiness-no-cursor-hold": "ci",
+      "wave-queue-overlap-report": "ci",
+      "wave-queue-handback-slot": "ci",
+      "wave-queue-handback-carry": "ci",
+      "wave-queue-gaps-live": "walk-owed",
+      "pr-settle-managed": "ci",
+      "solo-tickets": "ci",
       "run-flat-step-evidence-debt": "ci",
       "workflow-shape-selection": "ci",
       "workflow-repo-authored": "ci",
@@ -3163,12 +5300,18 @@
       "step-record-status-migration": "ci",
       "acceptance-amend-origin-only-keeps-statement": "ci",
       "fragment-design-spelling-repair": "ci",
+      "ci-scaffold-python-3-14": "ci",
+      "gitea-scaffold-no-upload": "ci",
+      "gitea-ci-walk": "walk-owed",
+      "post-merge-status-in-fold": "ci",
       "visual-evidence-row-flag": "ci",
       "pages-acceptance-report-published": "walked",
       "pages-explainers-preserved": "walked",
       "pages-acceptance-report-discoverable": "ci",
       "matrix-parse-libyaml": "ci",
+      "acceptance-check-behind-branch": "ci",
       "pages-deploy-survives-report-refusal": "walked",
+      "wave-queue-approval-content": "ci",
       "archive-prices-earlier-closeouts": "ci",
       "archive-retargets-matrix-refs": "ci",
       "archive-files-open-ends": "ci",
@@ -3181,30 +5324,86 @@
       "auto-migrate-git-guards-hold": "ci",
       "auto-migrate-live-sweep": "walked",
       "auto-migrate-nag-surfaces-commit": "ci",
+      "artifact-view-one-reader": "ci",
+      "placement-defects-fixed": "ci",
+      "quiet-is-the-default": "ci",
+      "org-rollout-listing": "ci",
+      "org-rollout-live": "walked",
+      "cutover-live": "walked",
+      "placement-move-rehearsed": "ci",
+      "artifact-root-docs-fr": "ci",
+      "fr-branch-clean-layout": "ci",
+      "fr-branch-old-ids-resolve": "ci",
+      "fr-branch-convert": "ci",
+      "fr-branch-convert-real-copy": "ci",
+      "fr-branch-unconverted-safe": "ci",
+      "placement-move-clean-layout": "ci",
+      "run-found-anywhere": "ci",
+      "fr-branch-converted-live": "walked",
+      "fr-branch-one-feature-one-branch": "ci",
+      "fr-branch-convert-refuses": "ci",
+      "fr-branch-release-fragments": "ci",
+      "unrelated-scope-never-blocks-a-move": "ci",
+      "wave-queue-migratable-validation": "ci",
       "test-plan-repair-covers-refused": "ci",
+      "migration-carry-line": "ci",
       "spec-contract-record-v7": "ci",
       "herdr-batch-replace": "ci",
       "ci-merge-group-trigger": "ci",
       "ci-shards-complete": "ci",
       "ci-coverage-newest-leg": "ci",
       "ci-budget-watcher-files-breach": "walked",
+      "ci-floor-python-3-14": "ci",
+      "ci-single-leg": "ci",
+      "ci-single-leg-main-push": "walked",
+      "ci-superseded-runs": "walked",
+      "ci-landed-skip": "walked",
+      "ci-light-lane": "walked",
+      "own-artifacts-tests-selected": "ci",
       "cli-help-matches-code": "ci",
       "cli-help-rich-markup-safe": "ci",
+      "closeout-fork-ignores-base-merges": "ci",
+      "archive-branch-planless-run": "ci",
+      "closeout-outcome-in-workspace": "ci",
+      "closeout-ran-discharges-owed": "ci",
+      "closeout-ran-prints-row-walks": "ci",
+      "closeout-no-pr": "ci",
+      "closeout-held-is-loud": "ci",
       "closeout-brief-files-via-archive": "ci",
       "closeout-step-outcomes": "ci",
       "owed-durable-at-archive": "ci",
       "test-plan-heading-near-miss-refused": "ci",
+      "wave-queue-closeout-migrates": "ci",
+      "s1-old-paths-refused": "ci",
+      "s1-old-settings-copy-retired": "ci",
       "debt-report": "ci",
       "debt-weekly-issue-rename": "walk-owed",
       "debt-archive-pr-weekly": "walk-owed",
       "debt-owed-discharge": "ci",
       "owed-close-at-merge": "ci",
+      "debt-status-all-features": "ci",
+      "ci-default-branch-source": "ci",
       "fr-ops-deliver-section": "ci",
+      "devops-gate-split": "ci",
+      "dispatch-under-quiet": "ci",
       "docs-check-flags-uncovered-change": "ci",
       "docs-check-structure": "ci",
       "docs-deliver-refuses-stale-docs": "ci",
       "docs-currency-every-flow": "ci",
       "docs-check-default-base-readonly": "ci",
+      "docs-stamps-merge-clean": "ci",
+      "docs-stamp-must-be-new": "ci",
+      "docs-check-placement-advice": "ci",
+      "docs-placement-first-use-guidance": "ci",
+      "epics-quiet-verbs": "ci",
+      "epics-quiet-concurrency": "ci",
+      "epics-quiet-delivered": "ci",
+      "archive-leaves-epics": "ci",
+      "move-one-done-state": "ci",
+      "fr-branch-readme": "ci",
+      "push-gate-site-postures": "ci",
+      "s1-config-argv-from-tip": "ci",
+      "gate-annotations-follow-vocabulary": "ci",
       "exit-gates-declared-exit": "ci",
       "exit-gates-set-downgrade": "ci",
       "exit-gates-verify-without-section": "ci",
@@ -3213,21 +5412,28 @@
       "exit-gates-install-channels": "ci",
       "exit-gates-pr-labels": "walked",
       "exit-gates-driver-routing": "walked",
-      "exit-gates-collected-closeout": "walk-owed",
       "exit-gates-release-gating": "walk-owed",
       "lock-probe-ignores-cwd": "ci",
       "forge-adapter-debt-ops": "ci",
       "forge-calls-through-adapter": "ci",
       "isolation-lookups-every-forge": "ci",
       "glab-host-trust-gate": "ci",
+      "forge-text-redacts-credentials": "ci",
+      "forge-text-hides-format-characters": "ci",
       "archive-keeps-live-plans-root": "ci",
+      "triage-commands-import-alone": "ci",
       "resume-repins-fr-binary": "ci",
+      "closeout-outcome-walks-the-rows-a-step-names": "ci",
+      "herdr-core-dispatch": "ci",
+      "gate-pass-refuses-unwalked-gated-rows": "ci",
+      "git-answers-cached-per-invocation": "ci",
       "scaffold-unknown-tool-refused": "ci",
       "scaffold-jvm-toolchain": "walked",
       "scaffold-host-cli-arch": "ci",
       "pinned-host-cli-assets-resolve": "scheduled",
       "installed-fr-carries-every-runner": "ci",
       "isolation-mode-from-state": "ci",
+      "omp-harness-vocabulary": "ci",
       "fr-ops-model-carriers": "ci",
       "fr-ops-status": "ci",
       "fr-ops-apply-idempotent": "ci",
@@ -3241,11 +5447,25 @@
       "ops-gate-step-probe": "ci",
       "ops-gate-answer-grammar": "ci",
       "ops-gate-probes-first-real-use": "walk-owed",
+      "ops-gate-reports-a-held-archive": "ci",
+      "ops-gate-walks-and-reports-its-own-rows": "ci",
+      "ops-gate-refreshes-a-stale-ops-workspace": "ci",
+      "fr-ops-proof-writer": "ci",
       "ops-stub-cli": "ci",
       "pipeline-guard-second-repo-reachable": "ci",
       "pipeline-guard-base-repo-still-denied": "ci",
+      "self-review-flags-uncovered-gated-rows": "ci",
+      "herdr-core-sessions": "ci",
+      "omp-usage-and-bindings": "ci",
+      "repos-manifest-home-at-call": "ci",
+      "run-definition-of-done": "ci",
+      "triage-timestamps-one-reader": "ci",
+      "omp-session-store-evidence": "ci",
       "acceptance-local-deliver-stamp": "ci",
       "acceptance-local-held-quiet-walk": "walked",
+      "pr-body-after-merge-refused": "ci",
+      "omp-subagent-dispatch": "ci",
+      "post-merge-step-guidance": "ci",
       "opencode-run-session": "ci",
       "opencode-child-dispatch": "ci",
       "opencode-observe-take10-rerun": "walk-owed",
@@ -3256,9 +5476,10 @@
       "goal-executor-refuses-tick": "walk-owed",
       "executor-long-commands-per-harness": "ci",
       "phase-executor-description-rules-out-second-worktree": "ci",
+      "spec-post-merge-prose-refused": "ci",
       "fr-goal-run-journal": "ci",
-      "fr-goal-subagent-per-phase": "walk-owed",
-      "fr-goal-journal-handoff-complete": "walk-owed",
+      "fr-goal-subagent-per-phase": "walked",
+      "fr-goal-journal-handoff-complete": "walked",
       "fr-goal-phase-tiering": "ci",
       "fr-goal-pr-body-derived": "ci",
       "fr-debugging-journal": "walked",
@@ -3280,7 +5501,7 @@
       "light-path-shape": "ci",
       "light-path-one-review": "ci",
       "deliver-suite-reuse": "ci",
-      "light-path-benchmark": "walk-owed",
+      "light-path-benchmark": "walked",
       "visual-evidence-gate": "ci",
       "visual-evidence-reviewer-own-eyes": "ci",
       "visual-evidence-capture-script": "ci",
@@ -3313,6 +5534,7 @@
       "spec-contract-no-input-gates": "ci",
       "visual-evidence-browser-check-prose": "ci",
       "goal-executor-contract": "ci",
+      "s1-shell-readers-refuse": "ci",
       "gate-survives-last-plan-archive": "ci",
       "pipeline-guard-allowance-carries-no-rider": "ci",
       "pipeline-guard-retirement-aimed-at-this-repo": "ci",
@@ -3324,6 +5546,7 @@
       "profiles-services-no-tracker": "ci",
       "profiles-services-cli": "ci",
       "profiles-services-init-detect": "ci",
+      "show-me-skill": "ci",
       "gate-trackers-contain-errors": "ci",
       "gate-backfill-dry-run-plan": "ci",
       "gate-backfill-apply-ledger": "ci",
@@ -3337,16 +5560,32 @@
       "gate-pass-keep": "ci",
       "gate-backfill-closes-discharged": "ci",
       "fr-ops-devops-gate-hold": "ci",
+      "gate-pass-walks-owed": "ci",
+      "gc-keeps-running-run": "ci",
       "parity-observe-declarations": "ci",
       "fr-binary-identity": "ci",
       "fr-binary-pin-live": "not-implemented",
       "herdr-opencode-launch": "walk-owed",
+      "herdr-omp-lifecycle": "ci",
       "herdr-restart-idle": "ci",
-      "herdr-restart-idle-live": "walk-owed",
+      "herdr-restart-idle-live": "walked",
       "herdr-outside-refusal": "ci",
+      "herdr-handback-by-pane": "ci",
+      "herdr-handback-live": "walked",
+      "herdr-restart-background-work": "ci",
+      "herdr-restart-exit-truth": "ci",
+      "herdr-restart-resumed-session": "ci",
+      "herdr-restart-truth-live": "walked",
+      "herdr-restart-skips-young-process": "ci",
+      "herdr-omp-dispatch": "ci",
+      "herdr-core-live": "walked",
+      "herdr-core-restart-replace": "ci",
       "hooks-trust-absolute-path-only": "ci",
+      "omp-install": "ci",
       "herdr-opencode-live": "walked",
       "herdr-opencode-closeout-live": "walked",
+      "isolation-gc-takes-no-index-lock": "ci",
+      "isolation-local-split-guards": "ci",
       "isolation-network-calls-bounded": "ci",
       "verify-merge-survives-later-rewrites": "ci",
       "native-worktree-sessions-land-in-fr": "ci",
@@ -3362,6 +5601,16 @@
       "isolation-session-bound-without-flags": "ci",
       "journal-review-entry-per-phase": "ci",
       "journal-require-reviews-gate": "ci",
+      "queue-continuous": "ci",
+      "queue-entry-states": "ci",
+      "approval-at-labelled-head": "ci",
+      "queue-state-durable": "ci",
+      "queue-continuous-live": "walked",
+      "queue-one-runner": "ci",
+      "train-failures-recover": "ci",
+      "driver-stop-converges": "ci",
+      "queue-trains": "ci",
+      "ops-post-owed": "ci",
       "spec-repairs-name-undecodable-files": "ci",
       "models-dead-reason-trimmed": "ci",
       "models-corrupt-config-reported": "ci",
@@ -3371,8 +5620,22 @@
       "model-binding-run-integration": "ci",
       "model-binding-live-opencode": "walk-owed",
       "model-binding-probe-cache": "ci",
+      "hotspot-modules-cannot-grow": "ci",
+      "omp-write-shell-gates": "ci",
+      "omp-parity-floor": "ci",
+      "omp-session-surfaces": "ci",
       "opencode-operator-answers": "ci",
       "answered-by-no-default": "ci",
+      "round-two-reopened-scope": "ci",
+      "import-guard-reads-syntax-tree": "ci",
+      "s1-switch-moved": "ci",
+      "s1-executable-config-protection": "ci",
+      "quiet-owner-authority": "ci",
+      "quiet-owner-consumers": "ci",
+      "push-gate-placement-move": "ci",
+      "plan-state-written-by-record-engine": "ci",
+      "gate-stages-quiet-stealth": "ci",
+      "settle-pending-cap": "ci",
       "site-builds-from-sources": "ci",
       "site-published-from-sources": "walked",
       "docs-every-skill-has-page": "ci",
@@ -3398,13 +5661,26 @@
       "site-code-blocks-render": "ci",
       "site-pages-marker-own-line": "ci",
       "site-top-bar-phone-layout": "ci",
-      "release-pushes-as-app": "walk-owed",
-      "main-requires-ci-ok": "walk-owed",
-      "main-protection-script": "ci",
-      "release-staged-suite-sharded": "walked",
-      "release-superseded-not-retried": "walked",
+      "pr-body-renders-spec": "ci",
+      "release-pushes-as-app": "walked",
+      "main-requires-ci-ok": "walked",
       "release-skips-rc-nothing-installable": "ci",
       "release-noop-first-real-use": "walked",
+      "release-key-environment-scoped": "ci",
+      "setup-script-environment": "ci",
+      "setup-script-key-never-printed": "ci",
+      "setup-script-rulesets": "ci",
+      "setup-script-idempotent-confirmed": "ci",
+      "release-app-setup-live": "walked",
+      "release-without-hold": "ci",
+      "final-gates-by-environment": "ci",
+      "release-in-train": "ci",
+      "hold-readers-removed": "ci",
+      "change-fragments-on-fr": "ci",
+      "release-guard-refuses": "ci",
+      "release-guard-live": "walked",
+      "release-closed-unmerged-landing": "ci",
+      "config-change-by-app": "walked",
       "readme-generated-tables": "ci",
       "repo-settings-file": "ci",
       "repo-settings-policy-off": "ci",
@@ -3426,18 +5702,41 @@
       "review-lenses-reviewer-return-checked": "ci",
       "review-lenses-shown-on-pr": "ci",
       "review-lenses-accumulate": "ci",
+      "docs-accuracy-lens-shipped": "ci",
       "review-phase-findings-block": "ci",
       "cost-evidence-bound-model": "ci",
       "cost-evidence-phase-table": "ci",
       "adopt-run-id-from-plan-slug": "ci",
       "adopt-default-branch-warning": "ci",
+      "run-cursor-conflict-refusal-kept": "ci",
+      "run-engine-cli-free": "ci",
+      "run-cmd-clusters-in-fr-run": "ci",
+      "run-verdict-refusals-preserved": "ci",
+      "run-write-ledger-cli-free": "ci",
       "adopt-supersede-carries-provenance": "ci",
       "run-reshape-drifted-cursor": "ci",
       "run-read-drifted-cursor": "ci",
       "run-claim-first-wins": "ci",
       "historical-review-evidence": "ci",
+      "ci-evidence-superseded-run": "ci",
+      "review-block-every-reviewer": "ci",
+      "push-gate-terminal-writers": "ci",
+      "session-status-one-vocabulary": "ci",
       "runner-close-optional": "ci",
+      "s1-config-root": "ci",
+      "s1-migration": "ci",
+      "spec-reviewer-checks-shape": "ci",
+      "shape-file-archived": "ci",
+      "show-me-live-run": "walked",
       "skill-prose-matches-engine": "ci",
+      "spec-design-shape-gate": "ci",
+      "spec-requirements-table-read": "ci",
+      "spec-requirements-table-migrate": "ci",
+      "spec-requirements-table-valid": "ci",
+      "spec-found-by-slug": "ci",
+      "s2-stealth-confirm": "ci",
+      "omp-extension-bundle": "ci",
+      "push-gate-driver-held": "ci",
       "tracker-done-closes-issue": "ci",
       "session-observer-protocol": "ci",
       "awaiting-live-triage": "ci",
@@ -3448,13 +5747,25 @@
       "triage-adopt-list-columns": "ci",
       "triage-adopt-live-sweep": "walk-owed",
       "triage-debt-panel": "ci",
+      "s1-triage-state-home": "ci",
+      "triage-export-removed": "ci",
+      "plan-overlap-board": "ci",
+      "batch-left-scope-stage": "ci",
       "cancel-converges-undefined-label": "ci",
       "cancel-dry-run-names-checkout": "ci",
+      "batch-left-scope-cancel": "ci",
       "triage-skill-board-columns": "ci",
+      "wave-queue-visible": "ci",
+      "board-tester-hint-truthful": "ci",
+      "pr-history-warning-wording": "ci",
+      "hygiene-supervisor-reports-board-render-failure": "ci",
+      "triage-driver-layering": "ci",
+      "triage-driver-in-fr-triage": "ci",
       "intake-trust-eligibility": "ci",
       "intake-untrusted-set-apart": "ci",
       "intake-batch-refuses-untrusted": "ci",
       "intake-brief-quotes-untrusted": "ci",
+      "operator-entry-closing-issue-admitted": "ci",
       "triage-page-names": "ci",
       "triage-pages-rendered-stamp": "ci",
       "triage-pages-driver-refresh": "ci",
@@ -3465,6 +5776,17 @@
       "triage-origins-groups-prs": "ci",
       "triage-history-pr-summary": "ci",
       "triage-architecture-pipeline-tabs": "ci",
+      "export-drift-refused": "ci",
+      "targeted-import-only": "ci",
+      "state-import-pass-lock": "ci",
+      "triage-driver-behaviour-preserved": "ci",
+      "driver-restarts-on-new-code": "ci",
+      "driver-newer-state-stops-or-restarts": "ci",
+      "driver-lease-release-without-state": "ci",
+      "driver-reruns-cancelled-ci-once": "ci",
+      "restart-spares-fresh-sessions": "ci",
+      "restart-reports-lost-name": "ci",
+      "plan-overlap-check": "ci",
       "triage-board-columns": "ci",
       "triage-board-card-detail": "ci",
       "triage-board-jump-focus": "ci",
@@ -3476,33 +5798,28 @@
       "batch-drive-pass": "ci",
       "batch-drive-operator-boundary": "ci",
       "batch-closeout-after-merge": "ci",
-      "wave-driven-live": "walk-owed",
-      "drive-merge-train-head-only": "ci",
-      "drive-merge-train-step-over": "ci",
-      "drive-merge-train-output": "ci",
-      "drive-merge-train-live-wave": "walk-owed",
+      "wave-driven-live": "walked",
       "drive-wave-workspaces": "ci",
       "drive-closes-finished-sessions": "ci",
-      "drive-herdr-sessions-live": "walk-owed",
-      "drive-exports-finished-wave": "ci",
-      "drive-exports-finished-wave-live": "walk-owed",
+      "drive-herdr-sessions-live": "walked",
+      "drive-exports-finished-wave-live": "walked",
       "driver-once-dispatch-refused": "ci",
       "driver-unreadable-visibility-retries": "ci",
       "rest-rulesets-free-plan-403": "ci",
       "merge-train-red-recovery": "ci",
-      "merge-train-queue": "ci",
-      "merge-train-strict-up-to-date": "ci",
       "quota-reset-wait": "ci",
       "quota-floor-essential-pass": "ci",
       "quota-quiet-pass": "ci",
       "visibility-conditional-read": "ci",
       "quota-board-footer": "ci",
-      "quota-shared-token-live": "walk-owed",
+      "quota-shared-token-live": "walked",
       "quota-secondary-backoff": "ci",
       "quota-floor-config": "ci",
       "quota-partial-carry": "ci",
       "quota-etag-consistency": "ci",
       "quota-lease-safe-wait": "ci",
+      "finished-batch-closes-conflict-sessions": "ci",
+      "drift-rehomes-done-sessions": "ci",
       "merge-train-label-gate": "ci",
       "approval-label-created": "ci",
       "batch-merge-skip-held": "ci",
@@ -3522,7 +5839,10 @@
       "triage-archive-pr-conflict-handed": "ci",
       "triage-default-branch-unknown-held": "ci",
       "triage-waitout-no-graphql": "ci",
-      "triage-post-merge-truth-live": "walk-owed",
+      "triage-post-merge-truth-live": "walked",
+      "batch-obsolete-stage": "ci",
+      "issue-citations-are-not-paths": "ci",
+      "batches-unfinished-only": "ci",
       "approval-board-and-briefs": "ci",
       "triage-claims-identity": "ci",
       "triage-claims-hands-off": "ci",
@@ -3531,12 +5851,38 @@
       "triage-claims-driver": "ci",
       "triage-claims-board-publish": "ci",
       "triage-claims-trusted-authors": "ci",
+      "claim-untrusted-warning": "ci",
+      "collect-past-limit-pr": "ci",
+      "triage-reopened-pr-uncarried": "ci",
       "triage-dedupe-candidates": "ci",
       "triage-dedupe-judged": "ci",
       "triage-dedupe-board": "ci",
       "triage-dedupe-driver": "ci",
       "triage-dedupe-skill": "ci",
+      "dedupe-set-apart": "ci",
+      "history-waves-table": "ci",
+      "history-board-replay": "ci",
+      "history-archive-section": "ci",
+      "intake-title-withheld": "ci",
+      "intake-admit-pinned": "ci",
+      "triage-admit-pins-comments": "ci",
+      "triage-pr-title-withheld": "ci",
+      "intake-brief-rule-scoped": "ci",
+      "triage-issue-show-fences-outsiders": "ci",
+      "skills-read-issues-through-fr": "ci",
+      "landing-method-order": "ci",
+      "landing-method-push-merge-only": "ci",
+      "landing-method-rebase-warning": "ci",
+      "queue-overlap-plan-paths": "ci",
+      "issues-page-filter-guard": "ci",
+      "privacy-snapshot-keys": "ci",
+      "triage-state-scan-guard": "ci",
+      "origins-withholds-outsider-titles": "ci",
+      "state-export-guards-destination": "ci",
+      "ci-cancelled-reads-pending": "ci",
+      "queue-regenerates-generated": "ci",
       "triage-scope-groups": "ci",
+      "triage-bot-logins-by-account-type": "ci",
       "board-decision-views": "ci",
       "defect-origins-page": "ci",
       "architecture-page": "ci",
@@ -3566,40 +5912,74 @@
       "verification-unrunnable-strategy": "ci",
       "opencode-visual-reads": "ci",
       "vk-legacy-fallbacks-removed": "ci",
+      "driver-reads-quiet-runs": "ci",
+      "drive-default-checkout": "ci",
+      "queue-closeout-due-at-landing": "ci",
+      "conflict-probe-matches-queue-resolution": "ci",
+      "driver-gate-pass-shares-blockers": "ci",
+      "driver-done-takes-handback": "ci",
+      "driver-red-after-deliver": "ci",
+      "driver-cap-one-rule": "ci",
+      "driver-malformed-cursor-refuses": "ci",
       "driver-refetches-origin-each-pass": "ci",
-      "fr-goal-review-gate-is-cursor-enforced": "ci"
+      "wave-queue-speculative-land": "ci",
+      "wave-queue-land-methods": "ci",
+      "wave-queue-eject": "ci",
+      "wave-queue-one-path": "ci",
+      "wave-queue-live-wave": "walked",
+      "wave-queue-operator-loop": "ci",
+      "wave-queue-post-merge": "ci",
+      "driver-eject-handback-owed": "ci",
+      "queue-change-wakes-the-driver": "ci",
+      "train-result-wakes-the-driver": "ci",
+      "queue-merge-ref-trust": "ci",
+      "queue-approval-label-lifecycle": "ci",
+      "queue-version-commands-contained": "ci",
+      "queue-land-readback": "ci",
+      "queue-release-stated": "ci",
+      "queue-trust-label-adder-write": "ci",
+      "wave-overlap-case-blind": "ci",
+      "wave-overlap-repo-case": "ci",
+      "queue-overlap-order": "ci",
+      "queue-trial-handback": "ci",
+      "queue-request-authority": "ci",
+      "queue-overlap-live": "walk-owed",
+      "fr-goal-review-gate-is-cursor-enforced": "ci",
+      "s1-shipped-defaults": "ci",
+      "s2-pr-sections": "ci",
+      "s2-workflows-disabled": "ci"
     }
   },
   "figures": {
-    "open": 159,
-    "unranked": 0,
-    "in flight": 19,
-    "settled": 340,
+    "open": 179,
+    "unranked": 5,
+    "in flight": 0,
+    "settled": 678,
     "repos": 1,
-    "unplaced": 0,
-    "batches": 151
+    "unplaced": 5,
+    "batches": 234
   },
   "debt": {
     "derio-net/super-fr": {
       "acceptance_available": true,
       "acceptance": {
-        "ci": 543,
-        "manual": 4,
+        "ci": 952,
+        "manual": 5,
         "not-implemented": 14,
         "scheduled": 1,
         "unwired": 1,
-        "walk-owed": 34,
-        "walked": 50
+        "walk-owed": 28,
+        "walked": 94
       },
       "plans": {
-        "archivable": 0,
+        "archivable": 13,
         "stale": 0,
         "manual_open": 0
       },
       "local_debt": 0,
-      "owed": 16,
-      "total": 65,
-      "generated_at": "2026-11-16T14:01:10.977066+00:00"
+      "owed": 27,
+      "total": 83,
+      "generated_at": "2026-12-26T08:17:07.801691+00:00"
     }
   }
 }
