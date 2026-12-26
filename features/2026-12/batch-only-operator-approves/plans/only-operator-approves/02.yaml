@@ -44,7 +44,7 @@ tasks:
   steps:
   - id: P2.T2.S1
     text: |-
-      RED: one test per row of the spec's reader table, each with a PR whose hold label was swapped by hand for the pass label: release status, the train's release facts, the waiting list (and unread when the pass-label read hits its limit before the last final), close-out, `after`, the board's lanes, both walkers, the acceptance fold. Each also with the comment present, where today's answer stays. Count the forge reads: none for a PR without a pass label, none for a closed-out batch.
+      RED: one test per row of the spec's reader table, each with a PR whose hold label a session swapped for the pass label: release status, the train's release facts, the waiting list (and unread when the pass-label read hits its limit before the last final), close-out, `after`, the board's lanes, both walkers, the acceptance fold. Each also with the comment present, where today's answer stays. Count the forge reads: none for a PR without a pass label, none for a closed-out batch.
   - id: P2.T2.S2
     text: |-
       GREEN: collect lists and judges, the helper the facts readers ask, the walkers' labels(), ClientMergedPrs. A failed read is unknown or not read at each reader, never passed and never a crash.
