@@ -210,3 +210,8 @@ a6fc6f52aa: only no clone and no origin remote are silent; any other failure is 
 ### d-r16 · finding [open] (reviewer: in scope) · Following the broken-ref refusal can drop the ask hold
 
 It named only the first broken ref. With a second one the fetch still failed after main was deleted, and origin/develop became the default.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16-resolved created=2026-12-26T19:36:20+00:00 state=fixed resolves=d-r16 -->
+### d-r16-resolved · finding [fixed] · resolves d-r16: Following the broken-ref refusal can drop the ask hold
+
+9478d0213d: the refusal names every broken tracking ref; the tests run its commands with two of them.
