@@ -1,7 +1,7 @@
-// fr-opencode-plugin sha256:30c77fc57729573ca367dc7860c9f577e79cd69bded11f1d24413ffd7c144999 body:62a7d4a991184f8cd26efa5b9d19046593bf263ebbc904199d45e722f0a2650c
+// fr-opencode-plugin sha256:74a00a19f9d0bb95e900192bf7eaf2d91af8e123f86c6191213365564107e96a body:f5e809cfc122b7f02c07b975f6b70b7282c8e526c824991948bfc1f707c8c4e2
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
-import { dirname as dirname5, isAbsolute as isAbsolute7, join as join10 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute7, join as join12 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-harness-core/src/git.ts
@@ -1213,8 +1213,523 @@ function decideUnresolvableTarget(directory) {
   return "fr-isolation: edit with an unresolvable patch target blocked";
 }
 
+// packages/fr-harness-core/src/approval.ts
+import { existsSync as existsSync4, statSync as statSync7 } from "fs";
+import { join as join8 } from "path";
+
+// packages/fr-harness-core/src/binding.ts
+import { readFileSync as readFileSync4, statSync as statSync6 } from "fs";
+import { join as join7 } from "path";
+function sessionsDir(env = process.env) {
+  const override = env.FR_SESSIONS_DIR;
+  if (typeof override === "string" && override !== "")
+    return override;
+  const home = env.HOME;
+  return typeof home === "string" && home !== "" ? join7(home, ".cache", "fr", "sessions") : undefined;
+}
+function indexableSession(sessionID) {
+  return sessionID !== "" && !sessionID.includes("/") && sessionID !== "." && sessionID !== "..";
+}
+function boundWorktree(sessionID, env = process.env) {
+  try {
+    if (!indexableSession(sessionID))
+      return;
+    const dir = sessionsDir(env);
+    if (!dir)
+      return;
+    const index = JSON.parse(readFileSync4(join7(dir, `${sessionID}.json`), "utf8"));
+    if (typeof index !== "object" || index === null || Array.isArray(index))
+      return;
+    const worktree = index.worktree;
+    if (typeof worktree !== "string" || worktree === "")
+      return;
+    return statSync6(worktree).isDirectory() ? worktree : undefined;
+  } catch {
+    return;
+  }
+}
+
+// packages/fr-harness-core/src/approval.ts
+var SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+var RESERVED = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{"]);
+var WRAPPERS = {
+  env: new Set(["-u", "-C", "-S", "-P"]),
+  command: new Set,
+  builtin: new Set,
+  exec: new Set(["-a"]),
+  nohup: new Set,
+  time: new Set,
+  xargs: new Set(["-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a", "-J", "-R", "-S"]),
+  sudo: new Set(["-u", "-g", "-h", "-p", "-C", "-D", "-U", "-r", "-t"]),
+  doas: new Set(["-u", "-C"]),
+  nice: new Set(["-n"]),
+  timeout: new Set(["-s", "-k", "--signal", "--kill-after"]),
+  stdbuf: new Set(["-i", "-o", "-e"]),
+  caffeinate: new Set(["-t", "-w"])
+};
+var UV_RUN_VALUES = new Set(["--with", "--project", "--directory", "--python", "--package", "--extra", "--group", "--env-file", "-p"]);
+var API_VALUES = new Set(["-H", "--header", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"]);
+var API_FIELDS = new Set(["-f", "-F", "--field", "--raw-field"]);
+var ALWAYS_MUTATIONS = [
+  "mergePullRequest",
+  "enqueuePullRequest",
+  "enablePullRequestAutoMerge",
+  "markPullRequestReadyForReview",
+  "addLabelsToLabelable",
+  "removeLabelsFromLabelable",
+  "clearLabelsFromLabelable"
+];
+var LABEL_MUTATIONS = ["updatePullRequest", "updateIssue"];
+var APPROVAL_LABELS = new Set(["approved-fr", "preapproved-fr", "fr-queue:release"]);
+var MAX_DEPTH = 4;
+function addProtected(label) {
+  return APPROVAL_LABELS.has(label) || label.startsWith("gate:") && label.endsWith("-passed");
+}
+function removeProtected(label) {
+  return label.startsWith("gate:") && !label.endsWith("-passed");
+}
+function defProtected(label) {
+  return APPROVAL_LABELS.has(label) || label.startsWith("gate:");
+}
+function namesProtected(text) {
+  return text.includes("approved-fr") || text.includes("fr-queue:release") || /gate:[a-z0-9@._-]*-passed/.test(text);
+}
+function lex(s) {
+  const cmds = [{ words: [], sep: "", bodies: [] }];
+  const pending = [];
+  let w = "";
+  let inWord = false;
+  let redirect = false;
+  let heredoc = 0;
+  const n = s.length;
+  const endWord = () => {
+    if (inWord) {
+      if (heredoc)
+        pending.push({ cmd: cmds.length - 1, delim: w, strip: heredoc === 2 });
+      else if (!redirect)
+        cmds[cmds.length - 1].words.push(w);
+      heredoc = 0;
+      redirect = false;
+    }
+    w = "";
+    inWord = false;
+  };
+  const endCmd = (sep) => {
+    endWord();
+    cmds[cmds.length - 1].sep = sep;
+    cmds.push({ words: [], sep: "", bodies: [] });
+  };
+  let i = 0;
+  while (i < n) {
+    const c = s[i];
+    if (c === " " || c === "\t") {
+      endWord();
+      i += 1;
+    } else if (c === `
+`) {
+      endCmd(`
+`);
+      i += 1;
+      for (const doc of pending.splice(0)) {
+        let body = "";
+        while (i < n) {
+          let end = s.indexOf(`
+`, i);
+          if (end < 0)
+            end = n;
+          let line = s.slice(i, end);
+          i = end + 1;
+          if (doc.strip)
+            line = line.replace(/^\t+/, "");
+          if (line === doc.delim)
+            break;
+          body += `${line}
+`;
+        }
+        cmds[doc.cmd].bodies.push(body);
+      }
+    } else if (c === "\\") {
+      if (s[i + 1] === `
+`) {
+        i += 2;
+      } else {
+        if (i + 1 < n)
+          w += s[i + 1];
+        inWord = true;
+        i += 2;
+      }
+    } else if (c === "'") {
+      let end = s.indexOf("'", i + 1);
+      if (end < 0)
+        end = n;
+      w += s.slice(i + 1, end);
+      inWord = true;
+      i = end + 1;
+    } else if (c === '"') {
+      i += 1;
+      while (i < n && s[i] !== '"') {
+        if (s[i] === "\\" && i + 1 < n && '$`"\\\n'.includes(s[i + 1])) {
+          if (s[i + 1] !== `
+`)
+            w += s[i + 1];
+          i += 2;
+        } else {
+          w += s[i];
+          i += 1;
+        }
+      }
+      inWord = true;
+      i += 1;
+    } else if (c === "$" && s[i + 1] === "'") {
+      i += 2;
+      while (i < n && s[i] !== "'") {
+        if (s[i] === "\\" && i + 1 < n) {
+          w += s[i + 1];
+          i += 2;
+        } else {
+          w += s[i];
+          i += 1;
+        }
+      }
+      inWord = true;
+      i += 1;
+    } else if (c === "$" && s[i + 1] === "(") {
+      endCmd("$(");
+      i += 2;
+    } else if (c === "#" && !inWord) {
+      while (i < n && s[i] !== `
+`)
+        i += 1;
+    } else if (c === ";") {
+      endCmd(";");
+      i += s[i + 1] === ";" || s[i + 1] === "&" ? 2 : 1;
+    } else if (c === "&") {
+      if (s[i + 1] === "&") {
+        endCmd("&&");
+        i += 2;
+      } else if (s[i + 1] === ">") {
+        endWord();
+        redirect = true;
+        i += 2;
+        if (s[i] === ">")
+          i += 1;
+      } else {
+        endCmd("&");
+        i += 1;
+      }
+    } else if (c === "|") {
+      if (s[i + 1] === "|") {
+        endCmd("||");
+        i += 2;
+      } else {
+        endCmd("|");
+        i += s[i + 1] === "&" ? 2 : 1;
+      }
+    } else if (c === "(" || c === ")" || c === "`") {
+      endCmd(c);
+      i += 1;
+    } else if (c === "<" || c === ">") {
+      if (inWord && /^[0-9]+$/.test(w)) {
+        w = "";
+        inWord = false;
+      } else {
+        endWord();
+      }
+      if (s[i + 1] === "(") {
+        endCmd("(");
+        i += 2;
+      } else if (s.startsWith("<<<", i)) {
+        redirect = true;
+        i += 3;
+      } else if (s.startsWith("<<-", i)) {
+        heredoc = 2;
+        i += 3;
+      } else if (s.startsWith("<<", i)) {
+        heredoc = 1;
+        i += 2;
+      } else {
+        i += 1;
+        while (i < n && "<>&|".includes(s[i]))
+          i += 1;
+        redirect = true;
+      }
+    } else {
+      w += c;
+      inWord = true;
+      i += 1;
+    }
+  }
+  endCmd("");
+  return cmds;
+}
+function basename2(word) {
+  return word.slice(word.lastIndexOf("/") + 1);
+}
+var ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+function head(words, from) {
+  let i = from;
+  const n = words.length;
+  for (;; ) {
+    while (i < n && (ASSIGNMENT.test(words[i]) || RESERVED.has(words[i])))
+      i += 1;
+    if (i >= n)
+      return -1;
+    const b = basename2(words[i]);
+    if (Object.hasOwn(WRAPPERS, b)) {
+      if (b === "command" && i + 1 < n && /^-[vV]/.test(words[i + 1]))
+        return -1;
+      const values = WRAPPERS[b];
+      i += 1;
+      while (i < n && words[i].startsWith("-") && words[i] !== "-") {
+        if (words[i] === "--") {
+          i += 1;
+          break;
+        }
+        i += values.has(words[i]) ? 2 : 1;
+      }
+      if (b === "timeout" && i < n && /^[0-9.]+[smhd]?$/.test(words[i]))
+        i += 1;
+      continue;
+    }
+    if (b === "uv" && words[i + 1] === "run") {
+      i += 2;
+      while (i < n && words[i].startsWith("-"))
+        i += UV_RUN_VALUES.has(words[i]) ? 2 : 1;
+      continue;
+    }
+    return i;
+  }
+}
+function shellReader(words) {
+  const i = head(words, 0);
+  if (i < 0 || !SHELLS.has(basename2(words[i])))
+    return false;
+  return words.slice(i + 1).every((x) => x.startsWith("-") && !/^-[A-Za-z]*c[A-Za-z]*$/.test(x));
+}
+function flagValues(args, names) {
+  const out = [];
+  for (let j = 0;j < args.length; j += 1) {
+    for (const name of names) {
+      if (args[j] === name && j + 1 < args.length)
+        out.push(args[j + 1]);
+      else if (args[j].startsWith(`${name}=`))
+        out.push(args[j].slice(name.length + 1));
+    }
+  }
+  return out;
+}
+function labelsOf(values) {
+  return values.flatMap((v) => v.split(",")).map((l) => l.trim().toLowerCase());
+}
+function judgeApi(args) {
+  let method = "";
+  let route = "";
+  let input = false;
+  const fields = [];
+  for (let j = 0;j < args.length; ) {
+    const a = args[j];
+    if (a === "-X" || a === "--method") {
+      method = args[j + 1] ?? "";
+      j += 2;
+    } else if (a.startsWith("--method=")) {
+      method = a.slice(9);
+      j += 1;
+    } else if (a.startsWith("-X")) {
+      method = a.slice(2);
+      j += 1;
+    } else if (API_FIELDS.has(a)) {
+      fields.push(args[j + 1] ?? "");
+      j += 2;
+    } else if (a.startsWith("--field=") || a.startsWith("--raw-field=")) {
+      fields.push(a.slice(a.indexOf("=") + 1));
+      j += 1;
+    } else if (/^-[fF]./.test(a)) {
+      fields.push(a.slice(2));
+      j += 1;
+    } else if (a === "--input") {
+      input = true;
+      j += 2;
+    } else if (API_VALUES.has(a)) {
+      j += 2;
+    } else {
+      if (!a.startsWith("-") && route === "")
+        route = a;
+      j += 1;
+    }
+  }
+  method = method.toUpperCase() || (fields.length > 0 || input ? "POST" : "GET");
+  route = route.replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/^\/+/, "").replace(/\?.*$/, "").toLowerCase().replace(/%3a/g, ":");
+  if (route === "graphql") {
+    const text = args.join(" ");
+    const hit = ALWAYS_MUTATIONS.find((m) => text.includes(m)) ?? (text.includes("labelIds") ? LABEL_MUTATIONS.find((m) => text.includes(m)) : undefined);
+    return hit ? `gh api graphql ${hit}` : undefined;
+  }
+  if (method === "GET" || method === "HEAD")
+    return;
+  const matched = `gh api ${method} ${route}`;
+  if (/(^|\/)pulls\/[^/]+\/merge$/.test(route))
+    return matched;
+  const issueLabels = /(^|\/)issues\/[^/]+\/labels(\/(.*))?$/.exec(route);
+  if (issueLabels) {
+    const name = issueLabels[3];
+    if (name)
+      return method === "DELETE" && removeProtected(name) ? matched : undefined;
+    if (method === "PUT" || method === "DELETE")
+      return matched;
+    return fields.some((f) => namesProtected(f.toLowerCase())) ? matched : undefined;
+  }
+  const definition = /(^|\/)repos\/[^/]+\/[^/]+\/labels\/(.+)$/.exec(route);
+  if (definition)
+    return (method === "PATCH" || method === "DELETE") && defProtected(definition[2]) ? matched : undefined;
+  if (/(^|\/)(issues|pulls)\/[^/]+$/.test(route) && fields.some((f) => f.startsWith("labels")))
+    return matched;
+  return;
+}
+function judgeGh(args) {
+  if (args.includes("--help") || args.includes("-h"))
+    return;
+  const pos = [];
+  for (let j = 0;j < args.length && pos.length < 2; ) {
+    if (args[j] === "-R" || args[j] === "--repo")
+      j += 2;
+    else {
+      if (!args[j].startsWith("-"))
+        pos.push(args[j]);
+      j += 1;
+    }
+  }
+  const [sub, verb] = pos;
+  if (sub === "pr" && verb === "merge")
+    return "gh pr merge";
+  if (sub === "pr" && verb === "ready")
+    return args.some((a) => a === "--undo" || a.startsWith("--undo=")) ? undefined : "gh pr ready";
+  if ((sub === "pr" || sub === "issue") && verb === "edit") {
+    const added = labelsOf(flagValues(args, ["--add-label"])).find(addProtected);
+    if (added !== undefined)
+      return `gh ${sub} edit --add-label ${added}`;
+    const removed = labelsOf(flagValues(args, ["--remove-label"])).find(removeProtected);
+    if (removed !== undefined)
+      return `gh ${sub} edit --remove-label ${removed}`;
+    return;
+  }
+  if ((sub === "pr" || sub === "issue") && verb === "create") {
+    const added = labelsOf(flagValues(args, ["--label", "-l"])).find(addProtected);
+    return added === undefined ? undefined : `gh ${sub} create --label ${added}`;
+  }
+  if (sub === "label" && (verb === "delete" || verb === "edit")) {
+    const at = args.indexOf(verb);
+    const named = args.slice(at + 1).map((a) => a.toLowerCase()).find(defProtected);
+    return named === undefined ? undefined : `gh label ${verb} ${named}`;
+  }
+  if (sub === "api")
+    return judgeApi(args.slice(args.indexOf("api") + 1));
+  return;
+}
+function judgeWords(words, from, depth) {
+  const i = head(words, from);
+  if (i < 0)
+    return;
+  const b = basename2(words[i]);
+  if (b === "gh")
+    return judgeGh(words.slice(i + 1));
+  if (SHELLS.has(b)) {
+    for (let j = i + 1;j < words.length && words[j].startsWith("-") && words[j] !== "--"; j += 1) {
+      if (/^-[A-Za-z]*c[A-Za-z]*$/.test(words[j]))
+        return j + 1 < words.length ? judge(words[j + 1], depth + 1) : undefined;
+    }
+    return;
+  }
+  if (b === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec") {
+    const k2 = words.indexOf("--", i + 3);
+    if (k2 < 0)
+      return;
+    return words.length - k2 - 1 === 1 ? judge(words[k2 + 1], depth + 1) : judgeWords(words, k2 + 1, depth);
+  }
+  const k = words.indexOf("--", i + 1);
+  return k < 0 ? undefined : judgeWords(words, k + 1, depth);
+}
+function judge(s, depth) {
+  if (depth > MAX_DEPTH)
+    return;
+  const cmds = lex(s);
+  const pipeline = [];
+  let id = 0;
+  cmds.forEach((cmd, k) => {
+    pipeline[k] = id;
+    if (cmd.sep !== "|")
+      id += 1;
+  });
+  for (let k = 0;k < cmds.length; k += 1) {
+    const matched = judgeWords(cmds[k].words, 0, depth);
+    if (matched)
+      return matched;
+    if (cmds[k].bodies.length === 0)
+      continue;
+    if (!cmds.some((other, m) => pipeline[m] === pipeline[k] && shellReader(other.words)))
+      continue;
+    for (const body of cmds[k].bodies) {
+      const inBody = judge(body, depth + 1);
+      if (inBody)
+        return inBody;
+    }
+  }
+  return;
+}
+function matchApprovalCommand(command) {
+  try {
+    if (!command.includes("gh") || !/merge|ready|label|enqueue|approved|passed|fr-queue/i.test(command))
+      return;
+    return judge(command, 0);
+  } catch {
+    return;
+  }
+}
+function isDir3(path) {
+  try {
+    return statSync7(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function runWorkspace(sessionIDs) {
+  try {
+    for (const id of sessionIDs) {
+      const bound = boundWorktree(id);
+      if (bound)
+        return `workspace ${bound}`;
+    }
+    for (const id of sessionIDs) {
+      if (!id || id.includes("/"))
+        continue;
+      const sentinel = sentinelPath(id);
+      if (!existsSync4(sentinel))
+        continue;
+      const repoRoot = readRepoRoot(sentinel);
+      if (!repoRoot)
+        continue;
+      const ws = readWorkspaces(sentinel).map((entry) => join8(frHome(), ".cache", "fr", entry)).find(isDir3);
+      return ws ? `workspace ${ws}` : `its fr pipeline in ${repoRoot}`;
+    }
+  } catch {}
+  return;
+}
+function approvalRefusal(matched, where) {
+  return `fr-approval-guard: this session works on an fr run (${where}), so it may not run \`${matched}\`. ` + "Merging a PR, marking one ready, adding approved-fr, preapproved-fr or a gate's pass label, and " + "removing a gate's label are the operator's, or a session's outside the run: ask the operator.";
+}
+async function decideApproval(command, sessionIDs) {
+  try {
+    const matched = matchApprovalCommand(command);
+    if (!matched)
+      return;
+    const where = runWorkspace(await sessionIDs());
+    return where ? approvalRefusal(matched, where) : undefined;
+  } catch {
+    return;
+  }
+}
+
 // packages/fr-harness-core/src/push.ts
-import { statSync as statSync6 } from "fs";
+import { statSync as statSync8 } from "fs";
 var SP = "[ \\t\\n\\v\\f\\r]";
 var NSP = "[^ \\t\\n\\v\\f\\r]";
 var GIT_PUSH = new RegExp(`(^|[^A-Za-z0-9_])git(${SP}+-${NSP}+(${SP}+[^ \\t\\n\\v\\f\\r-]${NSP}*)?)*${SP}+push($|[^A-Za-z0-9_-])`);
@@ -1235,7 +1750,7 @@ async function decidePush(command, cwd, sessionID, readState = defaultReader) {
     if (!sessionID)
       return;
     try {
-      if (!statSync6(sentinelPath(sessionID)).isFile())
+      if (!statSync8(sentinelPath(sessionID)).isFile())
         return;
     } catch {
       return;
@@ -1286,7 +1801,7 @@ function writeSkillSentinel(event, cwd, key) {
 import { resolve as resolve5 } from "path";
 
 // packages/fr-harness-core/src/bind.ts
-import { realpathSync as realpathSync4, statSync as statSync7 } from "fs";
+import { realpathSync as realpathSync4, statSync as statSync9 } from "fs";
 import { isAbsolute as isAbsolute6, resolve as resolve4 } from "path";
 var DEFAULT_BIND_TIMEOUT_MS = 20000;
 var S2 = "[ \\t\\n\\v\\f\\r]";
@@ -1299,7 +1814,7 @@ function bindRunner(timeoutMs = DEFAULT_BIND_TIMEOUT_MS) {
 }
 function realDir2(path) {
   try {
-    return statSync7(path).isDirectory() ? realpathSync4(path) : undefined;
+    return statSync9(path).isDirectory() ? realpathSync4(path) : undefined;
   } catch {
     return;
   }
@@ -1574,26 +2089,26 @@ async function runIdleLoop(events, handle, signal) {
 }
 
 // packages/fr-harness-core/src/nag.ts
-import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname3, join as join7, resolve as resolve6 } from "path";
+import { existsSync as existsSync5, readdirSync as readdirSync4 } from "fs";
+import { dirname as dirname3, join as join9, resolve as resolve6 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
 }
 function checkoutAcceptanceDir(root) {
-  return join7(root, "docs", "acceptance");
+  return join9(root, "docs", "acceptance");
 }
 function hasAcceptance(root) {
   try {
-    if ((existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+    if ((existsSync5(join9(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
       return true;
     }
     const dir = checkoutAcceptanceDir(root);
-    const features = join7(dir, "features");
-    if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
+    const features = join9(dir, "features");
+    if (existsSync5(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
     }
-    return existsSync4(join7(dir, "matrix.yaml"));
+    return existsSync5(join9(dir, "matrix.yaml"));
   } catch {
     return false;
   }
@@ -1601,7 +2116,7 @@ function hasAcceptance(root) {
 function repoRootOf(directory) {
   let dir = resolve6(directory);
   for (;; ) {
-    if (existsSync4(join7(dir, ".git")))
+    if (existsSync5(join9(dir, ".git")))
       return dir;
     const parent = dirname3(dir);
     if (parent === dir)
@@ -1699,19 +2214,19 @@ function createPinHandler(options = {}) {
 }
 
 // packages/fr-opencode-plugin/src/release.ts
-import { readFileSync as readFileSync4 } from "fs";
-import { dirname as dirname4, join as join8 } from "path";
+import { readFileSync as readFileSync5 } from "fs";
+import { dirname as dirname4, join as join10 } from "path";
 import { fileURLToPath } from "url";
 var PACKAGE_NAME = "@derio-net/fr-opencode-plugin";
 var MODULE_DIR = dirname4(fileURLToPath(import.meta.url));
 function readRelease(dir) {
   try {
-    const version = readFileSync4(join8(dir, "VERSION"), "utf-8");
+    const version = readFileSync5(join10(dir, "VERSION"), "utf-8");
     if (majorMinor(version))
       return version;
   } catch {}
   try {
-    const pkg = JSON.parse(readFileSync4(join8(dir, "..", "package.json"), "utf-8"));
+    const pkg = JSON.parse(readFileSync5(join10(dir, "..", "package.json"), "utf-8"));
     return pkg?.name === PACKAGE_NAME && typeof pkg.version === "string" ? pkg.version : undefined;
   } catch {
     return;
@@ -1724,10 +2239,10 @@ function setVersionDir(dir) {
 setVersionDir(undefined);
 
 // packages/fr-opencode-plugin/src/rules.ts
-import { readdirSync as readdirSync5, readFileSync as readFileSync5 } from "fs";
+import { readdirSync as readdirSync5, readFileSync as readFileSync6 } from "fs";
 
 // packages/fr-harness-core/src/rules.ts
-import { join as join9 } from "path";
+import { join as join11 } from "path";
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1753,7 +2268,7 @@ function loadRules(dir, readdir, readFile, warn) {
   const rules = [];
   let complete = true;
   for (const name of names) {
-    const path = join9(dir, name);
+    const path = join11(dir, name);
     try {
       const text = readFile(path);
       const header = new RegExp(`Instructions from: \\S*[/\\\\]${escapeRe(name)}(?:\\s|$)`);
@@ -1783,7 +2298,7 @@ function missingRules(rules, system) {
 function createRulesHandler(options) {
   let cached2;
   const readdir = options.readdir ?? ((d) => readdirSync5(d));
-  const readFile = options.readFile ?? ((p) => readFileSync5(p, "utf8"));
+  const readFile = options.readFile ?? ((p) => readFileSync6(p, "utf8"));
   const warn = options.warn ?? ((line) => console.error(line));
   return async (event) => {
     try {
@@ -2025,7 +2540,7 @@ var plugin = {
     const idle = createIdleHandler({ session: ctx.session, directory, actedOn: sharedActedOn() });
     const bind = createBindHandler({ session: ctx.session, directory });
     const unbind = createUnbindHandler({ directory });
-    const rules = createRulesHandler({ rulesDir: join10(dirname5(fileURLToPath2(import.meta.url)), "rules") });
+    const rules = createRulesHandler({ rulesDir: join12(dirname5(fileURLToPath2(import.meta.url)), "rules") });
     const nag = createNagHandler({ session: ctx.session, directory, served: sharedServed() });
     const sessionDir = createSessionDirectoryResolver({
       session: ctx.session,
@@ -2049,6 +2564,12 @@ var plugin = {
         const pushRefusal = await decidePush(command, cwd, gateID);
         if (pushRefusal)
           throw new Error(pushRefusal);
+        const approvalRefusal2 = await decideApproval(command, async () => [
+          event.sessionID,
+          ...(await ancestry(event.sessionID)).ancestors
+        ]);
+        if (approvalRefusal2)
+          throw new Error(approvalRefusal2);
       }
       await gate(here, event);
     });

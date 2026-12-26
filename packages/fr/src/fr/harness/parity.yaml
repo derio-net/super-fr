@@ -51,6 +51,45 @@ surfaces:
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
+  - id: fr-approval-guard
+    kind: hook
+    script: fr-approval-guard.sh
+    summary: >-
+      Refuses a session that works on an fr run (bound to a workspace that
+      exists, or holding a pipeline sentinel) a `gh` command that merges a PR,
+      marks one ready, adds approved-fr, preapproved-fr or a gate's pass label,
+      or removes a gate's label (spec 2026-12-batch-only-operator-approves R9).
+      Any other session may run them. One matcher, in
+      lib/fr-approval-command.sh and fr-harness-core's approval.ts, held equal
+      by tests/fixtures/approval-commands.json.
+    harnesses:
+      claude-code: {state: enforced}
+      opencode:
+        state: enforced
+        scope_note: >-
+          approval.ts refuses from `execute.before` on `shell`; a child session
+          counts as the session that started it (its ancestors' bindings and
+          sentinels are read). Bun-tested over the plugin's hook; not observed
+          live on 2.x at merge.
+      hermes:
+        state: partial
+        scope_note: >-
+          Hermes records no pipeline or binding per session, so
+          hermes/fr-approval-guard.sh refuses while the command runs inside an
+          fr workspace (a valid marker, also after a leading `cd`). An
+          orchestrator runs these commands from outside a checkout, since
+          hermes/fr-isolation-guard.sh refuses them in a base clone.
+      omp:
+        state: enforced
+        scope_note: >-
+          fr-omp-extension runs the core's approval guard on every model-issued
+          `bash` call (`tool_call`, blocked), judged on the command as written;
+          a subagent counts as its main session. The operator's own `!`
+          commands (`user_bash`) are never refused. Live session walk owed
+          (omp-live-gates).
+      codex: {state: unsupported}
+      copilot-cli: {state: unsupported}
+
   - id: fr-binary-pin
     kind: hook
     script: fr-binary-pin.sh

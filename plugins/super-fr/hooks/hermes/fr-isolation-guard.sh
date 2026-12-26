@@ -67,14 +67,7 @@ fi
 # Effective directory: a leading `cd <target> [&& | ;]` is the documented way to
 # move into the worktree before git/gh ops, so evaluate the command against its
 # target, not the (pre-cd) payload cwd. Otherwise use the payload cwd.
-effective_dir="$cwd"
-cd_target=$(printf '%s' "$command" | sed -nE 's/^[[:space:]]*cd[[:space:]]+("([^"]+)"|'\''([^'\'']+)'\''|([^[:space:];&|]+)).*/\2\3\4/p')
-if [ -n "$cd_target" ]; then
-  case "$cd_target" in "~"*) cd_target="$HOME${cd_target#\~}" ;; esac
-  if rtarget=$(cd "$cd_target" 2>/dev/null && pwd -P); then
-    effective_dir="$rtarget"
-  fi
-fi
+effective_dir=$(fr_effective_dir "$command" "$cwd")
 
 [ -n "$effective_dir" ] || exit 0
 

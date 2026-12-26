@@ -1,17 +1,45 @@
-// fr-omp-extension sha256:3fabe8f0d375b031a978bfaa0f131169549c16225ef2b422c2f649ae53c7ca99 body:0a3a0bbae2735d4171872752ca5bbc84c42fcf3ed139805eccdf8fd5875f7f6b
+// fr-omp-extension sha256:0a3ebbafa1607adff8196b22850cc5e576a361fbf61e2a39f1421ac79dedc4f6 body:287576953f133594ec5248598c57bfebbda01218e33820cc86d6b72a84f678e6
 // @bun
-// packages/fr-harness-core/src/bind.ts
-import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
-import { isAbsolute as isAbsolute6, resolve as resolve3 } from "path";
+// packages/fr-harness-core/src/approval.ts
+import { existsSync as existsSync2, statSync as statSync4 } from "fs";
+import { join as join4 } from "path";
 
-// packages/fr-harness-core/src/guard.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync as realpathSync3, rmSync as rmSync2, statSync as statSync5, utimesSync } from "fs";
-import { isAbsolute as isAbsolute5, join as join5, resolve as resolve2 } from "path";
+// packages/fr-harness-core/src/binding.ts
+import { readFileSync, statSync } from "fs";
+import { join } from "path";
+function sessionsDir(env = process.env) {
+  const override = env.FR_SESSIONS_DIR;
+  if (typeof override === "string" && override !== "")
+    return override;
+  const home = env.HOME;
+  return typeof home === "string" && home !== "" ? join(home, ".cache", "fr", "sessions") : undefined;
+}
+function indexableSession(sessionID) {
+  return sessionID !== "" && !sessionID.includes("/") && sessionID !== "." && sessionID !== "..";
+}
+function boundWorktree(sessionID, env = process.env) {
+  try {
+    if (!indexableSession(sessionID))
+      return;
+    const dir = sessionsDir(env);
+    if (!dir)
+      return;
+    const index = JSON.parse(readFileSync(join(dir, `${sessionID}.json`), "utf8"));
+    if (typeof index !== "object" || index === null || Array.isArray(index))
+      return;
+    const worktree = index.worktree;
+    if (typeof worktree !== "string" || worktree === "")
+      return;
+    return statSync(worktree).isDirectory() ? worktree : undefined;
+  } catch {
+    return;
+  }
+}
 
 // packages/fr-harness-core/src/sentinel.ts
-import { existsSync, mkdirSync, opendirSync, readdirSync, readFileSync, renameSync, rmSync, statSync as statSync2, writeFileSync } from "fs";
+import { existsSync, mkdirSync, opendirSync, readdirSync, readFileSync as readFileSync2, renameSync, rmSync, statSync as statSync3, writeFileSync } from "fs";
 import { homedir } from "os";
-import { join as join2 } from "path";
+import { join as join3 } from "path";
 
 // packages/fr-harness-core/src/git.ts
 import { isAbsolute as isAbsolute2 } from "path";
@@ -60,12 +88,12 @@ function runSync(cmd, args, options) {
 }
 
 // packages/fr-harness-core/src/tools.ts
-import { accessSync, constants, statSync } from "fs";
-import { delimiter, isAbsolute, join } from "path";
+import { accessSync, constants, statSync as statSync2 } from "fs";
+import { delimiter, isAbsolute, join as join2 } from "path";
 var DEFAULT_TOOL_DIRS = ["/usr/local/bin", "/usr/bin", "/bin", "/opt/homebrew/bin"];
 function executable(path) {
   try {
-    if (!statSync(path).isFile())
+    if (!statSync2(path).isFile())
       return false;
     accessSync(path, constants.X_OK);
     return true;
@@ -77,7 +105,7 @@ function onPath(name, env) {
   for (const dir of (env.PATH ?? "").split(delimiter)) {
     if (!dir || !isAbsolute(dir))
       continue;
-    const full = join(dir, name);
+    const full = join2(dir, name);
     if (executable(full))
       return full;
   }
@@ -88,7 +116,7 @@ function resolveTool(name, env = process.env, fallbacks = DEFAULT_TOOL_DIRS) {
   if (found !== undefined)
     return found;
   for (const dir of fallbacks) {
-    const full = join(dir, name);
+    const full = join2(dir, name);
     if (executable(full))
       return full;
   }
@@ -151,14 +179,14 @@ function frHome() {
   return process.env.HOME || homedir();
 }
 function sentinelDir() {
-  return process.env.FR_SENTINEL_DIR || join2(frHome(), ".cache", "fr", "sentinels");
+  return process.env.FR_SENTINEL_DIR || join3(frHome(), ".cache", "fr", "sentinels");
 }
 function sentinelPath(sessionID) {
-  return join2(sentinelDir(), `${sessionID}.json`);
+  return join3(sentinelDir(), `${sessionID}.json`);
 }
 function isFile(path) {
   try {
-    return statSync2(path).isFile();
+    return statSync3(path).isFile();
   } catch {
     return false;
   }
@@ -223,7 +251,7 @@ function announceWalkStop(harness, id, stopped, consequence) {
 }
 function readWorkspaces(sentinel) {
   try {
-    const data = JSON.parse(readFileSync(sentinel, "utf-8"));
+    const data = JSON.parse(readFileSync2(sentinel, "utf-8"));
     if (!Array.isArray(data.workspaces))
       return [];
     return data.workspaces.filter((w) => typeof w === "string" && w !== "");
@@ -233,7 +261,7 @@ function readWorkspaces(sentinel) {
 }
 function readRepoRoot(sentinel) {
   try {
-    const data = JSON.parse(readFileSync(sentinel, "utf-8"));
+    const data = JSON.parse(readFileSync2(sentinel, "utf-8"));
     return typeof data.repo_root === "string" ? data.repo_root : "";
   } catch {
     return "";
@@ -253,14 +281,14 @@ function pidAlive(pid) {
 function lockAbandoned(lock) {
   let owner = "";
   try {
-    owner = readFileSync(join2(lock, "owner"), "utf-8").trim();
+    owner = readFileSync2(join3(lock, "owner"), "utf-8").trim();
   } catch {
     owner = "";
   }
   if (/^[0-9]+$/.test(owner))
     return !pidAlive(Number(owner));
   try {
-    return Date.now() - statSync2(lock).mtimeMs > OWNERLESS_LOCK_AGE_MS;
+    return Date.now() - statSync3(lock).mtimeMs > OWNERLESS_LOCK_AGE_MS;
   } catch {
     return false;
   }
@@ -271,7 +299,7 @@ function sentinelLock(sentinel, maxAttempts) {
     try {
       mkdirSync(lock);
       try {
-        writeFileSync(join2(lock, "owner"), `${process.pid}
+        writeFileSync(join3(lock, "owner"), `${process.pid}
 `);
       } catch {}
       return true;
@@ -279,7 +307,7 @@ function sentinelLock(sentinel, maxAttempts) {
     if (!existsSync(lock))
       return false;
     if (lockAbandoned(lock)) {
-      rmSync(join2(lock, "owner"), { force: true });
+      rmSync(join3(lock, "owner"), { force: true });
       try {
         rmSync(lock, { recursive: false, force: true });
       } catch {}
@@ -293,7 +321,7 @@ function sentinelLock(sentinel, maxAttempts) {
 }
 function sentinelOwns(sentinel) {
   try {
-    return readFileSync(join2(`${sentinel}.lock`, "owner"), "utf-8").trim() === String(process.pid);
+    return readFileSync2(join3(`${sentinel}.lock`, "owner"), "utf-8").trim() === String(process.pid);
   } catch {
     return false;
   }
@@ -302,7 +330,7 @@ function sentinelUnlock(sentinel) {
   if (!sentinelOwns(sentinel))
     return;
   try {
-    rmSync(join2(`${sentinel}.lock`, "owner"), { force: true });
+    rmSync(join3(`${sentinel}.lock`, "owner"), { force: true });
     rmSync(`${sentinel}.lock`, { recursive: true, force: true });
   } catch {}
 }
@@ -312,7 +340,7 @@ function isPipelineSkill(skill) {
 }
 function isDir(path) {
   try {
-    return statSync2(path).isDirectory();
+    return statSync3(path).isDirectory();
   } catch {
     return false;
   }
@@ -326,17 +354,17 @@ function gc(dir) {
     return;
   }
   for (const name of names) {
-    const path = join2(dir, name);
+    const path = join3(dir, name);
     let stat;
     try {
-      stat = statSync2(path);
+      stat = statSync3(path);
     } catch {
       continue;
     }
     if (now - stat.mtimeMs <= GC_AGE_MS)
       continue;
     if (name.endsWith(".json") && stat.isFile()) {
-      const keep = readWorkspaces(path).some((ws) => isDir(join2(frHome(), ".cache", "fr", ws)));
+      const keep = readWorkspaces(path).some((ws) => isDir(join3(frHome(), ".cache", "fr", ws)));
       if (!keep)
         rmSync(path, { force: true });
     } else if (name.endsWith(".json.lock") && stat.isDirectory()) {
@@ -353,15 +381,15 @@ function writePipelineSentinel(sessionID, skill, cwd, key) {
     const repoRoot = git(cwd, "rev-parse", "--show-toplevel") ?? "";
     if (!repoRoot)
       return;
-    if (!isDir(join2(repoRoot, ".git")))
+    if (!isDir(join3(repoRoot, ".git")))
       return;
     const dir = sentinelDir();
     mkdirSync(dir, { recursive: true });
     gc(dir);
-    const sentinel = join2(dir, `${key || sessionID}.json`);
+    const sentinel = join3(dir, `${key || sessionID}.json`);
     sentinelLock(sentinel, 20);
     try {
-      const carried = existsSync(sentinel) && readRepoRoot(sentinel) === repoRoot ? readWorkspaces(sentinel).filter((ws) => isDir(join2(frHome(), ".cache", "fr", ws))) : [];
+      const carried = existsSync(sentinel) && readRepoRoot(sentinel) === repoRoot ? readWorkspaces(sentinel).filter((ws) => isDir(join3(frHome(), ".cache", "fr", ws))) : [];
       const body = {
         repo_root: repoRoot,
         skill,
@@ -383,17 +411,504 @@ function writePipelineSentinel(sessionID, skill, cwd, key) {
   } catch {}
 }
 
+// packages/fr-harness-core/src/approval.ts
+var SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+var RESERVED = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{"]);
+var WRAPPERS = {
+  env: new Set(["-u", "-C", "-S", "-P"]),
+  command: new Set,
+  builtin: new Set,
+  exec: new Set(["-a"]),
+  nohup: new Set,
+  time: new Set,
+  xargs: new Set(["-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a", "-J", "-R", "-S"]),
+  sudo: new Set(["-u", "-g", "-h", "-p", "-C", "-D", "-U", "-r", "-t"]),
+  doas: new Set(["-u", "-C"]),
+  nice: new Set(["-n"]),
+  timeout: new Set(["-s", "-k", "--signal", "--kill-after"]),
+  stdbuf: new Set(["-i", "-o", "-e"]),
+  caffeinate: new Set(["-t", "-w"])
+};
+var UV_RUN_VALUES = new Set(["--with", "--project", "--directory", "--python", "--package", "--extra", "--group", "--env-file", "-p"]);
+var API_VALUES = new Set(["-H", "--header", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"]);
+var API_FIELDS = new Set(["-f", "-F", "--field", "--raw-field"]);
+var ALWAYS_MUTATIONS = [
+  "mergePullRequest",
+  "enqueuePullRequest",
+  "enablePullRequestAutoMerge",
+  "markPullRequestReadyForReview",
+  "addLabelsToLabelable",
+  "removeLabelsFromLabelable",
+  "clearLabelsFromLabelable"
+];
+var LABEL_MUTATIONS = ["updatePullRequest", "updateIssue"];
+var APPROVAL_LABELS = new Set(["approved-fr", "preapproved-fr", "fr-queue:release"]);
+var MAX_DEPTH = 4;
+function addProtected(label) {
+  return APPROVAL_LABELS.has(label) || label.startsWith("gate:") && label.endsWith("-passed");
+}
+function removeProtected(label) {
+  return label.startsWith("gate:") && !label.endsWith("-passed");
+}
+function defProtected(label) {
+  return APPROVAL_LABELS.has(label) || label.startsWith("gate:");
+}
+function namesProtected(text) {
+  return text.includes("approved-fr") || text.includes("fr-queue:release") || /gate:[a-z0-9@._-]*-passed/.test(text);
+}
+function lex(s) {
+  const cmds = [{ words: [], sep: "", bodies: [] }];
+  const pending = [];
+  let w = "";
+  let inWord = false;
+  let redirect = false;
+  let heredoc = 0;
+  const n = s.length;
+  const endWord = () => {
+    if (inWord) {
+      if (heredoc)
+        pending.push({ cmd: cmds.length - 1, delim: w, strip: heredoc === 2 });
+      else if (!redirect)
+        cmds[cmds.length - 1].words.push(w);
+      heredoc = 0;
+      redirect = false;
+    }
+    w = "";
+    inWord = false;
+  };
+  const endCmd = (sep) => {
+    endWord();
+    cmds[cmds.length - 1].sep = sep;
+    cmds.push({ words: [], sep: "", bodies: [] });
+  };
+  let i = 0;
+  while (i < n) {
+    const c = s[i];
+    if (c === " " || c === "\t") {
+      endWord();
+      i += 1;
+    } else if (c === `
+`) {
+      endCmd(`
+`);
+      i += 1;
+      for (const doc of pending.splice(0)) {
+        let body = "";
+        while (i < n) {
+          let end = s.indexOf(`
+`, i);
+          if (end < 0)
+            end = n;
+          let line = s.slice(i, end);
+          i = end + 1;
+          if (doc.strip)
+            line = line.replace(/^\t+/, "");
+          if (line === doc.delim)
+            break;
+          body += `${line}
+`;
+        }
+        cmds[doc.cmd].bodies.push(body);
+      }
+    } else if (c === "\\") {
+      if (s[i + 1] === `
+`) {
+        i += 2;
+      } else {
+        if (i + 1 < n)
+          w += s[i + 1];
+        inWord = true;
+        i += 2;
+      }
+    } else if (c === "'") {
+      let end = s.indexOf("'", i + 1);
+      if (end < 0)
+        end = n;
+      w += s.slice(i + 1, end);
+      inWord = true;
+      i = end + 1;
+    } else if (c === '"') {
+      i += 1;
+      while (i < n && s[i] !== '"') {
+        if (s[i] === "\\" && i + 1 < n && '$`"\\\n'.includes(s[i + 1])) {
+          if (s[i + 1] !== `
+`)
+            w += s[i + 1];
+          i += 2;
+        } else {
+          w += s[i];
+          i += 1;
+        }
+      }
+      inWord = true;
+      i += 1;
+    } else if (c === "$" && s[i + 1] === "'") {
+      i += 2;
+      while (i < n && s[i] !== "'") {
+        if (s[i] === "\\" && i + 1 < n) {
+          w += s[i + 1];
+          i += 2;
+        } else {
+          w += s[i];
+          i += 1;
+        }
+      }
+      inWord = true;
+      i += 1;
+    } else if (c === "$" && s[i + 1] === "(") {
+      endCmd("$(");
+      i += 2;
+    } else if (c === "#" && !inWord) {
+      while (i < n && s[i] !== `
+`)
+        i += 1;
+    } else if (c === ";") {
+      endCmd(";");
+      i += s[i + 1] === ";" || s[i + 1] === "&" ? 2 : 1;
+    } else if (c === "&") {
+      if (s[i + 1] === "&") {
+        endCmd("&&");
+        i += 2;
+      } else if (s[i + 1] === ">") {
+        endWord();
+        redirect = true;
+        i += 2;
+        if (s[i] === ">")
+          i += 1;
+      } else {
+        endCmd("&");
+        i += 1;
+      }
+    } else if (c === "|") {
+      if (s[i + 1] === "|") {
+        endCmd("||");
+        i += 2;
+      } else {
+        endCmd("|");
+        i += s[i + 1] === "&" ? 2 : 1;
+      }
+    } else if (c === "(" || c === ")" || c === "`") {
+      endCmd(c);
+      i += 1;
+    } else if (c === "<" || c === ">") {
+      if (inWord && /^[0-9]+$/.test(w)) {
+        w = "";
+        inWord = false;
+      } else {
+        endWord();
+      }
+      if (s[i + 1] === "(") {
+        endCmd("(");
+        i += 2;
+      } else if (s.startsWith("<<<", i)) {
+        redirect = true;
+        i += 3;
+      } else if (s.startsWith("<<-", i)) {
+        heredoc = 2;
+        i += 3;
+      } else if (s.startsWith("<<", i)) {
+        heredoc = 1;
+        i += 2;
+      } else {
+        i += 1;
+        while (i < n && "<>&|".includes(s[i]))
+          i += 1;
+        redirect = true;
+      }
+    } else {
+      w += c;
+      inWord = true;
+      i += 1;
+    }
+  }
+  endCmd("");
+  return cmds;
+}
+function basename(word) {
+  return word.slice(word.lastIndexOf("/") + 1);
+}
+var ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+function head(words, from) {
+  let i = from;
+  const n = words.length;
+  for (;; ) {
+    while (i < n && (ASSIGNMENT.test(words[i]) || RESERVED.has(words[i])))
+      i += 1;
+    if (i >= n)
+      return -1;
+    const b = basename(words[i]);
+    if (Object.hasOwn(WRAPPERS, b)) {
+      if (b === "command" && i + 1 < n && /^-[vV]/.test(words[i + 1]))
+        return -1;
+      const values = WRAPPERS[b];
+      i += 1;
+      while (i < n && words[i].startsWith("-") && words[i] !== "-") {
+        if (words[i] === "--") {
+          i += 1;
+          break;
+        }
+        i += values.has(words[i]) ? 2 : 1;
+      }
+      if (b === "timeout" && i < n && /^[0-9.]+[smhd]?$/.test(words[i]))
+        i += 1;
+      continue;
+    }
+    if (b === "uv" && words[i + 1] === "run") {
+      i += 2;
+      while (i < n && words[i].startsWith("-"))
+        i += UV_RUN_VALUES.has(words[i]) ? 2 : 1;
+      continue;
+    }
+    return i;
+  }
+}
+function shellReader(words) {
+  const i = head(words, 0);
+  if (i < 0 || !SHELLS.has(basename(words[i])))
+    return false;
+  return words.slice(i + 1).every((x) => x.startsWith("-") && !/^-[A-Za-z]*c[A-Za-z]*$/.test(x));
+}
+function flagValues(args, names) {
+  const out = [];
+  for (let j = 0;j < args.length; j += 1) {
+    for (const name of names) {
+      if (args[j] === name && j + 1 < args.length)
+        out.push(args[j + 1]);
+      else if (args[j].startsWith(`${name}=`))
+        out.push(args[j].slice(name.length + 1));
+    }
+  }
+  return out;
+}
+function labelsOf(values) {
+  return values.flatMap((v) => v.split(",")).map((l) => l.trim().toLowerCase());
+}
+function judgeApi(args) {
+  let method = "";
+  let route = "";
+  let input = false;
+  const fields = [];
+  for (let j = 0;j < args.length; ) {
+    const a = args[j];
+    if (a === "-X" || a === "--method") {
+      method = args[j + 1] ?? "";
+      j += 2;
+    } else if (a.startsWith("--method=")) {
+      method = a.slice(9);
+      j += 1;
+    } else if (a.startsWith("-X")) {
+      method = a.slice(2);
+      j += 1;
+    } else if (API_FIELDS.has(a)) {
+      fields.push(args[j + 1] ?? "");
+      j += 2;
+    } else if (a.startsWith("--field=") || a.startsWith("--raw-field=")) {
+      fields.push(a.slice(a.indexOf("=") + 1));
+      j += 1;
+    } else if (/^-[fF]./.test(a)) {
+      fields.push(a.slice(2));
+      j += 1;
+    } else if (a === "--input") {
+      input = true;
+      j += 2;
+    } else if (API_VALUES.has(a)) {
+      j += 2;
+    } else {
+      if (!a.startsWith("-") && route === "")
+        route = a;
+      j += 1;
+    }
+  }
+  method = method.toUpperCase() || (fields.length > 0 || input ? "POST" : "GET");
+  route = route.replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/^\/+/, "").replace(/\?.*$/, "").toLowerCase().replace(/%3a/g, ":");
+  if (route === "graphql") {
+    const text = args.join(" ");
+    const hit = ALWAYS_MUTATIONS.find((m) => text.includes(m)) ?? (text.includes("labelIds") ? LABEL_MUTATIONS.find((m) => text.includes(m)) : undefined);
+    return hit ? `gh api graphql ${hit}` : undefined;
+  }
+  if (method === "GET" || method === "HEAD")
+    return;
+  const matched = `gh api ${method} ${route}`;
+  if (/(^|\/)pulls\/[^/]+\/merge$/.test(route))
+    return matched;
+  const issueLabels = /(^|\/)issues\/[^/]+\/labels(\/(.*))?$/.exec(route);
+  if (issueLabels) {
+    const name = issueLabels[3];
+    if (name)
+      return method === "DELETE" && removeProtected(name) ? matched : undefined;
+    if (method === "PUT" || method === "DELETE")
+      return matched;
+    return fields.some((f) => namesProtected(f.toLowerCase())) ? matched : undefined;
+  }
+  const definition = /(^|\/)repos\/[^/]+\/[^/]+\/labels\/(.+)$/.exec(route);
+  if (definition)
+    return (method === "PATCH" || method === "DELETE") && defProtected(definition[2]) ? matched : undefined;
+  if (/(^|\/)(issues|pulls)\/[^/]+$/.test(route) && fields.some((f) => f.startsWith("labels")))
+    return matched;
+  return;
+}
+function judgeGh(args) {
+  if (args.includes("--help") || args.includes("-h"))
+    return;
+  const pos = [];
+  for (let j = 0;j < args.length && pos.length < 2; ) {
+    if (args[j] === "-R" || args[j] === "--repo")
+      j += 2;
+    else {
+      if (!args[j].startsWith("-"))
+        pos.push(args[j]);
+      j += 1;
+    }
+  }
+  const [sub, verb] = pos;
+  if (sub === "pr" && verb === "merge")
+    return "gh pr merge";
+  if (sub === "pr" && verb === "ready")
+    return args.some((a) => a === "--undo" || a.startsWith("--undo=")) ? undefined : "gh pr ready";
+  if ((sub === "pr" || sub === "issue") && verb === "edit") {
+    const added = labelsOf(flagValues(args, ["--add-label"])).find(addProtected);
+    if (added !== undefined)
+      return `gh ${sub} edit --add-label ${added}`;
+    const removed = labelsOf(flagValues(args, ["--remove-label"])).find(removeProtected);
+    if (removed !== undefined)
+      return `gh ${sub} edit --remove-label ${removed}`;
+    return;
+  }
+  if ((sub === "pr" || sub === "issue") && verb === "create") {
+    const added = labelsOf(flagValues(args, ["--label", "-l"])).find(addProtected);
+    return added === undefined ? undefined : `gh ${sub} create --label ${added}`;
+  }
+  if (sub === "label" && (verb === "delete" || verb === "edit")) {
+    const at = args.indexOf(verb);
+    const named = args.slice(at + 1).map((a) => a.toLowerCase()).find(defProtected);
+    return named === undefined ? undefined : `gh label ${verb} ${named}`;
+  }
+  if (sub === "api")
+    return judgeApi(args.slice(args.indexOf("api") + 1));
+  return;
+}
+function judgeWords(words, from, depth) {
+  const i = head(words, from);
+  if (i < 0)
+    return;
+  const b = basename(words[i]);
+  if (b === "gh")
+    return judgeGh(words.slice(i + 1));
+  if (SHELLS.has(b)) {
+    for (let j = i + 1;j < words.length && words[j].startsWith("-") && words[j] !== "--"; j += 1) {
+      if (/^-[A-Za-z]*c[A-Za-z]*$/.test(words[j]))
+        return j + 1 < words.length ? judge(words[j + 1], depth + 1) : undefined;
+    }
+    return;
+  }
+  if (b === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec") {
+    const k2 = words.indexOf("--", i + 3);
+    if (k2 < 0)
+      return;
+    return words.length - k2 - 1 === 1 ? judge(words[k2 + 1], depth + 1) : judgeWords(words, k2 + 1, depth);
+  }
+  const k = words.indexOf("--", i + 1);
+  return k < 0 ? undefined : judgeWords(words, k + 1, depth);
+}
+function judge(s, depth) {
+  if (depth > MAX_DEPTH)
+    return;
+  const cmds = lex(s);
+  const pipeline = [];
+  let id = 0;
+  cmds.forEach((cmd, k) => {
+    pipeline[k] = id;
+    if (cmd.sep !== "|")
+      id += 1;
+  });
+  for (let k = 0;k < cmds.length; k += 1) {
+    const matched = judgeWords(cmds[k].words, 0, depth);
+    if (matched)
+      return matched;
+    if (cmds[k].bodies.length === 0)
+      continue;
+    if (!cmds.some((other, m) => pipeline[m] === pipeline[k] && shellReader(other.words)))
+      continue;
+    for (const body of cmds[k].bodies) {
+      const inBody = judge(body, depth + 1);
+      if (inBody)
+        return inBody;
+    }
+  }
+  return;
+}
+function matchApprovalCommand(command) {
+  try {
+    if (!command.includes("gh") || !/merge|ready|label|enqueue|approved|passed|fr-queue/i.test(command))
+      return;
+    return judge(command, 0);
+  } catch {
+    return;
+  }
+}
+function isDir2(path) {
+  try {
+    return statSync4(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function runWorkspace(sessionIDs) {
+  try {
+    for (const id of sessionIDs) {
+      const bound = boundWorktree(id);
+      if (bound)
+        return `workspace ${bound}`;
+    }
+    for (const id of sessionIDs) {
+      if (!id || id.includes("/"))
+        continue;
+      const sentinel = sentinelPath(id);
+      if (!existsSync2(sentinel))
+        continue;
+      const repoRoot = readRepoRoot(sentinel);
+      if (!repoRoot)
+        continue;
+      const ws = readWorkspaces(sentinel).map((entry) => join4(frHome(), ".cache", "fr", entry)).find(isDir2);
+      return ws ? `workspace ${ws}` : `its fr pipeline in ${repoRoot}`;
+    }
+  } catch {}
+  return;
+}
+function approvalRefusal(matched, where) {
+  return `fr-approval-guard: this session works on an fr run (${where}), so it may not run \`${matched}\`. ` + "Merging a PR, marking one ready, adding approved-fr, preapproved-fr or a gate's pass label, and " + "removing a gate's label are the operator's, or a session's outside the run: ask the operator.";
+}
+async function decideApproval(command, sessionIDs) {
+  try {
+    const matched = matchApprovalCommand(command);
+    if (!matched)
+      return;
+    const where = runWorkspace(await sessionIDs());
+    return where ? approvalRefusal(matched, where) : undefined;
+  } catch {
+    return;
+  }
+}
+
+// packages/fr-harness-core/src/bind.ts
+import { realpathSync as realpathSync4, statSync as statSync8 } from "fs";
+import { isAbsolute as isAbsolute6, resolve as resolve3 } from "path";
+
+// packages/fr-harness-core/src/guard.ts
+import { existsSync as existsSync4, readFileSync as readFileSync4, realpathSync as realpathSync3, rmSync as rmSync2, statSync as statSync7, utimesSync } from "fs";
+import { isAbsolute as isAbsolute5, join as join7, resolve as resolve2 } from "path";
+
 // packages/fr-harness-core/src/marker.ts
-import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync as readdirSync2, realpathSync as realpathSync2, statSync as statSync4 } from "fs";
+import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync2, realpathSync as realpathSync2, statSync as statSync6 } from "fs";
 import { homedir as homedir2 } from "os";
-import { basename, dirname, isAbsolute as isAbsolute4, join as join4, relative, resolve } from "path";
+import { basename as basename2, dirname, isAbsolute as isAbsolute4, join as join6, relative, resolve } from "path";
 
 // packages/fr-harness-core/src/fr.ts
-import { accessSync as accessSync2, constants as constants2, realpathSync, statSync as statSync3 } from "fs";
-import { delimiter as delimiter2, isAbsolute as isAbsolute3, join as join3 } from "path";
+import { accessSync as accessSync2, constants as constants2, realpathSync, statSync as statSync5 } from "fs";
+import { delimiter as delimiter2, isAbsolute as isAbsolute3, join as join5 } from "path";
 function executableFile(path) {
   try {
-    if (!statSync3(path).isFile())
+    if (!statSync5(path).isFile())
       return null;
     accessSync2(path, constants2.X_OK);
     return realpathSync(path);
@@ -411,7 +926,7 @@ function resolveFr(env = process.env) {
   for (const dir of (env.PATH ?? "").split(delimiter2)) {
     if (!dir || !isAbsolute3(dir))
       continue;
-    const found = executableFile(join3(dir, "fr"));
+    const found = executableFile(join5(dir, "fr"));
     if (found !== null)
       return found;
   }
@@ -433,10 +948,10 @@ function realpath(path) {
 }
 function nearestExistingAncestor(path) {
   let dir = dirname(path);
-  while (!existsSync2(dir) && dir !== "/" && dir !== ".") {
+  while (!existsSync3(dir) && dir !== "/" && dir !== ".") {
     dir = dirname(dir);
   }
-  return existsSync2(dir) ? dir : null;
+  return existsSync3(dir) ? dir : null;
 }
 function gitToplevel(dir) {
   const out = git(dir, "rev-parse", "--show-toplevel");
@@ -475,28 +990,28 @@ function frPaths(toplevel) {
   pathsCache.set(toplevel, result);
   return result;
 }
-function isDir2(path) {
+function isDir3(path) {
   try {
-    return statSync4(path).isDirectory();
+    return statSync6(path).isDirectory();
   } catch {
     return false;
   }
 }
 function isFile2(path) {
   try {
-    return statSync4(path).isFile();
+    return statSync6(path).isFile();
   } catch {
     return false;
   }
 }
 function commonDirOf(toplevel) {
-  const dot = join4(toplevel, ".git");
+  const dot = join6(toplevel, ".git");
   let gitDir;
   try {
-    if (statSync4(dot).isDirectory()) {
+    if (statSync6(dot).isDirectory()) {
       gitDir = dot;
     } else {
-      const line = readFileSync2(dot, "utf-8").split(`
+      const line = readFileSync3(dot, "utf-8").split(`
 `)[0] ?? "";
       if (!line.startsWith("gitdir: "))
         return null;
@@ -506,7 +1021,7 @@ function commonDirOf(toplevel) {
     return null;
   }
   try {
-    return resolve(gitDir, readFileSync2(join4(gitDir, "commondir"), "utf-8").split(`
+    return resolve(gitDir, readFileSync3(join6(gitDir, "commondir"), "utf-8").split(`
 `)[0]?.trim() ?? "");
   } catch {
     return gitDir;
@@ -566,16 +1081,16 @@ function readSwitch(toplevel) {
 }
 function switchRefMaybe(toplevel) {
   const common = commonDirOf(toplevel);
-  if (common === null || !isDir2(common))
+  if (common === null || !isDir3(common))
     return true;
-  if (existsSync2(join4(common, "refs", "remotes", "origin", "fr")))
+  if (existsSync3(join6(common, "refs", "remotes", "origin", "fr")))
     return true;
-  if (existsSync2(join4(common, "refs", "remotes", "origin", "fr-config")))
+  if (existsSync3(join6(common, "refs", "remotes", "origin", "fr-config")))
     return true;
-  if (isDir2(join4(common, "reftable")))
+  if (isDir3(join6(common, "reftable")))
     return true;
   try {
-    return readFileSync2(join4(common, "packed-refs"), "utf-8").split(`
+    return readFileSync3(join6(common, "packed-refs"), "utf-8").split(`
 `).map((line) => line.replace(/\r$/, "")).some((line) => line.endsWith(" refs/remotes/origin/fr") || line.endsWith(" refs/remotes/origin/fr-config"));
   } catch {
     return false;
@@ -613,21 +1128,21 @@ function placementEnabled(toplevel) {
 function frEnabled(toplevel) {
   try {
     for (const entry of readdirSync2(`${toplevel}/.devcontainer`)) {
-      if (existsSync2(`${toplevel}/.devcontainer/${entry}/devcontainer.json`))
+      if (existsSync3(`${toplevel}/.devcontainer/${entry}/devcontainer.json`))
         return true;
     }
   } catch {}
-  if (isDir2(`${toplevel}/docs/fr/plans`))
+  if (isDir3(`${toplevel}/docs/fr/plans`))
     return true;
-  if (isDir2(`${toplevel}/docs/fr/implemented/plans`))
+  if (isDir3(`${toplevel}/docs/fr/implemented/plans`))
     return true;
-  if (isDir2(`${toplevel}/docs/fr/archived-plans`))
+  if (isDir3(`${toplevel}/docs/fr/archived-plans`))
     return true;
-  if (isDir2(`${toplevel}/docs/superpowers/plans`))
+  if (isDir3(`${toplevel}/docs/superpowers/plans`))
     return true;
-  if (isDir2(`${toplevel}/docs/superpowers/implemented/plans`))
+  if (isDir3(`${toplevel}/docs/superpowers/implemented/plans`))
     return true;
-  if (isDir2(`${toplevel}/docs/superpowers/archived-plans`))
+  if (isDir3(`${toplevel}/docs/superpowers/archived-plans`))
     return true;
   if (placementEnabled(toplevel))
     return true;
@@ -638,7 +1153,7 @@ function frEnabled(toplevel) {
     return false;
   if (paths.placement === "quiet" || paths.placement === "stealth")
     return true;
-  return paths.plansDir !== undefined && isAbsolute4(paths.plansDir) && isDir2(paths.plansDir);
+  return paths.plansDir !== undefined && isAbsolute4(paths.plansDir) && isDir3(paths.plansDir);
 }
 function gitDirsDiffer(toplevel) {
   const common = git(toplevel, "rev-parse", "--git-common-dir");
@@ -650,29 +1165,29 @@ function gitDirsDiffer(toplevel) {
   return rcommon !== rgitdir;
 }
 function hasContainerEvidence() {
-  return existsSync2("/.dockerenv") || existsSync2("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
+  return existsSync3("/.dockerenv") || existsSync3("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
 }
 function branchDrift(toplevel, markerBranch) {
   if (!markerBranch)
     return;
-  const head = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
-  if (head === undefined)
+  const head2 = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
+  if (head2 === undefined)
     return;
-  return head !== markerBranch ? { marker: markerBranch, head } : undefined;
+  return head2 !== markerBranch ? { marker: markerBranch, head: head2 } : undefined;
 }
 function readMarker(toplevel) {
   try {
-    return JSON.parse(readFileSync2(`${toplevel}/.fr-isolation`, "utf-8"));
+    return JSON.parse(readFileSync3(`${toplevel}/.fr-isolation`, "utf-8"));
   } catch {
     return null;
   }
 }
 function hasValidIsolationMarker(toplevel) {
   const markerPath = `${toplevel}/.fr-isolation`;
-  if (!existsSync2(markerPath))
+  if (!existsSync3(markerPath))
     return false;
   try {
-    const marker = JSON.parse(readFileSync2(markerPath, "utf-8"));
+    const marker = JSON.parse(readFileSync3(markerPath, "utf-8"));
     const mode = marker.mode ?? "worktree";
     const recorded = marker.toplevel ? realpath(marker.toplevel) : "";
     if (recorded !== toplevel)
@@ -696,8 +1211,8 @@ function globMatch(pattern, value) {
 var PROTECTED_FILES = [".fr/isolation-allow", ".fr-isolation-allow", ".fr-isolation"];
 function sameFile(a, b) {
   try {
-    const sa = statSync4(a);
-    const sb = statSync4(b);
+    const sa = statSync6(a);
+    const sb = statSync6(b);
     return sa.dev === sb.dev && sa.ino === sb.ino;
   } catch {
     return false;
@@ -709,7 +1224,7 @@ function allowlistProtected(toplevel, file, rel) {
     return true;
   if (PROTECTED_FILES.includes(lc))
     return true;
-  if (existsSync2(file) && PROTECTED_FILES.some((p) => sameFile(file, join4(toplevel, p))))
+  if (existsSync3(file) && PROTECTED_FILES.some((p) => sameFile(file, join6(toplevel, p))))
     return true;
   const name = lc.slice(lc.lastIndexOf("/") + 1);
   if (!/[^\x20-\x7e]/.test(name))
@@ -718,7 +1233,7 @@ function allowlistProtected(toplevel, file, rel) {
   if (segments.length === 1 || segments.length === 2 && segments[0] === ".fr")
     return true;
   const parent = dirname(file);
-  return sameFile(parent, toplevel) || sameFile(parent, join4(toplevel, ".fr"));
+  return sameFile(parent, toplevel) || sameFile(parent, join6(toplevel, ".fr"));
 }
 function matchesAllowlist(toplevel, file) {
   const fresh = `${toplevel}/.fr/isolation-allow`;
@@ -734,7 +1249,7 @@ function matchesAllowlist(toplevel, file) {
     return false;
   if (allowlistProtected(toplevel, rfile, rel))
     return false;
-  const lines = readFileSync2(allowPath, "utf-8").split(`
+  const lines = readFileSync3(allowPath, "utf-8").split(`
 `);
   for (const raw of lines) {
     const pattern = raw.trim();
@@ -746,15 +1261,15 @@ function matchesAllowlist(toplevel, file) {
   return false;
 }
 function resolvedDir(path) {
-  return isDir2(path) ? realpath(path) : null;
+  return isDir3(path) ? realpath(path) : null;
 }
 function quietWorktreePath(common) {
-  if (basename(common) !== ".git")
+  if (basename2(common) !== ".git")
     return null;
   const home = process.env.HOME || homedir2();
   if (!home)
     return null;
-  return join4(home, ".cache", "fr", "worktrees", basename(dirname(common)), "fr");
+  return join6(home, ".cache", "fr", "worktrees", basename2(dirname(common)), "fr");
 }
 function configTreeOk(depth, names) {
   return names.filter((n) => n !== "").every((n) => {
@@ -771,7 +1286,7 @@ function configCheckoutOk(toplevel, depth) {
 }
 function isQuietFrWorktree(toplevel) {
   try {
-    if (!statSync4(join4(toplevel, ".git")).isFile())
+    if (!statSync6(join6(toplevel, ".git")).isFile())
       return false;
   } catch {
     return false;
@@ -783,7 +1298,7 @@ function isQuietFrWorktree(toplevel) {
   const rawWant = quietWorktreePath(common);
   if (rawWant === null)
     return false;
-  const branch = ["fr", "fr-config"].find((name) => resolvedDir(join4(dirname(rawWant), name)) === toplevel);
+  const branch = ["fr", "fr-config"].find((name) => resolvedDir(join6(dirname(rawWant), name)) === toplevel);
   if (branch === undefined)
     return false;
   if (git(toplevel, "symbolic-ref", "--quiet", "HEAD") !== `refs/heads/${branch}`)
@@ -808,7 +1323,7 @@ function localRepo(repo) {
 function repoDir(repo) {
   let p = repo.startsWith("file://") ? repo.slice("file://".length) : repo;
   if (p.startsWith("~/"))
-    p = join4(process.env.HOME || homedir2(), p.slice(2));
+    p = join6(process.env.HOME || homedir2(), p.slice(2));
   return isAbsolute4(p) ? resolvedDir(p) : null;
 }
 function sameRepo(a, b) {
@@ -818,21 +1333,21 @@ function sameRepo(a, b) {
   }
   return a.replace(/\/$/, "") === b.replace(/\/$/, "");
 }
-function stealthHeadMatches(name, branch, head) {
+function stealthHeadMatches(name, branch, head2) {
   if (!/^stealth--./.test(name))
     return false;
-  if (branch === head)
+  if (branch === head2)
     return true;
-  return head === `${branch}-config` && /^stealth--.+-config$/.test(name);
+  return head2 === `${branch}-config` && /^stealth--.+-config$/.test(name);
 }
 function isStealthClone(toplevel) {
-  if (!isDir2(join4(toplevel, ".git")))
+  if (!isDir3(join6(toplevel, ".git")))
     return false;
-  if (!/^stealth--./.test(basename(toplevel)))
+  if (!/^stealth--./.test(basename2(toplevel)))
     return false;
   const url = git(toplevel, "config", "--get", "remote.origin.url");
-  const head = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
-  if (url === undefined || head === undefined)
+  const head2 = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
+  if (url === undefined || head2 === undefined)
     return false;
   const parent = dirname(toplevel);
   let entries;
@@ -842,8 +1357,8 @@ function isStealthClone(toplevel) {
     return false;
   }
   for (const entry of entries.sort()) {
-    const ws = join4(parent, entry);
-    if (!existsSync2(join4(ws, ".fr-isolation")))
+    const ws = join6(parent, entry);
+    if (!existsSync3(join6(ws, ".fr-isolation")))
       continue;
     const marker = readMarker(ws);
     if (!marker || marker.placement !== "stealth")
@@ -857,9 +1372,9 @@ function isStealthClone(toplevel) {
     const branch = ref.slice(at + 1);
     if (branch.includes(":") || branch.startsWith("-"))
       continue;
-    if (!stealthHeadMatches(basename(toplevel), branch, head))
+    if (!stealthHeadMatches(basename2(toplevel), branch, head2))
       continue;
-    if (branch !== head && !configCheckoutOk(toplevel, 1))
+    if (branch !== head2 && !configCheckoutOk(toplevel, 1))
       continue;
     if (!sameRepo(ref.slice(0, at), url))
       continue;
@@ -887,7 +1402,7 @@ function resolveMarker(file) {
     return { toplevel, frEnabled: true, hasValidMarker };
   if (placementWriteTarget(toplevel))
     return { toplevel, frEnabled: true, hasValidMarker, placementTarget: true };
-  const marker = existsSync2(`${toplevel}/.fr-isolation`) ? readMarker(toplevel) : null;
+  const marker = existsSync3(`${toplevel}/.fr-isolation`) ? readMarker(toplevel) : null;
   const drift = marker && (marker.mode ?? "worktree") === "worktree" ? branchDrift(toplevel, marker.branch) : undefined;
   return { toplevel, frEnabled: true, hasValidMarker, drift };
 }
@@ -936,7 +1451,7 @@ var FR_RUN_START = new RegExp(`^${S}*fr${S}+run${S}+start(${S}|$)`);
 var FR_ISOLATION = new RegExp(`^${S}*fr${S}+isolation(${S}|$)`);
 function realDir(path) {
   try {
-    if (!statSync5(path).isDirectory())
+    if (!statSync7(path).isDirectory())
       return;
     return realpathSync3(path);
   } catch {
@@ -951,7 +1466,7 @@ function toplevelOf(dir) {
   return top === undefined ? undefined : realDir(top);
 }
 function resolveFrom(base, path) {
-  return realDir(isAbsolute5(path) ? path : join5(base, path)) ?? path;
+  return realDir(isAbsolute5(path) ? path : join7(base, path)) ?? path;
 }
 function markerValid(dir) {
   if (realDir(dir) === undefined)
@@ -959,12 +1474,12 @@ function markerValid(dir) {
   const top = toplevelOf(dir);
   if (!top)
     return false;
-  const markerPath = join5(top, ".fr-isolation");
-  if (!existsSync3(markerPath))
+  const markerPath = join7(top, ".fr-isolation");
+  if (!existsSync4(markerPath))
     return false;
   let marker;
   try {
-    marker = JSON.parse(readFileSync3(markerPath, "utf-8"));
+    marker = JSON.parse(readFileSync4(markerPath, "utf-8"));
   } catch {
     return false;
   }
@@ -982,7 +1497,7 @@ function markerValid(dir) {
     return resolveFrom(top, common) !== resolveFrom(top, gitdir);
   }
   if (mode === "external") {
-    return existsSync3("/.dockerenv") || existsSync3("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
+    return existsSync4("/.dockerenv") || existsSync4("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
   }
   return false;
 }
@@ -1018,7 +1533,7 @@ function healOrphaned(sentinel, rroot) {
       }
       live = false;
       for (const ws of workspaces) {
-        const real = realDir(join5(process.env.HOME ?? "", ".cache", "fr", ws));
+        const real = realDir(join7(process.env.HOME ?? "", ".cache", "fr", ws));
         if (real && listed.has(real)) {
           live = true;
           break;
@@ -1059,7 +1574,7 @@ function decide(command, cwd, sessionID, options) {
     return;
   const sentinel = sentinelPath(sessionID);
   try {
-    if (!statSync5(sentinel).isFile())
+    if (!statSync7(sentinel).isFile())
       return;
   } catch {
     return;
@@ -1161,7 +1676,7 @@ function bindRunner(timeoutMs = DEFAULT_BIND_TIMEOUT_MS) {
 }
 function realDir2(path) {
   try {
-    return statSync6(path).isDirectory() ? realpathSync4(path) : undefined;
+    return statSync8(path).isDirectory() ? realpathSync4(path) : undefined;
   } catch {
     return;
   }
@@ -1204,48 +1719,16 @@ function unbindArgs(sessionID) {
   return ["isolation", "detach", "--session", sessionID];
 }
 
-// packages/fr-harness-core/src/binding.ts
-import { readFileSync as readFileSync4, statSync as statSync7 } from "fs";
-import { join as join6 } from "path";
-function sessionsDir(env = process.env) {
-  const override = env.FR_SESSIONS_DIR;
-  if (typeof override === "string" && override !== "")
-    return override;
-  const home = env.HOME;
-  return typeof home === "string" && home !== "" ? join6(home, ".cache", "fr", "sessions") : undefined;
-}
-function indexableSession(sessionID) {
-  return sessionID !== "" && !sessionID.includes("/") && sessionID !== "." && sessionID !== "..";
-}
-function boundWorktree(sessionID, env = process.env) {
-  try {
-    if (!indexableSession(sessionID))
-      return;
-    const dir = sessionsDir(env);
-    if (!dir)
-      return;
-    const index = JSON.parse(readFileSync4(join6(dir, `${sessionID}.json`), "utf8"));
-    if (typeof index !== "object" || index === null || Array.isArray(index))
-      return;
-    const worktree = index.worktree;
-    if (typeof worktree !== "string" || worktree === "")
-      return;
-    return statSync7(worktree).isDirectory() ? worktree : undefined;
-  } catch {
-    return;
-  }
-}
-
 // packages/fr-harness-core/src/edit.ts
 import { lstatSync, readlinkSync } from "fs";
 import { homedir as homedir3 } from "os";
-import { dirname as dirname2, join as join7, resolve as resolve4 } from "path";
+import { dirname as dirname2, join as join8, resolve as resolve4 } from "path";
 function expandHome(target) {
   const home = process.env.HOME || homedir3();
   if (target === "~")
     return home;
   if (target.startsWith("~/"))
-    return join7(home, target.slice(2));
+    return join8(home, target.slice(2));
   return target;
 }
 function normalizeTarget(directory, target) {
@@ -1282,8 +1765,8 @@ function decideEditPath(directory, target, resolve5 = resolveMarker) {
   if (matchesAllowlist(resolution.toplevel, file))
     return;
   if (resolution.drift) {
-    const { marker, head } = resolution.drift;
-    return `fr-isolation: edit to \`${target}\` blocked \u2014 this workspace was registered for ` + `${marker} but has ${head} checked out, so fr's state no longer describes it. ` + `Switch back with \`git switch ${marker}\`; to keep working on ${head}, then give ` + `it its own workspace with \`fr isolation up --branch ${head}\` (#553).`;
+    const { marker, head: head2 } = resolution.drift;
+    return `fr-isolation: edit to \`${target}\` blocked \u2014 this workspace was registered for ` + `${marker} but has ${head2} checked out, so fr's state no longer describes it. ` + `Switch back with \`git switch ${marker}\`; to keep working on ${head2}, then give ` + `it its own workspace with \`fr isolation up --branch ${head2}\` (#553).`;
   }
   return `fr-isolation: edit to \`${target}\` blocked \u2014 not inside an fr-isolation ` + "workspace." + switchDifferNote(resolution.toplevel) + " Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the " + "worktree; or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for " + "a deliberate base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).";
 }
@@ -1340,26 +1823,26 @@ async function idleNudgeFor(check, cwd, actedOn, sessionID, nameDirectory = fals
 }
 
 // packages/fr-harness-core/src/nag.ts
-import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname3, join as join8, resolve as resolve5 } from "path";
+import { existsSync as existsSync5, readdirSync as readdirSync4 } from "fs";
+import { dirname as dirname3, join as join9, resolve as resolve5 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
 }
 function checkoutAcceptanceDir(root) {
-  return join8(root, "docs", "acceptance");
+  return join9(root, "docs", "acceptance");
 }
 function hasAcceptance(root) {
   try {
-    if ((existsSync4(join8(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+    if ((existsSync5(join9(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
       return true;
     }
     const dir = checkoutAcceptanceDir(root);
-    const features = join8(dir, "features");
-    if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
+    const features = join9(dir, "features");
+    if (existsSync5(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
     }
-    return existsSync4(join8(dir, "matrix.yaml"));
+    return existsSync5(join9(dir, "matrix.yaml"));
   } catch {
     return false;
   }
@@ -1367,7 +1850,7 @@ function hasAcceptance(root) {
 function repoRootOf(directory) {
   let dir = resolve5(directory);
   for (;; ) {
-    if (existsSync4(join8(dir, ".git")))
+    if (existsSync5(join9(dir, ".git")))
       return dir;
     const parent = dirname3(dir);
     if (parent === dir)
@@ -1416,7 +1899,7 @@ function firstServe(served, sessionID) {
 }
 
 // packages/fr-harness-core/src/push.ts
-import { statSync as statSync8 } from "fs";
+import { statSync as statSync9 } from "fs";
 var SP = "[ \\t\\n\\v\\f\\r]";
 var NSP = "[^ \\t\\n\\v\\f\\r]";
 var GIT_PUSH = new RegExp(`(^|[^A-Za-z0-9_])git(${SP}+-${NSP}+(${SP}+[^ \\t\\n\\v\\f\\r-]${NSP}*)?)*${SP}+push($|[^A-Za-z0-9_-])`);
@@ -1437,7 +1920,7 @@ async function decidePush(command, cwd, sessionID, readState = defaultReader) {
     if (!sessionID)
       return;
     try {
-      if (!statSync8(sentinelPath(sessionID)).isFile())
+      if (!statSync9(sentinelPath(sessionID)).isFile())
         return;
     } catch {
       return;
@@ -1459,7 +1942,7 @@ async function decidePush(command, cwd, sessionID, readState = defaultReader) {
 }
 
 // packages/fr-harness-core/src/rules.ts
-import { join as join9 } from "path";
+import { join as join10 } from "path";
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1485,7 +1968,7 @@ function loadRules(dir, readdir, readFile, warn) {
   const rules = [];
   let complete = true;
   for (const name of names) {
-    const path = join9(dir, name);
+    const path = join10(dir, name);
     try {
       const text = readFile(path);
       const header = new RegExp(`Instructions from: \\S*[/\\\\]${escapeRe(name)}(?:\\s|$)`);
@@ -1512,16 +1995,16 @@ function missingRules(rules, system) {
 }
 
 // packages/fr-harness-core/src/segment.ts
-import { existsSync as existsSync5 } from "fs";
-import { dirname as dirname4, join as join10, resolve as resolve6 } from "path";
+import { existsSync as existsSync6 } from "fs";
+import { dirname as dirname4, join as join11, resolve as resolve6 } from "path";
 var MISSING = "\u2014";
 var SEGMENT_TIMEOUT_MS = 2000;
-function inGitRepo(cwd, exists = existsSync5) {
+function inGitRepo(cwd, exists = existsSync6) {
   if (!cwd)
     return false;
   let dir = resolve6(cwd);
   for (;; ) {
-    if (exists(join10(dir, ".git")))
+    if (exists(join11(dir, ".git")))
       return true;
     const parent = dirname4(dir);
     if (parent === dir)
@@ -1557,12 +2040,12 @@ async function readSegment(cwd, script, deps = {}) {
 // packages/fr-omp-extension/src/index.ts
 import { spawn } from "child_process";
 import { readdirSync as readdirSync6, readFileSync as readFileSync6 } from "fs";
-import { dirname as dirname6, isAbsolute as isAbsolute9, join as join13, resolve as resolve8 } from "path";
+import { dirname as dirname6, isAbsolute as isAbsolute9, join as join14, resolve as resolve8 } from "path";
 import { fileURLToPath as fileURLToPath3 } from "url";
 
 // packages/fr-omp-extension/src/release.ts
 import { readFileSync as readFileSync5 } from "fs";
-import { dirname as dirname5, join as join11 } from "path";
+import { dirname as dirname5, join as join12 } from "path";
 import { fileURLToPath } from "url";
 var PACKAGE_NAME = "@derio-net/fr-omp-extension";
 var PLUGIN_NAME = "super-fr";
@@ -1577,7 +2060,7 @@ function versionOf(path, name) {
   }
 }
 function readRelease(dir) {
-  return versionOf(join11(dir, "..", "..", ".claude-plugin", "plugin.json"), PLUGIN_NAME) ?? versionOf(join11(dir, "..", "package.json"), PACKAGE_NAME);
+  return versionOf(join12(dir, "..", "..", ".claude-plugin", "plugin.json"), PLUGIN_NAME) ?? versionOf(join12(dir, "..", "package.json"), PACKAGE_NAME);
 }
 function setVersionDir(dir) {
   const from = dir ?? MODULE_DIR;
@@ -1586,7 +2069,7 @@ function setVersionDir(dir) {
 setVersionDir(undefined);
 
 // packages/fr-omp-extension/src/paths.ts
-import { existsSync as existsSync6 } from "fs";
+import { existsSync as existsSync7 } from "fs";
 import { homedir as homedir4 } from "os";
 import { isAbsolute as isAbsolute7, resolve as resolve7 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
@@ -1788,7 +2271,7 @@ function isThere(path, base) {
     const segments = name.split("/");
     const glob = segments.findIndex((segment) => /[*?[{]/.test(segment));
     const fixed = expandHome(glob < 0 ? name : segments.slice(0, glob).join("/") || (name.startsWith("/") ? "/" : "."));
-    return isAbsolute7(fixed) ? existsSync6(fixed) : base === undefined || existsSync6(resolve7(base, fixed));
+    return isAbsolute7(fixed) ? existsSync7(fixed) : base === undefined || existsSync7(resolve7(base, fixed));
   }));
 }
 var bare = (text) => text.trim().replace(/^"(.*)"$/, "$1");
@@ -1831,8 +2314,8 @@ function isOmpOwnCommand(command) {
 }
 
 // packages/fr-omp-extension/src/scope.ts
-import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync9 } from "fs";
-import { join as join12, relative as relative2, isAbsolute as isAbsolute8 } from "path";
+import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync10 } from "fs";
+import { join as join13, relative as relative2, isAbsolute as isAbsolute8 } from "path";
 var MAX_SHELLS = 256;
 var PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,*?-]+$/;
 var PLACED_PROGRAMS = new Set([
@@ -1903,7 +2386,7 @@ function inside(root, path) {
   return rel === "" || !rel.startsWith("..") && !isAbsolute8(rel);
 }
 function walkRefusal(root, toplevel, resolve8, left) {
-  const own = join12(toplevel, ".git");
+  const own = join13(toplevel, ".git");
   const stack = [root];
   let seen = 0;
   while (stack.length > 0) {
@@ -1920,7 +2403,7 @@ function walkRefusal(root, toplevel, resolve8, left) {
         return `\`${root}\` holds more than ${MAX_WALK_ENTRIES} entries`;
       if (left() <= 0)
         return "the walk of its directory ran out of the call's budget";
-      const path = join12(dir, name);
+      const path = join13(dir, name);
       let stat;
       try {
         stat = lstatSync2(path);
@@ -1930,7 +2413,7 @@ function walkRefusal(root, toplevel, resolve8, left) {
       if (name === ".git") {
         if (path === own)
           continue;
-        const nested = resolve8(join12(dir, ".fr-ast-edit-scope"));
+        const nested = resolve8(join13(dir, ".fr-ast-edit-scope"));
         if (!nested.toplevel || nested.frEnabled && !nested.hasValidMarker) {
           return `\`${dir}\` is a nested git repository that is fr-enabled outside an fr-isolation workspace`;
         }
@@ -1976,21 +2459,21 @@ function astEditScope(base, target, resolve8, left = () => Infinity) {
   } catch (error) {
     return { verdict: "block", reason: error instanceof Error ? error.message : String(error) };
   }
-  let isDir3 = false;
+  let isDir4 = false;
   try {
-    isDir3 = statSync9(resolved).isDirectory();
+    isDir4 = statSync10(resolved).isDirectory();
   } catch {
-    isDir3 = false;
+    isDir4 = false;
   }
-  if (!glob && !isDir3)
+  if (!glob && !isDir4)
     return { verdict: "path" };
-  const resolution = resolve8(join12(resolved, ".fr-ast-edit-scope"));
+  const resolution = resolve8(join13(resolved, ".fr-ast-edit-scope"));
   if (!resolution.toplevel)
     return refusal(`\`${resolved}\` is inside no git repository`);
   if (resolution.frEnabled && !resolution.hasValidMarker) {
     return refusal(`\`${resolved}\` is inside an fr-enabled repo outside an fr-isolation workspace`);
   }
-  if (!isDir3)
+  if (!isDir4)
     return { verdict: "allow" };
   const walked = walkRefusal(resolved, resolution.toplevel, resolve8, left);
   return walked ? refusal(walked) : { verdict: "allow" };
@@ -2036,7 +2519,7 @@ var HARNESS = "omp";
 var DEFAULT_BUDGET_MS = 20000;
 var STATUS_KEY = "super-fr";
 var MODULE_DIR2 = dirname6(fileURLToPath3(import.meta.url));
-var PLUGIN_ROOT = join13(MODULE_DIR2, "..", "..");
+var PLUGIN_ROOT = join14(MODULE_DIR2, "..", "..");
 function frDetached(args, cwd) {
   const fr = resolveFr();
   if (fr === null)
@@ -2168,8 +2651,8 @@ function isolatedTask(input) {
 var SLASH_SKILL = /^\[IMPORTANT: User invoked the "([^"]+)" skill/;
 function createExtension(options = {}) {
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
-  const rulesDir = options.rulesDir ?? join13(PLUGIN_ROOT, "rules");
-  const statusScript = join13(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
+  const rulesDir = options.rulesDir ?? join14(PLUGIN_ROOT, "rules");
+  const statusScript = join14(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
   const readStatus = options.readStatus ?? ((cwd) => readSegment(cwd, statusScript));
   const bind = options.bindRunner ?? bindRunner();
   const detached = options.spawnDetached ?? frDetached;
@@ -2337,6 +2820,9 @@ function createExtension(options = {}) {
           const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
           if (pushRefusal)
             return block(pushRefusal);
+          const approvalRefusal2 = await decideApproval(command, async () => sid ? [sid, ...(await ancestry(sid)).ancestors] : []);
+          if (approvalRefusal2)
+            return block(approvalRefusal2);
           const written = stripPinPrefix(command);
           if (isOmpOwnCommand(written))
             return written === command ? undefined : { input: { ...input, command: written } };
