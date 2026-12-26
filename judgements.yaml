@@ -14,6 +14,60 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2261":
+    tier: 2
+    theme: review-loop
+    cx: L
+    severity: high
+    kind: defect
+    verified: false
+    detail: "Fixing a review finding invalidates the whole review, so a run can review again and again without a limit."
+    note: "Wave 38, review-convergence. 74 percent of one pilot's cost; wave 37 saw 25 rounds on one batch."
+  "super-fr#2262":
+    tier: 3
+    theme: review-loop
+    cx: M
+    severity: med
+    kind: defect
+    verified: false
+    detail: "After a review is reissued, old findings cannot keep their identity, and fr does not say in advance whether a resumed reviewer counts."
+    note: "Wave 38, review-convergence. Companion of #2261."
+  "super-fr#2263":
+    tier: 3
+    theme: fr-goal-guidance
+    cx: XS
+    severity: med
+    kind: defect
+    verified: false
+    detail: "The skill's command for opening the draft PR leaves out two required arguments, so it fails on the first try."
+    note: "Wave 38, goal-guidance."
+  "super-fr#2264":
+    tier: 3
+    theme: acceptance
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: "Brainstorm accepts a test row that names a spec or requirement that does not exist, and the check fails only later."
+    note: "Wave 38, goal-guidance."
+  "super-fr#2265":
+    tier: 4
+    theme: fr-goal-guidance
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: "The planning skill does not say which plan name a phase-split decision needs under quiet."
+    note: "Wave 38, goal-guidance."
+  "super-fr#2266":
+    tier: 4
+    theme: fr-goal-guidance
+    cx: S
+    severity: low
+    kind: defect
+    verified: false
+    detail: "The operator is asked to accept a review finding without being told that it will need a tracking issue."
+    note: "Wave 38, goal-guidance. Inferred from the source, not seen as a failure."
   "super-fr#2250":
     tier: 4
     theme: triage-queue
@@ -51021,6 +51075,29 @@ batches:
     runner: herdr-core
     handle: t1n0
     branch: fix/batch-driver-truth-leftovers
+- id: goal-guidance
+  title: fr-goal says what each step needs before it fails
+  ids:
+  - super-fr#2263
+  - super-fr#2264
+  - super-fr#2265
+  - super-fr#2266
+  rationale: 'Four separate small causes, grouped on purpose. #2263: a complete fr pr create command for
+    a ticketed delivery, and where both values come from. #2264: refuse a definitely invalid row origin
+    at the brainstorm resolve, never an unreadable one. #2265: say where the canonical plan ID comes from.
+    #2266: tell the operator what needs a tracking issue before he accepts a finding. Stay out of the
+    review sections 6 to 7a of the fr-goal skill, which review-convergence owns. The issues come from
+    one pilot on fr 11.4.0, so reproduce or confirm each on main first; one that is gone gets evidence,
+    not code. Fix small findings in this PR instead of filing them. Regenerate the skill mirrors with
+    the sync scripts. pytest -n 4 at most, one run at a time; CI is the suite evidence. New sessions on
+    Opus only. Leave the PR draft; never approve or merge.'
+  order: 6
+  wave: 38
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
