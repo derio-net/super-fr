@@ -6237,6 +6237,24 @@ def test_a_preapproved_pr_is_labelled_and_commented_by_the_driver(
     assert [(a.head, a.patch_id) for a in approvals] == [("sha-300", "p300")]
 
 
+def test_a_list_added_while_the_driver_runs_creates_the_label_an_approver_needs(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+) -> None:  # fmt: skip
+    _operator_added(tmp_path, world, {"kind": "queue_add", "preapproved": True}, labels=[])
+    checkout.patch_ids = {"sha-300": "p300"}
+    driver = make_driver(
+        triage_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=1, yes=True,
+    )  # fmt: skip
+    driver.run_pass()
+    assert "label 300" in world.calls and "label_exists preapproved-fr" not in world.calls
+
+    assert world.config is not None
+    world.config = {**world.config, "approvers": ["op"]}
+    driver.run_pass()
+    assert "label_exists preapproved-fr" in world.calls
+
+
 def test_an_unreadable_patch_id_holds_a_preapproval_and_writes_nothing(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,

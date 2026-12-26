@@ -104,6 +104,7 @@ class Driver:
         self.patch_ids: dict[tuple[int, str], str | None] = {}
         self.warned: list[str] = []
         self._queue_again: set[str] = set()
+        self._label_seen: set[str] = set()
 
     def client(self, facts: Any, repo: str) -> Forge:
         return self.forge
@@ -753,7 +754,7 @@ def _listed_facts(*prs: PullRequest, approvers: tuple[str, ...] = ("op",)) -> Fa
 
 
 def _pass(driver: ListedDriver, tmp_path: Path, *prs: PullRequest) -> dict[str, Any]:
-    driver.reader = None
+    driver.reader, driver._label_seen = None, set()
     facts = _listed_facts(*(prs or (_pr(10, "fix/10"),)), approvers=driver.approvers)
     return _read(driver, facts, load_judgements(tmp_path / "judgements.yaml"))
 

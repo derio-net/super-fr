@@ -517,17 +517,26 @@ says why.
 
 The list helps only when the sessions do not use your login. Do these steps in this order:
 
-1. Create a second forge login for the sessions and give it write access to the repo.
-2. Install an fr that knows the list on every host that drives the repo. An older fr ignores the
+1. Under quiet, set up the review rule on `fr-config` first: `scripts/setup-config-app.sh
+   <owner>/<repo> --rules-only`. fr reads `pr_authors` and `queue` only with that rule or with an
+   [owner grant](#trust-one-quiet-configuration-commit), and a grant ends when the driver stops
+   running as the owner. Then nothing merges. If your GitHub plan allows no such rule, the driver
+   must keep the owner's login: move only the sessions in step 6, and renew the grant after each
+   change to `fr-config`.
+2. Create a second forge login for the sessions and give it write access to the repo.
+3. Install an fr that knows the list on every host that drives the repo. An older fr ignores the
    key, so a driver on it still accepts a label from any login with write access.
-3. Add both logins to `pr_authors`. A list there replaces the default, which is the login that
+4. Add both logins to `pr_authors`. A list there replaces the default, which is the login that
    ran `fr triage collect`. Without the sessions' login on it, fr does not accept the pull
    requests they open.
-4. Add `approvers:` with your login, through a reviewed change.
-5. Switch the sessions to the second login, and the driver too. The login the driver runs as must
+5. Add `approvers:` with your login, through a reviewed change.
+6. Switch the sessions to the second login, and the driver too. The login the driver runs as must
    not be on the list: use the sessions' login, or one more login of its own.
+7. Look at every open pull request that carries `approved-fr` or `preapproved-fr`, and remove each
+   label that you did not add yourself. Until step 6 the sessions used your login, so fr cannot
+   tell their labels from yours.
 
-If the driver runs as a login on the list, for example yours, a label that the driver adds counts
+If the driver runs as a login on the list, for example the owner's in step 1, a label that the driver adds counts
 by itself, as yours does. Then `preapproved-fr` still decides whether the driver approves a new
 head, but an approval the driver made stays when you remove `preapproved-fr`. To take it back,
 remove `approved-fr` too.

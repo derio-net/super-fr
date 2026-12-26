@@ -321,11 +321,12 @@ def _preapprove(
     head = str(view.get("head_oid") or "")
     trust = driver.trust(facts, repo)
     listed, on = trust.approvers is not None, APPROVED_FR.name in labels
-    ensured = vars(driver).setdefault("_preapproved", set())
     if listed and isinstance(leave := preapproval(trust, n, labels), Uncounted):
         if driver.yes:  # the approver needs the label to exist
             client = driver.client(facts, repo)
-            ensure_approval_label(client, repo, driver.ports.say, seen=ensured, listed=True)
+            ensure_approval_label(
+                client, repo, driver.ports.say, seen=driver._label_seen, listed=True
+            )
         driver._report_once(
             f"preapprove\0{repo}\0{n}\0{head}\0{'unread' if leave.unread else 'leave'}",
             f"{repo}#{n} is preapproved but not approved at {head[:12]}: {leave.why}",
@@ -379,7 +380,7 @@ def _preapprove(
                             f"{repo}#{n} not preapproved: the {APPROVED_FR.name} label fr would "
                             f"add: {mine.line()}")  # fmt: skip
         return view
-    ensure_approval_label(client, repo, driver.ports.say, seen=ensured, listed=listed)
+    ensure_approval_label(client, repo, driver.ports.say, seen=driver._label_seen, listed=listed)
     command = " ".join(["fr", "triage", "queue", "remove", "--pr", str(n),
                         *getattr(driver, "scope_args", ())])  # fmt: skip
     client.comment_pr(repo, n, preapproval_comment(
