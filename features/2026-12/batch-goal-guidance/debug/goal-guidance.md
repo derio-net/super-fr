@@ -10,3 +10,8 @@
 ### rc-2263 · root-cause · The printed fr pr create commands omit --ticket and --revision because they predate ticketed delivery
 
 fr.run.returns.before_pr refuses an open ticketed attempt without both. fr-goal section 8 (twice), fr-debugging, and the refusals in fr/run/deliver.py show the command without them; only section 5 mentions the pair, in general terms.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2264 created=2026-12-26T11:57:06+00:00 -->
+### rc-2264 · root-cause · A step record parses a new row's origin but never resolves it
+
+fr.record.apply._acceptance_writes calls parse_logical/split_ref (syntax only); resolution lives in fr.acceptance.check alone, which no gate of brainstorm runs. A spec anchor is checked nowhere.
