@@ -643,3 +643,8 @@ Reopened: carried to the leftovers phase 3, which fixes it.
 ### renderer-script-missing-semicolon-reopen-1 · finding [open] · resolves renderer-script-missing-semicolon: The pinned renderer's page script throws a TypeError on pages with a diagram (phase 3)
 
 Reopened: carried to the leftovers phase 3, which fixes it.
+
+<!-- fr:journal kind=decision scope=plan id=operator-recut-direction created=2026-12-26T10:28:52+00:00 phase=3 decided_by=operator -->
+### operator-recut-direction · decision · The operator held the first cut: re-cut faster, with an expressive voice (phase 3)
+
+The operator found the first cut a bit too slow and the voice without emotion. By ear he chose the designed British presenter (audition D) with firmer sentence endings, about 65 seconds, approved the full narration, and asked for a longer pause before "It is still a draft" and for "The last decision was never the agent's." to become "Reviewing and merging stays your responsibility." Kokoro has no emotion control, so the voice step moves to Qwen3-TTS.
