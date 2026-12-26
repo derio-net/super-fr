@@ -189,7 +189,52 @@ steps:
           returned: '2026-12-26T09:32:20+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-26T09:32:31+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-26T09:32:31+00:00'
+          ticket:
+            id: c6ec61f01d29c33477e0574c926f7e579f6c9f04eb9ad46793f1230657420757
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-landing-evidence
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-landing-evidence
+              plan: plan:2026-12-batch-landing-evidence--landing-evidence
+            effect: command
+            inputs:
+              spec: 73dfe50a8990c5a45a295b2aa285963f3d7b44ee832563323c5b1091bf891102
+              plan: b31ce74bec36745a0c8ce6dffde0c080a5d62de98e479f6c08f0f8f73998ab54
+            product_head: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb
+            code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
+            changes: []
+            predecessor: 6fc4ea9ee32634c3a4f856d720b7fd4bc17a965d1a409ab55e11066152f6b5db
+            revision: 4aee9d7675e6e256fa4624b70b8daa87fb4f41d5a37c6a81a03e843e52611159
+            transitions: []
   implement:
     state: pending
     members:
