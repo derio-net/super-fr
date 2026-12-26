@@ -3,7 +3,7 @@ run: 2026-12-batch-session-evidence
 workflow: fr-goal@2
 branch: feat/batch-session-evidence
 started: '2026-12-26T09:08:27+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-26T09:29:33+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-26T09:30:09+00:00'
+    state: done
+    at: '2026-12-26T09:39:51+00:00'
     units:
       step/spec-review:
         attempts:
@@ -112,12 +112,22 @@ steps:
             - predecessor: 40732b7559fe9b1f57f72234be57632ef913dc0d719a725f30ecdb8c40d8c1b9
               event: claim
               results: {}
+            receipt: 3639ba5cbabbf2606a6583c0ed1ee4fd0900aaeeebe4fc151503de3818bfebfc
+            results:
+              spec: 5ac80663fca6eda5e47527f64afdd7064ebe479dad4b877bc9fc6348ab1a7096
           agent: SpecReviewEvidence
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 5abbed41-5bd0-4bf5-b7ab-11326f44f8ff
+          returned: '2026-12-26T09:39:33+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReviewEvidence
+          findings: se-unread-operator-claim,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
     state: pending
   plan-review:
