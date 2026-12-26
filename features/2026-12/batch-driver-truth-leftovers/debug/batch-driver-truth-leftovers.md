@@ -65,3 +65,8 @@ ci_none.py: such a file has no ci to lose, and its legacy detection discounts fr
 ### d-r3 · finding [open] (reviewer: in scope) · An OSError on the fr-config ref reads as no quiet switch
 
 quiet.py _ref_sha turned it into None, so the settings fell back to placement repo and the defaults.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-26T11:55:45+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · An unreadable local default branch reads as absent
+
+settings/load.py _commit_of: a repo with no remote got the defaults instead of a refusal.
