@@ -250,7 +250,7 @@ def test_the_globs_reach_the_shipped_prose() -> None:
     assert ".hermes/skills/fr/fr-triage/SKILL.md" in names
 
 
-def test_no_shipped_skill_agent_or_rule_asks_for_it() -> None:
+def test_no_shipped_skill_agent_or_rule_asks_for_the_label() -> None:
     found = {
         p.relative_to(ROOT).as_posix(): bad
         for p in _shipped()
@@ -402,7 +402,7 @@ def _batch_briefs() -> dict[str, str]:
     }
 
 
-def test_every_batch_brief_carries_the_line() -> None:
+def test_every_brief_renderer_carries_the_line() -> None:
     briefs = _batch_briefs()
     assert {name for name, text in briefs.items() if NO_APPROVAL_LINE not in text} == set()
 
