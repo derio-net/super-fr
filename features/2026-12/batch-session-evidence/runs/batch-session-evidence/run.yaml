@@ -655,6 +655,59 @@ steps:
           session: 5abbed41-5bd0-4bf5-b7ab-11326f44f8ff
           returned: '2026-12-26T13:52:57+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-26T13:53:11+00:00'
+          ticket:
+            id: 20dd54f1e8c4b9e7946fdc39d5c86ccfcc382613870e66d25af4c16687527b83
+            number: 7
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-session-evidence
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-session-evidence
+              plan: plan:2026-12-batch-session-evidence--session-evidence
+              journal:plan: journal:plan:2026-12-batch-session-evidence--session-evidence
+            effect: agent
+            inputs:
+              spec: a4aa66f7dc6a3609c939baddaa426bb40dce85bdc429855f4f04a6b599f380a2
+              plan: efe5a67ab908315346b560516cc39f09deabe9a1a9ab6c886d71395576743b9d
+              journal:plan: 8f3ce1359f13fb6e5046c44681c50d185ebad76124d4b508187937f8fe9494b8
+            product_head: 0d082a7e55756548930fef895357cb85d7d2d844
+            code_tree: d5aeeff7f4344e495e6ea14584700ed9090a6592d3670644808bc6a50b4bcc0e
+            changes: []
+            predecessor: 91d3647cb4cb713f31927c94f5a79a51202ca87d3e1b3dbf9e062011c923880e
+            revision: 843317552db86baa2345cb56b9ca3b29a3633467ddd7e8b825f7a24f6726c579
+            transitions: []
+          harness: omp
+          session: 5abbed41-5bd0-4bf5-b7ab-11326f44f8ff
   journal-check:
     state: pending
   lens-review:
