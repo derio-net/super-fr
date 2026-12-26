@@ -321,6 +321,55 @@ steps:
           session: 3e2f350b-3112-4e44-8146-85750899ff8b
           returned: '2026-12-26T19:53:53+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-26T19:55:08+00:00'
+          ticket:
+            id: 7e3d4e3785633edd69d73248d351db3c8aec969134ee6c53d4641e7ae833e8c5
+            number: 6
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-driver-truth-leftovers
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+              followup: followup:2026-12-batch-driver-truth-leftovers
+            effect: agent
+            inputs:
+              debug: 1a9c04877cd509bda50c8ae05a954df13384c0b1ef479763f16d9cee0bdfab6f
+              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+            product_head: 25ae5ea7b2d2bffb94672f1f981f4da9e9d571df
+            code_tree: cef6d7ee2de9b68927fce4383ebaefda2d09fb8ba26bcfda487b45f9c7601033
+            changes: []
+            predecessor: 10d0405c289687c1c0ef48cf7ce7b0e54e7625300cc27c174e6ced7d3c0fb8bb
+            revision: ec78bea564331748456f2f400705c41c53b68d6d9204be5af26dc58c39eff850
+            transitions: []
+          harness: omp
+          session: 3e2f350b-3112-4e44-8146-85750899ff8b
   deliver:
     state: pending
 execution:
