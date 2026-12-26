@@ -186,15 +186,16 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   operation, and the n/a of a step that the merged spec declares as nothing to walk, while
   the spec judged now still has that very step: its words, its gate tag and its pointers.
   When that commit cannot be told (the log is cut short or cannot be read,
-  the branch did not exist yet, the merge time is unknown), the driver passes none of the pull
-  request's gates and says `gate-held`, once, with the reason. It does the same when what that
-  commit holds cannot be read. Under quiet, walk the gate and pass it with `fr gate pass`.
-  Under stealth `fr gate pass` and the walkers' pass are refused in a stealth workspace, so
-  when the driver cannot pass the gate itself, the report names the walker, which records the
-  walk, and a person with write access to the target changes the label, for example
-  `gate:tester` to `gate:tester-passed`. A driver run inside a stealth workspace is refused its
-  own pass too: it says so once and goes on. Operations that cannot be read hold only the ops
-  gate, reported with the reason; the tester gate still passes on its own. The driver only adds to the run's own rows: only a
+  the branch did not exist yet, the merge time is unknown), or what it holds cannot be read, the driver passes none of the
+  pull request's gates and says `gate-held`, once, with the reason and the way out. When only
+  the operations cannot be read, it says the same of each ops gate. The way out under quiet:
+  walk the gate and pass it with `fr gate pass`. Under stealth, `fr gate pass` and the walkers'
+  pass are refused in a stealth workspace: the walker records the walk, and a person with write
+  access to the target changes the label, for example `gate:tester` to `gate:tester-passed`.
+  Where fr may write no label (a stealth workspace, or `forge.labels: off`), the driver's own
+  pass is refused too, and it says so once. The driver also passes no gate that a run's
+  obligations marker (above) says is owed: its walker passes it, or `fr gate pass --run <id>`.
+  The driver only adds to the run's own rows: only a
   retired row is left out. When it cannot judge what a ledger says of a row, that row
   counts as not walked. A drive of the whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo

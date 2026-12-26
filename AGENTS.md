@@ -428,9 +428,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`Unknown.cause`, a forge failure by its type and `forge_error_kind`, else the reason)
     with the reason, the walker and, under quiet only, `fr gate pass`; under stealth
     `fr gate pass` and the walkers' pass are refused in the workspace, so the report says a
-    person changes the label on the target. The driver's own pass refused by the stealth guard
-    (`StealthForgeWriteError`) is reported once and ends nothing. Ops unreadable hold the
-    ops-post gates alone, each reported `gate-held` with the reason. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
+    person changes the label on the target. A label or pass
+    the driver may not write (`forge.labels: off`, the stealth guard's `StealthForgeWriteError`,
+    the gate order, a gate owed by typed obligations) is said once per reason and is no progress
+    (`ExecuteMixin._refused`). Unreadable ops hold every ops-post instance, each reported
+    `gate-held` with the reason and the same way out. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
     evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one
