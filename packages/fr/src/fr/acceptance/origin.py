@@ -4,18 +4,18 @@
 runs it, so a step record that adds a row asks here first. Two answers are kept apart: an
 origin that is wrong (`invalid`), which refuses the record, and one that could not be read
 (`unread`), which never does. The resolvers answer "not found" for both, so a miss counts
-as wrong only after `_require_searchable` or `_require_absent` found every place readable.
+as wrong only after `_require_searchable` found every place readable.
 """
 
 from __future__ import annotations
 
 import os
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fr.acceptance.model import AcceptanceError, same_repo, split_ref
+from fr.acceptance.model import AcceptanceError
 from fr.artifacts.layout import Layout, layout_for
 from fr.settings import SettingsError
 
@@ -29,27 +29,21 @@ class OriginProblems:
     unread: list[str] = field(default_factory=list)
 
 
-def origin_problems(
-    origins: Iterable[str], root: Path, own_repo: str, *, pending: Collection[Path] = ()
-) -> OriginProblems:
-    """What is wrong with *origins* in the checkout at *root* (repo name *own_repo*).
-
-    A logical ref resolves by `fr.acceptance.logical`'s rules, and a path ref of this repo
-    must exist or be one of *pending*, the files the caller is about to write. A
-    `spec:<slug>#R<n>` must also name a requirement the spec lists: `check` does not ask
-    that, because a merged row may cite a spec that was edited since. A ref to another repo
-    is not judged here."""
+def origin_problems(origins: Iterable[str], root: Path) -> OriginProblems:
+    """What is wrong with the logical refs (`spec:`, `plan:`, `epic:`) of *origins* in the
+    checkout at *root*, by `fr.acceptance.logical`'s rules. A `spec:<slug>#R<n>` must also
+    name a requirement the spec lists: `check` does not ask that, because a merged row may
+    cite a spec that was edited since. A path ref is left to `check`: a writer already stores
+    a spec's or a plan's path as a logical ref, and any other file may be one that this step
+    writes, or one kept outside the checkout."""
     from fr.acceptance.logical import is_logical
 
     out = OriginProblems()
     layout: Layout | None = None
     for ref in dict.fromkeys(origins):
+        if not is_logical(ref):
+            continue
         try:
-            if not is_logical(ref):
-                repo, path, _ = split_ref(ref)
-                if same_repo(repo, own_repo) and root / path not in pending:
-                    _judge_path(ref, repo, path, root, out)
-                continue
             if layout is None:
                 layout = layout_for(root, read_only=True)
             _judge_logical(ref, root, layout, out)
@@ -66,19 +60,8 @@ def _require_absent(path: Path) -> None:
         return
 
 
-def _judge_path(ref: str, repo: str, path: str, root: Path, out: OriginProblems) -> None:
-    from fr.acceptance.check import CheckResult, _resolve_ref
-    from fr.artifacts.paths import placement_bound
-    from fr.artifacts.view import view_for
-
-    result = CheckResult()
-    _resolve_ref("", f"{repo}:{path}", root, result)
-    if not result.errors:
-        return
-    _require_absent(root / path)
-    if placement_bound(path):
-        view_for(root).holds(path)  # raises when the view cannot be read
-    out.invalid.append(f"{ref}: no such path in this repo")
+def _raise(error: OSError) -> None:
+    raise error
 
 
 def _require_searchable(ref: str, layout: Layout) -> None:
@@ -90,11 +73,10 @@ def _require_searchable(ref: str, layout: Layout) -> None:
         for rel in candidates(parse_logical(ref)):
             _require_absent(layout.root / rel)
         return
-    for folder in (layout.features_dir, layout.epic_root):
-        if folder.is_dir():
-            for entry in list(folder.iterdir()):
-                if entry.is_dir():
-                    os.listdir(entry)
+    for top in {layout.features_dir, layout.epic_root}:
+        if top.is_dir():
+            for _ in os.walk(top, onerror=_raise):
+                pass
     if isinstance(layout, CleanLayout) and (broken := layout.problems()):
         # A feature whose own file is broken may be the one *ref* names by an old id.
         first = next(iter(broken.values()))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -136,7 +137,18 @@ def test_the_printed_plan_id_is_the_one_a_quiet_decision_needs(
     )  # fmt: skip
     assert made.exit_code == 0, (made.exception, made.output)
     decide("phase-split", f"{fid}--api", "ask: its own")
-    assert f"phase-split-{fid}--api-p2" not in review()
+    # So is one of a plan in another feature that delivers the same spec.
+    other = feature.parent / "other"
+    shutil.copytree(feature / "plans/api", other / "plans/web")
+    meta = other / "plans/web/_meta.yaml"
+    meta.write_text(meta.read_text().replace(f"{fid}--api", f"{fid[:8]}other--web"))
+    (other / "feature.yaml").write_text(
+        (feature / "feature.yaml").read_text().replace("feat/book", "feat/other")
+    )
+    decide("phase-split", f"{fid[:8]}other--web", "ask: its own")
+    said = review()
+    assert "--api-p2" not in said and "--web-p2" not in said
+    assert "phase-split-2026-12-26-pages-p2 does not count" in said
     decide("phase-split", printed[1], "ask: its own")
     decide("tier", printed[1], "a gate every caller relies on")
     said = review()

@@ -58,12 +58,12 @@ def test_wrong_origins_keep_brainstorm_open_and_a_corrected_record_passes(tmp_pa
         ("spec:2026-12-01-w#r1", "lists no r1"),
         ("spec:2026-12-01-w#R01", "lists no R01"),
         ("spec:2026-12-01-w#R1,R2", "lists no R1,R2"),
-        ("t:docs/gone.md", "no such path"),
+        ("t:docs/fr/specs/2026-12-01-y-design.md#R1", "no spec '2026-12-01-y'"),
     ):
         out, before = _resolve(root, origin)
         assert out.exit_code == 2, out.output
         said = " ".join(out.output.split())
-        assert "new-row" in said and origin in said and why in said, said
+        assert "new-row" in said and why in said, said
         assert snapshot(root) == before
         assert load_run_state(root, RUN).steps["brainstorm"].state != "done"
     out, _ = _resolve(root, "spec:2026-12-01-w#R1")
@@ -92,48 +92,35 @@ def test_an_origin_fr_cannot_read_is_said_and_never_refused(
     spec = root / SPEC
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_bytes(text if isinstance(text, bytes) else text.encode())
-    found = origin_problems(["spec:2026-12-01-w#R1"], root, "work")
+    found = origin_problems(["spec:2026-12-01-w#R1"], root)
     assert found.invalid == []
     assert len(found.unread) == 1 and "spec:2026-12-01-w#R1" in found.unread[0]
 
 
-def test_a_file_the_same_record_creates_is_there(tmp_path: Path) -> None:
+def test_a_spec_directory_fr_may_not_read_is_said_and_never_refused(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
-    ref = "work:docs/fr/journals/specs/new.md"
-    assert origin_problems([ref], root, "work").invalid == [f"{ref}: no such path in this repo"]
-    pending = {root / "docs/fr/journals/specs/new.md"}
-    assert origin_problems([ref], root, "work", pending=pending).invalid == []
+    (root / SPEC).parent.mkdir(parents=True, exist_ok=True)
+    (root / SPEC).write_text("# w\n")
+    _unread_when_shut((root / SPEC).parent, root, "spec:2026-12-01-w#R1")
 
 
-def test_a_directory_fr_may_not_read_is_said_and_never_refused(tmp_path: Path) -> None:
-    root = make_repo(tmp_path)
-    for rel in (SPEC, "docs/hidden/x.md"):
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text("# w\n")
-    shut = [(root / SPEC).parent, root / "docs/hidden"]
-    for d in shut:
-        d.chmod(0)
+def test_a_feature_directory_fr_may_not_read_is_said_and_never_refused(quiet) -> None:
+    fid = quiet.layout().new_feature("feat/other")
+    spec = quiet.layout().path("spec", fid, feature=fid)
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# other\n\n## Requirements\n\nR1. It shows.\n")
+    _unread_when_shut(spec.parent, quiet.root, f"spec:{fid}#R1")
+
+
+def _unread_when_shut(directory: Path, root: Path, ref: str) -> None:
+    directory.chmod(0)
     try:
-        if os.access(shut[0], os.R_OK):
+        if os.access(directory, os.R_OK):
             pytest.skip("this user reads every directory")
-        found = origin_problems(["spec:2026-12-01-w#R1", "work:docs/hidden/x.md"], root, "work")
+        found = origin_problems([ref], root)
     finally:
-        for d in shut:
-            d.chmod(0o755)
-    assert found.invalid == [] and len(found.unread) == 2
-
-
-def test_an_unreachable_placement_view_is_said_and_never_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import fr.artifacts.view as view
-
-    def unreachable(*_: object, **__: object) -> None:
-        raise view.ViewUnreachable("origin/fr cannot be read")
-
-    monkeypatch.setattr(view, "view_for", unreachable)
-    found = origin_problems(["work:docs/fr/audits/x.md"], make_repo(tmp_path), "work")
-    assert found.invalid == [] and "origin/fr cannot be read" in found.unread[0]
+        directory.chmod(0o755)
+    assert found.invalid == [] and len(found.unread) == 1
 
 
 def test_a_broken_feature_file_hides_a_spec_and_never_refuses(quiet) -> None:
@@ -141,12 +128,13 @@ def test_a_broken_feature_file_hides_a_spec_and_never_refuses(quiet) -> None:
     book = quiet.layout().path("spec", fid, feature=fid).parent / "feature.yaml"
     book.parent.mkdir(parents=True, exist_ok=True)
     book.write_text("<<<<<<< ours\n")
-    found = origin_problems(["spec:2026-12-01-old#R1"], quiet.root, "work")
+    found = origin_problems(["spec:2026-12-01-old#R1"], quiet.root)
     assert found.invalid == [] and "feature fr cannot read" in found.unread[0]
 
 
-def test_another_repos_origin_is_not_judged(tmp_path: Path) -> None:
-    found = origin_problems(["elsewhere:docs/x.md#R1"], make_repo(tmp_path), "work")
+def test_a_path_origin_is_left_to_the_check(tmp_path: Path) -> None:
+    refs = ["elsewhere:docs/x.md#R1", "work:docs/fr/journals/specs/written-by-this-step.md"]
+    found = origin_problems(refs, make_repo(tmp_path))
     assert (found.invalid, found.unread) == ([], [])
 
 
@@ -156,6 +144,6 @@ def test_a_quiet_spec_written_in_the_same_step_resolves_before_it_is_committed(q
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text("# view\n\n## Requirements\n\nR1. It shows.\n")
     refs = [f"spec:{fid}#R1", f"spec:{fid}#R2", "spec:2026-12-veiw#R1"]
-    found = origin_problems(refs, quiet.root, "work")
+    found = origin_problems(refs, quiet.root)
     assert found.unread == []
     assert [p.partition(": ")[0] for p in found.invalid] == refs[1:]

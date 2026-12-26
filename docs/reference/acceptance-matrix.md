@@ -131,7 +131,7 @@ the same spec, and fr stores it as `spec:<slug>#R<n>` in that spec's fragment. C
 its path form, `<repo>:<path>#<test>`.
 
 A run's step record is refused when a new row's origin is wrong: no such spec, plan or epic,
-a requirement that its spec does not list, or a path that this repo does not hold. Nothing is
+or a requirement that its spec does not list. fr does not judge a code path there. Nothing is
 written and the step stays open, so you correct the origin and resolve again. An origin that fr
 cannot read gives a warning only, as does a spec with no `## Requirements` list. `fr acceptance
 check` does not check the requirement number, because a merged row keeps its origin when its spec changes.

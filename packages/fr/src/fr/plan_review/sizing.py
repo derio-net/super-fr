@@ -56,18 +56,27 @@ def _misnamed_note(
 ) -> str:
     """Says which recorded decision for the phase names no plan there is, or nothing."""
     from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import AmbiguousArtifactError
     from fr.phase_sizing import misnamed_ids
 
     if plan.repo_root is None:
         return ""
-    layout = layout_for(plan.repo_root, read_only=True)
+    root, layout = plan.repo_root, layout_for(plan.repo_root, read_only=True)
     plans = {plan.meta.plan}
-    if layout.archives:
-        plans |= {*layout.held("plan"), *layout.held("plan-archived")}
-    elif (home := layout.home_of(plan.dir)) is not None:
+    if not layout.archives and (home := layout.home_of(plan.dir)) is not None:
         plans |= {*layout.held("plan", feature=home.feature)}
-    known = {name for pid in plans for name in plan_names(plan.repo_root, pid)}
-    if not (ids := misnamed_ids(entries, prefix, known, number)):
+    known = {name for pid in plans for name in plan_names(root, pid)}
+
+    def is_plan(name: str) -> bool:
+        """Whether *name* is a plan in any feature: one spec may be delivered by several."""
+        if name in known:
+            return True
+        try:
+            return any(layout.find(kind, name) for kind in ("plan", "plan-archived"))
+        except AmbiguousArtifactError:
+            return True
+
+    if not (ids := misnamed_ids(entries, prefix, is_plan, number)):
         return ""
     return f" The journal's {', '.join(ids)} does not count: this plan's id is {plan.meta.plan}."
 

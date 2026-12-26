@@ -1418,8 +1418,8 @@ def _acceptance_writes(
     reports are derived (R20). With *ledger* (`fr.placement.ledger.LedgerTarget`), the
     amendments go to that merged feature's `after-merge/` directory instead (spec
     2026-12-03-metadata-off-product-branch R6): an `after-merge/` directory holds no row.
-    *judge_origins* (a run's step record) refuses a new row whose origin names nothing here
-    (gh#2264); `fr acceptance add` may still write a row before its spec."""
+    *judge_origins* (a run's step record) refuses a new row whose logical origin names nothing
+    here (gh#2264); `fr acceptance add` may still write a row before its spec."""
     if not record.acceptance:
         return {}, []
     from fr.settings import disabled, disabled_because
@@ -1747,9 +1747,7 @@ def _acceptance_writes(
             lines.append(f"{row.id}: {describe_move(existing, row)}")
             counts["row moved"] = counts.get("row moved", 0) + 1
     if judge_origins and new_origins:
-        pending = {p for p, t in overlay.writes.items() if t is not None}
-        own_name = identity().rpartition("/")[2]
-        lines.extend(_judge_origins(new_origins, repo_root, own_name, pending))
+        lines.extend(_judge_origins(new_origins, repo_root))
     try:
         written = {rel(p): t for p, t in texts.items()}
         if ledger is not None:
@@ -1786,9 +1784,7 @@ _COUNT_ORDER = (
 )
 
 
-def _judge_origins(
-    rows: Mapping[str, tuple[str, ...]], repo_root: Path, own: str, pending: set[Path]
-) -> list[str]:
+def _judge_origins(rows: Mapping[str, tuple[str, ...]], repo_root: Path) -> list[str]:
     """Refuse the record when an origin of a new row is wrong, naming every such row at once;
     return a warning line for each origin that could not be checked (gh#2264)."""
     from fr.acceptance.origin import origin_problems
@@ -1796,7 +1792,7 @@ def _judge_origins(
     wrong: list[str] = []
     unread: list[str] = []
     for row_id, refs in rows.items():
-        found = origin_problems(refs, repo_root, own, pending=pending)
+        found = origin_problems(refs, repo_root)
         wrong += [f"acceptance {row_id}: origin {why}" for why in found.invalid]
         unread += [
             f"warning: acceptance {row_id}: origin not checked: {why}" for why in found.unread
