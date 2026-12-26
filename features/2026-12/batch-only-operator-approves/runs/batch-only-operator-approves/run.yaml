@@ -3,7 +3,7 @@ run: 2026-12-batch-only-operator-approves
 workflow: fr-goal@2
 branch: feat/batch-only-operator-approves
 started: '2026-12-26T09:10:44+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-26T11:12:28+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-26T11:13:32+00:00'
+    state: done
+    at: '2026-12-26T11:27:56+00:00'
     units:
       step/spec-review:
         attempts:
@@ -109,11 +109,22 @@ steps:
             predecessor: 1207cf3fa5de0fd8225f14ff27906dae05b44f1ce511d2e829346908eb02ac8f
             revision: 5af825d92a42303ce5606d0e4e1fa29ce4924a39cabcbd2d510a5ca27219340e
             transitions: []
+            receipt: 5a195f40668b2aee5e61d6c8a1e82bcf40b81156826bf2075fe54e5dd59f7573
+            results:
+              spec: 4ba2846b5fa686cad0fcbc4d1f80da4afab1fbc599b4a063ecaac9b85a76551e
+          agent: SpecReviewer
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 57e5a845-1af2-4e24-aabe-305f339d7c15
+          returned: '2026-12-26T11:27:25+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReviewer
+          findings: ooa-hold-label-removed,ooa-fold-pass-label,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
     state: pending
   plan-review:
