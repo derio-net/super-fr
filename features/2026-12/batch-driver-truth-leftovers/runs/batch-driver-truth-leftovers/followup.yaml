@@ -1,0 +1,4 @@
+schema_version: 1
+none: The fix changes only how fr reads settings and what the driver prints, tests
+  cover each behaviour, and the operator confirmed that nothing is to be done by hand
+  before the merge or after it lands.

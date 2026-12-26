@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-driver-truth-leftovers
+captures:
+- host: h-1fcec590
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-26T10:24:33+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 3e2f350b-3112-4e44-8146-85750899ff8b
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 6527
+        cache_write: 472670
+        cache_read: 12055318
+        output: 69550
+        usd: 7.609531599999996
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 4.124196075864021
+        turns: 21
+      other:
+        usd: 2.169504930175064
+        turns: 19
+      paperwork:
+        usd: 1.315830593960912
+        turns: 11
+    steps:
+      (outside run):
+        usd: 0.5147206707200465
+        turns: 5
+        input: 2264
+        cache_write: 71833
+        cache_read: 177772
+        output: 1149
+      debug:
+        usd: 7.094810929279951
+        turns: 37
+        input: 4263
+        cache_write: 400837
+        cache_read: 11877546
+        output: 68401
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.5147206707200463
+          turns: 5
+          input: 2264
+          cache_write: 71833
+          cache_read: 177772
+          output: 1149
+        debug:
+          usd: 7.094810929279951
+          turns: 37
+          input: 4263
+          cache_write: 400837
+          cache_read: 11877546
+          output: 68401
+    units:
+      step/debug:
+        orchestrator:
+          usd: 7.001505084146185
+          turns: 36
+          input: 4261
+          cache_write: 392824
+          cache_read: 11783052
+          output: 67353

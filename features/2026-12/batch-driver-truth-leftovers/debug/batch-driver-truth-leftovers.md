@@ -30,3 +30,23 @@ Code 1, 2, 4, 5, 6 and 7 are as described. 8: post_merge_repos and the queue's r
 ### fix-all-causes · decision · Fix all four issues in this one PR, with nothing to do by hand
 
 Asked because the batch was dispatched as one root cause and there are several (one-cause). The operator chose to fix all of them here, and that nobody must check or change anything by hand before the merge or after it lands.
+
+<!-- fr:journal kind=finding scope=debug id=fix-settings created=2026-12-26T10:24:30+00:00 state=fixed -->
+### fix-settings · finding [fixed] · Settings git did not give are refused, never the defaults (super-fr#2253)
+
+fr.git raises GitMissingError for no git, and the plain GitUnavailableError for a git that is there and did not answer. load_settings, default_commit and read_at_default keep the defaults for the first alone. A repository git cannot read, and an unread origin in the quiet switch, refuse too. Test: tests/unit/test_settings_unread.py lets each git call of a read time out in turn, under repo and quiet.
+
+<!-- fr:journal kind=finding scope=debug id=fix-ci-none created=2026-12-26T10:24:30+00:00 state=fixed -->
+### fix-ci-none · finding [fixed] · ci none is read from the configuration space, and an unread one says why (super-fr#2250, super-fr#2254 code 3)
+
+ci_none_at takes the declaration from the repo's configuration space and the CI files from the default branch. An unprotected fr-config never lifts the checks. A declaration fr cannot read raises, so the queue is held with the cause. Test: tests/unit/test_triage_ci_none.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-leftovers created=2026-12-26T10:24:30+00:00 state=fixed -->
+### fix-leftovers · finding [fixed] · The thirteen items of super-fr#2254
+
+Code 1 (in approval.py only the once-only keys changed), 2, 4, 5, 6 and 7 are fixed, each with a test that failed first or an updated assertion. 8 is removed with its tests. Texts 1 to 5 are corrected, with the mirrors, and the agents artifact moves to version 14.
+
+<!-- fr:journal kind=finding scope=debug id=fix-backfill-test created=2026-12-26T10:24:30+00:00 state=fixed -->
+### fix-backfill-test · finding [fixed] · A command test for gate backfill --yes under forge.comments off (super-fr#2258)
+
+tests/unit/test_gate_cmd.py adopts an issue through the command under on and off. The code was right already. With the policy read taken out of gate_cmd.py the test fails.
