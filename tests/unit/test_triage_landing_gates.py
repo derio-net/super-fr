@@ -655,22 +655,67 @@ def test_an_unreadable_journal_is_said_so_not_recorded_before_the_merge(
 
 
 @ROUTES
-def test_a_row_walked_on_one_of_two_harnesses_after_the_merge_is_not_walked_before(
-    route: str, quiet: Product, tmp_path: Path
-) -> None:
-    """Review p2-r7: the landing held no walk; the other harness is simply still owed."""
+def _two_harnesses(product: Product, *walks: dict[str, str]) -> Callable[[], None]:
+    """Before the landing: the row names two harnesses, and reads walked by *walks* if any."""
 
-    def two_harnesses() -> None:
-        (frag,) = (quiet.feature_root("a") / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+    def edit() -> None:
+        (frag,) = (product.feature_root("a") / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
         doc = yaml.safe_load(frag.read_text())
         doc["rows"][0]["harnesses"] = [WALK["harness"], "opencode"]
+        if walks:
+            doc["rows"][0] |= {"status": "walked", "walks": list(walks)}
         frag.write_text(yaml.safe_dump(doc, sort_keys=False))
 
-    landed = _quiet_landed(quiet, walk=False, outcome=None, before=two_harnesses)
+    return edit
+
+
+@ROUTES
+def test_a_row_walked_after_the_merge_on_one_of_two_harnesses_is_reported_held(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Reviews p2-r7, p2-r8: the landing held no walk of the row, so it reads as it stands;
+    the other harness is still owed, which the report names with the walker."""
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=_two_harnesses(quiet))
     landed.outcome(RAN)
     landed.walk({**LATER, "harness": "opencode"})
 
     read, actions = _held(route, landed, tmp_path)
 
-    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, False)], read.rows
-    assert actions == []
+    assert [(r.walked, r.walked_before) for r in read.rows] == [(True, False)], read.rows
+    (held,) = actions
+    assert held.kind == "gate-held" and "rows walked but" in held.detail, held
+    assert "walk still owed on claude-code" in held.detail and "fr tester gate" in held.detail
+    assert "before the PR merged" not in held.detail
+
+
+OPEN_WALK = {**LATER, "harness": "opencode", "at": "2026-12-22T12:00:00Z"}
+
+
+@ROUTES
+@pytest.mark.parametrize(
+    ("before", "after", "read", "kind"),
+    [
+        ((WALK,), (OPEN_WALK,), (False, True), "gate-held"),
+        ((WALK, {**WALK, "harness": "opencode"}), (), (False, True), "gate-held"),
+        ((), (LATER, OPEN_WALK), (True, False), "gate-pass"),
+    ],
+    ids=["one-before-one-after", "both-before", "both-after"],
+)
+def test_walked_before_on_a_row_of_two_harnesses(
+    route: str,
+    before: tuple[dict[str, str], ...],
+    after: tuple[dict[str, str], ...],
+    read: tuple[bool, bool],
+    kind: str,
+    quiet: Product,
+    tmp_path: Path,
+) -> None:
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=_two_harnesses(quiet, *before))
+    landed.outcome(RAN)
+    for w in after:
+        landed.walk(w)
+
+    got, actions = _held(route, landed, tmp_path)
+
+    assert [(r.walked, r.walked_before) for r in got.rows] == [read], got.rows
+    assert [a.kind for a in actions] == [kind], actions

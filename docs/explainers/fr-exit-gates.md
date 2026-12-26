@@ -164,7 +164,9 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   When the rows are walked and something is still open, the driver passes nothing and says
   `gate-held`, once. The line names each open item and the command that records it:
   `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for an ops gate. A row is walked when its status
-  is `walked` and its latest walk passed: a later failing walk opens it again. The driver
+  is `walked` and its latest walk passed: a later failing walk opens it again. A row that
+  names harnesses also needs a passing latest walk on each of them; until then the line
+  names the harness still owed. The driver
   serves only quiet and stealth repos, and it also reads the walks and the Test Plan
   outcomes recorded after the merge, once they are pushed. It reads the run, its spec, its plan
   and its rows as they stood when the pull request merged: the forge's log of pushes to the
