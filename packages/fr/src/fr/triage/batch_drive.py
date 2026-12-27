@@ -373,7 +373,7 @@ class Snapshot:
     queue_pending: Mapping[str, Mapping[str, datetime]] = field(default_factory=dict)
     queue_refused: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     queue_removed: Mapping[str, frozenset[str]] = field(default_factory=dict)
-    # repo -> the build its queue is refused on every pass, from the driver's memory
+    # repo -> when its queue's last build was refused, from the driver's memory
     refused_builds: Mapping[str, RefusedBuild] = field(default_factory=dict)
     # R29c: the batches whose `gate:ops-pre-passed` (or old `fr-queue:release`) is settled at
     # the patch-id they have now

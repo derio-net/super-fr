@@ -732,6 +732,14 @@ def test_a_build_refused_for_stall_hours_is_a_need_while_a_build_is_planned() ->
     need, build = _one(plan_queue(late), "queue-need"), _one(plan_queue(late), "queue-build")
     assert f"has gone through for 4 h: {refused.why}" in need.detail
     assert "take the approved-fr label off" in need.detail and need.entries == build.entries
+    asked = _abc(
+        _open("a"), _end(), {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
+    )
+    asked = replace(asked, now=late.now, refused_build=refused,
+                    config=QueueConfig(release="train"))  # fmt: skip
+    need = _one(plan_queue(asked), "queue-need")
+    assert "drop the asked release 9.6.0 with `fr triage queue release" in need.detail
+    assert "--cancel --yes`" in need.detail
     tested = _abc(_open("a"), _built(1, "s1", "a"), slots={"s1": PENDING})
     assert plan_queue(replace(tested, now=late.now, refused_build=refused)).actions == ()
 

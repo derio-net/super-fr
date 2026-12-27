@@ -130,15 +130,14 @@ def test_a_release_commit_not_on_main_is_never_landed(tmp_path: Path) -> None:
 
 
 def test_an_asked_number_the_program_does_not_make_builds_nothing(tmp_path: Path) -> None:
-    from fr.triage.batch_merge import MergeStopError
-    from fr.triage.queue_exec import slot_ref
+    from fr.triage.queue_exec import ReleaseAnswerError, slot_ref
     from fr.triage.queue_release_exec import build_release_train
 
     from tests.integration.test_queue_build import _release_world, _run
 
     w = _release_world(tmp_path)
     seen: list = []
-    with pytest.raises(MergeStopError, match="not the asked 9.9.9"):
+    with pytest.raises(ReleaseAnswerError, match="not the asked 9.9.9"):
         build_release_train(w.checkout, w.main(), scope=SCOPE, scratch=w.scratch, run=_run(),
                             slot=1, lease=None, now=_now, record=seen.append,
                             version="9.9.9")  # fmt: skip

@@ -1508,13 +1508,13 @@ def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
 ) -> None:
     """Review p10-r1: the refusal is durable, so the ask no longer stands before every train."""
     from fr.triage import queue_release_exec
-    from fr.triage.queue_exec import MergeStopError
+    from fr.triage.queue_exec import ReleaseAnswerError
 
     ex, events = _recording()
     ex.ports = replace(ex.ports, release=object())
 
     def refuse(*a: Any, **k: Any) -> Any:
-        raise MergeStopError("the asked 9.6.0 exists already")
+        raise ReleaseAnswerError("the asked 9.6.0 exists already")
 
     monkeypatch.setattr(queue_release_exec, "build_release_train", refuse)
     act = QueueAction("queue-release-train", REPO, "release 9.6.0", base="b0", version="9.6.0")
@@ -1522,6 +1522,42 @@ def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
     assert [e.kind for e in events] == ["release_refused"]
     assert events[0].version == "9.6.0" and "exists already" in events[0].reason
     assert "refused" in line
+
+
+@pytest.mark.parametrize("version", ["9.6.0", "9.6.0-rc.1"])
+@pytest.mark.parametrize("failed", ["forge", "push log", "program"])
+def test_an_asked_release_stands_after_a_failure_that_is_no_refusal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, version: str, failed: str
+) -> None:
+    """Lens l-errors-r8: a failed read says nothing of the number the operator asked for."""
+    from types import SimpleNamespace
+
+    from fr.gh import GhError
+    from fr.triage import queue_release_exec
+    from fr.triage.queue_exec import MergeStopError, ReleaseRun
+    from fr.triage.queue_release import ReleaseProgramError
+
+    error: Exception = {
+        "forge": GhError("HTTP 502"),
+        "push log": ReleaseProgramError("PR #7: the push log could not be read (HTTP 502)"),
+        "program": MergeStopError("not built: the release program failed (exit 137)"),
+    }[failed]
+
+    def fails(*a: Any, **kw: Any) -> Any:
+        raise error
+
+    if failed == "program":
+        monkeypatch.setattr(queue_release_exec, "_program_release", fails)
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=ReleaseRun(program=("./rel",), inputs=fails),
+                       checkout=SimpleNamespace(remote_sha=lambda ref: None),
+                       scratch=tmp_path)  # fmt: skip
+    act = QueueAction("queue-release-train", REPO, f"release {version}", base="b0",
+                      version=version)  # fmt: skip
+    (line,) = ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert events == [] and ex.release_left == "unbuilt"
+    said = str(error).removeprefix("not built: ")
+    assert "not built: " in line and said in line and said in ex.ports.refused[REPO].why
 
 
 def test_an_idle_pass_with_a_release_waiting_for_its_tag_runs_no_program(
@@ -1578,6 +1614,8 @@ def test_a_release_program_that_answers_no_json_names_its_stderr(
         queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, inputs, [], "s" * 40,  # type: ignore[arg-type]
                                    set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
     assert ("ImportError" in str(raised.value)) is tail_said, raised.value
+    # only its own answer ends an ask (l-errors-r8)
+    assert isinstance(raised.value, queue_exec.ReleaseAnswerError) is ("refused for" in out)
 
 
 @pytest.mark.parametrize("required", [["test"], []])

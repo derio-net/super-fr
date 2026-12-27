@@ -999,11 +999,15 @@ def _refused_build_need(qs: QueueSnapshot, plan: QueuePlan) -> tuple[QueueAction
         return ()
     if qs.now - refused.since < timedelta(hours=qs.config.stall_hours):
         return ()
+    asked = next((a.version for a in builds if a.version), "")
+    drop = (f", or drop the asked release {asked} with `{release_command(qs, '--cancel')} --yes`"
+            if asked else "")  # fmt: skip
     return (QueueAction(
         "queue-need", qs.repo, f"no build of {qs.repo}'s merge queue has gone through for "
         f"{qs.config.stall_hours} h: {refused.why}. Clear that cause; "
         f"where it is one PR's, take the {APPROVED_FR.name} label off that PR to let the others "
-        "go on", entries=tuple(dict.fromkeys(k for a in builds for k in a.entries))),)  # fmt: skip
+        f"go on{drop}",
+        entries=tuple(dict.fromkeys(k for a in builds for k in a.entries))),)  # fmt: skip
 
 
 def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str) -> QueueAction:

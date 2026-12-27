@@ -527,6 +527,11 @@ class ReleaseUnreadError(MergeStopError):
     makes no slot, and a landing waits with its train kept."""
 
 
+class ReleaseAnswerError(MergeStopError):
+    """The release program's own answer: it does not make the release. It ends an ask for a
+    number (R52); any other failure says nothing of that number, so the ask stands."""
+
+
 _FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
 
 RELEASE_TIMEOUT_SECONDS = 600.0
@@ -592,6 +597,8 @@ def _release_commit(
                 if code == 0:
                     raise
                 raise ReleaseProgramError(f"{exc} (exit {code}): {tail}") from None
+        except ReleaseRefusedError as exc:
+            raise ReleaseAnswerError(f"not built: {exc}") from None
         except (GitError, OSError, ReleaseProgramError) as exc:
             raise MergeStopError(f"not built: {exc}") from None
         for note in answer.notes:
@@ -601,12 +608,14 @@ def _release_commit(
             if changed:
                 raise MergeStopError("not built: the release program moved the tree for no release")
             if version:  # R52: an asked number is made, or nothing is built
-                raise MergeStopError(f"not built: the release program made no release {version} "
-                                     f"({answer.why or 'none is due'})")  # fmt: skip
+                raise ReleaseAnswerError(
+                    f"not built: the release program made no release {version} "
+                    f"({answer.why or 'none is due'})"
+                )
             return None
         if version and answer.version != version:
-            raise MergeStopError(f"not built: the release program answered {answer.version}, not "
-                                 f"the asked {version}")  # fmt: skip
+            raise ReleaseAnswerError(f"not built: the release program answered {answer.version}, "
+                                     f"not the asked {version}")  # fmt: skip
         linked = [p for p in changed if p in links]
         if linked:  # review p9-r2: never written through, in the sandbox or here
             raise MergeStopError(
@@ -2511,12 +2520,11 @@ class QueueExecutor:
             )  # fmt: skip
         except SlotLostError as exc:
             return self._slot_lost(exc.slot, exc.sha, "before the release train was pushed")
-        except MergeStopError as exc:
-            if action.version:  # p10-r1: a refused ask is durable, so PR trains go on
+        except (MergeStopError, GitError) as exc:
+            if action.version and isinstance(exc, ReleaseAnswerError):
+                # p10-r1: a refused ask is durable, so PR trains go on
                 return self._ask_refused(action, str(exc))
-            return f"not built: {exc}"
-        except GitError as exc:  # transient: the ask stands, the next pass tries again
-            return f"not built: {exc}"
+            return f"not built: {exc}"  # an ask stands, and the next pass tries again
         if release is None:
             if action.version:
                 return self._ask_refused(action, "the release program made no release")
