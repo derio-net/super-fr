@@ -4,8 +4,6 @@ push log (spec 2026-12-batch-release-fragment-pin R1 to R3, R5)."""
 from __future__ import annotations
 
 import importlib.util
-import os
-import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,72 +12,18 @@ from typing import Any
 import pytest
 from fr.ghclient import HeadChange
 from fr.placement.pushlog import PushLog, PushLogCutError, PushLogReadError
-from fr.release_fragments import PlaceError, RepoGit, head_key, place
+from fr.release_fragments import PlaceError, head_key, place
 
-ZERO = "0" * 40
+from tests.unit.release_fragments_support import Sandbox, run_git
+from tests.unit.release_fragments_support import merged as _pr
+
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-
-
-def _git(repo: Path, *args: str, when: str | None = None, who: str | None = None) -> str:
-    env = {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when} if when else {}
-    if who:
-        env |= {"GIT_AUTHOR_NAME": who, "GIT_COMMITTER_NAME": who}
-    done = subprocess.run(
-        ["git", "-c", "commit.gpgsign=false", *args],
-        cwd=repo, capture_output=True, text=True, check=True, env={**os.environ, **env},
-    )  # fmt: skip
-    return done.stdout.strip()
-
-
-class Sandbox:
-    """A clone with `fr` and `main`, and the push log of `fr` as the forge would record it."""
-
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        _git(root, "init", "-q", "-b", "main")
-        _git(root, "config", "user.email", "t@example.com")
-        _git(root, "config", "user.name", "t")
-        _git(root, "commit", "-q", "--allow-empty", "-m", "root", when="2026-12-01T00:00:00Z")
-        self.moves: list[HeadChange] = []  # newest first
-
-    def fr(self, pushed: str, files: dict[str, str] | None = None, dated: str = "") -> str:
-        """A commit on `fr`, pushed at *pushed* (its committer date *dated*, else the same)."""
-        if _git(self.root, "branch", "--list", "fr"):
-            _git(self.root, "checkout", "-q", "fr")
-        else:
-            _git(self.root, "checkout", "-q", "--orphan", "fr")
-        for rel, text in (files or {"log": pushed}).items():
-            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / rel).write_text(text)
-        _git(self.root, "add", "-A")
-        _git(self.root, "commit", "-q", "--allow-empty", "-m", "fr", when=dated or pushed)
-        sha = _git(self.root, "rev-parse", "HEAD")
-        before = self.moves[0].after if self.moves else ZERO
-        self.moves.insert(0, HeadChange(pushed, before, sha, False))
-        _git(self.root, "checkout", "-q", "main")
-        return sha
-
-    def main(self, subject: str, body: str = "", *, bot: bool = False) -> str:
-        who = "github-actions[bot]" if bot else None
-        message = subject + (f"\n\n{body}" if body else "")
-        _git(self.root, "commit", "-q", "--allow-empty", "-m", message, who=who)
-        return _git(self.root, "rev-parse", "HEAD")
-
-    def log(self) -> PushLog:
-        return PushLog(list(self.moves))
-
-    def git(self) -> RepoGit:
-        return RepoGit(self.root, "main")
+_git = run_git
 
 
 @pytest.fixture
 def box(tmp_path: Path) -> Sandbox:
     return Sandbox(tmp_path)
-
-
-def _pr(number: int, merged: str, head: str = "feat/a", **extra: Any) -> dict[str, Any]:
-    return {"number": number, "headRefName": head, "isCrossRepository": False,
-            "mergedAt": merged, **extra}  # fmt: skip
 
 
 def _place(box: Sandbox, prs: list[dict[str, Any]], cap: str, **kw: Any) -> list[dict[str, Any]]:

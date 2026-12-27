@@ -357,7 +357,8 @@ def head_key(pr: dict[str, object]) -> str | None:
     return None
 
 
-def _when(stamp: object) -> datetime | None:
+def iso_time(stamp: object) -> datetime | None:
+    """*stamp* as a time with its zone, None when it is no such ISO time."""
     if not isinstance(stamp, str) or not stamp:
         return None
     try:
@@ -370,12 +371,12 @@ def _when(stamp: object) -> datetime | None:
 def previous_merge(prs: list[dict[str, object]], key: str, before: object) -> datetime | None:
     """The newest merge among *prs* of a PR whose head is *key*, earlier than *before* (an ISO
     time; None: any): a fragment last changed at or before it belongs to that PR (p5-r2)."""
-    limit = _when(before) if before is not None else None
+    limit = iso_time(before) if before is not None else None
     times = [
         when
         for pr in prs
         if head_key(pr) == key
-        and (when := _when(pr.get("mergedAt"))) is not None
+        and (when := iso_time(pr.get("mergedAt"))) is not None
         and (limit is None or when < limit)
     ]
     return max(times, default=None)
@@ -389,7 +390,7 @@ def last_change(repo: Path, ref: str, rel: str) -> datetime | None:
         ["git", "log", "-1", "--format=%cI", ref, "--", rel],
         cwd=repo, capture_output=True, text=True, check=False, env=credential_free_env(),
     )  # fmt: skip
-    return _when(done.stdout.strip()) if done.returncode == 0 else None
+    return iso_time(done.stdout.strip()) if done.returncode == 0 else None
 
 
 def is_fresh(changed: datetime | None, previous: datetime | None) -> bool:

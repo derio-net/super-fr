@@ -109,6 +109,10 @@ _ACTIVITY_KINDS = {"push": False, "force_push": True, "branch_creation": False}
 
 ACTIVITY_PAGE_CAP = 30
 """Pages of the activity log one read follows before it gives up (None, never a hang)."""
+RELEASE_PAGE_CAP = 500
+"""Pages of `fr`'s activity log a release may follow (spec 2026-12-batch-release-fragment-pin
+R2a): it reads only as far back as its oldest merge, so this only stops a forge that pages for
+ever. `scripts/release_forge.py`'s `FR_PAGE_CAP` is a copy."""
 
 _LINK_NEXT = re.compile(r'<([^>]*)>\s*;\s*rel="next"')
 
@@ -143,16 +147,17 @@ def next_cursor(headers: str) -> str | None:
 
 def _activity_entries(
     fetch: Callable[[str | None], tuple[Sequence[Any], str | None]],
+    pages: int = ACTIVITY_PAGE_CAP,
 ) -> Iterator[dict[str, Any]]:
     """The entries of a repository activity log, newest first, ending after the branch's
     creation. *fetch(cursor)* answers one page and the cursor of the next, None on the
     last; a page is read only when the caller goes past the one before. Raises
     `PushLogCutError` on a page or a cursor seen twice, an end with no creation, or more than
-    `ACTIVITY_PAGE_CAP` pages; `PushLogReadError` on a page that is no list of entries."""
+    *pages* pages; `PushLogReadError` on a page that is no list of entries."""
     cursors: set[str | None] = set()
     firsts: set[Any] = set()
     cursor: str | None = None
-    for _ in range(ACTIVITY_PAGE_CAP):
+    for _ in range(pages):
         if cursor in cursors:
             raise PushLogCutError("the log hands out a cursor twice")
         cursors.add(cursor)
@@ -170,7 +175,7 @@ def _activity_entries(
         if following is None:
             raise PushLogCutError("the log ends with no creation of the branch")
         cursor = following
-    raise PushLogCutError(f"the log runs past {ACTIVITY_PAGE_CAP} pages")
+    raise PushLogCutError(f"the log runs past {pages} pages")
 
 
 def head_changes_of(
@@ -209,11 +214,13 @@ def head_changes_of(
 
 def branch_moves_of(
     fetch: Callable[[str | None], tuple[Sequence[Any], str | None]],
+    pages: int = ACTIVITY_PAGE_CAP,
 ) -> Iterator[HeadChange]:
     """Every move of a branch, newest first, from its activity log: a push, a forced push,
     a creation (`before` all zeros), a deletion (`after` all zeros) and a merge alike.
-    Paged on demand and raising `PushLogCutError` as `_activity_entries` does."""
-    for item in _activity_entries(fetch):
+    Paged on demand, at most *pages* pages, and raising `PushLogCutError` as
+    `_activity_entries` does."""
+    for item in _activity_entries(fetch, pages):
         yield HeadChange(
             str(item.get("timestamp") or ""),
             str(item.get("before") or ""),
@@ -560,12 +567,14 @@ class GhClient(Protocol):
         it to None). Raises on any other failure (spec 2026-12-07-gates-and-queue R33)."""
         ...
 
-    def branch_moves(self, repo: str, branch: str) -> Iterator[HeadChange]:
+    def branch_moves(
+        self, repo: str, branch: str, pages: int = ACTIVITY_PAGE_CAP
+    ) -> Iterator[HeadChange]:
         """Every move of *branch* of *repo*, newest first, from the repository activity log
         (REST only): a push, a forced push, a creation, a deletion and a merge alike, ending
         after the branch's creation. A page is read only when the caller goes past the one
         before. Raises `PushLogCutError` when the log cannot be followed back to the
-        creation (`ACTIVITY_PAGE_CAP`, a page read twice, an end with no creation); glab and
+        creation (*pages* pages, a page read twice, an end with no creation); glab and
         tea raise `UnsupportedForgeOperation`; any other failure raises (spec
         2026-12-batch-landing-evidence R3)."""
         ...

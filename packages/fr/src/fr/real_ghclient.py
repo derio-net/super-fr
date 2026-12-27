@@ -25,6 +25,7 @@ from typing import Any, Concatenate, Literal, cast
 
 from fr import gh as _gh
 from fr.ghclient import (
+    ACTIVITY_PAGE_CAP,
     MERGE_METHODS,
     BaseRules,
     CommandRunner,
@@ -718,10 +719,12 @@ class RealGhClient:
         branch = str((pull.get("head") or {}).get("ref") or "")
         return head_changes_of(pull, lambda cursor: self._activity_page(repo, branch, cursor))
 
-    def branch_moves(self, repo: str, branch: str) -> Iterator[HeadChange]:
+    def branch_moves(
+        self, repo: str, branch: str, pages: int = ACTIVITY_PAGE_CAP
+    ) -> Iterator[HeadChange]:
         # Each page is read under the host on its own: the moves are read on demand, after
         # this method has returned.
-        return branch_moves_of(lambda cursor: self._activity_page(repo, branch, cursor))
+        return branch_moves_of(lambda cursor: self._activity_page(repo, branch, cursor), pages)
 
     @_hosted
     def _activity_page(

@@ -317,6 +317,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr tester gate`: Walk the next held tester gate instance of a delivered run, or with --phase pre-merge a planless fix's pre-merge steps.
 - `fr release`: Release gating: what still waits on a post-merge gate since the last final.
   - `fr release status`: List every PR merged since the last final tag that still waits on a post-merge gate.
+  - `fr release fragments`: Print where `fr` stood for each merged PR, by its push log, as the wave driver places it.
   - `fr release protection`: Judge a branch's rules: exit 0 when they enforce an approved-pull-request rule, 1 if not.
 - `fr closeout`: Close-out: one outcome per spec Test Plan step, and a feature's close-out.
   - `fr closeout outcome`: Record one outcome for each Test Plan step in --step.
