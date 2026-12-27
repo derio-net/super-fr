@@ -371,7 +371,7 @@ FRAGMENT_RELABEL = f"remove the {APPROVED_FR.name} label and add it again"
 FRAGMENT_CHANGED = "its change fragment changed"
 
 
-def _fragment_judged(
+def fragment_judged(
     events: Sequence[BatchEvent], pr: int, verdict: Approved, fragment: PrFragment
 ) -> ApprovalVerdict:
     """*verdict* with the change fragment judged too (R7, R9, R10)."""
@@ -407,7 +407,7 @@ def judge_approval(
     read only for a labelled PR, and read again against a refetched default branch before
     a patch-id mismatch voids (p1-r3: a stale `origin/<default>` moves the merge base).
     *waits* is `approval_verdict`'s (R2). With *fragment*, an approval the diff keeps is
-    judged by its change fragment too (`_fragment_judged`)."""
+    judged by its change fragment too (`fragment_judged`)."""
     if patch_id_of is None or labels is None or APPROVED_FR.name not in labels:
         return approval_verdict(events, pr, head, labels, waits=waits), None
     since = getattr(patch_id_of, "clean_since", None)
@@ -431,7 +431,7 @@ def judge_approval(
         patch_id = patch_id_of(pr, head, fresh=True)
         verdict = verdict_of(patch_id)
     if fragment is not None and isinstance(verdict, Approved):
-        verdict = _fragment_judged(events, pr, verdict, fragment)
+        verdict = fragment_judged(events, pr, verdict, fragment)
     return verdict, patch_id
 
 

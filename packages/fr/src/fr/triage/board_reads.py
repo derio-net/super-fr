@@ -36,6 +36,7 @@ from fr.triage.approval import (
     NOT_READ,
     UNREAD_HERE,
     ApprovalVerdict,
+    Approved,
     First,
     Held,
     PatchIdOf,
@@ -43,6 +44,7 @@ from fr.triage.approval import (
     Unlabelled,
     Waiting,
     entry_approvals,
+    fragment_judged,
     judge_label,
     live_approval,
 )
@@ -82,12 +84,14 @@ class BoardReads:
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
     ) -> ApprovalVerdict:
-        """*verdict*, the facts' own, as the driver would judge it (R1): a first label, and in a
-        repo with an `approvers:` list (*listed*) any label, is what `read_board` answered, not
-        counted when it answered nothing; any other verdict stands."""
-        if isinstance(verdict, Unlabelled) or not (listed or isinstance(verdict, First)):
+        """*verdict*, the facts' own, as the driver would judge it (R1): a label is what
+        `read_board` answered. When it answered nothing, a first label, and in a repo with an
+        `approvers:` list (*listed*) any label, is not counted; any other verdict stands."""
+        if isinstance(verdict, Unlabelled):
             return verdict
-        return self.approvals.get(batch, UNREAD_HERE if listed else Unlabelled(NOT_READ))
+        unanswered = (UNREAD_HERE if listed else Unlabelled(NOT_READ) if isinstance(verdict, First)
+                      else verdict)  # fmt: skip
+        return self.approvals.get(batch, unanswered)
 
     def held(self, repo: str, config: QueueConfig) -> QueueConfig:
         """*config* with *repo*'s hold, when the driver would hold it (R3)."""
@@ -236,13 +240,24 @@ def _approvals(
 ) -> tuple[dict[str, ApprovalVerdict], dict[str, dict[str, ApprovalVerdict]]]:
     """R1: whether each label counts, by the driver's rule (`approval.judge_label`): every
     labelled PR of a repo with an `approvers:` list, operator entries included (by repo and
-    entry key), and only first labels elsewhere. No patch-id is read here, so a label whose head
-    moved since reads as not counted, though the driver, which can tell a clean merge, may; its
-    own page answers by the diffs its pass compared (*driver_ids*) in a repo with the list, and in
-    every repo by its last answers about the PR's change fragment. A PR it never asked about, and
-    every PR on another page, is judged without its fragment."""
+    entry key), and elsewhere first labels only, with the recorded approvals below. No patch-id
+    is read here, so a label whose head moved since reads as not counted, though the driver, which
+    can tell a clean merge, may; its own page answers by the diffs its pass compared (*driver_ids*)
+    in a repo with the list, and in every repo by its last answers about a batch PR's change
+    fragment, a recorded approval's included. A PR it never asked about, and every PR on another
+    page, is judged without its fragment."""
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
+
+    def fragment_of(pr: PullRequest) -> PrFragment | None:
+        read = getattr((driver_ids or {}).get(pr.repo), "fragments", None)
+        if read is None or not read.known(pr.number):
+            return None
+        return PrFragment(read, pr.number, (pr.head_ref, None))
+
+    def unjudged(held: Held, own: bool) -> Unlabelled:
+        why = NO_DIFF_WHY if own else clean(held.why)
+        return Unlabelled(why, kept=True, unread=Unread(why, lasting=held.lasting, page_only=own))
 
     def judge(
         pr: PullRequest, events: Sequence[BatchEvent], waits: bool = False
@@ -253,20 +268,13 @@ def _approvals(
         answers = (driver_ids or {}).get(pr.repo)
         compared = approvers is not None and getattr(answers, "compared", True)
         ids = answers if compared else None
-        read = getattr(answers, "fragments", None)
-        fragment = None
-        if read is not None and read.known(pr.number):
-            fragment = PrFragment(read, pr.number, (pr.head_ref, None))
         judged = judge_label(
             events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits,
-            fragment=fragment,
+            fragment=fragment_of(pr),
         )  # fmt: skip
         verdict = judged.verdict
         if isinstance(verdict, Held):  # a record nobody could compare with the head: the driver's
-            own = ids is None and verdict.why.startswith(NO_PATCH_ID)
-            why = NO_DIFF_WHY if own else clean(verdict.why)
-            return Unlabelled(why, kept=True, unread=Unread(
-                why, lasting=verdict.lasting, page_only=own))  # fmt: skip
+            return unjudged(verdict, ids is None and verdict.why.startswith(NO_PATCH_ID))
         if not judged.cause or not isinstance(verdict, Unlabelled):
             return verdict
         why, unread = verdict.why, verdict.unread
@@ -296,6 +304,12 @@ def _approvals(
         listed = facts.config_for(pr.repo).approvers is not None
         if isinstance(verdict, First) or (listed and not isinstance(verdict, Unlabelled)):
             out[bid] = judge(pr, batch.events, isinstance(verdict, Waiting))
+        elif (not isinstance(verdict, Unlabelled) and (fragment := fragment_of(pr))
+              and (live := live_approval(batch.events, pr.number))):  # fmt: skip
+            # the driver asks for the fragment of a recorded approval once the diff keeps it, and
+            # its answers go when the head moves: only the fragment is left to judge
+            told = fragment_judged(batch.events, pr.number, Approved(live.head), fragment)
+            out[bid] = unjudged(told, False) if isinstance(told, Held) else told
     return out, _operator_approvals(facts, judgements, judge)
 
 

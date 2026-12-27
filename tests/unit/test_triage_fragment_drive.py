@@ -321,26 +321,26 @@ def test_a_refused_label_stays_refused_on_the_page_of_a_pass_that_carries_its_re
     rig.label_at = "2026-12-20T11:30:00Z"  # labelled again, and read again
     rig.driver.run_pass()
     assert len(rig.approvals()) == 1
-    page = _page(rig)
-    assert isinstance(page["b1"], Approved) if listed else "b1" not in page  # by its record
+    assert isinstance(_page(rig)["b1"], Approved)
 
 
 def test_a_page_of_a_carried_repo_says_why_its_approval_is_held(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, listed: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The head did not move: the fragment is what could not be read."""
+    """The head did not move: the fragment is what could not be read. Review p1-r18: so says the
+    page of the pass that judged it, in a repo with no `approvers:` list too."""
     from fr.triage.approval import undecided
 
-    rig.world.config = {"approvers": ["operator"]}
-    _state(rig.target, rig.world, _batch("b1", 1, events=_dispatch_event("b1")))
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     rig.driver.run_pass()
     rig.fr.push("2026-12-20T11:00:00Z", PLANTED)
     rig.driver.run_pass()
-    _carry(rig, monkeypatch)
-    cause = undecided(_page(rig)["b1"])
-    assert cause is not None and not cause.page_only
-    assert "its change fragment cannot be read" in cause.why
+    for carried in (False, True):
+        if carried:
+            _carry(rig, monkeypatch)
+        cause = undecided(_page(rig).get("b1"))
+        assert cause is not None and not cause.page_only
+        assert "its change fragment cannot be read" in cause.why
 
 
 def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(

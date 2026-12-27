@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fr.gh import GhError
 from fr.ghclient import HeadChange
-from fr.triage.approval import Approved, First, Unlabelled, undecided
+from fr.triage.approval import Approved, First, Unlabelled, is_approved, undecided
 from fr.triage.board_reads import BoardReads
 from fr.triage.kanban import _default_plan
 from fr.triage.lanes import lane_of
@@ -272,6 +272,40 @@ def test_a_page_of_a_repo_the_pass_did_not_read_names_the_unread_fragment() -> N
     cause = undecided(page)
     assert cause is not None and (cause.lasting, cause.page_only) == (True, False)
     assert cause.why == "its change fragment cannot be read: cut"
+
+
+@pytest.mark.parametrize("approvers", [None, ["alice"]], ids=["no-list", "listed"])
+@pytest.mark.parametrize("answer", ["none", "same", "unread", "changed"])
+def test_the_drivers_page_shows_a_recorded_approval_as_the_driver_judged_it(
+    approvers: list[str] | None, answer: str
+) -> None:
+    """Review p1-r18: the card and Needs You say what the driver does, which holds the train."""
+    from fr.triage.approved_fragment import PageFragments
+    from fr.triage.approved_fragment import Unread as FragmentUnread
+    from fr.triage.wave_driver_reads import _only_fragments
+
+    f, jd = _world(labels=[LABEL], events=[_APPROVAL])
+    f = _listed(f, approvers)
+    raw = jd.model_dump(mode="json", by_alias=True) | {"schema": 20}
+    (event,) = [e for e in raw["batches"][0]["events"] if e["kind"] == "approval"]
+    event["fragment"] = "1" * 64
+    raw["queues"] = [{"repo": REPO, "scope": scope_id(f.scope), "base": "m" * 40, "events": [
+        {"kind": "train_open", "at": "2026-01-01T12:00:00Z", "base": "m" * 40,
+         "members": [{"batch": "x"}]}]}]  # fmt: skip
+    jd = Judgements.model_validate(raw)
+    now = {"same": "1" * 64, "changed": "2" * 64, "unread": FragmentUnread("cut", lasting=True)}
+    kept = {f.prs[0].number: {None: now[answer]}} if answer != "none" else {}
+    ids = _only_fragments(PageFragments(kept))
+    reads = _read(f, jd, Forge(adder="alice"), driver_ids={REPO: ids})[0]
+    card, needs = _card(f, jd, reads), _needs(f, jd, reads)
+    stands = answer in ("none", "same")
+    assert card.readiness.approved is stands
+    assert is_approved(reads.approvals.get("x", Approved("sha-20"))) is stands
+    if answer == "unread":
+        (need,) = needs
+        assert need.kind == "queue-need" and "cannot be read: cut" in need.text
+    if approvers is None and answer == "none":
+        assert reads.approvals == {}  # as every other page: nothing is judged
 
 
 @pytest.mark.parametrize("kept", [True, False], ids=["clean-merge", "another-diff"])
