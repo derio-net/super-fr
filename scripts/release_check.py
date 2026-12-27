@@ -54,7 +54,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -249,13 +249,8 @@ def judge(
         return Verdict(None, f"{version.tag}: its recorded inputs give {gives}, not "
                        f"{version.semver}{older}", notes=notes)  # fmt: skip
     if unread := made.unknown_summaries(repo, message, fr_commit):
-        n = version  # main's files say this number, so the program cannot make it again
-        free = replace(n, rc=n.rc + 1) if n.rc is not None else replace(n, patch=n.patch + 1)
         return Verdict(None, f"{version.tag}: its notes hold {', '.join(unread)}, and no fragment "
-                       f"its recorded inputs give says so{older}. The number {version.semver} is "
-                       f"used up, and the queue may build no train until another is made: "
-                       f"`fr triage queue release --version {free.semver}`",
-                       notes=notes)  # fmt: skip
+                       f"its recorded inputs give says so{older}", notes=notes)  # fmt: skip
     if not version.is_rc:
         try:
             holding = sorted({f"#{w.get('number')} {g}" for w in waiting()
@@ -451,9 +446,8 @@ def check(repo: Path, cmds: release_forge.Commands) -> int:
         body = (
             f"The release check refused the tip of main, `{head}`:\n\n{verdict.why}\n\n"
             + (f"{left_out}\n" if left_out else "")
-            + "Nothing was tagged. Unless the reason above names a command to run, the wave driver "
-            "makes the next release commit on its next pass; "
-            "`fr triage queue release --version <X>` asks for one."
+            + "Nothing was tagged. The wave driver makes the next release commit with the next "
+            "pull request it lands; `fr triage queue release --version <X> --yes` asks for one now."
         )
         keep_issue(cmds, CHECK_MARKER, CHECK_TITLE, body)
         return 1

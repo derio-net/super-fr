@@ -194,8 +194,8 @@ commit that only touches a file, or edits it and puts it back, makes it no newer
 several files that count, the one that `fr`'s history changed last is read. The driver and the check place
 every PR with the same code (`fr.release_fragments.place`); the check reads the log with
 the workflow's token, and decides with no forge credential. The check also refuses a tip
-whose notes hold a summary that is not one of the fragments it read; that number is used
-up then, and the refusal names the command that makes the next one. The driver says once
+whose notes hold a summary that is not one of the fragments it read. The next pull request
+that lands brings the release again, with the same number. The driver says once
 which PRs were left out, and when its fr is too old for the release program; the check's
 issue says the same.
 

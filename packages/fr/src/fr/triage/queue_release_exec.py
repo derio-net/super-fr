@@ -14,7 +14,7 @@ sandbox: the copy of the program at `main`'s tip, a throwaway repository, no cre
 from __future__ import annotations
 
 import shutil
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -117,21 +117,31 @@ def waits_for_tag(checkout: Checkout, base: str) -> str:
     has nothing to release. Tagged as a candidate it may owe its final (#2175): the program
     says, from the gates that still wait. Read before the program runs, so an idle pass runs
     it only when a release may be owed."""
-    from fr.triage.gitseam import git
     from fr.triage.release_facts import read_tags
 
     tags = read_tags(checkout)
     if any(sha == base and FINAL_TAG_RE.match(name) for name, sha in tags.items()):
         return f"{base[:12]} is tagged: nothing to release"
-    tagged = set(tags.values())
-    line = git(["rev-list", "--first-parent", f"--max-count={_WALK}", base], checkout.path)
-    for sha in line.split():
-        if sha in tagged:
-            return ""
-        subject = checkout.message(sha).split("\n", 1)[0].strip()
-        if m := RELEASE_SUBJECT.fullmatch(subject):
-            return f"release {m.group(1)} at {sha[:12]} waits for its tag"
+    if found := untagged_release(checkout, base, tags.values()):
+        return f"release {found[0]} at {found[1][:12]} waits for its tag"
     return ""
+
+
+def untagged_release(
+    checkout: Checkout, sha: str, tagged: Collection[str]
+) -> tuple[str, str] | None:
+    """The version and commit of the newest release on *sha*'s first-parent line that is newer
+    than every commit of *tagged*: the release workflow tags it later, or refused it."""
+    from fr.triage.gitseam import git
+
+    line = git(["rev-list", "--first-parent", f"--max-count={_WALK}", sha], checkout.path)
+    for one in line.split():
+        if one in tagged:
+            return None
+        subject = checkout.message(one).split("\n", 1)[0].strip()
+        if m := RELEASE_SUBJECT.fullmatch(subject):
+            return m.group(1), one
+    return None
 
 
 def build_release_train(

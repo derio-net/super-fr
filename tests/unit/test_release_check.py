@@ -805,39 +805,31 @@ def test_notes_nobody_reviewed_are_not_tagged(repo: Path, version: str) -> None:
     assert rc.judge(repo, lambda: [], merged).version == version
 
 
-@pytest.mark.parametrize(
-    ("refused", "free"), [("4.23.1", "4.23.2"), ("4.23.1-rc.1", "4.23.1-rc.2")]
-)
-def test_the_command_a_notes_refusal_names_makes_a_release_that_is_tagged(
-    repo: Path, tmp_path: Path, refused: str, free: str
+@pytest.mark.parametrize("version", ["4.23.1", "4.23.1-rc.1"])
+def test_a_release_refused_for_its_notes_is_made_again_with_its_number(
+    repo: Path, tmp_path: Path, version: str
 ) -> None:
-    """Review p1-r34: main's files say the refused number, so the program cannot make it again."""
+    """Review p1-r34: main's files say the number already, so the release changes no file; the
+    next train makes it from the reviewed fragments, on the PR it lands, and it is tagged."""
     import release_program
 
     log = FrLog(repo)
     log.push("2026-12-20T10:00:00Z", _frag("patch", "reviewed"))
     cap = log.push("2026-12-20T12:00:00Z", _frag("patch", "BAD"))
     merged = log.merged([_pr(1, "2026-12-20T11:00:00Z")])
-    waits = [{"number": 1, "gates": ["tester"], "final": ["tester"]}] if "rc" in refused else []
-    _release(repo, refused, fr=cap, note="` BAD `", waited="#1 tester" if waits else "none")
-    why = rc.judge(repo, lambda: waits, merged).why
-    assert f"`fr triage queue release --version {free}`" in why
+    waits = [{"number": 1, "gates": ["tester"], "final": ["tester"]}] if "rc" in version else []
+    _release(repo, version, fr=cap, note="` BAD `", waited="#1 tester" if waits else "none")
+    assert rc.judge(repo, lambda: waits, merged).version is None
 
+    (repo / "README.md").write_text("# the next PR\n")
+    _git(repo, "commit", "-qam", "docs (#2)")
     facts = tmp_path / "facts.json"
-
-    def make(version: str | None) -> dict[str, object]:
-        tags = {t: _tag_of(repo, t) for t in _git(repo, "tag").split()}
-        facts.write_text(json.dumps({
-            "schema": 1, "prs": merged(cap), "fr_sha": cap, "environments": None, "tags": tags,
-            "waiting": waits, "version": version}))  # fmt: skip
-        return release_program.run(repo, facts)
-
-    if not waits:
-        with pytest.raises(release_program.ReleaseError, match="release: v4.23.1"):
-            make(None)
-    assert make(free)["version"] == free
+    facts.write_text(json.dumps({
+        "schema": 1, "prs": merged(cap), "fr_sha": cap, "environments": None, "waiting": waits,
+        "tags": {t: _tag_of(repo, t) for t in _git(repo, "tag").split()}}))  # fmt: skip
+    assert release_program.run(repo, facts)["version"] == version
     verdict = rc.judge(repo, lambda: waits, merged)
-    assert verdict.version == free, verdict.why
+    assert verdict.version == version, verdict.why
 
 
 def test_a_note_that_is_no_prs_is_refused_and_a_missing_one_is_not(repo: Path) -> None:

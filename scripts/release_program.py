@@ -459,6 +459,7 @@ def make_commit(
     _git(
         tree, "-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}",
         "-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify",
+        "--allow-empty",  # the files say the number of an untagged release already
         "--cleanup=verbatim", "-m", message,
     )  # fmt: skip
     return _out(tree, "rev-parse", "HEAD").strip(), message

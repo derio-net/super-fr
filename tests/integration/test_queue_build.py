@@ -905,3 +905,33 @@ def test_a_version_surface_the_slot_made_a_symlink_never_reaches_the_host(tmp_pa
         _built_on(w, w.main(), [2], release=_run())
     assert host.read_text() == '{"version": "1.0.0"}\n'
     assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
+
+
+SAME_PROGRAM = """\
+import json
+print(json.dumps({"schema": 1, "release": "final", "version": "1.0.1", "commit": "0" * 40,
+                  "message": "release: v1.0.1"}))
+"""
+
+
+@pytest.mark.parametrize("landed", ["release: v1.0.1", "release: v1.0.2", None])
+def test_a_slot_carries_again_a_landed_release_that_was_not_tagged(
+    tmp_path: Path, landed: str | None
+) -> None:
+    """Review p1-r34: the files say the refused release's number, so its next commit changes no
+    file. With no such release on main, a program that changed nothing still builds nothing."""
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": SAME_PROGRAM})
+    if landed:
+        w.move_main({"package.json": '{"version": "1.0.1"}\n'}, message=landed)
+    w.pr(2, {"c.txt": "charlie\n"}, title="Add charlie")
+    w.fetch()
+    if landed != "release: v1.0.1":
+        with pytest.raises(MergeStopError, match="changed no file"):
+            _built_on(w, w.main(), [2], release=_run())
+        return
+    (one,) = _built_on(w, w.main(), [2], release=_run())
+    assert one.release is not None and one.release.version == "1.0.1"
+    assert w.remote(slot_ref(SCOPE, 1)) == one.release.sha
+    assert git(w.origin, "rev-parse", f"{one.release.sha}^{{tree}}") == git(
+        w.origin, "rev-parse", f"{one.sha}^{{tree}}")  # fmt: skip

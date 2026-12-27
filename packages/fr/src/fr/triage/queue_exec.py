@@ -614,12 +614,20 @@ def _release_commit(
             )
         bad = [p for p in changed
                if _unsafe_path(p) or (after.get(p) or "").startswith(IRREGULAR)]  # fmt: skip
-        if bad or not changed:
-            why = f"left {', '.join(bad)} as no regular file" if bad else "changed no file"
-            raise MergeStopError(f"not built: the release program {why}")
+        if bad:
+            raise MergeStopError(
+                f"not built: the release program left {', '.join(bad)} as no regular file"
+            )
         try:
-            wt.take_generated(tree, changed)
-            wt.stage_paths(changed)
+            if not changed:  # only a landed, untagged release of this number left none to change
+                from fr.triage.queue_release_exec import untagged_release
+
+                left = untagged_release(checkout, sha, inputs.tags.values())
+                if left is None or left[0] != answer.version:
+                    raise MergeStopError("not built: the release program changed no file")
+            else:
+                wt.take_generated(tree, changed)
+                wt.stage_paths(changed)
             released = wt.write_tree()
         except (GitError, OSError) as exc:
             wt.reset_hard(sha)
