@@ -1830,3 +1830,8 @@ Four cases go through `merged_facts` and `waiting_prs`; each named mutation fail
 - **Limit:** the bun job does test the guard's source and checks that the bundles are fresh. What goes unproven is this scenario's check of the delivered files.
 - **Fix:** exit 3 after the Claude Code and Hermes parts, and have the test report a skip. `omp-extension.sh` and `omp-install.sh` already do this ("a skip, never a pass"). Alternatively, split the bundle part into its own scenario.
 - **Scope:** in, because the scenario is new.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-27T08:35:34+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: approval-shell-guard.sh prints ok and exits 0 without bun, so CI's test shards pass the four-harness scenario without running its OpenCode and omp part, where the other omp scenarios exit 3 and report a skip
+
+Without bun the scenario exits 3 and its test skips; CI's bun job runs it with FR_REQUIRE_BUN=1. c0828ba388
