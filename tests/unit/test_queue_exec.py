@@ -1292,6 +1292,50 @@ def test_a_landing_whose_release_changed_ends_the_train_and_lands_nothing(
     assert len(lines) == 1  # the planned end is not written a second time
 
 
+def test_a_release_that_cannot_be_read_again_waits_and_keeps_the_train(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p1-r11: nothing lands and nothing is built again; the wait is recorded once, and
+    after `check_wait_minutes` the queue is held with the reason, never silent for good."""
+    from fr.triage.queue_exec import QueueExecutor, ReleaseUnreadError
+
+    ex, events = _recording()
+    clock = [NOW]
+    ports = replace(ex.ports, now=lambda: clock[0])
+    proven = [""]
+    monkeypatch.setattr(QueueExecutor, "_trees_unproven", lambda *a: proven[0])
+    monkeypatch.setattr(QueueExecutor, "main_now", lambda self: "m" * 40)
+    monkeypatch.setattr(QueueExecutor, "_land", lambda *a: pytest.fail("must not land"))
+
+    def unread(self: Any, action: Any, record: Any) -> str:
+        raise ReleaseUnreadError("PR #7: the push log could not be read (HTTP 502)")
+
+    monkeypatch.setattr(QueueExecutor, "_release_changed", unread)
+    land = QueueAction("queue-land", REPO, "land a", entries=("a",), sha="s1")
+    end = QueueAction("queue-train-end", REPO, "the train ends: landed a")
+
+    def one_pass() -> str:
+        record = QueueRecord(repo=REPO, scope="s", base="b0", events=list(events))
+        executor = QueueExecutor(ports)
+        (line,) = executor.execute(_plan(land, end), record)
+        assert executor.cut_short
+        return line
+
+    line = one_pass()
+    assert "waiting: " in line and "HTTP 502" in line
+    clock[0] = NOW + timedelta(minutes=5)
+    proven[0] = "bad object"  # another cause of the same wait: one clock
+    assert "waiting: " in one_pass()
+    proven[0] = ""
+    clock[0] = NOW + timedelta(minutes=10)
+    one_pass()
+    assert [e.kind for e in events] == ["queue_wait"]
+    clock[0] = NOW + timedelta(minutes=ports.config.check_wait_minutes)
+    assert "held: " in one_pass()
+    assert [e.kind for e in events] == ["queue_wait", "queue_halt"]
+    assert "HTTP 502" in events[1].detail
+
+
 def test_a_retest_build_records_the_release_it_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
     from fr.triage import queue_exec
     from fr.triage.model import QueueSlotRelease

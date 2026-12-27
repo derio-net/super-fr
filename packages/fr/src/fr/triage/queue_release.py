@@ -33,6 +33,11 @@ class ReleaseProgramError(TriageError):
     not built (fail closed: no slot is tested without the release it should carry)."""
 
 
+class ReleaseMovedError(ReleaseProgramError):
+    """An input of the release was read and is not the one the slot was approved with. Any other
+    failure to read the inputs says nothing of the release, and a landing waits for it."""
+
+
 class ReleaseRefusedError(ReleaseProgramError):
     """The program's own JSON error answer: it says why, so nothing else is added."""
 

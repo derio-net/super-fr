@@ -21,8 +21,8 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from fr.gates import FinalEnvs, env_of, holds_final
-from fr.labels import held_gates
-from fr.triage.approval import ApprovalVerdict, Unlabelled, unread_why
+from fr.labels import APPROVED_FR, held_gates
+from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided_why, unread_why
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import conflict_decision, red_decision
@@ -922,13 +922,29 @@ def _train_of(rep: Replay, entries: Sequence[str], qs: QueueSnapshot) -> tuple[s
 
 
 def _unread_train(rep: Replay, qs: QueueSnapshot) -> tuple[str, ...]:
-    """The members of the train being run while whether one of them is approved was not read
-    (`approval.unread_why`), front first; () when every one was read. A member the queue ejected
-    is no longer one."""
+    """The members of the train being run while whether one of them is approved could not be told
+    (`approval.undecided_why`), front first; () when every one was judged. A member the queue
+    ejected is no longer one."""
     built = dict.fromkeys(k for c in rep.combos.values() for k in c.chain)
     train = rep.train.members if rep.train is not None else tuple(built)
     members = tuple(k for k in train if k not in rep.ejected)
-    return members if any(unread_why(qs.approvals.get(k)) for k in members) else ()
+    return members if any(undecided_why(qs.approvals.get(k)) for k in members) else ()
+
+
+def _unread_warns(qs: QueueSnapshot, members: Sequence[str]) -> list[QueueAction]:
+    """Why the train of *members* waits (`_unread_train`) and what lets it go on, once per member
+    and cause: a failed read passes by itself, a file fr cannot read never does."""
+    out: list[QueueAction] = []
+    for key in members:
+        why = undecided_why(qs.approvals.get(key))
+        warned = f"queue-unread\0{qs.repo}\0{key}\0{why}"
+        if why and warned not in qs.warned:
+            out.append(QueueAction(
+                "queue-warn", qs.repo, f"the train {', '.join(members)} waits as it is: whether "
+                f"{key} is still approved cannot be told: {why}. The next pass reads it again; to "
+                f"let the train go on without it, take the {APPROVED_FR.name} label off {key}",
+                key=warned))  # fmt: skip
+    return out
 
 
 def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str) -> QueueAction:
@@ -1072,6 +1088,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
         # its landing or its end is a plan until it ran: the next pass sees what came of it
         return replace(_tail(record, rep, qs, actions, entries), releasing=True)
     if still := _unread_train(rep, qs):  # neither landed, rebuilt nor ended on a failed read
+        actions += _unread_warns(qs, still)
         return _tail(record, rep, qs, actions, [*still, *(k for k in entries if k not in still)])
     bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
@@ -1570,7 +1587,7 @@ def _state_of(
     head = pr.head if pr is not None else ""
     eject = _eject_at(key, head, index)
     judged = qs.approvals.get(key)
-    unread = unread_why(judged)  # its train stays as it is (`_unread_train`)
+    unread = undecided_why(judged)  # its train stays as it is (`_unread_train`)
     uncounted = isinstance(judged, Unlabelled) and judged.kept and judged.why != ""
     if in_train and eject is None and (unread or (pr is not None and not uncounted)):
         for combo in rep.combos.values():

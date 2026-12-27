@@ -29,13 +29,14 @@ from fr.triage.queue_exec import (
     LandResult,
     LeaseCheck,
     ReleaseRun,
+    ReleaseUnreadError,
     SlotLostError,
     _release_commit,
     export_program,
     push_landing,
     slot_ref,
 )
-from fr.triage.queue_release import ReleaseInputs
+from fr.triage.queue_release import ReleaseInputs, ReleaseMovedError
 
 NOTES_TRAILERS = ("fr-commit:", TRAILER)
 """The release commit's lines that record where its inputs were read, not what it releases: a
@@ -77,11 +78,14 @@ def _program_release(
     version: str | None,
 ) -> tuple[QueueSlotRelease | None, str]:
     """The release of the slot holding *upto* on *on*, made by the program at *main*, and its
-    commit message ("" for none). Raises `MergeStopError` when it cannot be told."""
+    commit message ("" for none). Raises `MergeStopError` when it cannot be told, its
+    `ReleaseUnreadError` when what it is made from could not be read."""
     try:
         inputs = run.inputs(list(upto))
+    except ReleaseMovedError as exc:
+        raise MergeStopError(str(exc)) from None
     except _FACT_ERRORS as exc:
-        raise MergeStopError(f"the release facts could not be read: {exc}") from None
+        raise ReleaseUnreadError(f"the release facts could not be read: {exc}") from None
     program = export_program(checkout, scratch, scope, main)
     where = scratch / f"release-{scope}"
     wt = checkout.add_worktree(where, on)
@@ -170,8 +174,9 @@ def release_changed(
     version: str | None = None,
 ) -> str:
     """R53a: how the release of the slot holding *upto* on *combo_sha* differs now from the
-    *tested* one ("" when kind, number and notes are the same). A release that cannot be
-    computed again is a difference: the train is built again, never landed unchecked.
+    *tested* one ("" when kind, number and notes are the same). One the program does not make
+    again from inputs that were read is a difference: the train is built again, never landed
+    unchecked. Inputs or git that could not be read say nothing of it: `ReleaseUnreadError`.
 
     *tested* is read from the queue record, which whoever can push the state branch can write
     (security review, phase 10): the same kind, number and notes with another tree, or a
@@ -182,7 +187,11 @@ def release_changed(
             checkout, scratch=scratch, scope=scope, run=run, main=main, on=combo_sha,
             upto=upto, avoid={tested.sha}, at=at, version=version,
         )  # fmt: skip
-    except (MergeStopError, GitError, OSError) as exc:
+    except ReleaseUnreadError:
+        raise
+    except (GitError, OSError) as exc:
+        raise ReleaseUnreadError(str(exc)) from exc
+    except MergeStopError as exc:
         return f"it could not be computed again ({exc})"
     if now is None:
         return f"no release is owed now (the train tested {tested.version})"

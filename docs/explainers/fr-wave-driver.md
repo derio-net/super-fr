@@ -220,7 +220,13 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     next train carry a release again. Just before the landing push, the driver makes the
     release again from the same inputs. When the kind, the number or the notes changed, the
     train is built again. When the commit it makes differs from the one recorded, the queue
-    halts and lands nothing, because the record could have been written by someone else.
+    halts and lands nothing, because the record could have been written by someone else. When
+    the driver cannot read what the release is made from, it keeps the train, lands nothing in
+    that pass and tries again later, within the same limit as the check below.
+
+    A train also stays as it is while the driver cannot tell whether one of its pull requests
+    is still approved, because git or the change fragment could not be read. It says why, once
+    for each cause. Take `approved-fr` off that pull request to let the train go on without it.
 
     Before any landing push, the driver also merges the pull requests of the train again and
     compares the files with each tested combination. The parents of a commit do not say what

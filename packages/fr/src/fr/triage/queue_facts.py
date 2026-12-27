@@ -66,8 +66,9 @@ PROOF = "proof:"
 PROVEN = "proven:"
 RERUN = "rerun:"
 """What a `queue_wait` that is not a push's waits on, before its sha (super-fr#2081, #1816): a
-proof of the combination's tree that could not be made, that proof made after all (which ends
-the wait), and cancelled CI asked to run again. Each has a clock of its own (review d-r7, d-r9)."""
+proof of the combination's tree, or of the release on it, that could not be made; that proof
+made after all (which ends the wait); and cancelled CI asked to run again. Each has a clock of
+its own (review d-r7, d-r9)."""
 PUSHED = "pushed:"
 """Before the sha of a slot commit whose push went through only later: not a wait, but the time
 of that push (`late_pushes`)."""

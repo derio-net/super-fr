@@ -1191,8 +1191,9 @@ red again hands the PR back, green ends the train with `release_fault` after lan
 before it; two faults in a row are a `release_blocked` event, after which trains carry no
 release until `fr triage queue release --retry` (`release_retry`). Before the landing push the
 release is made again (R53a, `queue_release_exec.release_changed`): another kind, number or
-notes rebuilds the train, another tree is `ReleaseTamperedError`, a halt that lands nothing (the
-record is on the state branch, which is not reviewed), and a queue that is not `train` with
+notes rebuilds the train, inputs that could not be read keep it and wait (as the tree proof
+does: `queue.check_wait_minutes`, then a halt with the reason), another tree is
+`ReleaseTamperedError`, a halt that lands nothing (the record is on the state branch, which is not reviewed), and a queue that is not `train` with
 `land: push` lands no recorded release commit. Each combination under it is proven the same way
 (`fr.triage.queue_tree_proof`: its entries merged again, the trees compared); a halt for either
 ends the train, so a retry builds it again. With no PR ready and no block the driver asks the

@@ -19,7 +19,7 @@ from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import QueueEntryRef
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.queue_exec import EntryInput
-from fr.triage.queue_release import ReleaseProgramError
+from fr.triage.queue_release import ReleaseMovedError, ReleaseProgramError
 from fr.triage.wave_queue import QueueConfig
 from fr.verification.lifecycle import Owed, owed_marker, release_marker
 
@@ -733,7 +733,9 @@ def test_a_slot_whose_fragment_is_not_the_approved_one_is_not_built(
     client = FakeClient({42: {**_view([]), "head_ref": head_ref}})
     entry = EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=42, title="t",
                        head=B, head_ref=head_ref, fragment=fragment)  # fmt: skip
-    with pytest.raises(ReleaseProgramError, match=f"PR #42.*{said}"):
+    with pytest.raises(ReleaseProgramError, match=f"PR #42.*{said}") as caught:
         _inputs(monkeypatch, client, placement="quiet", entries=[entry])
+    # only the first was read and differs: the others are reads a landing waits for (p1-r11)
+    assert isinstance(caught.value, ReleaseMovedError) is (head_ref == "feat/moved")
     # under `repo` the fragment is in the diff: nothing is compared
     _inputs(monkeypatch, client, placement="repo", entries=[entry])

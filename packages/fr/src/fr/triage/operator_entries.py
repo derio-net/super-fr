@@ -22,6 +22,7 @@ from fr.triage.approval import (
     judge_label,
     live_approval,
     settle_entry_approval,
+    undecided_why,
     unread_why,
 )
 from fr.triage.approval import _comments_off as _comments_off  # queue-followups R3: moved
@@ -457,7 +458,7 @@ def operator_reads(
     on it), a skipped repo's from the state alone (l-errors-r1); `queue_refused` the pending
     ones its trust rule refuses, with why (their Need is due at once, l-errors-r2);
     `queue_removed` the entry keys whose latest request is a remove (R12's eject);
-    `operator_approvals` the verdict of each entry whose label was not read, which leaves the
+    `operator_approvals` the verdict of each entry nobody could judge, which leaves the
     train that holds it as it is."""
     from fr.triage.queue_requests import added
     from fr.triage.wave_queue import landed_keys
@@ -532,7 +533,7 @@ def operator_reads(
                 patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
                 said=vars(driver).setdefault("_waiting_said", set()),
             )  # fmt: skip
-            if unread_why(verdict):
+            if undecided_why(verdict):
                 unread.setdefault(repo, {})[key] = verdict
             if is_approved(verdict):
                 found.append((LivePr(

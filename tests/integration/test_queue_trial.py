@@ -173,6 +173,36 @@ def test_the_landing_slots_release_is_computed_again_before_the_push(tmp_path: P
     assert "1.0.2" in changed and "1.0.1" in changed
 
 
+def test_inputs_that_cannot_be_read_are_no_changed_release(tmp_path: Path) -> None:
+    """Review p1-r11: a failed read waits; a fragment that is not the approved one was read, and
+    is a difference."""
+    from fr.gh import GhError
+    from fr.triage.queue_exec import ReleaseRun, ReleaseUnreadError
+    from fr.triage.queue_release import ReleaseMovedError, ReleaseProgramError
+    from fr.triage.queue_release_exec import release_changed
+
+    from tests.integration.test_queue_build import _built_on, _release_world, _run
+
+    w = _release_world(tmp_path)
+    (two,) = _built_on(w, w.main(), [2], release=_run())
+    assert two.release is not None
+    tested = two.release
+
+    def again(error: Exception) -> str:
+        def inputs(entries: object) -> Any:
+            raise error
+
+        run = ReleaseRun(program=_run().program, inputs=inputs)
+        return release_changed(w.checkout, scratch=w.scratch, scope=SCOPE, run=run,
+                               main=w.main(), combo_sha=two.sha, tested=tested,
+                               upto=[w.entry(2)], at=_now())  # fmt: skip
+
+    for error in (ReleaseProgramError("PR #2: the push log is cut"), GhError("HTTP 502")):
+        with pytest.raises(ReleaseUnreadError, match=str(error)):
+            again(error)
+    assert "is not the one approved" in again(ReleaseMovedError("PR #2 is not the one approved"))
+
+
 def test_notes_ignore_where_the_fragments_were_read() -> None:
     from fr.triage.queue_release_exec import notes_of
 

@@ -41,7 +41,7 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError, git
 from fr.triage.ops_pre_pass import Follows, lifecycle_waits, ops_pre_verified, vouched_passes
 from fr.triage.queue_exec import EntryInput, ReleaseRun
-from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
+from fr.triage.queue_release import ReleaseInputs, ReleaseMovedError, ReleaseProgramError
 from fr.triage.runview import view_of
 from fr.triage.wave_queue import QueueConfig
 
@@ -242,7 +242,8 @@ def fragment_reader(checkout: Checkout) -> FragmentReader:
 def approved_fragments(reader: FragmentReader, fr_sha: str, entries: Sequence[EntryInput]) -> None:
     """Raise `ReleaseProgramError`, naming the PR, when a slot's PR has another change fragment
     at the release's `fr` commit than its approval recorded, one that cannot be read, or an
-    approval that holds no digest yet (spec 2026-12-batch-release-fragment-pin R11): the
+    approval that holds no digest yet (spec 2026-12-batch-release-fragment-pin R11;
+    `ReleaseMovedError` for another fragment, which was read): the
     release reads it there, and only the approved one may be read."""
     for entry in entries:
         if entry.fragment is None:
@@ -257,7 +258,7 @@ def approved_fragments(reader: FragmentReader, fr_sha: str, entries: Sequence[En
                 f"slot is built: {got.why}"
             )
         if got != entry.fragment:
-            raise ReleaseProgramError(
+            raise ReleaseMovedError(
                 f"PR #{entry.pr}'s change fragment at fr {fr_sha[:12]} is not the one approved, "
                 "so no slot is built; the driver's next pass voids its approval"
             )

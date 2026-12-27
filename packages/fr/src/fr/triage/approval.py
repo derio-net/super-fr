@@ -206,6 +206,13 @@ def unread_why(verdict: ApprovalVerdict | None) -> str:
             f"it again ({verdict.unread.why})")  # fmt: skip
 
 
+def undecided_why(verdict: ApprovalVerdict | None) -> str:
+    """Why *verdict* says neither that the PR is approved nor that it is not: `unread_why`, or
+    what holds its record (a diff or a change fragment that could not be read); "" when it says
+    one. The queue leaves the train of such a PR as it is."""
+    return verdict.why if isinstance(verdict, Held) else unread_why(verdict)
+
+
 def approval_verdict(
     events: Sequence[BatchEvent],
     pr: int,

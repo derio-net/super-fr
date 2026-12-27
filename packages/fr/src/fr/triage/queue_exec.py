@@ -521,6 +521,11 @@ def _fresh_commit(
         date = f"@{wt.commit_date(sha) + 1} +0000"
 
 
+class ReleaseUnreadError(MergeStopError):
+    """What a slot's release is made from could not be read, so nothing is known of it: a build
+    makes no slot, and a landing waits with its train kept."""
+
+
 _FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
 
 RELEASE_TIMEOUT_SECONDS = 600.0
@@ -2208,9 +2213,15 @@ class QueueExecutor:
                     else (opened or landed or replay(record).base)  # fmt: skip
                 lines.append(f"{line}: {self._build(action, queue_base, record)}")
             elif action.kind == "queue-land" and record is not None:
+                unproven = changed = ""
                 try:
-                    unproven = self._trees_unproven(action, record)
-                    changed = "" if unproven else self._release_changed(action, record)
+                    if why := self._trees_unproven(action, record):
+                        unproven = ("the combination could not be made again to check its tree "
+                                    f"({why})")  # fmt: skip
+                    else:
+                        changed = self._release_changed(action, record)
+                except ReleaseUnreadError as exc:
+                    unproven = f"its release could not be made again to check it ({exc})"
                 except MergeStopError as exc:  # a planted commit: halt, land nothing
                     # The train ends too, and first: a retry that kept its commits would halt
                     # on them again. The rest of the plan judged slots built on them (d-r5).
@@ -2221,9 +2232,8 @@ class QueueExecutor:
                     lines.append(f"{line}: held: {exc}")
                     self.cut_short = True
                     break
-                if unproven:  # nor is anything behind it judged until its tree is
-                    result = LandResult("wait", detail="the combination could not be made again "
-                                        f"to check its tree ({unproven})")  # fmt: skip
+                if unproven:  # nor is anything behind it judged until this one is
+                    result = LandResult("wait", detail=unproven)
                     said = self._landed_said(action, result, [], wait=PROOF + action.sha)
                     lines.append(f"{line}: {said}")
                     if said.startswith("waiting"):
@@ -2521,7 +2531,8 @@ class QueueExecutor:
 
     def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
         """R53a: just before the landing push, the landing slot's release computed again; how
-        it differs from the tested one, "" when it does not (or the slot carries none)."""
+        it differs from the tested one, "" when it does not (or the slot carries none). Raises
+        `ReleaseUnreadError` when that could not be told this pass."""
         from fr.triage.queue_release_exec import ReleaseTamperedError, release_changed
 
         p = self.ports
@@ -2544,7 +2555,7 @@ class QueueExecutor:
             return ""
         upto = [p.entry_of(k) for k in combo.chain]
         if any(i is None for i in upto):
-            return "an entry's PR is not readable now"
+            raise ReleaseUnreadError("an entry's PR is not readable now")
         return release_changed(
             p.checkout, scratch=p.scratch, scope=p.scope, run=p.release, main=rep.base,
             combo_sha=combo.sha, tested=combo.released, upto=[i for i in upto if i is not None],

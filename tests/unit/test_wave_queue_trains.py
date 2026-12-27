@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from fr.triage.approval import First, Unlabelled
+from fr.triage.approval import First, Held, Unlabelled
 from fr.triage.label_trust import Unread
 from fr.triage.model import SCHEMA_17_EVENTS, QueueRecord
 from fr.triage.wave_queue import (
@@ -628,8 +628,12 @@ UNREAD = Unlabelled("the approved-fr label: not counted: HTTP 502", kept=True,
                     unread=Unread("HTTP 502"))  # fmt: skip
 
 
-def _unread(snap: QueueSnapshot, *keys: str) -> QueueSnapshot:
-    return replace(snap, approvals={**snap.approvals, **dict.fromkeys(keys, UNREAD)})
+HELD = Held("old", "its change fragment cannot be read: remove x.yaml from the fr branch")
+"""A recorded approval whose diff or change fragment could not be read (review p1-r11)."""
+
+
+def _unread(snap: QueueSnapshot, *keys: str, verdict: Any = UNREAD) -> QueueSnapshot:
+    return replace(snap, approvals={**snap.approvals, **dict.fromkeys(keys, verdict)})
 
 
 @pytest.mark.parametrize(
@@ -648,16 +652,25 @@ def _unread(snap: QueueSnapshot, *keys: str) -> QueueSnapshot:
     ids=["testing", "green", "red", "alone", "main-moved", "not-built"],
 )  # fmt: skip
 @pytest.mark.parametrize("which", [0, -1], ids=["first", "last"])
+@pytest.mark.parametrize("verdict", [UNREAD, HELD], ids=["label", "held"])
 def test_a_train_stays_as_it_is_while_a_members_approval_is_unread(
-    events: tuple[Any, ...], slots: Any, members: tuple[str, ...], base: str, which: int
-) -> None:
-    """It lands nothing, builds nothing and does not end; once read, it goes on."""
+    events: tuple[Any, ...], slots: Any, members: tuple[str, ...], base: str, which: int,
+    verdict: Any,
+) -> None:  # fmt: skip
+    """It lands nothing, builds nothing and does not end; once read, it goes on. Why it waits,
+    and what lets it go on, is said once."""
     snap = _abc(_open(*members), *events, slots=slots, base=base)
-    plan = plan_queue(_unread(snap, members[which]))
-    assert plan.actions == ()
+    unread = _unread(snap, members[which], verdict=verdict)
+    plan = plan_queue(unread)
+    (warn,) = plan.actions
+    assert warn.kind == "queue-warn" and warn.key
+    reason = "HTTP 502" if verdict is UNREAD else "remove x.yaml from the fr branch"
+    assert reason in warn.detail
+    assert f"take the approved-fr label off {members[which]}" in warn.detail
+    assert plan_queue(replace(unread, warned=frozenset({warn.key}))).actions == ()
     assert plan.entries[: len(members)] == members
     if events:
-        assert states(_unread(snap, members[which]))[members[which]].startswith("in train")
+        assert states(unread)[members[which]].startswith("in train")
     waits = slots == {"s1": GREEN, "s2": PENDING}  # its CI still runs: nothing to do either way
     assert (plan_queue(snap).actions == ()) is waits
 
@@ -676,13 +689,15 @@ def test_a_train_goes_on_without_a_member_whose_label_was_read_and_does_not_coun
     assert "queue-land" not in _kinds(plan_queue(gone))
 
 
-def test_an_operator_entry_in_a_train_holds_it_while_its_approval_is_unread() -> None:
+@pytest.mark.parametrize("verdict", [UNREAD, HELD], ids=["label", "held"])
+def test_an_operator_entry_in_a_train_holds_it_while_its_approval_is_unread(verdict: Any) -> None:
     """The driver admits no unread entry, so it is known by its approval alone."""
     key = "operator#7"
     built = _built(1, "s1", "x", head="h7") | {"entry": {"pr": 7, "kind": "operator"}}
     opened = _open() | {"members": [{"pr": 7, "kind": "operator"}]}
     snap = replace(_abc(opened, built, slots=_green("s1")), pending_operator={key: NOW})
-    plan = plan_queue(_unread(snap, key))
-    assert plan.actions == () and plan.entries[0] == key
-    assert states(_unread(snap, key))[key].startswith("in train")
-    assert states(_unread(replace(snap, records=()), key))[key].startswith("waiting: whether")
+    plan = plan_queue(_unread(snap, key, verdict=verdict))
+    assert _kinds(plan) == ["queue-warn"] and plan.entries[0] == key
+    assert states(_unread(snap, key, verdict=verdict))[key].startswith("in train")
+    alone = states(_unread(replace(snap, records=()), key, verdict=verdict))[key]
+    assert alone.startswith("waiting: ")

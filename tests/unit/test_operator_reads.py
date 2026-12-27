@@ -998,6 +998,26 @@ def test_an_approvers_own_approval_is_not_approved_again(tmp_path: Path) -> None
     assert forge.writes == [] and len(_approvals(tmp_path)) == 1
 
 
+def test_an_entry_held_on_an_unread_fragment_is_told_to_the_planner(tmp_path: Path) -> None:
+    """Review p1-r11: its record stands and is not judged, so its train must stay as it is."""
+    from fr.triage.approval import Held
+    from fr.triage.approved_fragment import Unread as FragmentUnread
+
+    forge = Forge()
+    forge.view(10, labels=("approved-fr",), head_repo=REPO)
+    judgements = _state(tmp_path, _request(10))
+    driver = Driver(tmp_path, forge)
+    driver.fragments = _Fragments("d" * 64)
+    _read(driver, _facts(_pr(10, "fix/10")), judgements)
+    driver.fragments = _Fragments(FragmentUnread("HTTP 502"))
+
+    out = _read(driver, _facts(_pr(10, "fix/10")), load_judgements(tmp_path / "judgements.yaml"))
+
+    held = out["operator_approvals"][REPO]["operator#10"]
+    assert isinstance(held, Held) and "HTTP 502" in held.why
+    assert REPO not in out["queue_operator"] and len(_approvals(tmp_path)) == 1
+
+
 def test_an_unread_answer_leaves_an_operator_entry_and_tells_the_planner(tmp_path: Path) -> None:
     """The queue keeps the entry's train on it, and a preapproval writes no new approval."""
     forge = ListedForge(preapproved_fr="op", approved_fr="op")
