@@ -275,8 +275,11 @@ class _View:
     def dispatches(self, _start: object) -> list[object]:
         return self.found
 
-    def answers(self, _agent: str, _start: object) -> list[object]:
-        return []  # one answer per child: its `returned`
+    def children(self) -> list[object]:
+        from fr.run.observed import ChildRecord
+
+        # one answer per child: its `returned`
+        return [ChildRecord(d, [], []) for d in self.found]  # type: ignore[arg-type]
 
 
 def _child(agent: str, returned: str | None) -> object:

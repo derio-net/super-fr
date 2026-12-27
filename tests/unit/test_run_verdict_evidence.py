@@ -162,7 +162,7 @@ def _dispatch(agent: str, agent_type: str | None = "reviewer", returned: str | N
 class _View:
     found: list[Any]
     session: str = "s-1"
-    children: dict[str, Any] = field(default_factory=dict)
+    held: dict[str, Any] = field(default_factory=dict)
 
     def dispatches(self, _start: object) -> list[Any]:
         return self.found
@@ -170,8 +170,13 @@ class _View:
     def answers(self, _agent: str, _start: object) -> list[Any]:
         return []  # one answer per child: its `returned`
 
+    def children(self) -> list[Any]:
+        from fr.run.observed import ChildRecord
+
+        return [ChildRecord(d, [], []) for d in self.found]
+
     def child(self, holder: str) -> Any:
-        return self.children.get(holder, False)
+        return self.held.get(holder, False)
 
 
 def _session(view: _View | None) -> Callable[[pytest.MonkeyPatch, Path], None]:
@@ -311,7 +316,7 @@ def _holder(found: object) -> Callable[..., None]:
             if found is False
             else SimpleNamespace(session="child-1", wrote_windows=lambda _path, _start: found)
         )
-        view = _View([], children={"exec-1": child})
+        view = _View([], held={"exec-1": child})
         _patch(mp, "fr.run.observed.observed_session", lambda _env: view)
 
     return setup

@@ -636,8 +636,9 @@ def _verified_evidence(
             with _refusals():
                 _fix_check.refuse_unchecked(key, entries, state, findings_target)
                 if checks_return:
+                    named = offered.get("reviewer")
                     _check_returned_findings(
-                        key, entries, findings_target, since, offered.get("reviewer"), warn=_say
+                        key, entries, findings_target, since, named, state=state, warn=_say
                     )
                 _review_limit.refuse_unmarked(repo_root, state, key, entries, findings_target)
                 carried = _leftovers.carried_of(repo_root, state, findings_target.phase)
@@ -650,7 +651,7 @@ def _verified_evidence(
         derive(
             "lenses",
             lambda: _settle(
-                _lenses_witness(key, repo_root, lenses, lens_entries, reviewers, since)
+                _lenses_witness(key, repo_root, lenses, lens_entries, reviewers, since, state)
             ),
         )
     if len(refused) > 1:

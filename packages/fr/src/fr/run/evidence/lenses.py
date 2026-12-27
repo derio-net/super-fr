@@ -22,11 +22,10 @@ from fr.journal.model import JournalEntry
 from fr.run.evidence.derived import derived_refusal_lines
 from fr.run.evidence.journals import is_lens_finding
 from fr.run.evidence.review import (
-    dispatches_since,
-    earlier_answers,
+    lost_sessions,
     return_refusal,
     return_unobserved,
-    standing_checks,
+    returned_since,
     unreturned_since,
     verify_reviewer,
 )
@@ -38,7 +37,7 @@ from fr.workflow.model import Step
 
 if TYPE_CHECKING:
     from fr.lenses.accumulate import LensSet
-    from fr.run.observed import ChildDispatch
+    from fr.run.checkers import AgentReturn
 
 
 def lens_set_or_refuse(key: str, repo_root: Path, state: RunState) -> LensSet:
@@ -145,14 +144,13 @@ def verify_lens_reviewers(
     return named
 
 
-def _review_text(returned: str, earlier: list[str]) -> str:
+def _review_text(said: AgentReturn) -> str:
     """A lens reviewer's review: its last answer that carries a review-lens block, never one
     that checks a fix (spec 2026-12-batch-review-convergence R12); empty when it only checked
     one."""
     from fr.lenses.review import ReviewLensBlockError, parse_review_lens
-    from fr.run.check_block import has_check
 
-    reviews = [t for t in (*earlier, returned) if not has_check(t)]
+    reviews = [text for text, _at in said.reviews]
     for text in reversed(reviews):
         try:
             if parse_review_lens(text) is not None:
@@ -160,28 +158,6 @@ def _review_text(returned: str, earlier: list[str]) -> str:
         except ReviewLensBlockError:
             return text
     return reviews[-1] if reviews else ""
-
-
-def _checked(
-    dispatched: list[ChildDispatch], earlier: Mapping[str, list[str] | None]
-) -> tuple[list[tuple[str, str, str]], list[str]]:
-    """What fix checkers raised: `(id, scope, checker)` for each finding of an answer that
-    checks a fix, and what fr cannot parse of them."""
-    from fr.lenses.review import LENS_FINDING_ID_RE, LENS_ID_HINT
-    from fr.run.review_return import ReviewFindingsBlockError, parse_review_findings
-
-    raised: dict[str, tuple[str, str, str]] = {}
-    problems: list[str] = []
-    for d in dispatched:
-        for text in standing_checks([*(earlier.get(d.agent_id) or ()), d.returned or ""]):
-            try:
-                rows = parse_review_findings(text, id_re=LENS_FINDING_ID_RE, id_hint=LENS_ID_HINT)
-            except ReviewFindingsBlockError as e:
-                problems.append(f"{d.agent_id}: {e}")
-                continue
-            for fid, scope, _summary in rows or ():
-                raised.setdefault(fid, (fid, scope, d.agent_id))
-    return list(raised.values()), problems
 
 
 def _journal_problems(
@@ -216,6 +192,7 @@ def lenses_witness(
     entries: list[JournalEntry],
     reviewers: Mapping[str, str] | None,
     since: str | None,
+    state: RunState | None = None,
 ) -> Verdict[str]:
     """The derived `lenses` evidence (R11): per lens the number of changed files its
     reviewer examined, or `unobserved`, and the findings it raised —
@@ -227,7 +204,7 @@ def lenses_witness(
     warnings: list[Say] = []
     try:
         seen = check_lens_returns(
-            key, repo_root, lenses, entries, reviewers, since, warn=warnings.append
+            key, repo_root, lenses, entries, reviewers, since, state=state, warn=warnings.append
         )
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code, warnings=tuple(warnings))
@@ -245,12 +222,15 @@ def check_lens_returns(
     reviewers: Mapping[str, str],
     since: str | None,
     *,
+    state: RunState | None = None,
     warn: Warn,
 ) -> dict[str, tuple[str, list[str]]]:
     """Each lens reviewer's return matches its lens, the feature's diff and the
     plan journal — or `RunRefusal` (R9, R10). Per lens, `(files examined | unobserved,
     finding ids)`; where a return cannot be read the ids come from the journal and
-    the check is noted `unobserved=reviewer-return`."""
+    the check is noted `unobserved=reviewer-return`. In a review that went through a fix
+    check, what any of its agents returned must be in the journal too, whichever session it
+    ran in, and one id names one finding."""
     from fr.lenses.review import (
         LENS_ID_HINT,
         ReviewLensBlockError,
@@ -263,35 +243,33 @@ def check_lens_returns(
         unreturned_problem,
     )
 
+    target = EvidenceTarget("plan", None, feature=True)
     journaled = {
         e.id: e
         for e in entries
         if e.kind == "finding" and e.resolves is None and is_lens_finding(e.id)
     }
-    dispatched = dispatches_since(since)
-    if dispatched is None:
+    returned, views = returned_since(key, target, since, state)
+    if returned is None:
         return_unobserved(
             key, "the lens reviewers", why_unobservable("subagent returns"), warn=warn
         )
     changed = set(lenses.changed) if lenses.changed is not None else None
     seen: dict[str, tuple[str, list[str]]] = {}
     problems: dict[str, list[str]] = {}
-    earlier = earlier_answers(since, dispatched)
-    checked, unparsed = _checked(dispatched or [], earlier)
     for lens_id in lenses.ids:
         agent = reviewers[lens_id]
         mine = lens_finding_ids(lens_id)
-        d = next((c for c in dispatched or () if c.agent_id == agent), None)
-        if d is None or d.returned is None:
-            if dispatched is not None:
+        said = returned.of(agent) if returned is not None else None
+        if returned is None or said is None or not said.texts:
+            if returned is not None:
                 return_unobserved(
                     key, f"reviewer {agent}", "its return is not readable yet", warn=warn
                 )
             seen[lens_id] = ("unobserved", [fid for fid in journaled if mine.match(fid)])
             continue
         mine_problems = problems.setdefault(lens_id, [])
-        before = earlier.get(agent, [])
-        text = _review_text(d.returned, before or [])
+        text = _review_text(said)
         try:
             block = parse_review_lens(text)
         except ReviewLensBlockError as e:
@@ -339,9 +317,8 @@ def check_lens_returns(
                 )
         ids = [fid for fid, _scope, _summary in rows or ()]
         if rows is not None:
-            returned = {*ids, *(fid for fid, _scope, _who in checked)}
-            minted = unreturned_since(entries, mine.match, since, returned)
-            if minted and before is None:
+            minted = unreturned_since(entries, mine.match, since, {*ids, *returned.findings})
+            if minted and said.lost:
                 return_unobserved(
                     key, f"reviewer {agent}", "its transcript cannot be read", warn=warn
                 )
@@ -350,8 +327,18 @@ def check_lens_returns(
         mine_problems += _journal_problems([(f, s, agent) for f, s, _t in rows or ()], journaled)
         count = str(len(block[1])) if block is not None else "0"
         seen[lens_id] = (count, ids)
-    # A fix check covers all lenses at once, and may raise a finding of any (R5, R9).
-    from_checks = [*unparsed, *_journal_problems(checked, journaled)]
+    from_checks: list[str] = []
+    if returned is not None and any(a.rounds for a in returned.agents):
+        # A fix check covers all lenses at once, and may raise a finding of any (R5, R9).
+        if lost := lost_sessions(views):
+            return_unobserved(key, lost, "it cannot be read here", warn=warn)
+        named = {fid for _count, ids in seen.values() for fid in ids}
+        rest = [(f.id, f.scope, f.agent) for f in returned.findings.values() if f.id not in named]
+        from_checks = [
+            *(f"{agent}: {why}" for agent, why, in_check in returned.broken if in_check),
+            *returned.clash_lines([e.id for e in entries]),
+            *_journal_problems(rest, journaled),
+        ]
     if from_checks or any(problems.values()):
         lines = [f"- {p}" for p in from_checks]
         for lens_id, found in problems.items():

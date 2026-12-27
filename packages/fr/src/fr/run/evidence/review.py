@@ -28,11 +28,13 @@ from fr.run.evidence.derived import derived_refusal_lines
 from fr.run.evidence.target import EvidenceTarget
 from fr.run.historical import HISTORICAL_REVIEWER
 from fr.run.model import RunState, workflow_schema
+from fr.run.review_return import id_grammar_for
 from fr.run.steps import emitted_plan
 from fr.run.unobserved import note_unobserved, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Warn
 
 if TYPE_CHECKING:
+    from fr.run.checkers import Returned, Views
     from fr.run.observed import ChildDispatch
 
 
@@ -191,7 +193,13 @@ def verify_reviewer(
         )
     first = (observed.first_started or observed.started) if observed else None
     opened_at = _parse(opened)
-    if observed and first is not None and opened_at is not None and first < opened_at:
+    if (
+        target.scope != "spec"
+        and observed
+        and first is not None
+        and opened_at is not None
+        and first < opened_at
+    ):
         # OpenCode records a resume as another dispatch of the same child (spec
         # 2026-12-batch-review-convergence R11): its first dispatch decides.
         why = who_counts_refusal(
@@ -377,6 +385,7 @@ def check_returned_findings(
     since: str | None,
     reviewer: str | None,
     *,
+    state: RunState | None = None,
     warn: Warn,
 ) -> None:
     """Every finding a reviewer RETURNED is a finding of `target`'s journal
@@ -402,115 +411,66 @@ def check_returned_findings(
     block returned is refused (spec 2026-12-01-run-leftovers-phase R1a), so the
     orchestrator's notes take ids outside the reviewer grammars. Where fr cannot
     read the session, or the named reviewer's return, the check is noted
-    `unobserved=reviewer-return` and warned, never silently skipped."""
-    from fr.run.check_block import has_check
-    from fr.run.review_return import (
-        FENCE,
-        ReviewFindingsBlockError,
-        id_grammar_for,
-        last_block,
-        owned_id_grammars,
-        parse_review_findings,
-        unreturned_problem,
-    )
+    `unobserved=reviewer-return` and warned, never silently skipped.
 
-    id_re, id_hint = id_grammar_for(target)
+    With `state`, the returns are read over every session of the held review, and a
+    fix checker's as what it raised (`fr.run.checkers`, spec
+    2026-12-batch-review-convergence R5)."""
+    from fr.run.review_return import owned_id_grammars, unreturned_problem
+
     phase = target.phase
-    dispatched = dispatches_since(since)
-    if dispatched is None:
+    returned, views = returned_since(key, target, since, state)
+    if returned is None:
         who = "the phase reviewers" if phase is not None else "the reviewers"
         return_unobserved(key, who, why_unobservable("subagent returns"), warn=warn)
         return
     problems: list[str] = []
-    returned: dict[str, tuple[str, str]] = {}  # id -> (scope, reviewer)
-    unreadable = noted = malformed = False
-    earlier = earlier_answers(since, dispatched)
-    for d in dispatched:
-        named = reviewer is not None and d.agent_id == reviewer
-        # A reviewer resumed to check a fix answered again (spec
-        # 2026-12-batch-review-convergence R12): what it returned before still counts.
-        before = earlier.get(d.agent_id, [])
-        if before is None:
-            unreadable = True
-        for text in before or ():
-            try:
-                kept = parse_review_findings(text, id_re=id_re, id_hint=id_hint) or []
-            except ReviewFindingsBlockError:
-                kept = []
-            for fid, scope, _summary in kept:
-                returned.setdefault(fid, (scope, d.agent_id))
-        # What an earlier check raised in a block fr cannot parse is not lost.
-        for text in standing_checks([*(before or ()), d.returned or ""]):
-            if text == d.returned:
-                continue  # judged below
-            try:
-                parse_review_findings(text, id_re=id_re, id_hint=id_hint)
-            except ReviewFindingsBlockError as e:
-                problems.append(f"{d.agent_id}: {e}")
-                malformed = True
-        if (
-            named
-            and before is not None
-            and has_check(d.returned or "")
-            and all(has_check(t) or last_block(t, FENCE) is None for t in before)
-        ):
+    noted = malformed = False
+    unreadable = any(a.lost or not a.texts for a in returned.agents)
+    if lost := lost_sessions(views):
+        unreadable = noted = True
+        return_unobserved(key, lost, "it cannot be read here", warn=warn)
+    named = returned.of(reviewer) if reviewer is not None else None
+    if named is not None and not named.texts:
+        noted = True
+        return_unobserved(
+            key, f"reviewer {named.agent}", "its return is not readable yet", warn=warn
+        )
+    elif named is not None and named.review is None:
+        if not named.checks:
+            malformed = True
             problems.append(
-                f"reviewer {d.agent_id} only checked a fix, and a check reads no more than "
+                f"reviewer {named.agent} returned no review-findings block — its return "
+                "must end with one (`none` when it raised nothing)"
+            )
+        elif not named.lost:
+            problems.append(
+                f"reviewer {named.agent} only checked a fix, and a check reads no more than "
                 "that change — name the agent that reviewed the whole, or dispatch a fresh "
                 "reviewer"
             )
-        if d.returned is None:
-            unreadable = True
-            if named:
-                noted = True
-                return_unobserved(
-                    key, f"reviewer {d.agent_id}", "its return is not readable yet", warn=warn
+    problems += returned.clash_lines([e.id for e in entries])
+    own = id_grammar_for(target)[0]
+    for agent, why, in_check in returned.broken:
+        said = returned.of(agent)
+        # An unnamed child whose block is well-formed in ANOTHER target's grammar
+        # reviewed something else (a phase, the fix, the spec): not this review's.
+        if agent != reviewer and not in_check and said and _foreign_block(said.review or "", own):
+            warn(
+                Say(
+                    f"[yellow]{key}: child {agent} returned a review-findings "
+                    "block that uses another review's ids; it was not checked against "
+                    "this journal.[/yellow]",
+                    soft_wrap=True,
                 )
+            )
             continue
-        try:
-            rows = parse_review_findings(d.returned, id_re=id_re, id_hint=id_hint)
-        except ReviewFindingsBlockError as e:
-            # An unnamed child whose block is well-formed in ANOTHER target's grammar
-            # reviewed something else (a phase, the fix, the spec): not this review's.
-            if not named and not has_check(d.returned) and _foreign_block(d.returned, id_re):
-                warn(
-                    Say(
-                        f"[yellow]{key}: child {d.agent_id} returned a review-findings "
-                        "block that uses another review's ids; it was not checked against "
-                        "this journal.[/yellow]",
-                        soft_wrap=True,
-                    )
-                )
-                continue
-            problems.append(f"{d.agent_id}: {e}")
-            malformed = True  # refused below; its re-dispatch is judged afresh
-            continue
-        if rows is None:
-            if named:
-                malformed = True
-                problems.append(
-                    f"reviewer {d.agent_id} returned no review-findings block — its return "
-                    "must end with one (`none` when it raised nothing)"
-                )
-            continue
-        for fid, scope, _summary in rows:
-            if fid in returned and returned[fid][1] == d.agent_id:
-                continue
-            if fid in returned:
-                letters = (
-                    " — give each reviewer its own letter (p<N>a-r<k>, p<N>b-r<k>)"
-                    if phase is not None
-                    else " — one reviewer per id: a later reviewer numbers on after the "
-                    "highest id already in the journal"
-                )
-                problems.append(
-                    f"{fid} is returned by both {returned[fid][1]} and {d.agent_id}{letters}"
-                )
-                continue
-            returned[fid] = (scope, d.agent_id)
+        problems.append(f"{agent}: {why}")
+        malformed = True  # refused below; its re-dispatch is judged afresh
+    findings = returned.findings
     owned = owned_id_grammars(target)
     minted = unreturned_since(
-        entries, lambda fid: any(rx.match(fid) for rx in owned), since, returned
+        entries, lambda fid: any(rx.match(fid) for rx in owned), since, findings
     )
     if minted and not unreadable and not malformed:
         problems.append(unreturned_problem(minted, "this review's reviewers"))
@@ -522,7 +482,7 @@ def check_returned_findings(
             warn=warn,
         )
     journaled = _journaled_findings(entries, target, since)
-    missing = [fid for fid in returned if fid not in journaled]
+    missing = [fid for fid in findings if fid not in journaled]
     if missing:
         where = (
             f"the plan journal against phase {phase} or later"
@@ -531,16 +491,16 @@ def check_returned_findings(
         )
         problems.append(
             f"returned finding(s) not in {where}: "
-            + ", ".join(f"{fid} (reviewer {returned[fid][1]})" for fid in missing)
+            + ", ".join(f"{fid} (reviewer {findings[fid].agent})" for fid in missing)
             + " — journal each under its id with the reviewer's tag "
             "(`fr journal add --kind finding --id <id> --review-scope in|out ...`)"
         )
-    for fid, (scope, by) in returned.items():
+    for fid, found in findings.items():
         entry = journaled.get(fid)
-        if entry is not None and entry.review_scope != scope:
+        if entry is not None and entry.review_scope != found.scope:
             problems.append(
-                f"{fid} is journaled with review_scope {entry.review_scope} but {by} "
-                f"tagged it {scope} — keep the reviewer's tag; reclassify by resolving it "
+                f"{fid} is journaled with review_scope {entry.review_scope} but {found.agent} "
+                f"tagged it {found.scope} — keep the reviewer's tag; reclassify by resolving it "
                 "out-of-scope"
             )
     if problems:
@@ -628,52 +588,30 @@ def _foreign_block(text: str, own: re.Pattern[str]) -> bool:
     return False
 
 
-def standing_checks(texts: list[str]) -> list[str]:
-    """Of one agent's answers, oldest first, those that check a fix: the newest per round, for
-    a checker sent back to a round answers it again. One whose block fr cannot parse names no
-    round; the next check supersedes it."""
-    from fr.run.check_block import FixCheckBlockError, has_check, parse_fix_check
+def returned_since(
+    key: str, target: EvidenceTarget, since: str | None, state: RunState | None
+) -> tuple[Returned | None, Views]:
+    """What the agents dispatched since `since` returned, and the sessions read: every one of
+    the held review for a review a fix check may follow (`fr.run.checkers.views_of`), this
+    one alone for a spec review. None where fr can read none."""
+    from fr.run.checkers import read_returned, rounds_of, views_of
 
-    standing: dict[tuple[str, str] | None, str] = {}
-    for text in texts:
-        if not has_check(text):
-            continue
-        try:
-            block = parse_fix_check(text)
-        except FixCheckBlockError:
-            block = None
-        standing.pop(None, None)
-        standing[(block.start[:7], block.end[:7]) if block is not None else None] = text
-    return list(standing.values())
+    attempt = units.last_attempt(state, key) if state is not None else None
+    if target.scope == "spec":
+        attempt = None
+    views = views_of(attempt)
+    return read_returned(views, state, key, _parse(since), rounds_of(attempt), target), views
 
 
-def earlier_answers(
-    since: str | None, dispatched: list[ChildDispatch] | None
-) -> dict[str, list[str] | None]:
-    """Each child's answers since `since` before its last one (`returned`), where the session
-    can be read: a reviewer resumed to check a fix answered more than once. None for a child
-    whose own transcript cannot be read."""
-    from fr.run.observed import observed_session
-    from fr.run.telemetry import parse_timestamp
-
-    start = parse_timestamp(since) if since is not None else None
-    view = observed_session(os.environ) if start is not None and dispatched else None
-    if view is None or start is None:
-        return {}
-    found: dict[str, list[str] | None] = {}
-    for d in dispatched or ():
-        answers = view.answers(d.agent_id, start)
-        if answers is None:
-            found[d.agent_id] = None
-        elif len(answers) > 1:
-            found[d.agent_id] = [a.text for a in answers[:-1]]
-    return found
+def lost_sessions(views: Views) -> str | None:
+    """The sessions of the review fr cannot read, while it reads another."""
+    lost = [s or "at hand" for s, v in views.items() if v is None or v.children() is None]
+    return f"the reviewers of session {', '.join(lost)}" if lost else None
 
 
 def dispatches_since(since: str | None) -> list[ChildDispatch] | None:
     """The subagents this session dispatched since `since`, or None where fr cannot
-    read the session. The one dispatch walk the reviewer check and both
-    reviewer-return checks read."""
+    read the session. The one dispatch walk the reviewer checks read."""
     from fr.run.observed import observed_session
     from fr.run.telemetry import parse_timestamp
 
