@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.gates import FinalEnvs, env_of, holds_final
 from fr.labels import APPROVED_FR, held_gates
-from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided_why, unread_why
+from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided, undecided_why, unread_why
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import conflict_decision, red_decision
@@ -931,19 +931,36 @@ def _unread_train(rep: Replay, qs: QueueSnapshot) -> tuple[str, ...]:
     return members if any(undecided_why(qs.approvals.get(k)) for k in members) else ()
 
 
-def _unread_warns(qs: QueueSnapshot, members: Sequence[str]) -> list[QueueAction]:
-    """Why the train of *members* waits (`_unread_train`) and what lets it go on, once per member
-    and cause: a failed read passes by itself, a file fr cannot read never does."""
+def _unread_warns(
+    qs: QueueSnapshot, record: QueueRecord, members: Sequence[str]
+) -> list[QueueAction]:
+    """Why the train of *members* waits (`_unread_train`) and what lets it go on: said once per
+    member and cause, and a Need on every pass once `stall_hours` went by since the later of the
+    train's last build and the member's last push (as `queue_handback._unread`), because a file
+    fr cannot read never passes by itself. What only a page did not read (`Unread.page_only`) is
+    not said: the driver reads it."""
+    built = [e.at for e in record.events if isinstance(e, QueueTrainOpenEvent | QueueBuiltEvent)]
+    batches = {b.id for b in qs.batches}
     out: list[QueueAction] = []
     for key in members:
-        why = undecided_why(qs.approvals.get(key))
-        warned = f"queue-unread\0{qs.repo}\0{key}\0{why}"
-        if why and warned not in qs.warned:
+        cause = undecided(qs.approvals.get(key))
+        if cause is None or cause.page_only:
+            continue
+        told = (f"whether {key} is still approved cannot be told: {cause.why}. "
+                + ("No later pass can tell it. " if cause.lasting else ""))  # fmt: skip
+        remedy = ("To let the train go on without it, take the "
+                  f"{APPROVED_FR.name} label off {key}")  # fmt: skip
+        train = f"the train {', '.join(members)}"
+        times = [t for t in (max(built, default=None), qs.head_changed.get(key)) if t]
+        if times and qs.now - max(times) >= timedelta(hours=qs.config.stall_hours):
             out.append(QueueAction(
-                "queue-warn", qs.repo, f"the train {', '.join(members)} waits as it is: whether "
-                f"{key} is still approved cannot be told: {why}. The next pass reads it again; to "
-                f"let the train go on without it, take the {APPROVED_FR.name} label off {key}",
-                key=warned))  # fmt: skip
+                "queue-need", qs.repo, f"{train} has not moved for {qs.config.stall_hours} h: "
+                f"{told}{remedy}", entries=(key,),
+                batch=key if key in batches else ""))  # fmt: skip
+        elif (warned := f"queue-unread\0{qs.repo}\0{key}\0{cause.why}") not in qs.warned:
+            again = "" if cause.lasting else "The next pass reads it again. "
+            out.append(QueueAction("queue-warn", qs.repo, f"{train} waits as it is: {told}{again}"
+                                   f"{remedy}", key=warned))  # fmt: skip
     return out
 
 
@@ -1088,7 +1105,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
         # its landing or its end is a plan until it ran: the next pass sees what came of it
         return replace(_tail(record, rep, qs, actions, entries), releasing=True)
     if still := _unread_train(rep, qs):  # neither landed, rebuilt nor ended on a failed read
-        actions += _unread_warns(qs, still)
+        actions += _unread_warns(qs, record, still)
         return _tail(record, rep, qs, actions, [*still, *(k for k in entries if k not in still)])
     bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt

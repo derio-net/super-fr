@@ -165,10 +165,11 @@ class Void:
 class Held:
     """The label is on and an approval is live, but git could not say whether the head is
     still the approved diff (*why*), and `reaches` does not prove it: neither approved nor
-    voided this pass (l-errors-r4)."""
+    voided this pass (l-errors-r4). *lasting*: no later read can say it."""
 
     approved_head: str
     why: str
+    lasting: bool = False
 
 
 @dataclass(frozen=True)
@@ -184,9 +185,11 @@ class Waiting:
 ApprovalVerdict = Approved | Unlabelled | First | Void | Held | Waiting
 
 WAITS_WHY = "waits for a conflict-free head"
+NO_PATCH_ID = "could not read the patch-id"
 NOT_READ = f"the {APPROVED_FR.name} label: not counted: who added it was not read here"
 """Why a label counts for nothing where nobody read who added it: a gap is no approval."""
-UNREAD_HERE = Unlabelled(NOT_READ, kept=True, unread=Unread("who added it was not read here"))
+UNREAD_HERE = Unlabelled(NOT_READ, kept=True, unread=Unread(
+    "who added it was not read here", page_only=True))  # fmt: skip
 """The verdict of such a label in a repo with an `approvers:` list."""
 
 
@@ -202,8 +205,17 @@ def unread_why(verdict: ApprovalVerdict | None) -> str:
     every pass reads it: elsewhere a recorded approval needs no read."""
     if not isinstance(verdict, Unlabelled) or not verdict.kept or verdict.unread is None:
         return ""
-    return (f"whether its {APPROVED_FR.name} label counts was not read, and the next pass reads "
-            f"it again ({verdict.unread.why})")  # fmt: skip
+    then = ("no later pass can tell it" if verdict.unread.lasting
+            else "the next pass reads it again")  # fmt: skip
+    return (f"whether its {APPROVED_FR.name} label counts was not read, and {then} "
+            f"({verdict.unread.why})")  # fmt: skip
+
+
+def undecided(verdict: ApprovalVerdict | None) -> Unread | None:
+    """The cause behind `undecided_why`, None when *verdict* says one or the other."""
+    if isinstance(verdict, Held):
+        return Unread(verdict.why, lasting=verdict.lasting)
+    return verdict.unread if isinstance(verdict, Unlabelled) and verdict.kept else None
 
 
 def undecided_why(verdict: ApprovalVerdict | None) -> str:
@@ -367,12 +379,14 @@ def _fragment_judged(
     assert live is not None  # an Approved verdict has one
     now = fragment.now()
     if isinstance(now, FragmentUnread):
-        return Held(verdict.approved_head, f"its change fragment cannot be read: {now.why}")
+        return Held(verdict.approved_head, f"its change fragment cannot be read: {now.why}",
+                    lasting=now.lasting)  # fmt: skip
     if live.fragment is None:  # recorded before the digest: judged by the one that stood then
         then = fragment.at(live.at)
         if isinstance(then, FragmentUnread):
             return Held(verdict.approved_head, "whether its change fragment changed since the "
-                        f"approval cannot be told ({then.why}); {FRAGMENT_RELABEL}")  # fmt: skip
+                        f"approval cannot be told ({then.why}); {FRAGMENT_RELABEL}",
+                        lasting=then.lasting)  # fmt: skip
         return replace(verdict, pin=now) if then == now else Void(verdict.approved_head, "fragment")
     if live.fragment != now:
         return Void(verdict.approved_head, "fragment")
@@ -408,7 +422,7 @@ def judge_approval(
         )  # fmt: skip
         if isinstance(verdict, Void) and patch_id is None:
             # l-errors-r4: an unreadable patch-id is no change; never void on it
-            return Held(verdict.approved_head, f"could not read the patch-id of {head[:12]}")
+            return Held(verdict.approved_head, f"{NO_PATCH_ID} of {head[:12]}")
         return verdict
 
     patch_id = patch_id_of(pr, head)
@@ -731,7 +745,8 @@ def first_fragment(
         return None
     now = fragment.now()
     if isinstance(now, FragmentUnread):
-        return Refused(why := f"its change fragment cannot be read: {now.why}", unread=Unread(why))
+        return Refused(why := f"its change fragment cannot be read: {now.why}",
+                       unread=Unread(why, lasting=now.lasting))  # fmt: skip
     events = trust.events(number)
     added = None if isinstance(events, Unread) else label_added_at(events, APPROVED_FR.name)
     then = (
@@ -741,7 +756,7 @@ def first_fragment(
     if isinstance(then, FragmentUnread):
         why = ("whether its change fragment changed after the label was added cannot be told "
                f"({then.why}); {FRAGMENT_RELABEL}")  # fmt: skip
-        return Refused(why, unread=Unread(why))
+        return Refused(why, unread=Unread(why, lasting=then.lasting))
     if then != now:
         return Refused("its change fragment changed after the label was added; "
                        f"{FRAGMENT_RELABEL}", moved=True)  # fmt: skip

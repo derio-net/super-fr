@@ -226,7 +226,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
 
     A train also stays as it is while the driver cannot tell whether one of its pull requests
     is still approved, because git or the change fragment could not be read. It says why, once
-    for each cause. Take `approved-fr` off that pull request to let the train go on without it.
+    for each cause. When the train has not moved for `queue.stall_hours` since its last build or
+    that pull request's last push, it says so on every pass and asks for you. Take `approved-fr`
+    off that pull request to let the train go on without it.
 
     Before any landing push, the driver also merges the pull requests of the train again and
     compares the files with each tested combination. The parents of a commit do not say what

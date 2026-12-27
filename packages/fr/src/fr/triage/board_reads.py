@@ -32,6 +32,7 @@ from fr.git_policy.writer import refuse_unattended_under_ask
 from fr.hostclient import forge_error_kind
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
+    NO_PATCH_ID,
     NOT_READ,
     UNREAD_HERE,
     ApprovalVerdict,
@@ -262,8 +263,10 @@ def _approvals(
         )  # fmt: skip
         verdict = judged.verdict
         if isinstance(verdict, Held):  # a record nobody could compare with the head: the driver's
-            why = NO_DIFF_WHY if ids is None else clean(verdict.why)
-            return Unlabelled(why, kept=True, unread=Unread(why))
+            own = ids is None and verdict.why.startswith(NO_PATCH_ID)
+            why = NO_DIFF_WHY if own else clean(verdict.why)
+            return Unlabelled(why, kept=True, unread=Unread(
+                why, lasting=verdict.lasting, page_only=own))  # fmt: skip
         if not judged.cause or not isinstance(verdict, Unlabelled):
             return verdict
         why, unread = verdict.why, verdict.unread
@@ -272,7 +275,8 @@ def _approvals(
                         f"the diff did not change; if it did, {RELABEL}")  # fmt: skip
             # a record is the driver's to keep or end; with none, only the approver can act
             kept = live_approval(events, pr.number) is not None
-            return replace(verdict, why=why, unread=Unread(why) if kept else None)
+            unread = Unread(why, page_only=True) if kept else None
+            return replace(verdict, why=why, unread=unread)
         if unread is not None and forge.down:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
         elif unread is not None:
@@ -280,8 +284,10 @@ def _approvals(
             said = said.replace(f" of PR #{pr.number}", "")  # the note names its PRs
             notes.add(pr.repo, f"whether the {label} label counts was not read, so it does not "
                       f"count here: {said}", pr.number)  # fmt: skip
-        failed = Unread(clean(unread.why)) if unread is not None else None
-        return replace(verdict, why=clean(why), unread=failed)
+        if unread is not None:  # the page's own read of the forge failed, or the driver's did
+            own = answers is None or forge.error is not None
+            unread = replace(unread, why=clean(unread.why), page_only=own)
+        return replace(verdict, why=clean(why), unread=unread)
 
     out: dict[str, ApprovalVerdict] = {}
     entries = {e.batch.id: e for e in queue}

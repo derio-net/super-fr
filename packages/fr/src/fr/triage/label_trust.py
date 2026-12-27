@@ -93,9 +93,13 @@ class Untrusted:
 
 @dataclass(frozen=True)
 class Unread:
-    """fr could not tell who added the label or what they hold (*why*): nothing counts."""
+    """fr could not tell who added the label or what they hold (*why*): nothing counts. *lasting*:
+    no later read can tell it. *page_only*: a page did not read it, which says nothing of what
+    the driver reads."""
 
     why: str
+    lasting: bool = False
+    page_only: bool = False
 
     def line(self) -> str:
         return _line(None, f"not counted: {self.why}")

@@ -45,6 +45,11 @@ __all__ = ["_home", "_sandbox", "checkout_fixture", "quiet", "runner_fixture", "
 ROOT, HEAD = "features/2026-12/b1", "feat/batch-b1"
 FILES = {f"{ROOT}/feature.yaml": feature(HEAD), f"{ROOT}/change.yaml": fragment()}
 MINOR = {f"{ROOT}/change.yaml": fragment("minor", "edited")}
+PLANTED = {
+    p: t and t.replace("branch: feat/a", f"branch: {HEAD}")
+    for p, t in BYPASSES["a directory named a--b"].items()
+}
+"""Files the release would read for the PR's head, and fr refuses."""
 
 
 class Rig:
@@ -209,10 +214,7 @@ def test_a_repo_whose_fragment_was_not_read_is_read_again(
 
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     if cause == "planted":
-        planted = BYPASSES["a directory named a--b"]
-        rig.fr.push("2026-12-20T10:10:00Z", {
-            p: t and t.replace("branch: feat/a", f"branch: {HEAD}") for p, t in planted.items()
-        })  # fmt: skip
+        rig.fr.push("2026-12-20T10:10:00Z", PLANTED)
     elif cause == "lag":
         rig.fr.push("2026-12-20T10:10:00Z", {"other": "x"})
         del rig.fr.moves[0]
@@ -321,6 +323,24 @@ def test_a_refused_label_stays_refused_on_the_page_of_a_pass_that_carries_its_re
     assert len(rig.approvals()) == 1
     page = _page(rig)
     assert isinstance(page["b1"], Approved) if listed else "b1" not in page  # by its record
+
+
+def test_a_page_of_a_carried_repo_says_why_its_approval_is_held(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The head did not move: the fragment is what could not be read."""
+    from fr.triage.approval import undecided
+
+    rig.world.config = {"approvers": ["operator"]}
+    _state(rig.target, rig.world, _batch("b1", 1, events=_dispatch_event("b1")))
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.driver.run_pass()
+    rig.fr.push("2026-12-20T11:00:00Z", PLANTED)
+    rig.driver.run_pass()
+    _carry(rig, monkeypatch)
+    cause = undecided(_page(rig)["b1"])
+    assert cause is not None and not cause.page_only
+    assert "its change fragment cannot be read" in cause.why
 
 
 def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(

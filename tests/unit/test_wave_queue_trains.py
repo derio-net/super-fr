@@ -10,10 +10,11 @@ plan it returns. A train's start and end are the record's `train_open` and `trai
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from fr.triage.approval import First, Held, Unlabelled
+from fr.triage.approval import UNREAD_HERE, First, Held, Unlabelled
 from fr.triage.label_trust import Unread
 from fr.triage.model import SCHEMA_17_EVENTS, QueueRecord
 from fr.triage.wave_queue import (
@@ -673,6 +674,49 @@ def test_a_train_stays_as_it_is_while_a_members_approval_is_unread(
         assert states(unread)[members[which]].startswith("in train")
     waits = slots == {"s1": GREEN, "s2": PENDING}  # its CI still runs: nothing to do either way
     assert (plan_queue(snap).actions == ()) is waits
+
+
+LASTING = "the forge's push log no longer goes back to 2026-01-01"
+
+
+@pytest.mark.parametrize(
+    ("verdict", "again"),
+    [
+        (HELD, True),
+        (Held("old", LASTING, lasting=True), False),
+        (UNREAD, True),
+        (Unlabelled("not counted", kept=True, unread=Unread(LASTING, lasting=True)), False),
+    ],
+    ids=["held", "held-for-good", "label", "label-for-good"],
+)
+def test_a_train_that_waits_stall_hours_for_an_unread_approval_is_a_need_every_pass(
+    verdict: Any, again: bool
+) -> None:
+    """Review p1-r15: said once at first, then a Need naming the PR, the cause and the way out;
+    a cause no later read can change is never said to be read again."""
+    events = (_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    snap = _unread(_abc(_open("a", "b"), *events, slots=_green("s1", "s2")), "b", verdict=verdict)
+    cause = verdict.why if isinstance(verdict, Held) else verdict.unread.why
+    (warn,) = plan_queue(snap).actions  # the train's last build is 2 h old
+    assert warn.kind == "queue-warn" and cause in warn.detail
+    assert ("reads it again" in warn.detail) is again
+    for hours in (4, 24 * 30):
+        late = replace(snap, now=NOW + timedelta(hours=hours), warned=frozenset({warn.key}))
+        (need,) = plan_queue(late).actions
+        assert (need.kind, need.batch, need.entries) == ("queue-need", "b", ("b",))
+        assert cause in need.detail and "take the approved-fr label off b" in need.detail
+        assert "reads it again" not in need.detail
+        pushed = replace(late, head_changed={"b": late.now - timedelta(hours=1)})
+        assert plan_queue(pushed).actions == ()  # it may have waited for an hour only
+    freed = replace(late, approvals={**late.approvals, "b": Unlabelled("no label")})
+    assert "queue-land" in _kinds(plan_queue(freed))
+
+
+def test_what_only_a_page_did_not_read_holds_no_train_with_a_need() -> None:
+    """The page's own gap says nothing of the driver, which reads the approval itself."""
+    snap = _abc(_open("a"), _built(1, "s1", "a"), slots=_green("s1"))
+    late = replace(_unread(snap, "a", verdict=UNREAD_HERE), now=NOW + timedelta(days=30))
+    assert plan_queue(late).actions == ()
 
 
 def test_a_pr_not_in_a_train_does_not_join_one_while_its_approval_is_unread() -> None:

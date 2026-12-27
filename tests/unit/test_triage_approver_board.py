@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fr.gh import GhError
 from fr.ghclient import HeadChange
-from fr.triage.approval import Approved, First, Unlabelled
+from fr.triage.approval import Approved, First, Unlabelled, undecided
 from fr.triage.board_reads import BoardReads
 from fr.triage.kanban import _default_plan
 from fr.triage.lanes import lane_of
@@ -225,7 +225,10 @@ def test_a_recorded_approval_a_push_moved_is_the_drivers_to_judge(
     said = "could not read the patch-id" if asked else "This page compares no diff"
     f, jd = _world(labels=labels, events=[{**_APPROVAL, "head": "sha-old"}])
     f = _listed(f)
-    assert said in _drivers_to_read(f, jd, _read(f, jd, moved("sha-old", "sha-20"), **kw)[0])
+    reads = _read(f, jd, moved("sha-old", "sha-20"), **kw)[0]
+    assert said in _drivers_to_read(f, jd, reads)
+    cause = undecided(reads.approvals["x"])  # a Need of the queue only when the driver's own
+    assert cause is not None and cause.page_only is not asked
     f, jd = _entry(recorded=True, head_oid="sha-new", labels=labels)
     state = _state(f, jd, _read(f, jd, moved("sha-7", "sha-new"), **kw)[0])
     assert state_kind(state) == "waiting" and said in state and "was not read" in state
@@ -253,6 +256,22 @@ def test_every_page_counts_a_recorded_preapproval() -> None:
     f, jd = _world(labels=[LABEL, PRE], events=[_APPROVAL])
     page = _read(_listed(f), jd, PreapprovedForge(adder="robot"))[0].approvals["x"]
     assert page == Approved("sha-20")
+
+
+def test_a_page_of_a_repo_the_pass_did_not_read_names_the_unread_fragment() -> None:
+    """The head did not move, so it is not the diff the page could not compare."""
+    from fr.triage.approved_fragment import PageFragments
+    from fr.triage.approved_fragment import Unread as FragmentUnread
+    from fr.triage.wave_driver_reads import _only_fragments
+
+    f, jd = _world(labels=[LABEL, PRE], events=[_APPROVAL])
+    f = _listed(f)
+    number = f.prs[0].number
+    kept = _only_fragments(PageFragments({number: {None: FragmentUnread("cut", lasting=True)}}))
+    page = _read(f, jd, PreapprovedForge(adder="robot"), driver_ids={REPO: kept})[0].approvals["x"]
+    cause = undecided(page)
+    assert cause is not None and (cause.lasting, cause.page_only) == (True, False)
+    assert cause.why == "its change fragment cannot be read: cut"
 
 
 @pytest.mark.parametrize("kept", [True, False], ids=["clean-merge", "another-diff"])

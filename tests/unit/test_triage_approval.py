@@ -1308,6 +1308,25 @@ def test_an_unread_fragment_holds_and_keeps_the_label(settle: Any) -> None:
 
 
 @SETTLES
+@pytest.mark.parametrize("lasting", [True, False])
+@pytest.mark.parametrize("what", ["now", "since-the-record", "since-the-label"])
+def test_a_verdict_says_whether_a_later_read_can_tell_the_fragment(
+    settle: Any, what: str, lasting: bool
+) -> None:
+    """Review p1-r15: the queue promises no other read where none can help."""
+    from fr.triage.approval import undecided
+    from fr.triage.approved_fragment import Unread
+
+    gone = Unread("the push log is cut", lasting=lasting)
+    fragments = _Fragments(gone) if what == "now" else _Fragments(D1, then=gone)
+    events = [_fapproval(D1 if what == "now" else None)] if what != "since-the-label" else []
+    verdict, _, _, _ = settle(events, fragments, approvers=["operator"])
+    cause = undecided(verdict)
+    assert cause is not None and "the push log is cut" in cause.why
+    assert (cause.lasting, cause.page_only) == (lasting, False)
+
+
+@SETTLES
 def test_an_approval_with_no_digest_is_pinned_once_and_stays_approved(settle: Any) -> None:
     verdict, written, forge, said = settle([_fapproval(None)], _Fragments(D1))
     assert isinstance(verdict, Approved) and forge.label_edits == []
