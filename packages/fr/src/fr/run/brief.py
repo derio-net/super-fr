@@ -872,8 +872,32 @@ def review_findings_brief(
         return {"review_findings": review_findings_rule_for(target)}
     key = f"{item}/{step.id}" if item else f"step/{step.id}"
     free = next_free_ids(repo_root, state, owner, key, target)
-    rule = {"review_findings": review_findings_rule_for(target, free)}
+    earlier = earlier_text(repo_root, state, owner, key, target)
+    rule = {"review_findings": review_findings_rule_for(target, free) + earlier}
     return {**rule, "who_counts": who_counts_here()}
+
+
+def earlier_text(
+    root: Path | None,
+    state: RunState | None,
+    owner: str | None,
+    key: str,
+    target: EvidenceTarget,
+    lens: str | None = None,
+) -> str:
+    """For a review issued again: its earlier findings with their states, and how its
+    reviewer answers each open one (spec 2026-12-batch-review-convergence R16), as lines to
+    add to the return rule; "" for a review issued the first time."""
+    from fr.run import review_lineage
+
+    if root is None or state is None or owner is None:
+        return ""
+    entries = review_lineage.journal(root, state, target)
+    earlier = review_lineage.earlier_findings(state, owner, key, target, entries)
+    if lens is not None:
+        earlier = [e for e in earlier if e.id.startswith(f"l-{lens}-r")]
+    lines = review_lineage.earlier_lines(entries, earlier)
+    return "\n" + "\n".join(lines) if lines else ""
 
 
 def next_free_ids(
@@ -922,9 +946,12 @@ def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[s
         return {}
     lenses = lens_set_or_refuse(step.id, repo_root, state)
     target = EvidenceTarget("plan", None, feature=True)
-    free = next_free_ids(repo_root, state, step.id, f"step/{step.id}", target, lenses.ids)
-    shape = shape_path(repo_root, state.run)
-    return {"lens_review": lens_set_brief(repo_root, lenses, shape, free)}
+    key = f"step/{step.id}"
+    free = next_free_ids(repo_root, state, step.id, key, target, lenses.ids)
+    brief = lens_set_brief(repo_root, lenses, shape_path(repo_root, state.run), free)
+    for entry in brief["set"]:
+        entry["return_rule"] += earlier_text(repo_root, state, step.id, key, target, entry["lens"])
+    return {"lens_review": brief}
 
 
 def resolve_hint(run_id: str, member_id: str, item: str | None, state: str = "done") -> str:

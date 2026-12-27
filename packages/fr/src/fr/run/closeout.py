@@ -25,6 +25,7 @@ from fr.journal.model import (
     effective_finding_states,
     journal_entries,
     spec_journal_slug,
+    superseded,
 )
 from fr.run.debug_journal import debug_slug
 from fr.run.model import RunState
@@ -174,10 +175,11 @@ def _out_of_scope_findings(repo_root: Path, scope: str, slug: str) -> list[tuple
     entries = journal_entries(repo_root, scope, slug)  # type: ignore[arg-type]
     states = effective_finding_states(entries)
     titles = {e.id: e.title for e in entries if e.kind == "finding" and e.resolves is None}
+    gone = superseded(entries)  # a finding that came back is filed as its newest
     return [
         (f"{scope}/{slug}/{fid}", titles.get(fid, fid))
         for fid, st in states.items()
-        if st == "out-of-scope"
+        if st == "out-of-scope" and fid not in gone
     ]
 
 

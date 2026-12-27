@@ -61,6 +61,18 @@ def _open(flow: Flow):
     return flow.resolve(findings=((flow.first, "in", "open"),))
 
 
+def _came_back(flow: Flow, reviewer: str) -> str:
+    """A new reviewer returns the first finding again under the next free id, naming it, and
+    the review resolves with it open: that id."""
+    again = flow.first.replace("r1", "r2")
+    flow.review(reviewer, f"{again} | in | x (same as {flow.first})")
+    out = flow.resolve(
+        findings=((again, "in", "open"),), reviewer=reviewer, same_as={again: flow.first}
+    )
+    assert out.exit_code == 0, out.output
+    return again
+
+
 def _advance(flow: Flow, *args: str):
     return flow.cli("run", "advance", flow.run, *args)
 
@@ -345,10 +357,8 @@ def test_abandoning_does_not_pass_the_limit(kind, tmp_path: Path, monkeypatch, o
     fixed = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
     _refused(flow, lambda: _advance(flow, "--redispatch"), "is used")
     git(flow.repo, "revert", "--no-edit", fixed)
-    flow.review("reviewer-2")
-    out = flow.resolve(findings=((flow.first, "in", "open"),), reviewer="reviewer-2")
-    assert out.exit_code == 0, out.output
-    assert known_open_defects(flow.journal()) == [flow.first]
+    again = _came_back(flow, "reviewer-2")
+    assert known_open_defects(flow.journal()) == [again]
 
 
 def test_a_lost_reviewer_costs_nothing_and_a_done_review_starts_anew(
@@ -389,19 +399,25 @@ def test_without_a_readable_session_one_round_goes_ahead_once_and_nothing_is_mar
         assert out.exit_code == 0, out.output
         assert "warning:" in out.output and "once" in out.output
         assert flow.issue().extra_round["allowed"] == "unread"
-        flow.review("reviewer-2")
+        flow.review("reviewer-2", f"{flow.first.replace('r1', 'r2')} | in | x (same as p1-r1)")
         third = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
         _refused(flow, lambda: _advance(flow, "--redispatch"), "a second is refused")
         git(flow.repo, "revert", "--no-edit", third)
 
+        later = flow.first.replace("r1", "r2")
+
         def again():
-            return flow.resolve(findings=((flow.first, "in", "open"),), reviewer="reviewer-2")
+            return flow.resolve(
+                findings=((later, "in", "open"),),
+                reviewer="reviewer-2",
+                same_as={later: flow.first},
+            )
 
         _refused(flow, again, "it marks nothing")
     flow.answer(_refused(flow, again), MARK)
     out = again()
     assert out.exit_code == 0, out.output
-    assert known_open_defects(flow.journal()) == [flow.first]
+    assert known_open_defects(flow.journal()) == [later]
 
 
 # --- one question per review -----------------------------------------------------------------
@@ -426,31 +442,35 @@ def test_an_answer_given_at_advance_holds_for_the_review_issued_after_it(
     # A reviewer lost once more, and the session of the answer with it, changes nothing.
     out = _advance(flow, "--redispatch")
     assert out.exit_code == 0, out.output
-    later = flow.first.replace("r1", "r2")
-    rows = [f"{flow.first} | in | y", *([f"{later} | in | the token is logged"] if new else [])]
+    # The same defect comes back under the next free id and names the earlier one (R14, R16).
+    back, later = flow.first.replace("r1", "r2"), flow.first.replace("r1", "r3")
+    rows = [
+        f"{back} | in | y (same as {flow.first})",
+        *([f"{later} | in | the token is logged"] if new else []),
+    ]
     flow.review("reviewer-2", *rows)
     findings = tuple((row.split(" | ")[0], "in", "open") for row in rows)
 
     def resolve():
-        return flow.resolve(findings=findings, reviewer="reviewer-2")
+        return flow.resolve(findings=findings, reviewer="reviewer-2", same_as={back: flow.first})
 
     if not new:
         third = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
-        _refused(flow, lambda: flow.fix_check(flow.first), f"the operator chose '{MARK} {rid}'")
+        _refused(flow, lambda: flow.fix_check(back), f"the operator chose '{MARK} {rid}'")
         git(flow.repo, "revert", "--no-edit", third)
         assert (out := resolve()).exit_code == 0, out.output
-        assert known_open_defects(flow.journal()) == [flow.first]
+        assert known_open_defects(flow.journal()) == [back]
         return
     # He never saw the later one: it is asked about once, alone.
     said = _refused(flow, resolve, f"- {later}: ")
-    assert f"- {flow.first}: " not in said and request_of(said) != rid
+    assert f"- {back}: " not in said and request_of(said) != rid
     assert request_of(_refused(flow, resolve)) == request_of(said)
     second_rid = flow.answer(said, MARK)
     assert (out := resolve()).exit_code == 0, out.output
     decided = {e.id: e.body for e in flow.journal() if e.kind == "decision"}
-    assert f"- {flow.first}" in decided[rid] and later not in decided[rid]
-    assert f"- {later}" in decided[second_rid] and flow.first not in decided[second_rid]
-    assert known_open_defects(flow.journal()) == [flow.first, later]
+    assert f"- {back}" in decided[rid] and later not in decided[rid]
+    assert f"- {later}" in decided[second_rid] and back not in decided[second_rid]
+    assert known_open_defects(flow.journal()) == [back, later]
 
 
 def test_one_more_round_answered_at_advance_is_kept_when_the_code_is_brought_back(
@@ -466,11 +486,15 @@ def test_one_more_round_answered_at_advance_is_kept_when_the_code_is_brought_bac
     out = _advance(flow)
     assert out.exit_code == 0, out.output
     assert flow.issue().extra_round == {"request": rid, "allowed": MORE}
-    flow.review("reviewer-2")
+    later = flow.first.replace("r1", "r2")
+    flow.review("reviewer-2", f"{later} | in | x (same as {flow.first})")
+    flow.first = later
     flow.checked(2)
-    out = flow.resolve(findings=((flow.first, "in", "open"),), reviewer="reviewer-2")
+    out = flow.resolve(
+        findings=((later, "in", "open"),), reviewer="reviewer-2", same_as={later: "p1-r1"}
+    )
     assert out.exit_code == 0, out.output
-    assert known_open_defects(flow.journal()) == [flow.first]
+    assert known_open_defects(flow.journal()) == [later]
 
 
 def test_one_more_round_marks_what_it_raises_too_and_says_so(
@@ -652,16 +676,20 @@ def test_an_abandoned_round_counts_when_its_answer_can_no_longer_be_read(
 
 
 @pytest.mark.parametrize("lost", [False, True])
-def test_a_reviewer_that_returned_none_leaves_no_older_finding_open(
+def test_a_reviewer_that_answers_the_older_finding_fixed_leaves_it_no_longer_open(
     tmp_path: Path, monkeypatch, one_round, lost: bool
 ) -> None:
+    """R16: the review issued again returns nothing new and says the earlier finding is fixed;
+    what cannot be read says nothing, so the earlier finding is still open then."""
     flow = _held("phase", tmp_path, monkeypatch)
     flow.review()
     commit(flow.repo, {"src/fix.py": "fix = 1\n"})
     _next_second()
     out = _advance(flow, "--redispatch")
     assert out.exit_code == 0, out.output
-    flow.review("reviewer-2", "none")
+    flow.session.dispatch("reviewer-2", "general-purpose")
+    prior = f"```prior-findings\n{flow.first} | fixed | the call is gone\n```\n"
+    flow.session.answer("reviewer-2", flow.reviewer_return("none") + prior)
     if lost:
         flow.session.lose("reviewer-2")
     commit(flow.repo, {"src/fix.py": "fix = 2\n"})

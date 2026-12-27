@@ -655,6 +655,7 @@ def _journal_writes(
                 remainder_tracked_by=item.tracked_by if decision else None,
                 supersedes=item.supersedes,
                 imported=item.imported,
+                same_as=item.same_as,
             )
         except ValueError as e:
             raise RecordRefusedError(f"invalid journal entry {eid!r}: {e}") from e

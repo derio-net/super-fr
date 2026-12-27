@@ -23,7 +23,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -34,6 +34,7 @@ from fr.run.rounds import classify, closed, review_of, taken_back
 if TYPE_CHECKING:
     from fr.git_policy.ask import RemoteWriteRequest
     from fr.journal.model import JournalEntry
+    from fr.run.checkers import Returned
     from fr.run.evidence.target import EvidenceTarget
     from fr.run.returns import Permit
 
@@ -55,6 +56,9 @@ class Open:
     unread: tuple[str, ...] = ()
     returned: frozenset[str] = frozenset()
     """Every finding returned so far, whatever became of it."""
+    came_back: Mapping[str, str] = field(default_factory=dict)
+    """Each finding that is an earlier one come back, mapped to that one: as the journal
+    links them, or as a reviewer of the open review returned it (R16)."""
 
     def lines(self, only: Collection[str] | None = None) -> list[str]:
         """The findings, or `only` those a question is about."""
@@ -108,6 +112,28 @@ def _marked(given: Mapping[str, Grant]) -> dict[str, str]:
     return {fid: rid for rid in _chose_mark(given) for fid in given[rid].findings}
 
 
+def _prior_fixed(read: Returned) -> set[str]:
+    """The earlier findings the reviewers of `read` answered fixed in a prior-findings block."""
+    from fr.run.review_return import ReviewFindingsBlockError, parse_prior_findings
+
+    found: set[str] = set()
+    for agent in read.agents:
+        try:
+            found |= set(parse_prior_findings(agent.review or "") or {})
+        except ReviewFindingsBlockError:
+            continue  # the resolve refuses it; nothing is taken from it
+    return found
+
+
+def _linked(marked: dict[str, str], came_back: Mapping[str, str]) -> dict[str, str]:
+    """`marked` with each finding that is a marked one come back (R16): fr counts the two as
+    one, so the operator's answer about the earlier one is his answer about the later."""
+    linked = dict(marked)
+    while more := {n: linked[o] for n, o in came_back.items() if o in linked and n not in linked}:
+        linked |= more
+    return linked
+
+
 def open_findings(
     state: RunState,
     owner: str,
@@ -119,8 +145,9 @@ def open_findings(
     """The review's findings that are this change's to fix and still open: what its reviewers
     and checkers returned as `in` and no check answered `fixed`, and what the journal holds
     open against it."""
-    from fr.journal.model import effective_finding_states, runs_own_finding
+    from fr.journal.model import effective_finding_states, runs_own_finding, superseded
     from fr.run.evidence.journals import target_finding_states
+    from fr.run.review_return import same_as_of
 
     filed = {e.id: e for e in entries if e.kind == "finding" and e.resolves is None}
     states = effective_finding_states(entries)
@@ -128,6 +155,7 @@ def open_findings(
     returned: dict[str, tuple[str, str]] = {}
     answers: dict[str, str] = {}
     unread: list[str] = []
+    answered: set[str] = set()
     for attempt in reversed(fix_check.attempts_since_done(state, owner, key)):
         assert attempt.ticket is not None
         read = fix_check.returned_findings(state, key, attempt, target, env)
@@ -138,22 +166,32 @@ def open_findings(
         returned = {**{f: (x.scope, x.summary) for f, x in read.findings.items()}, **returned}
         unread += read.unread
         if read.reviewed:
+            answered = _prior_fixed(read)
             break  # no reviewer returned anything before: the review before it stands
+    # A finding that came back counts once, as its newest; one a reviewer of the review issued
+    # again answered fixed is no longer open (R16).
+    came_back = {new: old for old, new in superseded(entries).items()}
+    came_back |= {f: link for f, (_s, said) in returned.items() if (link := same_as_of(said))}
+    gone = {*came_back.values(), *answered}
     found = {
         fid: filed[fid].title if fid in filed else summary
         for fid, (scope, summary) in returned.items()
         if scope == "in"
+        and fid not in gone
         and answers.get(fid) != "fixed"
         and (fid not in filed or against.get(fid) == states.get(fid) == "open")
     }
     for fid, is_now in against.items():
         if (
             is_now == "open"
+            and fid not in gone
             and answers.get(fid) != "fixed"
             and runs_own_finding(fid, filed[fid].review_scope)
         ):
             found.setdefault(fid, filed[fid].title)
-    return Open(dict(sorted(found.items())), tuple(dict.fromkeys(unread)), frozenset(returned))
+    return Open(
+        dict(sorted(found.items())), tuple(dict.fromkeys(unread)), frozenset(returned), came_back
+    )
 
 
 # --- the question -----------------------------------------------------------------
@@ -346,7 +384,7 @@ def allow(
     if (rid := _one_more(asked.answers)) is not None:
         return asked.answers[rid].record(rid)
     answers = {**given, **asked.answers}
-    new = still.findings.keys() - _marked(answers).keys()
+    new = still.findings.keys() - _linked(_marked(answers), still.came_back).keys()
     if marks := _chose_mark(answers):
         new -= {f for r in asked.requests if r.id in asked.answers for f in r.known}
         if not new:
@@ -464,11 +502,11 @@ def to_mark(
     last = fix_check.attempts_since_done(state, owner, key)[-1].ticket
     assert last is not None
     asked = None
-    marked = _marked(given)
+    marked = _linked(_marked(given), still.came_back)
     if rid is None and findings.keys() - marked.keys():
         asked = _asked(root, state, owner, key, last, env)
         rid = _one_more(asked.answers)
-        marked |= _marked(asked.answers)
+        marked |= _linked(_marked(asked.answers), still.came_back)
     if rid is not None:
         raise LimitReachedError(
             "\n".join(

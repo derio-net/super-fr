@@ -193,3 +193,184 @@ def test_a_reissued_reviewer_that_numbers_from_one_again_is_refused(flow: Flow) 
     # Its id is in the journal already, as the one kept: nothing tells the two apart but fr.
     said = _refused(flow, lambda: flow.resolve(reviewer="reviewer-2"), flow.first)
     assert flow.first.replace("r1", "r2") in said and "never used twice" in said
+
+
+# --- R16: a finding that comes back is one finding --------------------------------------
+
+
+def _entry(fid: str, state: str = "open", same_as: str | None = None, **kw):
+    from fr.journal.model import JournalEntry
+
+    return JournalEntry(
+        kind="finding", scope="plan", id=fid, created="2026-12-27T00:00:00+00:00", phase=1,
+        title=f"t {fid}", state=state, review_scope="in", same_as=same_as, **kw,
+    )  # fmt: skip
+
+
+def test_a_chain_of_links_is_one_finding_with_the_newest_state(tmp_path: Path) -> None:
+    from fr.archive_followups import ends_of
+    from fr.journal.model import (
+        effective_finding_states,
+        open_finding_ids,
+        parse_journal,
+        serialize_entry,
+        superseded,
+    )
+
+    entries = [_entry("p1-r1"), _entry("p1-r2", "fixed", "p1-r1"), _entry("p1-r3", "open", "p1-r2")]
+    assert superseded(entries) == {"p1-r1": "p1-r3", "p1-r2": "p1-r3"}
+    assert set(effective_finding_states(entries).values()) == {"open"}
+    assert open_finding_ids(entries) == ["p1-r3"]
+    assert [e.id for e in ends_of("plan", "p", entries, tmp_path)] == ["p1-r3"]
+    text = "".join(serialize_entry(e) + "\n" for e in entries)
+    assert "same-as=p1-r2" in text and parse_journal(text) == entries
+
+
+def test_a_link_to_a_later_finding_or_none_is_no_link() -> None:
+    from fr.journal.model import effective_finding_states, superseded
+
+    entries = [
+        _entry("p1-r1", same_as="p1-r2"),
+        _entry("p1-r2", "fixed"),
+        _entry("p1-r3", same_as="x"),
+    ]
+    assert superseded(entries) == {}
+    assert effective_finding_states(entries)["p1-r1"] == "open"
+
+
+def test_a_marked_finding_that_came_back_is_one_known_open_defect() -> None:
+    from fr.journal.model import MARKED_PREFIX, JournalEntry, known_open_defects
+
+    at = "2026-12-27T00:00:00+00:00"
+    decided = JournalEntry(
+        kind="decision", scope="plan", id=f"{MARKED_PREFIX}x", created=at, title="marked",
+        body="- p1-r1", decided_by="operator",
+    )  # fmt: skip
+    out = JournalEntry(
+        kind="finding", scope="plan", id="p1-r2-out", created=at, title="marked", phase=1,
+        resolves="p1-r2", state="open", out_of_scope=True, answered_by="operator",
+    )  # fmt: skip
+    entries = [_entry("p1-r1"), _entry("p1-r2", same_as="p1-r1"), decided, out]
+    assert known_open_defects(entries) == ["p1-r2"]
+
+
+def _reissued(flow: Flow) -> None:
+    flow.review(
+        "reviewer-1", f"{flow.first} | in | the token is logged", f"{_second(flow)} | in | b"
+    )
+    _next_second()
+    flow.abandon()
+    _ok(flow.advance())
+
+
+def _answers(flow: Flow, rows: list[str], prior: str = "") -> None:
+    flow.session.dispatch("reviewer-2", "general-purpose")
+    block = f"```prior-findings\n{prior}\n```\n" if prior else ""
+    flow.session.answer("reviewer-2", flow.reviewer_return(*rows) + block)
+
+
+def _third(flow: Flow) -> str:
+    return flow.first.replace("r1", "r3")
+
+
+def test_a_reissued_brief_lists_the_earlier_findings_with_their_states(flow: Flow) -> None:
+    flow.review("reviewer-1", f"{flow.first} | in | the token is logged")
+    _next_second()
+    flow.abandon()
+    out = flow.advance()
+    assert out.exit_code == 0, out.output
+    rule = _rule(flow, _brief(out))
+    assert f"- {flow.first} [open] the token is logged" in rule and "(same as <id>)" in rule
+
+
+def test_a_finding_that_came_back_resolves_as_one(flow: Flow) -> None:
+    _reissued(flow)
+    first, second, third = flow.first, _second(flow), _third(flow)
+    _answers(flow, [f"{third} | in | still logged (same as {first})"], f"{second} | fixed | gone")
+    state = "refuted"  # the reviewer's word for "the same, and no defect after all"
+    out = flow.resolve(
+        findings=((third, "in", state),), reviewer="reviewer-2", same_as={third: first},
+        fixed=(second,),
+    )  # fmt: skip
+    assert out.exit_code == 0, out.output
+    from fr.journal.model import effective_finding_states, open_finding_ids
+
+    entries = flow.journal()
+    assert effective_finding_states(entries)[first] == state
+    assert open_finding_ids(entries) == ([third] if state == "open" else [])
+
+
+@pytest.mark.parametrize(
+    "case", ["not-returned", "left-out", "missing", "itself", "later", "unanswered", "unsaid-fix"]
+)
+def test_what_the_resolve_of_a_reissued_review_refuses(flow: Flow, case: str) -> None:
+    _reissued(flow)
+    first, second, third = flow.first, _second(flow), _third(flow)
+    fourth = first.replace("r1", "r4")
+    prior = f"{second} | fixed | gone"
+    link = {
+        "missing": first.replace("r1", "r9"), "itself": third, "later": fourth,
+    }.get(case, first)  # fmt: skip
+    said = "" if case == "not-returned" else f" (same as {link})"
+    rows = [f"{third} | in | still logged{said}", f"{fourth} | in | other"]
+    _answers(flow, rows, "" if case == "unanswered" else prior)
+    findings = ((third, "in", "open"), (fourth, "in", "open"))
+    same_as = {} if case == "left-out" else {third: first}
+    fixed = (second,) if case != "unanswered" else ()
+    if case == "unsaid-fix":
+        _answers(flow, [f"{third} | in | still logged (same as {first})", f"{fourth} | in | o"])
+    expected = {
+        "not-returned": "did not return", "left-out": "leaves that out",
+        "missing": "no earlier finding", "itself": "itself", "later": "no earlier finding",
+        "unanswered": "no reviewer answered it", "unsaid-fix": "only a reviewer",
+    }[case]  # fmt: skip
+    resolve = flow.resolve
+    _refused(
+        flow,
+        lambda: resolve(findings=findings, reviewer="reviewer-2", same_as=same_as, fixed=fixed),
+        expected,
+    )
+
+
+def test_a_link_where_the_return_cannot_be_read_is_refused(phase: Flow, monkeypatch) -> None:
+    _reissued(phase)
+    third = _third(phase)
+    _answers(phase, [f"{third} | in | still logged (same as {phase.first})"])
+    monkeypatch.setattr("fr.run.observed.observed_session", lambda *a, **k: None)
+    findings = ((third, "in", "open"),)
+    _refused(
+        phase,
+        lambda: phase.resolve(
+            findings=findings, reviewer="reviewer-2", same_as={third: phase.first}
+        ),
+        "cannot read a return that says so",
+    )
+
+
+# --- the stored shapes: journal 7, record 15 ---------------------------------------------
+
+
+def test_the_journal_and_record_hops_only_move_the_stamp_and_refuse_a_link_before_them(
+    tmp_path: Path,
+) -> None:
+    from fr.artifacts.record_questions import UnreadableRecordError
+    from fr.artifacts.registry import artifact_kind
+    from fr.artifacts.runner import MIGRATIONS
+    from fr.journal.model import serialize_entry
+
+    assert artifact_kind("journal").current_version == 7
+    assert artifact_kind("record").current_version == 15
+    (journal_hop,) = MIGRATIONS.chain("journal", 6)
+    (record_hop,) = MIGRATIONS.chain("record", 14)
+    plain = tmp_path / "j.md"
+    plain.write_text("<!-- fr:journal-schema=6 -->\n" + serialize_entry(_entry("p1-r1")))
+    journal_hop.fn(plain)  # stamp only: nothing raised, nothing written
+    linked = tmp_path / "k.md"
+    linked.write_text(plain.read_text() + serialize_entry(_entry("p1-r2", same_as="p1-r1")))
+    with pytest.raises(ValueError, match="same-as"):
+        journal_hop.fn(linked)
+    record = tmp_path / "r.yaml"
+    item = {"kind": "finding", "id": "p1-r2", "title": "t", "same_as": "p1-r1"}
+    record.write_text(yaml.safe_dump({"schema_version": 14, "step": "s", "journal": [item]}))
+    with pytest.raises(UnreadableRecordError, match="same_as"):
+        record_hop.fn(record)

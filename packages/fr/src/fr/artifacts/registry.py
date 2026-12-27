@@ -608,7 +608,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 6: the gate `devops` is `ops-post` in a `gate=` token and the exit baseline
             # (spec `2026-12-09-gates-and-queue` R29b, R57), migration
             # `fr.artifacts.gate_names`, a text rewrite inside the file.
-            current_version=6,
+            # 7: `same-as` on a finding that came back (spec
+            # `2026-12-batch-review-convergence` R16), migration `fr.artifacts.journal_same_as`
+            # — stamp-only.
+            current_version=7,
             locator=repo_glob("journal", "**/*.md"),
             clean=("journal-specs", "journal-plans", "journal-debug", "journal-epics"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",
@@ -856,8 +859,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # the `answer-reopened-scope` round-2 trigger (spec
             # `2026-11-29-batch-ci-evidence-truth-design` R14, Design E), migration
             # `fr.artifacts.record_reopened`, stamp only. 13 -> 14: issued tickets
-            # and input edits; no attempt inferred on migration.
-            current_version=14,
+            # and input edits; no attempt inferred on migration. 14 -> 15 for
+            # `JournalItem.same_as` (spec `2026-12-batch-review-convergence` R16),
+            # migration `fr.artifacts.record_same_as`, stamp only.
+            current_version=15,
             locator=repo_glob("run", f"*{RECORDS_SUFFIX}/*.yaml"),
             clean=("records:*.yaml",),
             stamp="`schema_version` in the record yaml",

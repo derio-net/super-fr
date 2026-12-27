@@ -218,6 +218,11 @@ class JournalEntry(BaseModel):
     # `decided_by=operator`). Header tokens, appended last, serialized only when set.
     supersedes: str | None = None
     imported: str | None = None
+    # A FINDING THAT CAME BACK (journal kind 7, spec 2026-12-batch-review-convergence R16):
+    # `same-as=<id>` names the earlier finding of the same journal this one is, returned
+    # again by a review issued again. The fold counts the two as one finding with this one's
+    # state (`superseded`). Header token `same-as`, appended last, serialized only when set.
+    same_as: str | None = None
 
     @field_validator("title", "body")
     @classmethod
@@ -379,6 +384,13 @@ class JournalEntry(BaseModel):
             raise ValueError(
                 "`review_scope` is only valid on a `finding` entry that is not a "
                 "resolution record — it is the reviewer's tag on what it raised"
+            )
+        if self.same_as is not None and (
+            self.kind != "finding" or self.resolves or self.same_as == self.id
+        ):
+            raise ValueError(
+                "`same_as` is only valid on a `finding` entry that is not a resolution record, "
+                "and names an earlier finding, never itself"
             )
         if self.answered_by is not None and self.resolves is None:
             raise ValueError(
@@ -610,7 +622,10 @@ _HEADER_FIELDS = (
     "step",
     "supersedes",
     "imported",
+    "same_as",
 )
+_TOKENS = {"same_as": "same-as"}
+"""Header tokens spelled otherwise than their field."""
 
 
 def serialize_entry(entry: JournalEntry) -> str:
@@ -624,7 +639,7 @@ def serialize_entry(entry: JournalEntry) -> str:
         # entry that does not set it byte-identical to what an older fr wrote.
         if value is None or value is False:
             continue
-        parts.append(f"{field}={'true' if value is True else value}")
+        parts.append(f"{_TOKENS.get(field, field)}={'true' if value is True else value}")
     header = _DELIM_PREFIX + " ".join(parts) + _DELIM_SUFFIX
     phase_bit = f" (phase {entry.phase})" if entry.phase is not None else ""
     state_bit = f" [{entry.state}]" if entry.state is not None else ""
@@ -638,6 +653,8 @@ def serialize_entry(entry: JournalEntry) -> str:
         state_bit = " [out-of-scope]"
     if entry.review_scope is not None:
         state_bit += f" (reviewer: {_REVIEW_SCOPE_LABEL[entry.review_scope]})"
+    if entry.same_as is not None:
+        state_bit += f" (same as {entry.same_as})"
     heading = f"### {entry.id} · {entry.kind}{state_bit} · {entry.title}{phase_bit}"
     body = entry.body.rstrip("\n")
     return f"{header}\n{heading}\n\n{body}\n" if body else f"{header}\n{heading}\n"
@@ -725,6 +742,7 @@ def parse_journal(text: str) -> list[JournalEntry]:
                 step=fields.get("step"),
                 supersedes=fields.get("supersedes"),
                 imported=fields.get("imported"),
+                same_as=fields.get("same-as"),
             )
             if entry.id in entry_ids:
                 raise JournalParseError(f"duplicate journal entry id: {entry.id!r}")
@@ -941,6 +959,10 @@ def _fold_full(entries: list[JournalEntry]) -> _Fold:
         if new == "out-of-scope":
             out_by_operator[fid] = e.answered_by == "operator"
         states[fid] = new
+    for old, newest in superseded(entries).items():
+        if newest in states:
+            states[old] = states[newest]
+            out_by_operator[old] = out_by_operator.get(newest, False)
     return _Fold(
         states=states,
         flagged=list(flagged),
@@ -949,6 +971,28 @@ def _fold_full(entries: list[JournalEntry]) -> _Fold:
         review_scope=review_scope,
         order=list(order),
     )
+
+
+def superseded(entries: list[JournalEntry]) -> dict[str, str]:
+    """Each finding a later finding came back as (`same-as`), mapped to the newest one of its
+    line, through a chain of links (spec 2026-12-batch-review-convergence R16): fr counts them
+    as ONE finding, with the newest one's state, and every reader that lists or files findings
+    one by one shows and files only the newest. A link to no finding of this journal, to a
+    later one, or in a ring is no link (`fr.run.review_lineage` refuses writing one)."""
+    order = {e.id: i for i, e in enumerate(entries) if e.kind == "finding" and e.resolves is None}
+    later: dict[str, str] = {}
+    for e in entries:
+        old = e.same_as
+        if old is not None and old in order and order[old] < order.get(e.id, -1):
+            later[old] = e.id  # the last link to a finding wins
+    ends: dict[str, str] = {}
+    for old in later:
+        newest, seen = old, {old}
+        while newest in later and later[newest] not in seen:
+            newest = later[newest]
+            seen.add(newest)
+        ends[old] = newest
+    return ends
 
 
 def unauthorized_fixes(entries: list[JournalEntry]) -> list[str]:
@@ -992,10 +1036,12 @@ def leftover_ids(entries: list[JournalEntry]) -> list[str]:
 
     THE one definition: journal-check, deliver and both filers read it."""
     fold = _fold_full(entries)
+    gone = superseded(entries)
     return [
         fid
         for fid in fold.order
-        if fold.states.get(fid) == "out-of-scope"
+        if fid not in gone
+        and fold.states.get(fid) == "out-of-scope"
         and not fold.out_by_operator.get(fid, False)
         and runs_own_finding(fid, fold.review_scope.get(fid))
     ]
@@ -1011,7 +1057,8 @@ def known_open_defects(entries: list[JournalEntry]) -> list[str]:
     """The findings the operator marked as follow-ups at a review's limit of rounds, in
     first-appearance order: named by such a decision, one `- <id>` line each, and still out
     of scope by his answer. `deliver` does not ask for them to be filed, the PR body lists
-    them, and close-out files each."""
+    them, and close-out files each. A finding that came back as a later one (`superseded`) is
+    the later one."""
     named = {
         line.removeprefix("- ").strip()
         for e in entries
@@ -1022,10 +1069,13 @@ def known_open_defects(entries: list[JournalEntry]) -> list[str]:
     if not named:
         return []
     fold = _fold_full(entries)
+    gone = superseded(entries)
+    named |= {gone[fid] for fid in named if fid in gone}
     return [
         fid
         for fid in fold.order
         if fid in named
+        and fid not in gone
         and fold.states.get(fid) == "out-of-scope"
         and fold.out_by_operator.get(fid, False)
     ]
@@ -1040,7 +1090,7 @@ def open_finding_ids(entries: list[JournalEntry]) -> list[str]:
     states = effective_finding_states(entries)
     owed = _owed_ids(entries)
     ordered: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = set(superseded(entries))  # each line of findings counts once, as its newest
     for e in entries:
         if e.kind != "finding":
             continue
@@ -1248,7 +1298,12 @@ def appended_journal_text(prior: str | None, slug: str, entry: JournalEntry) -> 
         return f"{journal_header(slug)}\n{block}"
     # An owner gate (`gate=`) stamps too (gates-and-queue review p2-r3): a released fr reads
     # `gate=ops-post` as no owner gate at all, so the write must say the journal is past it.
-    if entry.kind in _STAMPING_KINDS or is_epic_material(entry) or entry.gate is not None:
+    if (
+        entry.kind in _STAMPING_KINDS
+        or is_epic_material(entry)
+        or entry.gate is not None
+        or entry.same_as is not None
+    ):
         prior = _at_current_stamp(prior)
     sep = "" if prior.endswith("\n\n") else ("\n" if prior.endswith("\n") else "\n\n")
     return prior + sep + block

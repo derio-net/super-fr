@@ -10,6 +10,10 @@
   a fix check said so, else `open`. Where fr cannot read the returns, the draft step record
   stands in, all open, and fr says so. The entries are written with the cursor that closes the
   attempt, in one go (`fr.run.writes.save_run_state_noted`).
+- **A finding that comes back is one finding (R16).** A reissued review's brief lists the
+  earlier findings (`earlier_lines`); its reviewer answers each open one, fixed in a
+  `prior-findings` block or still there as a new id ending `(same as <id>)`. `answer_problems`
+  refuses what the resolve may not take; `fr.journal.model.superseded` folds the pair.
 
 Engine code: no `typer`, no `rich`, no `fr.commands` (`tests/unit/test_run_writes_layering.py`).
 """
@@ -161,6 +165,189 @@ def reused(
             f"id, ending its summary with `(same as {fid})` when it is that finding come back"
         )
     return lines
+
+
+# --- R16: what became of the earlier findings ----------------------------------------------
+
+
+def _attempts(state: RunState, owner: str, key: str) -> tuple[list[Attempt], Attempt | None]:
+    """`(earlier, current)`: the unit's closed attempts since its last completed one, and its
+    open one."""
+    held = fix_check.attempts_since_done(state, owner, key)
+    current = next((a for a in reversed(held) if a.outcome is None), None)
+    return [a for a in held if a is not current], current
+
+
+def earlier_findings(
+    state: RunState,
+    owner: str,
+    key: str,
+    target: EvidenceTarget,
+    entries: list[JournalEntry],
+    env: Mapping[str, str] | None = None,
+) -> list[JournalEntry]:
+    """The findings of the unit's earlier attempts in the review's journal and grammar: what
+    an abandoned review returned, kept by `keep`. Empty for a review issued the first time."""
+    from fr.journal.model import journal_stamp_as_utc
+    from fr.run.review_return import owned_id_grammars
+    from fr.run.telemetry import parse_timestamp
+
+    earlier, current = _attempts(state, owner, key)
+    if not earlier:
+        return []
+    since = current.dispatched if current is not None else None
+    ids = earlier_ids([], (r for _a, r in returns(state, key, earlier, target, env)), since)
+    first = parse_timestamp(earlier[0].dispatched)
+    until = parse_timestamp(since) if since else None
+    grammars = owned_id_grammars(target)
+
+    def kept(e: JournalEntry) -> bool:
+        created = parse_timestamp(journal_stamp_as_utc(e.created))
+        if created is None or first is None or created < first.replace(microsecond=0):
+            return False
+        return until is None or created < until.replace(microsecond=0)
+
+    return [
+        e
+        for e in entries
+        if e.kind == "finding"
+        and e.resolves is None
+        and any(g.match(e.id) for g in grammars)
+        and (e.id in ids or kept(e))
+    ]
+
+
+def kept_ids(
+    state: RunState | None, key: str, target: EvidenceTarget, entries: list[JournalEntry]
+) -> set[str]:
+    """The ids of the unit's earlier findings (`earlier_findings`): an abandoned review's
+    agents returned them, so no reviewer of this attempt owes them a block."""
+    if state is None or target.scope == "spec":
+        return set()
+    return {e.id for e in earlier_findings(state, state.cursor, key, target, entries)}
+
+
+def earlier_lines(entries: list[JournalEntry], earlier: list[JournalEntry]) -> list[str]:
+    """What a reissued review's brief says of its earlier findings (R16), each line of findings
+    once, as its newest; nothing for a review issued the first time."""
+    from fr.journal.model import effective_finding_states, superseded
+
+    gone = superseded(entries)
+    shown = [e for e in earlier if e.id not in gone]
+    if not shown:
+        return []
+    states = effective_finding_states(entries)
+    return [
+        "This review was issued before. Its earlier findings, with their states:",
+        *(f"- {e.id} [{states.get(e.id, e.state)}] {e.title}" for e in shown),
+        "Answer each open one. Fixed: a line `<id> | fixed | <evidence>` in a fenced "
+        "prior-findings block. Still there, or come back: a finding under a new id whose "
+        "summary ends `(same as <id>)`. fr refuses the resolve while an open one has neither.",
+    ]
+
+
+def answer_problems(
+    state: RunState | None,
+    key: str,
+    target: EvidenceTarget,
+    returned: Returned | None,
+    entries: list[JournalEntry],
+    env: Mapping[str, str] | None = None,
+) -> list[str]:
+    """R16's refusals at the resolve of a review: a link (`same-as`) the reviewer did not
+    return, or that the journal leaves out, or to no earlier finding of this journal; any link
+    where the return cannot be read; an earlier open finding that no reviewer answered; and an
+    earlier finding recorded fixed that neither a reviewer nor a fix check says is."""
+    from fr.journal.model import effective_finding_states, journal_stamp_as_utc
+    from fr.run.review_return import (
+        ReviewFindingsBlockError,
+        parse_prior_findings,
+        same_as_of,
+    )
+    from fr.run.telemetry import parse_timestamp
+
+    if state is None or target.scope == "spec":
+        return []
+    earlier, current = _attempts(state, state.cursor, key)
+    since = current.dispatched if current is not None else None
+    opened = parse_timestamp(since) if since else None
+    if opened is None:
+        return []
+    floor = opened.replace(microsecond=0)
+    ours = [
+        e
+        for e in entries
+        if (created := parse_timestamp(journal_stamp_as_utc(e.created))) is not None
+        and created >= floor
+    ]
+    problems: list[str] = []
+    findings = returned.findings if returned is not None else {}
+    for e in ours:
+        if e.kind == "finding" and e.same_as is not None:
+            said = findings.get(e.id)
+            if said is None or (said.agent in (returned.unread if returned else ())):
+                problems.append(
+                    f"{e.id} is journaled as the same as {e.same_as}, and fr cannot read a return "
+                    "that says so: a link counts only as the reviewer returned it"
+                )
+            elif same_as_of(said.summary) != e.same_as:
+                problems.append(
+                    f"{e.id} is journaled as the same as {e.same_as}, which {said.agent} did not "
+                    "return: keep the reviewer's words"
+                )
+    old = earlier_ids(entries, (r for _a, r in returns(state, key, earlier, target, env)), since)
+    finding_ids = {e.id for e in entries if e.kind == "finding" and e.resolves is None}
+    journaled = {e.id: e for e in entries if e.kind == "finding" and e.resolves is None}
+    for fid, said in findings.items():
+        link = same_as_of(said.summary)
+        if link is None:
+            continue
+        if link == fid or link not in finding_ids or link not in old:
+            why = "itself" if link == fid else f"{link}, no earlier finding of this journal"
+            problems.append(f"{fid} ({said.agent}) says it is the same as {why}: no such link")
+        elif fid in journaled and journaled[fid].same_as != link:
+            problems.append(
+                f"{fid} is the same as {link}, as {said.agent} returned it, and the journal "
+                f"leaves that out: journal it with `same_as: {link}`"
+            )
+    prior: dict[str, str] = {}
+    for agent in returned.agents if returned is not None else ():
+        try:
+            prior |= parse_prior_findings(agent.review or "") or {}
+        except ReviewFindingsBlockError as e:
+            problems.append(f"{agent.agent}: {e}")
+    if not earlier:
+        return problems
+    from fr.journal.model import superseded
+
+    states = effective_finding_states(entries)
+    pending = earlier_findings(state, state.cursor, key, target, entries, env)
+    checked = fix_check.answers_of(current.ticket) if current and current.ticket else {}
+    linked = {same_as_of(f.summary) for f in findings.values()} | set(superseded(entries))
+    for fid, _evidence in prior.items():
+        if fid not in {p.id for p in pending}:
+            problems.append(
+                f"the prior-findings block names {fid}, no earlier finding of this review"
+            )
+        elif states.get(fid) != "fixed":
+            problems.append(f"{fid}: a reviewer says it is fixed: record it fixed")
+    for old_one in pending:
+        fid = old_one.id
+        if states.get(fid) == "open" and fid not in prior and fid not in linked:
+            problems.append(
+                f"{fid} is an earlier finding of this review and still open, and no reviewer "
+                f"answered it: a prior-findings line `{fid} | fixed | <evidence>`, or a new "
+                f"finding ending `(same as {fid})`"
+            )
+        fixed_now = any(
+            r.resolves == fid and r.state == "fixed" for r in ours if r.kind == "finding"
+        )
+        if fixed_now and fid not in prior and checked.get(fid) != "fixed":
+            problems.append(
+                f"{fid} is recorded fixed, and only a reviewer's prior-findings line or a fix "
+                "check says that of an earlier finding"
+            )
+    return problems
 
 
 # --- R15: an abandoned review keeps what was found ---------------------------------------

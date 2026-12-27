@@ -276,10 +276,16 @@ class Flow:
         return journal_of(self.repo, state, EvidenceTarget("plan", None))
 
     def resolve(
-        self, *, findings: tuple[tuple[str, str, str], ...] = (), reviewer: str = "reviewer-1"
+        self,
+        *,
+        findings: tuple[tuple[str, str, str], ...] = (),
+        reviewer: str = "reviewer-1",
+        same_as: dict[str, str] | None = None,
+        fixed: tuple[str, ...] = (),
     ):
         """Resolve the review with its record: a review entry, the findings
-        `(id, scope, state)` with their resolutions, and the reviewer named."""
+        `(id, scope, state)` with their resolutions and their `same_as` links, the earlier
+        findings recorded `fixed`, and the reviewer named."""
         from fr.record.model import RECORD_SCHEMA_VERSION, record_path
 
         token, _rev = self.ticket()
@@ -293,11 +299,13 @@ class Flow:
         ]
         resolves = []
         for fid, scope, state in findings:
+            link = {"same_as": (same_as or {})[fid]} if fid in (same_as or {}) else {}
             journal.append(
-                {"kind": "finding", "id": fid, "title": fid, "review_scope": scope, **phase}
+                {"kind": "finding", "id": fid, "title": fid, "review_scope": scope, **phase, **link}
             )
             if state != "open":
                 resolves.append({"id": fid, "state": state, "body": "as checked"})
+        resolves += [{"id": fid, "state": "fixed", "body": "the reviewer says so"} for fid in fixed]
         named = f"tests={reviewer}" if self.kind == "lens" else reviewer
         fields: dict[str, Any] = {
             "schema_version": RECORD_SCHEMA_VERSION,

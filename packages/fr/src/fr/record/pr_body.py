@@ -31,6 +31,7 @@ from fr.journal.model import (
     parse_journal,
     read_journal,
     spec_journal_slug,
+    superseded,
 )
 from fr.spec import TEST_PLAN_HEADING
 
@@ -1162,8 +1163,9 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
 
             states = effective_finding_states(entries)
             # A leftover is fixed or answered, never filed (spec 2026-12-01 R4): the
-            # leftover gate asks for it, so this one does not.
-            leftovers = {*leftover_ids(entries), *known_open_defects(entries)}
+            # leftover gate asks for it, so this one does not. A finding that came back is
+            # filed as its newest (`superseded`).
+            leftovers = {*leftover_ids(entries), *known_open_defects(entries), *superseded(entries)}
             for e in entries:
                 if (
                     e.kind == "finding"
@@ -1278,8 +1280,9 @@ def _findings(repo_root: Path, state: RunState) -> tuple[list[str], list[str], l
         # 2026-12-01-run-leftovers-phase R4): listed among the change's findings.
         leftovers = set(leftover_ids(entries))
         known = set(known_open_defects(entries))
+        gone = superseded(entries)  # a finding that came back is shown as its newest
         for e in entries:
-            if e.kind != "finding" or e.resolves is not None:
+            if e.kind != "finding" or e.resolves is not None or e.id in gone:
                 continue
             if e.id in known:
                 defects.append(_finding_line(scope, e, "open", "filed at close-out"))
@@ -1817,9 +1820,10 @@ def _lens_finding_cells(lens: str, entries: list[JournalEntry]) -> str:
     mine = lens_finding_ids(lens)
     states = effective_finding_states(entries)
     tracked = {e.resolves: e.tracked_by for e in entries if e.resolves and e.tracked_by}
+    gone = superseded(entries)
     out: list[str] = []
     for e in entries:
-        if e.kind != "finding" or e.resolves is not None or not mine.match(e.id):
+        if e.kind != "finding" or e.resolves is not None or not mine.match(e.id) or e.id in gone:
             continue
         verdict = states.get(e.id, e.state or "open")
         if verdict in _CLOSED_OUT:

@@ -195,9 +195,17 @@ def verify_review_entry(
 def target_finding_states(entries: list[JournalEntry], target: EvidenceTarget) -> dict[str, str]:
     """Every finding filed against `target` -> its effective state. A phase:
     `phase_finding_states`. The spec: every finding in its journal (a spec
-    journal has no phases), through the SAME fold `fr journal check` reads."""
+    journal has no phases), through the SAME fold `fr journal check` reads. A finding that
+    came back as a later one is that one (spec 2026-12-batch-review-convergence R16)."""
+    from fr.journal.model import superseded
+
+    gone = superseded(entries)
     if target.phase is not None:
-        return dict(phase_finding_states(entries, target.phase))
+        return {
+            fid: state
+            for fid, state in dict(phase_finding_states(entries, target.phase)).items()
+            if fid not in gone
+        }
     states = effective_finding_states(entries)
     return {
         e.id: states[e.id]
@@ -205,6 +213,7 @@ def target_finding_states(entries: list[JournalEntry], target: EvidenceTarget) -
         if e.kind == "finding"
         and e.resolves is None
         and e.id in states
+        and e.id not in gone
         and (not target.feature or is_lens_finding(e.id))
     }
 

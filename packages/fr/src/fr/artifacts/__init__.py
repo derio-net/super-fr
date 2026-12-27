@@ -73,6 +73,7 @@ from fr.artifacts import record_amendments as _record_amendments  # noqa: F401  
 from fr.artifacts import record_lens as _record_lens  # noqa: F401  (isort: skip)
 from fr.artifacts import record_reopened as _record_reopened  # noqa: F401  (isort: skip)
 from fr.artifacts import record_ticket as _record_ticket  # noqa: F401  (isort: skip)
+from fr.artifacts import record_same_as as _record_same_as  # noqa: F401  (isort: skip)
 from fr.artifacts import matrix_verify as _matrix_verify  # noqa: F401  (isort: skip)
 from fr.artifacts import matrix_visual as _matrix_visual  # noqa: F401  (isort: skip)
 from fr.artifacts import matrix_strategies as _matrix_strategies  # noqa: F401  (isort: skip)
@@ -96,6 +97,7 @@ from fr.artifacts import spec_instances as _spec_instances  # noqa: F401  (isort
 from fr.artifacts import fragment_design_name as _fragment_design_name  # noqa: F401  (isort: skip)
 from fr.artifacts import config_migration as _config_migration  # noqa: F401  (isort: skip)
 from fr.artifacts import gate_names as _gate_names  # noqa: F401  (isort: skip)
+from fr.artifacts import journal_same_as as _journal_same_as  # noqa: F401  (isort: skip)
 
 __all__ = [
     "ARTIFACT_KINDS",

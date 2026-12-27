@@ -65,6 +65,38 @@ def is_none(text: str) -> bool:
     return text.strip(" \t`.").casefold() == "none"
 
 
+PRIOR_FENCE = "prior-findings"
+"""The block in which a reviewer of a review issued again says an earlier finding is fixed:
+`<id> | fixed | <evidence>` (spec 2026-12-batch-review-convergence R16)."""
+
+_SAME_AS = re.compile(r"\(same as ([^\s()]+)\)\s*$")
+
+
+def same_as_of(summary: str) -> str | None:
+    """The earlier finding a returned summary names at its end, `(same as <id>)`, or None."""
+    found = _SAME_AS.search(summary)
+    return found[1] if found else None
+
+
+def parse_prior_findings(text: str) -> dict[str, str] | None:
+    """The last ```prior-findings block of `text` as `{id: evidence}`; None without one, and
+    `ReviewFindingsBlockError` for a line that is not `<id> | fixed | <evidence>`."""
+    body = last_block(text, PRIOR_FENCE)
+    if body is None:
+        return None
+    found: dict[str, str] = {}
+    for line in body.splitlines():
+        if not line.strip() or is_none(line):
+            continue
+        parts = [p.strip() for p in line.split("|", 2)]
+        if len(parts) != 3 or parts[1] != "fixed" or not parts[0] or not parts[2]:
+            raise ReviewFindingsBlockError(
+                f"{PRIOR_FENCE} line {line.strip()!r} is not `<id> | fixed | <evidence>`"
+            )
+        found[parts[0]] = parts[2]
+    return found
+
+
 def last_block(text: str, fence: str) -> str | None:
     """The body of the LAST ```<fence> block in `text`, or None when there is none."""
     blocks = list(fence_re(fence).finditer(text))

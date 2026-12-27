@@ -438,11 +438,14 @@ def check_returned_findings(
     With `state`, the returns are read over every session of the held review, and a
     fix checker's as what it raised (`fr.run.checkers`, spec
     2026-12-batch-review-convergence R5)."""
+    from fr.run.review_lineage import answer_problems, kept_ids, reused
     from fr.run.review_return import owned_id_grammars, unreturned_problem
 
     phase = target.phase
     returned, views = returned_since(key, target, since, state)
     if returned is None:
+        if lineage := answer_problems(state, key, target, None, entries):
+            return_refusal(key, lineage, "A link counts only as a readable return gives it.")
         who = "the phase reviewers" if phase is not None else "the reviewers"
         return_unobserved(key, who, why_unobservable("subagent returns"), warn=warn)
         return
@@ -472,9 +475,8 @@ def check_returned_findings(
                 "reviewer"
             )
     problems += returned.clash_lines([e.id for e in entries])
-    from fr.run.review_lineage import reused
-
     problems += reused(state, key, target, returned, entries)
+    problems += answer_problems(state, key, target, returned, entries)
     own = id_grammar_for(target)[0]
     for agent, why, in_check in returned.broken:
         said = returned.of(agent)
@@ -495,7 +497,10 @@ def check_returned_findings(
     findings = returned.findings
     owned = owned_id_grammars(target)
     minted = unreturned_since(
-        entries, lambda fid: any(rx.match(fid) for rx in owned), since, findings
+        entries,
+        lambda fid: any(rx.match(fid) for rx in owned),
+        since,
+        {*findings, *kept_ids(state, key, target, entries)},
     )
     if minted and not unreadable and not malformed:
         problems.append(unreturned_problem(minted, "this review's reviewers"))

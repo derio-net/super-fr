@@ -190,6 +190,12 @@ def validate_journal(path: Path) -> list[str]:
             f"carries epic-scope or `supersedes`/`imported` entr(ies) {', '.join(epic)} but is "
             f"stamped journal schema {version} — they need schema 5"
         )
+    linked = [e.id for e in entries if e.same_as is not None]
+    if linked and version is not None and version < 7:
+        problems.append(
+            f"carries `same-as` on {', '.join(linked)} but is stamped journal schema {version} "
+            "— it needs schema 7"
+        )
     from fr.artifacts.gate_names import JOURNAL_VERSION, OLD_NAMES, old_journal_gates
 
     if version is not None and version >= JOURNAL_VERSION:
