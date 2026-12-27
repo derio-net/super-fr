@@ -273,7 +273,10 @@ read again, in a **fix check**.
    Claude Code and omp, where fr can read the resume, and only when it ran nothing that could
    have written a file. The agent that wrote the fix never counts.
 4. fr reads the checker's return at the next round or at the resolve. A finding is recorded
-   fixed only when a checker said so. A changed file that belongs to no named finding voids
+   fixed only when a checker said so. When a checker's `review-findings` block cannot be
+   parsed, fr names it and refuses another round over the same commits until that checker has
+   given its whole answer again. If you cannot resume it, abandon and reissue the review.
+   A changed file that belongs to no named finding voids
    the review: take the change back, or abandon and reissue the review.
 
 A review takes **at most 3 rounds**. A fix check is a round, and so is a whole review that
@@ -296,10 +299,13 @@ warning, and nothing is marked.
 checkers returned into the review's journal, in the same commit as the cursor: fixed when a
 check said so, open otherwise, with the link its reviewer gave it. A findings block fr cannot
 parse is kept whole, as one open finding that quotes it, and the second of two findings under
-one id gets the next free id. Where fr cannot read a return or a block, the findings of the
+one id gets the next free id. A finding that a reviewer returned once more under its old id and
+in the same words, after it was closed, is kept open under the next free id, linked to the old
+one. Where fr cannot read a return or a block, the findings of the
 draft step record are kept too, all open. fr says which of these it did. An id is never used twice: each brief gives the next free
 id, and a returned id that an earlier finding holds is refused. The new brief lists the
-earlier findings with their states. Its reviewer answers each open one: a
+earlier findings with their states. Its reviewer answers each open one, and each that was
+recorded fixed since the first review while no checker or reviewer said so: a
 `prior-findings` block line `<id> | fixed | <evidence>`, or a new id whose summary ends
 `(same as <id>)`. That link goes into the journal as `same-as`, and fr then counts the two
 as one finding with the newer one's state, in the gates, the pull request and close-out.

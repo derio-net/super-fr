@@ -1271,7 +1271,8 @@ voids the review, which is then issued again.
 A review gets at most 3 rounds. After that, fr asks you once: mark what is still open as
 known defects, which the pull request lists and close-out files as issues, or allow one
 more round. When a review is issued again, fr keeps its findings in the journal, gives the
-new reviewer the next free numbers, and lists the earlier findings for it to answer. A
+new reviewer the next free numbers, and lists the earlier findings. The reviewer
+answers the open ones, and those the agent recorded fixed without a check. A
 finding that comes back gets a new number that names the old one, and fr counts the two as
 one. The [workflow shapes reference](../reference/workflow-shapes.md#when-a-review-finds-a-defect)
 has the details.

@@ -235,7 +235,7 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    explains voids the review. After 3 rounds fr asks you once: mark what is still open as
    known defects, filed at close-out, or allow one more round. If the review is abandoned
    or issued again, its findings stay in the debug journal, and the next reviewer answers
-   each open one. The [workflow shapes reference](../reference/workflow-shapes.md#when-a-review-finds-a-defect)
+   each open one, and each that the agent recorded fixed without a check. The [workflow shapes reference](../reference/workflow-shapes.md#when-a-review-finds-a-defect)
    has the whole procedure.
 5. **Push on the host**, and confirm that `git rev-list --count @{u}..HEAD` prints `0`.
    Every journal entry is a local commit that nothing pushes. Under `repo` those commits
