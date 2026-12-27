@@ -1950,3 +1950,8 @@ Both pages say what a repo with the list shows and what one without it shows. 77
 - **Effect:** the page describes a lane and a Need that do not appear. The "did not read who added the label" sentence does not cover this case either, because the page did read who added it.
 - **Fix:** after "for a pull request you added to the queue", add: "After a later push to a pull request whose approval is recorded, a page that compares no diff says that this was not read. The driver decides on its next pass, so it is in no lane and is no Need."
 - **Scope:** in, because the same fix changed this behaviour and left the sentence as it was.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-27T09:34:52+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: fr-triage.md says a recorded approval after a later push reads "label not counted" on card and lane with a Need in a repo with approvers:, but the page now says it was not read, with no lane and no Need
+
+The page says that a page which compares no diff leaves a recorded approval to the driver's next pass. 77e55f472a
