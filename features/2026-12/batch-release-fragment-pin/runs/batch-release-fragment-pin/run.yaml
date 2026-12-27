@@ -3,7 +3,7 @@ run: 2026-12-batch-release-fragment-pin
 workflow: fr-goal-light@2
 branch: feat/batch-release-fragment-pin
 started: '2026-12-27T07:50:52+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -192,8 +192,12 @@ steps:
           reviewer: SpecPlanReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14
   plan-review:
-    state: running
-    at: '2026-12-27T08:17:52+00:00'
+    state: done
+    at: '2026-12-27T08:19:14+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-release-fragment-pin--fragment-pin'\
+      \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -238,6 +242,10 @@ steps:
             predecessor: 4369d87a0b931b982294fc23ff910ee50dce4acdf7572bacad020531511081a0
             revision: dd66526a87d65529b69fada55609ea935b8b6434f352666cc7838d6156d45570
             transitions: []
+            receipt: 467dafee7ee69efce303a14b3dcadaf0c7a6d765be322166e216f78fc532ff65
+            results: {}
+          returned: '2026-12-27T08:19:14+00:00'
+          outcome: done
   implement:
     state: pending
     members:
