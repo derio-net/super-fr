@@ -219,7 +219,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     requests still land, and the board says so. `fr triage queue release --retry` lets the
     next train carry a release again. Just before the landing push, the driver makes the
     release again from the same inputs. When the kind, the number or the notes changed, the
-    train is built again. When the commit it makes differs from the one recorded, the queue
+    train is built again. It asks this of a slot with no release too: when one is owed now, or a
+    pull request's change fragment is not the approved one, the train is built again. When the commit it makes differs from the one recorded, the queue
     halts and lands nothing, because the record could have been written by someone else. When
     the driver cannot read what the release is made from, it keeps the train, lands nothing in
     that pass and tries again later, within the same limit as the check below.

@@ -204,7 +204,9 @@ reader would take and fr's index does not, such as one in a directory whose name
 feature's; the reason names the file, and removing it from `fr` ends the hold. A first
 label is recorded only while the fragment is the one that stood when the label was
 added. A slot is not built when its PR's fragment at the release's `fr` commit is not
-the approved one. Under `repo` the fragment is in the diff.
+the approved one. Just before each landing push the driver fetches `fr` again and holds
+every PR of the slot to its approval once more, also when the slot carries no release: a
+difference ends the train, and a read that failed waits. Under `repo` the fragment is in the diff.
 
 ### What stays open
 

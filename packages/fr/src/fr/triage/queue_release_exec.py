@@ -64,6 +64,17 @@ def _candidate_owed(inputs: ReleaseInputs) -> bool:
     return last_final_tag([*bases, *([final] if final else [])]) != final
 
 
+def _inputs(run: ReleaseRun, upto: Sequence[EntryInput]) -> ReleaseInputs:
+    """What the release of *upto* is made from, read now. Raises `MergeStopError` when a PR's
+    fragment is not the one approved, its `ReleaseUnreadError` when a read failed."""
+    try:
+        return run.inputs(list(upto))
+    except ReleaseMovedError as exc:
+        raise MergeStopError(str(exc)) from None
+    except _FACT_ERRORS as exc:
+        raise ReleaseUnreadError(f"the release facts could not be read: {exc}") from None
+
+
 def _program_release(
     checkout: Checkout,
     *,
@@ -80,12 +91,7 @@ def _program_release(
     """The release of the slot holding *upto* on *on*, made by the program at *main*, and its
     commit message ("" for none). Raises `MergeStopError` when it cannot be told, its
     `ReleaseUnreadError` when what it is made from could not be read."""
-    try:
-        inputs = run.inputs(list(upto))
-    except ReleaseMovedError as exc:
-        raise MergeStopError(str(exc)) from None
-    except _FACT_ERRORS as exc:
-        raise ReleaseUnreadError(f"the release facts could not be read: {exc}") from None
+    inputs = _inputs(run, upto)
     program = export_program(checkout, scratch, scope, main)
     where = scratch / f"release-{scope}"
     wt = checkout.add_worktree(where, on)
@@ -168,24 +174,32 @@ def release_changed(
     run: ReleaseRun,
     main: str,
     combo_sha: str,
-    tested: QueueSlotRelease,
+    tested: QueueSlotRelease | None,
     upto: Sequence[EntryInput],
     at: datetime,
     version: str | None = None,
+    left_out: bool = False,
 ) -> str:
     """R53a: how the release of the slot holding *upto* on *combo_sha* differs now from the
-    *tested* one ("" when kind, number and notes are the same). One the program does not make
-    again from inputs that were read is a difference: the train is built again, never landed
-    unchecked. Inputs or git that could not be read say nothing of it: `ReleaseUnreadError`.
+    *tested* one ("" when kind, number and notes are the same; None: the slot carries none, and
+    one that is owed now is a difference). Making it reads `fr` again and holds each PR's change
+    fragment to its approval, so a slot with no release is asked too: the fragment a writer
+    pushed since the pass fetched `fr` would go into the next release. *left_out*: the train
+    carries no release on purpose (R53), so only the fragments are asked. One the program does
+    not make again from inputs that were read is a difference: the train is built again, never
+    landed unchecked. Inputs or git that could not be read say nothing of it: `ReleaseUnreadError`.
 
     *tested* is read from the queue record, which whoever can push the state branch can write
     (security review, phase 10): the same kind, number and notes with another tree, or a
     recorded commit that is not one commit on *combo_sha*, raises `ReleaseTamperedError`, so
     only the tree main's program makes now is ever landed."""
     try:
+        if left_out:
+            _inputs(run, upto)
+            return ""
         now, message = _program_release(
             checkout, scratch=scratch, scope=scope, run=run, main=main, on=combo_sha,
-            upto=upto, avoid={tested.sha}, at=at, version=version,
+            upto=upto, avoid={tested.sha} if tested else set(), at=at, version=version,
         )  # fmt: skip
     except ReleaseUnreadError:
         raise
@@ -193,6 +207,8 @@ def release_changed(
         raise ReleaseUnreadError(str(exc)) from exc
     except MergeStopError as exc:
         return f"it could not be computed again ({exc})"
+    if tested is None:
+        return "" if now is None else f"a release is owed now ({now.version}), and it tested none"
     if now is None:
         return f"no release is owed now (the train tested {tested.version})"
     if (now.kind, now.version) != (tested.kind, tested.version):

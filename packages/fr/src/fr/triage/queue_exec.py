@@ -2531,7 +2531,7 @@ class QueueExecutor:
 
     def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
         """R53a: just before the landing push, the landing slot's release computed again; how
-        it differs from the tested one, "" when it does not (or the slot carries none). Raises
+        it differs from the tested one (or from none), "" when it does not. Raises
         `ReleaseUnreadError` when that could not be told this pass."""
         from fr.triage.queue_release_exec import ReleaseTamperedError, release_changed
 
@@ -2551,15 +2551,17 @@ class QueueExecutor:
             return ""
         if alone and (combo is None or combo.released is None or combo.tip != action.sha):
             raise ReleaseTamperedError("the release-only train's commit is not the recorded one")
-        if combo is None or combo.released is None:
+        if combo is None:
             return ""
+        left_out = combo.released is None and (
+            rep.blocked is not None or any(c.retest_of for c in rep.combos.values()))  # fmt: skip
         upto = [p.entry_of(k) for k in combo.chain]
         if any(i is None for i in upto):
             raise ReleaseUnreadError("an entry's PR is not readable now")
         return release_changed(
             p.checkout, scratch=p.scratch, scope=p.scope, run=p.release, main=rep.base,
             combo_sha=combo.sha, tested=combo.released, upto=[i for i in upto if i is not None],
-            at=p.now(), version=rep.asked if alone else None,
+            at=p.now(), version=rep.asked if alone else None, left_out=left_out,
         )  # fmt: skip
 
     def _eject(self, action: QueueAction, record: QueueRecord | None) -> str:
