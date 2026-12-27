@@ -311,7 +311,8 @@ A leftover is a finding that the run moved out of scope without your answer. It 
 reviewer's `in` finding, or a note of the run itself, that a record resolved `out-of-scope`.
 The run must fix it, or you must let it stand (`answered_by: operator` on its out-of-scope
 record). Letting it stand needs a session fr can read; without one, fr refuses the claim
-([What a session can prove](../explainers/01-fr-goal.md#what-a-session-can-prove)). The
+([What a session can prove](../explainers/01-fr-goal.md#what-a-session-can-prove)). Where fr
+files issues, a finding you let stand also needs a tracking issue before `deliver` passes. The
 reviewer ids are `p<N>-r<k>`, `d-r<k>`, `s<k>` and `l-<lens>-r<k>`. A note of the run uses
 another id. fr refuses a reviewer id that no reviewer returned.
 

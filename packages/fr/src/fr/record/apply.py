@@ -231,6 +231,8 @@ class _Context:
     """The reviewer grammars this record may journal a finding under (review p1-r2):
     its own review step's, `()` for any other step, `None` when not judged."""
     review_who: str = "this record"
+    spec: str | None = None
+    """The run's own spec as its cursor names it; this step may have written it."""
 
 
 def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Context, Any]:
@@ -324,6 +326,7 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         gate_answer=gate_answer,
         identity=_repo_identity(repo_root) if gate_answer is not None else None,
         feature=_feature_of_spec(run_spec_rel),
+        spec=run_spec_rel,
         review_grammars=owned_id_grammars(review_target(step, phase)),
         review_who=f"the {record.step} record",
     )
@@ -1484,6 +1487,8 @@ def _acceptance_writes(
     links: frozenset[str] = frozenset(),
     ledger: Any = None,
     ticketed: bool = False,
+    judge_origins: bool = False,
+    own_spec: str | None = None,
 ) -> tuple[dict[str, int], list[str]]:
     """The record's `acceptance:` entries as fragment writes (spec 2026-11-04 R16):
     a new row into the fragment of its one origin spec (or `features[id]`); a row
@@ -1492,7 +1497,9 @@ def _acceptance_writes(
     amendments to the feature's fragment (*default_feature*). No report is written:
     reports are derived (R20). With *ledger* (`fr.placement.ledger.LedgerTarget`), the
     amendments go to that merged feature's `after-merge/` directory instead (spec
-    2026-12-03-metadata-off-product-branch R6): an `after-merge/` directory holds no row."""
+    2026-12-03-metadata-off-product-branch R6): an `after-merge/` directory holds no row.
+    *judge_origins* (a run's step record) refuses a new row whose logical origin names nothing
+    here (gh#2264); `fr acceptance add` may still write a row before its spec."""
     if not record.acceptance:
         return {}, []
     from fr.settings import disabled, disabled_because
@@ -1626,6 +1633,7 @@ def _acceptance_writes(
         amending.taken[amendment.row] += 1
         counts["amendment"] = counts.get("amendment", 0) + 1
 
+    new_origins: dict[str, tuple[str, ...]] = {}
     for item in record.acceptance:
         if isinstance(item, AmendmentItem) and (origins or {}).get(item.row):
             lines.append(_reword_pending(item, origins, parsed(), texts, amending, rel, deleted))
@@ -1781,6 +1789,8 @@ def _acceptance_writes(
                 f"acceptance {item.id}: status `ci` needs a CI run as its evidence, but "
                 f"{no_ci}. Record it as `unwired` (a test exists, not in CI) instead."
             )
+        if creates:
+            new_origins[row.id] = row.origin
         if creates and existing is not None:
             if existing == row:
                 continue  # already created by an earlier, interrupted apply (p3-r3)
@@ -1816,6 +1826,8 @@ def _acceptance_writes(
             texts[owner] = replace_row(texts[owner], item.id, row)
             lines.append(f"{row.id}: {describe_move(existing, row)}")
             counts["row moved"] = counts.get("row moved", 0) + 1
+    if judge_origins and new_origins:
+        lines.extend(_judge_origins(new_origins, repo_root, own_spec))
     try:
         written = {rel(p): t for p, t in texts.items()}
         if ledger is not None:
@@ -1850,6 +1862,29 @@ _COUNT_ORDER = (
     "row moved",
     "amendment",
 )
+
+
+def _judge_origins(
+    rows: Mapping[str, tuple[str, ...]], repo_root: Path, own_spec: str | None
+) -> list[str]:
+    """Refuse the record when an origin of a new row is wrong, naming every such row at once;
+    return a warning line for each origin that could not be checked (gh#2264)."""
+    from fr.acceptance.origin import origin_problems
+
+    own = emitted_path(repo_root, own_spec) if own_spec else None
+    wrong: list[str] = []
+    unread: list[str] = []
+    for row_id, refs in rows.items():
+        found = origin_problems(refs, repo_root, own)
+        wrong += [f"acceptance {row_id}: origin {why}" for why in found.invalid]
+        unread += [
+            f"warning: acceptance {row_id}: origin not checked: {why}" for why in found.unread
+        ]
+    if wrong:
+        raise RecordRefusedError(
+            "\n".join(wrong) + "\nCorrect the origin in the record, then resolve again"
+        )
+    return unread
 
 
 def _plural(n: int, noun: str) -> str:
@@ -2090,6 +2125,8 @@ def _apply_record(
         links=target.acceptance_links,
         ledger=ledger,
         ticketed=strict and permit is not None,
+        judge_origins=run_id is not None,
+        own_spec=ctx.spec,
     )
     counts.update(row_counts)
     notices = (*journal_notices, *row_lines)

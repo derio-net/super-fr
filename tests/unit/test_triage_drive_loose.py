@@ -86,10 +86,8 @@ def _loose(
     _state(tmp_path, world, *([_batch("b9", 9, events=_dispatch_event("b9"))] if batch else []))
     seen: list[Any] = []
 
-    def _rows(
-        checkout: Any, ref: str, branch: str, *, pr: int | None = None, **_: Any
-    ) -> LedgerRead:
-        seen.append((ref, branch, pr))
+    def _rows(checkout: Any, ref: str, branch: str, *, baseline: Any, **_: Any) -> LedgerRead:
+        seen.append((ref, branch, baseline.record.pr))
         if isinstance(rows, Exception):
             raise rows
         return LedgerRead(
@@ -216,9 +214,11 @@ def test_a_failed_gate_pass_for_a_loose_pr_is_planned_again_on_the_next_pass(
     assert out.count("gate pass failed, retried later") == 2, out
 
 
-def test_two_loose_prs_of_one_repo_read_its_cursors_once_per_pass(
+def test_two_loose_prs_of_a_repo_placement_read_its_cursors_once_per_pass(
     tmp_path: Path, lworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Review p1-r15: under `repo` every PR's cursor is read at the default branch's tip, so a
+    pass reads them once for all the repo's loose PRs."""
     seen = _loose(lworld, tmp_path, monkeypatch, WALKED)
     lworld.pr(LOOSE + 1, "feat/solo-2", [], state="MERGED", labels=["gate:tester"],
               merged_at=(NOW - timedelta(hours=1)).isoformat())  # fmt: skip
@@ -259,29 +259,12 @@ def test_a_loose_pr_in_a_repo_with_no_clone_is_reported_and_the_pass_goes_on(
 # ----------------------------------------- loose_ledgers over a real default branch (R5)
 
 
-class _LooseDriver:
-    """The driver surface `loose_ledgers` reads, over a real clone."""
-
-    named = False
-
-    def __init__(self, checkout: Any) -> None:
-        self.checkout_ = checkout
-        self.reported: list[str] = []
-
-    def path_of(self, repo: str) -> Path:
-        return self.checkout_.path
-
-    def _fetched_reader(self, repo: str) -> Any:
-        return self.checkout_
-
-    def _report_once(self, key: str, message: str) -> bool:
-        self.reported.append(message)
-        return True
-
-
 def _real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **cursor: Any) -> Any:
+    """`loose_ledgers` over a real `repo` clone, through the real landing read (review
+    p1-r10): its merge commit is the default branch's tip."""
     from fr.triage.batch_drive_types import GateLedger, LooseLedger
 
+    from tests.unit.landing_support import LandingDriver, SandboxForge, facts_of, merged_pr
     from tests.unit.test_triage_exit_gates_drive import _ledger_repo
     from tests.unit.test_triage_pr_gates import _cursor_pr
 
@@ -292,44 +275,43 @@ def _real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **cursor: Any) -> Any
         REPO, 9, "feat/batch-b1", GateLedger(pr=9, labels=frozenset({"gate:tester"}))
     )
     monkeypatch.setattr(triage_drive_loose.pr_gates, "loose_prs", lambda facts, batches: [loose])
-    driver = _LooseDriver(checkout)
-    got = triage_drive_loose.loose_ledgers(driver, None, _Judgements(), ())  # type: ignore[arg-type]
+    merge = checkout.rev_parse("origin/main")
+    view = {"head_oid": "h" * 40, "merge_commit": merge, "head_repo": REPO}
+    forge = SandboxForge(checkout.path, "origin/main", {9: view})
+    driver = LandingDriver(checkout, forge, tmp_path)
+    facts = facts_of(merged_pr(9, "feat/batch-b1", NOW.isoformat(), repo=REPO))
+    got = triage_drive_loose.loose_ledgers(driver, facts, _Judgements(), ())  # type: ignore[arg-type]
     (only,) = got
-    return only.ledger.rows, driver.reported
+    return only.ledger, driver.reported
 
 
 class _Judgements:
     batches: list[Any] = []
+    baselines: list[Any] = []
 
 
 def test_loose_ledgers_reads_the_rows_of_the_cursor_naming_this_pr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rows, reported = _real(tmp_path, monkeypatch, pr=f"https://github.com/{REPO}/pull/9")
-    assert [r.id for r in rows] == ["r-live"] and reported == []
+    ledger, reported = _real(tmp_path, monkeypatch, pr=f"https://github.com/{REPO}/pull/9")
+    assert [r.id for r in ledger.rows] == ["r-live"] and reported == []
 
 
-def test_loose_ledgers_reports_a_cursor_naming_another_pr_and_reads_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("cursor", "word"),
+    [
+        ({"pr": f"https://github.com/{REPO}/pull/19"}, "records PR #9"),
+        ({"pr": "https://github.com/acme/fork/pull/9"}, "records PR #9"),
+        ({"pr": None, "extra": "r2"}, "more than one run"),
+    ],
+    ids=["another-pr", "another-repos-pr", "two-runs"],
+)
+def test_loose_ledgers_hold_a_pr_whose_run_cannot_be_told_and_read_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cursor: dict[str, Any], word: str
 ) -> None:
-    rows, reported = _real(tmp_path, monkeypatch, pr=f"https://github.com/{REPO}/pull/19")
-    assert rows is None
-    assert len(reported) == 1 and f"{REPO}#9" in reported[0] and "records PR" in reported[0]
-
-
-def test_loose_ledgers_reports_the_same_pr_number_of_another_repo_on_the_cursor(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    rows, reported = _real(tmp_path, monkeypatch, pr="https://github.com/acme/fork/pull/9")
-    assert rows is None and len(reported) == 1
-
-
-def test_loose_ledgers_reports_two_runs_naming_the_branch_and_reads_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    rows, reported = _real(tmp_path, monkeypatch, pr=None, extra="r2")
-    assert rows is None
-    assert len(reported) == 1 and "more than one run cursor" in reported[0]
+    ledger, reported = _real(tmp_path, monkeypatch, **cursor)
+    assert ledger.rows is None and reported == []
+    assert ledger.unknown is not None and word in ledger.unknown, ledger.unknown
 
 
 def test_r2_a_loose_prs_run_gate_no_row_inherits_is_never_passed_by_walked_rows(
@@ -372,7 +354,7 @@ def _batch_gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPa
     seen: list[Any] = []
 
     def _rows(checkout: Any, ref: str, branch: str, **kw: Any) -> LedgerRead:
-        seen.append((branch, kw.get("pr")))
+        seen.append((branch, kw["baseline"].record.pr))
         return LedgerRead(WALKED, run_gate="none", run_gate_inherited=False, blockers=NO_BLOCKERS)
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)
@@ -449,13 +431,15 @@ def test_r4_labels_off_writes_no_gate_pass_for_a_loose_pr(
 def test_a_repo_failure_is_reported_once_per_repo_and_a_pr_failure_names_its_repo() -> None:
     from fr.triage.batch_drive_types import GateLedger, LooseLedger
 
-    driver = _LooseDriver(None)
+    from tests.unit.landing_support import LandingDriver
+
+    driver = LandingDriver(None, None, Path("."))  # type: ignore[arg-type]
     keys: list[str] = []
     driver._report_once = lambda key, message: keys.append(key) or True  # type: ignore[method-assign]
     reads: dict[str, Any] = {"a/one": TriageError("no fetch"), "b/two": TriageError("no fetch")}
     for repo in ("a/one", "a/one", "b/two"):
         loose = LooseLedger(repo, 5, "x", GateLedger(pr=5, labels=frozenset({"gate:tester"})))
-        assert triage_drive_loose._read(driver, loose, reads) is None  # type: ignore[arg-type]
+        assert triage_drive_loose._read(driver, loose, reads, None, None) is None  # type: ignore[arg-type]
     assert sorted(set(keys)) == ["ledger\0a/one\0no fetch", "ledger\0b/two\0no fetch"]
 
 

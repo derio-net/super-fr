@@ -139,6 +139,14 @@ def _wrong_base(live: LivePr, default: str) -> str:
     return f"is based on {live.base or 'an unknown branch'}, not {default or 'the default branch'}"
 
 
+SAYS_NOTHING_TWICE = frozenset({
+    "close", "claim", "refresh", "release", "settle", "conflict-probe",
+    "gate-held", "gate-pass", "awaiting-live", "eject-handback",
+})  # fmt: skip
+"""The actions whose empty outcome is "nothing new to say", an earlier pass having said it: no
+line then, where any other kind's empty outcome prints the action's detail."""
+
+
 @dataclass(frozen=True)
 class GatedRow:
     """A matrix row a post-merge gate gates, as the default branch reads it (exit-gates
@@ -148,6 +156,11 @@ class GatedRow:
     gate: str
     walked: bool
     issues: tuple[str, ...] = ()
+    left_out: bool = False
+    """It reads walked as it stands, but not once the walks its PR's landing already held are
+    left out (spec 2026-12-batch-landing-evidence R7): one of those walks is among its own, and
+    the walks recorded after the landing do not walk it alone. Set only by a read with a
+    landing baseline."""
 
 
 @dataclass(frozen=True)
@@ -178,6 +191,13 @@ class GateLedger:
     # for, why. A pass is planned only from a known, empty entry.
     blockers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     blockers_unknown: Mapping[str, str] = field(default_factory=dict)
+    # Why the commit the PR landed with cannot be told (spec 2026-12-batch-landing-evidence
+    # R6): its gates then stay with their walkers, and `rows` is None.
+    unknown: str | None = None
+    unknown_runs: tuple[str, ...] = ()  # the runs that could be the PR's, when more than one
+    unknown_cause: str = ""  # what a once-only report of `unknown` keys on
+    by_hand: bool = True  # whether `fr gate pass` passes it here (not under stealth)
+    planless: bool = False  # a debug run with no plan, whose ops the driver never reads
 
 
 @dataclass(frozen=True)

@@ -174,6 +174,17 @@ LEFTOVER_RULE = (
 )
 
 
+LET_IT_STAND_NOTE = (
+    "    before you ask, tell the operator: where fr files issues, a finding that stands still "
+    "needs a tracking issue before `deliver` passes. After the answer is recorded, name an "
+    "existing issue with `fr journal resolve … --state deferred --tracked-by <issue>`, or open "
+    "a new one with `fr journal file …`. Letting the finding stand does not approve a new "
+    "issue: ask for that too"
+)
+"""What accepting a leftover still costs (gh#2266): `fr.record.pr_body.unaccounted` asks a
+tracking issue of every finding left out of scope, the operator's included."""
+
+
 def qualified_id(scope: str, slug: str, fid: str) -> str:
     """`<scope>/<slug>/<id>`: a finding named across a run's journals."""
     return f"{scope}/{slug}/{fid}"
@@ -237,4 +248,6 @@ def leftover_lines(
             '--answered-by operator --note "<the operator\'s answer>" '
             "(it needs a session fr can read; without one, fix it)"
         )
+    if lines:
+        lines.append(LET_IT_STAND_NOTE)
     return lines

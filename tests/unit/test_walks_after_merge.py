@@ -748,9 +748,18 @@ def test_the_driver_folds_only_when_a_ledger_names_its_rows(
 def test_the_drivers_own_memo_sees_a_new_ledger_walk(quiet: Product) -> None:
     """The batch route remembers a read by the default branch's tip, which a walk recorded on
     the placement branch never moves."""
+    from types import SimpleNamespace
+
+    from fr.triage.baseline import Baseline
     from fr.triage.wave_driver import WaveDriver
 
+    from tests.unit.test_triage_exit_gates_drive import landed_at
+
     _delivered(quiet)
+    git(quiet.root, "fetch", "-q", "origin")
+    commit = git(quiet.root, "rev-parse", "origin/fr").strip()
+    feature = Checkout(quiet.root).view().feature_of(BRANCH, commit=commit)
+    landing = Baseline(landed_at(commit).record.model_copy(update={"feature": feature}))
 
     class Stub:
         _ledger_rows: dict[Any, Any] = {}
@@ -759,8 +768,13 @@ def test_the_drivers_own_memo_sees_a_new_ledger_walk(quiet: Product) -> None:
             git(quiet.root, "fetch", "-q", "origin")
             return Checkout(quiet.root)
 
+        def _landing(self, *a: Any) -> Any:
+            return landing
+
+    pr = SimpleNamespace(repo="t/t", number=1)
+
     def walked() -> list[bool]:
-        read = WaveDriver._gated_rows(Stub(), "t/t", BRANCH, "b1")  # type: ignore[arg-type]
+        read = WaveDriver._gated_rows(Stub(), None, None, pr, BRANCH, "b1")  # type: ignore[arg-type]
         assert read is not None
         return [r.walked for r in read.rows]
 

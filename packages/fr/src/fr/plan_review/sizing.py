@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fr._urls import is_cross_repo_spec
+from fr.journal.model import JournalEntry
 from fr.parser import Plan
 from fr.plan_review.checks import (
     ReviewIssue,
@@ -46,6 +49,45 @@ def _split_record_hint(plan: Plan, split_id: str, reasons: str) -> str:
         f'--id {split_id} --title "<reason>: …"` '
         f"with <reason> one of {reasons}"
     )
+
+
+def _misnamed_note(
+    plan: Plan, entries: list[JournalEntry], prefix: Literal["phase-split", "tier"], number: int
+) -> str:
+    """Says which recorded decision for the phase names no plan there is, or nothing."""
+    from fr.artifacts.clean_names import RUN_SEPARATOR
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.phase_sizing import misnamed_ids
+    from fr.settings import SettingsError
+
+    if plan.repo_root is None:
+        return ""
+    layout = layout_for(plan.repo_root, read_only=True)
+
+    def plans() -> frozenset[str]:
+        """Every name of every plan in any feature: several may deliver one spec."""
+        if layout.archives:
+            return frozenset({*layout.held("plan"), *layout.held("plan-archived")})
+        names: set[str] = set()
+        for feature in layout.features():
+            for pid in layout.held("plan", feature=feature.id):
+                names |= {pid, pid.partition(RUN_SEPARATOR)[2]}
+                try:
+                    names |= layout.known_as("plan", pid)
+                except AmbiguousArtifactError:
+                    continue
+        return frozenset(names)
+
+    if not misnamed_ids(entries, prefix, {plan.meta.plan}, number):
+        return ""  # the usual case, which asks no other feature for its plans
+    try:
+        known = plans()
+    except SettingsError, OSError:
+        return ""  # a feature fr cannot read may hold the plan a decision names
+    if not (ids := misnamed_ids(entries, prefix, {plan.meta.plan, *known}, number)):
+        return ""
+    return f" The journal's {', '.join(ids)} does not count: this plan's id is {plan.meta.plan}."
 
 
 def _phase_sizing_issues(plan: Plan) -> list[ReviewIssue]:
@@ -196,6 +238,7 @@ def _phase_sizing_issues(plan: Plan) -> list[ReviewIssue]:
                         f"phase {n} is agentic phase #{k}; a phase after the first "
                         f"needs a recorded split reason — record it: "
                         f"{_hint(n, _SPLIT_ALL_HINT)}."
+                        f"{_misnamed_note(plan, entries, 'phase-split', n)}"
                     ),
                 )
             )
@@ -320,9 +363,8 @@ def _tier_issues(plan: Plan) -> list[ReviewIssue]:
         if ph.phase.tag == "agentic" and ph.phase.tier in _TIERS_NEEDING_A_REASON
     ]
     if above:
-        reasoned = tier_reasons(
-            _spec_journal_entries(plan), plan_names(plan.repo_root, plan.meta.plan)
-        )
+        entries = _spec_journal_entries(plan)
+        reasoned = tier_reasons(entries, plan_names(plan.repo_root, plan.meta.plan))
         # A generated leftovers phase takes the plan's highest tier (R8): the reason
         # recorded for that phase is its reason.
         reasoned |= _generated_phases(plan)
@@ -353,6 +395,7 @@ def _tier_issues(plan: Plan) -> list[ReviewIssue]:
                         "standard is the default. Lower it, or record why: "
                         f"`fr journal add --scope spec --slug {slug} --kind decision "
                         f'--id {tier_id(plan.meta.plan, h.number)} --title "<reason>"`.'
+                        f"{_misnamed_note(plan, entries, 'tier', h.number)}"
                     ),
                 )
             )

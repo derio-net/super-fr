@@ -158,21 +158,51 @@ A person passes a gate, or a record shows that the work the gate guards is done.
 
 - **Tester.** When the gate has acceptance rows and every one of them is walked in the
   merged rows and nothing recorded still holds the gate, the triage driver passes the gate
-  itself. It makes the check `fr gate pass` makes. A tester instance needs the recorded
+  itself. It checks the same steps, rows and operations as `fr gate pass`, but more
+  strictly: it leaves out what was recorded before the merge (below), and a row must be
+  walked on each harness it names. `fr gate pass` by hand judges the records as they stand.
+  A tester instance needs the recorded
   outcome of each Test Plan step it owns, and each of its rows must be walked. An ops-post
   instance that the operations do not take over also needs the evidence of each operation.
   When the rows are walked and something is still open, the driver passes nothing and says
   `gate-held`, once. The line names each open item and the command that records it:
   `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for an ops gate. A row is walked when its status
-  is `walked` and its latest walk passed: a later failing walk opens it again. The driver
-  serves only quiet and stealth repos, and it also reads the walks and the Test Plan
-  outcomes recorded after the merge, once they are pushed. The driver only adds to the run's own rows: only a
+  is `walked` and its latest walk passed: a later failing walk opens it again. A row that
+  names harnesses also needs a passing latest walk on each of them; until then the line
+  names the harness still owed. The driver
+  serves only quiet and stealth repos, and it also reads the walks, the Test Plan outcomes
+  and the evidence of the run's own plan's operations recorded after the merge, once they are
+  pushed. It reads the run, its spec, its plan
+  and its rows as they stood when the pull request merged: the forge's log of pushes to the
+  `fr` branch (under stealth, to the tracking branch) says which commit that was, and the
+  driver keeps the answer in its state, so an edit pushed after the merge changes nothing
+  the gate asks for. What that commit already holds counts for nothing: a walk, a Test Plan
+  outcome or an operation's evidence recorded before the merge does not pass the gate by
+  itself, and a row marked `walked` then is not walked. When those rows would otherwise have
+  passed the gate, the driver says `gate-held`, once, naming them, what else is open and the
+  walker. Walk the gate after the merge, and record the outcomes then, even when you recorded
+  them before; an outcome recorded as owed before the merge counts once you settle it after.
+  Two things recorded before the merge belong there and count: the evidence of a `pre-merge`
+  operation, and the n/a of a step that the merged spec declares as nothing to walk, while
+  the spec judged now still has that very step: its words, its gate tag and its pointers.
+  When that commit cannot be told (the log is cut short or cannot be read,
+  the branch did not exist yet, the merge time is unknown), or what it holds cannot be read, the driver passes none of the
+  pull request's gates and says `gate-held`, once, with the reason and the way out. When only
+  the operations of the run's plan cannot be read, it says the same of each ops gate. The way out under quiet:
+  walk the gate and pass it with `fr gate pass`. Under stealth, `fr gate pass` and the walkers'
+  pass are refused in a stealth workspace: the walker records the walk, and a person with write
+  access to the target changes the label, for example `gate:tester` to `gate:tester-passed`.
+  Where fr may write no label (a stealth workspace, or `forge.labels: off`), the driver's own
+  pass is refused too, and it says so once. The driver also passes no gate that a run's
+  obligations marker (above) says is owed: its walker passes it, or `fr gate pass --run <id>`.
+  The driver only adds to the run's own rows: only a
   retired row is left out. When it cannot judge what a ledger says of a row, that row
   counts as not walked. A drive of the whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo
-  itself, not a fork. It needs exactly one run on its branch (the run's live and archived
-  cursors count as one), and that run must not name a different pull request. When the run
-  check fails, the driver says so once and passes nothing. It never passes a run-level gate
+  itself, not a fork. Its run is the one whose cursor records the pull request; when none
+  does, the only run on its branch (the run's live and archived cursors count as one), unless
+  that run records another pull request. When no run can be told, the driver says so once,
+  passes nothing, and names the way out as above. It never passes a run-level gate
   that no row inherits, nor an ops gate added because the plan has operations: those
   need an explicit pass. Otherwise you walk the steps and rows with `fr tester gate --run <id>`
   ([the tester gate](../tester-gate.md)), walk the rows

@@ -13,6 +13,7 @@ from fr.triage.batch_drive import Snapshot, drive_pass
 from fr.triage.batch_drive_types import GatedRow, GateLedger, LooseLedger
 
 from tests.unit.test_triage_batch_drive import NOW, _dispatched, _snap
+from tests.unit.test_triage_landing_gates import LEFT_OUT
 from tests.unit.triage_board_fixtures import (
     NO_BLOCKERS,
     REPO,
@@ -69,6 +70,32 @@ def test_r2_the_batch_guards_hold_for_a_loose_pr() -> None:
     ops = _ledger("gate:devops", rows=(_walked(gate="devops"),), ops_promoted=True)
     assert plan(ops) == []  # an ops-promoted devops gate
     assert plan(_ledger("gate:devops", rows=())) == []  # a held gate with no rows
+
+
+def _before(rid: str = "row-a") -> GatedRow:
+    """A row that reads walked only by a walk its PR's landing already held."""
+    return GatedRow(rid, "tester", False, left_out=True)
+
+
+BEFORE = {"tester": ("row row-a (tester): no walk (status walked)",)}
+
+
+def test_rows_walked_only_before_the_landing_plan_one_gate_held_naming_them() -> None:
+    ledger = _ledger("gate:tester", rows=(_before(), _walked(rid="row-b")), blockers=BEFORE)
+    for owner in ("", "b1"):
+        (action,) = pr_gates.gate_actions(owner, REPO, ledger, frozenset(), set())
+        assert (action.kind, action.batch, action.pr, action.gate) == ("gate-held", owner, 50,
+                                                                        "tester")  # fmt: skip
+        assert "row-a" in action.detail and "row-b" not in action.detail
+        assert f"rows row-a {LEFT_OUT}" in action.detail
+        assert BEFORE["tester"][0] in action.detail
+        assert "fr tester gate" in action.detail
+
+
+def test_a_row_never_walked_keeps_a_gate_with_rows_left_out_silent() -> None:
+    rows = (_before(), GatedRow("row-b", "tester", False))
+    ledger = _ledger("gate:tester", rows=rows, blockers=BEFORE)
+    assert pr_gates.gate_actions("", REPO, ledger, frozenset(), set()) == []
 
 
 def test_unread_rows_plan_nothing() -> None:
@@ -193,15 +220,12 @@ def test_snapshot_has_loose_ledgers_defaulting_empty() -> None:
     assert Snapshot.__dataclass_fields__["loose_ledgers"].default == ()
 
 
-# ------------------------------------------------- the cursor must name the PR (R5)
+# ------------------------------------------------- a read with no landing (R5)
 
 
-def _cursor_pr(
-    checkout: Any, *, pr: object, extra: str | None = None, archived: bool = False
-) -> None:
+def _cursor_pr(checkout: Any, *, pr: object, extra: str | None = None) -> None:
     """Record *pr* on the run cursor of `_ledger_repo`, and optionally copy that cursor to a
-    second run id (a second cursor naming the same branch) or, *archived*, the same run's
-    copy under `docs/superpowers/implemented/runs/`."""
+    second run id (a second cursor naming the same branch)."""
     import yaml
 
     from tests.unit.test_triage_exit_gates_drive import _git
@@ -218,83 +242,23 @@ def _cursor_pr(
         (clone / f"{ARTIFACT_ROOT}/runs/{extra}.yaml").write_text(
             yaml.safe_dump({**doc, "run": extra})
         )
-    if archived:
-        twin = clone / f"{ARTIFACT_ROOT}/implemented/runs/r1.yaml"
-        twin.parent.mkdir(parents=True, exist_ok=True)
-        twin.write_text(yaml.safe_dump(doc))
     _git(clone, "add", ARTIFACT_ROOT)
     _git(clone, "commit", "--quiet", "-m", "cursor")
     _git(clone, "push", "--quiet", "origin", "HEAD:main")
     _git(clone, "fetch", "--quiet", "origin")
 
 
-def _read(tmp_path: Path, number: int | None, *, repo: str | None = None, **kw: Any) -> Any:
-    from fr.triage.ledger import gated_rows_at
-
-    from tests.unit.test_triage_exit_gates_drive import _ledger_repo
-
-    checkout = _ledger_repo(tmp_path, walked=True)
-    _cursor_pr(checkout, **kw)
-    return gated_rows_at(checkout, "origin/main", "feat/batch-b1", pr=number, repo=repo)
-
-
-def test_a_cursor_naming_this_pr_gives_its_rows(tmp_path: Path) -> None:
-    read = _read(tmp_path, 9, pr=f"https://github.com/{REPO}/pull/9/")
-    assert [r.id for r in read.rows] == ["r-live"]
-
-
-def test_a_cursor_naming_another_pr_is_unreadable(tmp_path: Path) -> None:
-    import pytest
-    from fr.triage.errors import TriageError
-
-    with pytest.raises(TriageError, match="records PR"):
-        _read(tmp_path, 9, pr=f"https://github.com/{REPO}/pull/19")
-
-
-def test_a_cursor_naming_this_number_in_another_repo_is_unreadable(tmp_path: Path) -> None:
-    import pytest
-    from fr.triage.errors import TriageError
-
-    with pytest.raises(TriageError, match="records PR"):
-        _read(tmp_path, 9, repo=REPO, pr="https://github.com/acme/fork/pull/9")
-
-
-def test_a_cursor_whose_pr_is_not_a_url_is_unreadable(tmp_path: Path) -> None:
-    import pytest
-    from fr.triage.errors import TriageError
-
-    with pytest.raises(TriageError, match="records PR"):
-        _read(tmp_path, 9, pr=9)  # type: ignore[arg-type]
-
-
-def test_a_cursor_with_no_pr_gives_its_rows(tmp_path: Path) -> None:
-    assert [r.id for r in _read(tmp_path, 9, pr=None).rows] == ["r-live"]
-
-
-def test_two_cursors_naming_the_branch_are_unreadable_for_a_pr(tmp_path: Path) -> None:
-    import pytest
-    from fr.triage.errors import TriageError
-
-    with pytest.raises(TriageError, match="feat/batch-b1.*r1.*r2|feat/batch-b1.*r2.*r1"):
-        _read(tmp_path, 9, pr=None, extra="r2")
-
-
-def test_no_cursor_gives_no_rows_and_no_pr_keeps_the_first_match(tmp_path: Path) -> None:
+def test_a_read_with_no_landing_takes_the_first_cursor_naming_the_branch(tmp_path: Path) -> None:
     from fr.triage.ledger import NO_RUN, gated_rows_at
 
     from tests.unit.test_triage_exit_gates_drive import _ledger_repo
 
     checkout = _ledger_repo(tmp_path, walked=True)
-    assert gated_rows_at(checkout, "origin/main", "fix/none", pr=9) == NO_RUN
+    assert gated_rows_at(checkout, "origin/main", "fix/none") == NO_RUN
     _cursor_pr(checkout, pr=f"https://github.com/{REPO}/pull/19", extra="r2")
     assert [r.id for r in gated_rows_at(checkout, "origin/main", "feat/batch-b1").rows] == [
         "r-live"
-    ]  # pr=None: today's first match, however many cursors
-
-
-def test_a_runs_live_and_archived_cursors_are_one_cursor_for_a_pr(tmp_path: Path) -> None:
-    read = _read(tmp_path, 9, pr=f"https://github.com/{REPO}/pull/9", archived=True)
-    assert [r.id for r in read.rows] == ["r-live"]
+    ]  # the first match, however many cursors and whichever PR they record
 
 
 def test_a_pr_from_a_fork_or_of_unknown_origin_is_never_loose() -> None:

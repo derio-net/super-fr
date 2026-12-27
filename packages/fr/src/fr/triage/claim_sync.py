@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.ghclient import GhClient, UnsupportedBatchOps
 from fr.hostclient import FORGE_ERRORS
+from fr.placement.forge_guard import StealthForgeWriteError
 from fr.triage import claim_writes as cw
 from fr.triage.batch import (
     BatchStage,
@@ -43,8 +44,13 @@ if TYPE_CHECKING:
     from fr.settings.remote import RepoPolicy
 
 OpKind = Literal["claim", "refresh", "release", "settle"]
-# A refused claim write or a forge failure: reported per member, never fatal to the rest.
-_WRITE_ERRORS: tuple[type[Exception], ...] = (cw.ClaimError, *FORGE_ERRORS)
+# A refused claim write (a stealth workspace's guard among them) or a forge failure: reported
+# per member, never fatal to the rest.
+_WRITE_ERRORS: tuple[type[Exception], ...] = (
+    cw.ClaimError,
+    StealthForgeWriteError,
+    *FORGE_ERRORS,
+)
 
 
 @dataclass

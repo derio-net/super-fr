@@ -253,33 +253,34 @@ def test_a_cursor_naming_a_path_outside_its_kind_directory_is_refused(
 # are exercised here over a real quiet clone instead; the scenario covers `release status`.)
 
 
-class _Driver:
-    def __init__(self, root: Path) -> None:
-        self.root, self.reported = root, []
-
-    def path_of(self, repo: str) -> Path:
-        return self.root
-
-    def _fetched_reader(self, repo: str) -> Checkout:
-        return Checkout(self.root)
-
-    def _report_once(self, key: str, message: str) -> None:
-        self.reported.append(message)
-
-
-def test_the_drivers_loose_ledger_reads_the_quiet_row_and_refuses_without_origin_fr(
-    quiet: Product, monkeypatch: pytest.MonkeyPatch
+def test_the_drivers_loose_ledger_reads_the_quiet_row_and_holds_without_origin_fr(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """Through the real landing read (review p1-r4): the row is read as the PR landed it; with
+    `origin/fr` gone the landing cannot be told, a reason that may pass and is not kept."""
     from types import SimpleNamespace
 
     from fr.commands import triage_batch_cmd, triage_drive_loose
+    from fr.triage.baseline import Unknown
+
+    from tests.unit.landing_support import (
+        LandingDriver,
+        SandboxForge,
+        facts_of,
+        merged_after,
+        merged_pr,
+    )
 
     monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
-    quiet_feature(quiet)
+    checkout = quiet_feature(quiet)
+    pr = merged_pr(7, BRANCH, merged_after(quiet.root, "origin/fr"))
+    view = {"head_oid": "h" * 40, "merge_commit": "m" * 40, "head_repo": "t/t"}
+    forge = SandboxForge(quiet.root, "origin/fr", {7: view})
     loose = SimpleNamespace(repo="t/t", head_ref=BRANCH, number=7)
-    driver = _Driver(quiet.root)
+    judgements = SimpleNamespace(baselines=[])
+    driver = LandingDriver(checkout, forge, tmp_path)
 
-    got = triage_drive_loose._read(driver, loose, {})  # type: ignore[arg-type]
+    got = triage_drive_loose._read(driver, loose, {}, facts_of(pr), judgements)  # type: ignore[arg-type]
 
     assert got is not None and got.rows == (
         GatedRow("r-live", "tester", walked=False, issues=(ISSUE,)),
@@ -287,6 +288,7 @@ def test_the_drivers_loose_ledger_reads_the_quiet_row_and_refuses_without_origin
     subprocess.run(
         ["git", "update-ref", "-d", "refs/remotes/origin/fr"], cwd=quiet.root, check=True
     )
-    again = triage_drive_loose._read(driver, loose, {})  # type: ignore[arg-type]
-    assert again is None
-    assert len(driver.reported) == 1 and "origin/fr" in driver.reported[0]
+    again = triage_drive_loose._read(  # type: ignore[arg-type]
+        LandingDriver(checkout, forge, tmp_path), loose, {}, facts_of(pr), judgements
+    )
+    assert isinstance(again, Unknown) and "origin/fr" in again.why and again.record is None
