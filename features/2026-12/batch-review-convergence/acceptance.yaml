@@ -17,9 +17,15 @@ rows:
     - spec:2026-12-batch-review-convergence#R2
     - spec:2026-12-batch-review-convergence#R5
     - spec:2026-12-batch-review-convergence#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fix_check_round.py#test_a_checked_fix_resolves_the_review_and_keeps_its_reviewers
+      - super-fr:tests/unit/test_review_rounds.py#test_every_state_has_a_defined_result_and_a_way_on
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_fix_check
+    status: ci
+    notes: Built and reviewed; tested on the phase, lens and debug reviews, and walked
+      on the installed build
     verify: candidate
     scenario: tests/scenarios/review-fix-check.sh
   - id: review-unrelated-change-voids
