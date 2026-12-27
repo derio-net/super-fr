@@ -114,6 +114,20 @@ def test_the_digest_now_and_just_before_a_time(quiet: Product) -> None:
     assert reader.at(HEAD, "2026-12-20T08:00:00Z") == NONE  # fr did not exist yet
 
 
+def test_a_log_whose_page_came_twice_may_tell_it_on_a_later_pass(quiet: Product) -> None:
+    """Lens l-errors-r1."""
+    from fr.ghclient import branch_moves_of
+
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+    entry = {"id": 1, "activity_type": "push", "timestamp": fr.moves[0].at,
+             "before": fr.moves[0].before, "after": fr.moves[0].after}  # fmt: skip
+    cursors = iter("ab")
+    log = PushLog(branch_moves_of(lambda _c: ([entry], next(cursors))))
+    got = FragmentReader(fr.reader()._view, lambda: log).at(HEAD, "2026-12-20T09:30:00Z")
+    assert isinstance(got, Unread) and not got.lasting and "page twice" in got.why
+
+
 def test_no_feature_and_a_feature_with_no_fragment_are_none(quiet: Product) -> None:
     fr = Fr(quiet)
     fr.push("2026-12-20T10:00:00Z", {f"{A}/feature.yaml": feature("feat/a")})

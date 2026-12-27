@@ -431,7 +431,9 @@ def test_a_previous_merge_older_than_the_log_counts_only_a_changed_fragment(
         found, _, stale = _read(box, [merged(2, "2026-12-20T12:00:00Z")], tip,
                                 earlier=earlier, log=cut)  # fmt: skip
         assert [f.summary for f in found] == (["new"] if changed else [])
-        assert bool(stale) is not changed
+        # lens l-errors-r1: that merge was not read, so its fragment is not named
+        assert stale == ([] if changed else [f"#2 (feat/a), {changes.STALE_CUT}"])
+        assert "does not reach the earlier merge" in changes.STALE_CUT
 
 
 def test_two_features_of_one_head_take_the_one_changed_last_in_history(tmp_path: Path) -> None:

@@ -151,7 +151,30 @@ def test_a_previous_merge_older_than_the_log_is_the_oldest_commit_it_knows(box: 
     earlier = {"feat/a": [_pr(3, "2026-12-20T10:30:00Z")]}
     (got,) = _place(box, [_pr(4, "2026-12-20T12:30:00Z")], three, earlier=earlier, log=cut)
     assert got["frCommit"] == three and got["frPrevious"] == one  # `before` of its oldest move
+    assert got["frPreviousCut"] is True  # so what is said of it is not that merge's fragment
+    (got,) = _place(box, [_pr(4, "2026-12-20T12:30:00Z")], three, earlier=earlier)
+    assert got["frPrevious"] == one and "frPreviousCut" not in got
     assert two
+
+
+def test_a_page_handed_out_twice_is_no_cut_log(box: Sandbox) -> None:
+    """Lens l-errors-r1: neither a previous merge at the oldest commit known, nor a merge the
+    operator must tag past: the next read may tell both."""
+    from fr.ghclient import branch_moves_of
+
+    *_, three = _three(box)
+    first, second = box.pages(per_page=1)[:2]
+
+    def log() -> PushLog:
+        answers = iter([first, second, {**second, "next": "c3"}])
+        return PushLog(branch_moves_of(lambda _c: (lambda p: (p["entries"], p["next"]))(
+            next(answers))))  # fmt: skip
+
+    pr, earlier = _pr(4, "2026-12-20T12:30:00Z"), {"feat/a": [_pr(3, "2026-12-20T10:30:00Z")]}
+    why = _refused(box, [pr], three, earlier=earlier, log=log())
+    assert "previous merge from feat/a" in why and "page twice" in why
+    why = _refused(box, [_pr(4, "2026-12-20T10:30:00Z")], three, log=log())
+    assert "page twice" in why and "final tag set by hand" not in why
 
 
 def test_heads_not_read_are_refused(box: Sandbox) -> None:

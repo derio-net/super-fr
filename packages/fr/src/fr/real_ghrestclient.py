@@ -914,11 +914,12 @@ class RealGhRestClient:
 
     def _activity_page(
         self, repo: str, branch: str, cursor: str | None
-    ) -> tuple[list[Any], str | None]:
-        """One page of *branch*'s activity log and the cursor of the next (None on the last)."""
+    ) -> tuple[list[Any] | None, str | None]:
+        """One page of *branch*'s activity log (None for an answer with no body) and the cursor
+        of the next (None on the last)."""
         route = activity_route(repo, branch, self.PER_PAGE, cursor)
         headers, body = split_response(self._gh(["api", "-i", route]))
-        return (json.loads(body) if body.strip() else []), next_cursor(headers)
+        return (json.loads(body) if body.strip() else None), next_cursor(headers)
 
     def repo_permission(self, repo: str, login: str) -> str:
         route = f"repos/{repo}/collaborators/{urllib.parse.quote(login, safe='')}/permission"

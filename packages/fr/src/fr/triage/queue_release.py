@@ -101,7 +101,7 @@ class _Forge:
 
 def _fragment_record(pr: Mapping[str, Any]) -> dict[str, Any]:
     keys = ("number", "headRefName", "mergedAt", "isCrossRepository", "headRepositoryOwner",
-            "frCommit", "frPrevious")  # fmt: skip
+            "frCommit", "frPrevious", "frPreviousCut")  # fmt: skip
     return {k: pr[k] for k in keys if k in pr}
 
 

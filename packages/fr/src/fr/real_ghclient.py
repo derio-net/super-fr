@@ -729,11 +729,12 @@ class RealGhClient:
     @_hosted
     def _activity_page(
         self, repo: str, branch: str, cursor: str | None
-    ) -> tuple[list[Any], str | None]:
-        """One page of *branch*'s activity log and the cursor of the next (None on the last)."""
+    ) -> tuple[list[Any] | None, str | None]:
+        """One page of *branch*'s activity log (None for an answer with no body) and the cursor
+        of the next (None on the last)."""
         route = activity_route(repo, branch, self.PER_PAGE, cursor)
         headers, body = split_response(_gh._run_gh(["api", "-i", route]))
-        return (json.loads(body) if body.strip() else []), next_cursor(headers)
+        return (json.loads(body) if body.strip() else None), next_cursor(headers)
 
     @_hosted
     def repo_permission(self, repo: str, login: str) -> str:

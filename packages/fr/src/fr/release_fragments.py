@@ -5,7 +5,9 @@ A release reads a merged PR's change fragment as `fr` stood just before the merg
 forge's push log, never by a date written in a commit. `place` puts two keys on each PR's
 record: `frCommit`, the commit to read the fragment at (None: `fr` did not exist yet), and
 `frPrevious`, where `fr` stood at the previous merge from the same head (absent when there is
-none), whose text the fragment must not still have to count. `scripts/changes.py` reads them.
+none), whose text the fragment must not still have to count. `frPreviousCut` beside it says
+that the log does not reach that merge, and `frPrevious` is the oldest commit it knows.
+`scripts/changes.py` reads them.
 
 A PR that the forge closed without marking it merged has no merge time from the forge: its
 record is dated by its landing commit, whose clock is the driver's, and says so
@@ -170,8 +172,10 @@ def place(
         if commit is not None:
             limited = number not in unlanded
             previous = _previous(pr, prs, earlier, cap, log, git, limited=limited)
-            if previous is not _NONE:
-                record["frPrevious"] = previous
+            if previous is not None:
+                record["frPrevious"] = previous.commit
+                if previous.cut:
+                    record["frPreviousCut"] = True
         out.append(record)
     return out
 
@@ -227,7 +231,12 @@ def _capped(number: object, got: At, cap: str, whose: str, git: ReleaseGit) -> s
     return got.commit
 
 
-_NONE = object()
+class Previous(NamedTuple):
+    """Where `fr` stood at the previous merge from a head: its *commit*, None when `fr` did not
+    exist yet; *cut*: the log does not reach that merge, and this is the oldest it knows."""
+
+    commit: str | None
+    cut: bool = False
 
 
 def _previous(
@@ -239,16 +248,15 @@ def _previous(
     git: ReleaseGit,
     *,
     limited: bool,
-) -> object:
-    """Where `fr` stood at the previous merge from *pr*'s head: a commit, None when `fr` did
-    not exist yet, the oldest commit the log knows when it does not reach back that far, and
-    `_NONE` when there was no such merge. A log whose newest move is before *cap* may miss a
+) -> Previous | None:
+    """Where `fr` stood at the previous merge from *pr*'s head; None when there was no such
+    merge. A log whose newest move is before *cap* may miss a
     later push, and is refused as `_capped` refuses it. *limited*: only merges before *pr*'s
     count (a slot's PR has not merged, so every earlier one does). Which of two merges is the
     earlier is `_merged_before`'s."""
     key = head_key(pr)
     if key is None:
-        return _NONE
+        return None
     head = str(pr["headRefName"])
     if head not in earlier:
         raise PlaceError(pr.get("number"), f"the PRs merged from {head!r} before were not read")
@@ -266,10 +274,10 @@ def _previous(
         if newest is None or not _merged_before(merge, newest, git):
             newest = merge
     if newest is None:
-        return _NONE
+        return None
     read = _read_by_its_release(newest[1], git)
     if read is not None:
-        return read
+        return Previous(read)
     got = log.before(str(newest[1]["mergedAt"]))
     if isinstance(got, At):
         if got.newest and got.commit != cap and not git.is_ancestor(cap, got.commit):
@@ -278,11 +286,11 @@ def _previous(
                 f"is {got.commit[:12]}, before the release's fr commit {cap[:12]}: a later push "
                 "may be missing from the log"
             )  # fmt: skip
-        return got.commit
+        return Previous(got.commit)
     if got.absent:
-        return None
+        return Previous(None)
     if got.oldest:
-        return got.oldest
+        return Previous(got.oldest, cut=True)
     raise PlaceError(
         pr.get("number"), f"where fr stood at the previous merge from {key} cannot be told: "
         f"{got.why}"

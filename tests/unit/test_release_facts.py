@@ -700,6 +700,8 @@ def test_the_driver_and_the_check_place_the_same(
         return keys(slot_facts(got, slot, datetime(2026, 12, 21, tzinfo=UTC))["prs"])
 
     def keys(prs: Sequence[Any]) -> list[tuple[object, ...]]:
+        assert all(("frPreviousCut" in p) is (case == "reused far back" and p["number"] == 2)
+                   for p in prs)  # fmt: skip
         return [(p["number"], p["frCommit"], p.get("frPrevious", "-")) for p in prs]
 
     built = driver(history.slot)

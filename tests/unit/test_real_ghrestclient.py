@@ -1757,33 +1757,66 @@ def test_branch_moves_count_every_kind_of_move() -> None:
     ]
 
 
-def test_a_push_log_that_cannot_be_followed_is_cut() -> None:
+def test_a_push_log_past_the_cap_or_with_no_creation_is_cut() -> None:
     from fr.ghclient import ACTIVITY_PAGE_CAP, branch_moves_of
     from fr.placement.pushlog import PushLogCutError
 
     push = _page_body("repo_activity_fr-per_page-3-page-1.i.txt")
     calls: list[str | None] = []
 
-    def same_page(cursor: str | None) -> tuple[list[Any], str | None]:
-        calls.append(cursor)
-        return push, "c"
-
-    with pytest.raises(PushLogCutError):
-        list(branch_moves_of(same_page))
-    assert len(calls) <= 3
-
     def endless(cursor: str | None) -> tuple[list[Any], str | None]:
         calls.append(cursor)
         n = len(calls)
         return [{**push[0], "id": n}], str(n)
 
-    calls.clear()
     with pytest.raises(PushLogCutError):
         list(branch_moves_of(endless))
     assert len(calls) == ACTIVITY_PAGE_CAP
     # a log that ends with no creation of the branch
     with pytest.raises(PushLogCutError):
         list(branch_moves_of(_pager([push])))
+
+
+@pytest.mark.parametrize("again", ["page", "cursor"])
+def test_a_page_or_a_cursor_handed_out_twice_is_a_failed_read(again: str) -> None:
+    """Lens l-errors-r1: the forge answered wrongly, so the log is not known to be cut."""
+    from fr.ghclient import branch_moves_of
+    from fr.placement.pushlog import PushLogReadError
+
+    push = _page_body("repo_activity_fr-per_page-3-page-1.i.txt")
+    calls: list[str | None] = []
+
+    def fetch(cursor: str | None) -> tuple[list[Any], str | None]:
+        calls.append(cursor)
+        n = len(calls)
+        return ([{**push[0], "id": n}], "c") if again == "cursor" else (push, str(n))
+
+    with pytest.raises(PushLogReadError, match=f"{again} twice"):
+        list(branch_moves_of(fetch))
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
+@pytest.mark.parametrize("body", ["", "\n", "[]"], ids=["empty", "blank", "no entry"])
+def test_a_page_with_no_body_is_a_failed_read_and_an_empty_list_ends_the_log(
+    which: int, body: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r1: `gh api -i` prints the headers alone for a 200 with no body."""
+    from fr.placement.pushlog import PushLogCutError, PushLogReadError
+
+    entry = {"id": 1, "activity_type": "push", "before": "a" * 40, "after": "b" * 40,
+             "timestamp": "2026-12-20T10:00:00Z"}  # fmt: skip
+
+    def run(args: list[str]) -> str:
+        if "after=c1" in args[-1]:
+            return f"HTTP/2.0 200 OK\r\nX: y\r\n\r\n{body}"
+        link = 'Link: <https://api.github.com/x?after=c1>; rel="next"'
+        return f"HTTP/2.0 200 OK\r\n{link}\r\n\r\n{json.dumps([entry])}"
+
+    moves = _both(run, monkeypatch)[which].branch_moves(REPO, "fr")  # type: ignore[arg-type]
+    assert next(moves).after == "b" * 40
+    with pytest.raises(PushLogCutError if body == "[]" else PushLogReadError):
+        next(moves)
 
 
 @pytest.mark.parametrize("body", [{"message": "x"}, ["not an entry"]], ids=["object", "entry"])

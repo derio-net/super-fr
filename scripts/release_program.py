@@ -32,9 +32,10 @@ files it left and makes the release commit itself, with the `message` the answer
                   2026-12-batch-release-fragment-pin): frCommit, the commit the fragment is
                   read at (null: `fr` did not exist), and frPrevious, where `fr` stood at the
                   previous merge from the same head (absent: there was none), whose text the
-                  fragment must not still have to count. A driver one release behind sends
-                  neither: each fragment is then read at fr_sha with no freshness test, and
-                  a note says so
+                  fragment must not still have to count; frPreviousCut: true when the log does
+                  not reach that merge, and frPrevious is the oldest commit it knows. A driver
+                  one release behind sends none of them: each fragment is then read at fr_sha
+                  with no freshness test, and a note says so
     slot          the numbers of the PRs of the slot, front first (empty: a release made alone);
                   absent from a driver one release behind
     version       optional: the number the operator asked for (`fr triage queue release

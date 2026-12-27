@@ -479,13 +479,18 @@ def rendered(fragment: Fragment) -> str:
 
 
 STALE = "whose fragment is the earlier PR's from that head"
+STALE_CUT = (
+    "whose fragment has not changed since the oldest commit fr's push log knows; the log does "
+    "not reach the earlier merge from that head"
+)
 _SHA = re.compile(r"[0-9a-f]{40}")
 
 
 class Released(NamedTuple):
     """What `load_released` read: the *fragments*, the PRs with none (*missing*), and the PRs
-    left out because their fragment is what it was at the previous merge from their head
-    (*stale*), which a release names."""
+    left out because their fragment is what it was at the previous merge from their head, or
+    at the oldest commit known when the push log does not reach that merge (*stale*), which
+    a release names."""
 
     fragments: list[Fragment]
     missing: list[str]
@@ -541,7 +546,8 @@ def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) 
             was = {} if previous is None else _files_at(repo, previous)
             found_at = {path: blob for path, blob in found_at.items() if was.get(path) != blob}
             if not found_at:
-                stale.append(f"{label}, {STALE}")
+                why = STALE_CUT if pr.get("frPreviousCut") is True else STALE
+                stale.append(f"{label}, {why}")
                 continue
         rel = pick(repo, at, key, found_at)
         text = _fr_show(repo, at, rel)

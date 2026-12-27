@@ -310,13 +310,14 @@ class Expected:
         behind reads every fragment; without one when no PR's does."""
         import changes
 
+        placed = ("frCommit", "frPrevious", "frPreviousCut")
         said = [line[2:] for line in message.split("\n") if line.startswith("- ")]
         unknown = [line for line in dict.fromkeys(said) if line not in self.summaries]
         if not unknown:
             return []
         whose: dict[str, object] = {}
         for pr in self.prs:
-            bare = {k: v for k, v in pr.items() if k not in ("frCommit", "frPrevious")}
+            bare = {k: v for k, v in pr.items() if k not in placed}
             try:
                 read = changes.load_released(repo, [bare], fr_commit).fragments
             except changes.FragmentError, changes.GitReadError:

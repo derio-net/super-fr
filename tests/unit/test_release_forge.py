@@ -648,6 +648,16 @@ def test_a_failed_page_read_is_a_release_error() -> None:
         release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", None)
 
 
+def test_a_page_with_no_body_is_a_release_error_never_the_logs_end() -> None:
+    """Lens l-errors-r1."""
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, "HTTP/2.0 200 OK\r\nX: y\r\n\r\n", "")
+
+    with pytest.raises(release_forge.ReleaseError, match="page of fr's push log"):
+        release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", None)
+
+
 def test_the_placed_prs_come_from_fr_with_the_pages_and_the_earlier_prs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

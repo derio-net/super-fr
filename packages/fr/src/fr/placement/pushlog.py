@@ -20,16 +20,17 @@ _ZERO = "0" * 40
 
 
 class PushLogCutError(Exception):
-    """The log cannot be followed further back: it ends with no creation of the branch,
-    hands out a page or a cursor twice, or runs past the page cap. Once the log read so far
+    """The log cannot be followed further back: it ends with no creation of the branch, or
+    runs past the page cap. Once the log read so far
     holds the fetched tip, no later read reaches further, so what it cuts off can never be
     told; before that, the log may only lag."""
 
 
 class PushLogReadError(Exception):
-    """The log could not be read this time (the forge failed, or keeps no such log). A
-    later read may succeed. *cause* names the failure in words that do not change from read to
-    read (a forge's message carries request ids and times); the error's type when none."""
+    """The log could not be read this time (the forge failed, answered no page, answered a page
+    or a cursor twice, or keeps no such log). A later read may succeed. *cause* names the
+    failure in words that do not change from read to read (a forge's message carries request ids
+    and times); the error's type when none."""
 
     def __init__(self, message: str, *, cause: str = "") -> None:
         super().__init__(message)

@@ -881,7 +881,7 @@ def _page_of(out: str) -> tuple[object, str | None]:
         after = _AFTER.search(found.group(1)) if found else None
         if after:
             cursor = unquote(after.group(1))
-    return json.loads(body or "[]"), cursor
+    return json.loads(body), cursor  # no body is no JSON: a failed read, never the end
 
 
 def _reaches(entries: object, oldest: datetime | None) -> bool:

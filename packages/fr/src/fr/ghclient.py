@@ -146,27 +146,28 @@ def next_cursor(headers: str) -> str | None:
 
 
 def _activity_entries(
-    fetch: Callable[[str | None], tuple[Sequence[Any], str | None]],
+    fetch: Callable[[str | None], tuple[Sequence[Any] | None, str | None]],
     pages: int = ACTIVITY_PAGE_CAP,
 ) -> Iterator[dict[str, Any]]:
     """The entries of a repository activity log, newest first, ending after the branch's
     creation. *fetch(cursor)* answers one page and the cursor of the next, None on the
     last; a page is read only when the caller goes past the one before. Raises
-    `PushLogCutError` on a page or a cursor seen twice, an end with no creation, or more than
-    *pages* pages; `PushLogReadError` on a page that is no list of entries."""
+    `PushLogCutError` on an end with no creation, or more than *pages* pages;
+    `PushLogReadError` on a page or a cursor seen twice, and on a page that is no list of
+    entries (an answer with no body is one)."""
     cursors: set[str | None] = set()
     firsts: set[Any] = set()
     cursor: str | None = None
     for _ in range(pages):
         if cursor in cursors:
-            raise PushLogCutError("the log hands out a cursor twice")
+            raise PushLogReadError("the log hands out a cursor twice")
         cursors.add(cursor)
         items, following = fetch(cursor)
         if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
             raise PushLogReadError("a page of the log is no list of entries")
         first_id = items[0].get("id") if items and isinstance(items[0], dict) else None
         if first_id is not None and first_id in firsts:
-            raise PushLogCutError("the log hands out a page twice")
+            raise PushLogReadError("the log hands out a page twice")
         firsts.add(first_id)
         for item in items:
             yield item
@@ -180,7 +181,7 @@ def _activity_entries(
 
 def head_changes_of(
     pull: Mapping[str, Any],
-    fetch: Callable[[str | None], tuple[Sequence[Any], str | None]],
+    fetch: Callable[[str | None], tuple[Sequence[Any] | None, str | None]],
 ) -> list[HeadChange] | None:
     """The head moves of the PR whose `pulls/<n>` answer is *pull*, oldest first, from the
     repository activity log (newest first). *fetch(cursor)* answers one page and the cursor
@@ -213,13 +214,12 @@ def head_changes_of(
 
 
 def branch_moves_of(
-    fetch: Callable[[str | None], tuple[Sequence[Any], str | None]],
+    fetch: Callable[[str | None], tuple[Sequence[Any] | None, str | None]],
     pages: int = ACTIVITY_PAGE_CAP,
 ) -> Iterator[HeadChange]:
     """Every move of a branch, newest first, from its activity log: a push, a forced push,
     a creation (`before` all zeros), a deletion (`after` all zeros) and a merge alike.
-    Paged on demand, at most *pages* pages, and raising `PushLogCutError` as
-    `_activity_entries` does."""
+    Paged on demand, at most *pages* pages, and raising as `_activity_entries` does."""
     for item in _activity_entries(fetch, pages):
         yield HeadChange(
             str(item.get("timestamp") or ""),
@@ -574,9 +574,9 @@ class GhClient(Protocol):
         (REST only): a push, a forced push, a creation, a deletion and a merge alike, ending
         after the branch's creation. A page is read only when the caller goes past the one
         before. Raises `PushLogCutError` when the log cannot be followed back to the
-        creation (*pages* pages, a page read twice, an end with no creation); glab and
-        tea raise `UnsupportedForgeOperation`; any other failure raises (spec
-        2026-12-batch-landing-evidence R3)."""
+        creation (*pages* pages, an end with no creation), `PushLogReadError` for a page
+        read twice or with no body; glab and tea raise `UnsupportedForgeOperation`; any other
+        failure raises (spec 2026-12-batch-landing-evidence R3)."""
         ...
 
     def repo_permission(self, repo: str, login: str) -> str:
