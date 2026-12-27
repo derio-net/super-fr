@@ -18,9 +18,12 @@ rows:
     - spec:2026-12-batch-landing-evidence#R3
     - spec:2026-12-batch-landing-evidence#R8
     - spec:2026-12-batch-landing-evidence#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_ledger_baseline.py#test_an_edit_after_the_landing_changes_nothing_the_gate_asks_for
+      - super-fr:tests/unit/test_triage_landing_gates.py#test_a_cursor_edited_after_the_landing_drops_no_op_the_gate_asks_for
+    status: ci
+    notes: Unit tests in CI on sandbox repositories, under quiet, stealth and repo.
     verify: none
   - id: an-unknown-landing-holds-the-gate
     capability: Wave driver gates
