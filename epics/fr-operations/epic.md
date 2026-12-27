@@ -36,6 +36,7 @@ including cost, privacy and authority. The delivery boundaries are still open.
 ## Decisions
 | ID | Decision | Journal |
 |----|----------|---------|
+| D1 | During stabilisation and until the stable tag is confirmed, admit candidate fixes and changes that add no new stable-blocking gates. Hold unrelated changes that introduce such gates. Development and PR checks can continue within operator limits. A failed or unreadable required gate blocks stable; a deadline prompts investigation, not a waiver. | stable-admission |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -44,7 +45,7 @@ including cost, privacy and authority. The delivery boundaries are still open.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q1 | While preparing an RC for stable release, which new changes may land before the stable tag is confirmed? | |
+| Q2 | What triggers stabilisation so a continuous stream of gated changes cannot postpone it indefinitely? | |
 
 ## Non-goals
 
