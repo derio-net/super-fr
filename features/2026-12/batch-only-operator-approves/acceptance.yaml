@@ -86,9 +86,15 @@ rows:
     origin:
     - spec:2026-12-batch-only-operator-approves#R7
     - spec:2026-12-batch-only-operator-approves#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_pass_readers.py#test_an_uncounted_pass_holds_the_close_out_and_the_board_lane
+      - super-fr:tests/unit/test_release_forge.py#test_the_merged_pr_read_counts_a_pass_label_by_the_pass_rule
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_gate_pass_comment
+    status: ci
+    notes: One rule for the driver, the board, the walkers, the matrix and the release
+      checker, over one shared table
     verify: candidate
     scenario: tests/scenarios/gate-pass-comment.sh
   - id: approval-shell-guard
