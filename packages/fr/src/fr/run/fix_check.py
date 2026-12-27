@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import os
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -365,8 +364,11 @@ def open_round(
             f"a fix check names their findings ({', '.join(sorted(returned.findings)) or 'none'})."
             + (lost if returned.unread else "")
         )
-    taken = [e.id for e in journal_of(root, state, target)]
-    if clashes := returned.clash_lines(taken, fixes):
+    entries = journal_of(root, state, target)
+    from fr.run.review_lineage import reused
+
+    clashes = returned.clash_lines([e.id for e in entries], fixes)
+    if clashes := clashes + reused(state, key, target, returned, entries, env):
         raise RunStateError(f"{key}: " + "; ".join(clashes))
     replaced = ""
     if (pending := ticket.pending_round) is not None:
@@ -492,23 +494,25 @@ def returned_findings(
 
 
 def next_ids(
+    root: Path,
+    state: RunState,
+    key: str,
     target: EvidenceTarget,
-    taken: list[str],
+    returned: Returned,
     findings: tuple[str, ...],
+    env: Mapping[str, str],
 ) -> list[str]:
-    """The next free id of each grammar the checker may raise a finding in (R14): after the
-    highest one in the journal and in everything this unit's agents returned."""
+    """The next free id of each series the checker may raise a finding in (R14): after the
+    highest one in the journal and in everything the unit's agents returned, in this attempt
+    and in abandoned ones (`fr.run.review_lineage`)."""
+    from fr.run import review_lineage
 
-    def after(prefix: str, rest: str = "[a-z]?-r") -> int:
-        pattern = re.compile(rf"^{re.escape(prefix)}{rest}([1-9][0-9]*)$")
-        return max((int(m.group(1)) for t in taken if (m := pattern.match(t))), default=0) + 1
-
+    used = {*returned.findings, *review_lineage.taken(root, state, state.cursor, key, target, env)}
+    lenses = sorted({f.rsplit("-r", 1)[0][2:] for f in findings if f.startswith("l-")})
+    free = review_lineage.next_free(target, used, lenses)
     if target.feature:
-        lenses = sorted({f.rsplit("-r", 1)[0] for f in findings if f.startswith("l-")})
-        return [f"{lens}-r{after(lens, '-r')}" for lens in lenses]
-    if target.phase is not None:
-        return [f"p{target.phase}-r{after(f'p{target.phase}')}"]
-    return [f"d-r{after('d', '-r')}"]
+        return [free[f"l-{lens}-r"] for lens in lenses]
+    return [free[f"p{target.phase}-r" if target.phase is not None else "d-r"]]
 
 
 def brief(
@@ -533,8 +537,7 @@ def brief(
         harness = None
     entries = journal_of(root, state, target)
     titles = {e.id: e.title for e in entries if e.kind == "finding"}
-    taken = [e.id for e in entries] + list(returned.findings)
-    new_ids = next_ids(target, taken, round_.findings)
+    new_ids = next_ids(root, state, key, target, returned, round_.findings, env)
     lens_text = _lens_texts(root, state, round_.findings) if target.feature else []
     changed, _own = changed_between(root, round_.start, round_.end)
     prompt = [

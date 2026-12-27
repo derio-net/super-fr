@@ -144,6 +144,7 @@ from fr.artifacts.paths import KIND_DIRS, emitted_path
 from fr.run import fix_check as _fix_check
 from fr.run import leftovers as _leftovers
 from fr.run import review_limit as _review_limit
+from fr.run import review_lineage as _review_lineage
 from fr.run.evidence.derived import docs_witness as _docs_witness
 from fr.run.evidence.derived import proportionality_witness as _proportionality_witness
 from fr.run.evidence.derived import single_phase_witness as _single_phase_witness
@@ -3506,13 +3507,11 @@ def _open_dispatch_record(record: StepRecord, key: str) -> UnitAttempt:
 
 
 def _claim_abandon(repo_root: Path, state: RunState, owner_id: str, key: str) -> None:
-    """Close `key`'s open dispatch as `abandoned`, WITHOUT resolving the step
-    it belongs to (spec §4.C, §1.C).
-
-    Keep the step running so advance can issue a fresh attempt.
-    """
+    """Close `key`'s open dispatch as `abandoned`, WITHOUT resolving the step it belongs to,
+    so advance can issue a fresh attempt (spec §4.C, §1.C), keeping what a review found."""
     record = state.steps[owner_id]
     _open_dispatch_record(record, key)  # refuses when there is nothing to abandon
+    _review_lineage.keep(repo_root, state, owner_id, key, [units.open_attempt(record, key)])
     new_record = close_dispatch(record, key, "abandoned")
     _save_run_state(repo_root, _with_step(state, owner_id, new_record))
     console.print(

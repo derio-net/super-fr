@@ -8,7 +8,7 @@ naming its one lens and the changed files it examined, and the phase review's
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -84,20 +84,23 @@ def parse_review_lens(text: str) -> tuple[str, tuple[str, ...]] | None:
     return lens, files
 
 
-def lens_review_rule(lens: str) -> str:
+def lens_review_rule(lens: str, first: str | None = None) -> str:
     """What a lens reviewer is told to end its return with (R9): the two blocks
     fr reads, its lens and its finding-id prefix prescribed. Ids continue after the
     plan journal's highest one, so a second lens review never reuses an id (spec
-    2026-12-01-run-leftovers-phase R10a). The orchestrator
-    puts this text into the reviewer's prompt verbatim."""
+    2026-12-01-run-leftovers-phase R10a); `first` is that next free id, counted over what
+    the lens's reviewers returned too (spec 2026-12-batch-review-convergence R14). The
+    orchestrator puts this text into the reviewer's prompt verbatim."""
+    numbered = f": from {first}, the next free id" if first else ""
     return (
         f"Review the feature's whole diff through the {lens} lens only. End your return "
         f"with a fenced {FENCE} block naming your lens and the files the feature changed "
         f"that you examined, then a fenced {FINDINGS_FENCE} block, one line per finding, "
         f"`<id> | in|out | <one-line summary>`, ids l-{lens}-r<k> with k continuing after the "
-        f"highest l-{lens}-r<k> already in the plan journal (k from 1 when it has none), or "
-        "the single line `none` when you raised nothing. `in` = this change is wrong, "
-        "incomplete or worse than it needs to be; `out` = true, but not caused by this change. fr "
+        f"highest l-{lens}-r<k> already in the plan journal (k from 1 when it has none)"
+        f"{numbered}, or the single line `none` when you raised nothing. `in` = this change is "
+        "wrong, incomplete or worse than it needs to be; `out` = true, but not caused by this "
+        "change. fr "
         "refuses the lens-review resolve while your block names another lens, names no "
         "file the feature changed or a file it did not change, or a returned id is "
         "missing from the plan journal or carries another scope there. When the brief "
@@ -105,7 +108,7 @@ def lens_review_rule(lens: str) -> str:
         "your lens; do not list the shape file under `examined` (the feature diff leaves "
         "it out):\n"
         f"```{FENCE}\nlens: {lens}\nexamined: <changed file>, <changed file>\n```\n"
-        f"```{FINDINGS_FENCE}\nl-{lens}-r1 | in | <one-line summary>\n```"
+        f"```{FINDINGS_FENCE}\n{first or f'l-{lens}-r1'} | in | <one-line summary>\n```"
     )
 
 
@@ -127,7 +130,12 @@ def why_line(entry: LensEntry) -> str:
     return "; ".join(parts)
 
 
-def lens_review_brief(root: Path, lens_set: LensSet, shape: Path | None = None) -> dict[str, Any]:
+def lens_review_brief(
+    root: Path,
+    lens_set: LensSet,
+    shape: Path | None = None,
+    free: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """The brief's `lens_review` key (R8): per lens its title, instruction text,
     reasons or rule and file, and return rule, beside the diff's merge-base, and
     `shape`, the run's shape file's absolute path or `None` when it does not exist
@@ -150,7 +158,7 @@ def lens_review_brief(root: Path, lens_set: LensSet, shape: Path | None = None) 
                 "reasons": [{"text": r.text, "step": r.step, "entry": r.entry} for r in e.reasons],
                 "rule": list(e.rule) if e.rule is not None else None,
                 "file": e.file,
-                "return_rule": lens_review_rule(e.lens),
+                "return_rule": lens_review_rule(e.lens, (free or {}).get(f"l-{e.lens}-r")),
             }
             for e in lens_set.lenses
         ],

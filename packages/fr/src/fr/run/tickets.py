@@ -280,12 +280,16 @@ class Decision:
             revision="",
         )
         from fr.run.review_limit import before_issue
+        from fr.run.writes import held_texts
 
         # A review issued again over changed code is a round (spec
         # 2026-12-batch-review-convergence R6): refused here, before anything is written.
         state, extra = before_issue(self.root, state, self.owner.id, self.key, ticket, os.environ)
         if extra:
             ticket = ticket.model_copy(update={"extra_round": extra})
+        if held := held_texts():  # findings an abandoned review keeps, written with this issue
+            pinned = {n: f.read(held) for n, f in self.inputs.files.items() if f.path in held}
+            ticket = ticket.model_copy(update={"inputs": {**ticket.inputs, **pinned}})
         return sealed(
             state.model_copy(update={"execution": self.execution}), self.key, attempt, ticket
         )

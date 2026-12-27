@@ -74,7 +74,7 @@ def test_the_brief_lists_each_lens_with_its_text_reasons_and_return_rule(
         {"text": "why it matters", "step": None, "entry": "lens-security-1"}
     ]
     assert entry["rule"] is None and entry["file"] is None
-    assert entry["return_rule"] == lens_review_rule("security")
+    assert entry["return_rule"] == lens_review_rule("security", "l-security-r1")
     assert "lenses" not in brief["evidence"]
     template = brief["record"]["template"]  # type: ignore[index]
     assert (
@@ -134,7 +134,7 @@ def test_the_review_phase_brief_carries_no_lens_text(name: str) -> None:
     manifest = parse_manifest((SHIPPED / f"{name}.yaml").read_text())
     group = next(s for s in manifest.steps if any(m.id == "review-phase" for m in s.steps))
     member = next(m for m in group.steps if m.id == "review-phase")
-    state = SimpleNamespace(run="r1", workflow=name, issue=None)
+    state = SimpleNamespace(run="r1", workflow=name, issue=None, steps={}, reshape_history=())
 
     brief = build_member_brief(  # type: ignore[arg-type]
         member, group, "phase/3", state, None, repo_root=resolve_repo_root()

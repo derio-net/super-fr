@@ -17,6 +17,8 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fr.run.evidence.target import EvidenceTarget
 
 FENCE = "review-findings"
@@ -126,21 +128,29 @@ def parse_review_findings(
     return rows
 
 
-def review_findings_rule(phase: int) -> str:
+def review_findings_rule(phase: int, free: Mapping[str, str] | None = None) -> str:
     """What a review-phase brief tells its reviewer to end its return with
     (spec §E, R7): the block `parse_review_findings` reads, ids prescribed.
-    The orchestrator puts this text into the reviewer's prompt verbatim."""
+    The orchestrator puts this text into the reviewer's prompt verbatim. `free`: the next
+    free id of each series, by series (`fr.run.review_lineage.next_free`, spec
+    2026-12-batch-review-convergence R14); without it, every series starts at 1."""
+    plain = f"p{phase}-r"
+    first = (free or {}).get(plain, f"{plain}1")
+    lettered = ", ".join(v for k, v in sorted((free or {}).items()) if k != plain)
+    each = f" ({lettered}; a letter not listed from r1)" if lettered else " (from r1)"
     return (
         f"End your return with a fenced {FENCE} block, one line per finding, "
-        f"`<id> | in|out | <one-line summary>`, ids p{phase}-r<k> (k from 1) — or, "
+        f"`<id> | in|out | <one-line summary>`, ids p{phase}-r<k> from {first} on, the next "
+        "free id: an id is never used twice — or, "
         f"when the orchestrator dispatched several reviewers, p{phase}a-r<k>, "
-        f"p{phase}b-r<k>, ... with the letter your dispatch prompt gives you — or the "
+        f"p{phase}b-r<k>, ... with the letter your dispatch prompt gives you, each from its "
+        f"own next free id{each} — or the "
         "single line `none` when you raised nothing. `in` = this change is wrong, "
         "incomplete or worse than it needs to be; `out` = true, but not caused by this "
         "change. fr refuses the review-phase resolve while any returned id is missing "
         f"from the plan journal for phase {phase} or a later phase, or carries another "
         "scope there:\n"
-        f"```{FENCE}\np{phase}-r1 | in | <one-line summary>\n```"
+        f"```{FENCE}\n{first} | in | <one-line summary>\n```"
     )
 
 
@@ -158,7 +168,7 @@ def id_grammar_for(target: EvidenceTarget) -> tuple[re.Pattern[str], str]:
     return SPEC_FINDING_ID_RE, _SPEC_ID_HINT
 
 
-def review_findings_rule_for(target: EvidenceTarget) -> str:
+def review_findings_rule_for(target: EvidenceTarget, free: Mapping[str, str] | None = None) -> str:
     """What a review brief tells its reviewer to end its return with, for
     `target` (spec 2026-11-29-batch-ci-evidence-truth R10). A phase target is
     `review_findings_rule(N)` unchanged; the debug and spec reviews name their
@@ -167,14 +177,16 @@ def review_findings_rule_for(target: EvidenceTarget) -> str:
     and is refused."""
     id_grammar_for(target)  # refuses the feature target
     if target.phase is not None:
-        return review_findings_rule(target.phase)
-    first = "d-r1" if target.scope == "debug" else "s1"
-    ids = "d-r<k>" if target.scope == "debug" else "s<k>"
+        return review_findings_rule(target.phase, free)
+    series = "d-r" if target.scope == "debug" else "s"
+    first = (free or {}).get(series, f"{series}1")
+    ids = f"{series}<k>"
+    numbered = f": from {first}, the next free id" if free else ""
     return (
         f"End your return with a fenced {FENCE} block, one line per finding, "
         f"`<id> | in|out | <one-line summary>`, ids {ids} with k continuing after the "
         f"highest {ids} already in the {target.scope} journal (k from 1 when it has none; "
-        "a second reviewer of the same attempt continues after the first's) — or the "
+        f"a second reviewer of the same attempt continues after the first's){numbered} — or the "
         "single line `none` when you raised nothing. `in` = this change is wrong, incomplete or "
         "worse than it needs to be; `out` = true, but not caused by this change. fr "
         "refuses the review's resolve while any returned id is missing from the "

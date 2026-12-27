@@ -386,6 +386,10 @@ def check_lens_returns(
             *returned.clash_lines([e.id for e in entries]),
             *_journal_problems(rest, journaled),
         ]
+    if returned is not None:
+        from fr.run.review_lineage import reused
+
+        from_checks += reused(state, key, target, returned, entries)
     if from_checks or any(problems.values()):
         lines = [f"- {p}" for p in from_checks]
         for lens_id, found in problems.items():

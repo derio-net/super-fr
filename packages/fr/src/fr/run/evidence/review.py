@@ -472,6 +472,9 @@ def check_returned_findings(
                 "reviewer"
             )
     problems += returned.clash_lines([e.id for e in entries])
+    from fr.run.review_lineage import reused
+
+    problems += reused(state, key, target, returned, entries)
     own = id_grammar_for(target)[0]
     for agent, why, in_check in returned.broken:
         said = returned.of(agent)

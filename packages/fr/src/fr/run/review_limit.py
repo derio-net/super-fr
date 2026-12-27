@@ -397,6 +397,17 @@ def before_issue(
         if after is not held:
             state = fix_check.with_ticket(state, owner, key, after)
     before = fix_check.attempts_since_done(state, owner, key)
+    from fr.run.review_lineage import keep
+
+    # What the reviewers of the review this one replaces found is kept with it (R15).
+    keep(
+        root,
+        state,
+        owner,
+        key,
+        [a for a in before[-1:] if a.outcome in ("abandoned", "failed")],
+        env,
+    )
     last = before[-1].ticket if before else None
     if last is None:
         return state, {}

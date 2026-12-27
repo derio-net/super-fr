@@ -138,7 +138,7 @@ def build_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[str, An
         "unbound_tiers": unbound_tiers(repo_root),
         **gated_binding_keys(step, repo_root=repo_root),
         **lens_review_brief(step, state, repo_root=repo_root),
-        **review_findings_brief(step, evidence_target(step, None)),
+        **review_findings_brief(step, evidence_target(step, None), state, repo_root, step.id),
         **tests_brief(repo_root, step),
         **settle_brief(step),
     }
@@ -790,7 +790,9 @@ def build_member_brief(
         # `gate: operator`, so there is nobody here to answer them.
         "dead_bindings": None,
         "binding_offers": None,
-        **review_findings_brief(member, evidence_target(member, item_phase(item))),
+        **review_findings_brief(
+            member, evidence_target(member, item_phase(item)), state, repo_root, group.id, item
+        ),
         **tests_brief(repo_root, member),
     }
 
@@ -843,24 +845,53 @@ def tests_brief(repo_root: Path, step: Step) -> dict[str, Any]:
     return {"tests": tests}
 
 
-def review_findings_brief(step: Step, target: EvidenceTarget | None) -> dict[str, str]:
+def review_findings_brief(
+    step: Step,
+    target: EvidenceTarget | None,
+    state: RunState | None = None,
+    repo_root: Path | None = None,
+    owner: str | None = None,
+    item: str | None = None,
+) -> dict[str, str]:
     """`review_findings` for a review unit whose reviewer's return fr checks at
     resolve (spec 2026-10-02-opencode-observe-2 §E, R7; spec
     2026-11-29-batch-ci-evidence-truth R10): a step deriving `findings` from a
     named `reviewer` — every `review-phase`, `spec-review`, `spec-plan-review`
     and fr-debugging's `review` — with the rule for its target's id grammar,
     else nothing. The lens review (the feature target) carries `lens_review`
-    instead. The orchestrator puts its text into the reviewer's prompt verbatim."""
+    instead. The orchestrator puts its text into the reviewer's prompt verbatim. With the
+    run (`state`, `repo_root`, the unit's `owner` step and `item`), the rule gives the next
+    free id of each series (spec 2026-12-batch-review-convergence R14)."""
     from fr.run.review_return import review_findings_rule_for
 
     if not {"findings", "reviewer"} <= set(step.evidence):
         return {}
     if target is None or target.feature:
         return {}
-    rule = {"review_findings": review_findings_rule_for(target)}
     if target.scope == "spec":  # no fix check follows it
-        return rule
+        return {"review_findings": review_findings_rule_for(target)}
+    key = f"{item}/{step.id}" if item else f"step/{step.id}"
+    free = next_free_ids(repo_root, state, owner, key, target)
+    rule = {"review_findings": review_findings_rule_for(target, free)}
     return {**rule, "who_counts": who_counts_here()}
+
+
+def next_free_ids(
+    root: Path | None,
+    state: RunState | None,
+    owner: str | None,
+    key: str,
+    target: EvidenceTarget,
+    lenses: tuple[str, ...] = (),
+) -> dict[str, str] | None:
+    """The next free id of each series of `target`'s review of the unit `key`, counted over its
+    journal and over what its agents returned (`fr.run.review_lineage`); None without a run."""
+    from fr.run import review_lineage
+
+    if root is None or state is None or owner is None:
+        return None
+    taken = review_lineage.taken(root, state, owner, key, target)
+    return review_lineage.next_free(target, taken, lenses)
 
 
 def who_counts_here() -> str:
@@ -890,7 +921,10 @@ def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[s
     if LENS_EVIDENCE not in step.evidence:
         return {}
     lenses = lens_set_or_refuse(step.id, repo_root, state)
-    return {"lens_review": lens_set_brief(repo_root, lenses, shape_path(repo_root, state.run))}
+    target = EvidenceTarget("plan", None, feature=True)
+    free = next_free_ids(repo_root, state, step.id, f"step/{step.id}", target, lenses.ids)
+    shape = shape_path(repo_root, state.run)
+    return {"lens_review": lens_set_brief(repo_root, lenses, shape, free)}
 
 
 def resolve_hint(run_id: str, member_id: str, item: str | None, state: str = "done") -> str:

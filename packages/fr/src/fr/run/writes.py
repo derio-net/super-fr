@@ -20,7 +20,7 @@ import functools
 import io
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import nullcontext, redirect_stdout
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -97,6 +97,9 @@ class RunWrites:
     # (spec 2026-10-05-run-upgrade-midflight §C), so the replaced cursor is
     # findable in history.
     supersedes: str | None = None
+    # The journal entries an abandoned review keeps (spec 2026-12-batch-review-convergence
+    # R15), `(journal, slug, entry)`: written by the next cursor save, with it or not at all.
+    held: list[tuple[Path, str, Any]] = field(default_factory=list)
 
     def remember(self, path: Path) -> None:
         """Keep `path`'s bytes as they are now, before this command writes it."""
@@ -378,18 +381,79 @@ def capture_usage(
         note_record_write(repo_root, path)
 
 
+def hold_entries(path: Path, slug: str, entries: list[Any]) -> None:
+    """Hold journal `entries` for `path` until this command saves the cursor, which writes
+    them first (`save_run_state_noted`); written at once outside a wrapped command."""
+    from fr.journal.model import append_journal_entry
+
+    writes = RUN_WRITES.get()
+    if writes is None:
+        for entry in entries:
+            append_journal_entry(path, slug, entry)
+        return
+    known = {e.id for _p, _s, e in writes.held}
+    writes.held += [(path, slug, e) for e in entries if e.id not in known]
+
+
+def held_entries() -> list[Any]:
+    """The journal entries this command holds for its next cursor save."""
+    writes = RUN_WRITES.get()
+    return [e for _p, _s, e in writes.held] if writes is not None else []
+
+
 def save_run_state_noted(repo_root: Path, state: RunState) -> Path:
-    """`save_run_state`, noted for the command's closing commit.
+    """`save_run_state`, noted for the command's closing commit, after the journal entries
+    the command holds (`hold_entries`): a failure of either write restores both.
 
     `RunStateConflictError` propagates: the CLI wrapper turns it into exit 2.
     """
     path = run_path(repo_root, state.run)
+    writes = RUN_WRITES.get()
+    texts = held_texts()
+    before = {p: (p.read_bytes() if p.is_file() else None) for p in {path, *texts}}
     remember(path)
     try:
+        _write_held(repo_root, texts)
         save_run_state(repo_root, state)
     except RunStateConflictError:
-        if (writes := RUN_WRITES.get()) and writes.guard:
+        restore({p: b for p, b in before.items() if p != path})
+        if writes is not None and writes.guard:
             writes.guard.originals.pop(path, None)
         raise
+    except BaseException:
+        restore(before)
+        raise
+    if writes is not None:
+        writes.held.clear()
     note_record_write(repo_root, path, state)
     return path
+
+
+def held_texts() -> dict[Path, str]:
+    """What each journal holds once this command's held entries are appended, for the ones
+    that change: an entry its journal holds already is not appended again. A review issued
+    in this command pins these texts as its inputs (`fr.run.tickets.Decision.issue`)."""
+    from fr.journal.model import appended_journal_text, parse_journal
+
+    writes = RUN_WRITES.get()
+    held = writes.held if writes is not None else []
+    texts: dict[Path, str] = {}
+    for journal in dict.fromkeys(p for p, _s, _e in held):
+        prior = journal.read_text() if journal.is_file() else None
+        text, known = prior, {e.id for e in parse_journal(prior or "")}
+        for p, slug, entry in held:
+            if p == journal and entry.id not in known:
+                text = appended_journal_text(text, slug, entry)
+        if text != prior and text is not None:
+            texts[journal] = text
+    return texts
+
+
+def _write_held(repo_root: Path, texts: Mapping[Path, str]) -> None:
+    from fr.artifacts.atomic import write_text_atomic
+
+    for journal, text in texts.items():
+        remember(journal)
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(journal, text)
+        note_record_write(repo_root, journal)
