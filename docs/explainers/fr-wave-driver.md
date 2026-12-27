@@ -212,8 +212,11 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     version files. If the driver cannot read the tags or the `fr` commit,
     cannot tell from the push log where `fr` stood for a merged pull request, or cannot read
     the change fragment of one in the train, no slot is built. The same holds when the program
-    refuses or fails. So no slot is tested without the release it should carry. When the same
-    cause stops the build for `queue.stall_hours`, the board shows it as a Need. A slot built on a slot of the same train counts every pull
+    refuses or fails. So no slot is tested without the release it should carry. When
+    no build has gone through for `queue.stall_hours`, a looping driver shows that as a Need
+    with the cause, in its output and on the pages it writes. A driver that restarts counts
+    that time again, so `--once` and the cloud driver never show it. A page that you draw does
+    not show it either. A slot built on a slot of the same train counts every pull
     request of the train up to it. A merge-ref proof never counts for a slot with a release
     commit. `release: train` needs `land: push`, and no `version:` block.
 
@@ -254,8 +257,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     `fr gate pass` passed the last gate. If one is, it forms a train that holds only the
     release commit, and lands it once CI is green on it. `fr triage queue release --version
     <X>` asks for a train with that number; the program refuses a number that is taken, not
-    above the last final, or a final that a gate still holds. A refused number is recorded,
-    the board shows why, and pull requests keep landing; `fr triage queue release --cancel`
+    above the last final, or a final that a gate still holds. A refused number is recorded, the
+    board shows why, and pull requests keep landing. When the driver cannot read what the
+    release is made from, the ask stands and a later pass tries again; `fr triage queue release --cancel`
     drops an asked number. A release that landed but has no tag yet is not owed again, so
     the driver does not run the program for it. A base branch that stands at a tagged release
     candidate can still owe its final, so there the program is asked. `drive` keeps running

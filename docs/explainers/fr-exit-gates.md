@@ -282,6 +282,8 @@ number in the commit's title. If a gate still holds the final, or its state cann
 be established, the train can make a **release candidate**, `vX.Y.Z-rc.N`, only
 when something installable changed since the newest release tag the tree contains,
 final or candidate. A candidate leaves change fragments pending.
+Under quiet, a pull request that fr cannot read at all stops the build instead, because its
+change fragment is not known.
 Documentation, tests and a change fragment on its own do not count as installable.
 
 After the last gate passes, the next train can make the final. The release

@@ -444,8 +444,8 @@ API. The operator's own credential is never a bypass actor.
 
 With `queue.release: train` in `.fr/triage.yaml` (spec `2026-12-09-gates-and-queue` R35a,
 R51, R52), the driver makes the release commit itself. It runs the repo's release program in
-a sandbox and puts the release commit on top of the last slot of a train. Once CI is green
-on it, the driver lands it with the rest of the train. When no pull request is ready, the driver forms a
+a sandbox and puts a release commit on top of each slot of a train. Once CI is green, the
+driver lands the train up to its last green slot, with that slot's release commit. When no pull request is ready, the driver forms a
 train that holds only the release commit. So the release commit reaches `main` already
 tested, pushed by the same identity as every landing, and nothing needs the app's bypass.
 

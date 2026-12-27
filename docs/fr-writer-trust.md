@@ -194,7 +194,10 @@ tag; both name the PR and why. When the log is cut before a merge, a final tag s
 hand on a later commit of the default branch ends the need to read back that far. A
 reused branch's fragment counts only when its content is not what the same path held at
 the previous merge from that head (the earlier landing commit on the default branch, or,
-when a landing is not known, the earlier time); one that does not count is left out and named. A
+when a landing is not known, the earlier time); one that does not count is left out and
+named. When the log does not reach back to that previous merge, the release is still made.
+The fragment is then compared with the oldest commit the log knows. One that has not
+changed since is left out, and the note says that the log did not reach the earlier merge. A
 commit that only touches a file, or edits it and puts it back, makes it no newer. Of several files that count, the
 old layout's is read when there is one, else the one that `fr`'s history changed last. The driver and the check place
 every PR with the same code (`fr.release_fragments.place`); the check reads the log with
