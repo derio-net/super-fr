@@ -14,7 +14,7 @@ import pytest
 import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
 
-from tests.unit.gate_pass_table import COMMENTS_OFF, ROWS, Row
+from tests.unit.gate_pass_table import COMMENTS_OFF, ROWS, Row, marker
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -311,6 +311,60 @@ def test_comments_that_cannot_be_read_leave_the_typed_obligations_unknown(
     with pytest.raises(GateStateUnknownError, match="#9's typed obligations could not be read"):
         release_status(repo="derio-net/example", last_final="v1.0.0", since=None,
                        forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("comments", "settings", "counted"),
+    [
+        ([], None, []),
+        ([marker("tester")], None, ["gate:tester-passed"]),
+        ([], COMMENTS_OFF, ["gate:tester-passed"]),
+        (None, None, None),
+    ],
+    ids=["swapped-by-hand", "passed-by-fr", "comments-off", "comments-unread"],
+)
+def test_the_merged_pr_read_counts_a_pass_label_by_the_pass_rule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str] | None,
+    settings: str | None, counted: list[str] | None,
+) -> None:  # fmt: skip
+    """R7, R8 where the checker joins them: a merged PR that carries only `gate:tester-passed`
+    waits unless fr's comment is on it or the repo turns comments off (its settings)."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
+    repo = _settings_repo(tmp_path, "", settings)
+    label = "gate:tester-passed"
+    pr = {"number": 9, "title": "t", "url": "", "mergedAt": "2026-12-20T00:00:00Z",
+          "headRefName": "feat/x", "headRefOid": "9" * 40, "labels": [{"name": label}]}  # fmt: skip
+    events = [{"event": "labeled", "label": {"name": label}, "actor": {"login": "op"}}]
+    answers = {"list": [pr], "/events": [events], "/permission": {"permission": "write"}}
+    if comments is not None:
+        answers["/comments"] = [[{"body": b, "user": {"login": "op"}} for b in comments]]
+    cmds = release_forge.Commands(
+        gh_read=_gh_answers(answers),
+        decide=lambda _, facts: _decided(json.loads(facts.read_text("utf-8"))),
+    )
+    if counted is None:
+        with pytest.raises(release_forge.GateStateUnknownError, match="#9's gate passes.*no such"):
+            release_forge.merged_facts(repo, cmds)
+        return
+    _, _, prs = release_forge.merged_facts(repo, cmds)
+    assert prs[0]["passesVouched"] == counted
+    waiting = release_forge.waiting_prs(repo, cmds)
+    assert [w["number"] for w in waiting] == ([] if counted else [9])
+
+
+def _decided(facts: Any) -> list[dict[str, object]]:
+    """fr's own decision over the checker's facts, in process."""
+    from fr.commands.release_cmd import FactsReleaseForge
+    from fr.release_status import release_status
+
+    status = release_status(
+        repo="derio-net/example",
+        last_final=None,
+        since=None,
+        forge=FactsReleaseForge(facts["prs"]),
+        owed_rows=lambda b: {},
+    )
+    return [{"number": w.number} for w in status.waiting]
 
 
 def test_a_capped_merged_pull_request_read_is_unknown(tmp_path: Path) -> None:
