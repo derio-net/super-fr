@@ -66,3 +66,25 @@ amendments:
       its approval, and what they do not protect against
     why: The operator decided on 2026-12-22 that the protected review record is not
       planned; the page now says what binds a fragment
+  - row: change-fragments-on-fr
+    op: set-status
+    base: 5
+    status: ci
+    notes: '#1971 replaced the test: each PR''s fragment is read where the push log
+      places its merge'
+    why: '#1971 replaced the test: each PR''s fragment is read where the push log places
+      its merge'
+  - row: change-fragments-on-fr
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py#test_quiet_fragments_are_read_where_each_record_places_them
+    why: '#1971 replaced the test: each PR''s fragment is read where the push log places
+      its merge'
+  - row: change-fragments-on-fr
+    op: drop-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py#test_quiet_fragments_are_read_on_fr_at_the_sha_the_facts_name
+    why: '#1971 replaced the test: each PR''s fragment is read where the push log places
+      its merge'
