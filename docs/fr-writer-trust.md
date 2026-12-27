@@ -96,7 +96,7 @@ backdated commit date moves nothing. The log proves where the branch stood only 
 commits of `fr` cannot be removed: that is the ruleset above (#2006). Without it a writer can
 rewrite the branch so that the commit the log names is no longer in its history. The driver
 then cannot tell the landing, passes nothing and reports the gate as held. The driver keeps the
-commit it found in its triage state, which nobody reviews: a writer who plants a record there
+commit it found in its triage state, which nobody reviews. A writer who plants a record there
 chooses the commit, as one who plants an approval chooses the approval. A kept record is
 checked against the pull request and the branch's history each time, and is not proof of review.
 

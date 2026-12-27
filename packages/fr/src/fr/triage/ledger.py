@@ -784,13 +784,15 @@ def _landed_blockers(
         exclude_outcomes=evidence.outcomes, exclude_op_entries=evidence.op_entries_of,
     )  # fmt: skip
     lines: list[str] = []
+    unrecorded = f"{NO_OUTCOME} — "  # then the step's own text (`gate_items`)
     for item in items:
         if item.discharged:
             continue
-        unrecorded = item.why == f"{NO_OUTCOME} — {item.text}"
-        if unrecorded and item.step in evidence.steps:
-            lines.append(f"{item.what}: its outcome was recorded only before the PR merged, "
-                         f"which counts for nothing — {item.text}")  # fmt: skip
+        if item.step in evidence.steps and item.why.startswith(unrecorded):
+            lines.append(
+                f"{item.what}: its outcome was recorded only before the PR merged, "
+                f"which counts for nothing — {item.why.removeprefix(unrecorded)}"
+            )
         elif item.why == EXCLUDED_OP:
             lines.append(f"{item.what}: closed only by evidence recorded before the PR merged, "
                          "which counts for nothing")  # fmt: skip

@@ -149,7 +149,6 @@ class GateItem:
     discharged: bool
     why: str
     step: int | None = None  # the Test Plan step number, for a step item (R17's owed group)
-    text: str = ""  # the Test Plan step's own text, for a step item
 
     @property
     def line(self) -> str:
@@ -242,7 +241,6 @@ def gate_items(
                 kind == "discovery",
                 f"{why} — {step.text}",
                 step=step.n,
-                text=step.text,
             )  # fmt: skip
         )
     for row, _ in gated_rows(repo_root, exit_, gate):
