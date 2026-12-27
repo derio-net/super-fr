@@ -194,6 +194,27 @@ def test_where_no_return_can_be_read_an_earlier_finding_is_closed_as_claimed(
 # --- a link counts only as the reviewer returned it -------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "form",
+    ["(same as {a}).", "(same as `{a}`)", "(Same as {a})", "`(SAME AS {a})`.", "( same as {a} ) "],
+)
+def test_a_link_is_read_as_a_reviewer_spells_it(phase: Flow, form: str) -> None:
+    first, second = phase.first, _second(phase)
+    phase.review()
+    _reissue(phase)
+    _answers(phase, [f"{second} | in | still logged {form.format(a=first)}"])
+    findings = ((second, "in", "refuted"),)
+    _ok(phase.resolve(findings=findings, reviewer="reviewer-2", same_as={second: first}))
+
+
+@pytest.mark.parametrize("line", ["`{a}` | Fixed | gone", "{a} | `fixed` | gone"])
+def test_a_prior_finding_is_read_as_a_reviewer_spells_it(phase: Flow, line: str) -> None:
+    phase.review()
+    _reissue(phase)
+    _answers(phase, [], line.format(a=phase.first))
+    _ok(phase.resolve(reviewer="reviewer-2", fixed=(phase.first,)))
+
+
 # --- a broken block of a checker -----------------------------------------------------------
 
 

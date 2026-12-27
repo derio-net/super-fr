@@ -69,13 +69,14 @@ PRIOR_FENCE = "prior-findings"
 """The block in which a reviewer of a review issued again says an earlier finding is fixed:
 `<id> | fixed | <evidence>` (spec 2026-12-batch-review-convergence R16)."""
 
-_SAME_AS = re.compile(r"\(same as ([^\s()]+)\)\s*$")
+_SAME_AS = re.compile(r"\(\s*same as\s+`?([^\s()`]+)`?\s*\)[\s`.]*$", re.IGNORECASE)
 
 
 def same_as_of(summary: str) -> str | None:
-    """The earlier finding a returned summary names at its end, `(same as <id>)`, or None."""
+    """The earlier finding a returned summary names at its end, `(same as <id>)`, or None: in
+    any case, in backticks, with a full stop, as `is_none` reads `none`."""
     found = _SAME_AS.search(summary)
-    return found[1] if found else None
+    return found[1].rstrip(".") if found else None
 
 
 def parse_prior_findings(text: str) -> dict[str, str] | None:
@@ -89,7 +90,8 @@ def parse_prior_findings(text: str) -> dict[str, str] | None:
         if not line.strip() or is_none(line):
             continue
         parts = [p.strip() for p in line.split("|", 2)]
-        if len(parts) != 3 or parts[1] != "fixed" or not parts[0] or not parts[2]:
+        parts[:2] = [p.strip("` ") for p in parts[:2]]
+        if len(parts) != 3 or parts[1].casefold() != "fixed" or not parts[0] or not parts[2]:
             raise ReviewFindingsBlockError(
                 f"{PRIOR_FENCE} line {line.strip()!r} is not `<id> | fixed | <evidence>`"
             )
