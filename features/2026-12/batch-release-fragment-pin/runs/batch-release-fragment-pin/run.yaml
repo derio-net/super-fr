@@ -943,7 +943,52 @@ steps:
           visual: none
           findings: phase1-f1,phase1-f2,phase1-f3,phase1-f4,phase1-f5,phase1-f6,phase1-f7,phase1-f8,phase1-f9,phase1-f10,phase1-f11,phase1-f12,phase1-f13,phase1-f14,phase1-f15,phase1-f16,phase1-f17,phase1-f18,phase1-f19,phase1-f20,phase1-f21,phase1-f22,phase1-f23,phase1-f24,phase1-f25,phase1-f26,phase1-f27,phase1-f28,phase1-f29,phase1-f30,phase1-f31,phase1-f32,phase1-f33,phase1-f34,phase1-f35,phase1-f36
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-27T18:13:07+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-27T18:13:07+00:00'
+          ticket:
+            id: bd22d7f67eb233c1600921cab346e189fec58492da7efae626d9fc4e73ef17bf
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-release-fragment-pin
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-release-fragment-pin--fragment-pin
+              journal:plan: journal:plan:2026-12-batch-release-fragment-pin--fragment-pin
+            effect: command
+            inputs:
+              plan: 3078e5ef9337f6635fc74ab833765dfbfc61880fffe15c8eac4809f0defa4990
+              journal:plan: ff5ec34c7495643ab90326f7d64a67af731e9da5afbe58c909c3840b8f9c5d3d
+            product_head: 9864ab483d8af46c803b5d24d61a9c301d8a894d
+            code_tree: ac4b23b35695073a6c2294777daed840792227ff62aa2691cfbbed0e16009c7f
+            changes: []
+            predecessor: f5b7be26919c3626ad95a61162bf2357255f1f81a03490e0f93e110038d4af75
+            revision: 7a5df7230f7c9b27a40e2bb300780a36095303303ce1261fd3e7f06c6ddd9d51
+            transitions: []
   lens-review:
     state: pending
   deliver:
