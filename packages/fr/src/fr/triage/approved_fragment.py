@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from fr.placement.forms import plain
 from fr.placement.pushlog import At, PushLog
 from fr.placement.release_reader import ReleaseReader, old_path
 from fr.reason_text import safe_reason
@@ -39,7 +40,8 @@ _WHY_LIMIT = 4000  # more than any reason with its remedy: git's words may be lo
 
 def _shown(text: str, limit: int) -> str:
     """*text*, which may hold a file name any writer of `fr` chose, safe to print: each byte that
-    is not UTF-8 as an escape (`\\udce9`), and no control character (`safe_reason`)."""
+    is not UTF-8 as an escape (`\\udce9`), and no control character (`safe_reason`). A path is
+    shown by `plain` first, so that one never reads as another."""
     return safe_reason(text.encode("utf-8", "backslashreplace").decode(), limit)
 
 
@@ -133,7 +135,7 @@ class FragmentReader:
             why = str(exc) or type(exc).__name__
             return Unread(f"the change fragment of {branch} cannot be read: {why}")
         if uncovered:
-            named = ", ".join(_shown(path, _NAME_LIMIT) for path in uncovered[:_NAMED])
+            named = ", ".join(_shown(plain(path), _NAME_LIMIT) for path in uncovered[:_NAMED])
             more = f" and {len(uncovered) - _NAMED} more" if len(uncovered) > _NAMED else ""
             return Unread(
                 f"a release would read {named}{more} as the change fragment of "
@@ -187,7 +189,7 @@ def _content_digest(path: str, text: bytes) -> str:
     try:
         text.decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise ValueError(f"{path} is not UTF-8 ({exc.reason}); write it again") from None
+        raise ValueError(f"{plain(path)} is not UTF-8 ({exc.reason}); write it again") from None
     return hashlib.sha256(text).hexdigest()
 
 

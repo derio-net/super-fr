@@ -23,6 +23,7 @@ from fr.triage.approved_fragment import (
     NoFragments,
     PassFragments,
     Unread,
+    _content_digest,
     head_of,
 )
 from fr.triage.gitseam import Checkout
@@ -538,6 +539,34 @@ def test_a_file_planted_after_the_approval_holds_it_and_builds_no_slot(quiet: Pr
                        head_ref="feat/a", fragment=approved)  # fmt: skip
     with pytest.raises(ReleaseProgramError, match="PR #7.*a--b/change.yaml"):
         approved_fragments(fr.reader(), sha, [entry])
+
+
+@pytest.mark.parametrize(
+    ("odd", "shown"),
+    [("\x01", "\\x01"), ("\u2066", "\\u2066"), ("\u200b", "\\u200b"), ("\udce9", "\\udce9")],
+)
+def test_a_planted_name_is_never_shown_as_the_approved_one(
+    quiet: Product, odd: str, shown: str
+) -> None:
+    """Lens l-security-r4: the operator is told to remove the file the reason names."""
+    from fr.placement.release_reader import ReleaseReader
+
+    fr, planted = Fr(quiet), f"features/2026-12/a{odd}"
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+    sha = fr.push_raw("2026-12-20T11:00:00Z", {
+        f"{planted}/feature.yaml": feature("feat/a"),
+        f"{planted}/change.yaml": fragment("major", "evil"),
+    })  # fmt: skip
+    got = fr.reader().now(HEAD)
+    assert isinstance(got, Unread)
+    assert f"{A}{shown}/change.yaml" in got.why and f"{A}/change.yaml" not in got.why
+    with pytest.raises(ValueError) as caught:
+        _content_digest(f"{planted}/change.yaml", b"\xe9")
+    assert f"{A}{shown}/change.yaml is not UTF-8" in str(caught.value)
+    lost = {f"{planted}/feature.yaml": "a" * 40}
+    with pytest.raises(SettingsError) as unread:
+        ReleaseReader(quiet.root)._read(sha, lost)
+    assert f"{A}{shown}/feature.yaml" in str(unread.value)
 
 
 def test_a_fragment_that_is_not_utf8_is_never_approved(quiet: Product) -> None:
