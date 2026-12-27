@@ -154,3 +154,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_drive_loose.py#test_loose_ledgers_reports_a_cursor_naming_another_pr_and_reads_nothing
     why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
       the test moved with it
+  - row: loose-gated-pr-no-pass-without-evidence
+    op: drop-level
+    base: 14
+    level: unit
+    ref: super-fr:tests/unit/test_triage_drive_loose.py#test_loose_ledgers_reports_the_same_pr_number_of_another_repo_on_the_cursor
+    why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
+      the test moved with it
