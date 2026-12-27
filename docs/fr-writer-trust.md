@@ -193,7 +193,10 @@ when a landing is not known, the earlier time); one that does not count is left 
 commit that only touches a file, or edits it and puts it back, makes it no newer. Of
 several files that count, the one that `fr`'s history changed last is read. The driver and the check place
 every PR with the same code (`fr.release_fragments.place`); the check reads the log with
-the workflow's token, and decides with no forge credential.
+the workflow's token, and decides with no forge credential. The check also refuses a tip
+whose notes hold a summary that is not one of the fragments it read. The driver says once
+which PRs were left out, and when its fr is too old for the release program; the check's
+issue says the same.
 
 **The approval.** Under quiet an approval records a SHA-256 of the PR's change
 fragment beside its patch-id: its path and its content. When several files name the head,

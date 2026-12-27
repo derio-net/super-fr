@@ -21,6 +21,9 @@ publishes it when every one of these holds:
   merged PR's fragment is read where `fr` stood just before its merge, by the forge's push log
   (`release_forge.placed_prs`, which `fr release fragments` places with the wave driver's code:
   spec 2026-12-batch-release-fragment-pin), never by a date written in a commit;
+- its notes hold only summaries of the fragments read so (an RC's preview included): a summary of
+  no such fragment is refused, naming its PR when that can be told, and a fragment the notes lack
+  is not;
 - for a final, no gate instance that holds a final waits now (`release_forge.waiting_prs`: the
   forge read with the workflow token, fr's decision credential-free).
 
@@ -81,6 +84,10 @@ CONFIG_PATH = ".fr/triage.yaml"
 FR_REF = "origin/fr"
 _TRAILER = re.compile(r"^(fr-commit|last-final|asked): (\S+)\s*$", re.MULTILINE)
 _WAITED = re.compile(r"^waited: (.+?)\s*$", re.MULTILINE)
+OLDER_DRIVER = (
+    "If the wave driver's fr is older than main, it read the fragments elsewhere and would do so "
+    "again: install fr from main on the driver's host"
+)
 Merged = Callable[[str], list[dict[str, object]]]
 """The PRs merged since the last final, each placed on `fr` for the release's `fr` commit."""
 
@@ -233,13 +240,17 @@ def judge(
     if version.tag in tags:
         return Verdict(None, f"{version.tag} names another commit already")
     try:  # review p10-r3: the number the program would make from the recorded inputs
-        expected, notes = expected_version(repo, version, message, tags, merged)
+        made = expected_release(repo, version, message, tags, merged)
     except (ReleaseError, release_forge.GateStateUnknownError) as exc:
         return Verdict(None, f"{version.tag}: its recorded inputs cannot be read: {exc}")
-    if expected != version.semver:
-        gives = "no release" if expected is None else expected
+    notes, older = made.notes, "" if fr_commit == "none" else f". {OLDER_DRIVER}"
+    if made.version != version.semver:
+        gives = "no release" if made.version is None else made.version
         return Verdict(None, f"{version.tag}: its recorded inputs give {gives}, not "
-                       f"{version.semver}", notes=notes)  # fmt: skip
+                       f"{version.semver}{older}", notes=notes)  # fmt: skip
+    if unread := made.unknown_summaries(repo, message, fr_commit):
+        return Verdict(None, f"{version.tag}: its notes hold {', '.join(unread)}, and no fragment "
+                       f"its recorded inputs give says so{older}", notes=notes)  # fmt: skip
     if not version.is_rc:
         try:
             holding = sorted({f"#{w.get('number')} {g}" for w in waiting()
@@ -283,13 +294,44 @@ def _waiting_of(message: str) -> list[dict[str, object]] | None:
     return out
 
 
-def expected_version(
+@dataclass(frozen=True)
+class Expected:
+    """The release the recorded inputs give: its *version* (None: none), the *notes* on the PRs
+    left out, the *summaries* of its fragments as a release shows them, and the *prs*."""
+
+    version: str | None
+    notes: tuple[str, ...]
+    summaries: frozenset[str]
+    prs: list[dict[str, object]]
+
+    def unknown_summaries(self, repo: Path, message: str, fr_commit: str) -> list[str]:
+        """Each summary in the release commit's *message* that is none of `summaries`, with the
+        PR whose fragment says it at the release's own *fr_commit*, where a driver one release
+        behind reads every fragment; without one when no PR's does."""
+        import changes
+
+        said = [line[2:] for line in message.split("\n") if line.startswith("- ")]
+        unknown = [line for line in dict.fromkeys(said) if line not in self.summaries]
+        if not unknown:
+            return []
+        whose: dict[str, object] = {}
+        for pr in self.prs:
+            bare = {k: v for k, v in pr.items() if k not in ("frCommit", "frPrevious")}
+            try:
+                read = changes.load_released(repo, [bare], fr_commit).fragments
+            except changes.FragmentError, changes.GitReadError:
+                continue  # it names the PR only: the refusal stands without it
+            whose |= {changes.rendered(f): pr.get("number") for f in read}
+        return [f"{x} (PR #{whose[x]})" if x in whose else x for x in unknown]
+
+
+def expected_release(
     repo: Path, version: Version, message: str, tags: dict[str, str], merged: Merged | None
-) -> tuple[str | None, tuple[str, ...]]:
+) -> Expected:
     """Review p10-r3: the release `release_program.decide` makes from the inputs the tip
     records (the tags its input commit saw, the fragments where `fr` stood at each merge but
     no later than its `fr-commit:`, or in its input tree, the `waited:` verdict, an `asked:`
-    number), by the program's own code, and the PRs whose fragment was left out."""
+    number), by the program's own code, with the PRs whose fragment was left out."""
     import tempfile
 
     import changes
@@ -301,11 +343,13 @@ def expected_version(
     seen = dict(tags)  # every tag, as the program was handed them; the tip's own is not one
     fr_commit = trailers["fr-commit"]
     notes: tuple[str, ...] = ()
+    prs: list[dict[str, object]] = []
     if fr_commit != "none":
         if merged is None:
             raise ReleaseError("the merged PRs are needed to read the fragments on fr")
         try:
-            released = changes.load_released(repo, merged(fr_commit), fr_commit)
+            prs = merged(fr_commit)
+            released = changes.load_released(repo, prs, fr_commit)
         except (changes.FragmentError, changes.GitReadError) as exc:
             raise ReleaseError(str(exc)) from None
         pending = released.fragments
@@ -334,7 +378,8 @@ def expected_version(
     if decision.last_final != trailers.get("last-final"):
         raise ReleaseError(f"the inputs give the last final {decision.last_final}, the tip "
                            f"records {trailers.get('last-final')}")  # fmt: skip
-    return (decision.version if decision.kind != "none" else None), notes
+    return Expected(decision.version if decision.kind != "none" else None, notes,
+                    frozenset(changes.rendered(f) for f in pending), prs)  # fmt: skip
 
 
 def _version_at(repo: Path, ref: str) -> str | None:
@@ -397,10 +442,14 @@ def check(repo: Path, cmds: release_forge.Commands) -> int:
     if verdict.version is None:
         head = _out(repo, "rev-parse", "HEAD").strip()
         print(f"not tagged: {verdict.why}", file=sys.stderr)
-        keep_issue(cmds, CHECK_MARKER, CHECK_TITLE,
-                   f"The release check refused the tip of main, `{head}`:\n\n{verdict.why}\n\n"
-                   "Nothing was tagged. The wave driver makes the next release commit on its "
-                   "next pass; `fr triage queue release --version <X>` asks for one.")  # fmt: skip
+        left_out = "".join(f"- {note}\n" for note in verdict.notes)  # R3
+        body = (
+            f"The release check refused the tip of main, `{head}`:\n\n{verdict.why}\n\n"
+            + (f"{left_out}\n" if left_out else "")
+            + "Nothing was tagged. The wave driver makes the next release commit on its next "
+            "pass; `fr triage queue release --version <X>` asks for one."
+        )
+        keep_issue(cmds, CHECK_MARKER, CHECK_TITLE, body)
         return 1
     if verdict.tagged:
         print(f"v{verdict.version} is tagged already; nothing to do")

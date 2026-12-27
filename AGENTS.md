@@ -1159,7 +1159,9 @@ by that date otherwise. The driver places them in `fr.triage.release_facts` (one
 both use the same code. `changes.load_released` reads at `frCommit` and counts a file only when
 its content is not what its path held at `frPrevious`, then takes the one the history changed last
 (`pick`); a PR left with none is named. Facts with no `frCommit` (a
-driver one release behind) are read at `fr_sha` and the program's `why` names the upgrade. An
+driver one release behind) are read at `fr_sha`, and a line in the answer's `notes` names the
+upgrade, as others name each PR left out (`ReleaseRun.say`: the driver says each once). The check
+refuses a tip whose notes hold a summary of no fragment it read (`Expected.unknown_summaries`). An
 approval holds the fragment's digest too (the path and content of every file the release could
 read, in its pick order; judgements schema 20: `fragment` and `voided_by:
 fragment` on a batch's and the queue's `approval`; `fr.triage.approved_fragment.FragmentReader`,

@@ -103,14 +103,19 @@ def _fr(repo: Path) -> str:
 
 
 def _release(repo: Path, version: str, *, fr: str = "none", last: str = f"v{BASE}",
-             extra: str | None = None, bot: bool = True, waited: str = "none") -> str:  # fmt: skip
+             extra: str | None = None, bot: bool = True, waited: str = "none",
+             note: str | None = None) -> str:  # fmt: skip
+    """The release commit the driver made, whose notes hold *note* (default: the summary of the
+    fragment under `.changes/`, or `_frag`'s as a release shows one read from `fr`)."""
+    if note is None:
+        note = "a fix" if fr == "none" else "` s `"
     vs.write_version(repo, version)
     if extra:
         (repo / extra).write_text("not a release\n")
     if "-rc." not in version and (repo / ".changes/fix-a.yaml").exists():
         _git(repo, "rm", "-q", ".changes/fix-a.yaml")  # a final consumes its fragments
     _git(repo, "add", "-A")
-    message = (f"release: v{version}\n\n### Patch changes\n\n- a fix\n\n"
+    message = (f"release: v{version}\n\n### Patch changes\n\n- {note}\n\n"
                f"fr-commit: {fr}\nlanded: #1\nlast-final: {last}\nwaited: {waited}")  # fmt: skip
     _git(repo, "commit", "-q", "--cleanup=verbatim", "-m", message, bot=bot)
     return _git(repo, "rev-parse", "HEAD").strip()
@@ -754,6 +759,10 @@ def test_the_check_prints_the_prs_left_out(repo: Path, capsys: pytest.CaptureFix
 
     cmds = release_forge.Commands(gh=Forge(), gh_read=read, place=place_in_process)
     assert rc.check(repo, cmds) == 1
+    (create,) = [c for c in cmds.gh.calls if c[:2] == ["issue", "create"]]
+    body = create[create.index("--body") + 1]
+    assert "left out: #2 (feat/a), whose fragment is the earlier PR's from that head" in body
+    assert "install fr from main on the driver's host" in body  # it would read them again
     out = capsys.readouterr().out
     assert "left out: #2 (feat/a), whose fragment is the earlier PR's from that head" in out
 
@@ -772,3 +781,48 @@ def test_a_candidate_and_its_final_read_the_same_fragment(repo: Path) -> None:
     pr = _pr(1, "2026-12-20T12:00:00Z", landing=landing)
     verdict = rc.judge(repo, lambda: [], log.merged([pr]))
     assert verdict.version == "4.23.1", verdict
+
+
+# -- the notes are the ones the check reads (review p1-r30) --------------------------------------
+
+
+@pytest.mark.parametrize("version", ["4.23.1", "4.23.1-rc.1"])
+def test_notes_nobody_reviewed_are_not_tagged(repo: Path, version: str) -> None:
+    """A driver one release behind read the fragment at the `fr` tip: the bump is the same, and
+    the text is the one an edit after the merge left."""
+    log = FrLog(repo)
+    log.push("2026-12-20T10:00:00Z", _frag("patch", "reviewed"))
+    cap = log.push("2026-12-20T12:00:00Z", _frag("patch", "NOBODY REVIEWED THIS"))
+    waited = "none" if version == "4.23.1" else "#1 tester"
+    merged = log.merged([_pr(1, "2026-12-20T11:00:00Z")])
+    _release(repo, version, fr=cap, note="` NOBODY REVIEWED THIS `", waited=waited)
+    verdict = rc.judge(repo, lambda: [], merged)
+    assert verdict.version is None
+    assert "` NOBODY REVIEWED THIS ` (PR #1)" in verdict.why
+    assert "install fr from main on the driver's host" in verdict.why
+    _git(repo, "reset", "-q", "--hard", "HEAD^")
+    _release(repo, version, fr=cap, note="` reviewed `", waited=waited)
+    assert rc.judge(repo, lambda: [], merged).version == version
+
+
+def test_a_note_that_is_no_prs_is_refused_and_a_missing_one_is_not(repo: Path) -> None:
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    merged = log.merged([_pr(1, "2026-12-20T11:00:00Z")])
+    _release(repo, "4.23.1", fr=cap, note="` s `\n- ` made up `")
+    why = rc.judge(repo, lambda: [], merged).why
+    assert "` made up `" in why and "PR #" not in why
+    _git(repo, "reset", "-q", "--hard", "HEAD^")
+    _release(repo, "4.23.1", fr=cap, note="").strip()
+    assert rc.judge(repo, lambda: [], merged).version is None  # an empty line is no summary
+    _git(repo, "commit", "-q", "--amend", "--cleanup=verbatim", "-m",
+         f"release: v4.23.1\n\nfr-commit: {cap}\nlast-final: v{BASE}\nwaited: none",
+         bot=True)  # fmt: skip
+    assert rc.judge(repo, lambda: [], merged).version == "4.23.1"
+
+
+def test_a_note_under_repo_is_held_to_the_fragments_it_consumed(repo: Path) -> None:
+    _release(repo, "4.23.1", note="something else")
+    verdict = rc.judge(repo, lambda: [])
+    assert verdict.version is None and "something else" in verdict.why
+    assert "install fr" not in verdict.why  # the driver read no fr branch
