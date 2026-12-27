@@ -276,7 +276,7 @@ def test_a_blob_the_batch_does_not_give_is_an_error(
 
     monkeypatch.setattr(subprocess, "run", short)
     with pytest.raises(changes.GitReadError, match="cat-file"):
-        changes._claims_of(repo, {"a" * 40})
+        changes._claims_of(repo, "b" * 40, {"features/2026-12/a/feature.yaml": "a" * 40})
 
 
 def _commit_raw(repo: Path, files: dict[str, tuple[str, bytes]]) -> str:
@@ -311,6 +311,41 @@ def test_a_path_that_is_not_utf8_elsewhere_harms_no_release(repo: Path) -> None:
            merged(2, "2026-12-02T00:00:00Z", head="feat/b", frCommit=sha)]  # fmt: skip
     found, missing, _ = changes.load_released(repo, prs, sha)
     assert [f.bump for f in found] == ["patch", "minor"] and not missing
+
+
+@pytest.mark.parametrize("name", ["change.yaml", "feature.yaml"])
+def test_a_listed_file_git_cannot_show_is_said_not_missed(repo: Path, name: str) -> None:
+    """Lens l-errors-r2: the listing names it, so it is there: a release without it is wrong."""
+    changes._CLAIMS.clear()
+    files = {"features/2026-12/a/feature.yaml": _feature("feat/a"),
+             "features/2026-12/a/change.yaml": FRAG}  # fmt: skip
+    tip = _commit(repo, files, "2026-12-01T00:00:00Z")
+    path = f"features/2026-12/a/{name}"
+    blob = _git(repo, "rev-parse", f"{tip}:{path}")
+    (repo / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    pr = merged(7, "2026-12-02T00:00:00Z", frCommit=tip)
+    with pytest.raises(changes.GitReadError) as caught:
+        changes.load_released(repo, [pr], tip)
+    for said in ("#7 (feat/a)", tip[:12], path):
+        assert said in str(caught.value)
+
+
+def test_a_commit_listed_in_place_of_a_file_is_no_file(repo: Path) -> None:
+    """A submodule's entry names a commit this clone does not hold: any writer of `fr` pushes
+    one, and it is no fragment and no claim, never a read that fails."""
+    from fr.placement.release_reader import ReleaseReader
+
+    changes._CLAIMS.clear()
+    link = ("160000", b"a" * 40)
+    sha = _commit_raw(repo, {
+        "features/2026-12/a/feature.yaml": ("100644", _feature("feat/a").encode()),
+        "features/2026-12/a/change.yaml": link,
+        "features/2026-12/b/feature.yaml": link,
+        "features/2026-12/b/change.yaml": ("100644", FRAG.encode()),
+    })  # fmt: skip
+    found, missing, _ = changes.load_released(repo, [merged(7, "x", frCommit=sha)], sha)
+    assert not found and missing == ["#7 (feat/a)"]
+    assert ReleaseReader(repo).candidates(sha, "feat/a", None) == {}
 
 
 def test_the_fragment_git_reads_carry_no_forge_credential(

@@ -16,6 +16,7 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import HeadChange
 from fr.placement.pushlog import PushLog, PushLogCutError
+from fr.settings import SettingsError
 from fr.triage.approved_fragment import (
     NONE,
     FragmentReader,
@@ -441,6 +442,20 @@ def test_the_copys_names_are_the_scripts() -> None:
     assert (release_reader.CHANGE_FILE, release_reader.MAX_FEATURE_FILE) == (
         changes.CHANGE_FILE, changes._MAX_FEATURE_FILE,
     )  # fmt: skip
+
+
+def test_a_feature_file_git_cannot_show_is_unread_never_no_claim(quiet: Product) -> None:
+    """Lens l-errors-r2, in the copy: a digest of `none` would void the approval."""
+    from fr.placement.release_reader import ReleaseReader
+
+    sha = Fr(quiet).push("2026-12-20T10:00:00Z", _feature(A))
+    blob = git(quiet.root, "rev-parse", f"{sha}:{A}/feature.yaml").strip()
+    held = Path(
+        git(quiet.root, "rev-parse", "--git-path", f"objects/{blob[:2]}/{blob[2:]}").strip()
+    )
+    (quiet.root / held).unlink()
+    with pytest.raises(SettingsError, match=f"{sha[:12]}.*{A}/feature.yaml"):
+        ReleaseReader(quiet.root).candidates(sha, "feat/a", None)
 
 
 def test_the_releases_files_are_read_once_a_commit(

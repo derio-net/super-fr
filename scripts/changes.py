@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -277,11 +278,22 @@ def _cat_file(repo: Path, mode: str, blobs: list[str]) -> bytes:
     return done.stdout
 
 
-def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str | None]]:
-    """The claim of each blob, one `git cat-file --batch` for those not read before. Their sizes
-    are asked first, so one over the limit, which names no branch, is never loaded."""
+def _named(sha: str, rel: str) -> str:
+    """`<commit>:<path>` for a message: any writer of `fr` names the path, so a control
+    character or a byte that is not UTF-8 is shown as its escape."""
+    path = "".join(c if c.isprintable() else ascii(c)[1:-1] for c in rel)
+    return f"{sha[:12]}:{path}"
+
+
+def _claims_of(
+    repo: Path, sha: str, files: dict[str, str]
+) -> dict[str, tuple[str | None, str | None]]:
+    """The claim of each of *files* (path -> blob id, as *sha* lists them) by path, one `git
+    cat-file --batch` for the blobs not read before. Their sizes are asked first, so one over the
+    limit, which names no branch, is never loaded. One that git does not hold is a failed read."""
     key = str(repo)
-    todo = sorted(b for b in blobs if (key, b) not in _CLAIMS)
+    paths = {blob: path for path, blob in files.items() if (key, blob) not in _CLAIMS}
+    todo = sorted(paths)
     if todo:
         headers = _cat_file(repo, "--batch-check", todo).splitlines()
         if len(headers) != len(todo):
@@ -291,7 +303,9 @@ def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str |
         small: list[tuple[str, int]] = []
         for blob, line in zip(todo, headers, strict=True):
             head = line.split()
-            if len(head) == 3 and head[1] == b"blob" and int(head[2]) <= _MAX_FEATURE_FILE:
+            if len(head) != 3:  # `<id> missing`
+                raise GitReadError(f"git lists {_named(sha, paths[blob])} and cannot read it")
+            if int(head[2]) <= _MAX_FEATURE_FILE:
                 small.append((blob, int(head[2])))
         data, pos = _cat_file(repo, "--batch", [b for b, _ in small]) if small else b"", 0
         for blob, size in small:
@@ -303,16 +317,16 @@ def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str |
             pos += size + 1
         # only once every one was read: a failed read is no claim
         _CLAIMS.update({(key, blob): claim for blob, claim in read.items()})
-    return {b: _CLAIMS[(key, b)] for b in blobs}
+    return {path: _CLAIMS[(key, blob)] for path, blob in files.items()}
 
 
 def _files_at(repo: Path, sha: str) -> dict[str, str]:
-    """Path -> blob id of every file below `features/` at *sha*."""
+    """Path -> blob id of every file below `features/` at *sha*; a submodule's entry is none."""
     listing = _git_out(repo, "ls-tree", "-r", "-z", sha, "--", f"{FEATURES_DIR}/")
     files: dict[str, str] = {}
     for entry in listing.split("\0"):
         meta, _, path = entry.partition("\t")
-        if path:
+        if path and meta.split()[1] == "blob":
             files[path] = meta.split()[2]
     return files
 
@@ -333,11 +347,11 @@ def candidates(repo: Path, sha: str, key: str) -> dict[str, str]:
     files = _files_at(repo, sha)
     feature_files = {p: o for p, o in files.items()
                      if p.count("/") == 3 and p.endswith(f"/{FEATURE_FILE}")}  # noqa: PLR2004  # fmt: skip
-    claims = _claims_of(repo, set(feature_files.values()))
+    claims = _claims_of(repo, sha, feature_files)
     clean = [
         p.removesuffix(FEATURE_FILE) + CHANGE_FILE
-        for p, blob in feature_files.items()
-        if claims[blob] == (branch, fork or None)
+        for p in feature_files
+        if claims[p] == (branch, fork or None)
     ]
     return {p: files[p] for p in (old, *clean) if p in files}
 
@@ -497,6 +511,17 @@ class Released(NamedTuple):
     stale: list[str]
 
 
+@contextmanager
+def _about(label: str) -> Iterator[None]:
+    """A failure to read a PR's fragment names the PR (*label*)."""
+    try:
+        yield
+    except FragmentError as exc:
+        raise FragmentError(f"{label}: {exc}") from None
+    except GitReadError as exc:
+        raise GitReadError(f"{label}: {exc}") from None
+
+
 def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) -> Released:
     """The fragments of *merged_prs* (each a forge fact), each read on `fr` where the push log
     says `fr` stood just before the PR's merge (spec 2026-12-batch-release-fragment-pin R1 to
@@ -512,7 +537,8 @@ def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) 
     there (p5-r2, R3; absent there: it counts): a reused branch name does not inherit the last
     PR's fragment, and a commit that only touches it makes it no newer. Of the files that
     count, `pick` takes one. No date written in a commit decides anything. An invalid fragment
-    raises `FragmentError`, and a listing git cannot give `GitReadError`."""
+    raises `FragmentError`, and a listing or a listed file git cannot give `GitReadError`; each
+    names the PR, the commit and the path."""
     found: list[Fragment] = []
     missing: list[str] = []
     stale: list[str] = []
@@ -532,30 +558,30 @@ def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) 
         if at is None:  # merged before fr existed
             missing.append(label)
             continue
-        if not isinstance(at, str) or not _SHA.fullmatch(at):
-            raise FragmentError(f"{label}: frCommit {at!r} is no commit")
-        found_at = candidates(repo, at, key)
-        if not found_at:
-            missing.append(label)
-            continue
-        if "frPrevious" in pr:
-            previous = pr["frPrevious"]
-            if previous is not None and (not isinstance(previous, str)
-                                         or not _SHA.fullmatch(previous)):  # fmt: skip
-                raise FragmentError(f"{label}: frPrevious {previous!r} is no commit")
-            was = {} if previous is None else _files_at(repo, previous)
-            found_at = {path: blob for path, blob in found_at.items() if was.get(path) != blob}
+        with _about(label):
+            if not isinstance(at, str) or not _SHA.fullmatch(at):
+                raise FragmentError(f"frCommit {at!r} is no commit")
+            found_at = candidates(repo, at, key)
             if not found_at:
-                why = STALE_CUT if pr.get("frPreviousCut") is True else STALE
-                stale.append(f"{label}, {why}")
+                missing.append(label)
                 continue
-        rel = pick(repo, at, key, found_at)
-        text = _fr_show(repo, at, rel)
-        if text is None:
-            missing.append(label)
-            continue
-        bump, summary = parse_fr_text(text, f"{at[:12]}:{rel}")
-        found.append(Fragment(Path(rel), bump, summary, literal=True))
+            if "frPrevious" in pr:
+                previous = pr["frPrevious"]
+                if previous is not None and (not isinstance(previous, str)
+                                             or not _SHA.fullmatch(previous)):  # fmt: skip
+                    raise FragmentError(f"frPrevious {previous!r} is no commit")
+                was = {} if previous is None else _files_at(repo, previous)
+                found_at = {path: blob for path, blob in found_at.items() if was.get(path) != blob}
+                if not found_at:
+                    why = STALE_CUT if pr.get("frPreviousCut") is True else STALE
+                    stale.append(f"{label}, {why}")
+                    continue
+            rel = pick(repo, at, key, found_at)
+            text = _fr_show(repo, at, rel)
+            if text is None:
+                raise GitReadError(f"git lists {_named(at, rel)} and cannot read it")
+            bump, summary = parse_fr_text(text, _named(at, rel))
+            found.append(Fragment(Path(rel), bump, summary, literal=True))
     return Released(found, missing, stale)
 
 

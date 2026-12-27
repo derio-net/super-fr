@@ -20,6 +20,7 @@ from typing import Final
 from fr.artifacts import paths
 from fr.artifacts.layout import FEATURE_FILE, repo_rel
 from fr.artifacts.view import _git, _objects, _sizes
+from fr.settings import SettingsError
 
 CHANGE_FILE: Final = "change.yaml"
 MAX_FEATURE_FILE: Final = 256 * 1024
@@ -139,23 +140,28 @@ class ReleaseReader:
             files: dict[str, str] = {}
             for entry in listing.decode("utf-8", "surrogateescape").split("\0"):
                 meta, _, path = entry.partition("\t")
-                if path:
+                if path and meta.split()[1] == "blob":  # a submodule's entry is no file
                     files[path] = meta.split()[2]
             named = {
                 path.removesuffix(f"/{FEATURE_FILE}"): blob
                 for path, blob in files.items()
                 if path.count("/") == 3 and path.endswith(f"/{FEATURE_FILE}")  # noqa: PLR2004
             }
-            self._read(set(named.values()))
+            self._read(commit, {f"{d}/{FEATURE_FILE}": blob for d, blob in named.items()})
             self._trees[commit] = (files, {d: self._claims[blob] for d, blob in named.items()})
         return self._trees[commit]
 
-    def _read(self, blobs: set[str]) -> None:
-        todo = sorted(blobs - self._claims.keys())
+    def _read(self, commit: str, files: dict[str, str]) -> None:
+        """Take what each of *files* (path -> blob id, as *commit* lists them) names. One git
+        does not hold raises `SettingsError`: whose fragment is there cannot be told."""
+        paths_of = {blob: path for path, blob in files.items() if blob not in self._claims}
+        todo = sorted(paths_of)
         sizes = _sizes(self._repo, todo) if todo else {}
         read: dict[str, Claim] = dict.fromkeys(todo, (None, None))
-        small = [blob for blob in todo if sizes.get(blob, 0) <= MAX_FEATURE_FILE]
+        if missing := [paths_of[blob] for blob in todo if blob not in sizes]:
+            raise SettingsError(f"git lists {commit[:12]}:{missing[0]} and cannot read it")
+        small = [blob for blob in todo if sizes[blob] <= MAX_FEATURE_FILE]
         for blob, got in zip(small, _objects(self._repo, small), strict=True):
-            if got is not None and got[1] == b"blob":
+            if got is not None:
                 read[blob] = feature_claim(got[2].decode("utf-8", "replace"))
         self._claims.update(read)  # only once every one was read: a failed read is no claim
