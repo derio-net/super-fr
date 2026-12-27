@@ -458,7 +458,8 @@ def test_the_copys_names_are_the_scripts() -> None:
 
 
 def test_a_feature_file_git_cannot_show_is_unread_never_no_claim(quiet: Product) -> None:
-    """Lens l-errors-r2, in the copy: a digest of `none` would void the approval."""
+    """Lens l-errors-r2, in the copy: a digest of `none` would void the approval. One reader
+    serves every PR of a pass, so the failed read is not remembered as no claim."""
     from fr.placement.release_reader import ReleaseReader
 
     sha = Fr(quiet).push("2026-12-20T10:00:00Z", _feature(A))
@@ -467,8 +468,10 @@ def test_a_feature_file_git_cannot_show_is_unread_never_no_claim(quiet: Product)
         git(quiet.root, "rev-parse", "--git-path", f"objects/{blob[:2]}/{blob[2:]}").strip()
     )
     (quiet.root / held).unlink()
-    with pytest.raises(SettingsError, match=f"{sha[:12]}.*{A}/feature.yaml"):
-        ReleaseReader(quiet.root).candidates(sha, "feat/a", None)
+    reader = ReleaseReader(quiet.root)
+    for branch in ("feat/b", "feat/a"):
+        with pytest.raises(SettingsError, match=f"{sha[:12]}.*{A}/feature.yaml"):
+            reader.candidates(sha, branch, None)
 
 
 def test_the_releases_files_are_read_once_a_commit(

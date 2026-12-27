@@ -313,6 +313,20 @@ def test_a_path_that_is_not_utf8_elsewhere_harms_no_release(repo: Path) -> None:
     assert [f.bump for f in found] == ["patch", "minor"] and not missing
 
 
+def test_a_message_shows_a_file_name_of_fr_as_text(repo: Path) -> None:
+    """Lens l-tests-r10: any writer of `fr` picks the name, and the driver and the check's issue
+    print the message."""
+    changes._CLAIMS.clear()
+    odd = "features/2026-12/x\x1b]0;\udce9"
+    sha = _commit_raw(repo, {
+        f"{odd}/feature.yaml": ("100644", _feature("feat/a").encode()),
+        f"{odd}/change.yaml": ("100644", FRAG.replace("patch", "huge").encode()),
+    })  # fmt: skip
+    with pytest.raises(changes.FragmentError, match="change.yaml") as refused:
+        changes.load_released(repo, [merged(1, "2026-12-02T00:00:00Z", frCommit=sha)], sha)
+    assert str(refused.value).isprintable()
+
+
 @pytest.mark.parametrize("name", ["change.yaml", "feature.yaml"])
 def test_a_listed_file_git_cannot_show_is_said_not_missed(repo: Path, name: str) -> None:
     """Lens l-errors-r2: the listing names it, so it is there: a release without it is wrong."""
