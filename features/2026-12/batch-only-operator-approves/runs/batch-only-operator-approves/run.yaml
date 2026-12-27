@@ -1301,7 +1301,7 @@ steps:
           outcome: done
   lens-review:
     state: running
-    at: '2026-12-27T10:21:21+00:00'
+    at: '2026-12-27T10:26:01+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1508,6 +1508,58 @@ steps:
             changes: []
             predecessor: 895e10e81aefe98d259dc9b08e74fa0efff39ec29f3b35c859b744055a78779f
             revision: a056f003cd333767c71ebadd72c39a54c75254adf8c03748b834d83a65cfd975
+            transitions: []
+          harness: omp
+          session: 57e5a845-1af2-4e24-aabe-305f339d7c15
+          returned: '2026-12-27T10:26:01+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-27T10:26:01+00:00'
+          ticket:
+            id: ff62603ee6928a2f4efbf666cea80fbd9f82875dbfdd0f0285a7f1c7cece2841
+            number: 5
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-only-operator-approves
+            station: reviewer
+            terms:
+              step: lens-review
+              kind: agent
+              agent: null
+              tier: standard
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:plan
+              evidence:
+              - lenses
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-only-operator-approves
+              plan: plan:2026-12-batch-only-operator-approves--only-operator-approves
+            effect: agent
+            inputs:
+              spec: 97dfc301f2042e57d3f7dd59e0da5ef05c5e9bd218d2dd2abf1f3ef78d294544
+              plan: f919bc2d6eff294813fac6db02a90a11ec45f684eb89d48e1565c448125ca882
+            product_head: 067c5584dde7e56cf1dba72d2dc44c8474cab821
+            code_tree: b2ff5495ba0d0a8d01dc86d7063bd089ee95ca56d51d44e7640015278e7ae171
+            changes: []
+            predecessor: ba303ae4c1b593cb6f30f5d0a06276af742f0563768339ed60c88ad4b711aca6
+            revision: f4ceb018f8869f33c471b498336630f4038f26b5db0408b86203b65b87165812
             transitions: []
           harness: omp
           session: 57e5a845-1af2-4e24-aabe-305f339d7c15
