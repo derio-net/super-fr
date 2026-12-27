@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.gates import FinalEnvs, env_of, holds_final
 from fr.labels import APPROVED_FR, held_gates
-from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided, undecided_why, unread_why
+from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided, undecided_why
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import conflict_decision, red_decision
@@ -317,8 +317,9 @@ class QueuePlan:
     # #2181: the pass itself (`held_plan`, `pause_landings`) stopped this plan's release-only
     # train, or its asking whether one is owed
     release_held: bool = False
-    # the PRs, operator entries included, whose approval was not read (`approval.unread_why`):
-    # the pass says nothing new of them on the PR (`queue_comment.CommentBook`)
+    # the PRs, operator entries included, whose label or record could not be judged
+    # (`approval.undecided_why`): the pass says nothing new of them on the PR
+    # (`queue_comment.CommentBook`)
     unread: frozenset[str] = frozenset()
 
 
@@ -1398,7 +1399,7 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
     view = queue_view(plan, qs=qs, known=known)
-    unread = frozenset(k for k, v in qs.approvals.items() if unread_why(v))
+    unread = frozenset(k for k, v in qs.approvals.items() if undecided_why(v))
     return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)),
                    unread=unread)  # fmt: skip
 
