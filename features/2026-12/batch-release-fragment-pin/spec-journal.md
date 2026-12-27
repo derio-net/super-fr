@@ -70,3 +70,6 @@ brings the new driver. The program reads at `fr_sha` then; the check places ever
 ### gate-no-questions-brainstorm · decision · Operator gate `brainstorm` cleared without asking
 
 The operator answered the product questions on super-fr#1971 on 2026-12-22 (push times, not committer dates; the approval stores the digest; the protected record is not planned), and the brief says not to reopen them and to ask only for a real product decision. Exploring the code raised none. Verification follows the sibling delivery of super-fr#1954: sandbox repositories and CI, no step after the merge.
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-release-fragment-pin--fragment-pin-p1 created=2026-12-27T08:00:57+00:00 -->
+### tier-2026-12-batch-release-fragment-pin--fragment-pin-p1 · decision · tier: the phase changes the approval gate and the check before a release tag, which every landing relies on
