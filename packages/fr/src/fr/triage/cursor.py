@@ -236,7 +236,8 @@ def _covers(checkout: Checkout, proven: str, tree: str | None, head: str) -> boo
     (`Checkout.clean_succession`), judged against the default branch as origin has it now. A
     hand-resolved merge or any other commit does not. From a review, whose code *tree* is
     given, to its delivery a change and its revert may lie between, as the operations gate
-    judges it (`Checkout.review_covers`). None when git cannot tell (gh#2174)."""
+    judges it (`Checkout.review_covers`). None when git cannot tell (gh#2174); False when the
+    clone still lacks *proven* once the default branch was fetched, which no later pass mends."""
 
     def follows() -> bool:
         if tree is not None:
@@ -248,7 +249,12 @@ def _covers(checkout: Checkout, proven: str, tree: str | None, head: str) -> boo
     try:
         if follows():
             return True
+    except TriageError, GitUnavailableError:
+        pass  # perhaps only the default branch is stale: fetch it, and ask again
+    try:
         checkout.refresh_remote_branch(checkout.default_branch())
+        if not checkout.has_commit(proven):
+            return False
         return follows()
     except TriageError, GitUnavailableError:
         return None

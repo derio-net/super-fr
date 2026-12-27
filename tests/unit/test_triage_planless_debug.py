@@ -475,6 +475,27 @@ def test_a_checked_fix_is_covered_from_its_checked_commit_by_its_code(
         assert found.admits, (found, facts.batch_prs[0].cursor)
 
 
+def test_a_reviewed_commit_the_clone_does_not_hold_sends_the_run_back_to_its_debug_step(
+    clean_quiet, tmp_path, monkeypatch
+):
+    """The reviewed commit was amended away before delivery and this clone never held it: no
+    later pass can bring it back, so the queue says what leads on and not "read again"."""
+    from fr.run.code_tree import code_tree
+
+    product = clean_quiet
+    doc = _typed(product, tmp_path, monkeypatch)
+    head = _commit(product, "commit", "-q", "--amend", "-m", "fix: better words")
+    steps = doc["steps"]
+    steps["review"]["units"]["step/review"]["attempts"][0]["ticket"]["product_head"] = "12" * 20
+    delivery = steps["deliver"]["units"]["step/deliver"]["attempts"][0]["ticket"]
+    delivery.update(product_head=head, code_tree=code_tree(product.root, head))
+    product.write(
+        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": DECLARATION}
+    )
+    found = _queue(_collect(product, cutover=None)).readiness["a"]
+    assert found.kind == "gate-held" and "--reopen-debug" in found.reason, found.reason
+
+
 def test_a_commit_after_delivery_holds_naming_the_reopening(clean_quiet, tmp_path, monkeypatch):
     product = clean_quiet
     _typed(product, tmp_path, monkeypatch)
