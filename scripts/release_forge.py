@@ -230,9 +230,9 @@ class GateStateUnknownError(Exception):
 def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object] | str:
     """PR *number* as `gh pr list --state merged` would carry it, when the forge reports it
     CLOSED with no `mergedAt` (a push landing GitHub did not mark merged, gh#1705): dated by
-    its first-parent commit, which `landingDated` says (`fr.release_fragments`: the release that
-    landed it says where its fragment was read). Otherwise a short reason string, for the
-    message that names the PR still missing."""
+    its first-parent commit, which `landingDated` says (`fr.release_fragments`: a release that
+    names the PR as landed says where its fragment was read). Otherwise a short reason string,
+    for the message that names the PR still missing."""
     r = cmds.gh_read(["pr", "view", str(number), "--json", MERGED_PR_FIELDS + ",state"])
     if r.returncode != 0:
         return f"gh pr view failed: {(r.stderr or r.stdout).strip()}"
@@ -955,7 +955,7 @@ def placed_prs(
 
 
 FR_TRAILERS_RE = re.compile(
-    r"^(?:fr-commit|last-final|waited|asked): .*$\n?|^fr-queue-v1: \{.*\}\n*\Z", re.MULTILINE
+    r"^(?:fr-commit|landed|last-final|waited|asked): .*$\n?|^fr-queue-v1: \{.*\}\n*\Z", re.MULTILINE
 )
 
 

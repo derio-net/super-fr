@@ -111,7 +111,7 @@ def _release(repo: Path, version: str, *, fr: str = "none", last: str = f"v{BASE
         _git(repo, "rm", "-q", ".changes/fix-a.yaml")  # a final consumes its fragments
     _git(repo, "add", "-A")
     message = (f"release: v{version}\n\n### Patch changes\n\n- a fix\n\n"
-               f"fr-commit: {fr}\nlast-final: {last}\nwaited: {waited}")  # fmt: skip
+               f"fr-commit: {fr}\nlanded: #1\nlast-final: {last}\nwaited: {waited}")  # fmt: skip
     _git(repo, "commit", "-q", "--cleanup=verbatim", "-m", message, bot=bot)
     return _git(repo, "rev-parse", "HEAD").strip()
 
@@ -449,7 +449,7 @@ def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Pa
     assert notes == (
         "### Patch changes\n\n- notes mention fr-queue-v1: in prose\nfr-queue-v1: example"
     )
-    for trailer in ("fr-commit:", "last-final:", "waited:", "asked:"):
+    for trailer in ("fr-commit:", "landed:", "last-final:", "waited:", "asked:"):
         assert trailer not in notes
 
 

@@ -231,7 +231,7 @@ def test_a_pr_dated_by_its_landing_is_read_where_its_release_read_it(box: Sandbo
     pr = _pr(4, "2026-12-20T10:59:58Z", landing=landing, landingDated=True)
     (got,) = _place(box, [pr], three)
     assert got["frCommit"] == one  # no release holds it yet: by its landing's date
-    box.release("1.0.1", two)
+    box.release("1.0.1", two, [3, 4])
     (got,) = _place(box, [pr], three)
     assert got["frCommit"] == two  # what the driver read, whatever its clock said
     (got,) = _place(box, [pr], one)
@@ -244,11 +244,15 @@ def test_a_pr_dated_by_its_landing_is_read_where_its_release_read_it(box: Sandbo
     assert got["frPrevious"] == two
 
 
-def test_a_release_made_alone_did_not_read_the_pr_in_its_slot(box: Sandbox) -> None:
-    """The release of PRs landed before it read them by their landing's date."""
+@pytest.mark.parametrize("landed", [[], [5, 44], None], ids=["alone", "others", "not-said"])
+def test_a_release_that_did_not_land_the_pr_places_it_by_its_landings_date(
+    box: Sandbox, landed: list[int] | None
+) -> None:
+    """Review p1-r10: the first release that holds a PR read it by that date too, unless the PR
+    was in its slot, which the release commit says."""
     one, two, three = _three(box)
     landing = box.main("feat: a (#4)")
-    box.release("1.0.1", two, only=True)
+    box.release("1.0.1", two, landed)
     pr = _pr(4, "2026-12-20T10:59:58Z", landing=landing, landingDated=True)
     (got,) = _place(box, [pr], three)
     assert got["frCommit"] == one

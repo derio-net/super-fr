@@ -70,11 +70,16 @@ class Sandbox:
                 who=BOT if bot else None)  # fmt: skip
         return run_git(self.root, "rev-parse", "HEAD")
 
-    def release(self, version: str, fr_commit: str, *, only: bool = False, when: str = "") -> str:
-        """The queue's release commit: a slot's, or with *only* a release-only train's."""
-        record = {"previous": run_git(self.root, "rev-parse", "HEAD"), "only": only}
-        body = f"fr-commit: {fr_commit}\nlast-final: v1.0.0\nwaited: none\nfr-queue-v1: " + (
-            json.dumps(record, separators=(",", ":"))
+    def release(
+        self, version: str, fr_commit: str, landed: list[int] | None, *, when: str = ""
+    ) -> str:
+        """The queue's release commit of the slot that held the PRs *landed* (none: a release-only
+        train's), or with None one made by a release program that does not record them."""
+        record = {"previous": run_git(self.root, "rev-parse", "HEAD"), "only": landed == []}
+        said = " ".join(f"#{n}" for n in landed or []) or "none"
+        trailer = "" if landed is None else f"landed: {said}\n"
+        body = f"fr-commit: {fr_commit}\n{trailer}last-final: v1.0.0\nwaited: none\n" + (
+            "fr-queue-v1: " + json.dumps(record, separators=(",", ":"))
         )
         return self.main(f"release: v{version}", body, bot=True, when=when)
 

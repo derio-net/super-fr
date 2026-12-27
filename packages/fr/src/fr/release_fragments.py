@@ -10,7 +10,9 @@ none), from which the fragment must have changed to count. `scripts/changes.py` 
 A PR that the forge closed without marking it merged has no merge time from the forge: its
 record is dated by its landing commit, whose clock is the driver's, and says so
 (`landingDated`). The release that landed it read its fragment at the `fr` commit it recorded,
-so it is placed there; the date decides only while no release holds it.
+so it is placed there; which PRs a release landed is what its commit says (`landed: #12 #13`,
+written by `scripts/release_program.py`), never the shape of the history: a PR can land with no
+release, and the next slot's release then holds it too. The date decides for any other.
 
 The driver (`fr.triage.release_facts`) and the check before the tag (`fr release fragments`)
 both call `place`, so they give the same answer for the same history. It imports no command
@@ -19,7 +21,6 @@ module, no typer and no console.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from datetime import datetime
@@ -28,13 +29,13 @@ from typing import Any, NamedTuple, Protocol
 
 from fr.git import GitUnavailableError, git_answer
 from fr.placement.pushlog import At, PushLog, Untold
-from fr.queue_slot import RELEASE_SUBJECT, TRAILER
+from fr.queue_slot import RELEASE_SUBJECT
 from fr.triage.timestamps import parse_aware
 
 RELEASE_BOT = "github-actions[bot]"
 """The release bot's name, as `scripts/release_program.py`'s `BOT_NAME`."""
 _FR_COMMIT = re.compile(r"^fr-commit: (\S+)\s*$", re.MULTILINE)
-_QUEUE = re.compile(rf"^{re.escape(TRAILER)}(.*)$", re.MULTILINE)
+_LANDED = re.compile(r"^landed: ((?:#\d+ ?)+)$", re.MULTILINE)
 _OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 WAY_OUT = (
     "a final tag set by hand on a later commit of the default branch ends the release's need "
@@ -55,8 +56,8 @@ class FirstRelease(NamedTuple):
     """The first release commit that holds a PR's landing."""
 
     fr_commit: str
-    alone: bool
-    """It was made for PRs that had landed before it (a release-only train), not in their slot."""
+    landed: frozenset[int]
+    """The PRs of its slot, as it says itself; none for one made before it did."""
 
 
 class ReleaseGit(Protocol):
@@ -119,18 +120,13 @@ def _first_of(commits: Sequence[str]) -> FirstRelease | None:
         if author == committer == RELEASE_BOT and RELEASE_SUBJECT.fullmatch(subject):
             found = _FR_COMMIT.search(body)
             said = found.group(1) if found else "none"
-            return None if said == "none" else FirstRelease(said, _alone(body))
+            return None if said == "none" else FirstRelease(said, _landed(body))
     return None
 
 
-def _alone(body: str) -> bool:
-    """Whether the queue's record on a release commit says that its slot held no PR."""
-    found = _QUEUE.search(body)
-    try:
-        record = json.loads(found.group(1)) if found else None
-    except ValueError:
-        return False
-    return isinstance(record, dict) and record.get("only") is True
+def _landed(body: str) -> frozenset[int]:
+    found = _LANDED.findall(body)  # the trailers come last, after the notes
+    return frozenset(int(n[1:]) for n in found[-1].split()) if found else frozenset()
 
 
 def head_key(pr: Mapping[str, Any]) -> str | None:
@@ -161,7 +157,8 @@ def place(
     """Each of *prs* with `frCommit` and, when an earlier PR merged from its head (*earlier*:
     head branch -> the PRs merged from it), `frPrevious`. *cap* is the release's `fr` commit:
     no fragment is read later than it, nor later than the `fr-commit:` of the first release
-    commit that holds the PR's `landing`; one marked `landingDated` is read at that commit.
+    commit that holds the PR's `landing`; one marked `landingDated` is read at that commit
+    when the release says it landed the PR.
     The PRs in *unlanded* (a slot's own) are read at *cap*. Raises `PlaceError` naming the PR
     when where `fr` stood cannot be told, and `PlaceGitError` when git cannot answer."""
     out: list[dict[str, Any]] = []
@@ -205,11 +202,11 @@ def _first_release(pr: Mapping[str, Any], git: ReleaseGit) -> FirstRelease | Non
 
 def _read_by_its_release(pr: Mapping[str, Any], git: ReleaseGit) -> str | None:
     """The `fr` commit the release that landed *pr* read its fragment at, for a PR dated by its
-    landing commit; None for any other, and while no such release holds it."""
+    landing commit; None for any other, and when no release says it landed *pr*."""
     if pr.get("landingDated") is not True:
         return None
     first = _first_release(pr, git)
-    return None if first is None or first.alone else first.fr_commit
+    return first.fr_commit if first is not None and pr.get("number") in first.landed else None
 
 
 def _capped(number: object, got: At, cap: str, whose: str, git: ReleaseGit) -> str:

@@ -1251,6 +1251,8 @@ def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> Non
     waits = slot_facts(inputs, [2], NOW)
     assert waits["waiting"] == [{"number": 2, "gates": ["tester"], "final": ["tester"]}]
     assert [p["number"] for p in waits["prs"]] == [1, 2]
+    assert waits["slot"] == [2]  # what the release commit records as landed with it
+    assert slot_facts(inputs, [], NOW)["slot"] == []
     unread = slot_facts(inputs, [2, 3], NOW)  # a slot PR whose labels were not read
     assert unread["waiting"] is None and "#3" in unread["unknown"]
 

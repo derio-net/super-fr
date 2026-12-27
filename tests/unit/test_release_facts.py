@@ -539,6 +539,8 @@ class History:
     box: Any
     landings: dict[int, str]
     earlier: dict[str, list[dict[str, object]]]
+    heads: dict[int, str] = field(default_factory=dict)
+    """The head of each PR that is not `feat/x`'s."""
     slot: list[int] = field(default_factory=list)
     """The PRs of the slot the driver builds before the check reads its release."""
     land: Callable[[], None] = lambda: None
@@ -566,7 +568,7 @@ def _history(tmp_path: Path, case: str) -> History:
 
     def slot_lands(at: str) -> None:
         got.landings[2] = box.main("feat: x (#2)", when=at)
-        box.release("1.0.1", box.moves[0].after, when=at)
+        box.release("1.0.1", box.moves[0].after, [2], when=at)
         run_git(box.root, *push)
 
     if case == "reused far back":
@@ -579,7 +581,7 @@ def _history(tmp_path: Path, case: str) -> History:
         merged(2, "2026-12-20T13:00:00Z" if case == "train" else "2026-12-20T11:00:00Z")
     elif case == "the previous PR closed unmerged":  # #2 reuses its head and its fragment
         got.landings[1] = box.main("feat: x (#1)", when="2026-12-20T09:30:00Z")
-        box.release("1.0.1-rc.1", first, when="2026-12-20T09:30:01Z")
+        box.release("1.0.1-rc.1", first, [1], when="2026-12-20T09:30:01Z")
         box.fr("2026-12-20T10:00:00Z")
         got.slot = [2]
         got.land = lambda: slot_lands("2026-12-20T11:00:00Z")
@@ -588,13 +590,18 @@ def _history(tmp_path: Path, case: str) -> History:
         box.fr("2026-12-20T11:30:00Z")
         got.slot = [2]
         got.land = lambda: slot_lands("2026-12-20T10:59:58Z")
+    elif case == "closed unmerged, then another PR's release":  # #1 landed with no release
+        got.landings[1] = box.main("feat: x (#1)", when="2026-12-20T10:00:00Z")
+        box.fr("2026-12-20T11:00:00Z", edited)  # what nobody reviewed
+        got.heads, got.earlier["feat/y"], got.slot = {2: "feat/y"}, [], [2]
+        got.land = lambda: slot_lands("2026-12-20T12:00:00Z")
     else:
         assert case == "closed unmerged, then released alone"
         got.landings[2] = box.main("feat: x (#2)", when="2026-12-20T10:00:00Z")
         tip = box.fr("2026-12-20T12:00:00Z", edited)
 
         def alone() -> None:
-            box.release("1.0.1", tip, only=True, when="2026-12-20T13:00:00Z")
+            box.release("1.0.1", tip, [], when="2026-12-20T13:00:00Z")
             run_git(box.root, *push)
 
         got.land = alone
@@ -622,7 +629,8 @@ def _checked(history: History) -> list[dict[str, Any]]:
     def read(args: list[str]) -> subprocess.CompletedProcess[str]:
         if args[:2] == ["pr", "view"]:
             view = {"number": int(args[2]), "state": "CLOSED", "mergedAt": None,
-                    "headRefName": "feat/x", "isCrossRepository": False}  # fmt: skip
+                    "headRefName": history.heads.get(int(args[2]), "feat/x"),
+                    "isCrossRepository": False}  # fmt: skip
             return subprocess.CompletedProcess(args, 0, json.dumps(view), "")
         return reads(args)
 
@@ -641,7 +649,8 @@ def _checked(history: History) -> list[dict[str, Any]]:
 @pytest.mark.parametrize(
     "case",
     ["edited after", "reused far back", "train", "the previous PR closed unmerged",
-     "a clock two seconds slow", "closed unmerged, then released alone"],
+     "a clock two seconds slow", "closed unmerged, then released alone",
+     "closed unmerged, then another PR's release"],
 )  # fmt: skip
 def test_the_driver_and_the_check_place_the_same(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
@@ -669,12 +678,13 @@ def test_the_driver_and_the_check_place_the_same(
             return branch_moves_of(lambda _c: (lambda p: (p["entries"], p["next"]))(next(read)),
                                    pages_)  # fmt: skip
 
-    client = Forge({n: {**_view([]), "head_ref": "feat/x"} for n in (1, 2)})
+    heads = {n: history.heads.get(n, "feat/x") for n in (1, 2)}
+    client = Forge({n: {**_view([]), "head_ref": head} for n, head in heads.items()})
     client.by_head = history.earlier["feat/x"]
 
     def driver(slot: list[int]) -> list[tuple[object, ...]]:
         entries = [EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=n, title="t", head=B,
-                              head_ref="feat/x", fragment="d") for n in slot]  # fmt: skip
+                              head_ref=heads[n], fragment="d") for n in slot]  # fmt: skip
         got = release_facts.release_inputs(
             Checkout(box.root), client, "o/r", "main", entries, placement="quiet", envs=None,
             envs_missing=None,
@@ -699,8 +709,11 @@ def test_the_driver_and_the_check_place_the_same(
             "the previous PR closed unmerged": (tip, first),
             "a clock two seconds slow": (tip, "-"),
             "closed unmerged, then released alone": (first, "-"),
+            "closed unmerged, then another PR's release": (tip, "-"),
         }
         assert built[-1] == (2, *want[case])
+    if history.heads:
+        assert built[0] == (1, first, "-")
 
 
 # -- a slot is built only on the fragment its approval holds (R11) ------------------------------

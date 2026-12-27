@@ -235,6 +235,30 @@ def test_quiet_fragments_are_read_where_each_record_places_them(tmp_path: Path, 
     assert set(_git(tree, "diff", "--name-only", "HEAD^", "HEAD").split()) <= VERSION_FILES
 
 
+@pytest.mark.parametrize(
+    ("slot", "said"),
+    [([12, 13], "landed: #12 #13"), ([], "landed: none"), (None, None)],
+)
+def test_the_commit_records_the_prs_of_its_slot(
+    tmp_path: Path, tree: Path, slot: list[int] | None, said: str | None
+) -> None:
+    """spec 2026-12-batch-release-fragment-pin R1: `fr.release_fragments` reads it back. The
+    facts of an older driver name no slot, and then nothing is said."""
+    tagged = _tags(tree, "v4.23.0")
+    _commit(tree, {".changes/feat-x.yaml": "bump: minor\nsummary: a change\n"})
+    extra = {} if slot is None else {"slot": slot}
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], **extra})
+    assert code == 0, answer
+    lines = [x for x in answer["message"].splitlines() if x.startswith("landed:")]
+    assert lines == ([] if said is None else [said])
+
+
+def test_a_slot_that_is_no_list_of_prs_refuses(tmp_path: Path, tree: Path) -> None:
+    code, answer = _run(tmp_path, tree, {"tags": _tags(tree, "v4.23.0"), "waiting": [],
+                                         "slot": ["12"]})  # fmt: skip
+    assert code == 1 and "`slot`" in answer["error"]
+
+
 def test_a_pr_merged_before_fr_existed_has_no_fragment(tmp_path: Path, tree: Path) -> None:
     tagged = _tags(tree, "v4.23.0")
     (fr_sha,) = _fr(tree, "minor s")

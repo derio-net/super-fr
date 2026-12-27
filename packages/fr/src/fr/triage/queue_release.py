@@ -107,8 +107,9 @@ def slot_facts(
     (the slot's build): the merged PRs since the last final plus the slot's, whose fragments
     are read at the `fr` tip. A slot PR whose
     labels were not read, or a gate state already unknown, makes `waiting` null (R35a: an
-    unknown gate state gives a candidate, never a final). *version*: the number the operator
-    asked for (`fr triage queue release --version`, R52), else none."""
+    unknown gate state gives a candidate, never a final). `slot` names the slot's own PRs, which
+    the release commit records as landed with it (`fr.release_fragments`). *version*: the number
+    the operator asked for (`fr triage queue release --version`, R52), else none."""
     stamp = at.isoformat().replace("+00:00", "Z")
     slot = []
     unread = inputs.unknown
@@ -140,6 +141,7 @@ def slot_facts(
         "unknown": unread,
         "environments": None if inputs.envs is None else dict(inputs.envs),
         "fr_sha": inputs.fr_sha,
+        "slot": list(prs),
         "prs": [_fragment_record(p) for p in every],
     }
 

@@ -181,15 +181,16 @@ commit. A push in the same second as the merge counts as after it. The release n
 reads later than its own `fr-commit:`, nor later than the `fr-commit:` of the first
 release commit that holds the PR, so a candidate and its final read the same fragment. A
 landed PR that the forge closed without marking it merged has no merge time from the
-forge. It is read at the `fr-commit:` of the release that landed it, and by its landing
-commit's date while no release holds it. When the log cannot say where `fr` stood, the
-release is not made and the check does not tag; both name the PR and why. When the log
-is cut before a merge, a final tag set by hand on a later commit of the default branch
-ends the need to read back that far. A reused branch's fragment counts only when a
-commit after the previous merge from that head changed it; one that does not is left out
-and named. The driver and the check place every PR with the same code
-(`fr.release_fragments.place`); the check reads the log with the workflow's token, and
-decides with no forge credential.
+forge. A release commit names the PRs of its own slot (`landed: #12 #13`). When it names
+this one, the fragment is read at its `fr-commit:`, as the release read it. Otherwise
+the date of the landing commit decides: no release landed it, or one that does not say.
+When the log cannot say where `fr` stood, the release is not made and the check does not
+tag; both name the PR and why. When the log is cut before a merge, a final tag set by
+hand on a later commit of the default branch ends the need to read back that far. A
+reused branch's fragment counts only when a commit after the previous merge from that
+head changed it; one that does not is left out and named. The driver and the check place
+every PR with the same code (`fr.release_fragments.place`); the check reads the log with
+the workflow's token, and decides with no forge credential.
 
 **The approval.** Under quiet an approval records the SHA-256 of the PR's change
 fragment beside its patch-id. A later change voids it like a changed diff: the label is

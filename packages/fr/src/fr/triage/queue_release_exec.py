@@ -39,7 +39,8 @@ from fr.triage.queue_release import ReleaseInputs
 
 NOTES_TRAILERS = ("fr-commit:", TRAILER)
 """The release commit's lines that record where its inputs were read, not what it releases: a
-move of the `fr` branch alone does not change a release (R53a compares kind, number, notes)."""
+move of the `fr` branch alone does not change a release (R53a compares kind, number, notes).
+`landed:` is compared: the same slot says the same."""
 
 
 class ReleaseTamperedError(MergeStopError):
