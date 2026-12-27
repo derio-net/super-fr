@@ -111,9 +111,15 @@ rows:
       be finished, and a review without any fix resolves as it did before.
     origin:
     - spec:2026-12-batch-review-convergence#R18
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fix_check.py#test_the_run_kind_is_fifteen_and_its_hop_from_fourteen_is_stamp_only
+      - super-fr:tests/unit/test_review_reissue.py#test_a_review_held_over_an_older_journal_resolves_after_the_hop
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_upgrade_in_flight
+    status: ci
+    notes: Built and reviewed for the run, journal and record versions; walked on the
+      installed build
     verify: candidate
     scenario: tests/scenarios/review-upgrade-in-flight.sh
   - id: review-one-procedure-everywhere
