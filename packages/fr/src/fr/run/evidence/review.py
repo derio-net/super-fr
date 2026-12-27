@@ -34,7 +34,7 @@ from fr.run.unobserved import note_unobserved, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Warn
 
 if TYPE_CHECKING:
-    from fr.run.checkers import Returned, Views
+    from fr.run.checkers import Broken, Returned, Views
     from fr.run.observed import ChildDispatch
 
 
@@ -479,11 +479,11 @@ def check_returned_findings(
     problems += reused(line, returned, entries)
     problems += answer_problems(line, returned, entries)
     own = id_grammar_for(target)[0]
-    for agent, why, in_check in returned.broken:
-        said = returned.of(agent)
+    for block in returned.broken:
+        agent = block.agent
         # An unnamed child whose block is well-formed in ANOTHER target's grammar
         # reviewed something else (a phase, the fix, the spec): not this review's.
-        if agent != reviewer and not in_check and said and _foreign_block(said.review or "", own):
+        if agent != reviewer and block.check is None and foreign_block(block.text, own):
             warn(
                 Say(
                     f"[yellow]{key}: child {agent} returned a review-findings "
@@ -493,7 +493,7 @@ def check_returned_findings(
                 )
             )
             continue
-        problems.append(f"{agent}: {why}. {send_back(state, agent)}")
+        problems.append(send_back(state, block))
         malformed = True  # refused below; its corrected return is judged afresh
     findings = returned.findings
     owned = owned_id_grammars(target)
@@ -544,15 +544,22 @@ def check_returned_findings(
         )
 
 
-def send_back(state: RunState | None, agent: str) -> str:
-    """What leads on from a findings block of `agent` fr cannot read. What it holds may be a
-    finding, so no other agent's return stands in for it: `agent` returns it again, or the
-    review is issued anew."""
+def send_back(state: RunState | None, block: Broken) -> str:
+    """What fr cannot read of a findings block, and what leads on. What it holds may be a
+    finding, so no other agent's return stands in for it: its agent returns it again, or the
+    review is issued anew, which keeps the block as an open finding."""
+    agent, why = block.agent, f"{block.agent}: {block.why}."
     # Never the claim that abandons: its revision is the one this refused return would write.
     anew = f" (`fr run advance {state.run} --redispatch`)" if state is not None else ""
+    if block.final:
+        return (
+            f"{why} It has answered a later round over the same commits since, and fr cannot tell "
+            f"what became of a line that gave no id. Abandon and reissue the review{anew}: fr "
+            "keeps the block as an open finding"
+        )
     return (
-        f"Send {agent} back to give its whole answer again, every block of it: fr takes its last "
-        f"one. When it cannot be resumed, abandon and reissue the review{anew}"
+        f"{why} Send {agent} back to give its whole answer again, every block of it: fr takes "
+        f"its last one. When it cannot be resumed, abandon and reissue the review{anew}"
     )
 
 
@@ -610,7 +617,7 @@ def unreturned_since(
     ]
 
 
-def _foreign_block(text: str, own: re.Pattern[str]) -> bool:
+def foreign_block(text: str, own: re.Pattern[str]) -> bool:
     """Whether *text*'s block parses under a review grammar other than *own* (phase,
     debug, spec): the return of a reviewer of another target."""
     from fr.run.review_return import (

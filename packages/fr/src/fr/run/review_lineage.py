@@ -21,7 +21,6 @@ Engine code: no `typer`, no `rich`, no `fr.commands` (`tests/unit/test_run_write
 from __future__ import annotations
 
 import re
-import sys
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,7 +34,7 @@ from fr.run.review_return import ReviewFindingsBlockError, parse_prior_findings,
 
 if TYPE_CHECKING:
     from fr.journal.model import JournalEntry
-    from fr.run.checkers import Returned
+    from fr.run.checkers import Broken, Finding, Returned
     from fr.run.evidence.target import EvidenceTarget
 
 
@@ -372,6 +371,34 @@ def answer_problems(
 # --- R15: an abandoned review keeps what was found ---------------------------------------
 
 
+@dataclass(frozen=True)
+class _Found:
+    """A finding of an abandoned review, for its journal entry."""
+
+    scope: str
+    title: str
+    body: str
+    link: str | None = None
+    answer: str | None = None
+    """What a fix check last said of it."""
+
+    def entry(self, fid: str, scope: str, phase: int | None, created: str) -> JournalEntry:
+        from fr.journal.model import JournalEntry
+
+        return JournalEntry(
+            kind="finding",
+            scope=scope,  # type: ignore[arg-type]
+            id=fid,
+            created=created,
+            phase=phase,
+            title=self.title or fid,
+            body=self.body,
+            state="fixed" if self.answer == "fixed" else "open",
+            review_scope=self.scope if self.scope in ("in", "out") else None,  # type: ignore[arg-type]
+            same_as=self.link if self.link != fid else None,
+        )
+
+
 def keep(
     root: Path,
     state: RunState,
@@ -381,10 +408,12 @@ def keep(
     env: Mapping[str, str] | None = None,
 ) -> None:
     """Hold, for the write that closes `attempts` of the review `key`, a journal entry for
-    each finding their agents returned that the review's journal lacks (R15). Nothing already
-    recorded changes, and holding twice adds nothing twice. Says on stderr when a return
-    cannot be read and the draft step record stands in."""
-    from fr.journal.model import JournalEntry, journal_now
+    each finding their agents returned that the review's journal lacks (R15), with the link its
+    reviewer gave it. A finding returned under an id another one has gets the next free id, and
+    a findings block fr cannot parse is kept whole as one open finding. Nothing already recorded
+    changes, and holding twice adds nothing twice. Says on stderr what of this is not as it was
+    returned, and when the draft step record stands in for what cannot be read."""
+    from fr.journal.model import journal_now
     from fr.run.rounds import review_of
     from fr.run.writes import hold_entries
 
@@ -397,40 +426,134 @@ def keep(
         if where is None:
             continue
         scope, slug, path = where
-        known = {e.id for e in journal(root, state, target)}
+        entries = journal(root, state, target)
+        line = lineage(state, owner, key, target, entries, env, of=attempt)
         found = fix_check.returned_findings(state, key, attempt, target, env)
-        rows = {
-            f.id: (f.scope, f.summary, f.agent) for f in (found.findings.values() if found else ())
-        }
-        checked = fix_check.answers_of(_settled(root, state, key, attempt, env))
-        answers = {fid: a for fid, a in checked.items() if fid in rows}  # never a draft's
-        if found is None or found.unread:
-            drafted = _drafted(root, state, key, target)
-            lost = ", ".join(found.unread) if found is not None else "this review's agents"
-            print(
-                f"{key}: fr cannot read what {lost} returned; the findings of the draft step "
-                f"record are kept as open ({', '.join(sorted(drafted)) or 'none'})",
-                file=sys.stderr,
-            )
-            rows |= {fid: row for fid, row in drafted.items() if fid not in rows}
+        answers = fix_check.answers_of(_settled(root, state, key, attempt, env))
+        rows, others, notes = _to_keep(root, state, key, target, line, entries, found, answers)
+        new = {fid: row for fid, row in rows.items() if fid not in {e.id for e in entries}}
+        used = {*taken(root, state, owner, key, target, env), *new}
+        said_before = {(e.title, e.body.strip()) for e in entries}
+        for series, other, says in others:
+            if (other.title, other.body.strip()) in said_before:
+                continue
+            fid = f"{series}{_after(series, used)}"
+            used.add(fid)
+            new[fid] = other
+            notes.append(f"{key}: {says} is kept as {fid} (open)")
         stamp = journal_now()
-        entries = [
-            JournalEntry(
-                kind="finding",
-                scope=scope,  # type: ignore[arg-type]
-                id=fid,
-                created=stamp,
-                phase=target.phase,
-                title=" ".join(summary.split()) or fid,
-                body=f"Returned by {agent} to a review that was abandoned (ticket "
-                f"{ticket.id[:12]}); kept by fr at the abandon.",
-                state="fixed" if answers.get(fid) == "fixed" else "open",
-                review_scope=tag if tag in ("in", "out") else None,  # type: ignore[arg-type]
+        kept = [f.entry(fid, scope, target.phase, stamp) for fid, f in sorted(new.items())]
+        hold_entries(path, slug, kept, notes)
+
+
+def _to_keep(
+    root: Path,
+    state: RunState,
+    key: str,
+    target: EvidenceTarget,
+    line: Lineage,
+    entries: list[JournalEntry],
+    found: Returned | None,
+    answers: Mapping[str, str],
+) -> tuple[dict[str, _Found], list[tuple[str, _Found, str]], list[str]]:
+    """`(findings by id, those that need a free id, what to say)`, the second as `(series,
+    finding, what fr says of it)`: what the agents of an abandoned review returned, and the
+    draft step record's findings where a return or a block cannot be read."""
+    assert line.ticket is not None
+    of = (
+        f"to a review that was abandoned (ticket {line.ticket.id[:12]}); kept by fr at the abandon."
+    )
+    filed = {e.id: e for e in entries if e.kind == "finding" and e.resolves is None}
+    returned = found.findings if found is not None else {}
+    broken = _broken(found, target)
+
+    def row(f: Finding, *, renamed: bool = False) -> _Found:
+        link = same_as_of(f.summary)
+        if link is not None and not _is_earlier(line, link, filed, returned):
+            link = None
+        return _Found(
+            f.scope,
+            " ".join(f.summary.split()),
+            f"Returned by {f.agent} {f'as {f.id}, the id of another finding, ' if renamed else ''}"
+            f"{of}",
+            link,
+            None if renamed else answers.get(f.id),
+        )
+
+    rows: dict[str, _Found] = {}
+    others: list[tuple[str, _Found, str]] = []
+    notes: list[str] = []
+    twice = [clash.second for clash in found.clashes] if found is not None else []
+    for f in returned.values():
+        there = filed.get(f.id) if f.id in line.ids else None
+        if there is None:
+            rows[f.id] = row(f)
+        elif there.title != " ".join(f.summary.split()):  # not that finding said once more
+            twice.append(f)
+    for f in twice:
+        says = f"{f.id} names two findings: the one of {f.agent}"
+        others.append((f.id.rstrip("0123456789"), row(f, renamed=True), says))
+    if found is None or found.unread or broken:
+        drafted = {
+            fid: _Found(tag, title, f"Returned by {who} {of}")
+            for fid, (tag, title, who) in _drafted(root, state, key, target).items()
+        }
+        lost = found.unread if found is not None else ("this review's agents",)
+        lost = tuple(dict.fromkeys((*lost, *(b.agent for b in broken))))
+        notes.append(
+            f"{key}: fr cannot read what {', '.join(lost)} returned; the findings of the draft "
+            f"step record are kept as open ({', '.join(sorted(drafted)) or 'none'})"
+        )
+        rows = {**drafted, **rows}
+    for b in broken:
+        quoted = "\n".join(f"> {x}" for x in b.block.splitlines())
+        title = " ".join(f"{b.agent} returned findings fr could not read: {b.block}".split())
+        others.append(
+            (
+                _series_of(root, state, target, b),
+                _Found("in", title, f"Returned by {b.agent} {of} {b.why}:\n\n{quoted}"),
+                f"the findings block of {b.agent} that fr could not read",
             )
-            for fid, (tag, summary, agent) in sorted(rows.items())
-            if fid not in known
-        ]
-        hold_entries(path, slug, entries)
+        )
+    return rows, others, notes
+
+
+def _broken(found: Returned | None, target: EvidenceTarget) -> list[Broken]:
+    """The blocks fr cannot parse, less those of an agent that reviewed something else."""
+    from fr.run.checkers import grammar_of
+    from fr.run.evidence.review import foreign_block
+
+    own = grammar_of(target)[0]
+    return [
+        b
+        for b in (found.broken if found is not None else ())
+        if b.check is not None or not foreign_block(b.text, own)
+    ]
+
+
+def _series_of(root: Path, state: RunState, target: EvidenceTarget, broken: Broken) -> str:
+    """The id series a finding made of a broken block is numbered in; for a lens review, the
+    one of the lens its agent names, else of the findings its round names, else of the first
+    lens in the set."""
+    if not target.feature:
+        return f"p{target.phase}-r" if target.phase is not None else "d-r"
+    from fr.lenses.accumulate import lens_set
+    from fr.lenses.model import LensError
+    from fr.lenses.review import ReviewLensBlockError, parse_review_lens
+
+    try:
+        if (block := parse_review_lens(broken.text)) is not None:
+            return f"l-{block[0]}-r"
+    except ReviewLensBlockError:
+        pass  # the block is as broken as the other: the lens is told otherwise
+    text = " ".join([broken.block, *(broken.check.findings if broken.check else ())])
+    if named := re.search(r"\b(l-[a-z][a-z0-9-]*-r)[1-9]", text):
+        return named[1]
+    try:
+        ids = lens_set(root, state).ids
+    except LensError:
+        ids = ()
+    return f"l-{ids[0] if ids else 'review'}-r"
 
 
 def _settled(

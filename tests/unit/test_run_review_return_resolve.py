@@ -788,11 +788,11 @@ def test_an_unnamed_child_in_another_reviews_grammar_is_skipped_and_warned(
 def test_without_the_skip_the_foreign_child_would_refuse(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The skip is load-bearing: with `_foreign_block` answering no, the same window
+    """The skip is load-bearing: with `foreign_block` answering no, the same window
     refuses on the unnamed child's block."""
     import fr.run.evidence.review as review
 
-    monkeypatch.setattr(review, "_foreign_block", lambda text, own: False)
+    monkeypatch.setattr(review, "foreign_block", lambda text, own: False)
     result = _spec_review_with_foreign_child(tmp_path)
 
     assert result.exit_code == 2, result.output

@@ -299,8 +299,8 @@ def closed_findings_witness(
             + (
                 ""
                 if target.scope == "spec"
-                else " A fix is checked before it is closed fixed: commit it and run `fr run "
-                "fix-check` with its id, one of at most 3 rounds."
+                else " A fix is checked before it is closed fixed, where fr can read a checker: "
+                "commit it and run `fr run fix-check` with its id, one of at most 3 rounds."
             )
             + " Close each one:",
             soft_wrap=True,

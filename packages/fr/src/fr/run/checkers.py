@@ -379,6 +379,27 @@ class Clash:
 
 
 @dataclass(frozen=True)
+class Broken:
+    """A standing review-findings block fr cannot parse, and what may be lost with it."""
+
+    agent: str
+    why: str
+    text: str
+    """The whole answer that holds it."""
+    check: Round | None = None
+    """The round it was given in; None in a whole review."""
+    final: bool = False
+    """It can no longer be corrected: the agent answered a later round over the same commits, so
+    what it says now is an answer to that one, and a line here gave no id to hold it against."""
+
+    @property
+    def block(self) -> str:
+        from fr.run.review_return import FENCE, last_block
+
+        return (last_block(self.text, FENCE) or "").strip()
+
+
+@dataclass(frozen=True)
 class AgentReturn:
     """What one agent said since the review was issued, oldest first."""
 
@@ -431,8 +452,7 @@ class Returned:
     agents: tuple[AgentReturn, ...]
     findings: dict[str, Finding]
     clashes: tuple[Clash, ...]
-    broken: tuple[tuple[str, str, bool], ...]
-    """`(agent, why, in a check)`: a standing review-findings block fr cannot parse."""
+    broken: tuple[Broken, ...]
     reviewed: bool
     """A reviewer returned a review-findings block, `none` included."""
     unread: tuple[str, ...]
@@ -524,7 +544,7 @@ def collect(
 
     claims: list[Finding] = []
     older: list[Finding] = []
-    broken: list[tuple[str, str, bool]] = []
+    broken: list[Broken] = []
     for a in agents:
         first: dict[str, _dt.datetime] = {}
         standing = a.review
@@ -540,8 +560,11 @@ def collect(
             try:
                 rows = parse_review_findings(answer, id_re=grammar, id_hint=hint)
             except ReviewFindingsBlockError as e:
-                if round_ is None or not _answered_again(a, round_, grammar, answer):
-                    broken.append((a.agent, str(e), round_ is not None))
+                later = _later_answers(a, round_) if round_ is not None else []
+                ids = _ids_of(answer, grammar)
+                if ids is None or not any(_repeats_all(ids, text, grammar) for text in later):
+                    final = bool(later) and ids is None
+                    broken.append(Broken(a.agent, str(e), answer, round_, final))
                 continue
             claims += [
                 Finding(fid, scope, summary, a.agent, when or first[fid], a.session, round_)
@@ -570,20 +593,34 @@ def collect(
     )
 
 
-def _answered_again(a: AgentReturn, round_: Round, grammar: re.Pattern[str], broken: str) -> bool:
-    """Whether `a` answered a later round over the commits of `round_` with a block fr reads
-    that repeats every id its `broken` block holds: a corrected answer is about both, and one
-    that leaves an id out may have lost its finding."""
+def _later_answers(a: AgentReturn, round_: Round) -> list[str]:
+    """What `a` answered to a later round over the commits of `round_`."""
+    return [
+        text
+        for text, _at, r in a.checks
+        if r.opened_at > round_.opened_at and (r.start, r.end) == (round_.start, round_.end)
+    ]
+
+
+def _ids_of(broken: str, grammar: re.Pattern[str]) -> list[str] | None:
+    """The id of each line of the findings block fr cannot parse in `broken`; None when a line
+    gives none, whose finding nothing can be held against."""
     from fr.run.review_return import FENCE, last_block
 
-    lines = (last_block(broken, FENCE) or "").splitlines()
-    held = {fid for line in lines if grammar.match(fid := line.split("|", 1)[0].strip(" `-*"))}
-    return any(
-        r.opened_at > round_.opened_at
-        and (r.start, r.end) == (round_.start, round_.end)
-        and (rows := review_rows(text, grammar)) is not None
-        and held <= {fid for fid, _scope, _summary in rows}
-        for text, _at, r in a.checks
+    lines = [x for x in (last_block(broken, FENCE) or "").splitlines() if x.strip()]
+    ids = [line.split("|", 1)[0].strip(" `-*") for line in lines]
+    return ids if all(grammar.match(fid) for fid in ids) else None
+
+
+def _repeats_all(ids: list[str], text: str, grammar: re.Pattern[str]) -> bool:
+    """Whether `text` holds a finding for each of `ids`, those of a broken block: a corrected
+    answer is about both rounds, and one that leaves an id out may have lost its finding. An id
+    the broken block gave twice stood for two."""
+    rows = review_rows(text, grammar)
+    return (
+        rows is not None
+        and len(rows) >= len(ids)
+        and {*ids} <= {fid for fid, _scope, _summary in rows}
     )
 
 

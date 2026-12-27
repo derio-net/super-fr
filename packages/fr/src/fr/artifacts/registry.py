@@ -708,7 +708,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 14: solo stops, handoffs and reshape history (`fr.artifacts.run_solo`).
             # 15: a held review's ticket records fix checks (`fix-check`, `fix-checked`, spec
             # 2026-12-batch-review-convergence R18), migration `fr.artifacts.run_fix_check`,
-            # stamp only; the seal of a held ticket does not cover the stamp.
+            # stamp only; the seal of a held ticket does not cover the stamp. `Ticket.journaled`
+            # came with it: how far the review's journal went when it was issued.
             current_version=15,
             locator=repo_glob("run", "*.yaml"),
             clean=("run",),

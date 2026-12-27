@@ -369,7 +369,10 @@ def allow(
     )
     target = review_of(key, last)
     assert target is not None
-    still = open_findings(state, owner, key, target, fix_check.journal_of(root, state, target), env)
+    from fr.run.review_lineage import journal
+
+    # With what this command keeps of an abandoned review, a block fr cannot parse included.
+    still = open_findings(state, owner, key, target, journal(root, state, target), env)
     if _one_more(given) is not None:
         raise LimitReachedError(
             "\n".join(

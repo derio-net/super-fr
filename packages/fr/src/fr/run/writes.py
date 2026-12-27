@@ -20,7 +20,7 @@ import functools
 import io
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext, redirect_stdout
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -100,6 +100,8 @@ class RunWrites:
     # The journal entries an abandoned review keeps (spec 2026-12-batch-review-convergence
     # R15), `(journal, slug, entry)`: written by the next cursor save, with it or not at all.
     held: list[tuple[Path, str, Any]] = field(default_factory=list)
+    # What to say of them on stderr once they are written: a refused command kept nothing.
+    held_notes: list[str] = field(default_factory=list)
 
     def remember(self, path: Path) -> None:
         """Keep `path`'s bytes as they are now, before this command writes it."""
@@ -381,18 +383,26 @@ def capture_usage(
         note_record_write(repo_root, path)
 
 
-def hold_entries(path: Path, slug: str, entries: list[Any]) -> None:
+def hold_entries(path: Path, slug: str, entries: list[Any], notes: Sequence[str] = ()) -> None:
     """Hold journal `entries` for `path` until this command saves the cursor, which writes
-    them first (`save_run_state_noted`); written at once outside a wrapped command."""
+    them first (`save_run_state_noted`), and says `notes` on stderr then; both at once outside a
+    wrapped command."""
     from fr.journal.model import append_journal_entry
 
     writes = RUN_WRITES.get()
     if writes is None:
         for entry in entries:
             append_journal_entry(path, slug, entry)
+        _say(notes)
         return
+    writes.held_notes += [n for n in notes if n not in writes.held_notes]
     known = {e.id for _p, _s, e in writes.held}
     writes.held += [(path, slug, e) for e in entries if e.id not in known]
+
+
+def _say(notes: Sequence[str]) -> None:
+    for note in notes:
+        print(note, file=sys.stderr)
 
 
 def held_entries() -> list[Any]:
@@ -425,6 +435,8 @@ def save_run_state_noted(repo_root: Path, state: RunState) -> Path:
         raise
     if writes is not None:
         writes.held.clear()
+        _say(writes.held_notes)
+        writes.held_notes.clear()
     note_record_write(repo_root, path, state)
     return path
 

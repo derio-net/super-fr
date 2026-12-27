@@ -419,9 +419,16 @@ def test_a_review_held_across_the_upgrade_checks_a_fix_and_resolves(
 ) -> None:
     """R18: version 14 held it, fr migrates the stamp alone, and the seal still verifies."""
     from fr.artifacts import run_migrations
-    from fr.run.model import run_path
+    from fr.run import units
+    from fr.run.model import load_run_state, run_path, save_run_state
+    from fr.run.tickets import sealed
 
     flow = held(kind, tmp_path, monkeypatch)
+    state = load_run_state(flow.repo, flow.run)
+    attempt = units.last_attempt(state, flow.key)
+    assert attempt is not None and attempt.ticket is not None
+    older = attempt.ticket.model_copy(update={"journaled": None})  # version 14 kept none
+    save_run_state(flow.repo, sealed(state, flow.key, attempt, older))
     cursor = run_path(flow.repo, flow.run)
     now = cursor.read_text()
     cursor.write_text(now.replace("schema_version: 15", "schema_version: 14", 1))

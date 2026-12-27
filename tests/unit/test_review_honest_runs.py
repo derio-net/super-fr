@@ -334,19 +334,11 @@ def test_a_slip_in_a_findings_block_names_two_ways_that_work(flow: Flow, way: st
         return
     _next_second()
     _ok(flow.cli(*shlex.split(_named(said, "advance"))))
-    flow.review("reviewer-9", "none")
-    _ok(flow.resolve(reviewer="reviewer-9"))
-
-
-def test_a_corrected_answer_counts_for_two_rounds_over_the_same_commits(phase: Flow) -> None:
-    start, end = _opened(phase)
-    late = _second(phase)
-    phase.review("reviewer-2", f"{late} | in | the same defect")
-    _check(phase, "checker-1", start, end, new="nothing to add")
-    _ok(phase.fix_check(late))
-    phase.session.resume("checker-1", "every block again, and the second one")
-    _answer(phase, "checker-1", start, end)
-    _ok(phase.resolve(findings=_fixed(phase, (late, "in", "fixed"))))
+    kept = _second(flow)  # the block fr could not read, one open finding
+    flow.session.dispatch("reviewer-9", "general-purpose")
+    prior = f"```prior-findings\n{kept} | fixed | it says that there is nothing\n```\n"
+    flow.session.answer("reviewer-9", flow.reviewer_return() + prior)
+    _ok(flow.resolve(reviewer="reviewer-9", fixed=(kept,)))
 
 
 # --- a transcript or a session that is gone -----------------------------------------------

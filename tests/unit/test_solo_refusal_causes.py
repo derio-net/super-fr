@@ -12,7 +12,7 @@ import pytest
 from fr.run import liveness, plan_table, returns, running, steps, tickets, units
 from fr.run.adopt import AdoptError
 from fr.run.model import RunStateError
-from fr.run.ticket_inputs import Drift, digest
+from fr.run.ticket_inputs import Drift, Inputs, digest
 
 MOVED = Drift((), False, False, ("spec (aaaaaaaaaaaa -> bbbbbbbbbbbb)",))
 UNREADABLE = Drift(("spec: missing input",), False, False, ("spec (aaaaaaaaaaaa -> none)",))
@@ -122,7 +122,9 @@ def test_supersession_says_what_moved_or_could_not_be_read(
     monkeypatch.setattr(units, "unit_keys", lambda step: ["step/edit"])
     monkeypatch.setattr(units, "attempts", lambda step, key: [attempt])
     monkeypatch.setattr(
-        tickets, "collect", lambda *a: SimpleNamespace(problems=problems, revisions=revisions)
+        tickets,
+        "collect",
+        lambda *a: Inputs(None, "r", "f", "h", "t", revisions, {}, problems),  # type: ignore[arg-type]
     )
     state = SimpleNamespace(steps={"edit": object()})
     with pytest.raises(AdoptError) as refused:

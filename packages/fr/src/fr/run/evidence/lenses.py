@@ -383,9 +383,9 @@ def check_lens_returns(
         rest = [(f.id, f.scope, f.agent) for f in returned.findings.values() if f.id not in named]
         from_checks = [
             *(
-                f"{agent}: {why}. {send_back(state, agent)}"
-                for agent, why, in_check in returned.broken
-                if in_check
+                send_back(state, block)
+                for block in returned.broken
+                if block.check is not None
             ),
             *returned.clash_lines([e.id for e in entries]),
             *_journal_problems(rest, journaled),

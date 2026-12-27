@@ -357,19 +357,27 @@ def open_round(
             f"{key}: fr cannot read what this review's reviewers returned here, so no fix "
             "check is accepted: changed code needs a whole new review (abandon and reissue)."
         )
+    entries = journal_of(root, state, target)
+    from fr.run.review_lineage import lineage, reused
+
+    line = lineage(state, owner.id, key, target, entries, env)
     unknown = [f for f in fixes if f not in returned.findings]
     if unknown:
         lost = f" What {', '.join(returned.unread)} returned cannot be read."
+        earlier = ", ".join(e.id for e in line.findings if e.id in unknown)
         raise RunStateError(
             f"{key}: {', '.join(unknown)} returned by no reviewer or checker of this review; "
             f"a fix check names their findings ({', '.join(sorted(returned.findings)) or 'none'})."
             + (lost if returned.unread else "")
+            + (
+                f" {earlier}: found before this review was issued again, so its reviewer answers "
+                "it, fixed in a prior-findings line or still there under a new id, which a fix "
+                "check may then name."
+                if earlier
+                else ""
+            )
         )
-    entries = journal_of(root, state, target)
-    from fr.run.review_lineage import lineage, reused
-
     clashes = returned.clash_lines([e.id for e in entries], fixes)
-    line = lineage(state, owner.id, key, target, entries, env)
     if clashes := clashes + reused(line, returned, entries):
         raise RunStateError(f"{key}: " + "; ".join(clashes))
     replaced = ""

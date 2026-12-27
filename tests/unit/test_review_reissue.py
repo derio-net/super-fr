@@ -13,6 +13,7 @@ import pytest
 from tests.unit.review_flows import KINDS, Flow, commit, git, held
 from tests.unit.test_fix_check_answers import (
     FIX,
+    _answer,
     _check,
     _fixed,
     _ok,
@@ -28,6 +29,7 @@ from tests.unit.test_review_lineage import (
     _draft,
     _journal_file,
     _rule,
+    _third,
 )
 
 pytestmark = pytest.mark.own_artifacts
@@ -191,6 +193,94 @@ def test_where_no_return_can_be_read_an_earlier_finding_is_closed_as_claimed(
 # --- what fr keeps of a return that is not whole --------------------------------------------
 
 
+@pytest.mark.parametrize("way", ["claim", "redispatch"])
+def test_a_findings_block_fr_cannot_parse_is_kept_whole(flow: Flow, way: str) -> None:
+    first, second, third = flow.first, _second(flow), _third(flow)
+    line = f"{first} | in-scope | the token is logged"
+    flow.review("reviewer-1", line)
+    _draft(flow, (second, "fixed"))
+    if way == "claim":
+        _next_second()
+        token, revision = flow.ticket()
+        out = flow.cli(
+            "run", "claim", flow.run, *flow.where(), "--abandoned", "--ticket", token,
+            "--revision", revision,
+        )  # fmt: skip
+        said = _ok(out)
+        _next_second()
+        out = flow.advance()
+    else:
+        out = _reissue(flow, way)
+        said = _said(out)
+    assert "could not read" in said and third in said and second in said
+    kept = {e.id: e for e in flow.journal() if e.kind == "finding"}
+    assert {fid: e.state for fid, e in kept.items()} == {second: "open", third: "open"}
+    assert line in kept[third].body and "the token is logged" in kept[third].title
+    assert f"- {third} [open]" in _rule(flow, _brief(out))
+    _next_second()
+    flow.review("reviewer-2", "none")
+    _refused(flow, lambda: flow.resolve(reviewer="reviewer-2"), third, "no reviewer answered it")
+    _refused(flow, lambda: flow.fix_check(third), "its reviewer answers it", "prior-findings")
+
+
+def test_the_question_at_the_limit_lists_a_block_fr_cannot_parse(phase: Flow, monkeypatch) -> None:
+    """Nothing is said to be kept by a command that was refused."""
+    monkeypatch.setattr("fr.run.fix_check.MAX_ROUNDS", 1)
+    phase.review()
+    phase.checked(1)
+    _next_second()
+    phase.review("reviewer-2", "the retry is lost")
+    commit(phase.repo, {FIX: "2\n"})
+    before = _journal_file(phase).read_bytes()
+    second = _second(phase)
+    said = _refused(phase, lambda: phase.advance("--redispatch"), f"- {second}: ", "retry is lost")
+    assert "is kept as" not in said and _journal_file(phase).read_bytes() == before
+
+
+def test_a_block_of_a_review_of_something_else_is_no_finding(phase: Flow) -> None:
+    phase.review("spec-reviewer", "s1 | in | the spec says otherwise")
+    phase.abandon()
+    assert [e for e in phase.journal() if e.kind == "finding"] == []
+
+
+def test_two_findings_under_one_id_are_both_kept(phase: Flow) -> None:
+    phase.review("reviewer-1", "p1-r1 | in | the token is logged")
+    phase.review("reviewer-2", "p1-r1 | in | the cache never expires")
+    said = _said(_reissue(phase))
+    kept = {e.id: e.title for e in phase.journal() if e.kind == "finding"}
+    assert kept == {"p1-r1": "the token is logged", "p1-r2": "the cache never expires"}
+    assert "p1-r1" in said
+
+
+def test_a_finding_under_an_earlier_findings_id_is_kept_under_a_free_one(flow: Flow) -> None:
+    first, second = flow.first, _second(flow)
+    flow.review("reviewer-1", f"{first} | in | the token is logged")
+    _reissue(flow)
+    flow.review("reviewer-2", f"{first} | in | the cache never expires")
+    _reissue(flow)
+    kept = {e.id: e.title for e in flow.journal() if e.kind == "finding"}
+    assert kept == {first: "the token is logged", second: "the cache never expires"}
+
+
+@pytest.mark.parametrize("way", ["claim", "redispatch"])
+def test_a_returned_link_is_kept_with_its_finding(flow: Flow, way: str) -> None:
+    from fr.journal.model import open_finding_ids, superseded
+
+    first, second, third = flow.first, _second(flow), _third(flow)
+    flow.review("reviewer-1", f"{first} | in | the token is logged")
+    _reissue(flow, way)
+    flow.review("reviewer-2", f"{second} | in | still logged (same as {first})")
+    out = _reissue(flow, way)
+    assert superseded(flow.journal()) == {first: second}
+    assert open_finding_ids(flow.journal()) == [second]
+    rule = _rule(flow, _brief(out))
+    assert f"- {second} [open]" in rule and f"- {first} [" not in rule
+    _answers(flow, [], "")
+    flow.review("reviewer-3", f"{third} | in | still (same as {second})")
+    findings = ((third, "in", "refuted"),)
+    _ok(flow.resolve(findings=findings, reviewer="reviewer-3", same_as={third: second}))
+
+
 # --- a link counts only as the reviewer returned it -------------------------------------------
 
 
@@ -216,6 +306,45 @@ def test_a_prior_finding_is_read_as_a_reviewer_spells_it(phase: Flow, line: str)
 
 
 # --- a broken block of a checker -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "the token is still logged",
+        "{c} | in-scope | one\nand another",
+        "{c} | in | one\n{c} | in | two",
+    ],
+)
+def test_a_broken_block_stands_unless_every_finding_of_it_is_repeated(
+    phase: Flow, broken: str
+) -> None:
+    start, end = _opened(phase)
+    late, third = _second(phase), _third(phase)
+    phase.review("reviewer-2", f"{late} | in | the same defect")
+    _check(phase, "checker-1", start, end, new=broken.format(c=third))
+    _ok(phase.fix_check(late))
+    phase.session.resume("checker-1", "round 2")
+    again = f"{third} | in | one" if "{c}" in broken else "none"
+    _answer(phase, "checker-1", start, end, new=again)
+    findings = _fixed(phase, (late, "in", "fixed"))
+    if "{c}" in broken:
+        findings = (*findings, (third, "in", "refuted"))
+    said = _refused(phase, lambda: phase.resolve(findings=findings), "checker-1")
+    # Where a line gave no id nothing it says now can be held against the block.
+    twice = broken.count("{c}") == 2
+    assert ("Send checker-1 back" in said) is twice and "fr run advance r1 --redispatch" in said
+    if twice:
+        fourth = _nth(phase, 4)
+        phase.session.resume("checker-1", "number them apart")
+        _answer(phase, "checker-1", start, end, new=f"{third} | in | one\n{fourth} | in | two")
+        _ok(phase.resolve(findings=(*findings, (fourth, "in", "refuted"))))
+        return
+    _next_second()
+    _ok(phase.advance("--redispatch"))
+    lines = broken.format(c=third).splitlines()
+    kept = [e for e in phase.journal() if all(line in e.body for line in lines)]
+    assert len(kept) == 1 and kept[0].state == "open"
 
 
 # --- the state of an earlier finding, and a lens that left ------------------------------------
