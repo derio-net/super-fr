@@ -60,7 +60,55 @@ steps:
           returned: '2026-12-27T07:58:28+00:00'
           outcome: done
   plan:
-    state: pending
+    state: running
+    at: '2026-12-27T07:59:02+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-27T07:59:02+00:00'
+          ticket:
+            id: 195216910331af45a4611995e439b938a6aafb8ef201f0266eb91edc58aed415
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-release-fragment-pin
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence:
+              - single-phase
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-release-fragment-pin
+            effect: agent
+            inputs:
+              spec: c96406157aaef56226d940d3544a29a69f0c999883910c2062385c0edae15be0
+            product_head: 401ccd7c528b3231d2e58eb84df6c460637ceb97
+            code_tree: 9d217bb4a6508c8c1c5ab83993a24fdf2ea5df5d66476743f4e88d8f4edba282
+            changes: []
+            predecessor: 6fb263691095f8508cc1a3434fce817605f1034e9467588f59a5f11ce1b6e124
+            revision: 160b5f4d2b2dde9b22c9d68a23c28a2fefdd9b72d56d02340d850e72a2b5f271
+            transitions: []
+          harness: omp
+          session: e0fbe637-ca51-44c1-a5fd-44bbb494f87c
   spec-plan-review:
     state: pending
   plan-review:
