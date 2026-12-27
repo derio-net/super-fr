@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -54,6 +56,24 @@ class Fr:
                 (wt / rel).write_bytes(text.encode("utf-8", "surrogateescape"))
         git(wt, "add", "-A")
         git(wt, "commit", "-q", "--allow-empty", "-m", "fr")
+        git(wt, "push", "-q", "origin", "HEAD:fr")
+        git(self.product.root, "fetch", "-q", "origin")
+        sha = git(wt, "rev-parse", "HEAD").strip()
+        self.moves.insert(0, HeadChange(at, self.moves[0].after, sha, False))
+        return sha
+
+    def push_raw(self, at: str, files: dict[str, str]) -> str:
+        """`push` of names this file system may refuse: the commit is made in git's index."""
+        wt = Path(self.product.wt)
+        index = b""
+        for rel, text in files.items():
+            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=wt, check=True,
+                                  input=text.encode("utf-8", "surrogateescape"),
+                                  capture_output=True).stdout.strip()  # fmt: skip
+            index += b"100644 blob " + blob + b"\t" + os.fsencode(rel) + b"\0"
+        subprocess.run(["git", "update-index", "-z", "--add", "--index-info"], cwd=wt, check=True,
+                       input=index)  # fmt: skip
+        git(wt, "commit", "-q", "-m", "fr")
         git(wt, "push", "-q", "origin", "HEAD:fr")
         git(self.product.root, "fetch", "-q", "origin")
         sha = git(wt, "rev-parse", "HEAD").strip()

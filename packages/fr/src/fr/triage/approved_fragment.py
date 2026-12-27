@@ -26,20 +26,35 @@ from typing import Any
 
 from fr.placement.pushlog import At, PushLog
 from fr.placement.release_reader import ReleaseReader, old_path
+from fr.reason_text import safe_reason
 from fr.settings import SettingsError
 
 NONE = "none"
 """The digest of no fragment."""
+_NAMED = 3  # the files a reason names; it counts the others
+_NAME_LIMIT = 300
+_WHY_LIMIT = 4000  # more than any reason with its remedy: git's words may be longer
+
+
+def _shown(text: str, limit: int) -> str:
+    """*text*, which may hold a file name any writer of `fr` chose, safe to print: each byte that
+    is not UTF-8 as an escape (`\\udce9`), and no control character (`safe_reason`)."""
+    return safe_reason(text.encode("utf-8", "backslashreplace").decode(), limit)
 
 
 @dataclass(frozen=True)
 class Unread:
     """The fragment's digest cannot be told, because of *why*. *cause* is why in words that do
-    not change from read to read (default: *why*), and *lasting* that no later read can tell it."""
+    not change from read to read (default: *why*), and *lasting* that no later read can tell it.
+    Both are printed, so they are made safe here."""
 
     why: str
     cause: str = ""
     lasting: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "why", _shown(self.why, _WHY_LIMIT))
+        object.__setattr__(self, "cause", _shown(self.cause, _WHY_LIMIT))
 
 
 Head = tuple[str, str | None]
@@ -117,8 +132,10 @@ class FragmentReader:
             why = str(exc) or type(exc).__name__
             return Unread(f"the change fragment of {branch} cannot be read: {why}")
         if uncovered:
+            named = ", ".join(_shown(path, _NAME_LIMIT) for path in uncovered[:_NAMED])
+            more = f" and {len(uncovered) - _NAMED} more" if len(uncovered) > _NAMED else ""
             return Unread(
-                f"a release would read {', '.join(uncovered)} as the change fragment of "
+                f"a release would read {named}{more} as the change fragment of "
                 f"{branch}, and fr does not: its feature.yaml names the branch, but its directory "
                 "or its text is not a feature's; remove it from the fr branch"
             )

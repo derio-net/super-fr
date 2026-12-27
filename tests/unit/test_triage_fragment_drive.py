@@ -589,6 +589,44 @@ def test_a_failed_read_becomes_a_need_only_once_it_lasted_for_stall_hours(
     assert cause is not None and cause.since == NOW + timedelta(hours=5)
 
 
+@pytest.mark.parametrize("listed_login", [None, ["operator"]], ids=["no-list", "listed"])
+@pytest.mark.parametrize("name", ["x\udce9", "x\x1b]0;evil\x07y"], ids=["bytes", "escape"])
+def test_a_file_name_on_fr_reaches_the_terminal_as_text(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, listed_login: list[str] | None, name: str
+) -> None:
+    """Lens l-security-r1: any writer names a directory of `fr`. On a stdout that is strict UTF-8,
+    as a real one is, the pass goes on, and no control character of the name is printed."""
+    import io
+    import sys
+
+    from fr.triage.approval import is_approved
+
+    if listed_login:
+        rig.world.config = {"approvers": listed_login}
+        _state(rig.target, rig.world, _batch("b1", 1, events=_dispatch_event("b1")))
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.driver.run_pass()
+    rig.fr.push_raw("2026-12-20T11:00:00Z", {
+        f"features/2026-12/{name}/feature.yaml": feature(HEAD),
+        f"features/2026-12/{name}/change.yaml": fragment("major", "evil"),
+    })  # fmt: skip
+    raw = {n: io.BytesIO() for n in ("stdout", "stderr")}
+    for n, held in raw.items():
+        monkeypatch.setattr(sys, n, io.TextIOWrapper(held, "utf-8", errors="strict"))
+    rig.driver.run_pass()
+    said = ""
+    for n, held in raw.items():
+        getattr(sys, n).flush()
+        said += held.getvalue().decode("utf-8")
+    flat = " ".join(said.split())
+    assert "\x1b" not in said and "\x07" not in said
+    assert "remove it from the fr branch" in flat  # the remedy is whole
+    if name == "x\udce9":
+        assert "x\\udce9/change.yaml" in flat.replace(" ", "")
+    assert not is_approved(rig.driver._told[REPO, "b1"].verdict)
+    assert len(rig.approvals()) == 1  # held, not voided
+
+
 def test_a_placement_that_cannot_be_read_holds_the_approval(
     rig: Rig, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
