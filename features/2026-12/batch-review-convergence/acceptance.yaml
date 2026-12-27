@@ -56,9 +56,14 @@ rows:
     - spec:2026-12-batch-review-convergence#R6
     - spec:2026-12-batch-review-convergence#R7
     - spec:2026-12-batch-review-convergence#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_review_limit.py#test_three_rounds_pass_and_a_fourth_asks_the_operator
+      - super-fr:tests/unit/test_review_limit.py#test_abandoning_does_not_pass_the_limit
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_rounds_limit
+    status: ci
+    notes: Built and reviewed; walked on the installed build
     verify: candidate
     scenario: tests/scenarios/review-rounds-limit.sh
   - id: review-reissue-keeps-findings
