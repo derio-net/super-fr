@@ -1989,3 +1989,8 @@ The page has a table of what the board shows, with and without the list, written
 - **Effect:** the batch case asks the approver for a label that is already there, although the driver may still count the approval.
 - **Fix:** in `_approvals`' `judge`, when `ids is None` and the verdict is `Held` in a listed repo, return the same `Unlabelled(…, kept=True, unread=Unread(…))` as the `kept` branch, with the "This page compares no diff" reason. Add both cases to `tests/unit/test_triage_approver_board.py`. The page is then true with the r7 fix alone.
 - **Scope:** `in`, because this feature added the `preapproved-fr` branch, and the new sentence promises otherwise.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-27T10:21:05+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: In a repo with approvers:, a recorded approval on a PR with a counting preapproved-fr label shows after a later push as plain unapproved, and a batch PR gets a Need to add approved-fr that is already on, not "not read" as fr-triage.md says
+
+A recorded approval that a page cannot compare with the head reads as not read, in no lane and with no Need, for a batch PR and an operator entry. Two more cells that asked for a label already on are fixed in the same test. 256ee88c85
