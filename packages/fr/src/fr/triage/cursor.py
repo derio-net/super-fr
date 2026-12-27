@@ -160,9 +160,12 @@ def read_cursor(
                 if len(runs) == 1 and not emitted and position.kind == "deliver-done":
                     # Each head must follow the one before it: an equal code tree does not
                     # say so once a merge lies between them (gh#2174, review d-r14).
-                    if heads := _proven_heads(doc):
-                        steps = zip(heads, [*heads[1:], pr.head_oid], strict=True)
-                        judged = [_covers(checkout, a, b) for a, b in steps]
+                    if proven := _proven_heads(doc):
+                        heads = [*(head for head, _tree in proven[1:]), pr.head_oid]
+                        judged = [
+                            _covers(checkout, a, tree, b)
+                            for (a, tree), b in zip(proven, heads, strict=True)
+                        ]
                         covers = False if False in judged else None if None in judged else True
                     if covers:
                         proof = _planless_debug(view, commit, pr, name, doc)
@@ -203,10 +206,10 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
         return None
 
 
-def _proven_heads(doc: Mapping[str, Any]) -> list[str]:
+def _proven_heads(doc: Mapping[str, Any]) -> list[tuple[str, str | None]]:
     """The product heads a schema-2 debug run was reviewed (its checked commit, spec
-    2026-12-batch-review-convergence R1) and delivered at, in that order; none for any other
-    run."""
+    2026-12-batch-review-convergence R1, with its code tree) and delivered at, in that order;
+    none for any other run."""
     from fr.run.followup import is_debug
     from fr.run.model import RunState
     from fr.run.units import attempts
@@ -219,22 +222,35 @@ def _proven_heads(doc: Mapping[str, Any]) -> list[str]:
         return []
     last = [attempts(state.steps[s], f"step/{s}")[-1:] for s in ("review", DELIVER)
             if s in state.steps]  # fmt: skip
-    return [a.ticket.checked_head for found in last for a in found if a.ticket]
+    return [
+        (a.ticket.checked_head, a.ticket.checked_tree if a.ticket.station == "reviewer" else None)
+        for found in last
+        for a in found
+        if a.ticket
+    ]
 
 
-def _covers(checkout: Checkout, proven: str, head: str) -> bool | None:
+def _covers(checkout: Checkout, proven: str, tree: str | None, head: str) -> bool | None:
     """Whether *head* carries the very diff proven at *proven*: the same commit, or one
     that follows it only by merges of the default branch that git makes alone
     (`Checkout.clean_succession`), judged against the default branch as origin has it now. A
-    hand-resolved merge or any other commit does not. None when git cannot tell (gh#2174)."""
+    hand-resolved merge or any other commit does not. From a review, whose code *tree* is
+    given, to its delivery a change and its revert may lie between, as the operations gate
+    judges it (`Checkout.review_covers`). None when git cannot tell (gh#2174)."""
+
+    def follows() -> bool:
+        if tree is not None:
+            return checkout.review_covers(proven, tree, head)
+        return checkout.clean_succession(proven, head, base=checkout.default_ref)
+
     if proven == head:
         return True
     try:
-        if checkout.clean_succession(proven, head, base=checkout.default_ref):
+        if follows():
             return True
         checkout.refresh_remote_branch(checkout.default_branch())
-        return checkout.clean_succession(proven, head, base=checkout.default_ref)
-    except TriageError:
+        return follows()
+    except TriageError, GitUnavailableError:
         return None
 
 
