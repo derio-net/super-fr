@@ -376,3 +376,8 @@ The operator: one follow-up issue for the GitLab and Gitea label reads (phase2-r
 ### leftovers-feat-batch-only-operator-approves-bb46486894d9-6aa6afd6-2 · decision · Hand off
 
 One follow-up issue for the GitLab and Gitea label reads (phase2-round-10). The operator was asked twice, because leftovers-feat-batch-only-operator-approves-bb46486894d9-6aa6afd6 was recorded under a title fr does not read.
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved-2 created=2026-12-27T10:44:54+00:00 state=open resolves=s15 tracked_by=https://github.com/derio-net/super-fr/issues/2276 -->
+### s15-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2276] · resolves s15: Removing gate:ops-pre from an operator-added PR opens its pre-merge gate
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2276.
