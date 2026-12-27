@@ -459,6 +459,8 @@ class DriverState(Protocol):
         judgements: Judgements,
         now: datetime,
         carried: frozenset[str] = frozenset(),
+        *,
+        in_pass: bool = False,
     ) -> Snapshot: ...
 
 

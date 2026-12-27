@@ -119,6 +119,8 @@ class SnapshotMixin(DriverState):
         judgements: Judgements,
         now: datetime,
         carried: frozenset[str] = frozenset(),
+        *,
+        in_pass: bool = False,
     ) -> Snapshot:
         """Every batch of the file, with the selection marked: the in-flight cap and
         the dependencies read them all, the actions only the selection (rg-3).
@@ -126,8 +128,13 @@ class SnapshotMixin(DriverState):
         A *carried* repo (a paced pass did not read it, spec 2026-10-12-quota-pacing R10)
         is not unread: its batches count and dispatch as usual. But no live read is made
         for them (PR view, required checks, merge commit, hand close-out, archive PRs,
-        claim and export reads), so none is merged, closed out or archived this pass."""
-        self._push_logs, self._found_baselines = {}, {}  # per pass (batch-landing-evidence R5)
+        claim and export reads), so none is merged, closed out or archived this pass.
+
+        *in_pass*: `run_pass` asks, which began this pass's push logs before it settled the
+        approvals; any other snapshot reads logs of its own."""
+        self._found_baselines = {}  # per pass (batch-landing-evidence R5)
+        if not in_pass:
+            self._push_logs = {}
         repos = {b.id: r for b in judgements.batches if (r := batch_repo(b, facts)) is not None}
         # A repo collect skipped (org or group scope: its lists or config failed) still
         # resolves its batches, but with no PRs, so a pr-open or merged one would read

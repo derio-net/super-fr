@@ -24,6 +24,7 @@ from typing import Any
 
 from fr.placement.pushlog import At, PushLog
 from fr.placement.release_reader import ReleaseReader
+from fr.settings import SettingsError
 
 NONE = "none"
 """The digest of no fragment."""
@@ -68,7 +69,8 @@ class FragmentReader:
 
     def at(self, head: Head | Unread, when: str | datetime | None) -> str | Unread:
         """The digest just before *when*: where the push log says `fr` stood then. `none` when
-        `fr` did not exist yet."""
+        `fr` did not exist yet. The log's newest move is an answer only when it is the fetched
+        tip: else a push before *when* may be missing from the log."""
         if isinstance(head, Unread):
             return head
         if self._log is None:
@@ -76,10 +78,21 @@ class FragmentReader:
         stamp = when.isoformat() if isinstance(when, datetime) else when
         got = self._log().before(stamp)
         if isinstance(got, At):
+            if got.newest and got.commit != (tip := self._tip()):
+                return tip if isinstance(tip, Unread) else Unread(
+                    f"the push log's newest move is {got.commit[:12]}, not the fetched tip of fr "
+                    f"{tip[:12]}: a later push may be missing from the log"
+                )  # fmt: skip
             return self.at_commit(head, got.commit)
         if got.absent:
             return NONE
         return Unread(f"where fr stood at {stamp} cannot be told: {got.why}")
+
+    def _tip(self) -> str | Unread:
+        try:
+            return str(self._view.tip())
+        except SettingsError as exc:
+            return Unread(f"the tip of fr cannot be read: {exc}")
 
     def at_commit(self, head: Head, commit: str | None) -> str | Unread:
         """The digest at *commit* of `fr` (None: its fetched tip)."""

@@ -204,6 +204,7 @@ class ExecuteMixin(DriverState):
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids, self._queue_again = {}, set()
+        self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
             if voided:  # what the forge says now: this pass's views never show them approved
@@ -228,7 +229,7 @@ class ExecuteMixin(DriverState):
         self.failed_write = False
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
             _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
-        snap = self.snapshot(facts, judgements, self.ports.now(), carried)
+        snap = self.snapshot(facts, judgements, self.ports.now(), carried, in_pass=True)
         if self.yes:  # batch-landing-evidence R5: kept before the pass acts
             self._keep_baselines(facts, judgements)
         if paced is not None and paced.dispatch_held is not None:

@@ -137,6 +137,19 @@ def test_what_cannot_be_read_is_unread_never_none(quiet: Product) -> None:
     assert NoFragments("the clone cannot be read").now(HEAD) == Unread("the clone cannot be read")
 
 
+def test_a_log_that_lags_behind_the_fetched_tip_tells_nothing(quiet: Product) -> None:
+    """Review p1-r3: its newest move answers, and the push it lacks may be before the time."""
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+    fr.push("2026-12-20T11:00:00Z", {f"{A}/change.yaml": fragment("minor", "edited")})
+    lagging = fr.reader(fr.moves[1:])
+    got = lagging.at(HEAD, "2026-12-20T11:30:00Z")
+    assert isinstance(got, Unread) and "a later push may be missing" in got.why
+    # an older move is an answer whatever came after it, and so is the tip itself
+    assert lagging.at(HEAD, "2026-12-20T09:30:00Z") == NONE
+    assert fr.reader().at(HEAD, "2026-12-20T11:30:00Z") == _digest(fragment("minor", "edited"))
+
+
 def test_a_head_is_read_from_the_pr() -> None:
     assert head_of({"head_ref": "feat/a", "head_repo": "o/r"}, "O/R") == ("feat/a", None)
     assert head_of({"head_ref": "feat/a", "head_repo": "alice/r"}, "o/r") == ("feat/a", "alice")
