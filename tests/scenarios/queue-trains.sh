@@ -474,7 +474,7 @@ def entry(n):
 
 
 def inputs(entries):
-    return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={}, fr_sha=None,
+    return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], fr_sha=None,
                          slot_prs={e.pr: {"number": e.pr, "labels": []} for e in entries})
 
 
