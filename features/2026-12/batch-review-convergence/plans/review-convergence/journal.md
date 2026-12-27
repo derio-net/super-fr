@@ -343,3 +343,8 @@ Words, manifest comments and scenarios only; the one helper change (resolve_revi
 ### held-review-resolve-advice · finding [open] (reviewer: out of scope) · The open-findings refusal prints a command that fails while a phase or debug review is held (phase 2)
 
 Raised by reviewer P2ReviewA (p2a-r12) as out of scope: the refusal prints 'fr journal resolve ... --state fixed', which answers 'use the issued step record; cannot amend this input' while the review holds that journal. main does the same. The step record's resolves entry is what works.
+
+<!-- fr:journal kind=finding scope=plan id=held-review-resolve-advice-resolved created=2026-12-27T13:38:45+00:00 state=open resolves=held-review-resolve-advice out_of_scope=true -->
+### held-review-resolve-advice-resolved · finding [out-of-scope] · resolves held-review-resolve-advice: The open-findings refusal prints a command that fails while a phase or debug review is held
+
+Not caused by this change; put to the operator whether to fix it here.
