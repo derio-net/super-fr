@@ -154,7 +154,7 @@ steps:
     emits: [journal:plan]
     steps:
       - {id: code, kind: agent, needs: [plan], emits: [journal:plan]}
-      - {id: review-phase, kind: agent, needs: [plan], emits: [journal:plan], evidence: [review, reviewer, findings]}
+      - {id: review-phase, kind: agent, needs: [journal:plan], emits: [journal:plan], evidence: [review, reviewer, findings]}
   - id: deliver
     kind: agent
     needs: [plan]
@@ -168,6 +168,9 @@ YAML
   run_fr out run advance r1
   require_exit 0 "$out"
   run_fr out run resolve r1 --step plan --state done --emitted "plan=$LENS_PLAN_REL"
+  require_exit 0 "$out"
+  # The shipped review takes the plan journal as an input, so there is one.
+  run_fr out journal add --scope plan --slug "$LENS_PLAN" --global --kind discovery --id seed --title 'the plan'
   require_exit 0 "$out"
   run_fr out run advance r1
   require_exit 0 "$out"

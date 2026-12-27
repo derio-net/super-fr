@@ -153,6 +153,14 @@ class ArtifactKind:
     file of it that is this artifact (`plan:ops.yaml`), or its own file when none is named.
     Nothing globs a placement-bound `locator` there, and a kind with none is on no placement
     branch."""
+    pinned_at: int | None = None
+    """The stamp a run ticket's digest of a file of this kind is computed under, whatever the
+    file's own (`as_pinned`): the version tickets were first released with. A stamp-only hop then
+    moves no input of a held unit, and a digest an older fr pinned stays valid (spec
+    2026-12-batch-review-convergence R18). Never moved: a held ticket would no longer match.
+    None: its bytes are pinned as they are."""
+    stamp_span: Callable[[str], tuple[int, int] | None] | None = None
+    """Where the version stands in a file's text; needed by `pinned_at`."""
 
     def read_version(self, path: Path) -> int:
         """The version `path` is on — `PRE_FRAMEWORK_VERSION` when unstamped."""
@@ -322,6 +330,14 @@ def _write_yaml_stamp(path: Path, version: int) -> None:
     _yaml_write_key(path, _TOP_LEVEL_KEY, version)
 
 
+_YAML_STAMP_RE = re.compile(rf"^{_TOP_LEVEL_KEY}[ \t]*:[ \t]*(\d+)", re.MULTILINE)
+
+
+def _yaml_stamp_span(text: str) -> tuple[int, int] | None:
+    m = _YAML_STAMP_RE.search(text)
+    return m.span(1) if m else None
+
+
 # --- journal: an HTML comment on the first line --------------------------
 #
 # NOT the spec table's literal `<!-- fr:journal schema=N -->`: that string
@@ -366,6 +382,11 @@ def _journal_stamp_match(text: str) -> re.Match[str] | None:
         return None
     start, end = span
     return _JOURNAL_STAMP_RE.match(text, start, end)
+
+
+def _journal_stamp_span(text: str) -> tuple[int, int] | None:
+    m = _journal_stamp_match(text)
+    return m.span(1) if m else None
 
 
 def _journal_stamp_line(version: int) -> str:
@@ -464,6 +485,16 @@ def _read_spec_stamp(path: Path) -> int | None:
 
 def _write_spec_stamp(path: Path, version: int) -> None:
     _write_front_matter_key(path, _SPEC_KEY, version)
+
+
+def _spec_stamp_span(text: str) -> tuple[int, int] | None:
+    block = _FRONT_MATTER_RE.match(text)
+    if block is None:
+        return None
+    m = re.compile(rf"^{_SPEC_KEY}[ \t]*:[ \t]*(\d+)", re.MULTILINE).search(
+        text, block.start(1), block.end(1)
+    )
+    return m.span(1) if m else None
 
 
 # --- epic: YAML front matter, like a spec ----------------------------------
@@ -593,6 +624,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_plan,
+            pinned_at=2,
+            stamp_span=_yaml_stamp_span,
         ),
         ArtifactKind(
             name="journal",
@@ -618,6 +651,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_journal_stamp,
             write_version=_write_journal_stamp,
             validate=validate_journal,
+            pinned_at=6,
+            stamp_span=_journal_stamp_span,
         ),
         ArtifactKind(
             name="run",
@@ -728,6 +763,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_fragment,
+            pinned_at=2,
+            stamp_span=_yaml_stamp_span,
             viewed_as_itself=True,
         ),
         ArtifactKind(
@@ -764,6 +801,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_spec_stamp,
             write_version=_write_spec_stamp,
             validate=validate_spec,
+            pinned_at=4,
+            stamp_span=_spec_stamp_span,
             viewed_as_itself=True,
         ),
         ArtifactKind(
@@ -957,6 +996,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_ops,
+            pinned_at=3,
+            stamp_span=_yaml_stamp_span,
         ),
         ArtifactKind(
             name="probes",
@@ -1067,6 +1108,22 @@ def artifact_kind(name: str) -> ArtifactKind:
         raise UnknownArtifactKindError(
             f"unknown artifact kind {name!r} (known: {', '.join(sorted(ARTIFACT_KINDS))})"
         ) from None
+
+
+def as_pinned(layout_kind: str, name: str, text: str) -> str:
+    """*text*, the file called *name* of the layout kind *layout_kind* (`ArtifactKind.clean`),
+    as a run ticket pins it: its stamp at `ArtifactKind.pinned_at`, nothing else changed. A
+    file with no stamp, and one no such kind stamps, come back as they are."""
+    for kind in ARTIFACT_KINDS.values():
+        if kind.pinned_at is None or kind.stamp_span is None:
+            continue
+        if layout_kind not in kind.clean and f"{layout_kind}:{name}" not in kind.clean:
+            continue
+        bom = len(_BOM) if text.startswith(_BOM) else 0
+        span = kind.stamp_span(text[bom:])
+        if span is not None:
+            return f"{text[: bom + span[0]]}{kind.pinned_at}{text[bom + span[1] :]}"
+    return text
 
 
 def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:

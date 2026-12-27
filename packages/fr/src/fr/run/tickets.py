@@ -22,7 +22,7 @@ from fr.run.model import (
     dump_run_state,
     workflow_schema,
 )
-from fr.run.ticket_inputs import Drift, Inputs, cause, collect, moved
+from fr.run.ticket_inputs import Drift, Inputs, cause, collect
 from fr.run.ticket_inputs import digest as digest
 from fr.run.ticket_source import TicketSource, checkout
 from fr.settings import SettingsError
@@ -369,7 +369,7 @@ def _blockers(
         if (
             ticket
             and "plan" in inputs.revisions
-            and ticket.inputs.get("plan") != inputs.revisions["plan"]
+            and not inputs.files["plan"].same(ticket.inputs.get("plan"))
         ):
             phases, _ = steps.group_phases(root, state, layout=layout)
             ineligible = key not in steps.expected_group_items(owner, phases)
@@ -594,7 +594,7 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
                 f"inputs cannot be read ({', '.join(inputs.problems)}); "
                 "cannot transfer issued proof"
             )
-        if changed := moved(expected, inputs.revisions):
+        if changed := inputs.moved(expected):
             raise AdoptError(f"inputs changed ({', '.join(changed)}); cannot transfer issued proof")
 
 

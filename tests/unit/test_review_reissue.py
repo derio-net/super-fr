@@ -14,6 +14,7 @@ from tests.unit.review_flows import KINDS, Flow, commit, git, held
 from tests.unit.test_fix_check_answers import (
     FIX,
     _check,
+    _fixed,
     _ok,
     _opened,
     _refused,
@@ -235,3 +236,36 @@ def test_a_reviewer_that_answers_an_earlier_finding_twice_is_refused(phase: Flow
 
 
 # --- an upgrade while a review is held ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("fix", [False, True])
+@pytest.mark.parametrize("where", ["phase", "debug", "debug-quiet"])
+def test_a_review_held_over_an_older_journal_resolves_after_the_hop(
+    tmp_path: Path, monkeypatch, where: str, fix: bool
+) -> None:
+    from fr.run.ticket_inputs import content_digest
+
+    kind = "phase" if where == "phase" else "debug"
+    flow = held(kind, tmp_path, monkeypatch, quiet=where.endswith("quiet"))
+    flow.abandon()
+    journal = _journal_file(flow)
+    text = journal.read_text()
+    assert "journal-schema=7" in text
+    journal.write_text(text.replace("journal-schema=7", "journal-schema=6"))
+    _commit_journal(flow)
+    _next_second()
+    _ok(flow.advance())
+    pinned = {v for k, v in flow.issue().inputs.items() if k != "followup"}
+    assert content_digest(journal.read_bytes()) in pinned  # as the older fr pinned it
+    flow.review("reviewer-1", *([] if fix else ["none"]))
+    monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
+    if fix:
+        commit(flow.repo, {FIX: "1\n"})
+        _ok(flow.fix_check(flow.first))
+        start = flow.issue().product_head
+        end = flow.issue().pending_round.results["to"]  # after the migration's own commit
+        _check(flow, "checker-1", start, end)
+        _ok(flow.resolve(findings=_fixed(flow)))
+    else:
+        _ok(flow.resolve())
+    assert "journal-schema=7" in journal.read_text()

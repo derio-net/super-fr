@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Row review-upgrade-keeps-runs (spec 2026-12-batch-review-convergence R18): a review held by
-# an fr that wrote run version 14 is migrated by its stamp alone, and then resolves as before,
-# or over a checked fix. A review dispatched before tickets existed is told there is nothing to
+# an fr that wrote run version 14 and journal version 6, whose journal its ticket pins, is
+# migrated by the stamps alone, and then resolves as before, or over a checked fix. A review dispatched before tickets existed is told there is nothing to
 # check.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
@@ -11,17 +11,39 @@ scenario_require_fresh_repo
 root="$(mktemp -d)" || fail 'temporary sandbox'
 trap 'cd /; rm -rf "$root"' EXIT
 
-# Version 15 only added what a review without a fix check does not hold, so the cursor the
-# older fr wrote for this very review differs in the stamp alone.
+# What the older fr had on disk for this very review: a journal at 6, its bytes pinned by the
+# ticket, and a cursor at 14 whose ticket does not say how far the journal went.
 upgraded() {
-  local cursor="$ART/runs/$RUN.yaml" now
-  now="$(cat "$cursor")"
-  sed -i.bak 's/^schema_version: 15$/schema_version: 14/' "$cursor" && rm -f "$cursor.bak"
-  grep -q '^schema_version: 14$' "$cursor" || fail 'the older cursor'
-  git_ci commit -qam 'test(run): held by the older fr' || fail 'commit the older cursor'
+  local cursor="$ART/runs/$RUN.yaml" was
+  sed -i.bak '1s/journal-schema=7/journal-schema=6/' "$JOURNAL" && rm -f "$JOURNAL.bak"
+  "$(candidate_python)" - "$RUN" "$KEY" "$JOURNAL" <<'PY' || fail 'the older cursor'
+import hashlib
+import sys
+from pathlib import Path
+
+from fr.run import units
+from fr.run.model import load_run_state, run_path, save_run_state
+from fr.run.tickets import sealed
+
+run, key, journal = sys.argv[1:]
+state = load_run_state(Path("."), run)
+attempt = units.last_attempt(state, key)
+assert hashlib.sha256(Path(journal).read_bytes()).hexdigest() in attempt.ticket.inputs.values()
+older = attempt.ticket.model_copy(update={"journaled": None})
+save_run_state(Path("."), sealed(state, key, attempt, older))
+cursor = run_path(Path("."), run)
+text = cursor.read_text()
+assert "schema_version: 15\n" in text and "journaled" not in text
+cursor.write_text(text.replace("schema_version: 15\n", "schema_version: 14\n", 1))
+PY
+  was="$(cat "$cursor" "$JOURNAL")"
+  git_ci commit -qam 'test(run): held by the older fr' || fail 'commit the older files'
   out="$(env -u FR_SKIP_MIGRATION fr migrate artifacts --yes 2>&1)"; RC=$?
   require_exit 0 "$out"
-  [ "$(cat "$cursor")" = "$now" ] || fail "the hop changed more than the stamp: $(git diff)"
+  grep -q '^schema_version: 15$' "$cursor" || fail 'the cursor was not migrated'
+  head -1 "$JOURNAL" | grep -q 'journal-schema=7' || fail 'the journal was not migrated'
+  [ "$(cat "$cursor" "$JOURNAL" | sed 's/^schema_version: 15$/schema_version: 14/; s/journal-schema=7/journal-schema=6/')" = "$was" ] \
+    || fail "the hops changed more than the stamps: $(git diff)"
   git diff --quiet || git_ci commit -qam 'test(run): migrated' || fail 'commit the migration'
 }
 
