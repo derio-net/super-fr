@@ -180,6 +180,23 @@ def _the_ops_gate_reads_the_checked_commit(flow: Flow) -> None:
     assert reviewed != issued and not HostCheckout(flow.repo).review_covers(*issued, head)
 
 
+def test_the_resolve_line_counts_the_findings_it_marks(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    """Two under one request, one under a second: a decision each is no finding."""
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1, new="p1-r2 | in | two")
+    findings = (("p1-r1", "in", "open"), ("p1-r2", "in", "open"))
+    flow.answer(_refused(flow, lambda: flow.resolve(findings=findings)), MARK)
+    findings = (*findings, ("own-note", "in", "open"))
+    flow.answer(_refused(flow, lambda: flow.resolve(findings=findings), "own-note"), MARK)
+    out = flow.resolve(findings=findings)
+    assert out.exit_code == 0, out.output
+    assert "3 marked" in _said(out) and "markeds" not in out.output
+    assert known_open_defects(flow.journal()) == ["p1-r1", "p1-r2", "own-note"]
+
+
 # --- the answers that do not count ------------------------------------------------------
 
 

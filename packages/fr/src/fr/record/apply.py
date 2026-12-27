@@ -1852,7 +1852,7 @@ _COUNT_ORDER = (
 
 
 def _plural(n: int, noun: str) -> str:
-    if n == 1 or noun in ("ticked", "completed", "resolved"):
+    if n == 1 or noun in ("ticked", "completed", "resolved", "marked"):
         return f"{n} {noun}"
     if noun == "discovery":
         return f"{n} discoveries"
@@ -2072,7 +2072,7 @@ def _apply_record(
         marked = _marking_writes(ctx, state, permit, overlay, repo_root)
         if marked:
             entries = [*entries, *marked]
-            counts["marked"] = len(marked) - 1
+            counts["marked"] = sum(1 for e in marked if e.resolves)  # not their decisions
     counts.update(_plan_writes(ctx, record, overlay))
     ledger = (target.ledger or _ledger_target(repo_root, record, ctx.feature)
               if run_id is None else None)  # fmt: skip
