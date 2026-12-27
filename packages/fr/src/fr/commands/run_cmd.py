@@ -141,13 +141,17 @@ if TYPE_CHECKING:
     from fr.record.model import QuestionRounds, VisualEvidence
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS, emitted_path
+from fr.run import fix_check as _fix_check
 from fr.run import leftovers as _leftovers
+from fr.run import review_limit as _review_limit
+from fr.run import review_lineage as _review_lineage
 from fr.run.evidence.derived import docs_witness as _docs_witness
 from fr.run.evidence.derived import proportionality_witness as _proportionality_witness
 from fr.run.evidence.derived import single_phase_witness as _single_phase_witness
 from fr.run.evidence.derived import visual_witness as _visual_witness
 from fr.run.evidence.emitted import parse_emitted as _parse_emitted
 from fr.run.evidence.journals import closed_findings_witness as _closed_findings_witness
+from fr.run.evidence.journals import record_way as _record_way
 from fr.run.evidence.journals import review_journal_entries as _review_journal_entries
 from fr.run.evidence.journals import verify_review_entry as _verify_review_entry
 from fr.run.evidence.lenses import lens_set_or_refuse
@@ -632,12 +636,17 @@ def _verified_evidence(
 
         def findings_witness() -> str | None:
             with _refusals():
+                _fix_check.refuse_unchecked(key, entries, state, findings_target)
                 if checks_return:
+                    named = offered.get("reviewer")
                     _check_returned_findings(
-                        key, entries, findings_target, since, offered.get("reviewer"), warn=_say
+                        key, entries, findings_target, since, named, state=state, warn=_say
                     )
+                _review_limit.refuse_unmarked(repo_root, state, key, entries, findings_target)
                 carried = _leftovers.carried_of(repo_root, state, findings_target.phase)
-            return _settle(_closed_findings_witness(key, slug, entries, findings_target, carried))
+            way = _record_way(repo_root, state, key)
+            found = _closed_findings_witness(key, slug, entries, findings_target, carried, way)
+            return _settle(found)
 
         derive("findings", findings_witness)
     if state_value == "done" and lenses is not None and "lenses" in step.evidence:
@@ -646,7 +655,7 @@ def _verified_evidence(
         derive(
             "lenses",
             lambda: _settle(
-                _lenses_witness(key, repo_root, lenses, lens_entries, reviewers, since)
+                _lenses_witness(key, repo_root, lenses, lens_entries, reviewers, since, state)
             ),
         )
     if len(refused) > 1:
@@ -1866,10 +1875,8 @@ def status_cmd(
     """Print the cursor, every step's state, who is holding each dispatched
     unit, since when, and whether it has returned (spec §4.C).
 
-    Two sections: `_render_cursor` and `_render_step_and_items` (which
-    delegates one attempt's holder line to `_render_dispatch_attempt`). What
-    a run COST is `fr run cost`'s, read from the usage file — the cost column
-    went with run 7 (spec 2026-09-25-lean-cost-aware-process §5.B.4).
+    Then what a held review whose code moved waits for (`fr.run.fix_check`). What a run COST
+    is `fr run cost`'s (spec 2026-09-25-lean-cost-aware-process §5.B.4).
     """
     repo_root = resolve_repo_root()
     if as_json:
@@ -1892,6 +1899,8 @@ def status_cmd(
     if state.handoff:
         typer.echo(solo.handoff_text(state))
     _render_step_and_items(state, console, _unevidenced_units(repo_root, state))
+    for line in _fix_check.standing_lines(repo_root, state, os.environ):
+        console.print(line, markup=False, soft_wrap=True)
 
 
 def _cost_cursor(repo_root: Path, run_id: str) -> RunState | None:
@@ -3500,13 +3509,11 @@ def _open_dispatch_record(record: StepRecord, key: str) -> UnitAttempt:
 
 
 def _claim_abandon(repo_root: Path, state: RunState, owner_id: str, key: str) -> None:
-    """Close `key`'s open dispatch as `abandoned`, WITHOUT resolving the step
-    it belongs to (spec §4.C, §1.C).
-
-    Keep the step running so advance can issue a fresh attempt.
-    """
+    """Close `key`'s open dispatch as `abandoned`, WITHOUT resolving the step it belongs to,
+    so advance can issue a fresh attempt (spec §4.C, §1.C), keeping what a review found."""
     record = state.steps[owner_id]
     _open_dispatch_record(record, key)  # refuses when there is nothing to abandon
+    _review_lineage.keep(repo_root, state, owner_id, key, [units.open_attempt(record, key)])
     new_record = close_dispatch(record, key, "abandoned")
     _save_run_state(repo_root, _with_step(state, owner_id, new_record))
     console.print(
@@ -3809,6 +3816,34 @@ def claim_cmd(
         ticket=ticket,
         revision=revision,
     )
+
+
+@run_app.command("fix-check")
+@serialized
+@_commits_run_writes("fix-check", lambda kw: "opened")
+def fix_check_cmd(
+    run_id: str = typer.Argument(..., help="Run id."),
+    step_id: str = typer.Option(..., "--step", help="The review step (or member) held."),
+    item: str | None = typer.Option(None, "--item", help="Phase item, for a member."),
+    ticket: str = typer.Option(..., "--ticket", help="The review's issued ticket."),
+    revision: str = typer.Option(..., "--revision", help="The ticket's current revision."),
+    fixes: str = typer.Option(..., "--fixes", help="Comma-separated finding ids fixed."),
+) -> None:
+    """Open a round that checks the fix of findings a held review returned (prints its brief)."""
+    repo_root = resolve_repo_root()
+    try:
+        state = _load_or_exit(repo_root, run_id)
+        manifest = _resolve_manifest_for_state(repo_root, state)
+        with _refusals():
+            opened = _fix_check.open_round(
+                repo_root, state, manifest, step_id, item, ticket, revision, fixes
+            )
+    except (RunStateError, WorkflowError, AdoptError) as e:
+        err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)
+        raise typer.Exit(2) from e
+    if opened.state is not None:
+        _save_run_state(repo_root, opened.state)
+    console.print("\n".join(opened.lines), markup=False, soft_wrap=True)
 
 
 def _open_dispatches(state: RunState) -> list[tuple[str, str, UnitAttempt]]:

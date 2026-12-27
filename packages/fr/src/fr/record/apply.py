@@ -48,6 +48,7 @@ from fr.artifacts.paths import emitted_path, outside_repo, plan_id
 from fr.git import git_argv, git_env
 from fr.journal.leftovers import exit_record_id, reserved_marker_id
 from fr.journal.model import (
+    MARKED_PREFIX,
     JournalEntry,
     JournalParseError,
     appended_journal_text,
@@ -493,6 +494,11 @@ def _journal_writes(
                 f"journal id {entry.id!r} is reserved: fr writes the leftovers-phase markers "
                 "itself, when it generates the phase (spec 2026-12-01-run-leftovers-phase R7)"
             )
+        if entry.id.startswith(MARKED_PREFIX):
+            raise RecordRefusedError(
+                f"journal id {entry.id!r} is reserved: fr writes it itself, for the findings the "
+                "operator had marked at a review's limit of rounds. Use another id"
+            )
         if exit_record_id(entry.id) and not ctx.writes_exit_change:
             writer = (
                 "fr writes the run's exit under it when the spec review resolves"
@@ -652,6 +658,7 @@ def _journal_writes(
                 remainder_tracked_by=item.tracked_by if decision else None,
                 supersedes=item.supersedes,
                 imported=item.imported,
+                same_as=item.same_as,
             )
         except ValueError as e:
             raise RecordRefusedError(f"invalid journal entry {eid!r}: {e}") from e
@@ -754,6 +761,30 @@ def _check_reviewer_ids(ctx: _Context, record: StepRecord) -> None:
         raise RecordRefusedError(reviewer_id_refusal(foreign, ctx.review_who))
 
 
+def _check_links(record: StepRecord, state: Any, permit: Permit | None) -> None:
+    """Refuse a `same_as` that no reviewer of the review this record returns gave (spec
+    2026-12-batch-review-convergence R16): fr counts the two findings as one, so any other
+    step's link would close an open finding nobody checked."""
+    links = [(i.id or "", i.same_as) for i in record.journal if i.same_as is not None]
+    if not links:
+        return
+    from fr.run.review_lineage import refused_links
+
+    problems = (
+        refused_links(
+            state, permit.owner, permit.key, permit.ticket, links, done=record.outcome == "done"
+        )
+        if permit is not None and state is not None
+        else [
+            f"{fid or 'a finding'} is journaled as the same as {old}, and this record returns no "
+            "review: only the record of the review whose reviewer returned a link may write it"
+            for fid, old in links
+        ]
+    )
+    if problems:
+        raise RecordRefusedError("; ".join(problems))
+
+
 def _lens_entry(
     item: Any,
     scope: str,
@@ -842,6 +873,30 @@ def _justified_tasks(entries: Iterable[JournalEntry]) -> set[str]:
         if "no-refactor-because" in hay:
             found.update(m.group(0).upper() for m in re.finditer(r"p\d+\.t\d+", hay))
     return found
+
+
+def _marking_writes(
+    ctx: _Context, state: Any, permit: Permit, overlay: _Overlay, repo_root: Path
+) -> list[JournalEntry]:
+    """A review's return at the limit of its rounds: what the operator had marked, appended
+    to the review's own journal in memory (spec 2026-12-batch-review-convergence R8)."""
+    from fr.run.review_limit import marking_entries
+
+    if ctx.scope is None or ctx.slug is None:
+        return []
+    path = journal_write_path(repo_root, ctx.scope, ctx.slug)  # type: ignore[arg-type]
+    entries = [
+        e
+        for p in dict.fromkeys([*journal_files(repo_root, ctx.scope, ctx.slug), path])  # type: ignore[arg-type]
+        for e in _load_entries(overlay.read(p), p)
+    ]
+    new = marking_entries(repo_root, state, permit, entries)
+    text = overlay.read(path)
+    for entry in new:
+        text = appended_journal_text(text, ctx.slug, entry)
+    if new and text is not None:
+        overlay.put(path, text)
+    return new
 
 
 # --- plan ---------------------------------------------------------------------
@@ -1857,7 +1912,7 @@ def _judge_origins(
 
 
 def _plural(n: int, noun: str) -> str:
-    if n == 1 or noun in ("ticked", "completed", "resolved"):
+    if n == 1 or noun in ("ticked", "completed", "resolved", "marked"):
         return f"{n} {noun}"
     if noun == "discovery":
         return f"{n} discoveries"
@@ -2071,8 +2126,14 @@ def _apply_record(
             overlay.put(path, text)
         except (ValueError, SettingsError, OSError) as exc:
             raise RecordRefusedError(str(exc)) from exc
+    _check_links(record, state, permit)
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
     counts.update(journal_counts)
+    if permit is not None and record.outcome == "done":
+        marked = _marking_writes(ctx, state, permit, overlay, repo_root)
+        if marked:
+            entries = [*entries, *marked]
+            counts["marked"] = sum(1 for e in marked if e.resolves)  # not their decisions
     counts.update(_plan_writes(ctx, record, overlay))
     ledger = (target.ledger or _ledger_target(repo_root, record, ctx.feature)
               if run_id is None else None)  # fmt: skip
@@ -2171,7 +2232,7 @@ def _apply_record(
             reason=record.reason,
             reported=dict(record.evidence) or None,
         )
-    guard = ResolveGuard()
+    guard = ResolveGuard(journaled=frozenset((e.scope, e.id) for e in entries))
     record_bytes: bytes | None = None
     tracked_record = False
     if record_file is not None and record_file.is_file():

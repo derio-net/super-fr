@@ -142,7 +142,7 @@ def test_no_identity_survived_the_redaction() -> None:
     """Asserts the PROPERTY, never the identities. Naming the strings that
     were scrubbed would reintroduce them into a public repo's source — which
     is the leak this test exists to prevent (third-party-privacy.md)."""
-    for path in sorted(FIXTURES.iterdir()):
+    for path in sorted(p for p in FIXTURES.rglob("*") if p.is_file()):
         text = path.read_text()
         assert "/Users/" not in text, f"{path.name}: a real macOS home path survived"
         # Path characters only: a looser class swallows the trailing backtick

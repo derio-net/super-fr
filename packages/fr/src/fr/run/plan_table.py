@@ -35,8 +35,8 @@ class PlanTable:
         expected = with_plan_row(
             self.spec, text, plan_name=slug, repo=repo, file=slug, depends_on="—"
         )
-        after = revision(self.spec, {self.spec: expected})
-        if revision(self.spec) != after:
+        after = revision("spec", self.spec, {self.spec: expected})
+        if revision("spec", self.spec) != after:
             raise RunStateError("spec changed outside the plan table; restore before returning")
         tickets.verify_cursor(checkout(root), self.state, self.key, self.attempt)
         transition = Transition(
@@ -100,6 +100,8 @@ def before_create(
             f"{tickets.WAKE_RESTORE}"
         )
     original = entry.path.read_text()
-    if revision(entry.path, {entry.path: original}) != ticket.expected_inputs["spec"]:
+    if entry.read({entry.path: original}) != entry.revision or not entry.same(
+        ticket.expected_inputs["spec"]
+    ):
         raise RunStateError("spec changed before plan create")
     return PlanTable(state, key, attempt, ticket, entry.path, original)

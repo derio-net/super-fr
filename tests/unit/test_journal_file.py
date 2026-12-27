@@ -237,3 +237,31 @@ def test_a_filed_item_is_not_filed_twice(tmp_path: Path, monkeypatch: pytest.Mon
     assert again.exit_code == 2 and "already filed" in again.output
     again = _file("d1")
     assert again.exit_code == 2 and "already filed" in again.output
+
+
+def test_the_older_of_a_linked_pair_is_refused_and_names_the_newest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Filed under the older id, the newest one would be filed once more at close-out."""
+    gh = ListingGh()
+    root = _repo(tmp_path, monkeypatch, gh)
+    path = journal_path(root, "spec", SLUG)
+    stamp = "2026-10-14T00:00:01+00:00"
+    for entry in (
+        JournalEntry(
+            kind="finding", scope="spec", id="s2", created=stamp, title="it came back",
+            state="open", review_scope="out", same_as="s1",
+        ),
+        JournalEntry(
+            kind="finding", scope="spec", id="s2-resolved", created=stamp, title="resolves s2",
+            state="open", resolves="s2", out_of_scope=True,
+        ),
+    ):  # fmt: skip
+        append_journal_entry(path, SLUG, entry)
+    subprocess.run(["git", "-C", str(root), "commit", "-qam", "back"], check=True)
+    before = path.read_text()
+    res = _file("s1")
+    assert res.exit_code == 2 and "file s2" in " ".join(res.output.split()), res.output
+    assert _created(gh) == [] and path.read_text() == before
+    assert _file("s2").exit_code == 0
+    assert [c["title"] for c in _created(gh)] == ["it came back"]

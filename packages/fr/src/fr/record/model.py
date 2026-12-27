@@ -68,7 +68,7 @@ __all__ = [
     "records_dir",
 ]
 
-RECORD_SCHEMA_VERSION = 14
+RECORD_SCHEMA_VERSION = 15
 """Bumped 1 -> 2 for `questions` (spec
 `2026-09-26-dynamic-brainstorm-question-rounds-design.md` §3.B) — a shape
 change under `.claude/rules/artifact-versioning.md`. Migration:
@@ -106,7 +106,10 @@ journal item and `JournalItem.lens` (spec `2026-11-12-review-lenses-design.md`
 §3.B, R4). Migration: `fr.artifacts.record_lens`, stamp only. Bumped 12 -> 13 for
 the `answer-reopened-scope` value of `QuestionRounds.trigger` (spec
 `2026-11-29-batch-ci-evidence-truth-design.md` R14, Design E). Migration:
-`fr.artifacts.record_reopened`, stamp only."""
+`fr.artifacts.record_reopened`, stamp only. Bumped 13 -> 14 for issued tickets and input
+edits (`fr.artifacts.record_ticket`). Bumped 14 -> 15 for `JournalItem.same_as`, a finding
+that came back (spec `2026-12-batch-review-convergence` R16). Migration:
+`fr.artifacts.record_same_as`, stamp only."""
 RECORDS_SUFFIX = ".records"
 RUNS_REL = Path(KIND_DIRS["run"])
 
@@ -186,6 +189,9 @@ class JournalItem(_Strict):
     `fr journal add --scope epic`'s one-entry record. They move no record version:
     `JournalEntry` accepts them on an epic-scope decision only, and no workflow step
     emits `journal:epic`, so no record file this fr accepts can carry them."""
+    same_as: StrictStr | None = None
+    """On a `finding` a reviewer returned with `(same as <id>)`: the earlier finding it is
+    (spec 2026-12-batch-review-convergence R16, record version 15)."""
 
     @model_validator(mode="after")
     def _lens_coupling(self) -> JournalItem:

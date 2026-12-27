@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -169,6 +170,37 @@ def with_pr(root: Path, state: RunState, url: str) -> RunState:
     return state.model_copy(update={"pr": url})
 
 
+def _journal_names(scope: str) -> tuple[str, ...]:
+    """The inputs that are the run's journal of `scope`. A debug review needs its journal as
+    `debug` (the file `debug` emitted) and emits `journal:debug`: one file under two names."""
+    return (f"journal:{scope}", "debug") if scope == "debug" else (f"journal:{scope}",)
+
+
+def _by_record_only(schema: int, ticket: Ticket, scope: str, *, closing: bool) -> bool:
+    """Whether the journal of `scope`, an input of `ticket`, takes no entry from a journal verb
+    (*closing*: one that closes or files a finding) while the ticket is open."""
+    if f"journal:{scope}" in ticket.terms["emits"]:
+        return schema != 1 or ticket.number != 1
+    return not closing
+
+
+def closes_by_record(root: Path, state: RunState, key: str, scope: str, fid: str) -> bool:
+    """Whether the finding `fid` of the run's journal of `scope` can be closed only by the step
+    record that returns the unit `key`: the unit's ticket holds the journal, or the journal has
+    the finding from that record alone and loses it when the record is refused."""
+    from fr.run.writes import RUN_WRITES
+
+    writes = RUN_WRITES.get()
+    if writes is not None and writes.guard and (scope, fid) in writes.guard.journaled:
+        return True
+    attempt = units.last_attempt(state, key)
+    ticket = attempt.ticket if attempt is not None else None
+    if ticket is None or not any(n in ticket.inputs for n in _journal_names(scope)):
+        return False
+    schema = steps.resolve_manifest_for_state(root, state).schema_version
+    return _by_record_only(schema, ticket, scope, closing=True)
+
+
 def journal_update(
     root: Path,
     scope: str,
@@ -189,10 +221,7 @@ def journal_update(
     """
     from fr.run.running import runs_on_branch
 
-    emitted = f"journal:{scope}"
-    # A debug review needs its journal as `debug` (the file `debug` emitted) and emits
-    # `journal:debug`: the same file under two names, both of which the verb may amend.
-    names = (emitted, "debug") if scope == "debug" else (emitted,)
+    emitted, names = f"journal:{scope}", _journal_names(scope)
     runs, unreadable = runs_on_branch(root)
     if unreadable:
         raise RunStateError("cannot determine which ticket owns the journal")
@@ -212,7 +241,7 @@ def journal_update(
             after = writes.get(path)
             if (
                 updated
-                or (shape.schema_version != 1 or ticket.number != 1 if emits else not closing)
+                or _by_record_only(shape.schema_version, ticket, scope, closing=closing)
                 or owner != state.cursor
                 or decision.key != key
                 or decision.stale
@@ -280,6 +309,9 @@ class Permit:
         state: RunState,
         shape: WorkflowManifest,
     ) -> RunState:
+        from fr.run import fix_check
+        from fr.run.unobserved import note_fix_checks
+
         attempt = units.open_attempt(state.steps[self.owner], self.key)
         if (
             not attempt
@@ -288,6 +320,15 @@ class Permit:
             raise RunStateError("attempt changed during record application")
         if self.ticket.contract != digest(tickets.execution(shape)):
             raise RunStateError("contract changed during record application")
+        issued = self.ticket
+        if self.settled is not None and self.settled != self.ticket:
+            # The round fr read for this return, sealed in this write (spec
+            # 2026-12-batch-review-convergence §The fix check).
+            sealed = tickets.sealed(state, self.key, attempt, self.settled)
+            reopened = units.open_attempt(sealed.steps[self.owner], self.key)
+            assert reopened is not None and reopened.ticket is not None
+            issued = reopened.ticket
+        note_fix_checks(fix_check.witness(issued))
         results = {}
         for name, entry in self.files.items():
             # A directory must still match in every other file, not just its phase file.
@@ -298,7 +339,7 @@ class Permit:
                 results[name] = after
         from fr.run.writes import RUN_WRITES
 
-        accepted = self.ticket.model_copy(
+        accepted = issued.model_copy(
             update={
                 "receipt": self.request,
                 "results": results,
@@ -312,6 +353,9 @@ class Permit:
         return tickets.replace(state, self.key, attempt.model_copy(update={"ticket": accepted}))
 
     overlay_results: dict[str, str]
+    settled: Ticket | None = None
+    """The ticket with its pending fix check answered (`fr.run.fix_check.settle`), written
+    with the return; `None` when nothing was settled."""
     corrected_spec: Path | None = None
     followup: str | None = None
     refusal: Literal["failed", "blocked"] | None = None
@@ -367,8 +411,11 @@ def authorize(
         raise RunStateError(", ".join(drift.problems))
     if drift.source:
         raise RunStateError(f"{key}: placement, feature or logical input identity changed")
-    if drift.product:
-        raise RunStateError(f"{key}: issued product code changed; abandon and reissue")
+    from fr.run import fix_check
+
+    # A pending fix check is settled first; any change it does not cover keeps the refusal,
+    # which names both ways on (spec 2026-12-batch-review-convergence R1, R2).
+    settled = fix_check.settle(root, state, key, ticket, data.tree, os.environ)
     expected = ticket.expected_inputs
     if edits:
         expected = expected.copy()
@@ -401,6 +448,7 @@ def authorize(
         data.revisions,
         data.files,
         {},
+        settled=settled if settled != ticket else None,
         corrected_spec=corrected_spec,
     )
 

@@ -426,7 +426,7 @@ def test_every_shipped_review_phase_brief_carries_the_review_findings_rule(
         manifest = parse_manifest((shipped / f"{name}.yaml").read_text())
         group = next(s for s in manifest.steps if any(m.id == "review-phase" for m in s.steps))
         member = next(m for m in group.steps if m.id == "review-phase")
-        state = SimpleNamespace(run="r1", workflow=name, issue=None)
+        state = SimpleNamespace(run="r1", workflow=name, issue=None, steps={}, reshape_history=())
 
         brief = build_member_brief(  # type: ignore[arg-type]
             member, group, "phase/3", state, None, repo_root=repo
@@ -788,11 +788,11 @@ def test_an_unnamed_child_in_another_reviews_grammar_is_skipped_and_warned(
 def test_without_the_skip_the_foreign_child_would_refuse(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The skip is load-bearing: with `_foreign_block` answering no, the same window
+    """The skip is load-bearing: with `foreign_block` answering no, the same window
     refuses on the unnamed child's block."""
     import fr.run.evidence.review as review
 
-    monkeypatch.setattr(review, "_foreign_block", lambda text, own: False)
+    monkeypatch.setattr(review, "foreign_block", lambda text, own: False)
     result = _spec_review_with_foreign_child(tmp_path)
 
     assert result.exit_code == 2, result.output

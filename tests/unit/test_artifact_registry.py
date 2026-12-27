@@ -902,3 +902,44 @@ def test_registry_py_carries_no_artifact_directory_literal() -> None:
     source = Path(registry.__file__).read_text()
     for needle in ('"docs/', "'docs/", 'locator="docs'):
         assert needle not in source, needle
+
+
+# --- the stamp a run ticket's digest does not see --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("layout", "name", "kind", "text"),
+    [
+        ("journal-plans", "p.md", "journal", "<!-- fr:journal-schema={v} -->\n# Journal: p\n"),
+        ("journal-debug", "p.md", "journal", "\ufeff<!-- fr:journal-schema={v} -->\r\n# J\r\n"),
+        ("journal-specs", "p.md", "journal", "<!-- fr:journal-schema={v} -->\n# J\n"),
+        ("spec", "s.md", "spec", "---\nepic: e#S1\nfr_schema: {v}\n---\n# S\nfr_schema: 9\n"),
+        ("plan", "_meta.yaml", "plan", "# the plan\nschema_version: {v}\ntitle: t\n"),
+        ("plan", "ops.yaml", "ops", "schema_version: {v}\nops: []\n"),
+        ("acceptance-fragment", "f.yaml", "acceptance-fragment", "schema_version: {v}\nrows: []\n"),
+    ],
+)
+def test_a_stamp_only_hop_moves_no_pinned_digest(
+    tmp_path: Path, layout: str, name: str, kind: str, text: str
+) -> None:
+    """Whatever version the kind goes to next: a unit held over the hop keeps its inputs, and
+    the bytes an fr at the first pinned version digested still match."""
+    from fr.run.ticket_inputs import content_digest, pinned_digest
+
+    pinned = artifact_kind(kind).pinned_at
+    assert pinned is not None and pinned <= artifact_kind(kind).current_version
+    path = tmp_path / name
+    path.write_bytes(text.replace("{v}", str(pinned)).encode())
+    first = content_digest(path.read_bytes())
+    for version in (pinned, pinned + 1, pinned + 9):
+        write_version(kind, path, version)
+        assert pinned_digest(layout, name, path.read_bytes()) == first
+    path.write_bytes(path.read_bytes() + b"more\n")
+    assert pinned_digest(layout, name, path.read_bytes()) != first
+
+
+def test_a_file_no_kind_stamps_is_pinned_as_it_is() -> None:
+    from fr.run.ticket_inputs import content_digest, pinned_digest
+
+    for name, data in (("01.yaml", b"schema_version: 2\n"), ("_meta.yaml", b"title: \xff\n")):
+        assert pinned_digest("plan", name, data) == content_digest(data)

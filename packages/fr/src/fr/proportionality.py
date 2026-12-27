@@ -353,26 +353,26 @@ def feature_merge_base(repo_root: Path, base: str) -> str | None:
     return mb.stdout.strip()
 
 
-def feature_diff(repo_root: Path, merge_base: str) -> list[_Change]:
-    """The feature's diff: every path `merge_base..HEAD` changed, minus fr's own
+def feature_diff(repo_root: Path, merge_base: str, head: str = "HEAD") -> list[_Change]:
+    """The feature's diff: every path `merge_base..head` changed, minus fr's own
     artifacts (`EXEMPT_PREFIXES`). The one definition the proportionality report
     and the lens set (`fr.lenses.accumulate`) read."""
-    return [c for c in _changes(repo_root, merge_base) if not _exempt(c.path)]
+    return [c for c in _changes(repo_root, merge_base, head) if not _exempt(c.path)]
 
 
-def _changes(repo_root: Path, merge_base: str) -> list[_Change]:
-    """name-status and numstat of `merge_base..HEAD`, joined on path.
+def _changes(repo_root: Path, merge_base: str, head: str = "HEAD") -> list[_Change]:
+    """name-status and numstat of `merge_base..head`, joined on path.
 
     `-z` so a path with spaces or non-ASCII survives unquoted; `--no-renames`
     so a rename is its honest delete + add (the add is a new file to check).
     """
     status_raw = _git_out(
-        repo_root, "diff", "-z", "--no-renames", "--name-status", merge_base, "HEAD"
+        repo_root, "diff", "-z", "--no-renames", "--name-status", merge_base, head
     )
     tokens = status_raw.split("\0")
     status = {tokens[i + 1]: tokens[i] for i in range(0, len(tokens) - 1, 2) if tokens[i]}
     counts: dict[str, tuple[int, int]] = {}
-    numstat_raw = _git_out(repo_root, "diff", "-z", "--no-renames", "--numstat", merge_base, "HEAD")
+    numstat_raw = _git_out(repo_root, "diff", "-z", "--no-renames", "--numstat", merge_base, head)
     for record in numstat_raw.split("\0"):
         if not record:
             continue

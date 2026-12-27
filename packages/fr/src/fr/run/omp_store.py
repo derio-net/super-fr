@@ -19,7 +19,10 @@ a usage report can never disagree about what a session did. Measured on omp 19.6
   command carries the fixed pin prefix the omp extension wrote (R8): `strip_pin` takes
   off exactly that and nothing else;
 - `task` returns at once (`Spawned agent `<AgentId>``); the child's completion is the
-  parent's `custom` record `job_result` (omp-h5), not the task's tool result;
+  parent's `custom` record `job_result` (omp-h5), not the task's tool result; a child that
+  outlived an omp restart (omp 19.8.14, `tests/fixtures/omp/restart/`) is `aborted` there,
+  reopened by a `custom` `subagent_reactivation`, and ended by a later `custom_message`
+  `async-result` whose `details.jobs[]` names it `completed`;
 - a non-PTY `bash` call still running after 60 s is backgrounded (omp 19.8.6, super-fr#2155,
   `tests/fixtures/omp/sessions/async-bash.jsonl`): its `toolResult` is only the launch
   acknowledgement (`details.async: {state: running, jobId, type: bash}`, no
@@ -80,6 +83,9 @@ _SPAWNED: Final = re.compile(r"Spawned agent `([^`]+)`")
 _COMPLETED: Final = "completed"
 """The one `job_result` status that counts as a child finished and returned (an
 allowlist: failed, cancelled, aborted, running and every unknown word do not)."""
+_REACTIVATED: Final = "reactivated"
+"""What a child is once a `subagent_reactivation` names it: not finished, until an
+`async-result` after it says `completed`."""
 _RUNNING: Final = "running"
 """The `details.async.state` of a backgrounded call's launch acknowledgement."""
 
@@ -423,6 +429,30 @@ class OmpFile:
                     return text
         return None
 
+    def answer_events(self) -> list[tuple[Any, _dt.datetime | None, str]]:
+        """This (child) file as turns, for `fr.run.observed.answers_after`: a `user`
+        message or a `custom_message` (omp 19.8.14 writes the message that resumes a
+        child as `custom_message`, `customType: irc:incoming`) sets it to work; an
+        assistant message that stopped (`stopReason: stop`) with text is an answer, and one
+        that went on to a tool call is work."""
+        events: list[tuple[Any, _dt.datetime | None, str]] = []
+        for record in self.records:
+            at = parse_stamp(record.get("timestamp"))
+            message = record.get("message")
+            if record.get("type") == "custom_message":
+                events.append(("prompt", at, ""))
+            elif record.get("type") != "message" or not isinstance(message, Mapping):
+                continue
+            elif message.get("role") == "user":
+                events.append(("prompt", at, ""))
+            elif message.get("role") == "assistant":
+                text = _text(message)
+                if message.get("stopReason") != "stop":
+                    events.append(("work", at, ""))
+                elif text:
+                    events.append(("answer", at, text))
+        return events
+
     def dispatches(self) -> list[Dispatch]:
         """Every child this session spawned with `task`, in order. A child is finished
         once the parent records its `job_result` as no longer running (omp-h5).
@@ -524,17 +554,36 @@ class OmpFile:
         return {**collect(spawned), **collect(reported)}
 
     def _job_statuses(self) -> dict[str, str]:
+        """Each child's status, in file order. A child that outlived an omp restart
+        (omp 19.8.14, `tests/fixtures/omp/restart/`) reads `aborted` in its `job_result`,
+        then a `custom` `subagent_reactivation` names it (`data` is its id), and its real
+        end is a `custom_message` `async-result` whose `details.jobs[]` names it
+        (`agentId`, `type: task`, `status`). A reactivation reopens the child; only such
+        an end recorded after its last reactivation finishes it again."""
         out: dict[str, str] = {}
+        reactivated: set[str] = set()
         for record in self.records:
-            if record.get("customType") != "job_result":
-                continue
-            data = record.get("data")
-            result = data.get("result") if isinstance(data, Mapping) else None
-            details = result.get("details") if isinstance(result, Mapping) else None
-            progress = details.get("progress") if isinstance(details, Mapping) else None
-            for entry in progress if isinstance(progress, list) else ():
-                if isinstance(entry, Mapping) and isinstance(entry.get("id"), str):
-                    out[entry["id"]] = str(entry.get("status") or "")
+            kind, data = record.get("customType"), record.get("data")
+            if kind == "subagent_reactivation" and record.get("type") == "custom":
+                if isinstance(data, str) and data:
+                    out[data] = _REACTIVATED
+                    reactivated.add(data)
+            elif kind == "async-result" and record.get("type") == "custom_message":
+                details = record.get("details")
+                jobs = details.get("jobs") if isinstance(details, Mapping) else None
+                for job in jobs if isinstance(jobs, list) else ():
+                    if not isinstance(job, Mapping) or job.get("type") != DISPATCH_TOOL:
+                        continue
+                    child = job.get("agentId")
+                    if isinstance(child, str) and child in reactivated:
+                        out[child] = str(job.get("status") or "")
+            elif kind == "job_result":
+                result = data.get("result") if isinstance(data, Mapping) else None
+                details = result.get("details") if isinstance(result, Mapping) else None
+                progress = details.get("progress") if isinstance(details, Mapping) else None
+                for entry in progress if isinstance(progress, list) else ():
+                    if isinstance(entry, Mapping) and isinstance(entry.get("id"), str):
+                        out[entry["id"]] = str(entry.get("status") or "")
         return out
 
     def child_file(self, agent_id: str) -> Path | None:

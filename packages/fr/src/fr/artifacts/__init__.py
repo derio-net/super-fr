@@ -58,6 +58,7 @@ from fr.artifacts import run_issue as _run_issue  # noqa: F401  (isort: skip)
 from fr.artifacts import run_target as _run_target  # noqa: F401  (isort: skip)
 from fr.artifacts import run_omp_harness as _run_omp_harness  # noqa: F401  (isort: skip)
 from fr.artifacts import run_solo as _run_solo  # noqa: F401  (isort: skip)
+from fr.artifacts import run_fix_check as _run_fix_check  # noqa: F401  (isort: skip)
 from fr.artifacts import usage_split_v2 as _usage_split_v2  # noqa: F401  (isort: skip)
 from fr.artifacts import record_questions as _record_questions  # noqa: F401  (isort: skip)
 from fr.artifacts import record_input_unconfirmed as _record_input_unconfirmed  # noqa: F401  (isort: skip)
@@ -72,6 +73,7 @@ from fr.artifacts import record_amendments as _record_amendments  # noqa: F401  
 from fr.artifacts import record_lens as _record_lens  # noqa: F401  (isort: skip)
 from fr.artifacts import record_reopened as _record_reopened  # noqa: F401  (isort: skip)
 from fr.artifacts import record_ticket as _record_ticket  # noqa: F401  (isort: skip)
+from fr.artifacts import record_same_as as _record_same_as  # noqa: F401  (isort: skip)
 from fr.artifacts import matrix_verify as _matrix_verify  # noqa: F401  (isort: skip)
 from fr.artifacts import matrix_visual as _matrix_visual  # noqa: F401  (isort: skip)
 from fr.artifacts import matrix_strategies as _matrix_strategies  # noqa: F401  (isort: skip)
@@ -95,6 +97,7 @@ from fr.artifacts import spec_instances as _spec_instances  # noqa: F401  (isort
 from fr.artifacts import fragment_design_name as _fragment_design_name  # noqa: F401  (isort: skip)
 from fr.artifacts import config_migration as _config_migration  # noqa: F401  (isort: skip)
 from fr.artifacts import gate_names as _gate_names  # noqa: F401  (isort: skip)
+from fr.artifacts import journal_same_as as _journal_same_as  # noqa: F401  (isort: skip)
 
 __all__ = [
     "ARTIFACT_KINDS",

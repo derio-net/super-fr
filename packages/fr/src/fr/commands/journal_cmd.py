@@ -51,6 +51,7 @@ from fr.journal.model import (
     resolve_journal_read_path,
     serialize_entry,
     spec_journal_slug,
+    superseded,
     unauthorized_fixes,
 )
 from fr.journal.operator import cure_without_operator
@@ -994,11 +995,16 @@ def _deferrals(entries: list[JournalEntry]) -> list[tuple[str, str]]:
     """(finding id, tracked-by ref) for each finding whose EFFECTIVE state is
     deferred — the last deferral record naming it supplies the ref."""
     states = effective_finding_states(entries)
+    gone = superseded(entries)  # a finding that came back is listed as its newest
     refs: dict[str, str] = {}
     for e in entries:
         if e.resolves is not None and e.tracked_by is not None:
             refs[e.resolves] = e.tracked_by
-    return [(fid, refs[fid]) for fid, st in states.items() if st == "deferred" and fid in refs]
+    return [
+        (fid, refs[fid])
+        for fid, st in states.items()
+        if st == "deferred" and fid in refs and fid not in gone
+    ]
 
 
 def _group_findings(
@@ -1158,7 +1164,8 @@ def check(
     # Same for out-of-scope: passes, and is listed, so the operator can still
     # choose to file each as an issue.
     states = effective_finding_states(entries)
-    out_of_scope = [fid for fid, st in states.items() if st == "out-of-scope"]
+    gone = superseded(entries)
+    out_of_scope = [fid for fid, st in states.items() if st == "out-of-scope" and fid not in gone]
     if out_of_scope:
         console.print(f"{len(out_of_scope)} out-of-scope finding(s): " + ", ".join(out_of_scope))
     # Owed actions pass the gate (spec §E, R20) and are listed: they are the

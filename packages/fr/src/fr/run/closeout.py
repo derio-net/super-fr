@@ -12,6 +12,7 @@ session that inherits none of it.
 
 from __future__ import annotations
 
+import re
 import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -20,12 +21,14 @@ from typing import TYPE_CHECKING
 
 from fr.acceptance.amend import feature_flag
 from fr.artifacts.emitted import place_of
-from fr.git import GitUnavailableError, git_answer
+from fr.git import GitUnavailableError, git_answer, ref_exists, remote_name
 from fr.journal.model import (
     effective_finding_states,
     journal_entries,
     spec_journal_slug,
+    superseded,
 )
+from fr.run.debug_journal import debug_slug
 from fr.run.model import RunState
 from fr.services import ServicesError
 from fr.settings import ForgeQuietError, require_forge
@@ -173,10 +176,11 @@ def _out_of_scope_findings(repo_root: Path, scope: str, slug: str) -> list[tuple
     entries = journal_entries(repo_root, scope, slug)  # type: ignore[arg-type]
     states = effective_finding_states(entries)
     titles = {e.id: e.title for e in entries if e.kind == "finding" and e.resolves is None}
+    gone = superseded(entries)  # a finding that came back is filed as its newest
     return [
         (f"{scope}/{slug}/{fid}", titles.get(fid, fid))
         for fid, st in states.items()
-        if st == "out-of-scope"
+        if st == "out-of-scope" and fid not in gone
     ]
 
 
@@ -292,7 +296,8 @@ def branch_closeout_brief(
     in run mode, its run cursor) to consider. Under quiet and stealth the
     housekeeping block is `fr closeout feature --feature <b>` alone, which files
     the feature's findings whether or not the brief lists them: with no
-    `run_extras` the brief says so without a list.
+    `run_extras` the brief says so without a list. Under `repo` `fr archive` files only the
+    ids it is given, so there the branch's runs are read for them.
     """
     lines = [f"branch: {branch}"]
     if run_extras is not None:
@@ -386,7 +391,13 @@ def branch_closeout_brief(
         lines.extend(run_extras.awaiting_live)
 
     plan_path = run_extras.plan_path if run_extras is not None else None
-    out_of_scope = run_extras.out_of_scope if run_extras is not None else []
+    if run_extras is not None:
+        out_of_scope = run_extras.out_of_scope
+    elif placement is None:
+        out_of_scope, unread = _branch_out_of_scope(repo_root, branch)
+        lines.extend(f"  WARNING: {why}" for why in unread)
+    else:
+        out_of_scope = []
     unlisted = placement is not None and run_extras is None
     if out_of_scope or unlisted:
         filer = "fr archive --issues" if placement is None else "fr closeout feature"
@@ -653,9 +664,51 @@ def closeout_brief(repo_root: Path, state: RunState) -> str:
     return "\n".join([brief, "", *dod_section(repo_root, state)[0]])
 
 
+def _branch_out_of_scope(repo_root: Path, branch: str) -> tuple[list[tuple[str, str]], list[str]]:
+    """`(findings, warnings)`: the out-of-scope findings of every run of `branch` in this
+    checkout (`repo` placement), and each run of it whose findings are not listed."""
+    from fr.artifacts.layout import layout_for
+    from fr.journal.model import JournalParseError
+    from fr.run.cursors import all_cursors
+    from fr.run.model import RunStateError, parse_run_state
+
+    layout = layout_for(repo_root, read_only=True)
+    found: dict[str, str] = {}
+    unread: list[str] = []
+    named = re.compile(rf"^branch: ['\"]?{re.escape(branch)}['\"]?$", re.MULTILINE)
+    theirs = [p for p in all_cursors(repo_root) if named.search(p.read_text(errors="replace"))]
+    for path in theirs:
+        try:
+            found.update(run_out_of_scope(repo_root, parse_run_state(path.read_text())))
+        except (RunStateError, JournalParseError, OSError, UnicodeDecodeError) as e:
+            why = " ".join(str(e).split())
+            unread.append(f"run {path.stem}: its out-of-scope findings are not listed ({why})")
+    if not theirs and _holds_run(repo_root, branch, layout.path("run", "x").parent):
+        unread.append(
+            f"{branch} holds a run that this checkout does not have: pull the default branch once "
+            "the PR has merged and print this brief again, or its out-of-scope findings are not "
+            "listed"
+        )
+    return list(found.items()), unread
+
+
+def _holds_run(repo_root: Path, branch: str, runs: Path) -> bool:
+    """Whether the tip of `branch`, local or remote-tracking, holds a run cursor of its own."""
+    remote = remote_name(repo_root)
+    refs = [branch, *([f"{remote}/{branch}"] if isinstance(remote, str) else [])]
+    where = runs.relative_to(repo_root).as_posix()
+    line = "^branch: " + re.sub(r"([.$*\[\]^\\])", r"\\\1", branch) + "$"
+    return any(
+        ref_exists(repo_root, ref)
+        and git_answer(repo_root, "grep", "-qG", "-e", line, ref, "--", where).returncode == 0
+        for ref in refs
+    )
+
+
 def run_out_of_scope(repo_root: Path, state: RunState) -> list[tuple[str, str]]:
-    """`(qualified id, title)` of the run's out-of-scope findings, spec journal then plan
-    journal: the ids the close-out brief's `fr archive --issues` line names."""
+    """`(qualified id, title)` of the run's out-of-scope findings, spec journal, plan journal,
+    then the debug journal of a run with no plan: the ids the close-out brief's `fr archive
+    --issues` line names."""
     spec_path = _emitted(state, "spec")
     plan_path = _emitted(state, "plan")
     out: list[tuple[str, str]] = []
@@ -663,6 +716,8 @@ def run_out_of_scope(repo_root: Path, state: RunState) -> list[tuple[str, str]]:
         out += _out_of_scope_findings(repo_root, "spec", spec_journal_slug(Path(spec_path).stem))
     if plan_path:
         out += _out_of_scope_findings(repo_root, "plan", Path(plan_path).name)
+    if slug := debug_slug(state):
+        out += _out_of_scope_findings(repo_root, "debug", slug)
     return out
 
 

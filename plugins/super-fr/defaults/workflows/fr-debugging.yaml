@@ -14,7 +14,9 @@
 # `deliver`'s leftovers gate — finds the journal through it.
 #
 # `review` owes a dispatched reviewer's `kind: review` entry in the debug
-# journal and, DERIVED, no open `d-r<k>` finding there. `deliver` owes the
+# journal and, DERIVED, no open `d-r<k>` finding there. A finding is fixed while the
+# review stays open and checked with `fr run fix-check` (at most 3 rounds, then the
+# operator is asked once), as in fr-goal.yaml's `review-phase`. `deliver` owes the
 # suite log, the docs-currency witness (a covered page edited or given a new
 # stamp in `.docs-reviews/`) and the PR-settle witness: nothing that needs a
 # plan (no `proportionality`).

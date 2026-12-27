@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import chain
@@ -21,7 +22,7 @@ from fr.run.model import (
     dump_run_state,
     workflow_schema,
 )
-from fr.run.ticket_inputs import Drift, Inputs, cause, collect, moved
+from fr.run.ticket_inputs import Drift, Inputs, cause, collect
 from fr.run.ticket_inputs import digest as digest
 from fr.run.ticket_source import TicketSource, checkout
 from fr.settings import SettingsError
@@ -38,9 +39,11 @@ WAKE_CONTINUE = "explicit continue"
 WAKE_OPERATOR = "operator response"
 WAKE_INSPECT = "inspect command effect"
 WAKE_RETURN = "return or abandon"
+WAKE_CHECK = "fix check"
+"""The held review's pending fix check covers the code as it stands (`fr.run.fix_check`)."""
 WAKE_REPAIR_PLAN = "repair plan"
 WAKE_PUBLICATION = "publication"
-ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE})
+ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE, WAKE_CHECK})
 """The waits a new attempt may still be issued over: each names the held unit itself."""
 INELIGIBLE = "held phase no longer eligible"
 _TERMS: dict[str, type | UnionType] = {
@@ -106,8 +109,15 @@ def ticket_id(
     return digest((repo, feature, run, owner, key, number, predecessor, contract))
 
 
+SEALED_STAMP = 14
+"""The `schema_version` every seal is computed under, whatever the cursor's own stamp: the
+version tickets first appeared in. A stamp-only migration moves the stamp and nothing a
+held ticket was issued over, so the seal of a review held across it still verifies (spec
+2026-12-batch-review-convergence R18)."""
+
+
 def cursor_digest(state: RunState) -> str:
-    return digest(dump_run_state(state))
+    return digest(dump_run_state(state.model_copy(update={"schema_version": SEALED_STAMP})))
 
 
 def replace(state: RunState, key: str, attempt: Attempt) -> RunState:
@@ -140,6 +150,8 @@ def verify_disk(source: TicketSource, state: RunState) -> None:
 def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispatch: bool) -> None:
     if state.missing_capability:
         raise RunStateError(f"{state.missing_capability}; retry with --available once restored")
+    from fr.run import fix_check
+
     source = checkout(root)
     for owner, key, active in liveness.open_attempts(state):
         if not active.ticket:
@@ -152,7 +164,13 @@ def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispa
         decision = decide(source, state, shape)
         if decision.key != key or decision.ineligible:
             raise RunStateError(f"{key}: {INELIGIBLE}; restore the plan or abandon")
-        if not redispatch and decision.stale:
+        if redispatch:
+            continue
+        checking = decision.terms["wake"] == WAKE_CHECK
+        only_code = decision.drift.product and len(decision.terms["blockers"]) == 1
+        if (checking or only_code) and (lines := fix_check.standing_lines(root, state, os.environ)):
+            raise RunStateError("\n".join(lines))
+        if decision.stale:
             raise RunStateError(", ".join(decision.terms["blockers"]) + f"; {WAKE_RESTORE}")
 
 
@@ -186,6 +204,8 @@ class Decision:
     drift: Drift
     """How the inputs read now differ from what the held unit was issued over; with nothing
     held, only those that cannot be read."""
+    root: Path
+    """The checkout the unit was decided from."""
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
 
@@ -259,6 +279,21 @@ class Decision:
             changes=self.changes,
             revision="",
         )
+        from fr.run import review_lineage
+        from fr.run.review_limit import before_issue
+        from fr.run.writes import held_texts
+
+        # A review issued again over changed code is a round (spec
+        # 2026-12-batch-review-convergence R6): refused here, before anything is written.
+        state, extra = before_issue(self.root, state, self.owner.id, self.key, ticket, os.environ)
+        if extra:
+            ticket = ticket.model_copy(update={"extra_round": extra})
+        if held := held_texts():  # findings an abandoned review keeps, written with this issue
+            pinned = {n: f.read(held) for n, f in self.inputs.files.items() if f.path in held}
+            ticket = ticket.model_copy(update={"inputs": {**ticket.inputs, **pinned}})
+        ticket = ticket.model_copy(
+            update={"journaled": review_lineage.journaled(self.root, state, self.key, ticket)}
+        )
         return sealed(
             state.model_copy(update={"execution": self.execution}), self.key, attempt, ticket
         )
@@ -319,9 +354,11 @@ def _blockers(
     attempt: Attempt | None,
     changes: tuple[str, ...],
     contract: str,
+    code: str | None,
 ) -> tuple[list[str], Drift, bool]:
     """Why the unit cannot go on as it stands, in reporting order, how its inputs moved, and
-    whether a held phase fell out of the plan in force (`INELIGIBLE`)."""
+    whether a held phase fell out of the plan in force (`INELIGIBLE`). `code`: what product
+    code that moved holds up, if any."""
     record = state.steps[owner.id]
     ticket = attempt.ticket if attempt else None
     root, layout = source.root, source.layout
@@ -332,7 +369,7 @@ def _blockers(
         if (
             ticket
             and "plan" in inputs.revisions
-            and ticket.inputs.get("plan") != inputs.revisions["plan"]
+            and not inputs.files["plan"].same(ticket.inputs.get("plan"))
         ):
             phases, _ = steps.group_phases(root, state, layout=layout)
             ineligible = key not in steps.expected_group_items(owner, phases)
@@ -358,8 +395,8 @@ def _blockers(
             blockers.append("changed contract: " + ", ".join(changes))
         if drift.source or drift.inputs:
             blockers.append("changed inputs")
-        if drift.product:
-            blockers.append("changed product code")
+        if code:
+            blockers.append(code)
     return blockers, drift, ineligible
 
 
@@ -377,9 +414,11 @@ def _next_action(
     held: bool,
     issued: bool,
     blockers: list[str],
+    checking: str | None,
 ) -> tuple[str, str, str | None]:
     """`(action, executor, wake)`: who acts on the unit and, while it waits, on what. A wait
-    that names the unit itself (a pause, a pending gate, a held attempt) joins *blockers*."""
+    that names the unit itself (a pause, a pending gate, a held attempt, *checking*: a held
+    review's pending fix check) joins *blockers*."""
     record = state.steps[owner.id]
     if step.kind == "cli" or not key:
         executor = "engine"
@@ -399,8 +438,8 @@ def _next_action(
         blockers.append(owner.id)
         wake = WAKE_OPERATOR
     elif held:
-        blockers.append(key)
-        wake = WAKE_INSPECT if step.kind == "cli" else WAKE_RETURN
+        blockers.append(checking or key)
+        wake = WAKE_CHECK if checking else WAKE_INSPECT if step.kind == "cli" else WAKE_RETURN
     if blockers:
         action = "wait"
     return action, executor, wake
@@ -421,11 +460,15 @@ def decide(
     held = liveness.hold_on(record, key, running=running)
     attempt = held.holder if held else None
     ticket = attempt.ticket if attempt else None
+    from fr.run.fix_check import blocker
+
+    code, waits = (blocker(state, key, ticket, inputs.tree) if ticket else None) or (None, False)
     blockers, drift, ineligible = _blockers(
-        source, state, owner, key, inputs, attempt, changes, contract
+        source, state, owner, key, inputs, attempt, changes, contract, None if waits else code
     )
+    checking = code if waits else None
     action, executor, wake = _next_action(
-        state, shape, owner, step, key, bool(held), ticket is not None, blockers
+        state, shape, owner, step, key, bool(held), ticket is not None, blockers, checking
     )
     phase = steps.item_phase(item) if item else None
     tier = effective_tier(step, owner)
@@ -490,7 +533,9 @@ def decide(
             terms["remote_ready"] = False
         if supplied:
             terms["publication"] = "external inputs: " + ", ".join(supplied)
-    return Decision(owner, step, key, item, inputs, fields, changes, terms, drift, ineligible)
+    return Decision(
+        owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible
+    )
 
 
 def capability(
@@ -549,7 +594,7 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
                 f"inputs cannot be read ({', '.join(inputs.problems)}); "
                 "cannot transfer issued proof"
             )
-        if changed := moved(expected, inputs.revisions):
+        if changed := inputs.moved(expected):
             raise AdoptError(f"inputs changed ({', '.join(changed)}); cannot transfer issued proof")
 
 

@@ -355,21 +355,10 @@ class HostCheckout:
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         from fr.git import GitUnavailableError
         from fr.ops.gate import StageFailed
-        from fr.run.code_tree import code_tree
-        from fr.triage.gitseam import Checkout, GitError, git
+        from fr.triage.gitseam import Checkout, GitError
 
         try:
-            checkout = Checkout.at(self.primary)
-            # Under `repo` fr's own records follow the review as ordinary commits, so the code
-            # is compared up to the first merge. The same code after a merge is another diff:
-            # the branch's side may have been kept (d-r7).
-            merges = git(["rev-list", "--first-parent", "--merges", "--reverse",
-                          f"{reviewed}..{head}"], self.primary).split()  # fmt: skip
-            start = f"{merges[0]}^1" if merges else head
-            start = git(["rev-parse", "--verify", start], self.primary).strip()
-            if not checkout.leads(reviewed, start) or code_tree(self.primary, start) != tree:
-                return False
-            return checkout.clean_succession(start, head, base=checkout.default_ref)
+            return Checkout.at(self.primary).review_covers(reviewed, tree, head)
         except (GitError, GitUnavailableError) as exc:
             raise StageFailed(
                 f"cannot tell whether the fix's review covers the PR's head {head[:12]}: {exc}; "

@@ -50,7 +50,7 @@ state:
     P1.T1.S1: {state: "$2", ticked_at: null, note: null}
   completion: {at: $3, note: null, observed_prs: []}
 YAML
-  printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$1" > "$ART/journals/plans/$1.md"
+  printf '<!-- fr:journal-schema=7 -->\n# Journal: %s\n' "$1" > "$ART/journals/plans/$1.md"
 }
 spec_of() {   # <slug> <row status>
   mkdir -p "$ART/specs" "$acc"
@@ -72,7 +72,7 @@ YAML
 run_of() {    # <run id> <branch> <slug>: the cursor at the run kind's current version (14)
   mkdir -p "$ART/runs" "$ART/usage"
   cat > "$ART/runs/$1.yaml" <<YAML
-schema_version: 14
+schema_version: 15
 run: $1
 workflow: fr-goal@1
 branch: $2

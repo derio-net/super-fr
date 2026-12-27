@@ -196,6 +196,22 @@ def default_merge_base(repo: Path) -> str | None:
     return res.stdout.strip() or None
 
 
+def changed_between(repo: Path, start: str, end: str) -> tuple[list[str], list[str]]:
+    """`(code, fr's own)` paths that differ between two commits, each sorted, and nothing
+    uncommitted (the path set of a fix check, spec 2026-12-batch-review-convergence R4):
+    without rename detection, so a rename names both paths, and with a deleted or mode-only
+    path listed as any other change; fr's own are what the placement calls bookkeeping."""
+    paths = _nul_split(
+        _out(
+            repo, "diff", "-z", "--no-renames", "--ignore-submodules=none", "--name-only",
+            start, end,
+        )
+    )  # fmt: skip
+    prefixes = _artifact_prefixes(repo)
+    code = {p for p in paths if is_code_path(p, prefixes)}
+    return sorted(code), sorted(set(paths) - code)
+
+
 def changed_code_paths(repo: Path, since: str | None) -> list[str]:
     """Code paths that differ from commit `since` — committed on HEAD or still
     uncommitted — sorted. `since=None` (no merge-base could be found) counts
@@ -209,6 +225,25 @@ def changed_code_paths(repo: Path, since: str | None) -> list[str]:
         )
     prefixes = _artifact_prefixes(repo)
     return sorted({p for p in committed if is_code_path(p, prefixes)} | set(dirty_code_paths(repo)))
+
+
+def merges_between(repo: Path, since: str, end: str) -> list[str]:
+    """The merge commits in `since..end`: each brings in code no single change of the
+    branch made (a merge from the default branch, say)."""
+    return _out(repo, "rev-list", "--merges", f"{since}..{end}").split()
+
+
+def has_commit(repo: Path, rev: str) -> bool:
+    """Whether `rev` names a commit this repository still holds."""
+    return git_answer(repo, "cat-file", "-e", f"{rev}^{{commit}}").returncode == 0
+
+
+def commits_after(repo: Path, since: str, end: str) -> list[str]:
+    """The first-parent commits of `since..end`, newest first; none when `since` is no
+    ancestor of `end` (its commit was amended or reset away)."""
+    if git_answer(repo, "merge-base", "--is-ancestor", since, end).returncode != 0:
+        return []
+    return _out(repo, "rev-list", "--first-parent", f"{since}..{end}").split()
 
 
 def _deleted_code_paths(repo: Path, since: str | None) -> list[str]:

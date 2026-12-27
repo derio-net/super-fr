@@ -217,9 +217,11 @@ def _accepted(state: RunState, step: str) -> Ticket:
 
 
 def reviewed_product(state: RunState) -> tuple[str, str]:
-    """`(head, code tree)` the run's accepted independent review read. `ValueError`: none."""
+    """`(head, code tree)` the run's accepted independent review covered: its checked commit,
+    the one its last answered fix check ended at, else the one it was issued over (spec
+    2026-12-batch-review-convergence R1). `ValueError`: none."""
     ticket = _accepted(state, "review")
-    return ticket.product_head, ticket.code_tree
+    return ticket.checked_head, ticket.checked_tree
 
 
 def pinned(state: RunState, text: str, *, reviewed: bool, tree: str | None = None) -> Obligations:
@@ -252,7 +254,7 @@ def pinned(state: RunState, text: str, *, reviewed: bool, tree: str | None = Non
             or ticket.references.get("followup") != f"followup:{state.run}"
             or ticket.inputs.get("followup") != digest
             or tree is not None
-            and ticket.code_tree != tree
+            and ticket.checked_tree != tree
         ):
             raise ValueError(
                 f"{state.run}: missing or stale independent review; reshape --reopen-debug"

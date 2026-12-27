@@ -25,6 +25,7 @@ after it: the operator approved pushing what was there, not what came later.
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
@@ -37,8 +38,9 @@ from fr.artifacts.paths import KIND_DIRS
 from fr.run.telemetry import Round
 from fr.run.telemetry import answered_rounds_since as answered_rounds_since  # the seam tests patch
 
-RequestKind = Literal["push", "pr", "leftovers"]
-"""`leftovers`: the run-leftovers budget ask (spec 2026-12-01-run-leftovers-phase R12)."""
+RequestKind = Literal["push", "pr", "leftovers", "review-rounds"]
+"""`leftovers`: the run-leftovers budget ask (spec 2026-12-01-run-leftovers-phase R12).
+`review-rounds`: the ask at a review's limit of rounds (2026-12-batch-review-convergence R7)."""
 ApprovalScope = Literal["spec", "debug", "run"]
 
 
@@ -75,6 +77,8 @@ class RemoteWriteRequest:
     """The journal the approval goes in (`ApprovalJournal`)."""
     binding: str | None = None
     targets: tuple[str, ...] = ()
+    known: tuple[str, ...] = ()
+    """`review-rounds`: every finding returned by then; `targets` are those it asks about."""
 
     def journal_command(self) -> str:
         what = "push" if self.kind == "push" else "PR creation"
@@ -187,6 +191,46 @@ def chose(question_answers: list[str], request_id: str, label: str) -> bool:
     `Hand off`). No answer chooses nothing."""
     option = f"{label} {request_id}"
     return bool(question_answers) and all(a.strip() == option for a in question_answers)
+
+
+@dataclass(frozen=True)
+class Choice:
+    """What the operator answered to one request, of the options it offered."""
+
+    label: str | None
+    """The option he chose, or None: `why` says what fr saw instead."""
+    why: str = ""
+    said: bool = False
+    """He answered, with something that is none of the options."""
+    unpaired: bool = False
+    """The question was answered, and fr cannot tell which answer is its own."""
+
+
+def newest_choice(rounds: list[Round], request_id: str, labels: tuple[str, ...]) -> Choice:
+    """The option of *request_id* chosen in the NEWEST of *rounds* whose question names it: an
+    earlier answer (a change of mind, a free-text reply before a re-ask) is what it replaced."""
+    asked = [r for r in rounds if any(request_id in q for q in r.question_texts)]
+    if not asked:
+        return Choice(None, "the transcript shows no answered question naming it")
+    said = answers_to(asked[-1], request_id)
+    if said is None:
+        why = "fr cannot tell which answer belongs to the question naming it"
+        return Choice(None, why, unpaired=True)
+    label = next((x for x in labels if chose(said, request_id, x)), None)
+    seen = next((a.strip() for a in said), "no answer")
+    return Choice(label, f"the operator's answer to it was {seen!r}", said=True)
+
+
+def request_home(repo_root: Path) -> tuple[Path, str] | None:
+    """`(git dir, HEAD)` of the checkout a request is kept and asked in, or None when git
+    cannot name them."""
+    from fr.git import git_answer
+
+    git_dir = git_answer(repo_root, "rev-parse", "--absolute-git-dir")
+    head = git_answer(repo_root, "rev-parse", "HEAD")
+    if git_dir.returncode != 0 or head.returncode != 0:
+        return None
+    return Path(git_dir.stdout.strip()), head.stdout.strip()
 
 
 def approves(question_answers: list[str], request_id: str) -> bool:
@@ -335,6 +379,15 @@ def _verify_answer(request: RemoteWriteRequest, env: Mapping[str, str]) -> Remot
 
 def stored(git_dir: Path, kind: RequestKind, branch: str) -> RemoteWriteRequest | None:
     return _load(_store(git_dir, kind, branch))
+
+
+def stored_under(git_dir: Path, kind: RequestKind, prefix: str) -> list[RemoteWriteRequest]:
+    """Every kept request of *kind* whose key begins with *prefix*, oldest first. A key is kept
+    in a file name's spelling, so the caller checks what each one is about."""
+    found = [_load(path) for path in _store(git_dir, kind, prefix).parent.glob(
+        f"{glob.escape(f'{kind}-{_safe(prefix)}')}*.json"
+    )]  # fmt: skip
+    return sorted((r for r in found if r is not None), key=lambda r: r.at)
 
 
 def save(git_dir: Path, request: RemoteWriteRequest, key: str) -> None:

@@ -33,6 +33,7 @@ from fr.journal.model import (
     owed_latest,
     owed_superseded,
     resolution_record_id,
+    superseded,
 )
 
 if TYPE_CHECKING:
@@ -106,7 +107,8 @@ def plan_filing(
     states = effective_finding_states(entries)
     owed_open = set(open_owed_ids(entries))
     filed = owed_filed_as(entries)
-    superseded = owed_superseded(entries)
+    later_owed = owed_superseded(entries)
+    came_back = superseded(entries)
     narrowing_ids = {d.id for d in narrowing_decisions(entries)}
     findings: list[JournalEntry] = []
     narrowings: list[JournalEntry] = []
@@ -116,6 +118,11 @@ def plan_filing(
         entry = next((e for e in entries if e.id == eid), None)
         if entry is None:
             refusals.append(f"{eid}: no entry with that id in this journal")
+        elif eid in came_back:
+            refusals.append(
+                f"{eid}: came back as {came_back[eid]}, and the two are one finding: file "
+                f"{came_back[eid]}"
+            )
         elif entry.kind == "finding" and entry.resolves is None:
             state = states.get(eid, entry.state or "open")
             ways = leftover_lines(scope, slug, entries, only={eid})
@@ -134,7 +141,7 @@ def plan_filing(
             else:
                 refusals.append(f"{eid}: the finding is {state}, so there is nothing to file")
         elif entry.kind == "owed":
-            if eid in superseded:
+            if eid in later_owed:
                 refusals.append(
                     f"{eid}: superseded by {owed_latest(entries, eid)}, the step's latest owed "
                     "entry"

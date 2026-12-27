@@ -112,7 +112,9 @@ steps:
         # return with — a fenced `review-findings` block of `p<N>-r<k>` ids —
         # and `done` is refused while a returned id is missing from the plan
         # journal for this phase or a later phase, or carries another scope
-        # there.
+        # there. A finding is fixed while the review stays open and checked with
+        # `fr run fix-check` (at most 3 rounds, then the operator is asked once),
+        # as in fr-goal.yaml.
         evidence: [review, reviewer, findings, visual]
 
   - id: journal-check

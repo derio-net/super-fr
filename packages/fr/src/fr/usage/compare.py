@@ -37,6 +37,7 @@ from fr.journal.model import (
     finding_states_and_reopens,
     parse_journal,
     read_journal,
+    superseded,
 )
 from fr.run.cost import effective_entries, load_run_usage, plus_figure, summarize
 from fr.run.model import run_paths
@@ -238,10 +239,13 @@ def _phases(cursor: Mapping[str, Any]) -> int:
 def _journal_counts(entries: list[JournalEntry]) -> tuple[int, int, int]:
     """`(findings filed against a phase, findings with no phase, re-opened)` —
     re-opens from the journal's own fold, never a second walk."""
-    originals = [e for e in entries if e.kind == "finding" and e.resolves is None]
+    gone = superseded(entries)  # a finding that came back is one finding, its newest
+    originals = [
+        e for e in entries if e.kind == "finding" and e.resolves is None and e.id not in gone
+    ]
     phased = sum(1 for e in originals if e.phase is not None)
     _states, reopened = finding_states_and_reopens(entries)
-    return phased, len(originals) - phased, len(reopened)
+    return phased, len(originals) - phased, len({gone.get(fid, fid) for fid in reopened})
 
 
 def run_row(inputs: RunInputs) -> RunRow:

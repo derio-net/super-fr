@@ -118,6 +118,8 @@ OTHER: dict[str, tuple[str, ...]] = {
     "pr create": ("--title", "feat: t", "--body-file", "body.md"),
     "repair": ("--yes",),
     "run adopt": (PLAN_ID, "--supersede", "--yes"),
+    "run fix-check": (ID, "--step", "review-phase", "--item", "phase/1", "--ticket", "t",
+                      "--revision", "r", "--fixes", "p1-r1"),
     "tester gate": ("--run", ID, "--yes"),
     "undispatch": ("PLAN_DIR", "--yes"),
     "usage backfill": (),

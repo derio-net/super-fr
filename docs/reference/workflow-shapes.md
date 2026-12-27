@@ -127,9 +127,11 @@ agentic. A pause is not a review, and a stop on the last step leaves the run fin
 
 Ordinary `fr run adopt` writes immediately. Replacing an existing run
 with `--supersede` previews the replacement unless you pass `--yes`.
-For a debug fix already under review, use `fr run reshape <id> --reopen-debug`
-to preview reopening the declaration, review and delivery together. It also reopens
-a delivered fix while its PR is open, for a head that moved after delivery.
+Use `fr run reshape <id> --reopen-debug` when the declaration of a debug fix changes, or when
+the fix changes after its review is done. It previews reopening the declaration, the review and
+the delivery together. It also reopens a delivered fix while its PR is open, for a head that
+moved after delivery. While a review is still open, the fix of its finding goes to
+`fr run fix-check` instead ([below](#when-a-review-finds-a-defect)).
 
 For a document without a cursor, preview the next review before adopting it:
 
@@ -253,6 +255,132 @@ stops the resolve with exit 75, and the cursor does not change. Run `fr pr settl
 merged and no other PR is open. When the origin remote is a local path or a `file://`
 URL, no forge can answer, so the witness records `unsupported` and refuses nothing.
 
+## When a review finds a defect
+
+This holds for the phase review (`review-phase`), the lens review (`lens-review`) and
+fr-debugging's `review`. The review stays open while its findings are fixed. Only the fix is
+read again, in a **fix check**.
+
+1. Fix the finding.
+2. Commit the fix.
+3. Open a round with the command below, for the ids that the fix is for.
+4. Give the text in the printed brief to a checker, word for word.
+5. Return the review as usual when the checker has answered.
+
+```bash
+fr run fix-check <run-id> --step <step> [--item phase/<n>] \
+    --ticket <t> --revision <r> --fixes <ids>
+```
+
+The ticket and the revision are those of the review. The command refuses uncommitted code. It
+also refuses an id that no reviewer or checker of this review returned.
+
+**What the checker does.** The checker reads only the change since the last checked commit. It
+ends its return with a `fix-check` block. For each named finding, the block says `fixed` or
+`open`, and which changed files belong to it. A `review-findings` block holds anything new, under
+the next free id that the brief names.
+
+**Who counts.** The brief says it before you dispatch. Most checkers must be fresh agents,
+dispatched after the round opened. On Claude Code and omp, fr can read a resume. There you may
+resume a reviewer or an earlier checker of the same review, on two conditions:
+
+- it did nothing after its last answer;
+- since the review opened, it made only calls that fr knows to be read-only.
+
+A reviewer that ran a test or a script no longer counts. The agent that wrote the fix never
+counts.
+
+**What fr makes of the answer.** fr reads the checker's return at the next round or at the
+resolve. It records a finding as fixed only when a checker said so.
+
+- **A `review-findings` block that fr cannot parse:** fr names it, and refuses another round over
+  the same commits. That checker must give its whole answer again. If you cannot resume it,
+  abandon and reissue the review.
+- **A changed file that belongs to no named finding:** this voids the review. Take the change
+  back, or abandon and reissue the review.
+- **A change called unrelated, when fr cannot tell which file is meant:** the round is held until
+  that same checker corrects its answer. No other checker's answer replaces it. The other ways on
+  are the same two.
+
+fr must be able to read the checker's return. On Hermes, and wherever fr can read no session
+of the review, `fr run fix-check` is refused. Changed code then needs a whole new review:
+abandon and reissue it.
+
+A review takes **at most 3 rounds**. A fix check is a round, and so is a whole review that
+is issued again over changed code. At the limit, fr writes nothing and asks the operator once,
+with a request id. The limit is reached in two cases:
+
+- someone asks for a fourth round;
+- the review is resolved with `in` findings still open after the third round.
+
+The operator has two answers:
+
+- `Mark follow-ups <id>`: the findings the question lists are recorded out of scope as the
+  operator's decision, and `deliver` accepts them ([what happens to them
+  next](#what-happens-to-a-marked-finding)). A change made since the last check is
+  taken back first.
+- `One more round <id>`: one more round, after which what is still open is marked.
+
+The orchestrator asks the question with its harness's question tool and then runs the same
+command again. Where fr cannot read the session, one more round goes ahead once, with a
+warning, and nothing is marked. After that round the review stays held until the operator
+answers in a session that fr can read.
+
+**A review that is abandoned or issued again keeps what it found.** `fr run claim …
+--abandoned` does this, and so does `fr run advance --redispatch`. fr writes every finding that
+the reviewers and checkers returned into the review's journal. It does so in the commit that
+moves the cursor.
+A finding is kept as fixed when a check said so, and as open otherwise. It keeps the link that
+its reviewer gave it. fr says what it did in these cases:
+
+- **A findings block that fr cannot parse** is kept whole, as one open finding that quotes it.
+- **Two findings under one id** are both kept. The second gets the next free id.
+- **A closed finding that came back** under its old id, in the same words, is kept open. It gets
+  the next free id and a link to the old one.
+- **A return or a block that fr cannot read:** fr also keeps the findings of the draft step
+  record, all open.
+- **A draft or a journal that does not parse:** fr names the file and the error, and abandons
+  nothing.
+
+**An id is never used twice.** Each brief gives the next free id. fr refuses a returned id that
+an earlier finding holds, and names a free one. The reviewer then gives its whole answer again,
+with that finding in the same words under the free id.
+
+**The new reviewer answers the earlier findings.** The new brief lists them with their states.
+The reviewer answers each open one. It also answers each one that was recorded fixed since the
+first review with no word from a checker or reviewer. It has two ways to answer:
+
+- a line in a `prior-findings` block, `<id> | fixed | <evidence>`;
+- a new id whose summary ends `(same as <id>)`.
+
+That link goes into the journal as `same-as`. fr then counts the two as one finding, with the
+state of the newer one. The gates, the pull request and close-out all do so. Only the record of
+that review may hold the link, and only as the reviewer returned it.
+
+On Hermes, for example, fr can read no return at all. There the record of the reissued review
+says what became of an earlier finding. fr then notes `unobserved=reviewer-return`. A link is refused
+there. In a lens review, a finding whose lens has left the set goes to the reviewer of one
+remaining lens. With no lens left, fr refuses while such a finding is open and names the lens to
+add again.
+
+These need the run cursor at version 15, the journal at 7 and the step record at 15. Each
+hop only moves the stamp. A review that is held while fr is upgraded stays valid. Its ticket
+does not see the stamp of the journal, spec or plan that it was issued over.
+
+### What happens to a marked finding?
+
+A finding you marked stays in the review's journal as a known open defect. Whether anyone else
+sees it depends on the repo's settings:
+
+- **The pull request** lists it under `forge.pr_body: full`. Under `minimal`, which stealth
+  always uses, only the body that fr keeps with the run's records lists it.
+- **An issue** is filed only where fr files issues. Under stealth, with `forge.issues` or
+  `forge.labels` `off`, or with `tracking: none`, no issue is filed.
+- **Under quiet**, `fr closeout feature` files each one.
+- **Under `repo`**, `fr archive` files only the ids given to `--issues`. The close-out brief
+  (`fr pickup --run <id>`, or `--branch <branch>`) prints the command with those ids. Without
+  `--issues`, `fr archive` asks at a terminal, and elsewhere files nothing.
+
 ## The run's own leftovers
 
 A leftover is a finding that the run moved out of scope without your answer. It is a
@@ -260,7 +388,9 @@ reviewer's `in` finding, or a note of the run itself, that a record resolved `ou
 The run must fix it, or you must let it stand (`answered_by: operator` on its out-of-scope
 record). Letting it stand needs a session fr can read; without one, fr refuses the claim
 ([What a session can prove](../explainers/01-fr-goal.md#what-a-session-can-prove)). Where fr
-files issues, a finding you let stand also needs a tracking issue before `deliver` passes. The
+files issues, a finding you let stand also needs a tracking issue before `deliver` passes. A
+finding you marked at a review's limit does not: it
+[waits for close-out](#what-happens-to-a-marked-finding). The
 reviewer ids are `p<N>-r<k>`, `d-r<k>`, `s<k>` and `l-<lens>-r<k>`. A note of the run uses
 another id. fr refuses a reviewer id that no reviewer returned.
 

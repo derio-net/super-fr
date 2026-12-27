@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ from fr.bindings.wording import proposal_text
 from fr.harness.detect import detect_harness
 from fr.harness.long_commands import long_command_rule
 from fr.harness.model import HarnessError
+from fr.journal.model import JournalEntry
 from fr.models import default_models_path, load_models, load_repo_models
 from fr.run import units
 from fr.run.evidence.lenses import lens_set_or_refuse
@@ -138,7 +139,7 @@ def build_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[str, An
         "unbound_tiers": unbound_tiers(repo_root),
         **gated_binding_keys(step, repo_root=repo_root),
         **lens_review_brief(step, state, repo_root=repo_root),
-        **review_findings_brief(step, evidence_target(step, None)),
+        **review_findings_brief(step, evidence_target(step, None), state, repo_root, step.id),
         **tests_brief(repo_root, step),
         **settle_brief(step),
     }
@@ -790,7 +791,9 @@ def build_member_brief(
         # `gate: operator`, so there is nobody here to answer them.
         "dead_bindings": None,
         "binding_offers": None,
-        **review_findings_brief(member, evidence_target(member, item_phase(item))),
+        **review_findings_brief(
+            member, evidence_target(member, item_phase(item)), state, repo_root, group.id, item
+        ),
         **tests_brief(repo_root, member),
     }
 
@@ -843,21 +846,98 @@ def tests_brief(repo_root: Path, step: Step) -> dict[str, Any]:
     return {"tests": tests}
 
 
-def review_findings_brief(step: Step, target: EvidenceTarget | None) -> dict[str, str]:
+def review_findings_brief(
+    step: Step,
+    target: EvidenceTarget | None,
+    state: RunState | None = None,
+    repo_root: Path | None = None,
+    owner: str | None = None,
+    item: str | None = None,
+) -> dict[str, str]:
     """`review_findings` for a review unit whose reviewer's return fr checks at
     resolve (spec 2026-10-02-opencode-observe-2 §E, R7; spec
     2026-11-29-batch-ci-evidence-truth R10): a step deriving `findings` from a
     named `reviewer` — every `review-phase`, `spec-review`, `spec-plan-review`
     and fr-debugging's `review` — with the rule for its target's id grammar,
     else nothing. The lens review (the feature target) carries `lens_review`
-    instead. The orchestrator puts its text into the reviewer's prompt verbatim."""
+    instead. The orchestrator puts its text into the reviewer's prompt verbatim. With the
+    run (`state`, `repo_root`, the unit's `owner` step and `item`), the rule gives the next
+    free id of each series (spec 2026-12-batch-review-convergence R14)."""
     from fr.run.review_return import review_findings_rule_for
 
     if not {"findings", "reviewer"} <= set(step.evidence):
         return {}
     if target is None or target.feature:
         return {}
-    return {"review_findings": review_findings_rule_for(target)}
+    if target.scope == "spec":  # no fix check follows it
+        return {"review_findings": review_findings_rule_for(target)}
+    key = f"{item}/{step.id}" if item else f"step/{step.id}"
+    free = next_free_ids(repo_root, state, owner, key, target)
+    earlier = earlier_text(*earlier_findings(repo_root, state, owner, key, target))
+    rule = {"review_findings": review_findings_rule_for(target, free) + earlier}
+    return {**rule, "who_counts": who_counts_here()}
+
+
+def earlier_findings(
+    root: Path | None,
+    state: RunState | None,
+    owner: str | None,
+    key: str,
+    target: EvidenceTarget,
+) -> tuple[list[JournalEntry], tuple[JournalEntry, ...], frozenset[str]]:
+    """The review's journal and, for a review issued again, its earlier findings and the ids
+    of those only claimed fixed (`fr.run.review_lineage.lineage`); nothing without a run."""
+    from fr.run import review_lineage
+
+    if root is None or state is None or owner is None:
+        return [], (), frozenset()
+    entries = review_lineage.journal(root, state, target)
+    line = review_lineage.lineage(state, owner, key, target, entries)
+    return entries, line.findings, line.claimed
+
+
+def earlier_text(
+    entries: list[JournalEntry], earlier: Sequence[JournalEntry], claimed: Collection[str]
+) -> str:
+    """The `earlier` findings with their states, and how the reviewer answers each open one and
+    each only `claimed` fixed (spec 2026-12-batch-review-convergence R16), as lines to add to
+    the return rule; "" for none."""
+    from fr.run import review_lineage
+
+    lines = review_lineage.earlier_lines(entries, earlier, claimed)
+    return "\n" + "\n".join(lines) if lines else ""
+
+
+def next_free_ids(
+    root: Path | None,
+    state: RunState | None,
+    owner: str | None,
+    key: str,
+    target: EvidenceTarget,
+    lenses: tuple[str, ...] = (),
+) -> dict[str, str] | None:
+    """The next free id of each series of `target`'s review of the unit `key`, counted over its
+    journal and over what its agents returned (`fr.run.review_lineage`); None without a run."""
+    from fr.run import review_lineage
+
+    if root is None or state is None or owner is None:
+        return None
+    taken = review_lineage.taken(root, state, owner, key, target)
+    return review_lineage.next_free(target, taken, lenses)
+
+
+def who_counts_here() -> str:
+    """Who counts as this review's reviewer and as a fix checker, on the harness at hand
+    (spec 2026-12-batch-review-convergence R11), said before anything is dispatched."""
+    from fr.harness.detect import detect_harness
+    from fr.harness.model import HarnessError
+    from fr.run.evidence.review import who_counts
+
+    try:
+        harness = detect_harness(os.environ)
+    except HarnessError:
+        harness = None
+    return who_counts(harness, check=False)
 
 
 def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[str, Any]:
@@ -866,14 +946,31 @@ def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[s
     return rule — else nothing, so every other brief is unchanged. A set fr cannot
     compute refuses the brief (exit 2) before anything is written: an empty set
     read off an error would dispatch no reviewer for a lens a rule requires."""
-    from fr.lenses.review import LENS_EVIDENCE
+    from fr.lenses.review import LENS_EVIDENCE, lens_of
     from fr.lenses.review import lens_review_brief as lens_set_brief
     from fr.shape import shape_path
 
     if LENS_EVIDENCE not in step.evidence:
         return {}
     lenses = lens_set_or_refuse(step.id, repo_root, state)
-    return {"lens_review": lens_set_brief(repo_root, lenses, shape_path(repo_root, state.run))}
+    target = EvidenceTarget("plan", None, feature=True)
+    key = f"step/{step.id}"
+    free = next_free_ids(repo_root, state, step.id, key, target, lenses.ids)
+    brief = lens_set_brief(repo_root, lenses, shape_path(repo_root, state.run), free)
+    entries, earlier, claimed = earlier_findings(repo_root, state, step.id, key, target)
+    # A finding whose lens left the set is given to one remaining lens's reviewer; with none
+    # left, the resolve says what to do (`fr.run.evidence.lenses`).
+    for n, entry in enumerate(brief["set"]):
+        entry["return_rule"] += earlier_text(
+            entries,
+            [
+                e
+                for e in earlier
+                if (lens := lens_of(e.id)) == entry["lens"] or (n == 0 and lens not in lenses.ids)
+            ],
+            claimed,
+        )
+    return {"lens_review": brief}
 
 
 def resolve_hint(run_id: str, member_id: str, item: str | None, state: str = "done") -> str:

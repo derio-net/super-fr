@@ -283,13 +283,12 @@ def _consume(repo_root: Path, state: RunState, kind: Kind) -> None:
 
 
 def _git_dir_and_head(repo_root: Path) -> tuple[Path, str]:
-    from fr.git import git_answer
+    from fr.git_policy.ask import request_home
 
-    git_dir = git_answer(repo_root, "rev-parse", "--absolute-git-dir")
-    head = git_answer(repo_root, "rev-parse", "HEAD")
-    if git_dir.returncode != 0 or head.returncode != 0:
+    home = request_home(repo_root)
+    if home is None:
         raise _refused("refused: git could not name this checkout's git dir and HEAD")
-    return Path(git_dir.stdout.strip()), head.stdout.strip()
+    return home
 
 
 def _over_budget(repo_root: Path, state: RunState) -> str | None:
@@ -412,19 +411,10 @@ def _recorded_choice(
                 "growing the plan only adds work)."
             ),
         )
-    # Only the NEWEST round naming the id is judged (review p2-r1): an earlier answer
-    # (a change of mind, a free-text reply before a re-ask) is what it replaced.
-    asked = [r for r in rounds if any(request.id in q for q in r.question_texts)]
-    said = ask.answers_to(asked[-1], request.id) if asked else None
-    if said is not None:
-        if ask.chose(said, request.id, title):
-            return title, ()
-        seen = next((a.strip() for a in said), "no answer")
-        why = f"the operator's answer to it was {seen!r}, not {title + ' ' + request.id!r}"
-    elif asked:  # readable, yet the answers do not pair with their questions
-        why = "fr cannot tell which answer belongs to the question naming it"
-    else:
-        why = "the transcript shows no answered question naming it"
+    choice = ask.newest_choice(rounds, request.id, (GROW, HAND_OFF))
+    if choice.label == title:
+        return title, ()
+    why = choice.why + (f", not {title + ' ' + request.id!r}" if choice.said else "")
     raise _refused(
         f"refused: request {request.id} is recorded {title!r}, but {why}. Only the "
         "operator's exact choice decides; ask again with the request id in the question, "

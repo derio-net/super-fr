@@ -352,24 +352,24 @@ def test_a_named_reviewer_still_running_is_noted_unobserved(
 ) -> None:
     """A reviewer fr sees dispatched but whose return it cannot read yet: the
     block check is skipped for it, and the record says so."""
-    from fr.run.evidence import lenses, review
-    from fr.run.observed import ChildDispatch
+    from fr.run.observed import ChildDispatch, ChildRecord, OpenCodeSession
 
     repo, shipped, env = _ready(tmp_path)
-    real = review.dispatches_since
+    real = OpenCodeSession.children
 
-    def _tests_reviewer_has_not_returned(since: str | None):
-        found = real(since)
+    def _tests_reviewer_has_not_returned(self: OpenCodeSession):
+        found = real(self)
         assert found is not None
         return [
-            ChildDispatch(d.agent_id, d.agent_type, d.started, None)
-            if d.agent_id == "ses_gen2"
-            else d
-            for d in found
+            ChildRecord(
+                ChildDispatch(c.agent_id, c.dispatch.agent_type, c.dispatch.started, None), [], []
+            )
+            if c.agent_id == "ses_gen2"
+            else c
+            for c in found
         ]
 
-    # The name the lens-return check reads (fr.run.evidence.review.dispatches_since, imported).
-    monkeypatch.setattr(lenses, "dispatches_since", _tests_reviewer_has_not_returned)
+    monkeypatch.setattr(OpenCodeSession, "children", _tests_reviewer_has_not_returned)
 
     result = _resolve(repo, shipped, env, "review=lens-rev", MAP)
 

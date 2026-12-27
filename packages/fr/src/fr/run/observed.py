@@ -15,11 +15,12 @@ on: `None` = could not read, `False` / `[]` = read and found nothing.
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import json
 import os
 import re
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -50,7 +51,7 @@ from fr.run.opencode_store import messages as store_messages
 from fr.run.opencode_store import query as store_query
 
 if TYPE_CHECKING:
-    from fr.run.telemetry import Round
+    from fr.run.telemetry import Dispatch, Round
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,83 @@ class ChildDispatch:
     returned: str | None
     """The child's final message as the dispatcher received it; `None` while it
     runs, or when it cannot be read."""
+    first_started: _dt.datetime | None = None
+    """When this session FIRST dispatched the child, whatever `since` was asked: OpenCode
+    records a resume as another dispatch of the same child session, so `started` (the
+    latest) would pass a resumed child as fresh (spec 2026-12-batch-review-convergence
+    R11). `None` where it cannot be read; a reader then takes `started`."""
+
+
+@dataclass(frozen=True)
+class AgentAnswer:
+    """One answer an agent gave: when it gave it (`at`), when the turn that ended in it
+    began (`began`: its first activity after the answer before, the message that set it to
+    work or a tool call of its own), and its text."""
+
+    at: _dt.datetime
+    began: _dt.datetime | None
+    text: str
+
+
+@dataclass(frozen=True)
+class AgentCall:
+    """One tool call of a subagent; `at` is None when its record carries no readable time."""
+
+    at: _dt.datetime | None
+    tool: str
+    input: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ChildRecord:
+    """One subagent this session dispatched and everything its own transcript shows, read
+    once. A child whose transcript is gone is listed too, with `answers` and `calls` None:
+    unreadable, never "gave none"."""
+
+    dispatch: ChildDispatch
+    answers: list[AgentAnswer] | None
+    """Every answer, oldest first."""
+    calls: list[AgentCall] | None
+
+    @property
+    def agent_id(self) -> str:
+        return self.dispatch.agent_id
+
+    @property
+    def first_started(self) -> _dt.datetime | None:
+        return self.dispatch.first_started or self.dispatch.started
+
+
+_ALWAYS = _dt.datetime(1970, 1, 1, tzinfo=_dt.UTC)
+
+TurnEvent = tuple[Literal["prompt", "work", "answer"], _dt.datetime | None, str]
+"""One event of an agent's own transcript: a message that set it to work, work of its own (a
+tool call), or an answer."""
+
+RESUME_READABLE: Mapping[str, str] = {
+    "claude-code": "tests/fixtures/transcripts/claude-code-resume",
+    "omp": "tests/fixtures/omp/resume",
+}
+"""The harnesses on which fr reads what a RESUMED agent answered, each with the captured
+resume that shows how (spec 2026-12-batch-review-convergence R12; a test ties every entry
+to its fixture). Every other harness offers fresh agents only: OpenCode has no captured
+resume, and fr reads no Hermes session at all."""
+
+
+def answers_after(events: Iterable[TurnEvent], since: _dt.datetime) -> list[AgentAnswer]:
+    """The answers at or after `since`, each with the start of its turn: the agent's first
+    activity after its previous answer. The reading of "text after a moment" every backend
+    shares; a turn with no answer yet (an agent still at work) gives none."""
+    found: list[AgentAnswer] = []
+    began: _dt.datetime | None = None
+    for kind, at, text in events:
+        if kind != "answer":
+            began = at if began is None else began
+            continue
+        if at is not None and at >= since:
+            found.append(AgentAnswer(at, began, text))
+        began = None
+    return found
 
 
 class ObservedSession(Protocol):
@@ -80,6 +158,16 @@ class ObservedSession(Protocol):
     def answered_rounds(self, since: _dt.datetime) -> list[Round] | None: ...
 
     def dispatches(self, since: _dt.datetime) -> list[ChildDispatch] | None: ...
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        """Every answer the child `agent_id` gave at or after `since`, oldest first; `[]`
+        for a child this session never dispatched, `None` when its transcript cannot be
+        read."""
+        ...
+
+    def children(self) -> list[ChildRecord] | None:
+        """Every subagent this session ever dispatched, each transcript read once."""
+        ...
 
     def child(self, agent_id: str) -> ObservedSession | Literal[False] | None: ...
 
@@ -118,12 +206,36 @@ def _iso(stamp: _dt.datetime) -> str:
     return stamp.isoformat()
 
 
+def _since(answers: list[AgentAnswer] | None, since: _dt.datetime) -> list[AgentAnswer] | None:
+    return None if answers is None else [a for a in answers if a.at >= since]
+
+
+@dataclass(frozen=True)
+class _Transcript:
+    """What the readers take from one subagent's transcript: kept instead of its records."""
+
+    returned: str | None
+    answers: list[AgentAnswer]
+    calls: list[AgentCall]
+
+
+@dataclass(frozen=True)
+class _ClaudeParent:
+    """What the readers of subagents take from an orchestrator's stream."""
+
+    dispatched: list[Dispatch]
+    results: dict[str, str]
+    launched: dict[str, tuple[str | None, _dt.datetime | None, str]]
+
+
 @dataclass(frozen=True)
 class ClaudeCodeSession:
     """One Claude Code transcript file: the orchestrator's own
     `<session>.jsonl` (`main_thread`, its sidechain records skipped), or one
     subagent's `agent-<id>.jsonl` (sidechain throughout, read whole). Every
-    method delegates to the reader `fr.run.telemetry` always had."""
+    method delegates to the reader `fr.run.telemetry` always had. A view is one reading:
+    the dispatch list and each subagent's transcript are read once and kept, so asking
+    about every child costs one pass, not one per child."""
 
     transcript: Path
     session: str
@@ -140,31 +252,99 @@ class ClaudeCodeSession:
         made one (a backgrounded dispatch — the parent then holds only a
         launch ack), else the parent-side `tool_result` text when that is not
         a launch ack, else `None` (review p1-r3)."""
+        parent = self._parent
+        if parent is None:
+            return None
+        return [
+            self._dispatch(d, parent)
+            for d in parent.dispatched
+            if d.started is not None and d.started >= since
+        ]
+
+    @functools.cached_property
+    def _parent(self) -> _ClaudeParent | None:
         from fr.run.telemetry import (
             _read_records,
             attribute_dispatches,
             dispatch_results,
-            handback_message,
+            launched_agents,
         )
 
         records = _read_records(self.transcript)
         if records is None:
             return None
-        results = dispatch_results(records)
-        found: list[ChildDispatch] = []
-        for d in attribute_dispatches(self.transcript, records):
-            if d.started is None or d.started < since:
-                continue
-            child = _read_records(d.transcript)
-            handback = handback_message(child) if child is not None else None
-            found.append(
-                ChildDispatch(
-                    agent_id=d.agent_id,
-                    agent_type=d.agent_type,
-                    started=d.started,
-                    returned=handback if handback is not None else results.get(d.tool_use_id),
+        return _ClaudeParent(
+            attribute_dispatches(self.transcript, records),
+            dispatch_results(records),
+            launched_agents(records),
+        )
+
+    @functools.cached_property
+    def _read(self) -> dict[str, _Transcript | None]:
+        return {}
+
+    def _transcript(self, d: Dispatch) -> _Transcript | None:
+        from fr.run.telemetry import _read_records, _tool_uses, answer_events, handback_message
+
+        if d.agent_id not in self._read:
+            records = _read_records(d.transcript)
+            self._read[d.agent_id] = (
+                None
+                if records is None
+                else _Transcript(
+                    handback_message(records),
+                    answers_after(answer_events(records), _ALWAYS),
+                    [
+                        AgentCall(
+                            at,
+                            str(block.get("name")),
+                            given if isinstance(given := block.get("input"), Mapping) else {},
+                        )
+                        for at, block in _tool_uses(records)
+                    ],
                 )
             )
+        return self._read[d.agent_id]
+
+    def _dispatch(self, d: Dispatch, parent: _ClaudeParent) -> ChildDispatch:
+        own = self._transcript(d)
+        handback = own.returned if own is not None else None
+        return ChildDispatch(
+            agent_id=d.agent_id,
+            agent_type=d.agent_type,
+            started=d.started,
+            returned=handback if handback is not None else parent.results.get(d.tool_use_id),
+            # One `Agent` call per child: a resume is `SendMessage`, never a dispatch.
+            first_started=d.started,
+        )
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        parent = self._parent
+        if parent is None:
+            return None
+        found = next((d for d in parent.dispatched if d.agent_id == agent_id), None)
+        if found is None:
+            return []
+        own = self._transcript(found)
+        return _since(own.answers if own is not None else None, since)
+
+    def children(self) -> list[ChildRecord] | None:
+        parent = self._parent
+        if parent is None:
+            return None
+        found = [
+            ChildRecord(
+                self._dispatch(d, parent),
+                own.answers if (own := self._transcript(d)) is not None else None,
+                own.calls if own is not None else None,
+            )
+            for d in parent.dispatched
+        ]
+        listed = {d.agent_id for d in parent.dispatched}
+        for agent, (kind, at, call) in parent.launched.items():
+            if agent not in listed:
+                lost = ChildDispatch(agent, kind, at, parent.results.get(call), at)
+                found.append(ChildRecord(lost, None, None))
         return found
 
     def child(self, agent_id: str) -> ClaudeCodeSession | Literal[False] | None:
@@ -424,6 +604,7 @@ class OpenCodeSession:
             },
         )
 
+    @functools.cached_property
     def _children(self) -> set[str] | None:
         rows = _query(self.db, SESSION_CHILDREN, (self.session,))
         if rows is None or (not rows and not self._known()):
@@ -436,25 +617,29 @@ class OpenCodeSession:
 
     def dispatches(self, since: _dt.datetime) -> list[ChildDispatch] | None:
         parts = self._parts()
-        children = self._children()
+        children = self._children
         if parts is None or children is None:
             return None
         # One child per SESSION (review p2-r1): OpenCode resumes a subagent by
         # reusing its session, so sending a reviewer back is a second dispatch
-        # item for the same child. Keyed by child, the latest dispatch wins.
+        # item for the same child. Keyed by child, the latest dispatch wins, and
+        # the first one, before `since` too, is its `first_started`.
         found: dict[str, ChildDispatch] = {}
+        first: dict[str, _dt.datetime] = {}
         for part in parts:
             child = dispatch_child(part)
             if (
                 part.tool != DISPATCH_TOOL
                 or part.began is None
-                or part.began < since
                 or child is None
                 # Both keys must agree: the item's parent AND the child
                 # session's row.
                 or dispatch_parent(part) != self.session
                 or child not in children
             ):
+                continue
+            first[child] = min(first.get(child, part.began), part.began)
+            if part.began < since:
                 continue
             returned: str | None = None
             if part.status != "running":
@@ -469,13 +654,56 @@ class OpenCodeSession:
                 started=part.began,
                 returned=returned,
             )
-        return list(found.values())
+        return [replace(d, first_started=first[d.agent_id]) for d in found.values()]
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        """The child session's answers: an assistant message whose last item is a text.
+        Read, not offered for a resume: no OpenCode resume is captured (`RESUME_READABLE`)."""
+        if self._children is None:
+            return None
+        if agent_id not in self._children:
+            return []
+        messages = _messages(self.db, MESSAGES_OF, (agent_id,))
+        return None if messages is None else self._answers(messages, since)
+
+    def children(self) -> list[ChildRecord] | None:
+        dispatched = self.dispatches(_ALWAYS)
+        if dispatched is None:
+            return None
+        found: list[ChildRecord] = []
+        for d in dispatched:
+            messages = _messages(self.db, MESSAGES_OF, (d.agent_id,))
+            if messages is None:
+                found.append(ChildRecord(d, None, None))
+                continue
+            calls = [AgentCall(i.began, i.tool, i.input) for i in tool_items(messages)]
+            found.append(ChildRecord(d, self._answers(messages, _ALWAYS), calls))
+        return found
+
+    @staticmethod
+    def _answers(messages: list[StoredMessage], since: _dt.datetime) -> list[AgentAnswer]:
+        events: list[TurnEvent] = []
+        for message in messages:
+            at = (
+                _dt.datetime.fromtimestamp(message.created_ms / 1000, tz=_dt.UTC)
+                if message.created_ms is not None
+                else None
+            )
+            items = message.content
+            last = items[-1] if items else {}
+            text = last.get("text")
+            if message.type == "user":
+                events.append(("prompt", at, ""))
+            elif message.type == "assistant" and last.get("type") == "text" and text:
+                events.append(("answer", at, str(text)))
+            elif message.type == "assistant":
+                events.append(("work", at, ""))
+        return answers_after(events, since)
 
     def child(self, agent_id: str) -> OpenCodeSession | Literal[False] | None:
-        children = self._children()
-        if children is None:
+        if self._children is None:
             return None
-        return OpenCodeSession(self.db, agent_id) if agent_id in children else False
+        return OpenCodeSession(self.db, agent_id) if agent_id in self._children else False
 
     def _first(
         self, tool: str, since: _dt.datetime, matches: Callable[[Mapping[str, Any]], bool]
@@ -586,14 +814,53 @@ does not close a question round."""
 class OmpSession:
     """One omp session file (`fr.run.omp_store`): the top-level session of the calling
     process, or (through `child`) one subagent's own file. Every method keeps the
-    three-valued contract: `None` when the file cannot be read."""
+    three-valued contract: `None` when the file cannot be read. A view is one reading: the
+    session's file, its dispatches and each child's transcript are read once and kept."""
 
     path: Path
     session: str
     harness: str = "omp"
 
-    def _file(self) -> omp.OmpFile | None:
+    @functools.cached_property
+    def _loaded(self) -> omp.OmpFile | None:
         return omp.load(self.path)
+
+    def _file(self) -> omp.OmpFile | None:
+        return self._loaded
+
+    @functools.cached_property
+    def _dispatched(self) -> list[omp.Dispatch]:
+        file = self._file()
+        return file.dispatches() if file is not None else []
+
+    @functools.cached_property
+    def _read(self) -> dict[str, _Transcript | None]:
+        return {}
+
+    def _transcript(self, agent_id: str) -> _Transcript | None:
+        if agent_id not in self._read:
+            file = self._file()
+            path = file.child_file(agent_id) if file is not None else None
+            own = omp.load(path) if path is not None else None
+            self._read[agent_id] = (
+                None
+                if own is None
+                else _Transcript(
+                    own.final_text(),
+                    answers_after(own.answer_events(), _ALWAYS),
+                    [
+                        AgentCall(
+                            i.began,
+                            i.tool,
+                            i.input
+                            if (command := omp.bash_command(i)) is None
+                            else {**i.input, "command": command},
+                        )
+                        for i in own.tool_items()
+                    ],
+                )
+            )
+        return self._read[agent_id]
 
     def _items(self, since: _dt.datetime) -> list[omp.ToolItem] | None:
         file = self._file()
@@ -646,25 +913,55 @@ class OmpSession:
         return [found for _began, found in typed]
 
     def dispatches(self, since: _dt.datetime) -> list[ChildDispatch] | None:
-        file = self._file()
-        if file is None:
+        if self._file() is None:
             return None
         found: list[ChildDispatch] = []
-        for dispatch in file.dispatches():
+        dispatched = self._dispatched
+        first: dict[str, _dt.datetime] = {}
+        for dispatch in dispatched:
+            if dispatch.started is not None:
+                first[dispatch.child] = min(
+                    first.get(dispatch.child, dispatch.started), dispatch.started
+                )
+        for dispatch in dispatched:
             if dispatch.started is None or dispatch.started < since:
                 continue
             returned: str | None = None
             if dispatch.finished:
-                child = file.child_file(dispatch.child)
-                loaded = omp.load(child) if child is not None else None
-                returned = (loaded.final_text() if loaded else None) or ""
+                own = self._transcript(dispatch.child)
+                returned = (own.returned or "") if own is not None else None
             found.append(
                 ChildDispatch(
                     agent_id=dispatch.child,
                     agent_type=dispatch.agent,
                     started=dispatch.started,
                     returned=returned,
+                    first_started=first.get(dispatch.child),
                 )
+            )
+        return found
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        """The child's own file, turn by turn (`omp_store.OmpFile.answer_events`): a resume
+        is a `custom_message` in it (captured on omp 19.8.14), never a second `task`."""
+        if self._file() is None:
+            return None
+        if all(d.child != agent_id for d in self._dispatched):
+            return []
+        own = self._transcript(agent_id)
+        return _since(own.answers if own is not None else None, since)
+
+    def children(self) -> list[ChildRecord] | None:
+        dispatched = self.dispatches(_ALWAYS)
+        if dispatched is None:
+            return None
+        found: list[ChildRecord] = []
+        for d in dispatched:
+            own = self._transcript(d.agent_id)
+            found.append(
+                ChildRecord(d, None, None)
+                if own is None
+                else ChildRecord(d, own.answers, own.calls)
             )
         return found
 
@@ -672,7 +969,7 @@ class OmpSession:
         file = self._file()
         if file is None:
             return None
-        if all(d.child != agent_id for d in file.dispatches()):
+        if all(d.child != agent_id for d in self._dispatched):
             return False
         path = file.child_file(agent_id)
         return OmpSession(path, agent_id) if path is not None else None

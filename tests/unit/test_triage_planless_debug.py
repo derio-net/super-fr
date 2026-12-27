@@ -418,6 +418,84 @@ def test_a_merge_between_review_and_delivery_that_keeps_the_branchs_side_holds(
     assert held.kind == "gate-held" and "--reopen-debug" in held.reason, held.reason
 
 
+def _commit(product: CleanProduct, *how: str, text: str | None = None) -> str:
+    """Commit (`how`: git's own arguments) *text* as `fix.py` on the branch, push; the head."""
+    root = product.root
+    git(root, "checkout", "-q", BRANCH)
+    if text is not None:
+        (root / "fix.py").write_text(text)
+        git(root, "add", "-A")
+    git(root, *how)
+    git(root, "push", "-qf", "origin", BRANCH)
+    head = git(root, "rev-parse", "HEAD").strip()
+    git(root, "checkout", "-q", product.home)
+    return head
+
+
+@pytest.mark.parametrize("since", ["nothing", "a change and its revert", "a change"])
+@pytest.mark.parametrize("amended", [False, True])
+def test_a_checked_fix_is_covered_from_its_checked_commit_by_its_code(
+    clean_quiet, tmp_path, monkeypatch, since: str, amended: bool
+):
+    """Spec 2026-12-batch-review-convergence R1, R8: the review covers the commit its last fix
+    check ended at, and fr itself says to take a change after that back with `git revert`. The
+    fix may also amend the commit the review was issued over, which no head then follows."""
+    from fr.run.code_tree import code_tree
+
+    product = clean_quiet
+    doc = _typed(product, tmp_path, monkeypatch)
+    issued = Checkout(product.root).rev_parse(f"origin/{BRANCH}")
+    how = ["commit", "-q", *(["--amend"] if amended else []), "-m", "fix: checked"]
+    checked = _commit(product, *how, text="fix = 1\n")
+    tree = code_tree(product.root, checked)
+    head = checked
+    if since != "nothing":
+        head = _commit(product, "commit", "-qm", "fix: a fourth", text="fix = 2\n")
+    if since == "a change and its revert":
+        head = _commit(product, "revert", "--no-edit", "HEAD")
+    steps = doc["steps"]
+    review = steps["review"]["units"]["step/review"]["attempts"][0]["ticket"]
+    opened = {"round": "1", "from": issued, "to": checked, "tree": tree, "findings": "d-r1",
+              "opened": AT.isoformat(), "session": "s"}  # fmt: skip
+    answered = {"round": "1", "checker": "c", "answers": "d-r1=open"}
+    review["transitions"] = [
+        {"predecessor": "issued", "event": "fix-check", "results": opened},
+        {"predecessor": "opened", "event": "fix-checked", "results": answered},
+    ]
+    delivery = steps["deliver"]["units"]["step/deliver"]["attempts"][0]["ticket"]
+    delivery.update(product_head=head, code_tree=code_tree(product.root, head))
+    product.write(
+        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": DECLARATION}
+    )
+    facts = _collect(product, cutover=None)
+    found = _queue(facts).readiness["a"]
+    if since == "a change":
+        assert found.kind == "gate-held" and "--reopen-debug" in found.reason, found.reason
+    else:
+        assert found.admits, (found, facts.batch_prs[0].cursor)
+
+
+def test_a_reviewed_commit_the_clone_does_not_hold_sends_the_run_back_to_its_debug_step(
+    clean_quiet, tmp_path, monkeypatch
+):
+    """The reviewed commit was amended away before delivery and this clone never held it: no
+    later pass can bring it back, so the queue says what leads on and not "read again"."""
+    from fr.run.code_tree import code_tree
+
+    product = clean_quiet
+    doc = _typed(product, tmp_path, monkeypatch)
+    head = _commit(product, "commit", "-q", "--amend", "-m", "fix: better words")
+    steps = doc["steps"]
+    steps["review"]["units"]["step/review"]["attempts"][0]["ticket"]["product_head"] = "12" * 20
+    delivery = steps["deliver"]["units"]["step/deliver"]["attempts"][0]["ticket"]
+    delivery.update(product_head=head, code_tree=code_tree(product.root, head))
+    product.write(
+        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": DECLARATION}
+    )
+    found = _queue(_collect(product, cutover=None)).readiness["a"]
+    assert found.kind == "gate-held" and "--reopen-debug" in found.reason, found.reason
+
+
 def test_a_commit_after_delivery_holds_naming_the_reopening(clean_quiet, tmp_path, monkeypatch):
     product = clean_quiet
     _typed(product, tmp_path, monkeypatch)
