@@ -131,3 +131,13 @@ rows:
     notes: The shipped text and every brief are read by a test that fails on a planted
       sentence
     verify: none
+amendments:
+  - row: wave-queue-operator-preapproval
+    op: reword
+    base: 0
+    acceptance: A PR added with --preapproved gets approved-fr from the driver, pinned
+      to its patch-id, whenever its own head is green and conflict-free, for as long
+      as it stays added. In a repo whose .fr/triage.yaml lists approvers, only while
+      the PR also carries a preapproved-fr label that a listed login added last.
+    why: In a repo with an approver list a preapproval also needs an approver's label
+      (spec 2026-12-batch-only-operator-approves R4)

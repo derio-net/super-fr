@@ -381,3 +381,10 @@ One follow-up issue for the GitLab and Gitea label reads (phase2-round-10). The 
 ### s15-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2276] · resolves s15: Removing gate:ops-pre from an operator-added PR opens its pre-merge gate
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2276.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-27T10:58:25+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the scenarios run the built fr against a fake forge with two logins, and the operator sees the real thing when he switches the logins, which is not part of this change.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
