@@ -263,6 +263,13 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "omp-install",
         "omp-readers",
         "session-evidence",
+        "review-fix-check",
+        "review-fix-check-refused",
+        "review-rounds-limit",
+        "review-resumed-reviewer",
+        "review-upgrade-in-flight",
+        "review-reissue-lineage",
+        "review-one-procedure",
         "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
@@ -913,6 +920,41 @@ def test_review_lenses_reviewer_return_checked(installed: Path, tmp_path: Path) 
 
 def test_review_lenses_shown_on_pr(installed: Path, tmp_path: Path) -> None:
     _scenario("review-lenses-shown-on-pr", installed, tmp_path)
+
+
+def test_review_fix_check(installed: Path, tmp_path: Path) -> None:
+    """Row review-fix-check-resolves (spec 2026-12-batch-review-convergence R1, R2, R5, R9)."""
+    _scenario("review-fix-check", installed, tmp_path)
+
+
+def test_review_fix_check_refused(installed: Path, tmp_path: Path) -> None:
+    """Row review-unrelated-change-voids (spec 2026-12-batch-review-convergence R3, R4, R10)."""
+    _scenario("review-fix-check-refused", installed, tmp_path)
+
+
+def test_review_rounds_limit(installed: Path, tmp_path: Path) -> None:
+    """Row review-rounds-end-with-the-operator (spec 2026-12-batch-review-convergence R6-R8)."""
+    _scenario("review-rounds-limit", installed, tmp_path)
+
+
+def test_review_resumed_reviewer(installed: Path, tmp_path: Path) -> None:
+    """Row review-who-counts-before-dispatch (spec 2026-12-batch-review-convergence R11-R13)."""
+    _scenario("review-resumed-reviewer", installed, tmp_path)
+
+
+def test_review_upgrade_in_flight(installed: Path, tmp_path: Path) -> None:
+    """Row review-upgrade-keeps-runs (spec 2026-12-batch-review-convergence R18)."""
+    _scenario("review-upgrade-in-flight", installed, tmp_path)
+
+
+def test_review_reissue_lineage(installed: Path, tmp_path: Path) -> None:
+    """Row review-reissue-keeps-findings (spec 2026-12-batch-review-convergence R14-R16)."""
+    _scenario("review-reissue-lineage", installed, tmp_path)
+
+
+def test_review_one_procedure(installed: Path, tmp_path: Path) -> None:
+    """Row review-one-procedure-everywhere (spec 2026-12-batch-review-convergence R17)."""
+    _scenario("review-one-procedure", installed, tmp_path)
 
 
 def test_run_leftovers(installed: Path, tmp_path: Path) -> None:

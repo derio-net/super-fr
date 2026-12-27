@@ -385,6 +385,30 @@ def attribute_dispatches(
     return dispatches
 
 
+def launched_agents(
+    records: list[dict[str, Any]],
+) -> dict[str, tuple[str | None, _dt.datetime | None, str]]:
+    """`agent id -> (agent type, when, tool_use id)` of every subagent the orchestrator stream
+    itself says it launched (`toolUseResult.agentId` of the launch's result): what still names
+    a child whose own transcript is gone, which `attribute_dispatches` cannot list."""
+    calls = {str(block.get("id")): (stamp, block) for stamp, block in _tool_uses(records)}
+    found: dict[str, tuple[str | None, _dt.datetime | None, str]] = {}
+    for record in records:
+        result, message = record.get("toolUseResult"), record.get("message")
+        agent = result.get("agentId") if isinstance(result, Mapping) else None
+        content = message.get("content") if isinstance(message, Mapping) else None
+        if not isinstance(agent, str) or not agent or not isinstance(content, list):
+            continue
+        for block in content:
+            call = calls.get(str(block.get("tool_use_id"))) if isinstance(block, Mapping) else None
+            if call is not None:
+                given = call[1].get("input")
+                kind = given.get("subagent_type") if isinstance(given, Mapping) else None
+                kind = kind if isinstance(kind, str) else None
+                found.setdefault(agent, (kind, call[0], str(block.get("tool_use_id"))))
+    return found
+
+
 def dispatch_results(records: list[dict[str, Any]]) -> dict[str, str]:
     """`tool_use id -> text` of every main-thread `tool_result` in an
     orchestrator stream: what the orchestrator RECEIVED for each call, its text
@@ -440,6 +464,47 @@ def _is_async_ack(record: Mapping[str, Any]) -> bool:
         or result.get("status") == "async_launched"
         or bool(result.get("backgroundTaskId"))
     )
+
+
+def answer_events(records: list[dict[str, Any]]) -> list[tuple[Any, _dt.datetime | None, str]]:
+    """A subagent's own file as turns, for `fr.run.observed.answers_after`. A `user` record
+    that is not a tool result sets it to work: the dispatch prompt, a system notification,
+    or the message `SendMessage` resumed it with (captured on Claude Code 2.1.336,
+    `tests/fixtures/transcripts/claude-code-resume/`). Any other tool call is work. An
+    answer is each `HANDBACK_TOOL` call of an agent that reports through it, else each
+    `end_turn` assistant text."""
+    hands_back = any(block.get("name") == HANDBACK_TOOL for _, block in _tool_uses(records))
+    events: list[tuple[Any, _dt.datetime | None, str]] = []
+    for record in records:
+        message = record.get("message")
+        if not isinstance(message, Mapping):
+            continue
+        stamp = parse_timestamp(record.get("timestamp"))
+        content = message.get("content")
+        blocks = [b for b in content if isinstance(b, Mapping)] if isinstance(content, list) else []
+        if record.get("type") == "user":
+            if isinstance(content, str) or not any(b.get("type") == "tool_result" for b in blocks):
+                events.append(("prompt", stamp, ""))
+            continue
+        if record.get("type") != "assistant":
+            continue
+        if any(b.get("type") == "tool_use" and b.get("name") != HANDBACK_TOOL for b in blocks):
+            events.append(("work", stamp, ""))
+        if hands_back:
+            for block in blocks:
+                tool_input = block.get("input")
+                text = tool_input.get("message") if isinstance(tool_input, Mapping) else None
+                if block.get("name") == HANDBACK_TOOL and isinstance(text, str):
+                    events.append(("answer", stamp, text))
+        elif message.get("stop_reason") == "end_turn":
+            text = "".join(
+                b["text"]
+                for b in blocks
+                if b.get("type") == "text" and isinstance(b.get("text"), str)
+            )
+            if text:
+                events.append(("answer", stamp, text))
+    return events
 
 
 def handback_message(records: list[dict[str, Any]]) -> str | None:

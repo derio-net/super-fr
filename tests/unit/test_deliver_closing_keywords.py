@@ -434,7 +434,7 @@ def test_frs_own_render_never_trips_the_gate(
         [pr_body._finding_line("spec", entry("f3", "Crash in #45 handler"), "fixed", None)],
         [pr_body._finding_line("plan", entry("f2", "Fix flaky retry"), "deferred", "#123")],
     )
-    monkeypatch.setattr(pr_body, "_findings", lambda _root, _state: lines)
+    monkeypatch.setattr(pr_body, "_findings", lambda _root, _state: (*lines, []))
     root = _at_deliver(tmp_path)
 
     body = pr_body.render_pr_body(root, load_run_state(root, RUN))

@@ -32,6 +32,7 @@ from fr.journal.model import (
     parse_journal,
     resolution_entry,
     resolve_journal_read_path,
+    superseded,
 )
 
 if TYPE_CHECKING:
@@ -126,9 +127,10 @@ def ends_of(
     the one reading a checkout's file, the other a journal read through the view."""
     states = effective_finding_states(entries)
     leftovers = set(leftover_ids(entries))
+    gone = superseded(entries)  # a finding that came back is filed once, as its newest
     ends: list[OpenEnd] = []
     for e in entries:
-        if e.kind != "finding" or e.resolves is not None:
+        if e.kind != "finding" or e.resolves is not None or e.id in gone:
             continue
         if states.get(e.id) in _OPEN_STATES and not any(x.id == e.id for x in ends):
             ends.append(

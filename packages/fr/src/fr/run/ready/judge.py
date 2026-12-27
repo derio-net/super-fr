@@ -35,6 +35,7 @@ _WAKE_WORDS = {
     tickets.WAKE_OPERATOR: "it waits for an operator's answer",
     tickets.WAKE_INSPECT: "a command's effect must be inspected first",
     tickets.WAKE_RETURN: "a session holds it until it returns",
+    tickets.WAKE_CHECK: "a session holds it until its fix is checked",
     tickets.WAKE_PUBLICATION: "a publication of this host is unfinished",
 }
 """What each `wake` of a waiting unit means, in the words the listing gives. An input to repair

@@ -466,10 +466,11 @@ def test_the_shipped_runner_never_writes_to_a_closed_world_artifact(tmp_path: Pa
     # The journal moved 1 -> 2 (spec 2026-10-11-debt-engine §E) and 2 -> 3
     # (spec 2026-10-22-fr-ops §D) and 3 -> 4 (spec 2026-11-12-review-lenses §3.B)
     # and 4 -> 5 (spec 2026-11-29-epics-architect R5) and 5 -> 6 (spec
-    # 2026-12-09-gates-and-queue R29b, no old gate name here): a stamp line is prepended,
-    # and nothing else of the body moves.
+    # 2026-12-09-gates-and-queue R29b, no old gate name here) and 6 -> 7 (spec
+    # 2026-12-batch-review-convergence R16): a stamp line is prepended, and nothing else of
+    # the body moves.
     assert paths["journal"].read_text() == (
-        "<!-- fr:journal-schema=6 -->\n"
+        "<!-- fr:journal-schema=7 -->\n"
         "<!-- fr:journal kind=discovery scope=plan id=d created=2026-08-30 -->\n"
     )
     # And the closed-world models still parse — the failure mode the finding
@@ -685,13 +686,13 @@ def test_the_run_kind_is_reachable_all_the_way_from_version_one() -> None:
     chain = MIGRATIONS.chain("run", 1)
     assert chain, "no registered migration chain carries a v1 run cursor forward"
     assert chain[-1].to_version == ARTIFACT_KINDS["run"].current_version
-    assert [m.to_version for m in chain] == list(range(2, 15)), (
+    assert [m.to_version for m in chain] == list(range(2, 16)), (
         "the chain must pass through 2 (gate provenance), 3 (telemetry), 4 (dispatch "
         "holder), 5 (one record per unit), 6 (main-session usage), 7 (usage moved "
         "out of the cursor), 8 (who drives the run) and 9 (tier and bound model on "
         "the attempt) and 10 (the fr version a run started under) on its way to 11 "
         "(the run's issue and PR), then 12 (explicit merge target) and 13 (the harness omp) "
-        "and 14 (solo controls) — every hop is registered"
+        "and 14 (solo controls) and 15 (fix checks) — every hop is registered"
     )
     assert [m.from_version for m in chain] == list(range(1, ARTIFACT_KINDS["run"].current_version))
 

@@ -42,18 +42,45 @@ def digest(value: Any) -> str:
     return content_digest(json.dumps(value, sort_keys=True, separators=(",", ":")))
 
 
+def pinned_digest(kind: str, name: str, data: bytes | str) -> str:
+    """The digest a ticket pins the file *name* of the layout kind *kind* by: its content with
+    the stamp at one fixed version (`fr.artifacts.registry.as_pinned`), so that a stamp-only
+    migration moves no input of a held unit."""
+    from fr.artifacts.registry import as_pinned
+
+    try:
+        text = data.decode() if isinstance(data, bytes) else data
+    except UnicodeDecodeError:
+        return content_digest(data)
+    return content_digest(as_pinned(kind, name, text))
+
+
 def revision(
-    path: Path, writes: Mapping[Path, str | None] | None = None, *, exclude: Path | None = None
+    kind: str,
+    path: Path,
+    writes: Mapping[Path, str | None] | None = None,
+    *,
+    exclude: Path | None = None,
+    stamped: bool = False,
 ) -> str:
+    """The digest of the input at *path*, a file or a folder of the layout kind *kind*, with
+    *writes* laid over what is on disk. *stamped*: of its bytes as they are, stamp included."""
+
+    def one(file: Path, data: bytes | str) -> str:
+        if stamped:
+            return content_digest(data)
+        inside = file.name if file == path else file.relative_to(path).as_posix()
+        return pinned_digest(kind, inside, data)
+
     if path.is_symlink():
         raise RunStateError("linked input")
     if writes and path in writes:
         text = writes[path]
         if text is None:
             raise RunStateError("an input cannot be deleted")
-        return content_digest(text)
+        return one(path, text)
     if path.is_file():
-        return content_digest(path.read_bytes())
+        return one(path, path.read_bytes())
     if not path.is_dir():
         raise RunStateError("missing input")
     files = {}
@@ -61,7 +88,7 @@ def revision(
         if child.is_symlink():
             raise RunStateError("linked input")
         if child != exclude and child.is_file():
-            files[child.relative_to(path).as_posix()] = revision(child)
+            files[child.relative_to(path).as_posix()] = one(child, child.read_bytes())
     if writes:
         for target, text in writes.items():
             if target != exclude and target.is_relative_to(path):
@@ -69,7 +96,7 @@ def revision(
                 if text is None:
                     files.pop(name, None)
                 else:
-                    files[name] = content_digest(text)
+                    files[name] = one(target, text)
     if not files:
         raise RunStateError("empty input")
     return digest(files)
@@ -84,21 +111,34 @@ class Input:
     exclude: Path | None = None
 
     def read(self, writes: Mapping[Path, str | None] | None = None) -> str:
-        return revision(self.path, writes, exclude=self.exclude)
+        return revision(self.kind, self.path, writes, exclude=self.exclude)
+
+    def same(self, pinned: str | None) -> bool:
+        """Whether *pinned* is this input: its `revision`, or the digest of its very bytes,
+        which a ticket issued over a stamp older than the fixed one holds."""
+        return pinned == self.revision or (
+            pinned is not None
+            and self.kind != "followup"
+            and pinned == revision(self.kind, self.path, exclude=self.exclude, stamped=True)
+        )
 
     def matches(self, view: ArtifactView, tip: str, branch: str) -> bool:
         if self.kind == "plan":
             files = view.files("plan", branch=branch, commit=tip, below=self.name)
             return (
                 digest(
-                    {name.partition("/")[2]: content_digest(text) for name, text in files.items()}
+                    {
+                        inside: pinned_digest("plan", inside, text)
+                        for name, text in files.items()
+                        for inside in (name.partition("/")[2],)
+                    }
                 )
                 == self.revision
             )
         name = self.path.name if view.placement == "repo" else f"{self.name}{self.path.suffix}"
         kind = "run" if self.kind == "followup" and view.placement == "repo" else self.kind
         text = view.show(kind, name, branch=branch, commit=tip)
-        return text is not None and content_digest(text) == self.revision
+        return text is not None and pinned_digest(self.kind, name, text) == self.revision
 
 
 def artifact(layout: Layout, name: str, value: str, *, legacy: bool) -> Input:
@@ -114,9 +154,9 @@ def artifact(layout: Layout, name: str, value: str, *, legacy: bool) -> Input:
     if not identity or identity[0] != kind or held_here(layout, kind).get(identity[1]) != path:
         if not (legacy and layout.archives):
             raise RunStateError(f"unowned {name}")
-        return Input(kind, digest(value), path, revision(path))
+        return Input(kind, digest(value), path, revision(kind, path))
     exclude = layout.path("journal-plans", identity[1]) if kind == "plan" else None
-    return Input(kind, identity[1], path, revision(path, exclude=exclude), exclude)
+    return Input(kind, identity[1], path, revision(kind, path, exclude=exclude), exclude)
 
 
 def _journal(layout: Layout, scope: str, value: str) -> Input:
@@ -130,7 +170,7 @@ def _journal(layout: Layout, scope: str, value: str) -> Input:
     path = layout.path(kind, slug)
     if held_here(layout, kind).get(slug) != path:
         raise RunStateError(f"unowned journal:{scope}")
-    return Input(kind, slug, path, revision(path))
+    return Input(kind, slug, path, revision(kind, path))
 
 
 @dataclass(frozen=True)
@@ -161,15 +201,6 @@ class Drift:
         return "; ".join(parts)
 
 
-def moved(want: Mapping[str, str], have: Mapping[str, str]) -> tuple[str, ...]:
-    """Each input whose revision differs, as `name (old -> new)`."""
-    return tuple(
-        f"{n} ({(want.get(n) or 'none')[:12]} -> {(have.get(n) or 'none')[:12]})"
-        for n in sorted(want.keys() | have.keys())
-        if want.get(n) != have.get(n)
-    )
-
-
 @dataclass(frozen=True)
 class Inputs:
     layout: Layout
@@ -185,6 +216,17 @@ class Inputs:
 
     def references(self) -> dict[str, str]:
         return {k: f"{k}:{v.name}" for k, v in self.files.items()}
+
+    def moved(self, want: Mapping[str, str]) -> tuple[str, ...]:
+        """Each input whose revision differs from the pinned one in *want*, as
+        `name (old -> new)`."""
+        have = self.revisions
+        return tuple(
+            f"{n} ({(want.get(n) or 'none')[:12]} -> {(have.get(n) or 'none')[:12]})"
+            for n in sorted(want.keys() | have.keys())
+            if want.get(n) != have.get(n)
+            and not (n in self.files and self.files[n].same(want.get(n)))
+        )
 
     def same_source(self, ticket: Ticket) -> bool:
         return (ticket.space, ticket.repo, ticket.feature) == (
@@ -203,7 +245,7 @@ class Inputs:
             self.problems,
             not self.same_source(ticket),
             self.product_changed(ticket),
-            moved(want, self.revisions),
+            self.moved(want),
         )
 
     def publication(

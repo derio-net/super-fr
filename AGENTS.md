@@ -30,7 +30,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     records folds to exactly what it did before `resolve` existed. fr-goal &
     fr-debugging write it as they run. The matrix's counterpart verb is
     `fr acceptance set-status` (in-place, beside `add`): a registry of CURRENT
-    state, deliberately not a log. The `journal` kind is at version 6: `owed` (2),
+    state, deliberately not a log. The `journal` kind is at version 7: `owed` (2),
     `op` (3) and `lens` (4, spec `2026-11-12-review-lenses` §3.B) are entry kinds a
     lower stamp cannot hold, so the write that appends one stamps the journal. A
     `lens` entry (`lens=<id>`, `step=<step>` when a step record added it, title = the
@@ -44,7 +44,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     Version 6 (spec `2026-12-09-gates-and-queue` R29b, R57) writes the gate `ops-post` where
     5 wrote `devops`, in a `gate=` token and the `exit-baseline` block; its hop
     (`fr.artifacts.gate_names`) rewrites them, and a write that raises a lower stamp rewrites
-    them in the same write.
+    them in the same write. Version 7 (spec `2026-12-batch-review-convergence` R16) adds the
+    header token `same-as=<id>` on a finding that came back as a later one; a write carrying
+    it stamps the journal, and `fr.journal.model.superseded` is the one reader of the link
+    (stamp-only hop `fr.artifacts.journal_same_as`).
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/fr/epics/<slug>.md` under `repo`, the shared epic root's `epics/` on the placement
     branch under quiet and stealth; stamp `fr_schema` in the front matter, born
@@ -201,6 +204,18 @@ uv workspace monorepo, version lockstepped across every manifest (see
     process remembers of it after the block. `run/ready/` lists every live run for
     `fr run ready` (`commands/run_ready_cmd.py`): its unit, a `here` and an
     `elsewhere` answer, what withholds it, and every run it cannot read, named.
+    **The fix check** (spec `2026-12-batch-review-convergence`; the procedure is
+    `docs/reference/workflow-shapes.md`, "When a review finds a defect"): a held review
+    stays open while its findings are fixed. `fix_check.py` opens and counts the rounds
+    (`fr run fix-check`), `rounds.py` gives a pending round one state and its rule,
+    `checkers.py` reads who answered and what the review's agents returned, `review_limit.py`
+    holds the limit of 3 rounds and the operator's one answer at it, and `review_lineage.py`
+    keeps an abandoned review's findings (written with the cursor by
+    `writes.save_run_state_noted`), never reuses an id and checks `same-as` links; its
+    `lineage` is the one answer to which findings are earlier ones, read from the attempts and
+    `Ticket.journaled`, never from time stamps. The `run` kind is at version 15 for these
+    transitions (stamp-only hop `fr.artifacts.run_fix_check`). A ticket pins a stamped input
+    with its stamp at `ArtifactKind.pinned_at`, so a stamp-only hop moves no held unit's input.
     `ready/refresh.py` is the one fetch before a listing, for the command and
     `RunSource`; the listing's git processes follow the live runs, never the merged.
     What only this host cannot read (`Reader.lose`, `Run.unread`) is named, and the run
@@ -545,10 +560,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     moved here from `fr plan self-review`). CLI: `fr run resolve --record`;
     `fr journal add/resolve`, `fr plan edit --tick/--complete-phase` and
     `fr acceptance add/set-status` build one-entry records through the same
-    engine. The `record` kind is at version 12: 12 added the `lens` journal item
+    engine. The `record` kind is at version 15: 12 added the `lens` journal item
     (`{kind: lens, lens: <id>, title: <why>}`; `apply.py` checks the lens is
     effective, assigns the id and stamps `step`/`phase`), migration
-    `fr.artifacts.record_lens`, stamp only.
+    `fr.artifacts.record_lens`, stamp only; 15 adds `same_as` on a finding item
+    (`fr.artifacts.record_same_as`, stamp only).
   - **`fr.artifacts.layout`** (spec `2026-12-12-fr-branch-layout` R13) — the one module that
     says where each artifact is and what a path names. A `Layout` answers which file an id is
     and which id a file is, which features there are, who owns a row, and what merged features

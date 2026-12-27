@@ -189,7 +189,7 @@ def test_review_is_refused_while_a_debug_finding_is_open(tmp_path: Path) -> None
     out = _resolve(root, rec, "review")
     assert out.exit_code != 0
     assert "filed against the fix are still open: d-r1" in out.output
-    assert f"fr journal resolve --scope debug --slug {SLUG} --id d-r1" in out.output
+    assert "- {id: d-r1, state: fixed," in out.output and "fr journal resolve" not in out.output
 
 
 def test_review_passes_once_the_finding_is_fixed(tmp_path: Path) -> None:
@@ -252,7 +252,7 @@ def test_the_pr_body_lists_the_debug_journals_findings(tmp_path: Path) -> None:
     from fr.record.pr_body import _findings
 
     _finding_journal(tmp_path)
-    inside, outside = _findings(tmp_path, _debug_state({"debug": JOURNAL_REL}))  # type: ignore[arg-type]
+    inside, outside, _defects = _findings(tmp_path, _debug_state({"debug": JOURNAL_REL}))  # type: ignore[arg-type]
     assert any("`d-r1`" in line and "(debug" in line for line in inside)
     assert any("`d-r2`" in line for line in outside)
 

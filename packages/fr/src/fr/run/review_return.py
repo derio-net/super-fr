@@ -17,6 +17,8 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fr.run.evidence.target import EvidenceTarget
 
 FENCE = "review-findings"
@@ -55,6 +57,53 @@ def fence_re(fence: str) -> re.Pattern[str]:
         rf"^[ \t]*```{re.escape(fence)}[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*$",
         re.DOTALL | re.MULTILINE,
     )
+
+
+def is_none(text: str) -> bool:
+    """The word `none` as a reviewer or checker spells it: in any case, in backticks, with a
+    full stop."""
+    return text.strip(" \t`.").casefold() == "none"
+
+
+PRIOR_FENCE = "prior-findings"
+"""The block in which a reviewer of a review issued again says an earlier finding is fixed:
+`<id> | fixed | <evidence>` (spec 2026-12-batch-review-convergence R16)."""
+
+_SAME_AS = re.compile(r"\(\s*same as\s+`?([^\s()`]+)`?\s*\)[\s`.]*$", re.IGNORECASE)
+
+
+def same_as_of(summary: str) -> str | None:
+    """The earlier finding a returned summary names at its end, `(same as <id>)`, or None: in
+    any case, in backticks, with a full stop, as `is_none` reads `none`."""
+    found = _SAME_AS.search(summary)
+    return found[1].rstrip(".") if found else None
+
+
+def words_of(summary: str) -> str:
+    """What a returned summary says of its finding, however it is spaced or ends, without the
+    link at its end: the words under which one agent returns one finding again."""
+    said = _SAME_AS.sub("", summary)
+    return " ".join((said or summary).split()).strip(" .`").casefold()
+
+
+def parse_prior_findings(text: str) -> dict[str, str] | None:
+    """The last ```prior-findings block of `text` as `{id: evidence}`; None without one, and
+    `ReviewFindingsBlockError` for a line that is not `<id> | fixed | <evidence>`."""
+    body = last_block(text, PRIOR_FENCE)
+    if body is None:
+        return None
+    found: dict[str, str] = {}
+    for line in body.splitlines():
+        if not line.strip() or is_none(line):
+            continue
+        parts = [p.strip() for p in line.split("|", 2)]
+        parts[:2] = [p.strip("` ") for p in parts[:2]]
+        if len(parts) != 3 or parts[1].casefold() != "fixed" or not parts[0] or not parts[2]:
+            raise ReviewFindingsBlockError(
+                f"{PRIOR_FENCE} line {line.strip()!r} is not `<id> | fixed | <evidence>`"
+            )
+        found[parts[0]] = parts[2]
+    return found
 
 
 def last_block(text: str, fence: str) -> str | None:
@@ -101,7 +150,7 @@ def parse_review_findings(
         raise ReviewFindingsBlockError(
             f"{FENCE} block is empty — one line per finding, or the single line `none`"
         )
-    if lines == ["none"]:
+    if len(lines) == 1 and is_none(lines[0]):
         return []
     rows: list[tuple[str, str, str]] = []
     for line in lines:
@@ -120,21 +169,29 @@ def parse_review_findings(
     return rows
 
 
-def review_findings_rule(phase: int) -> str:
+def review_findings_rule(phase: int, free: Mapping[str, str] | None = None) -> str:
     """What a review-phase brief tells its reviewer to end its return with
     (spec §E, R7): the block `parse_review_findings` reads, ids prescribed.
-    The orchestrator puts this text into the reviewer's prompt verbatim."""
+    The orchestrator puts this text into the reviewer's prompt verbatim. `free`: the next
+    free id of each series, by series (`fr.run.review_lineage.next_free`, spec
+    2026-12-batch-review-convergence R14); without it, every series starts at 1."""
+    plain = f"p{phase}-r"
+    first = (free or {}).get(plain, f"{plain}1")
+    lettered = ", ".join(v for k, v in sorted((free or {}).items()) if k != plain)
+    each = f" ({lettered}; a letter not listed from r1)" if lettered else " (from r1)"
     return (
         f"End your return with a fenced {FENCE} block, one line per finding, "
-        f"`<id> | in|out | <one-line summary>`, ids p{phase}-r<k> (k from 1) — or, "
+        f"`<id> | in|out | <one-line summary>`, ids p{phase}-r<k> from {first} on, the next "
+        "free id: an id is never used twice — or, "
         f"when the orchestrator dispatched several reviewers, p{phase}a-r<k>, "
-        f"p{phase}b-r<k>, ... with the letter your dispatch prompt gives you — or the "
+        f"p{phase}b-r<k>, ... with the letter your dispatch prompt gives you, each from its "
+        f"own next free id{each} — or the "
         "single line `none` when you raised nothing. `in` = this change is wrong, "
         "incomplete or worse than it needs to be; `out` = true, but not caused by this "
         "change. fr refuses the review-phase resolve while any returned id is missing "
         f"from the plan journal for phase {phase} or a later phase, or carries another "
         "scope there:\n"
-        f"```{FENCE}\np{phase}-r1 | in | <one-line summary>\n```"
+        f"```{FENCE}\n{first} | in | <one-line summary>\n```"
     )
 
 
@@ -152,7 +209,7 @@ def id_grammar_for(target: EvidenceTarget) -> tuple[re.Pattern[str], str]:
     return SPEC_FINDING_ID_RE, _SPEC_ID_HINT
 
 
-def review_findings_rule_for(target: EvidenceTarget) -> str:
+def review_findings_rule_for(target: EvidenceTarget, free: Mapping[str, str] | None = None) -> str:
     """What a review brief tells its reviewer to end its return with, for
     `target` (spec 2026-11-29-batch-ci-evidence-truth R10). A phase target is
     `review_findings_rule(N)` unchanged; the debug and spec reviews name their
@@ -161,14 +218,16 @@ def review_findings_rule_for(target: EvidenceTarget) -> str:
     and is refused."""
     id_grammar_for(target)  # refuses the feature target
     if target.phase is not None:
-        return review_findings_rule(target.phase)
-    first = "d-r1" if target.scope == "debug" else "s1"
-    ids = "d-r<k>" if target.scope == "debug" else "s<k>"
+        return review_findings_rule(target.phase, free)
+    series = "d-r" if target.scope == "debug" else "s"
+    first = (free or {}).get(series, f"{series}1")
+    ids = f"{series}<k>"
+    numbered = f": from {first}, the next free id" if free else ""
     return (
         f"End your return with a fenced {FENCE} block, one line per finding, "
         f"`<id> | in|out | <one-line summary>`, ids {ids} with k continuing after the "
         f"highest {ids} already in the {target.scope} journal (k from 1 when it has none; "
-        "a second reviewer of the same attempt continues after the first's) — or the "
+        f"a second reviewer of the same attempt continues after the first's){numbered} — or the "
         "single line `none` when you raised nothing. `in` = this change is wrong, incomplete or "
         "worse than it needs to be; `out` = true, but not caused by this change. fr "
         "refuses the review's resolve while any returned id is missing from the "

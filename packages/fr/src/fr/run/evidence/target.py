@@ -11,6 +11,7 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -123,12 +124,20 @@ def evidence_target(step: Step, phase: int | None) -> EvidenceTarget | None:
     the debug journal likewise (`journal:debug`), and the whole feature only when
     it is the lens review: it writes the plan journal AND declares `lenses`.
     Anything else has nothing to check an id against, and fr says so."""
+    return target_named(step.emits, step.evidence, phase)
+
+
+def target_named(
+    emits: Collection[str], evidence: Collection[str], phase: int | None
+) -> EvidenceTarget | None:
+    """`evidence_target` of a step known by what it `emits` and the `evidence` it owes: read
+    from the manifest, or from the terms a ticket was issued with."""
     if phase is not None:
         return EvidenceTarget("plan", phase)
     for scope in ("spec", "debug"):
-        if f"journal:{scope}" in step.emits:
+        if f"journal:{scope}" in emits:
             return EvidenceTarget(scope, None)
-    if "journal:plan" in step.emits and "lenses" in step.evidence:
+    if "journal:plan" in emits and "lenses" in evidence:
         return EvidenceTarget("plan", None, feature=True)
     return None
 

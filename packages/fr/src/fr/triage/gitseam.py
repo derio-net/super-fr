@@ -1177,6 +1177,25 @@ class Checkout:
                 return False
         return True
 
+    def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
+        """Whether the review of the code *tree* at *reviewed* covers *head*: the code is
+        *tree* again up to the first merge, whatever commits lie between (fr's own records
+        under `repo`, a change and its revert), and from there only clean merges of the
+        default branch follow (`clean_succession`). The same code after a merge is another
+        diff: the branch's side may have been kept (d-r7). Raises `GitError` or
+        `GitUnavailableError` when git cannot tell."""
+        from fr.run.code_tree import code_tree
+
+        merges = git(
+            ["rev-list", "--first-parent", "--merges", "--reverse", f"{reviewed}..{head}"],
+            self.path,
+        ).split()
+        start = f"{merges[0]}^1" if merges else head
+        start = git(["rev-parse", "--verify", start], self.path).strip()
+        if not self.leads(reviewed, start) or code_tree(self.path, start) != tree:
+            return False
+        return self.clean_succession(start, head, base=self.default_ref)
+
     def default_ref(self) -> str:
         """`origin/<default>`'s commit; raises `GitError` when it cannot be read."""
         ref = f"refs/remotes/origin/{self.default_branch()}"

@@ -56,7 +56,6 @@ from fr.journal.model import (
     JournalEntry,
     JournalParseError,
     parse_journal,
-    phase_finding_states,
     resolve_journal_read_path,
     reviews_phase,
     unauthorized_fixes,
@@ -540,6 +539,9 @@ def _infer_historical_reviews(
     Every other phase's review member stays pending, and a note says why.
     When that leaves every unit of the group done, the group is done and the
     cursor moves to the step after it."""
+    from fr.run.evidence.journals import target_finding_states
+    from fr.run.evidence.target import EvidenceTarget
+
     review = next((m for m in group.steps if "review" in m.evidence), None)
     if review is None:
         return state
@@ -574,7 +576,8 @@ def _infer_historical_reviews(
         if chosen is None:
             said.append(f"phase {n}'s review is not historical: {refusals[0]}.")
             continue
-        states = phase_finding_states(entries, n)
+        # A finding that came back is one finding, its newest.
+        states = target_finding_states(entries, EvidenceTarget("plan", n))
         still_open = [fid for fid, st in states.items() if st == "open"]
         # A generated leftovers phase also counts what its marker carries (spec
         # 2026-12-01-run-leftovers-phase R9), each finding folded in its own journal.

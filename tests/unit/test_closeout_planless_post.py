@@ -56,14 +56,17 @@ class _MergedForge(FakeForge):
         return [MergedPr(5, LAND, self.sha)]
 
 
+_CURSOR = (
+    f"run: {A}\nworkflow: fr-debugging@2\nbranch: feat/a\n"
+    "started: '2026-12-01T09:00:00Z'\ncursor: deliver\nsteps:\n  debug:\n"
+    "    state: done\n    emitted: {debug: journal-debug.md}\n  deliver: {state: done}\n"
+)
+
+
 def _planless(product: CleanProduct) -> Path:
     """Feature `a`, merged, whose one run is a delivered schema-2 debug run with no plan."""
     froot = merged(product, merge=False)
-    Side(froot, "a").run.write_text(
-        f"run: {A}\nworkflow: fr-debugging@2\nbranch: feat/a\n"
-        "started: '2026-12-01T09:00:00Z'\ncursor: deliver\nsteps:\n  debug:\n"
-        "    state: done\n    emitted: {debug: journal-debug.md}\n  deliver: {state: done}\n"
-    )
+    Side(froot, "a").run.write_text(_CURSOR)
     product.fr_commit("a", "chore(fr): a planless run")
     product.merge("a")
     git(product.root, "fetch", "-q", "origin")
@@ -175,3 +178,33 @@ def test_a_journal_that_does_not_parse_holds_even_with_a_bound_outcome(
     assert held.state == "held", held
     (hold,) = held.holds
     assert "post-merge tester steps cannot be read" in hold.reason, hold
+
+
+def test_a_known_open_defect_of_a_debug_review_is_filed_at_close_out(
+    quiet: CleanProduct, journal: Path
+) -> None:
+    """Spec 2026-12-batch-review-convergence R8: `deliver` let it pass unfiled, because
+    close-out files it; a planless run's only journal is its debug journal."""
+    froot = merged(quiet, merge=False)
+    Side(froot, "a").run.write_text(_CURSOR.replace("journal-debug.md", "debug/bug.md"))
+    _outcome(journal, LAND)
+    own = froot / "debug" / "bug.md"
+    for entry in (
+        JournalEntry(kind="finding", scope="debug", id="d-r1", created=CREATED,
+                     title="the retry is lost", state="open", review_scope="in"),
+        JournalEntry(kind="decision", scope="debug", id="review-rounds-b-0123456789ab",
+                     created=CREATED, title="marked", body="Marked:\n\n- d-r1",
+                     decided_by="operator"),
+        JournalEntry(kind="finding", scope="debug", id="d-r1-resolved", created=CREATED,
+                     title="resolves d-r1", state="open", resolves="d-r1", out_of_scope=True,
+                     answered_by="operator"),
+    ):  # fmt: skip
+        append_journal_entry(own, "bug", entry)
+    quiet.fr_commit("a", "chore(fr): a planless run and its journal")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+    forge = _MergedForge(quiet)
+    closed = _close(quiet, forge)
+    assert closed.state == "closed", closed
+    titles = [c[1][1] for c in forge.gh.calls if c[0] == "create_issue"]
+    assert titles == ["the retry is lost"]
