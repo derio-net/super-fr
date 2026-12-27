@@ -678,3 +678,8 @@ RecutReviewer watched the cut, measured the sound, ran the voice step again (byt
 ### p3-r1 · finding [open] (reviewer: in scope) · REVIEW.md gives the wrong number of captions (phase 3)
 
 It says 28 cues; the VTT has 29.
+
+<!-- fr:journal kind=decision scope=plan id=operator-hold-publish created=2026-12-27T07:05:33+00:00 phase=3 decided_by=operator -->
+### operator-hold-publish · decision · The operator does not publish the 63 s cut yet (phase 3)
+
+Asked whether to publish the re-cut film, the operator said no: he first wants to see one more film, for the wave driver page. That film is outside this spec, so it is made on its own branch.
