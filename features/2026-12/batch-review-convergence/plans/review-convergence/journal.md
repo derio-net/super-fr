@@ -175,3 +175,87 @@ Raised by reviewer P1ReviewE in the third review round as out of scope, with a p
 ### session-change-reviewer-resolved · finding [out-of-scope] · resolves session-change-reviewer: After a change of session the held review's first reviewer is refused as never dispatched
 
 Not caused by this change; put to the operator whether to fix it here.
+
+<!-- fr:journal kind=discovery scope=plan id=phase1-review-round-1 created=2026-12-27T06:06:29+00:00 phase=1 -->
+### phase1-review-round-1 · discovery · Review round 1 (P1ReviewA, P1ReviewB): 16 findings, all in scope, all fixed with a test (phase 1)
+
+This run is driven by fr 11.7.9, which voids a review at every fix, so the first three rounds belong to
+abandoned tickets and their findings are kept here by hand.
+P1ReviewA: a checker's new finding was lost on a lens review; the writer of a fix could check it; a
+checker passed as the whole review's reviewer; a second checker undid a void; an unreadable block was
+ignored; a round was tied to its session; a fix left out of --fixes could not be checked; undoing a fix
+did not release the review; a comma in a file name voided it; a pruned commit stopped advance;
+reading answers took quadratic work.
+P1ReviewB: reshape --reopen-debug reset the count; a debug run's marked findings were never filed under
+repo placement; an answer given at advance was asked for again; unreadable was read as empty; three
+guards had no test.
+Fixed in 661b73dbc0 to afd597c628.
+
+<!-- fr:journal kind=discovery scope=plan id=phase1-review-round-2 created=2026-12-27T06:06:29+00:00 phase=1 -->
+### phase1-review-round-2 · discovery · Review round 2 (P1ReviewC, P1ReviewD): 12 distinct findings, all in scope, all fixed with a test (phase 1)
+
+Undoing an answered fix erased its round, so the limit was never reached (found by both); findings were
+lost when the session changed; two checkers with one id lost one finding; a formatting slip voided the
+review; a malformed answer counted as differing; a repeated id blocked the resolve; an old lost
+transcript made rounds count; advance advised to abandon a review with an open check; the order of
+--fixes mattered; the operator was asked twice; a mark covered findings he never saw; a custom reviewer
+step got stuck at the limit.
+Fixed in 73fc1314df to 88886f5b76 by one classification of a round, run/rounds.py, that every caller asks.
+
+<!-- fr:journal kind=discovery scope=plan id=phase1-review-round-3 created=2026-12-27T06:06:29+00:00 phase=1 -->
+### phase1-review-round-3 · discovery · Review round 3 (P1ReviewE, P1ReviewF): 10 findings in scope, all fixed with a test, and 1 out of scope (phase 1)
+
+A checker that followed the brief was refused under repo placement; fixes without a code change, or
+with a forgotten id, or that removed a file a lens reviewer had read, got stuck; a slip in a findings
+block had no cure; an emptied lens set and a lost transcript lost findings; the queue held a debug fix
+that was taken back; the question did not say what marking undoes; a wrong count in one line.
+Fixed in be01f56b58 to a5b7d00036. The one out of scope is session-change-reviewer.
+
+<!-- fr:journal kind=decision scope=plan id=phase1-last-round created=2026-12-27T06:06:29+00:00 phase=1 -->
+### phase1-last-round · decision · The operator chose to fix all of round 3 and then have one last round that reads only those fixes (phase 1)
+
+Asked after round 3, with the choice between that, another full review, and filing eight of the ten. His
+choice included that a way past a review or a lost finding is fixed and told to him, and that smaller
+ones go into phase 2. The five findings of the last round are filed against phase 2, whose review they gate.
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r1 created=2026-12-27T06:06:29+00:00 phase=2 state=open review_scope=in -->
+### p1g-r1 · finding [open] (reviewer: in scope) · A void round can be replaced by naming a finding its own checker raised about the unrelated change, so that change passes without a whole review, and fr prints the command (phase 2)
+
+Proof and fix: P1ReviewG. run/rounds.py classify (`unnamed`) and run/fix_check.py open_round (`more`). Leave out findings raised by a check of this same change, earlier replaced rounds over the same code included, in the advice and in what fix-check accepts.
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r2 created=2026-12-27T06:06:29+00:00 phase=2 state=open review_scope=in -->
+### p1g-r2 · finding [open] (reviewer: in scope) · A void round still cannot be cured by naming a forgotten finding that an earlier round had already answered fixed (phase 2)
+
+run/rounds.py classify (`unnamed`) drops findings answered fixed. Count them as nameable, apart from those p1g-r1 excludes.
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r3 created=2026-12-27T06:06:29+00:00 phase=2 state=open review_scope=in -->
+### p1g-r3 · finding [open] (reviewer: in scope) · A finding whose code fix was undone and which was then fixed without code can be neither checked nor recorded fixed, and the two refusals point at each other (phase 2)
+
+run/fix_check.py _wanted, the branch on _went_through. Allow the round for named findings that are not answered fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r4 created=2026-12-27T06:06:29+00:00 phase=2 state=open review_scope=in -->
+### p1g-r4 · finding [open] (reviewer: in scope) · A finding in a findings block fr cannot parse is lost silently when the same checker answers a later round over the same commits (phase 2)
+
+run/checkers.py _answered_again. Report the broken block before the next round opens, or excuse it only when the later answer repeats its ids.
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r5 created=2026-12-27T06:06:29+00:00 phase=2 state=open review_scope=in -->
+### p1g-r5 · finding [open] (reviewer: in scope) · When the reviewed commit is missing from the queue's clone, a debug run is held as read again later for good instead of being told to reopen the debug step (phase 2)
+
+triage/cursor.py _covers through leads in triage/gitseam.py. When the commit is still missing after the refresh, answer not covered.
+
+<!-- fr:journal kind=lens scope=plan id=lens-errors-1 created=2026-12-27T06:06:29+00:00 phase=1 lens=errors step=review-phase -->
+### lens-errors-1 · lens · Three phase reviewers asked for it: unreadable, malformed, void and empty answers were mixed up more than once, and refusals named steps that were refused in turn (phase 1)
+
+<!-- fr:journal kind=review scope=plan id=phase1-review created=2026-12-27T06:06:29+00:00 phase=1 -->
+### phase1-review · review · Phase 1 reviewed in four rounds; the last one read the fixes of the third and raised p1g-r1 to p1g-r5 (phase 1)
+
+Reviewer P1ReviewG, over 88886f5b76..a5b7d00036. All eleven findings of round 3 are settled for the cases
+reported. It raised five new ones, all in scope and all filed against phase 2. p1g-r1 is a way past
+the review and p1g-r4 loses a finding; the other three strand rare honest runs. It looked for product code
+hidden in bookkeeping paths, implementers let in through another session and unread code let through by the
+queue, and found none. One test failed once for the fixer and not in 24 further builds; its cause is not known.
+
+<!-- fr:journal kind=finding scope=plan id=session-change-reviewer-resolved-2 created=2026-12-27T06:06:29+00:00 phase=1 state=fixed resolves=session-change-reviewer answered_by=operator -->
+### session-change-reviewer-resolved-2 · finding [fixed] · resolves session-change-reviewer: After a change of session the held review's first reviewer is refused as never dispatched (phase 1)
+
+The operator chose to fix it in this PR. The first reviewer is looked up over all sessions of the review: 5a5c4240f9, test_review_honest_runs.py test_the_first_reviewer_counts_after_the_session_changed.

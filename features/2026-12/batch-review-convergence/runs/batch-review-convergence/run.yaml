@@ -467,7 +467,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-26T22:00:49+00:00'
           ticket:
@@ -685,8 +685,19 @@ steps:
             predecessor: 76864f0a8ce073d7e8e042e07e7ed82708b78d449b9e27b915d42cdb2dda260b
             revision: 07eff0ec74053856eb4a05c8e97ef13a8427d5ab7c11ad4c8735a1080ff31e86
             transitions: []
+            receipt: 65e3d366d7365f3ebdd448c56789557ec7e72c102043c25feeb433b5363787d1
+            results:
+              journal:plan: 103c78a7d1abd83c8da7db71ca5c77109d145e7840b7baf691f5ba4954e8a6ce
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 862cf75c-824b-47da-b547-90cc9c9e469e
+          returned: '2026-12-27T06:06:48+00:00'
+          outcome: done
+        evidence:
+          review: phase1-review
+          reviewer: P1ReviewG
+          visual: none
+          findings: exec2-omp-restart,session-change-reviewer
   journal-check:
     state: pending
   lens-review:
