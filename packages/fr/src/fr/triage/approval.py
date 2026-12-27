@@ -92,6 +92,7 @@ from fr.triage.label_trust import (
     preapproval,
 )
 from fr.triage.labelled_head import Labelled, Refused, first_head
+from fr.triage.logins import comment_login
 from fr.triage.model import (
     ApprovalEvent,
     Batch,
@@ -771,7 +772,7 @@ def _trusted_markers(
         m = pattern.match(str(c.get("body") or "").lstrip())
         if m is None:
             continue
-        verdict = writer(str(c.get("author") or ""))
+        verdict = writer(comment_login(c))
         if isinstance(verdict, Trusted):
             found.append(m)
         elif ignored is not None:
@@ -837,9 +838,7 @@ def read_lifecycle_markers(
     from fr.verification.lifecycle import read_lifecycle
 
     def trusted(c: Mapping[str, object]) -> bool:
-        return trusted_author(c, frozenset()) and isinstance(
-            writer(str(c.get("author") or "")), Trusted
-        )
+        return trusted_author(c, frozenset()) and isinstance(writer(comment_login(c)), Trusted)
 
     return read_lifecycle(comments, trusted, source)
 

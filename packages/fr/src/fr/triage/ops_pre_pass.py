@@ -27,7 +27,7 @@ from fr.labels import (
 from fr.triage.approval import read_lifecycle_markers, read_release_marker
 from fr.triage.errors import TriageError
 from fr.triage.label_trust import Trust, Trusted, TrustReader, Unread, author_trusted, label_adder
-from fr.triage.logins import record_is_bot, typed_login
+from fr.triage.logins import comment_login
 from fr.verification.lifecycle import Lifecycle, ObligationsUnknownError, unbound_pre
 
 Follows = Callable[[str, str], bool]
@@ -153,7 +153,7 @@ def _passed_instances(
     """The instances a `fr:gate-pass` comment passed: its first line the marker, its author a
     login *writer* reads as holding write access, whatever the association GitHub shows (the
     release checker asks the same). A marker quoted in prose is none, and an App's login never
-    passes for the account of the same name (`typed_login`)."""
+    passes for the account of the same name (`comment_login`)."""
     from fr.verification.labels import parse_gate_pass
 
     out: set[str] = set()
@@ -161,7 +161,7 @@ def _passed_instances(
         read = parse_gate_pass(str(c.get("body") or ""))
         if read is None or read.gate in out:
             continue
-        if isinstance(writer(typed_login(c.get("author"), record_is_bot(c)) or ""), Trusted):
+        if isinstance(writer(comment_login(c)), Trusted):
             out.add(read.gate)
     return out
 

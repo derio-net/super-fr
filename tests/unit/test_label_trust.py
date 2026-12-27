@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fr.triage.label_trust import label_adder
+import pytest
+from fr.triage.label_trust import TrustReader, label_adder
 
 LABEL = "approved-fr"
 
@@ -301,3 +302,32 @@ def test_preapproval_needs_its_label_on_the_pr_by_a_listed_login() -> None:
         assert isinstance(got, Uncounted) and not got.unread and login in got.why
     got = ask(_Client(events_error=RuntimeError("HTTP 502")), [pre])
     assert isinstance(got, Uncounted) and got.unread and "HTTP 502" in got.why
+
+
+@pytest.mark.parametrize(("is_bot", "counts"), [(True, False), (False, True), (None, True)])
+def test_an_apps_marker_is_not_that_of_the_account_with_its_name(
+    is_bot: bool | None, counts: bool
+) -> None:
+    """GraphQL gives an App's login bare, its type beside it: a release or lifecycle marker by
+    the App `acme` never counts as the writer `acme`'s."""
+    from fr.triage.approval import (
+        marker_writer,
+        read_lifecycle_markers,
+        read_release_marker,
+        release_marker,
+    )
+    from fr.verification.lifecycle import Owed, owed_marker
+
+    class Forge:
+        def repo_permission(self, repo: str, login: str) -> str:
+            return "admin" if login == "acme" else "none"
+
+    def by(body: str) -> list[dict[str, object]]:
+        return [{"body": body, "author": "acme", "association": "MEMBER", "is_bot": is_bot}]
+
+    writer, ignored = marker_writer(TrustReader(Forge(), "o/r")), []
+    released = read_release_marker(by(release_marker("a" * 40, "b1")), writer, ignored.append)
+    assert (released == ("a" * 40, "b1")) is counts
+    assert [("acme[bot] is a bot account" in why) for why in ignored] == ([] if counts else [True])
+    owed = owed_marker(Owed("r1", "d" * 64, True, ()))
+    assert (read_lifecycle_markers(by(owed), writer).owed != {}) is counts
