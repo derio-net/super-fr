@@ -3,7 +3,8 @@
 A third `fr pickup` mode, mutually exclusive with `<plan-dir> --phase N` and
 `--run <id>`: given a branch name (no run cursor required), it prints the
 same close-out brief `--run` prints for a finished run, minus the run-only
-extras (PR/spec/plan lines, the Test Plan line, out-of-scope findings).
+extras (PR/spec/plan lines, the Test Plan line). Under `repo` it lists the out-of-scope
+findings of the branch's runs that this checkout holds.
 """
 
 from __future__ import annotations
@@ -12,10 +13,12 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 from fr.cli import app
 from typer.testing import CliRunner
 
 from tests.fixture_loader import unit_fixture
+from tests.unit.review_flows import git, held
 
 FIXTURE = unit_fixture("v2_plan_minimal")
 
@@ -66,6 +69,36 @@ def test_pickup_branch_prints_the_brief_with_no_run_cursor(tmp_path: Path) -> No
     assert "PR:" not in out
     assert "spec:" not in out
     assert "Test Plan" not in out
+
+
+@pytest.mark.parametrize("cursor", ["there", "damaged", "of another branch", "not pulled"])
+def test_pickup_branch_names_the_findings_of_the_branchs_run(
+    tmp_path: Path, monkeypatch, cursor: str
+) -> None:
+    """A debug fix hands off this brief: under `repo` a finding the operator marked, or the
+    reviewer called out of scope, is filed only when `--issues` names it."""
+    from fr.run.model import run_path
+
+    flow = held("debug", tmp_path, monkeypatch)
+    flow.review("reviewer-1", f"{flow.first} | out | the log is noisy")
+    out = flow.resolve(findings=((flow.first, "out", "out-of-scope"),))
+    assert out.exit_code == 0, out.output
+    path = run_path(flow.repo, flow.run)
+    if cursor == "damaged":
+        path.write_text(path.read_text() + "steps: [\n")
+    elif cursor == "of another branch":
+        path.write_text(path.read_text().replace("\nbranch: b\n", "\nbranch: other\n"))
+        git(flow.repo, "commit", "-qam", "chore: another branch's", "--no-verify")
+    elif cursor == "not pulled":
+        path.unlink()
+
+    out = flow.cli("pickup", "--branch", "b")
+
+    assert out.exit_code == 0, out.output
+    named = f"fr archive --branch b --issues debug/bug/{flow.first} "
+    assert (named in out.output) is (cursor == "there"), out.output
+    assert (f"WARNING: run {flow.run}" in out.output) is (cursor == "damaged"), out.output
+    assert ("pull the default branch" in out.output) is (cursor == "not pulled"), out.output
 
 
 def test_pickup_branch_refuses_an_unresolvable_branch(tmp_path: Path) -> None:
