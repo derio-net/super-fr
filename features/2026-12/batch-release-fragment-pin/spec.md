@@ -70,8 +70,9 @@ by time otherwise.
 - **The driver.** `release_inputs` refreshes `fr` after the default branch, so its tip holds every
   merge it lists, and places the merged PRs through the client's `branch_moves`. A slot's own PRs
   are read at the tip. A place that cannot be told, and a merged or slot PR that the forge
-  could not show, is a `ReleaseProgramError`: no slot is built. The same cause for `stall_hours`
-  becomes a Need.
+  could not show, is a `ReleaseProgramError`: no slot is built. When no build has
+  gone through for `stall_hours`, that is a Need with the cause. A release asked for stands through
+  such a failed read; only the program's own refusal ends it.
 - **The check.** `release_forge` reads, for every head among the merged PRs, the PRs merged from it
   before, as the driver does; then the pages of `repos/<repo>/activity` for `fr`, back past the
   oldest merge among all of these, so it never stops short of what the driver read. It writes the
