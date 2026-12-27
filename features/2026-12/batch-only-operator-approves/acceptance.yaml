@@ -67,9 +67,14 @@ rows:
       who added the label.
     origin:
     - spec:2026-12-batch-only-operator-approves#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_approver_board.py#test_a_label_by_an_unlisted_login_counts_on_no_surface
+      - super-fr:tests/unit/test_triage_approver_board.py#test_a_label_whose_read_failed_is_the_drivers_to_read_again
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_approver_list
+    status: ci
+    notes: Every page asks the driver's own verdict, and says so when it could not tell
     verify: candidate
     scenario: tests/scenarios/approver-list.sh
   - id: gate-pass-needs-comment
