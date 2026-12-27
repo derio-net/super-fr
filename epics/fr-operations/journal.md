@@ -201,3 +201,22 @@ Informal exploration before chart questions, not a verified journal decision.
 
 [Asked whether to call the feature and epic view Features or Roadmap, and whether Roadmap should be top-level rather than under Issues.]
 Operator: Roadmap, and yes, let's make it a top-level entry.
+
+<!-- fr:journal kind=decision scope=epic id=unified-roadmap created=2026-12-27T23:34:01+00:00 decided_by=operator -->
+### unified-roadmap · decision · Q3: Rank initiatives from exploration through delivery on one Roadmap
+
+Q3
+## What belongs on the Roadmap?
+
+There's an interesting consequence of this change. We're currently conducting wayfinding for Operations, but it doesn't yet have a published epic or implementation issues. Today's ranked features wouldn't naturally capture that.
+
+Should Roadmap include work at this stage?
+
+- **A — Published work only.** Keep it strictly grounded in tracked issues and epics.
+- **B — Include exploration separately.** A collapsible *Under consideration* section for unpublished wayfinding charts, without assigning them delivery priority.
+- **C — One prioritised roadmap.** Allow initiatives to be ranked before decomposition, with explicit lifecycle stages from exploration through delivery.
+
+B keeps the distinction between exploration and commitment clean. C gives the future Product Owner a more comprehensive strategic planning surface, but requires prioritising work whose scope may still be unknown.
+
+Operator answer:
+C. Let's see what that would look like.
