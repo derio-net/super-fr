@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fr.gh import GhError
 from fr.ghclient import HeadChange
-from fr.triage.approval import NOT_READ, Approved, First, Unlabelled
+from fr.triage.approval import Approved, First, Unlabelled
 from fr.triage.board_reads import BoardReads
 from fr.triage.kanban import _default_plan
 from fr.triage.lanes import lane_of
@@ -81,6 +81,21 @@ def _state(f: Facts, jd: Judgements, reads: BoardReads | None) -> str:
     return dict(queue.view.entries)[KEY]
 
 
+def _drivers_to_read(f: Facts, jd: Judgements, reads: BoardReads | None) -> str:
+    """What PR #20's card says of an approval nobody read: it counts nowhere, the driver reads
+    it again, and nothing is asked of the operator."""
+    card = _card(f, jd, reads)
+    assert card.readiness.kind == "approval-unread" and not card.readiness.approved
+    assert card.readiness.facts.whose_move == "the driver"
+    assert card.column == "pr-open" and card.wait.party == "queue" and card.hint == ""
+    assert "x" not in _default_plan(f, jd, reads=reads)[1].ready
+    assert _needs(f, jd, reads) == []
+    verdict: str = card.readiness.verdict
+    assert "whether its approved-fr label counts was not read" in verdict
+    assert "does not count" not in verdict and "not counted" not in verdict
+    return verdict
+
+
 @pytest.mark.parametrize("events", [(), (_APPROVAL,)], ids=["first", "recorded"])
 def test_a_label_by_an_unlisted_login_counts_on_no_surface(events: tuple[Any, ...]) -> None:
     f, jd = _batch(*events)
@@ -110,11 +125,27 @@ def test_a_page_that_read_no_adder_counts_no_label_and_says_so(
     reads: BoardReads | None, events: tuple[Any, ...]
 ) -> None:
     f, jd = _batch(*events)
-    card = _card(f, jd, reads)
-    assert card.readiness.facts.approval == f"label not counted: {NOT_READ}"
-    assert card.column == "needs-reviewer"
-    placed = lane_of(jd.batches[0], f)  # judged from the facts alone
-    assert placed is not None and NOT_READ in placed.reason
+    assert "who added it was not read here" in _drivers_to_read(f, jd, reads)
+    assert lane_of(jd.batches[0], f) is None  # judged from the facts alone
+
+
+@pytest.mark.parametrize("events", [(), (_APPROVAL,)], ids=["first", "recorded"])
+@pytest.mark.parametrize(
+    "broken",
+    [{"events_error": GhError("HTTP 500: x")}, {"perm_error": GhError("HTTP 500: x")},
+     {"changes": GhError("HTTP 500: x")}],
+    ids=["events", "permission", "pushes"],
+)  # fmt: skip
+def test_a_label_whose_read_failed_is_the_drivers_to_read_again(
+    broken: dict[str, Any], events: tuple[Any, ...]
+) -> None:
+    f, jd = _batch(*events)
+    reads, _, _ = _read(f, jd, Forge(**broken))
+    assert "HTTP 500: x" in _drivers_to_read(f, jd, reads)
+    f, jd = _entry(recorded=bool(events))
+    reads, _, _ = _read(f, jd, Forge(**broken))
+    state = _state(f, jd, reads)
+    assert state_kind(state) == "waiting" and "HTTP 500: x" in state and "not read" in state
 
 
 def test_an_unread_adder_of_a_recorded_approval_is_a_note() -> None:
@@ -146,6 +177,13 @@ def test_a_label_on_a_head_that_moved_says_what_the_page_did_not_compare() -> No
     f, jd = _batch({**_APPROVAL, "head": "sha-old"})
     verdict = _read(f, jd, Forge(adder="alice", changes=changes))[0].approvals["x"]
     assert isinstance(verdict, Unlabelled) and "This page compares no diff" in verdict.why
+    # the driver ends or keeps that record itself: nothing is the operator's until it did
+    assert "This page compares no diff" in _drivers_to_read(
+        f, jd, _read(f, jd, Forge(adder="alice", changes=changes))[0]
+    )
+    f, jd = _batch()  # with no record, only the approver can move a label the driver refused
+    reads = _read(f, jd, Forge(adder="alice", changes=changes))[0]
+    assert [n.kind for n in _needs(f, jd, reads)] == ["approve-pr"]
 
 
 @pytest.mark.parametrize("recorded", [False, True], ids=["first", "recorded"])
@@ -157,7 +195,8 @@ def test_an_operator_entry_shows_what_the_driver_would_decide(recorded: bool) ->
     state = _state(f, jd, reads)
     assert state_kind(state) == "unapproved" and "sam" in state
     for unread in (None, BoardReads()):
-        assert _state(f, jd, unread) == f"unapproved: {NOT_READ}"
+        state = _state(f, jd, unread)
+        assert state_kind(state) == "waiting" and "who added it was not read here" in state
 
 
 def test_an_operator_entry_the_driver_never_admits_counts_nowhere() -> None:

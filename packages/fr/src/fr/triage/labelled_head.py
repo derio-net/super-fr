@@ -101,13 +101,15 @@ def first_head(
     labelled_id = patch_id_of(pr, seen)
     if labelled_id is None or live_patch_id is None:
         unread = seen if labelled_id is None else live
-        return Refused(f"{MOVED_WHY}, and the patch-id of {unread[:12]} could not be read")
+        why = f"{MOVED_WHY}, and the patch-id of {unread[:12]} could not be read"
+        return Refused(why, unread=Unread(why))
     if labelled_id != live_patch_id:
         return Refused(f"{MOVED_WHY}: the diff changed; {RELABEL}", moved=True)
     since = getattr(patch_id_of, "clean_since", None)
     clean = True if since is None else since(pr, seen, live)
     if clean is None:
-        return Refused(f"{MOVED_WHY}, and git could not tell how {live[:12]} follows {seen[:12]}")
+        why = f"{MOVED_WHY}, and git could not tell how {live[:12]} follows {seen[:12]}"
+        return Refused(why, unread=Unread(why))
     if not clean:
         return Refused(f"{MOVED_WHY}: it is not a clean succession; {RELABEL}", moved=True)
     return Labelled(seen, labelled_id)

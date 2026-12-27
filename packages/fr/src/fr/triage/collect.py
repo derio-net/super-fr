@@ -1304,12 +1304,14 @@ def _gated_prs(
     `unknown` when a record has none), None when none did. A PR merged after a time was updated
     after it, so a cut list holds every such PR exactly when it reached back to that time.
     A hold read that returns its
-    limit is a truncation; a failed read (or a backend without it) is recorded as unread,
-    never fatal and never an empty answer. Each listed PR that carries a pass label has its
-    passes counted (`passes_counted`, `_count`); a failed read is None, unknown."""
+    limit is a truncation; a failed read (or a backend without it) is recorded as unread, never
+    fatal and never an empty answer: the PRs read before it are kept beside that. Each listed PR
+    that carries a pass label has its passes counted (`passes_counted`, `_count`); a failed read
+    is None, unknown."""
     found: dict[int, PullRequest] = {}
     passed: dict[int, PullRequest] = {}
     cuts: list[str] = []
+    unread: list[GatedUnread] = []
 
     def keep(raw: list[dict[str, Any]]) -> list[PullRequest]:
         listed = [pr for pr, _ in parse_prs(repo, raw)]
@@ -1337,7 +1339,7 @@ def _gated_prs(
     except ForgeError as exc:
         cause = exc.__cause__
         backend = cause.backend if isinstance(cause, UnsupportedForgeOperation) else None
-        return [], [GatedUnread(repo=repo, why=str(exc), unsupported_backend=backend)], [], None
+        unread.append(GatedUnread(repo=repo, why=str(exc), unsupported_backend=backend))
     cut = (UNKNOWN_CUT if UNKNOWN_CUT in cuts else max(cuts)) if cuts else None
     for listed in (found, passed):
         for number, pr in listed.items():
@@ -1346,7 +1348,7 @@ def _gated_prs(
                     update={"passes_counted": _count(forge, pr, known.get((repo, number)))}
                 )
     ordered = sorted(found.values(), key=lambda p: p.number)
-    return ordered, [], sorted(passed.values(), key=lambda p: p.number), cut
+    return ordered, unread, sorted(passed.values(), key=lambda p: p.number), cut
 
 
 def _count(forge: Forge, pr: PullRequest, before: PullRequest | None) -> list[str] | None:

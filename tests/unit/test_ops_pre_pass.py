@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.gh import GhError
+from fr.real_ghrestclient import _is_404
 from fr.triage.ops_pre_pass import (
     OpsPreUnreadError,
     counted_labels,
@@ -205,9 +207,10 @@ class PassClient:
         ]  # fmt: skip
         self.perms: dict[str, str | Exception] = dict(row.perms)
         self.comments: list[dict[str, Any]] | Exception = [
-            {"body": body, "author": author, "association": row.associations.get(author, "MEMBER")}
+            {"body": body, "author": author, "is_bot": author in row.apps,
+             "association": row.associations.get(author, "MEMBER")}
             for author, body in row.comments
-        ]
+        ]  # fmt: skip
         self.settings: str | Exception | None = COMMENTS_OFF if row.comments_off else None
         self.reads: list[str] = []
 
@@ -221,7 +224,11 @@ class PassClient:
         got = self.perms.get(login, "read")
         if isinstance(got, Exception):
             raise got
-        return "none" if got == "404" else got  # the clients read a 404 as no permission
+        if got.startswith("gh: "):  # the failed read's text, judged as the clients do
+            if _is_404(failed := GhError(got, stderr=got)):
+                return "none"
+            raise failed
+        return got
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
         self.reads.append("comments")
@@ -241,6 +248,10 @@ class PassClient:
 @pytest.mark.parametrize("name", sorted(ROWS))
 def test_a_pass_counts_by_the_shared_table(name: str) -> None:
     row = ROWS[name]
+    if row.counted is None:
+        with pytest.raises(OpsPreUnreadError):
+            vouched_passes(PassClient(row), REPO, 9, list(row.labels))
+        return
     assert vouched_passes(PassClient(row), REPO, 9, list(row.labels)) == row.counted
 
 

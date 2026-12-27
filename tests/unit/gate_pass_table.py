@@ -7,6 +7,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 DIGEST = "d" * 64
+NO_USER = "gh: Not Found (HTTP 404)"
+RATE_LIMIT = "gh: API rate limit exceeded for user ID 14049821. (HTTP 403)"
+"""A permission read that fails in a way that proves nothing, though its text holds "404"."""
 
 
 def marker(gate: str, rest: str = "") -> str:
@@ -16,16 +19,20 @@ def marker(gate: str, rest: str = "") -> str:
 @dataclass(frozen=True)
 class Row:
     """A merged PR: its labels, who last added each one, its comments `(author, body)`, the
-    permission of each login, whether `forge.comments` is off, and the passes that count."""
+    permission of each login (or the text `gh` fails its read with), whether `forge.comments` is
+    off, and the passes that count, None when that is unknown."""
 
     labels: tuple[str, ...]
     adders: dict[str, str]
     comments: tuple[tuple[str, str], ...]
-    counted: tuple[str, ...]
+    counted: tuple[str, ...] | None
     perms: dict[str, str] = field(default_factory=lambda: {"op": "write", "bot": "write"})
     comments_off: bool = False
     associations: dict[str, str] = field(default_factory=dict)
     """A comment author's association with the repo; MEMBER when not named."""
+    apps: tuple[str, ...] = ()
+    """The comment authors that are GitHub Apps: REST spells one `x[bot]`, GraphQL a bare `x`
+    with the account's type beside it."""
     events: tuple[tuple[str, str, str, str], ...] = ()
     """`(event, label, actor, at)` in the forge's list order, in place of *adders*."""
 
@@ -90,11 +97,19 @@ ROWS: dict[str, Row] = {
     "a comment by a login the forge does not know, beside a writer's": Row(
         ("gate:tester-passed",), {"gate:tester-passed": "op"},
         (("ghost", marker("tester")), ("op", marker("tester"))), ("gate:tester-passed",),
-        perms={"op": "write", "ghost": "404"},
+        perms={"op": "write", "ghost": NO_USER},
+    ),
+    "a comment by an app named like a writer": Row(
+        ("gate:tester-passed",), {"gate:tester-passed": "acme"},
+        (("acme", marker("tester")),), (), perms={"acme": "admin"}, apps=("acme",),
+    ),
+    "a permission read the rate limit refused": Row(
+        ("gate:tester-passed",), {"gate:tester-passed": "op"},
+        (("op", marker("tester")),), None, perms={"op": RATE_LIMIT},
     ),
     "a label added by a login the forge does not know": Row(
         ("gate:tester-passed",), {"gate:tester-passed": "ghost"},
-        (("op", marker("tester")),), (), perms={"op": "write", "ghost": "404"},
+        (("op", marker("tester")),), (), perms={"op": "write", "ghost": NO_USER},
     ),
     "label events out of time order": Row(
         ("gate:tester-passed",), {},

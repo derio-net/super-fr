@@ -33,6 +33,7 @@ from fr.hostclient import forge_error_kind
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
     NOT_READ,
+    UNREAD_HERE,
     ApprovalVerdict,
     First,
     PatchIdOf,
@@ -40,6 +41,7 @@ from fr.triage.approval import (
     Waiting,
     entry_approvals,
     judge_label,
+    live_approval,
 )
 from fr.triage.batch import QueueEntry, pr_open_queue
 from fr.triage.batch_dispatch import visible
@@ -48,7 +50,7 @@ from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict, rerun_verdict
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.label_trust import TrustReader
+from fr.triage.label_trust import TrustReader, Unread
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
 from fr.triage.scope_config import scope_id
@@ -82,7 +84,7 @@ class BoardReads:
         counted when it answered nothing; any other verdict stands."""
         if isinstance(verdict, Unlabelled) or not (listed or isinstance(verdict, First)):
             return verdict
-        return self.approvals.get(batch, Unlabelled(NOT_READ, kept=listed))
+        return self.approvals.get(batch, UNREAD_HERE if listed else Unlabelled(NOT_READ))
 
     def held(self, repo: str, config: QueueConfig) -> QueueConfig:
         """*config* with *repo*'s hold, when the driver would hold it (R3)."""
@@ -243,13 +245,16 @@ def _approvals(
         judged = judge_label(
             events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits
         )
-        verdict, unread = judged.verdict, judged.unread
+        verdict = judged.verdict
         if not judged.cause or not isinstance(verdict, Unlabelled):
             return verdict
-        why = verdict.why
+        why, unread = verdict.why, verdict.unread
         if ids is None and why.startswith(f"{MOVED_WHY}, and the patch-id"):
-            why = (f"{MOVED_WHY}. This page compares no diff: the driver counts the label if the "
-                   f"diff did not change; if it did, {RELABEL}")  # fmt: skip
+            why = clean(f"{MOVED_WHY}. This page compares no diff: the driver counts the label if "
+                        f"the diff did not change; if it did, {RELABEL}")  # fmt: skip
+            # a record is the driver's to keep or end; with none, only the approver can act
+            kept = live_approval(events, pr.number) is not None
+            return replace(verdict, why=why, unread=Unread(why) if kept else None)
         if unread is not None and forge.down:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
         elif unread is not None:
@@ -257,7 +262,8 @@ def _approvals(
             said = said.replace(f" of PR #{pr.number}", "")  # the note names its PRs
             notes.add(pr.repo, f"whether the {label} label counts was not read, so it does not "
                       f"count here: {said}", pr.number)  # fmt: skip
-        return replace(verdict, why=clean(why))
+        failed = Unread(clean(unread.why)) if unread is not None else None
+        return replace(verdict, why=clean(why), unread=failed)
 
     out: dict[str, ApprovalVerdict] = {}
     entries = {e.batch.id: e for e in queue}

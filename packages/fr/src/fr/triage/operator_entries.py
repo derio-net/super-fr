@@ -15,11 +15,14 @@ from typing import Any, Final
 
 from fr.checkstate import bucket_verdict
 from fr.triage.approval import (
+    ApprovalVerdict,
     Unlabelled,
     entry_approvals,
     is_approved,
     judge_label,
+    live_approval,
     settle_entry_approval,
+    unread_why,
 )
 from fr.triage.approval import _comments_off as _comments_off  # queue-followups R3: moved
 from fr.triage.batch import (
@@ -341,7 +344,9 @@ def _preapprove(
         return view
     if on:
         now = judge_label(events, n, head, labels, driver._patch_id_of(facts, repo), trust)
-        if not isinstance(now.verdict, Unlabelled):
+        if not isinstance(now.verdict, Unlabelled) or (
+            unread_why(now.verdict) and live_approval(events, n) is not None
+        ):  # a record whose label was not read stays as it is
             return view
     base, default = str(view.get("base_ref") or ""), driver._fetched_reader(repo).default_branch()
     why = (
@@ -439,7 +444,9 @@ def operator_reads(
     every added, open, unlanded operator entry with its add time (R15: the wave's drain waits
     on it), a skipped repo's from the state alone (l-errors-r1); `queue_refused` the pending
     ones its trust rule refuses, with why (their Need is due at once, l-errors-r2);
-    `queue_removed` the entry keys whose latest request is a remove (R12's eject)."""
+    `queue_removed` the entry keys whose latest request is a remove (R12's eject);
+    `operator_approvals` the verdict of each entry whose label was not read, which leaves the
+    train that holds it as it is."""
     from fr.triage.queue_requests import added
     from fr.triage.wave_queue import landed_keys
 
@@ -448,6 +455,7 @@ def operator_reads(
     pending: dict[str, dict[str, datetime]] = {}
     refused: dict[str, dict[str, str]] = {}
     removed: dict[str, frozenset[str]] = {}
+    unread: dict[str, dict[str, ApprovalVerdict]] = {}
     for repo in sorted(set(repos.values()) & set(skip)):
         if mine := skipped_pending(facts, judgements, repo, sid):
             pending[repo] = mine
@@ -512,6 +520,8 @@ def operator_reads(
                 patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
                 said=vars(driver).setdefault("_waiting_said", set()),
             )  # fmt: skip
+            if unread_why(verdict):
+                unread.setdefault(repo, {})[key] = verdict
             if is_approved(verdict):
                 found.append((LivePr(
                     number=n, state="OPEN", draft=bool(view.get("draft")), head=head,
@@ -522,7 +532,7 @@ def operator_reads(
         if found:
             admitted[repo] = tuple(found)
     return {"queue_operator": admitted, "queue_pending": pending, "queue_refused": refused,
-            "queue_removed": removed}  # fmt: skip
+            "queue_removed": removed, "operator_approvals": unread}  # fmt: skip
 
 
 def removed_keys(judgements: Judgements, repo: str, sid: str) -> frozenset[str]:

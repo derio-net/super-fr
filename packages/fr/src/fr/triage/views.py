@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
-    NOT_READ,
+    UNREAD_HERE,
     ApprovalVerdict,
     Unlabelled,
     Void,
@@ -41,6 +41,7 @@ from fr.triage.approval import (
     is_approved,
     live_approval,
     not_read,
+    unread_why,
     voided_at,
 )
 from fr.triage.batch import (
@@ -353,7 +354,7 @@ def _entry_verdicts(
             if key in read:
                 out.setdefault(repo, {})[key] = read[key]
             elif pr is not None and APPROVED_FR.name in (pr.labels or ()):
-                out.setdefault(repo, {})[key] = Unlabelled(NOT_READ, kept=True)
+                out.setdefault(repo, {})[key] = UNREAD_HERE
     return out
 
 
@@ -537,8 +538,8 @@ def needs_you(
         approval = snap.approvals.get(entry.batch.id)
         if verdict != "green" or (approval is not None and is_approved(approval)):
             continue
-        if isinstance(approval, Waiting):
-            continue  # queue-followups R2: labelled; its conflict Need speaks for it
+        if isinstance(approval, Waiting) or unread_why(approval):
+            continue  # R2: its conflict Need speaks for it; or its label is the driver's to read
         if conflict_at(entry.batch, live.head if live is not None else pr.head_oid) is not None:
             continue  # R18: conflicting at its head: handed back, or the merge-conflict need
         if pr.cursor is not None and pr.cursor.pre_ops_unread in PLANLESS_HELD:

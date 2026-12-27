@@ -309,7 +309,7 @@ class Snapshot:
     scope_args: tuple[str, ...] = ()
     # batch id -> its PR's approval verdict (merge-train-safety §A "The walk"): from the
     # live labels in the driver, from facts on the board and `drive --plan`. A batch
-    # with no verdict here is never approved. `operator_approvals`: a page's, by repo and entry.
+    # with no verdict here is never approved. `operator_approvals`: an entry's, by repo and key.
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
     operator_approvals: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
     # Each repo's default branch sha now, for the queue's foreign-move check (R14).

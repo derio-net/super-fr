@@ -23,6 +23,7 @@ from fr.triage.approval import (
     judge_label,
     settle_approvals,
     settle_entry_approval,
+    unread_why,
 )
 from fr.triage.label_trust import TrustReader
 from fr.triage.model import ApprovalEvent, Batch, QueueApprovalEvent, QueueEntryRef
@@ -30,7 +31,7 @@ from fr.triage.model import ApprovalEvent, Batch, QueueApprovalEvent, QueueEntry
 REPO = "derio-net/super-fr"
 NOW = datetime(2026, 12, 26, 12, tzinfo=UTC)
 LABEL, PRE = APPROVED_FR.name, PREAPPROVED_FR.name
-A, B = "a" * 40, "b" * 40
+A, B, C = "a" * 40, "b" * 40, "c" * 40
 ENTRY = QueueEntryRef(pr=7, kind="operator")
 
 
@@ -261,7 +262,7 @@ def test_another_logins_label_on_a_changed_diff_ends_the_record_and_voids_nothin
     [
         ({"events_error": RuntimeError("HTTP 502")}, "HTTP 502"),
         ({"pushes": RuntimeError("HTTP 503")}, "HTTP 503"),
-        ({"pushes": None}, "no push record"),
+        ({"pushes": None}, "no push record"),  # read: the forge keeps none
     ],
     ids=["events", "pushes", "no-record"],
 )
@@ -269,7 +270,9 @@ def test_what_cannot_be_read_does_not_count_and_the_record_stays(
     settle: Settle, change: dict[str, Any], said: str
 ) -> None:
     for records in ([], [_record(A)]):
-        _stays_uncounted(settle(World(**change), records), said)
+        got = settle(World(**change), records)
+        _stays_uncounted(got, said)
+        assert bool(unread_why(got.judged)) is (change != {"pushes": None})
 
 
 def test_an_unread_push_record_voids_nothing(settle: Settle) -> None:
@@ -306,10 +309,38 @@ def test_under_a_preapproval_the_record_decides_whoever_added_the_label(
         assert got.world.writes == []
     else:
         assert got.judged == Void(A) and ("labels", [], [LABEL]) in got.world.writes
-    # what cannot be read or told keeps the void
-    for pushes in (RuntimeError("HTTP 503"), None):
-        got = settle(World(dict(again), pushes, B, ids={A: "p1", B: "p2"}), [_record(A)])
-        assert got.judged == Void(A) and got.written[-1].voided_at == B
+    # an order the forge keeps no record of was read: it keeps the void
+    got = settle(World(dict(again), None, B, ids={A: "p1", B: "p2"}), [_record(A)])
+    assert got.judged == Void(A) and got.written[-1].voided_at == B
+
+
+@pytest.mark.parametrize("read", ["pushes", "permission", "patch-id", "succession"])
+def test_under_a_preapproval_an_unread_answer_about_an_approvers_own_label_ends_nothing(
+    settle: Settle, read: str
+) -> None:
+    """`ann` may have approved the live diff: her label stays until the read answers."""
+
+    class OnePermission(World):
+        def repo_permission(self, repo: str, login: str) -> str:
+            if login == "ann":
+                raise RuntimeError("HTTP 503")
+            return "write"
+
+    pushes: Any = [_push("10:00", "", A), _push("11:30", A, B)]
+    at = "11:45"
+    ids: dict[str, str | None] = {A: "p1", B: "p2"}
+    if read in ("patch-id", "succession"):  # a push that may have kept the diff ann labelled
+        pushes, at = [*pushes, _push("11:50", B, C)], "11:45"
+        ids = {A: "p1", B: None if read == "patch-id" else "p2", C: "p2"}
+    elif read == "pushes":
+        pushes = RuntimeError("HTTP 503")
+    kind = OnePermission if read == "permission" else World
+    world = kind({LABEL: ("ann", at), PRE: ("op", "10:30")}, pushes,
+                 C if C in ids else B, ids=ids, clean=None)  # fmt: skip
+    got = settle(world, [_record(A)], approvers=["op", "ann"])
+    said = {"patch-id": "could not be read", "succession": "git could not tell"}
+    _stays_uncounted(got, said.get(read, "HTTP 503"))
+    assert unread_why(got.verdict) and unread_why(got.judged)
 
 
 def test_a_preapproval_without_a_record_or_an_approver_proves_nothing(settle: Settle) -> None:
@@ -386,5 +417,7 @@ def test_a_failed_push_read_is_carried_by_the_verdict() -> None:
     world = World(pushes=RuntimeError("HTTP 503"))
     trust = TrustReader(world, REPO, approvers=["op"])
     judged = judge_label([], 7, A, [LABEL], _patch_reader(world), trust)
-    assert judged.cause == "labelled" and judged.unread is not None
-    assert "HTTP 503" in judged.unread.why
+    assert judged.cause == "labelled" and "HTTP 503" in unread_why(judged.verdict)
+    # a repo with no list says what it said before: a first label it could not read
+    plain = judge_label([], 7, A, [LABEL], _patch_reader(world), TrustReader(world, REPO))
+    assert isinstance(plain.verdict, Unlabelled) and unread_why(plain.verdict) == ""

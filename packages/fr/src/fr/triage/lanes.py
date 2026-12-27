@@ -35,6 +35,7 @@ from fr.triage.approval import (
     conflict_waits,
     is_approved,
     not_read,
+    unread_why,
 )
 from fr.triage.batch import batch_pr, derive_batch_stage
 from fr.triage.batch_drive import LANDED, closeout_event, fact_ledger_unknown, fact_ledgers
@@ -113,6 +114,8 @@ def lane_of(
                 )
                 if facts.config_for(pr.repo).approvers is not None:
                     verdict = not_read(verdict)
+            if unread_why(verdict):
+                return None  # the driver's to read again, not the reviewer's
             if not is_approved(verdict) and not isinstance(verdict, Waiting):
                 why = (f"; label not counted: {verdict.why}"
                        if isinstance(verdict, Unlabelled) and verdict.why else "")  # fmt: skip

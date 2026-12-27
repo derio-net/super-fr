@@ -4306,6 +4306,45 @@ def test_an_approval_whose_pushes_were_not_read_keeps_its_batch_out_of_the_queue
     assert isinstance(verdict, Unlabelled) and verdict.why, verdict
 
 
+@pytest.mark.parametrize("unread", [True, False])
+def test_with_approvers_a_running_train_waits_for_an_approval_the_pass_could_not_read(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, unread: bool,
+) -> None:  # fmt: skip
+    """batch-only-operator-approves: a failed read of who added the label ends no train; a read
+    that says another login did, does."""
+    from fr.gh import GhError
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import scope_id
+
+    def events(repo: str, number: int) -> Any:
+        raise GhError("HTTP 502")
+
+    world.config = {"approvers": ["op"], "queue": {"ci": "push"}}
+    world.trust_adder = "sam"
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    approved = "      - {kind: approval, at: 2026-11-29T01:00:00Z, pr: 101, head: sha-101}\n"
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + approved))
+    at, base, entry = "2026-11-29T02:00:00Z", "origin/main@sha", {"batch": "b1"}
+    record = {"repo": REPO, "scope": scope_id(Scope(kind="repo", target=REPO)), "base": base,
+              "events": [{"kind": "train_open", "at": at, "base": base, "members": [entry]},
+                         {"kind": "queue_built", "at": at, "slot": 1, "sha": "s1", "base": base,
+                          "parent": base, "entry": entry, "head": "sha-101", "patch_id": "p1"}]}  # fmt: skip
+    state = tmp_path / "judgements.yaml"
+    text = state.read_text("utf-8").replace("schema: 3", "schema: 17")
+    state.write_text(text + yaml.safe_dump({"queues": [record]}), "utf-8")
+    checkout.patch_ids = {"sha-101": "p1"}
+    if unread:
+        monkeypatch.setattr(world, "label_events", events)
+    _, out = _drive(tmp_path, "--once", "--yes")
+    ended = [a for a in world.queue_plans if a.kind == "queue-train-end"]
+    assert (not ended) is unread, out
+    assert ("b1 in train" in out) is unread, out
+    assert (_approvals(tmp_path, "b1")[-1].voided_at is None) is unread
+    assert world.prs[101]["labels"] == ["approved-fr"] and world.merged == []
+
+
 def test_a_head_force_pushed_after_the_first_label_is_not_queued(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
@@ -4380,7 +4419,7 @@ def test_the_board_a_pass_writes_counts_an_approval_kept_by_a_clean_merge(
     _, out = _drive(tmp_path, "--once", "--yes")
     assert "approval of PR #101 recorded at sha-labelled" in out, out
     page = (tmp_path / "batches.html").read_text("utf-8")
-    assert ("label not counted" not in page) is compared
+    assert ("This page compares no diff" not in page) is compared
     assert ("recorded at sha-labelled" in page) is compared
 
 

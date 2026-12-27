@@ -19,6 +19,7 @@ from fr.commands.triage_cmd import _scope
 from fr.gh import GhError
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
 from fr.triage import operator_entries
+from fr.triage.approval import unread_why
 from fr.triage.model import (
     ApprovalEvent,
     Facts,
@@ -951,6 +952,23 @@ def test_an_approvers_own_approval_is_not_approved_again(tmp_path: Path) -> None
     forge.pushes = RuntimeError("HTTP 503")  # the record decides while preapproved-fr counts
     assert REPO in _pass(driver, tmp_path)["queue_operator"]
     assert forge.writes == [] and len(_approvals(tmp_path)) == 1
+
+
+def test_an_unread_answer_leaves_an_operator_entry_and_tells_the_planner(tmp_path: Path) -> None:
+    """The queue keeps the entry's train on it, and a preapproval writes no new approval."""
+    forge = ListedForge(preapproved_fr="op", approved_fr="op")
+    forge.view(10, labels=(LABEL, PRE))
+    _state(tmp_path, _request(10, preapproved=True))
+    driver = ListedDriver(tmp_path, forge)
+    assert _pass(driver, tmp_path)["operator_approvals"] == {}
+    forge.view(10, head=H2, labels=(LABEL, PRE))
+    forge.pushes = RuntimeError("HTTP 503")
+
+    out = _pass(driver, tmp_path, _pr(10, "fix/10", head=H2))
+
+    assert "HTTP 503" in unread_why(out["operator_approvals"][REPO]["operator#10"])
+    assert REPO not in out["queue_operator"] and forge.writes == []
+    assert [(e.head, e.voided_at) for e in _approvals(tmp_path)] == [(H1, None)]
 
 
 @pytest.mark.parametrize("batch", [False, True], ids=["entry", "batch"])

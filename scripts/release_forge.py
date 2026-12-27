@@ -254,7 +254,8 @@ def _writes(cmds: Commands, slug: str, login: str, seen: dict[str, bool]) -> boo
         else:
             r = cmds.gh_read(["api", f"repos/{slug}/collaborators/{login}/permission"])
             text = f"{r.stderr or ''} {r.stdout or ''}"
-            if r.returncode != 0 and ("404" in text or "not found" in text.lower()):
+            gone = "http 404" in text.lower() or "not found" in text.lower()  # as fr's `_is_404`
+            if r.returncode != 0 and gone:
                 seen[login] = False
             else:
                 if r.returncode != 0:

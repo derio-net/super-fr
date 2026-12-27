@@ -297,7 +297,7 @@ def test_a_closed_out_batch_another_one_waits_for_is_judged_past_a_cut_list(
 # -- one failed read, per reader ---------------------------------------------------------------
 
 
-def test_a_failed_pass_label_list_leaves_the_repo_unread() -> None:
+def test_a_failed_pass_label_list_leaves_the_repo_unread_and_keeps_what_was_read() -> None:
     """The hold labels' lists were read; a swapped pass is found only by the pass label's."""
     from fr.triage.collect import _gated_prs
     from fr.triage.errors import ForgeError
@@ -312,7 +312,7 @@ def test_a_failed_pass_label_list_leaves_the_repo_unread() -> None:
 
     forge.list_merged_prs_by_label = down  # type: ignore[method-assign]
     held, unread, passed, cut = _gated_prs(forge, REPO, 50, [], {})
-    assert (held, passed, cut) == ([], [], None)
+    assert (held, [p.number for p in passed], cut) == ([], [LOOSE], None)
     assert [(u.repo, u.why) for u in unread] == [(REPO, "HTTP 502")]
 
 

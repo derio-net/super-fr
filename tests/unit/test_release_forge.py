@@ -525,7 +525,8 @@ def _table_reads(row: Row) -> Callable[[list[str]], subprocess.CompletedProcess[
                             for n, a in row.adders.items()]  # fmt: skip
     events = [[{"event": e, "label": {"name": n}, "actor": {"login": a}, "created_at": at}
                for e, n, a, at in listed]]  # fmt: skip
-    comments = [[{"body": body, "user": {"login": author}} for author, body in row.comments]]
+    comments = [[{"body": body, "user": {"login": f"{a}[bot]" if a in row.apps else a}}
+                 for a, body in row.comments]]  # fmt: skip
 
     def read(args: list[str]) -> subprocess.CompletedProcess[str]:
         url = next(a for a in args if a.startswith("repos/"))
@@ -535,8 +536,8 @@ def _table_reads(row: Row) -> Callable[[list[str]], subprocess.CompletedProcess[
             got = comments
         else:
             login = url.split("/collaborators/")[1].removesuffix("/permission")
-            if row.perms.get(login) == "404":
-                return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+            if (failed := row.perms.get(login, "")).startswith("gh: "):
+                return subprocess.CompletedProcess(args, 1, "", failed)
             got = {"permission": row.perms.get(login, "read")}
         return subprocess.CompletedProcess(args, 0, json.dumps(got), "")
 
@@ -550,6 +551,10 @@ def test_the_checker_counts_a_pass_as_fr_does(name: str) -> None:
     row = ROWS[name]
     pr = {"number": 9, "headRefOid": "a", "labels": [{"name": n} for n in row.labels]}
     cmds = release_forge.Commands(gh_read=_table_reads(row))
+    if row.counted is None:
+        with pytest.raises(release_forge.GateStateUnknownError, match="rate limit"):
+            release_forge.gate_passes_vouched(cmds, "o/r", pr, comments_off=row.comments_off)
+        return
     got = release_forge.gate_passes_vouched(cmds, "o/r", pr, comments_off=row.comments_off)
     assert tuple(got) == row.counted
 

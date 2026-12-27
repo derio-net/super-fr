@@ -13,7 +13,8 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from fr.triage.approval import First
+from fr.triage.approval import First, Unlabelled
+from fr.triage.label_trust import Unread
 from fr.triage.model import SCHEMA_17_EVENTS, QueueRecord
 from fr.triage.wave_queue import (
     QueueConfig,
@@ -29,6 +30,7 @@ from tests.unit.test_wave_queue_planner import (
     DELIVERED,
     GREEN,
     MAIN,
+    NOW,
     PENDING,
     _abc,
     _approved,
@@ -618,3 +620,69 @@ def test_a_cancelled_only_release_train_is_rerun_and_its_release_not_at_fault() 
     plan = plan_queue(_abc(train, config=TRAIN, slots={"r1": RERUN}))
     assert _kinds(plan) == ["queue-rerun"]
     assert (_one(plan, "queue-rerun").sha, _one(plan, "queue-rerun").runs) == ("r1", (7,))
+
+
+# ------------------------------------------------------------------ an approval not read
+
+UNREAD = Unlabelled("the approved-fr label: not counted: HTTP 502", kept=True,
+                    unread=Unread("HTTP 502"))  # fmt: skip
+
+
+def _unread(snap: QueueSnapshot, *keys: str) -> QueueSnapshot:
+    return replace(snap, approvals={**snap.approvals, **dict.fromkeys(keys, UNREAD)})
+
+
+@pytest.mark.parametrize(
+    ("events", "slots", "members", "base"),
+    [
+        ((_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1")),
+         {"s1": GREEN, "s2": PENDING}, ("a", "b"), MAIN),
+        ((_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1")),
+         _green("s1", "s2"), ("a", "b"), MAIN),
+        ((_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1")),
+         {"s1": GREEN, "s2": FAIL}, ("a", "b"), MAIN),
+        ((_built(1, "s1", "a"),), _green("s1"), ("a",), MAIN),
+        ((_built(1, "s1", "a"),), _green("s1"), ("a",), "moved"),
+        ((), {}, ("a", "b"), MAIN),
+    ],
+    ids=["testing", "green", "red", "alone", "main-moved", "not-built"],
+)  # fmt: skip
+@pytest.mark.parametrize("which", [0, -1], ids=["first", "last"])
+def test_a_train_stays_as_it_is_while_a_members_approval_is_unread(
+    events: tuple[Any, ...], slots: Any, members: tuple[str, ...], base: str, which: int
+) -> None:
+    """It lands nothing, builds nothing and does not end; once read, it goes on."""
+    snap = _abc(_open(*members), *events, slots=slots, base=base)
+    plan = plan_queue(_unread(snap, members[which]))
+    assert plan.actions == ()
+    assert plan.entries[: len(members)] == members
+    if events:
+        assert states(_unread(snap, members[which]))[members[which]].startswith("in train")
+    waits = slots == {"s1": GREEN, "s2": PENDING}  # its CI still runs: nothing to do either way
+    assert (plan_queue(snap).actions == ()) is waits
+
+
+def test_a_pr_not_in_a_train_does_not_join_one_while_its_approval_is_unread() -> None:
+    snap = _unread(_abc(), "a")
+    assert _one(plan_queue(snap), "queue-build").entries == ("b", "c")
+    said = "waiting: whether its approved-fr label counts was not read"
+    assert states(snap)["a"].startswith(said)
+
+
+def test_a_train_goes_on_without_a_member_whose_label_was_read_and_does_not_count() -> None:
+    snap = _abc(_open("a"), _built(1, "s1", "a"), slots=_green("s1"))
+    gone = replace(snap, approvals={**snap.approvals, "a": Unlabelled("by sam", kept=True)})
+    assert "queue-train-end" in _kinds(plan_queue(gone))
+    assert "queue-land" not in _kinds(plan_queue(gone))
+
+
+def test_an_operator_entry_in_a_train_holds_it_while_its_approval_is_unread() -> None:
+    """The driver admits no unread entry, so it is known by its approval alone."""
+    key = "operator#7"
+    built = _built(1, "s1", "x", head="h7") | {"entry": {"pr": 7, "kind": "operator"}}
+    opened = _open() | {"members": [{"pr": 7, "kind": "operator"}]}
+    snap = replace(_abc(opened, built, slots=_green("s1")), pending_operator={key: NOW})
+    plan = plan_queue(_unread(snap, key))
+    assert plan.actions == () and plan.entries[0] == key
+    assert states(_unread(snap, key))[key].startswith("in train")
+    assert states(_unread(replace(snap, records=()), key))[key].startswith("waiting: whether")

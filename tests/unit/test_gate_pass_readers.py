@@ -197,6 +197,25 @@ def test_a_pass_label_list_cut_before_the_last_final_leaves_the_repo_unread(
     assert unread == ({REPO: PASSED_CUT} if is_unread else {})
 
 
+@pytest.mark.parametrize("fails", ["gate:tester-passed", "gate:ops-post@prod-passed"])
+def test_a_failed_pass_label_list_keeps_the_held_prs_already_read(fails: str) -> None:
+    from fr.triage.collect import ForgeError
+
+    class Broken(LabelForge):
+        def list_merged_prs_by_label(self, *, label: str, **kw: Any) -> list[dict[str, Any]]:
+            if label == fails:
+                raise ForgeError("HTTP 502")
+            return super().list_merged_prs_by_label(label=label, **kw)
+
+    forge = Broken({"gate:tester": [_record(12, ["gate:tester"], "2026-10-01T00:00:00Z")]})
+    held, unread, passed, cut = _gated_prs(forge, REPO, 5, [], {})  # type: ignore[arg-type]
+    assert [p.number for p in held] == [12] and (passed, cut) == ([], None)
+    (miss,) = unread
+    assert miss.repo == REPO and "HTTP 502" in miss.why
+    facts_ = _waiting_facts([], gated_unread=[miss.model_dump()])
+    assert "HTTP 502" in gated_reads(facts_, [], since={REPO: WINDOW})[1][REPO]  # still unknown
+
+
 def test_two_cut_pass_lists_reached_back_only_as_far_as_the_shorter_one() -> None:
     """p2c-r6: a swapped pass older than the shorter list's end may be missing."""
 

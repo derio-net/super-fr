@@ -51,6 +51,10 @@ pass asks, in this order:
 - what cannot be read, or a labelled head that cannot be told: not approved this pass, and the
   record stays. A `preapproved-fr` that cannot be read ends no record either.
 
+A failed read is not "not approved": whether the label counts is then unknown, the verdict carries
+it (`Unlabelled.unread`), and every reader asks `unread_why`. Nothing is ended, voided or landed on
+it, a train that holds the PR stays as it is, and the next pass reads again.
+
 An ended record keeps the label, writes nothing to the forge and says why. A marker counts only
 from an author who holds write permission.
 
@@ -115,10 +119,11 @@ class Unlabelled:
     when the label is on but does not count (its adder may not approve, or could not be read:
     release-app-hardening-2 R1, lens l-errors-r2b), so the board can say so. *kept*: in a repo
     with an `approvers:` list, where fr leaves such a label on, so no push or removal of it is
-    what ended the approval."""
+    what ended the approval. *unread*: the failed read behind it (`unread_why`)."""
 
     why: str = ""
     kept: bool = False
+    unread: Unread | None = None
 
 
 @dataclass(frozen=True)
@@ -161,12 +166,24 @@ ApprovalVerdict = Approved | Unlabelled | First | Void | Held | Waiting
 WAITS_WHY = "waits for a conflict-free head"
 NOT_READ = f"the {APPROVED_FR.name} label: not counted: who added it was not read here"
 """Why a label counts for nothing where nobody read who added it: a gap is no approval."""
+UNREAD_HERE = Unlabelled(NOT_READ, kept=True, unread=Unread("who added it was not read here"))
+"""The verdict of such a label in a repo with an `approvers:` list."""
 
 
 def not_read(verdict: ApprovalVerdict) -> ApprovalVerdict:
     """*verdict*, from the facts alone, in a repo with an `approvers:` list: a label counts there
     only once its adder was read, a recorded approval's included."""
-    return verdict if isinstance(verdict, Unlabelled) else Unlabelled(NOT_READ, kept=True)
+    return verdict if isinstance(verdict, Unlabelled) else UNREAD_HERE
+
+
+def unread_why(verdict: ApprovalVerdict | None) -> str:
+    """What to say of *verdict* when whether its label counts is unknown, because a read of it
+    failed or was not made, "" when it was read. Only in a repo with an `approvers:` list, where
+    every pass reads it: elsewhere a recorded approval needs no read."""
+    if not isinstance(verdict, Unlabelled) or not verdict.kept or verdict.unread is None:
+        return ""
+    return (f"whether its {APPROVED_FR.name} label counts was not read, and the next pass reads "
+            f"it again ({verdict.unread.why})")  # fmt: skip
 
 
 def approval_verdict(
@@ -328,15 +345,14 @@ def judge_approval(
 class Judged:
     """`judge_label`'s answer: the *verdict* and the live *patch_id* it read. A `First` carries
     the head to record it *at*. A label that does not count carries its *cause*, and *ends* when
-    it contradicts the live record, which is then ended; *unread* is the failed read behind it, and
-    *reason* the label's own refusal, which alone tells one cause from another when it is said."""
+    it contradicts the live record, which is then ended; *reason* is the label's own refusal, which
+    alone tells one cause from another when it is said."""
 
     verdict: ApprovalVerdict
     patch_id: str | None
     at: Labelled | None = None
     cause: Literal["", "trust", "labelled", "unread"] = ""
     ends: bool = False
-    unread: Unread | None = None
     reason: str = ""
 
 
@@ -359,28 +375,33 @@ def judge_label(
         return Judged(verdict, patch_id)
     live = live_approval(events, pr) is not None
     leave = preapproval(trust, pr, labels) if listed and live else None
-    if isinstance(leave, Trusted):
-        by = approval_adder(trust, pr, APPROVED_FR.name) if isinstance(verdict, Void) else None
-        if isinstance(by, Trusted):
-            again = labelled_first(trust, pr, head, patch_id, patch_id_of)
-            if isinstance(again, Labelled):
-                return Judged(First(head), patch_id, again)
-        return Judged(verdict, patch_id)
 
     def refuse(
         why: str, *, ends: bool = False, unread: Unread | None = None, labelled: bool = False
     ) -> Judged:
         reason = why
-        if leave is not None and leave.unread is not None:
+        if isinstance(leave, Uncounted) and leave.unread is not None:
             why, unread = f"{why} ({leave.why})", unread or leave.unread
         cause: Literal["trust", "labelled", "unread"] = (
             "labelled" if labelled else "unread" if listed and unread is not None else "trust"
         )
         ends = ends and live and unread is None
-        if ends and leave is not None and not labelled:
+        if ends and isinstance(leave, Uncounted) and not labelled:
             why = f"{why} ({leave.why})"
-        return Judged(Unlabelled(why, listed), patch_id, cause=cause, ends=ends, unread=unread,
+        return Judged(Unlabelled(why, listed, unread), patch_id, cause=cause, ends=ends,
                       reason=reason)  # fmt: skip
+
+    if isinstance(leave, Trusted):  # the record decides, but an approver may have labelled again
+        by = approval_adder(trust, pr, APPROVED_FR.name) if isinstance(verdict, Void) else None
+        if isinstance(by, Uncounted) and by.unread is not None:
+            return refuse(by.why, unread=by.unread)
+        if isinstance(by, Trusted):
+            again = labelled_first(trust, pr, head, patch_id, patch_id_of)
+            if isinstance(again, Labelled):
+                return Judged(First(head), patch_id, again)
+            if again.unread is not None:
+                return refuse(again.why, unread=again.unread, labelled=True)
+        return Judged(verdict, patch_id)
 
     adder = approval_adder(trust, pr, APPROVED_FR.name)
     if isinstance(adder, Uncounted):
