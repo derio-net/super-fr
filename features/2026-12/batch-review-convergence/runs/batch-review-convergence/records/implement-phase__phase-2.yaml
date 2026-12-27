@@ -1,0 +1,55 @@
+schema_version: 14
+run: 2026-12-batch-review-convergence
+step: implement-phase
+item: phase/2
+ticket: de334babd0958ad08303ed923cd4aef7681919f1f88886a0e7514c158263f047
+outcome: failed
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2]
+refactor:
+  P2.T1: "The new lineage module was written shared from the start; fix_check.next_ids now asks it instead of counting on its own, which was the only duplicate."
+journal:
+  - kind: discovery
+    id: exec-p2-not-done
+    phase: 2
+    title: "Phase 2 stopped at the request budget: P2.T3.S1 is partly done and P2.T3.S2 is not started"
+    body: |
+      Done in f154cbd5f5 and 199a2b9300: fr-goal SKILL.md sections 6 and 7a (no lines added, 120), fr-debugging's review step,
+      the sync scripts, docs/reference/workflow-shapes.md (the canonical procedure), docs/review-lenses.md, both explainers,
+      docs/omp.md, a stamp file for five pages, and the open-findings refusal names the fix check. `fr docs check` passes.
+      Not done: the comments of the shipped workflow manifests (fr-goal.yaml, fr-goal-light.yaml, fr-debugging.yaml) that
+      describe a review; AGENTS.md lines for run/review_lineage.py and the versions; tests/scenarios/review-reissue-lineage.sh
+      and review-one-procedure.sh with their tests; the seven-scenario run. The plugins/super-fr/agents/* files were not edited.
+  - kind: decision
+    id: exec-p2-lineage-module
+    phase: 2
+    title: "R14 to R16 live in run/review_lineage.py; the kept findings are written by the cursor save"
+    body: |
+      keep() holds journal entries in RunWrites; save_run_state_noted writes them before the cursor and restores both on any
+      failure. claim --abandoned calls keep; advance --redispatch keeps through review_limit.before_issue, and the ticket it
+      issues pins the journal text with the kept entries (tickets.Decision.issue), or its input would drift at once.
+      An earlier attempt's returns are bounded by the current attempt's dispatch, which fr stamps to the second.
+  - kind: decision
+    id: exec-p2-marks-follow-links
+    phase: 2
+    title: "An operator's mark covers a finding that came back as a later one"
+    body: |
+      journal.model.superseded is the one reader of links: the fold gives the older finding the newer one's state, and
+      open_finding_ids, leftover_ids, known_open_defects, target_finding_states, ends_of, unaccounted, the PR body and
+      close-out show and file only the newest. review_limit follows links from the journal and from the open review's
+      returns, so a mark on p1-r1 covers p1-r2 (same as p1-r1); five review_limit tests now return the next id with a link.
+  - kind: discovery
+    id: exec-p2-acceptance-levels
+    phase: 2
+    title: "The levels the seven acceptance rows can take (this step may not write them)"
+    body: |
+      Phase 1's five rows: see exec2-acceptance-levels; their scenarios are unchanged.
+      R14/R15 (abandon keeps, ids never reused): unit tests/unit/test_review_lineage.py; no scenario yet.
+      R16/R17 (one finding, one procedure): unit tests/unit/test_review_lineage.py, tests/unit/test_review_limit.py;
+      scenarios tests/scenarios/review-reissue-lineage.sh and review-one-procedure.sh are not written.
+resolves:
+  - {id: p1g-r1, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_raised_about_the_unrelated_change_does_not_cure_its_void, test_what_a_replaced_void_rounds_checker_raised_is_kept_and_names_nothing"}
+  - {id: p1g-r2, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_checked_fixed_before_may_be_named_to_cure_a_void"}
+  - {id: p1g-r3, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_fixed_without_code_after_its_code_fix_was_undone_is_checked"}
+  - {id: p1g-r4, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_findings_block_fr_cannot_parse_stands_until_a_later_answer_repeats_its_ids"}
+  - {id: p1g-r5, state: fixed, body: "808f9f7dcb; tests/unit/test_triage_planless_debug.py::test_a_reviewed_commit_the_clone_does_not_hold_sends_the_run_back_to_its_debug_step"}
+evidence: {}
