@@ -1875,3 +1875,8 @@ The page and the fr-triage skill say to remove `approved-fr` too when a listed l
 - **Case:** the steps are recorded and the label was then swapped by hand. The walker asks none of them again and goes on to any open row and the pass confirmation. A tester who relies on a second walk does not get one.
 - **Fix:** "`fr tester gate` then walks what is not recorded yet and passes the gate."
 - **Scope:** in, because the sentence is new and contradicts the page's own resume rule.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-27T08:36:29+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: tester-gate.md says fr tester gate walks the steps again for a hand-swapped label, but it skips every step already recorded ran or n/a, as the same page says later
+
+The page says the walker walks only what is not recorded yet. c2c31fdea6
