@@ -211,6 +211,7 @@ class ExecuteMixin(DriverState):
         self._forget_fetches()
         self._patch_ids, self._queue_again = {}, set()
         self._push_logs = {}  # one log for the settle and the snapshot
+        self._untell({s.repo for s in facts.skipped} | carried | facts.release_refusals().keys())
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
             if voided:  # what the forge says now: this pass's views never show them approved

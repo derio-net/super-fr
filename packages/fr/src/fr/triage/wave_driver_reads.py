@@ -293,6 +293,14 @@ class ReadsMixin(DriverState):
             return None
         return FragmentReader(view, lambda: self._push_log(facts, repo, view))
 
+    def _untell(self, unread: set[str]) -> None:
+        """Before a pass settles: the pages are told nothing of the repos it reads until `_tell`
+        judges them again, for the settle may end or record an approval and the snapshot after
+        it may fail. When each cause was first seen is kept for `_tell`."""
+        self._told_before.update(self._told)
+        for key in [k for k in self._told if k[0] not in unread]:
+            del self._told[key]
+
     def _tell(
         self, judged: Mapping[tuple[str, str], ApprovalVerdict],
         prs: Mapping[tuple[str, str], PullRequest], unread: set[str], now: datetime,
@@ -304,13 +312,14 @@ class ReadsMixin(DriverState):
         out = dict(judged)
         for key, verdict in judged.items():
             if (cause := undecided(verdict)) is not None:
-                last = self._told.get(key)
+                last = self._told.get(key) or self._told_before.get(key)
                 was = undecided(last.verdict) if last is not None else None
                 since = was.since if was is not None and was.key == cause.key else None
                 verdict = out[key] = dated(verdict, since or now)
             told[key] = Told(verdict, prs[key].head_oid, frozenset(prs[key].labels or ()))
         self._told.clear()
         self._told.update(told)
+        self._told_before.clear()
         return out
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:

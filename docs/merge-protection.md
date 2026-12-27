@@ -577,9 +577,9 @@ that label is not on yet. Such a recorded approval counts whoever added `approve
 remove `preapproved-fr`, it ends on the next pass, unless a login on the list added `approved-fr`.
 
 After a later push, a page you draw does not show the approval as counted, because it compares no
-diff. It says that this was not read, and asks you for nothing. This is also true after a clean merge of the default branch. The driver's pages use the
-diffs that its last pass compared. If that pass did not read the repo, they do not show it as
-counted either.
+diff. It says that this was not read, and asks you for nothing. This is also true after a clean
+merge of the default branch. The driver's pages show what the driver last decided for the pull
+request, also when its last pass did not read the repo, until the head or the labels change.
 
 ### What a session on a run may not type
 
