@@ -1860,3 +1860,8 @@ The page says stage 6 passes the gate again when only the label does not count. 
 - **Case:** the driver keeps the owner's login, and that login is on the list. `docs/merge-protection.md:547-560` describes this setup for plans that allow no review rule. I ran `judge_label` with a recorded approval, `approved-fr` added by the listed driver login and `preapproved-fr` gone. The verdict stays `Approved`, so an operator who follows this page to stop the pull request still sees it land. With an unlisted driver login the approval ends, as the page says.
 - **Fix:** add "unless a login on the list added `approved-fr`; then remove that label too", and link the exception beside "must not be on the list". The driver paragraph in `plugins/super-fr/skills/fr-triage/SKILL.md` ("ends when that label goes") needs the same words.
 - **Scope:** in, because these sentences are new. The same gap was fixed only in `docs/merge-protection.md` (journal `earlier-round-2`).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-27T08:36:10+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md says removing preapproved-fr ends the approval and stops the PR, which is false when a listed login (also the driver's own) added approved-fr
+
+The page and the fr-triage skill say to remove `approved-fr` too when a listed login added it. c2c31fdea6
