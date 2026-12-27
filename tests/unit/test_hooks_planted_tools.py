@@ -201,6 +201,7 @@ def _hook_cases(world: dict) -> list[tuple[str, dict]]:
         ("fr-isolation-required.sh", _edit(world)),
         ("fr-isolation-guard.sh", bash | {"tool_input": {"command": "ls"}}),
         ("fr-merged-pr-push-guard.sh", bash | {"tool_input": {"command": "git push"}}),
+        ("fr-approval-guard.sh", bash | {"tool_input": {"command": "gh pr merge 5"}}),
         ("fr-phase-executor-guard.sh", {"tool_name": "Agent", "tool_input": {}}),
         ("fr-pipeline-sentinel.sh", {"tool_name": "Skill", "tool_input": {"skill": "x"}}),
         ("fr-acceptance-nag.sh", {"hook_event_name": "SessionStart", "cwd": repo}),
@@ -210,10 +211,14 @@ def _hook_cases(world: dict) -> list[tuple[str, dict]]:
         ("fr-worktree-create.sh", {"session_id": "s1", "cwd": repo, "name": "plain"}),
         ("fr-worktree-remove.sh", {"worktree_path": str(world["tmp"] / "nowhere")}),
         ("hermes/fr-isolation-required.sh", {"tool_name": "write_file", "tool_input": {}}),
+        (
+            "hermes/fr-approval-guard.sh",
+            {"tool_name": "terminal", "tool_input": {"command": "gh pr merge 5"}, "cwd": repo},
+        ),
     ]
 
 
-@pytest.mark.parametrize("index", range(12))
+@pytest.mark.parametrize("index", range(14))
 def test_a_planted_tool_on_a_relative_path_entry_is_never_run(world: dict, index: int) -> None:
     script, payload = _hook_cases(world)[index]
     path = os.pathsep.join(["bin", ".", "", str(world["with_jq"]), "/usr/bin", "/bin"])

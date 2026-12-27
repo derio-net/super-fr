@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fr.triage.label_trust import label_adder
+import pytest
+from fr.triage.label_trust import TrustReader, label_adder
 
 LABEL = "approved-fr"
 
@@ -221,3 +222,112 @@ def test_a_failed_read_is_told_and_one_the_forge_does_not_support_is_not() -> No
         assert isinstance(self_trusted(reader), Unread)
         assert len(told) == times
         told.clear()
+
+
+# ------------------------------------------------------------- a repo with an approvers list
+
+
+PERMS = {"Alice": "admin", "sam": "write", "robot": "write", "alice": "admin"}
+
+
+def _approval_by(client: _Client, approvers: list[str] | None, label: str = LABEL) -> Any:
+    from fr.triage.label_trust import TrustReader, approval_adder
+
+    return approval_adder(TrustReader(client, REPO, approvers=approvers), 7, label)
+
+
+def test_with_a_list_the_last_adder_must_be_on_it_compared_without_case() -> None:
+    from fr.triage.label_trust import Trusted, Uncounted
+
+    assert _approval_by(_Client({7: _added_by("alice")}, PERMS), ["Alice"]) == Trusted("alice")
+    client = _Client({7: _added_by("sam")}, PERMS)
+    got = _approval_by(client, ["Alice"])
+    assert isinstance(got, Uncounted) and not got.unread
+    assert "sam" in got.why and "approvers" in got.why and "adds it again" in got.why
+    assert client.perm_reads == []  # an unlisted login never counts, whatever it holds
+
+
+def test_a_listed_login_still_needs_write_and_a_bot_never_counts() -> None:
+    from fr.triage.label_trust import Uncounted
+
+    for login, perms, said in (
+        ("alice", {"alice": "read"}, "holds read permission"),
+        ("rob[bot]", {"rob[bot]": "admin"}, "bot account"),
+    ):
+        got = _approval_by(_Client({7: _added_by(login)}, perms), ["alice", "rob[bot]"])
+        assert isinstance(got, Uncounted) and not got.unread, login
+        assert login in got.why and said in got.why
+
+
+def test_what_cannot_be_read_is_uncounted_for_now_never_another_login() -> None:
+    from fr.triage.label_trust import Uncounted
+
+    removed = [*_added_by("alice"), _ev("unlabeled", LABEL, "alice", "2026-11-29T02:00:00Z")]
+    for client, said in (
+        (_Client({7: removed}, PERMS), "removed it"),
+        (_Client(events_error=RuntimeError("HTTP 502")), "HTTP 502"),
+        (_Client({7: _added_by("alice")}, perm_error=RuntimeError("HTTP 403")), "HTTP 403"),
+    ):
+        got = _approval_by(client, ["alice"])
+        assert isinstance(got, Uncounted) and got.unread, said
+        assert said in got.why
+
+
+def test_with_no_list_the_answer_is_the_write_rule_alone() -> None:
+    from fr.triage.label_trust import Trusted, TrustReader, Uncounted, label_trusted
+
+    client = _Client({7: _added_by("sam")}, PERMS)
+    assert _approval_by(client, None) == Trusted("sam")
+    low = _Client({7: _added_by("tri")}, {"tri": "read"})
+    got = _approval_by(low, None)
+    assert isinstance(got, Uncounted)
+    assert got.why == f"the {LABEL} label: {label_trusted(TrustReader(low, REPO), 7, LABEL).line()}"
+
+
+def test_preapproval_needs_its_label_on_the_pr_by_a_listed_login() -> None:
+    from fr.labels import PREAPPROVED_FR
+    from fr.triage.label_trust import Trusted, TrustReader, Uncounted, preapproval
+
+    def ask(client: _Client, labels: list[str]) -> Any:
+        return preapproval(TrustReader(client, REPO, approvers=["alice"]), 7, labels)
+
+    pre = PREAPPROVED_FR.name
+    assert ask(_Client({7: _added_by("alice", pre)}, PERMS), [pre]) == Trusted("alice")
+    missing = _Client({7: _added_by("alice", pre)}, PERMS)
+    got = ask(missing, [LABEL])
+    assert isinstance(got, Uncounted) and not got.unread and pre in got.why
+    assert missing.event_reads == []
+    for login in ("sam", "robot"):
+        got = ask(_Client({7: _added_by(login, pre)}, PERMS), [pre])
+        assert isinstance(got, Uncounted) and not got.unread and login in got.why
+    got = ask(_Client(events_error=RuntimeError("HTTP 502")), [pre])
+    assert isinstance(got, Uncounted) and got.unread and "HTTP 502" in got.why
+
+
+@pytest.mark.parametrize(("is_bot", "counts"), [(True, False), (False, True), (None, True)])
+def test_an_apps_marker_is_not_that_of_the_account_with_its_name(
+    is_bot: bool | None, counts: bool
+) -> None:
+    """GraphQL gives an App's login bare, its type beside it: a release or lifecycle marker by
+    the App `acme` never counts as the writer `acme`'s."""
+    from fr.triage.approval import (
+        marker_writer,
+        read_lifecycle_markers,
+        read_release_marker,
+        release_marker,
+    )
+    from fr.verification.lifecycle import Owed, owed_marker
+
+    class Forge:
+        def repo_permission(self, repo: str, login: str) -> str:
+            return "admin" if login == "acme" else "none"
+
+    def by(body: str) -> list[dict[str, object]]:
+        return [{"body": body, "author": "acme", "association": "MEMBER", "is_bot": is_bot}]
+
+    writer, ignored = marker_writer(TrustReader(Forge(), "o/r")), []
+    released = read_release_marker(by(release_marker("a" * 40, "b1")), writer, ignored.append)
+    assert (released == ("a" * 40, "b1")) is counts
+    assert [("acme[bot] is a bot account" in why) for why in ignored] == ([] if counts else [True])
+    owed = owed_marker(Owed("r1", "d" * 64, True, ()))
+    assert (read_lifecycle_markers(by(owed), writer).owed != {}) is counts

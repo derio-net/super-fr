@@ -38,6 +38,8 @@ class BackfillForge(Protocol):
 
     def pr_view(self, number: int) -> dict[str, Any]: ...
 
+    def vouched_passes(self, number: int, labels: list[str]) -> list[str]: ...
+
     def prs_by_head(self, branch: str) -> list[dict[str, Any]]: ...
 
     def linked_prs(self, issue: int) -> list[dict[str, Any]]: ...
@@ -89,6 +91,13 @@ class ClientBackfillForge(ClientDebtForge):
 
     def pr_view(self, number: int) -> dict[str, Any]:
         return self._client.pr_view(self._repo, number)
+
+    def vouched_passes(self, number: int, labels: list[str]) -> list[str]:
+        """The pass labels on PR *number* that count (`fr.triage.ops_pre_pass.vouched_passes`);
+        raises `OpsPreUnreadError` when that cannot be read."""
+        from fr.triage.ops_pre_pass import vouched_passes
+
+        return list(vouched_passes(self._client, self._repo, number, labels))
 
     def prs_by_head(self, branch: str) -> list[dict[str, Any]]:
         return self._client.list_prs_by_head(self._repo, branch)

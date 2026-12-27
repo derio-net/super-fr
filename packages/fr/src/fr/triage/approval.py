@@ -36,11 +36,27 @@ conflicting and a `conflict` event names (a conflict the queue cannot resolve), 
 at that head (`First`). Every label fr removes is explained by one marked PR comment per
 voided head (`void_comment`).
 
-Who added the label (spec 2026-11-29-release-app-hardening-2 R1-R3): a NEW approval, release
-or post-merge lift is recorded only when the account that most recently added its label holds
-write permission (`fr.triage.label_trust`), and a marker counts only from such an author. An
-untrusted or unread label records nothing that pass and says why; a recorded one stays under
-the patch-id rules above and is never read for its adder again.
+Whose label counts (specs 2026-11-29-release-app-hardening-2 R1-R3 and
+2026-12/batch-only-operator-approves R2-R5). `judge_label` is the one verdict the settle
+functions, the driver's snapshot and the pages take. In a repo with no `approvers:` list, the
+adder of the label is asked only before a NEW approval is recorded: it must hold write
+permission; a recorded one stays under the patch-id rules above. In a repo with the list, every
+pass asks, in this order:
+
+- `preapproved-fr` counts (an approver added it last) and a live record exists: the record decides,
+  whoever added `approved-fr`, but a listed login's label at the live diff comes before a void;
+- a listed login, at the live diff: it counts, by the record or as a first approval;
+- a listed login, at another diff than the live one a record approves: the record is ended;
+- any other login: a live record is ended;
+- what cannot be read, or a labelled head that cannot be told: not approved this pass, and the
+  record stays. A `preapproved-fr` that cannot be read ends no record either.
+
+A failed read is not "not approved": whether the label counts is then unknown, the verdict carries
+it (`Unlabelled.unread`), and every reader asks `unread_why`. Nothing is ended, voided or landed on
+it, a train that holds the PR stays as it is, and the next pass reads again.
+
+An ended record keeps the label, writes nothing to the forge and says why. A marker counts only
+from an author who holds write permission.
 
 Where a first approval is recorded (spec 2026-12-07-gates-and-queue R33, #1815): at the head the
 approver labelled, the newest pushed before the label event (`fr.triage.labelled_head`), not at
@@ -48,7 +64,7 @@ the live head the approver may never have seen. A head that moved after the labe
 as a clean succession by patch-id; an order the forge's push record cannot tell, or a move that
 changed the diff, records nothing and reads `unapproved`.
 
-`judge_approval` is the one reading every call site makes: it reads the live patch-id
+`judge_approval` is the reading of the content under it: it reads the live patch-id
 only for a labelled PR, and reads it once more against a refetched default branch before
 a mismatch voids (a merge base newer than the clone's copy of the default branch moves
 the id; the re-read tells that from a real change).
@@ -60,26 +76,28 @@ import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
-from fr.labels import APPROVED_FR, OPS_PRE_PASSED, PRE_PASS_LABELS, READY_FR
+from fr.labels import APPROVED_FR, OPS_PRE_PASSED, PRE_PASS_LABELS
 from fr.triage.label_trust import (
     Trust,
     Trusted,
     TrustReader,
+    Uncounted,
     Unread,
     Untrusted,
+    approval_adder,
     author_trusted,
     label_trusted,
+    preapproval,
 )
 from fr.triage.labelled_head import Labelled, Refused, first_head
+from fr.triage.logins import comment_login
 from fr.triage.model import (
     ApprovalEvent,
     Batch,
     BatchEvent,
     ConflictEvent,
-    Facts,
-    PullRequest,
     QueueApprovalEvent,
     QueueEntryRef,
     QueueReleaseEvent,
@@ -99,10 +117,14 @@ class Approved:
 @dataclass(frozen=True)
 class Unlabelled:
     """The label is absent: a recorded approval does not outlive its label. *why* is set
-    when the label is on but does not count (its adder holds less than write, or could not
-    be read: release-app-hardening-2 R1, lens l-errors-r2b), so the board can say so."""
+    when the label is on but does not count (its adder may not approve, or could not be read:
+    release-app-hardening-2 R1, lens l-errors-r2b), so the board can say so. *kept*: in a repo
+    with an `approvers:` list, where fr leaves such a label on, so no push or removal of it is
+    what ended the approval. *unread*: the failed read behind it (`unread_why`)."""
 
     why: str = ""
+    kept: bool = False
+    unread: Unread | None = None
 
 
 @dataclass(frozen=True)
@@ -143,6 +165,26 @@ class Waiting:
 ApprovalVerdict = Approved | Unlabelled | First | Void | Held | Waiting
 
 WAITS_WHY = "waits for a conflict-free head"
+NOT_READ = f"the {APPROVED_FR.name} label: not counted: who added it was not read here"
+"""Why a label counts for nothing where nobody read who added it: a gap is no approval."""
+UNREAD_HERE = Unlabelled(NOT_READ, kept=True, unread=Unread("who added it was not read here"))
+"""The verdict of such a label in a repo with an `approvers:` list."""
+
+
+def not_read(verdict: ApprovalVerdict) -> ApprovalVerdict:
+    """*verdict*, from the facts alone, in a repo with an `approvers:` list: a label counts there
+    only once its adder was read, a recorded approval's included."""
+    return verdict if isinstance(verdict, Unlabelled) else UNREAD_HERE
+
+
+def unread_why(verdict: ApprovalVerdict | None) -> str:
+    """What to say of *verdict* when whether its label counts is unknown, because a read of it
+    failed or was not made, "" when it was read. Only in a repo with an `approvers:` list, where
+    every pass reads it: elsewhere a recorded approval needs no read."""
+    if not isinstance(verdict, Unlabelled) or not verdict.kept or verdict.unread is None:
+        return ""
+    return (f"whether its {APPROVED_FR.name} label counts was not read, and the next pass reads "
+            f"it again ({verdict.unread.why})")  # fmt: skip
 
 
 def approval_verdict(
@@ -300,6 +342,101 @@ def judge_approval(
     return verdict, patch_id
 
 
+@dataclass(frozen=True)
+class Judged:
+    """`judge_label`'s answer: the *verdict* and the live *patch_id* it read. A `First` carries
+    the head to record it *at*. A label that does not count carries its *cause*, and *ends* when
+    it contradicts the live record, which is then ended; *reason* is the label's own refusal, which
+    alone tells one cause from another when it is said."""
+
+    verdict: ApprovalVerdict
+    patch_id: str | None
+    at: Labelled | None = None
+    cause: Literal["", "trust", "labelled", "unread"] = ""
+    ends: bool = False
+    reason: str = ""
+
+
+def judge_label(
+    events: Sequence[BatchEvent],
+    pr: int,
+    head: str,
+    labels: Sequence[str] | None,
+    patch_id_of: PatchIdOf | None,
+    trust: TrustReader,
+    *,
+    waits: bool = False,
+) -> Judged:
+    """Whether PR *pr*'s label approves it at *head*: `judge_approval`'s verdict, less a label
+    whose last adder may not approve or that names another diff (the table in this module's
+    docstring). *trust* carries the repo's `approvers:` list."""
+    verdict, patch_id = judge_approval(events, pr, head, labels, patch_id_of, waits=waits)
+    listed = trust.approvers is not None
+    if isinstance(verdict, Unlabelled) or not (listed or isinstance(verdict, First)):
+        return Judged(verdict, patch_id)
+    live = live_approval(events, pr) is not None
+    leave = preapproval(trust, pr, labels) if listed and live else None
+
+    def refuse(
+        why: str, *, ends: bool = False, unread: Unread | None = None, labelled: bool = False
+    ) -> Judged:
+        reason = why
+        if isinstance(leave, Uncounted) and leave.unread is not None:
+            why, unread = f"{why} ({leave.why})", unread or leave.unread
+        cause: Literal["trust", "labelled", "unread"] = (
+            "labelled" if labelled else "unread" if listed and unread is not None else "trust"
+        )
+        ends = ends and live and unread is None
+        if ends and isinstance(leave, Uncounted) and not labelled:
+            why = f"{why} ({leave.why})"
+        return Judged(Unlabelled(why, listed, unread), patch_id, cause=cause, ends=ends,
+                      reason=reason)  # fmt: skip
+
+    if isinstance(leave, Trusted):  # the record decides, but an approver may have labelled again
+        by = approval_adder(trust, pr, APPROVED_FR.name) if isinstance(verdict, Void) else None
+        if isinstance(by, Uncounted) and by.unread is not None:
+            return refuse(by.why, unread=by.unread)
+        if isinstance(by, Trusted):
+            again = labelled_first(trust, pr, head, patch_id, patch_id_of)
+            if isinstance(again, Labelled):
+                return Judged(First(head), patch_id, again)
+            if again.unread is not None:
+                return refuse(again.why, unread=again.unread, labelled=True)
+        return Judged(verdict, patch_id)
+
+    adder = approval_adder(trust, pr, APPROVED_FR.name)
+    if isinstance(adder, Uncounted):
+        return refuse(adder.why, ends=True, unread=adder.unread)
+    at = labelled_first(trust, pr, head, patch_id, patch_id_of)
+    if isinstance(at, Refused):
+        if at.moved and isinstance(verdict, Void):
+            return Judged(verdict, patch_id)
+        return refuse(at.why, labelled=True, ends=at.moved and isinstance(verdict, Approved),
+                      unread=at.unread)  # fmt: skip
+    if isinstance(verdict, Void) or (isinstance(verdict, Held) and patch_id is not None):
+        verdict = First(head)  # the label was added again at this diff, after the record
+    return Judged(verdict, patch_id, at)
+
+
+def _uncounted(
+    judged: Judged, name: str, live: ApprovalEvent | None, number: int, head: str,
+    write: Callable[[ApprovalEvent], None], say: Callable[[str], None],
+    said: set[tuple[str, int, str]] | None, repo: str, *, now: datetime, dry_run: bool,
+) -> ApprovalVerdict:  # fmt: skip
+    """Settle a label that does not count: end the live record it contradicts, else say why it
+    records nothing or does not count, once per head and cause (every time without *said*)."""
+    assert isinstance(judged.verdict, Unlabelled)
+    key = (repo, number, f"{judged.cause}:{head}\0{judged.reason}")
+    if judged.ends and live is not None:
+        _end(write, number, live, head, say, now=now, dry_run=dry_run, why=judged.verdict.why)
+    elif said is None or key not in said:
+        what = "not recorded" if live is None else "not counted this pass"
+        say(f"approval of {name} #{number} at {head[:12]} {what}: {judged.verdict.why}")
+    if said is not None:
+        said.add(key)
+    return judged.verdict if judged.verdict.kept or judged.cause != "trust" else Unlabelled()
+
+
 def settle_approvals(
     client: Any,
     writer: EventWriter,
@@ -332,9 +469,9 @@ def settle_approvals(
     removal is explained on the PR (R3) and its PR number added to *removed*: an ended
     approval is no label fr removed, so it is never in it.
 
-    A `First` label is recorded only when *trust* (default: a reader over *client*) reads
-    its adder as holding write permission (release-app-hardening-2 R1, R3); otherwise the
-    verdict is `Unlabelled` this pass and each reason is said once per head per *said*."""
+    Whether a label counts is `judge_label`'s, by *trust* (default: a reader over *client* for
+    a repo with no `approvers:` list; a repo with one needs its own). A label that does not
+    count is `Unlabelled` this pass and each reason is said once per head per *said*."""
     out: dict[str, ApprovalVerdict] = {}
     said = set() if said is None else said
     trust = TrustReader(client, repo) if trust is None else trust
@@ -352,11 +489,21 @@ def settle_approvals(
 
             out[batch.id] = _end(end, number, live, head, say, now=now, dry_run=dry_run)
             continue
-        verdict, patch_id = judge_approval(
-            batch.events, number, head, view.get("labels"), patch_id_of,
+        judged = judge_label(
+            batch.events, number, head, view.get("labels"), patch_id_of, trust,
             waits=view_waits(batch.events, view),
         )  # fmt: skip
-        if isinstance(verdict, Waiting):
+        verdict, patch_id = judged.verdict, judged.patch_id
+
+        def write(ev: ApprovalEvent, bid: str = batch.id) -> None:
+            writer(bid, ev)
+
+        if judged.cause:
+            verdict = _uncounted(
+                judged, "PR", live_approval(batch.events, number), number, head, write, say,
+                said, repo, now=now, dry_run=dry_run,
+            )  # fmt: skip
+        elif isinstance(verdict, Waiting):
             if (repo, number, f"{head}\0{verdict.why}") not in said:
                 said.add((repo, number, f"{head}\0{verdict.why}"))
                 say(f"approval of PR #{number} at {head[:12]} not recorded: {verdict.why}")
@@ -373,22 +520,10 @@ def settle_approvals(
                 )
                 say(f"approval of PR #{number} at {head[:12]} pinned to its patch-id")
                 verdict = Approved(head)
-        elif (
-            isinstance(verdict, First)
-            and (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None
-        ):
-            if (repo, number, f"trust:{head}\0{why}") not in said:
-                said.add((repo, number, f"trust:{head}\0{why}"))
-                say(f"approval of PR #{number} at {head[:12]} not recorded: {why}")
-            verdict = Unlabelled()
         elif isinstance(verdict, First):
-            at = labelled_first(trust, number, head, patch_id, patch_id_of)
-            if isinstance(at, Refused):
-                if (repo, number, f"labelled:{head}\0{at.why}") not in said:
-                    said.add((repo, number, f"labelled:{head}\0{at.why}"))
-                    say(f"approval of PR #{number} at {head[:12]} not recorded: {at.why}")
-                verdict = Unlabelled(at.why)
-            elif dry_run:
+            at = judged.at
+            assert at is not None  # a first label that counts names its head
+            if dry_run:
                 say(f"would record approval of PR #{number} at {at.head[:12]}")
             else:
                 writer(
@@ -414,7 +549,7 @@ def settle_approvals(
                     repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name})
                 )
                 why = void_reason(batch.events, number, head, patch_id)
-                recorded = _live_approval(batch.events, number)
+                recorded = live_approval(batch.events, number)
                 writer(
                     batch.id,
                     ApprovalEvent(
@@ -440,24 +575,10 @@ def labelled_first(
     events = trust.events(number)
     changes = trust.changes(number)
     if isinstance(events, Unread):
-        return Refused(events.why)
+        return Refused(events.why, unread=events)
     if isinstance(changes, Unread):
-        return Refused(changes.why)
+        return Refused(changes.why, unread=changes)
     return first_head(events, changes, APPROVED_FR.name, head, patch_id, patch_id_of, number)
-
-
-def first_refusal(
-    trust: TrustReader, number: int, head: str, patch_id: str | None,
-    patch_id_of: PatchIdOf | None,
-) -> str | None:  # fmt: skip
-    """Why PR #*number*'s first label counts for nothing at *head*, None when it counts: its
-    adder may not approve (`untrusted_label`), or the head labelled is not this one
-    (`labelled_first`). The rule `settle_approvals` records by, for a reader that writes
-    nothing: a label it refused to record is no approval to the queue or the board either."""
-    if (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None:
-        return why
-    at = labelled_first(trust, number, head, patch_id, patch_id_of)
-    return at.why if isinstance(at, Refused) else None
 
 
 def _ended(events: Sequence[BatchEvent], pr: int, view: Mapping[str, Any]) -> ApprovalEvent | None:
@@ -466,21 +587,21 @@ def _ended(events: Sequence[BatchEvent], pr: int, view: Mapping[str, Any]) -> Ap
     labels = view.get("labels")
     if labels is None or APPROVED_FR.name in labels:
         return None
-    return _live_approval(events, pr)
+    return live_approval(events, pr)
 
 
 def _end(
     write: Callable[[ApprovalEvent], None], number: int, live: ApprovalEvent, head: str,
-    say: Callable[[str], None], *, now: datetime, dry_run: bool,
+    say: Callable[[str], None], *, now: datetime, dry_run: bool, why: str = "label removed",
 ) -> Unlabelled:  # fmt: skip
-    """End *live*, PR #*number*'s approval, at the live *head* (R1): one void-shaped event,
-    no forge write, no comment."""
+    """End *live*, PR #*number*'s approval, at the live *head* (R1) because of *why*: one
+    void-shaped event, no forge write, no comment."""
     if dry_run:
-        say(f"would end approval of PR #{number} at {live.head[:12]}: label removed")
+        say(f"would end approval of PR #{number} at {live.head[:12]}: {why}")
         return Unlabelled()
     write(ApprovalEvent(kind="approval", at=now, pr=number, head=live.head, voided_at=head,
                         patch_id=live.patch_id))  # fmt: skip
-    say(f"approval of PR #{number} at {live.head[:12]} ended: label removed")
+    say(f"approval of PR #{number} at {live.head[:12]} ended: {why}")
     return Unlabelled()
 
 
@@ -488,12 +609,25 @@ def ended_by_label(events: Sequence[BatchEvent], pr: int) -> bool:
     """Whether PR *pr*'s last approval event is an end of it by a removed label (R1): voided
     at the approved head itself. The end stores the live head as `voided_at`, so it reads
     as ended only when the head had not moved; a label removed after a push reads as that
-    push's void, which is also true. A push-void always moved the head."""
+    push's void, which is also true. A push-void always moved the head. An approval ended while
+    its label stays on has the same shape: a page asks its verdict (`Unlabelled.kept`) first."""
     last = None
     for event in events:
         if isinstance(event, ApprovalEvent) and event.pr == pr:
             last = event
     return last is not None and last.voided_at == last.head
+
+
+def entry_approvals(entry: QueueEntryRef, events: Sequence[QueueApprovalEvent]) -> list[BatchEvent]:
+    """The queue's `approval` *events* of the non-batch *entry*, as a batch's, so one rule
+    judges both."""
+    assert entry.pr is not None
+    return [
+        ApprovalEvent(kind="approval", at=e.at, pr=entry.pr, head=e.head, voided_at=e.voided_at,
+                      patch_id=e.patch_id)
+        for e in events
+        if e.entry.pr == entry.pr and e.entry.kind == entry.kind
+    ]  # fmt: skip
 
 
 def settle_entry_approval(
@@ -509,6 +643,7 @@ def settle_entry_approval(
     dry_run: bool = False,
     patch_id_of: PatchIdOf | None = None,
     trust: TrustReader | None = None,
+    said: set[tuple[str, int, str]] | None = None,
 ) -> tuple[ApprovalVerdict, datetime | None]:
     """`settle_approvals` for a non-batch queue entry (gates-and-queue R29: a PR the operator
     added, whose `approved-fr` is recorded as a queue `approval` event instead of a batch's):
@@ -516,33 +651,30 @@ def settle_entry_approval(
     recorded (None when it holds none). *events* are the queue's `approval` events of this
     entry, in order; the same rule judges them (R12: pinned to the patch-id; a push that
     changes the diff voids it, label removed first), and nothing is written under *dry_run*.
-    A first label is recorded only from a write-permission adder, as in `settle_approvals`."""
+    *trust* decides whether a label counts, as in `settle_approvals`; in a repo with an
+    `approvers:` list each reason one does not is said once per head per *said*."""
     number = entry.pr
     assert number is not None
-    as_batch: list[BatchEvent] = [
-        ApprovalEvent(kind="approval", at=e.at, pr=number, head=e.head, voided_at=e.voided_at,
-                      patch_id=e.patch_id)
-        for e in events
-        if e.entry.pr == number and e.entry.kind == entry.kind
-    ]  # fmt: skip
+    as_batch = entry_approvals(entry, events)
     head = str(view.get("head_oid") or "")
+
+    def end(ev: ApprovalEvent) -> None:
+        record(QueueApprovalEvent(kind="approval", at=ev.at, entry=entry, head=ev.head,
+                                  voided_at=ev.voided_at, patch_id=ev.patch_id))  # fmt: skip
+
     if (ended := _ended(as_batch, number, view)) is not None:
-
-        def end(ev: ApprovalEvent) -> None:
-            record(QueueApprovalEvent(kind="approval", at=ev.at, entry=entry, head=ev.head,
-                                      voided_at=ev.voided_at, patch_id=ev.patch_id))  # fmt: skip
-
         return _end(end, number, ended, head, say, now=now, dry_run=dry_run), None
-    verdict, patch_id = judge_approval(as_batch, number, head, view.get("labels"), patch_id_of)
+    trust = TrustReader(client, repo) if trust is None else trust
+    judged = judge_label(as_batch, number, head, view.get("labels"), patch_id_of, trust)
+    verdict, patch_id = judged.verdict, judged.patch_id
+    if judged.cause:
+        return _uncounted(
+            judged, f"{entry.kind} PR", live_approval(as_batch, number), number, head, end, say,
+            said if trust.approvers is not None else None, repo, now=now, dry_run=dry_run,
+        ), None  # fmt: skip
     if isinstance(verdict, First):
-        trust = TrustReader(client, repo) if trust is None else trust
-        if (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None:
-            say(f"approval of {entry.kind} PR #{number} at {head[:12]} not recorded: {why}")
-            return Unlabelled(), None
-        at = labelled_first(trust, number, head, patch_id, patch_id_of)
-        if isinstance(at, Refused):
-            say(f"approval of {entry.kind} PR #{number} at {head[:12]} not recorded: {at.why}")
-            return Unlabelled(at.why), None
+        at = judged.at
+        assert at is not None  # a first label that counts names its head
         if dry_run:
             say(f"would record approval of PR #{number} at {at.head[:12]}")
             return verdict, None
@@ -564,14 +696,14 @@ def settle_entry_approval(
             client.edit_issue_labels(
                 repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name})
             )
-            recorded = _live_approval(as_batch, number)
+            recorded = live_approval(as_batch, number)
             record(QueueApprovalEvent(
                 kind="approval", at=now, entry=entry, head=was, voided_at=head,
                 patch_id=recorded.patch_id if recorded is not None else None))  # fmt: skip
             say(f"approval of {entry.kind} PR #{number} at {was[:12]} voided: {why}")
             void_comment(client, repo, number, head, why, say)
             verdict = Unlabelled()
-    live = _live_approval(as_batch, number) if is_approved(verdict) else None
+    live = live_approval(as_batch, number) if is_approved(verdict) else None
     return verdict, live.at if live is not None else None
 
 
@@ -640,7 +772,7 @@ def _trusted_markers(
         m = pattern.match(str(c.get("body") or "").lstrip())
         if m is None:
             continue
-        verdict = writer(str(c.get("author") or ""))
+        verdict = writer(comment_login(c))
         if isinstance(verdict, Trusted):
             found.append(m)
         elif ignored is not None:
@@ -706,9 +838,7 @@ def read_lifecycle_markers(
     from fr.verification.lifecycle import read_lifecycle
 
     def trusted(c: Mapping[str, object]) -> bool:
-        return trusted_author(c, frozenset()) and isinstance(
-            writer(str(c.get("author") or "")), Trusted
-        )
+        return trusted_author(c, frozenset()) and isinstance(writer(comment_login(c)), Trusted)
 
     return read_lifecycle(comments, trusted, source)
 
@@ -841,7 +971,7 @@ def entry_key(ref: QueueEntryRef) -> str:
     return ref.batch if ref.batch is not None else f"{ref.kind}#{ref.pr}"
 
 
-def _live_approval(events: Sequence[BatchEvent], pr: int) -> ApprovalEvent | None:
+def live_approval(events: Sequence[BatchEvent], pr: int) -> ApprovalEvent | None:
     """PR *pr*'s last approval event, when it is live (not voided)."""
     last = None
     for event in events:
@@ -854,30 +984,8 @@ def _unpinned(events: Sequence[BatchEvent], pr: int, patch_id: str | None) -> bo
     """Whether PR *pr* has a live approval that no patch-id pins yet, and one was read."""
     return (
         patch_id is not None
-        and _live_approval(events, pr) is not None
+        and live_approval(events, pr) is not None
         and not approved_patch_ids(events, pr)
-    )
-
-
-def facts_without_label(facts: Facts, prs: set[tuple[str, int]], name: str) -> Facts:
-    """*facts* with label *name* dropped from each PR in *prs* (`(OWNER/REPO, number)`),
-    wherever the facts hold it: what the forge says once fr removed a voided approval's
-    label, so a view rendered from this pass's facts never shows it (p1-r9)."""
-
-    def drop(pr: PullRequest) -> PullRequest:
-        if (pr.repo, pr.number) not in prs or pr.labels is None:
-            return pr
-        return pr.model_copy(update={"labels": [x for x in pr.labels if x != name]})
-
-    return facts.model_copy(
-        update={
-            "prs": [drop(p) for p in facts.prs],
-            "batch_prs": [drop(p) for p in facts.batch_prs],
-            "judged_prs": [drop(p) for p in facts.judged_prs],
-            "issues": [
-                i.model_copy(update={"prs": [drop(p) for p in i.prs]}) for i in facts.issues
-            ],
-        }
     )
 
 
@@ -913,52 +1021,3 @@ def _comments_off(client: Any, repo: str) -> str | None:
         return client_policy(client, repo).block("comments")
     except SettingsError as exc:
         return str(exc)
-
-
-def approval_label_missing(client: Any, repo: str) -> bool:
-    """Whether *repo* lacks the `approved-fr` label that fr would create there: a READ
-    (gh#1268). `fr triage collect` reports it and writes nothing; the first batch
-    dispatch to the repo creates it (R4's other call sites). A repo whose labels are off,
-    or a forge that cannot say, is never reported missing."""
-    from fr.ghclient import UnsupportedForgeOperation
-    from fr.hostclient import FORGE_ERRORS
-
-    soft: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
-    if _labels_off(client, repo) is not None:
-        return False
-    try:
-        return not client.label_exists(repo, APPROVED_FR.name)
-    except soft:
-        return False
-
-
-def ensure_approval_label(
-    client: Any, repo: str, say: Callable[[str], None], *, seen: set[str]
-) -> None:
-    """Create the operator labels on *repo* when they are missing, saying so: `approved-fr`
-    (§A "Label creation", R4) and `ready-fr`, which, with a matching admit marker, admits an
-    outside author's issue (spec 2026-11-17-triage-intake R8, 2026-11-22-triage-hardening
-    R4). Each is checked and created on its own, so one that cannot be created never hides
-    the other. At most one check per repo per *seen* (a pass or
-    a command). A forge that cannot check or create labels is a warning per label, never a
-    failure. Here fr only creates `ready-fr`; `fr triage admit` is what applies it."""
-    if repo in seen:
-        return
-    seen.add(repo)
-    from fr.ghclient import UnsupportedForgeOperation
-    from fr.hostclient import FORGE_ERRORS
-
-    soft: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
-    off = _labels_off(client, repo)
-    for label in (APPROVED_FR, READY_FR):
-        if off is not None:
-            say(f"label {label.name} not ensured on {repo}: {off}")
-            continue
-        try:
-            if client.label_exists(repo, label.name):
-                continue
-            client.ensure_labels(repo, [label])
-        except soft as exc:
-            say(f"warning: cannot ensure label {label.name} on {repo}: {exc}")
-            continue
-        say(f"created label {label.name} on {repo}")

@@ -406,11 +406,13 @@ the tested result. A pull request that changes a file one ahead of it also chang
 the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`, in its configuration space (on `fr-config` under quiet); without one the driver
 holds every merge and says so under Needs you now. The driver also closes out what has landed
 and dispatches what may start. Merging a batch pull request needs the operator's `approved-fr`
-label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A clean merge of the default
+label, added by an account with write permission on the repo (and, where `.fr/triage.yaml` lists
+[`approvers:`](../merge-protection.md#who-approves-a-merge), on that list), which holds while the pull request's own diff stays the same. A clean merge of the default
 branch or an empty commit keeps it. A block of changes moved to another place in the file voids
 it, even when the block itself is unchanged. The driver never writes to a pull request's branch.
 It approves nothing by its own judgement: it adds the label only where you approved in advance
-with `fr triage queue add --preapproved`.
+with `fr triage queue add --preapproved`. In a repo with an `approvers:` list, that needs a
+`preapproved-fr` label from a login on the list too.
 
 A `debug` batch can deliver a fix without a plan. The driver checks the run against the
 batch's recorded dispatch and the pull request it owns. A run calling itself `fr-debugging`
@@ -430,11 +432,8 @@ The board is drawn from the collected facts, but three of the driver's decisions
 read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue list` make it
 when they render, and only where it can change what they show:
 
-- an `approved-fr` label with no recorded approval counts only when the account that added
-  it has write permission and is not a bot, and only at the head it was put on. After a
-  later push the board does not count it until the driver, which can tell a push that kept the
-  change, records the approval. A label that does not count reads `label not counted` on the
-  card and its lane, and the Need says that its label does not count, each with the reason;
+- whether an `approved-fr` label counts, as
+  [told below](#does-an-approval-count-on-the-page);
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;
@@ -446,8 +445,8 @@ The settings, and the gate checks that `.fr/ci.yaml` names, are read from the cl
 command in. For another repo of the scope a note says that they were not read, and a pull
 request there whose CI failed only on cancelled jobs can still show red.
 
-A read that fails never makes the board more optimistic: an unread label does not count and
-unread checks stay red. When a forge gives no answer, the render stops asking it about that
+A read that fails never makes the board more optimistic: a first label that was not read does not
+count and unread checks stay red. When a forge gives no answer, the render stops asking it about that
 repo, so a dead forge costs these answers one timeout per repo. Each cause is one note per repo, naming its PRs, at the top of the
 page, or one `note:` line on stderr for `fr triage queue list`, with any secret masked. Every
 render reads these answers on the facts it draws; the pages the driver writes read them through
@@ -536,6 +535,24 @@ issue it also removes both `fr:` labels, because that issue's work is over. The
 [herdr guide](../herdr-control-sessions.md) and the [cloud guide](../cloud-setup.md) cover
 runners, restarts and the cloud driver. [The wave driver](fr-wave-driver.md) walks through
 what one pass does and where you act.
+
+### Does an approval count on the page?
+
+A page shows an `approved-fr` label in one of three ways:
+
+- **It counts.** The queue shows the pull request as `ready`, and nothing is asked of you.
+- **It does not count.** The queue shows `unapproved`. The card of a batch is in the Reviewer
+  lane, and a Need says why and what to do.
+- **The page could not tell.** The card and the queue's `waiting` line say what was not read. It
+  is in no lane and is no Need, because the driver decides it on its next pass. Only a repo with an
+  `approvers:` list has this answer.
+
+The driver decides, and a page only shows. A page that you draw compares no diff. So after a later
+push it can ask you to label again although the driver still counts the approval.
+
+For a pull request that you added to the queue, only its line in the queue shows this. In a repo
+without an `approvers:` list, that line can say `unapproved` although the driver counts the label.
+[Who approves a merge](../merge-protection.md#who-approves-a-merge) has the rules.
 
 ### History
 

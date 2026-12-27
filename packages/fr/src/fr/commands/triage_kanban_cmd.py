@@ -94,6 +94,7 @@ if TYPE_CHECKING:
     from fr_dispatch.protocols import Runner
     from fr_dispatch.work_item import WorkItem
 
+    from fr.triage.approval import PatchIdOf
     from fr.triage.model import Batch
 
 DEFAULT_REFRESH = 30
@@ -420,12 +421,11 @@ def make_client(url: str) -> Any:
 
 
 def board_gated(facts: Facts) -> GatedInputs:
-    """The waiting list's window and vouch reader for the scope repo the clone this command
-    runs in belongs to, read as the driver reads them (review t8 leftovers B1, A2): the commit
-    time of its last final tag (`fr.triage.release_facts.final_since`, fetched now), or why it
-    could not be read; and the pass labels a write-access, non-bot account added
-    (`fr.triage.ops_pre_pass.vouched_passes`), read only for a merged PR inside that window
-    that carries one. A repo with no answer here holds every gated PR on the board, which
+    """The waiting list's window and typed-obligations reader for the scope repo the clone this
+    command runs in belongs to, read as the driver reads them (review t8 leftovers B1): the
+    commit time of its last final tag (`fr.triage.release_facts.final_since`, fetched now), or
+    why it could not be read. Which pass labels count is collect's stored answer. A repo with
+    no answer here holds every gated PR on the board, which
     says so."""
     from fr.reason_text import exc_reason
     from fr.triage import ops_pre_pass, release_facts
@@ -441,19 +441,15 @@ def board_gated(facts: Facts) -> GatedInputs:
     host = _host_of(facts, repo)
     clients: dict[str, Any] = {}
 
-    def vouch(at: str, number: int, labels: Sequence[str]) -> Sequence[str]:
-        client = clients.setdefault(at, make_client(f"https://{host}/{at}"))
-        return ops_pre_pass.vouched_passes(client, at, number, labels)
-
     def typed(at: str, number: int) -> Sequence[str]:  # spec 2026-12-batch-workflow-solo §D
         client = clients.setdefault(at, make_client(f"https://{host}/{at}"))
         return ops_pre_pass.typed_waits(client, at, number)
 
     try:
         since = {repo: release_facts.final_since(checkout)}
-        return GatedInputs(since=since, vouch=vouch, typed=typed)
+        return GatedInputs(since=since, typed=typed)
     except Exception as exc:  # noqa: BLE001 — unread, with its reason (gated_reads cleans it)
-        return GatedInputs(since_unread={repo: exc_reason(exc)}, vouch=vouch, typed=typed)
+        return GatedInputs(since_unread={repo: exc_reason(exc)}, typed=typed)
 
 
 def _host_of(facts: Facts, repo: str) -> str:
@@ -467,12 +463,13 @@ def board_reads(
     ci_none: Collection[str] = (),
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
+    driver_ids: Mapping[str, PatchIdOf] | None = None,
 ) -> BoardReads:
     """The driver's live answers for a page this command renders (spec
     2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
     command runs in for the repo its origin is, or the clone *checkouts* names for it
-    (`board_reads.read_board`). *rerun_memo* is a driver's own, on the pages it writes. Never
-    raises."""
+    (`board_reads.read_board`). *rerun_memo* and *driver_ids* are a driver's own, on the
+    pages it writes. Never raises."""
     checkout: Checkout | None = None
     origin, broken = "", None
     try:
@@ -495,7 +492,7 @@ def board_reads(
         return make_client(f"https://{_host_of(facts, repo)}/{repo}")
 
     return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none,
-                      rerun_memo=rerun_memo)  # fmt: skip
+                      rerun_memo=rerun_memo, driver_ids=driver_ids)  # fmt: skip
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
@@ -576,6 +573,7 @@ def write_board(
     now: datetime | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
+    driver_ids: Mapping[str, PatchIdOf] | None = None,
     writer: bool | None = None,
 ) -> tuple[Path, int]:
     """Render the Batches page into the state directory *target* from the facts and
@@ -618,7 +616,7 @@ def write_board(
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
         notes.extend(unread)
-    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, driver_ids)
     notes.extend(reads.notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,

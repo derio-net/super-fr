@@ -80,7 +80,8 @@ merge. If the spec gives no post-merge gate, the gate of the row's strategy appl
 a row, some amendments remove the debt status or retire the
 row. Such an amendment counts only when the merged pull request that owns the row has a
 passed label for each gate instance on it. The label is `gate:<gate>-passed`, or
-`gate:<gate>@<env>-passed` for each environment. An amendment from after the merge cannot
+`gate:<gate>@<env>-passed` for each environment. The label must count ([what a pass label
+needs](../explainers/fr-exit-gates.md#what-a-pass-label-needs)). An amendment from after the merge cannot
 change the strategy of such a row. If fr cannot find the gate, the amendment does not count. Until then,
 the row does not change and the fold tells you why. Only the check of that gate (a gate
 command or the wave driver) counts a walk that has no other problem than the missing label. The pull request of a

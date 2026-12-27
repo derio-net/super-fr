@@ -316,7 +316,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
     `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
     `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads
-    those answers at render (a label's adder, a cancelled-only red PR's re-run verdict, a repo held under
+    those answers at render (a label's adder, for every labelled PR in a repo with an `approvers:` list; a cancelled-only red PR's re-run verdict, a repo held under
     `git.push`/`git.pr: ask`) through the driver's own rules, never writing the forge; every render reads
     them, the driver's pages through its `checkouts`. `issue_ref.parse_issue_ref` is the one parser of an issue
     reference for `fr triage admit` and `fr triage issue show`. `snapshot.py` stores/diffs the per-render
@@ -1272,6 +1272,18 @@ exists and how it's checked, not a restatement:
   Tripwire: `tests/unit/test_tripwire_claude_p.py` (fails on `claude -p` in
   `packages/*/src/**`).
 - **`fr-isolation-required`** — see above.
+- **only the operator approves** (spec `2026-12-batch-only-operator-approves` R9, R10) — a
+  session never merges a PR, marks one ready, adds `approved-fr`, `preapproved-fr` or a gate's
+  pass label, or removes a gate's hold. Two checks: `tests/unit/test_tripwire_approval_label_prose.py`
+  fails on a skill, agent, rule, shipped YAML, rendered brief or string literal in `packages/*/src`
+  or a hook that asks for one of these with `gh`/`glab`/`tea` or by hand (`NO_APPROVAL_LINE`
+  closes every batch brief); and the approval guard refuses the `gh` forms in a session that works on a run (a live pipeline
+  sentinel, a binding to a workspace that exists, or a workspace as its directory; on Hermes, a
+  command inside an fr workspace):
+  `plugins/super-fr/hooks/fr-approval-guard.sh` and its Hermes sibling over the awk matcher in
+  `hooks/lib/fr-approval-command.sh`, and `fr-harness-core/src/approval.ts` for OpenCode and omp.
+  `tests/fixtures/approval-commands.json` holds both matchers to the same answers. Any other
+  session may run them, so an orchestrator merges when the operator asks.
 - **acceptance matrix** (2026-07-04; fragments 2026-11-04 R16–R19) — business-level
   acceptance tests live in per-feature fragments, `docs/acceptance/features/<spec-slug>.yaml`
   (artifact kind `acceptance-fragment`; the old `matrix` kind is retired, its last hop

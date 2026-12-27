@@ -83,7 +83,13 @@ def test_a_pr_already_holding_the_gate_gets_no_label_write() -> None:
 
 
 def passed(c: FakeGhClient, gate: str, pr: int = 41) -> None:
+    """*gate* passed on *pr* as fr passes it: its label and fr's gate-pass comment (R7)."""
+    from fr.verification.labels import gate_pass_comment
+
     c.prs[(REPO, pr)]["labels"] = [f"gate:{gate}-passed"]
+    c.issue_comments.setdefault((REPO, pr), []).append(
+        {"author": c.trust_adder, "association": "MEMBER", "body": gate_pass_comment(gate, "x")}
+    )
 
 
 @pytest.mark.parametrize("gate", ["tester", "ops-post"])
@@ -106,6 +112,29 @@ def test_gh1322_a_passed_gate_is_never_re_added_and_the_item_is_still_tracked(ga
     assert f"gate:{gate} already passed on PR #{41}; tracked only" in line
     assert "filed tracker example-org/widgets#1" in line
     assert rep.failed == 0 and rep.writes == 1
+
+
+def test_a_pass_label_that_does_not_count_is_tracked_as_a_held_gate() -> None:
+    """only-operator-approves R8: the label with no comment by fr passes nothing."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:tester-passed"]
+    rep = run(c, entry(gate="tester"))
+    assert "edit_pr_labels" not in names(c)  # its pass puts the hold back, not the backfill
+    assert t.fr_gate_marker(c.issues[(REPO, 1)].body) is not None
+    line = rep.lines()[0]
+    assert "does not count" in line and "already passed" not in line
+
+
+def test_a_pass_label_whose_count_cannot_be_read_fails_the_entry_before_any_write() -> None:
+    c = client()
+    passed(c, "tester")
+
+    def down(repo: str, number: int) -> list[dict[str, Any]]:
+        raise FakeGhError("HTTP 502")
+
+    c.list_issue_comments = down  # type: ignore[method-assign]
+    rep = run(c, entry(gate="tester"))
+    assert rep.failed == 1 and "HTTP 502" in "\n".join(rep.lines()) and names(c) == []
 
 
 @pytest.mark.parametrize("gate", ["tester", "ops-post"])
@@ -178,6 +207,7 @@ def test_gh1322_another_gate_passed_still_gates_this_one(other: str, gate: str) 
 @pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_both_labels_present_is_tracked_only_with_no_label_write(gate: str) -> None:
     c = client()
+    passed(c, gate)
     c.prs[(REPO, 41)]["labels"] = [f"gate:{gate}", f"gate:{gate}-passed"]
     rep = run(c, entry(gate=gate))
     assert "edit_pr_labels" not in names(c)

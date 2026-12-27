@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
+from functools import cache
 from typing import TYPE_CHECKING, Any, Protocol
 
 from fr.gates import POST_MERGE_OPS_GATE
 
 if TYPE_CHECKING:
     from fr.ops.load import LoadedOp
+    from fr.ops.order import OrderWindow
     from fr.ops.source import OpsSource
 
 
@@ -34,7 +36,7 @@ class ReadyForge(Protocol):
     def repo_permission(self, repo: str, login: str) -> str: ...
     def list_label_names(self, repo: str, prefix: str) -> list[str]: ...
     def list_merged_prs_by_label(
-        self, repo: str, label: str, limit: int
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
     ) -> list[dict[str, Any]]: ...
 
 
@@ -86,13 +88,14 @@ def refusal(
     connect: Callable[[], tuple[ReadyForge, str]],
     subjects: Callable[[], Sequence[str]],
     follows: Callable[[str, str], bool],
+    window: Callable[[], OrderWindow],
 ) -> str | None:
     """Why the post-merge ops among *ops* of the planless run *source* names may not run, or
     None (also for a plan's source and for no post-merge op). *connect*: the forge and the
     PR's `OWNER/REPO`, asked only once a PR is recorded; *subjects*: the default branch's
-    first-parent subjects, newest first; *follows(verified, merged)*: a clean succession.
-    Raises `ObligationsUnknownError` (a `ValueError`) when published obligations cannot be
-    read."""
+    first-parent subjects, newest first; *follows(verified, merged)*: a clean succession;
+    *window*: which earlier passes the landing order judges, read at most once. Raises
+    `ObligationsUnknownError` (a `ValueError`) when published obligations cannot be read."""
     from fr.ops.gate import pr_number
     from fr.ops.order import earlier_open, orders_against
     from fr.settings import SettingsError
@@ -121,7 +124,8 @@ def refusal(
         want = run_owed(source.root, state, run_exit(source.root, state).gates)
     except (ValueError, OSError, SettingsError) as exc:
         return f"run {run}'s typed obligations cannot be read: {exc}; nothing ran"
-    trusted = marker_writer(TrustReader(forge, repo))
+    trust = TrustReader(forge, repo)
+    trusted = marker_writer(trust)
     life = read_lifecycle_markers(forge.list_issue_comments(repo, pr), trusted)
     published = life.owed.get(run)
     if published is None or published.digest != source.digest or published != want:
@@ -141,8 +145,11 @@ def refusal(
                 "declaration at that head: its post-merge ops do not run; nothing ran"
             )
     typed = _typed_earlier(forge, repo, pr, subjects(), trusted)
+    bounds = cache(window)
     for instance in instances:
-        held = {n: set(i) for n, i in earlier_open(repo, pr, instance, forge=forge, git=subjects)}
+        earlier = earlier_open(repo, pr, instance, forge=forge, git=subjects, window=bounds,
+                               trust=trust)  # fmt: skip
+        held = {n: set(i) for n, i in earlier}
         for n, owed in typed.items():
             hits = {i for i in owed if orders_against(instance, i)}
             if hits:

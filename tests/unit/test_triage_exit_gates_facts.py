@@ -251,3 +251,7 @@ def test_p4_r7_only_a_batch_with_no_closeout_event_is_a_ledger_branch() -> None:
     got = ledger_branches([batch("b1"), batch("b2", started)])
 
     assert [b for _, b, _ in got] == ["feat/batch-b1"]
+
+    waits = batch("b1").model_copy(update={"after": ["b2"]})  # b2's passes are asked about
+    got = ledger_branches([waits, batch("b2", started), batch("b3", started)])
+    assert [b for _, b, _ in got] == ["feat/batch-b1", "feat/batch-b2"]

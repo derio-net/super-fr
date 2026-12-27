@@ -314,6 +314,9 @@ def test_gh1322_the_dry_run_says_a_passed_gate_is_tracked_only_and_never_re_gate
 
     root, fake = backfill_env
     fake.add_pr(BACKFILL_REPO, 41, state="MERGED", labels=[f"gate:{gate}-passed"])
+    fake.issue_comments[(BACKFILL_REPO, 41)] = [  # fr passed it (R7)
+        {"author": fake.trust_adder, "body": gate_pass_comment(gate, "walked")}
+    ]  # fmt: skip
     fake.add_pr(BACKFILL_REPO, 42, state="MERGED", labels=[])
     manifest = tmp_path / "m.yaml"
     manifest.write_text(yaml.safe_dump({"schema": 1, "items": [
@@ -333,10 +336,42 @@ def test_gh1322_the_dry_run_says_a_passed_gate_is_tracked_only_and_never_re_gate
     assert entries["row:done-gate"]["gate_passed"] is True
     assert entries["row:held-gate"]["gate_passed"] is False
     assert _only_reads(fake) == []
-    assert [c for c in fake.calls if c[0] == "pr_view"] == [
-        ("pr_view", {"repo": BACKFILL_REPO, "number": 41}),
-        ("pr_view", {"repo": BACKFILL_REPO, "number": 42}),
-    ]  # the delivery read is reused: no second read per PR
+    views = [c[1]["number"] for c in fake.calls if c[0] == "pr_view"]
+    # the delivery read is reused: one read of #42; #41's second is the fake's own label-event
+    # answer, which it derives from the PR's view while its pass label is counted
+    assert views == [41, 41, 42]
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_the_backfill_plan_counts_a_pass_label_and_says_when_it_cannot(
+    backfill_env: Any, tmp_path: Path, broken: bool
+) -> None:
+    """R8 (p2a-r8): a pass label with no fr:gate-pass comment is no pass in the plan, and a
+    count that cannot be read is said on the entry, never "already passed"."""
+    import yaml
+
+    root, fake = backfill_env
+    fake.add_pr(BACKFILL_REPO, 41, state="MERGED", labels=["gate:tester-passed"])
+    if broken:
+
+        def boom(*a: Any, **k: Any) -> Any:
+            raise FakeGhError("HTTP 502")
+
+        fake.list_issue_comments = boom  # type: ignore[method-assign]
+    manifest = tmp_path / "m.yaml"
+    manifest.write_text(yaml.safe_dump({"schema": 1, "items": [
+        {"key": "row:swapped", "kind": "walk", "title": "a", "pr": 41, "gate": "tester"},
+    ]}))  # fmt: skip
+    plan = tmp_path / "home" / ".cache/fr/gate-backfill/example-org--widgets/plan.yaml"
+
+    result = CliRunner().invoke(app, ["gate", "backfill", "--from", str(manifest)])
+
+    assert result.exit_code == 0, result.output
+    [line] = [ln for ln in result.output.splitlines() if "row:swapped" in ln]
+    assert "already passed" not in line
+    assert ("counts is unknown" in line and "502" in line) is broken
+    [entry] = yaml.safe_load(plan.read_text())["entries"]
+    assert entry["gate_passed"] is False
 
 
 @pytest.mark.parametrize(("other", "gate"), [("ops-post", "tester"), ("tester", "ops-post")])
@@ -662,27 +697,150 @@ def test_the_retry_hint_is_a_valid_invocation(forge: Any) -> None:
     assert "Missing option" not in again.output and again.exit_code != 2, again.output
 
 
-def test_a_hand_labelled_passed_gate_is_not_retried(forge: Any) -> None:
-    """p3-r3: `gate:<g>-passed` with no fr:gate-pass comment by us was not set by fr."""
+def test_a_hand_swapped_pass_is_a_held_gate_and_passes_so_that_it_counts(forge: Any) -> None:
+    """R7, R8 (p2a-r1, p2a-r6): `gate:tester-passed` with no fr:gate-pass comment, added last
+    by a login without write access, is a held gate. `fr gate pass` (the walkers' own
+    command) passes it: the hold goes back first, so the forge records a new `labeled` event
+    by fr's login, and the pass counts."""
+    from fr.triage.ops_pre_pass import counted_labels
+
     fake = forge(["gate:tester-passed"])
-    _with_tracker(fake)
+    fake.trust_perms = {"guest": "triage"}
+    fake.label_log = [{"event": "labeled", "label": "gate:tester-passed", "actor": "guest",
+                       "created_at": "2026-11-20T00:00:00Z"}]  # fmt: skip
 
     result = _pass("--gate", "tester", "--yes")
 
-    assert result.exit_code == 2, result.output
-    assert "was not set by fr gate pass" in result.output
-    assert "no fr:gate-pass comment by fr-bot" in result.output
-    assert not [c for c in fake.calls if c[0] == "close_issue"]
+    assert result.exit_code == 0, result.output
+    assert "gate:tester -> gate:tester-passed" in result.output
+    edits = [(sorted(c[1]["add"]), sorted(c[1]["remove"])) for c in fake.calls
+             if c[0] == "edit_pr_labels"]  # fmt: skip
+    assert edits == [(["gate:tester"], []), ([], ["gate:tester-passed"]),
+                     (["gate:tester-passed"], ["gate:tester"])]  # fmt: skip
+    labels = fake.pr_view(REPO, 5)["labels"]
+    assert counted_labels(fake, REPO, 5, labels) == ["gate:tester-passed"]
 
 
-def test_a_foreign_authors_gate_pass_comment_does_not_count(forge: Any) -> None:
+def _driver(fake: FakeGhClient) -> tuple[Any, Any]:
+    """A driver over *fake*, and its own pass of PR 5's tester gate: `(line, acted)`."""
+    from types import SimpleNamespace
+
+    from fr.triage.batch_drive_types import Action
+    from fr.triage.wave_driver_execute import ExecuteMixin
+    from fr.verification.lifecycle import Lifecycle
+
+    driver = SimpleNamespace(
+        ledger_off=lambda *a: None, forge_off=lambda *a: "off here", client=lambda *a: fake,
+        pr_lifecycle=lambda *a: Lifecycle({}, (), ()), failed_write=False, warned=set(),
+        _ledger_rows={},
+    )  # fmt: skip
+    action = Action("gate-pass", "", "PR #5: every row reads walked", pr=5, gate="tester",
+                    repo=REPO)  # fmt: skip
+    return driver, lambda: ExecuteMixin._pass_gate(driver, action, SimpleNamespace(), REPO)  # type: ignore[arg-type]
+
+
+def _driver_pass(fake: FakeGhClient) -> bool:
+    """Whether the driver's own pass of PR 5's tester gate reported a pass."""
+    driver, run = _driver(fake)
+    line, did = run()
+    assert did or driver.failed_write, line
+    return bool(did)
+
+
+def test_the_driver_retries_a_pass_whose_count_it_could_not_read(forge: Any) -> None:
+    """p2c-r3: like any failed read there: said on every pass, `failed_write` set, no write."""
+    fake = forge(["gate:tester-passed"])
+
+    def down(repo: str, number: int) -> Any:
+        raise FakeGhError("HTTP 502")
+
+    fake.list_issue_comments = down
+    driver, run = _driver(fake)
+    for _ in range(2):
+        driver.failed_write = False
+        line, did = run()
+        assert "retried later" in line and "HTTP 502" in line
+        assert driver.failed_write and not did
+    assert _writes(fake) == []
+
+
+WRITES = ("ensure_labels", "edit_pr_labels", "comment_pr")
+
+
+@pytest.mark.parametrize("route", ["command", "driver"])
+@pytest.mark.parametrize("applied", [False, True], ids=["refused", "answer lost"])
+@pytest.mark.parametrize("nth", range(6))
+def test_a_pass_that_fails_at_any_write_is_held_and_a_retry_passes_it_once(
+    forge: Any, nth: int, applied: bool, route: str
+) -> None:
+    """A swapped pass takes six writes: the hold's label, the hold on, the pass off, fr's
+    comment, the pass's label, the swap. Each one fails, before it is made or after."""
+    from fr.triage.ops_pre_pass import counted_labels
+
+    fake = forge(["gate:tester-passed"])
+    fake.trust_perms = {"guest": "triage"}
+    fake.label_log = [{"event": "labeled", "label": "gate:tester-passed", "actor": "guest",
+                       "created_at": "2026-11-20T00:00:00Z"}]  # fmt: skip
+    made: list[str] = []
+
+    def failing(name: str) -> Any:
+        real = getattr(fake, name)
+
+        def write(*args: Any, **kw: Any) -> None:
+            made.append(name)
+            broken = len(made) == nth + 1
+            if applied or not broken:
+                real(*args, **kw)
+            if broken:
+                raise FakeGhError("HTTP 502")
+
+        return write
+
+    for name in WRITES:
+        setattr(fake, name, failing(name))
+
+    def attempt() -> bool:
+        if route == "driver":
+            return _driver_pass(fake)
+        return _pass("--gate", "tester", "--yes").exit_code == 0
+
+    def counted() -> list[str]:
+        return counted_labels(fake, REPO, 5, fake.pr_view(REPO, 5)["labels"])
+
+    assert not attempt() and len(made) == nth + 1
+    passed = nth == 5 and applied  # only the last write passes the gate
+    assert counted() == ["gate:tester-passed" if passed else "gate:tester"]
+    assert attempt()
+    assert counted() == ["gate:tester-passed"]
+    comments = [c["body"] for c in fake.issue_comments[(REPO, 5)]]
+    assert len(comments) == 1 and comments[0].startswith("<!-- fr:gate-pass tester walks=ran -->")
+
+
+def test_a_gate_pass_comment_by_a_login_without_write_access_does_not_count(forge: Any) -> None:
+    """A comment by a triage login is no pass: the gate is held, so the pass runs again."""
     fake = forge(["gate:tester-passed"])
     _with_tracker(fake)
+    fake.trust_perms = {"someone-else": "triage"}
     fake.comment_author = "someone-else"
     fake.comment_pr(REPO, 5, gate_pass_comment("tester", "x"))
     fake.comment_author = "fr-bot"
 
-    assert _pass("--gate", "tester", "--yes").exit_code == 2
+    result = _pass("--gate", "tester", "--yes")
+    assert result.exit_code == 0, result.output
+    assert "already passed" not in result.output
+    assert "gate:tester -> gate:tester-passed" in result.output
+
+
+def test_a_pass_another_writer_made_is_accepted(forge: Any) -> None:
+    """R7: the retry asks the shared rule, not for the viewer's own comment."""
+    fake = forge(["gate:tester-passed"])
+    _with_tracker(fake)
+    fake.comment_author = "another-maintainer"
+    fake.comment_pr(REPO, 5, gate_pass_comment("tester", "x"))
+
+    result = _pass("--gate", "tester", "--yes")
+    assert result.exit_code == 0, result.output
+    assert "gate tester already passed on #5" in result.output
 
 
 def test_a_forge_without_pr_comment_reads_refuses_the_retry(forge: Any) -> None:
@@ -695,7 +853,9 @@ def test_a_forge_without_pr_comment_reads_refuses_the_retry(forge: Any) -> None:
 
     fake.list_issue_comments = nope  # type: ignore[method-assign]
     result = _pass("--gate", "tester", "--yes")
-    assert result.exit_code == 2 and "cannot read the comments" in result.output
+    out = " ".join(result.output.split())
+    assert result.exit_code == 2 and "comments could not be read" in out
+    assert "whether tester passed is unknown" in out
 
 
 # --- R9 (amended): the PR gate ledger, read from the PR's repo (p3-r1, p3-r2, p3-r5) -------
@@ -752,8 +912,8 @@ def test_p3_r5_comments_off_swaps_the_label_with_no_comment_and_closes_no_tracke
 
 
 def test_p3_r5_comments_off_retries_with_no_fr_gate_pass_comment_check(forge: Any) -> None:
-    """Under comments off no pass leaves a comment, so a retry does not ask for one
-    (`_require_fr_pass` is skipped) and closes no tracker (a close carries a comment)."""
+    """Under comments off no pass leaves a comment, so a retry does not ask for one (the
+    label alone counts, R7) and closes no tracker (a close carries a comment)."""
     fake = forge(["gate:tester-passed"])
     _with_tracker(fake)
     fake.remote_tree[(REPO, SETTINGS)] = "forge:\n  comments: 'off'\n"

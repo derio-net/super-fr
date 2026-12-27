@@ -75,7 +75,10 @@ GUARDED_TRIAGE_KEYS: Final = (
 commands, `mirrors`) or decide whose PRs are trusted or how they merge (`pr_authors`, the
 merge `queue`, the `generated` files whose conflicts the queue resolves by regenerating them,
 the `exit` gate remap, the `export` PR the driver lands). Read from an
-unprotected configuration branch, they are ignored: each one's absence is the safe default."""
+unprotected configuration branch, they are ignored: each one's absence is the safe default.
+
+`approvers` is not one of them. It says who may approve a merge, and leaving it out is the weaker
+side: every login with write access could approve. So fr obeys it on an unprotected branch too."""
 
 
 BYPASS_LIMIT: Final = (

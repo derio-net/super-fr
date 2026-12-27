@@ -72,13 +72,20 @@ class MergedPr:
     head: str | None
     merge_commit: str
     labels: tuple[str, ...] | None = None
-    """Its labels, the gate ledger (spec 2026-12-03 R6); None when they were not read."""
+    """Its labels as the forge has them; None when they were not read. Whoever reads a gate from
+    them asks `LabelledPrs.vouched_passes` which pass labels count."""
 
 
 class MergedPrs(Protocol):
     """The one forge read merged status makes: a head branch's merged PRs."""
 
     def merged_prs(self, branch: str) -> list[MergedPr]: ...
+
+
+class LabelledPrs(MergedPrs, Protocol):
+    """`MergedPrs` that also says which pass labels of one of them count."""
+
+    def vouched_passes(self, pr: MergedPr) -> Sequence[str]: ...
 
 
 @dataclass(frozen=True)
@@ -912,13 +919,20 @@ class ClientMergedPrs:
                 out.append(MergedPr(number, str(head) if head else None, commit, labels))
         return out
 
+    def vouched_passes(self, pr: MergedPr) -> tuple[str, ...]:
+        """The pass labels of *pr* that count (`fr.triage.ops_pre_pass.vouched_passes`), with no
+        read when it carries none; raises when that cannot be read."""
+        from fr.triage.ops_pre_pass import vouched_passes
+
+        return vouched_passes(self._client, self._repo, pr.number, pr.labels or ())
+
 
 NO_FORGE = "not read (no origin remote names a forge repository)"
 """`forge_for`'s reason when the repo has no forge at all: then git is the only record of
 a merge there is, so git finding none is "not merged", never "cannot tell"."""
 
 
-def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
+def forge_for(product_root: Path) -> tuple[LabelledPrs | None, str]:
     """The forge merged status may read for *product_root*, or (None, why not). Never
     raises: a forge that cannot be built is "not read", and the caller says so;
     `NO_FORGE` when the origin names no forge repository at all."""
@@ -940,6 +954,7 @@ __all__ = [
     "NO_FORGE",
     "CacheRecord",
     "ClientMergedPrs",
+    "LabelledPrs",
     "MergedFeature",
     "MergedPr",
     "MergedPrs",

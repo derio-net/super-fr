@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
+from fr.triage.approval import unread_why
 from fr.triage.batch import (
     BatchStage,
     DependencyState,
@@ -560,7 +561,8 @@ def _only_held(plan: Pass) -> frozenset[str]:
 def _awaiting(snapshot: Snapshot, plan: Pass) -> frozenset[str]:
     return frozenset(
         b for b in plan.awaiting if (pr := snapshot.live.get(b)) and pr.checks == "green"
-    )
+        and not unread_why(snapshot.approvals.get(b))  # the driver's to read again
+    )  # fmt: skip
 
 
 def first_actions(facts: Facts, judgements: Judgements) -> dict[str, Action]:
@@ -724,6 +726,7 @@ def _card(
 ) -> Card:
     stop = stops.get(batch.id)
     approval = snapshot.approvals.get(batch.id) if snapshot is not None else None
+    drivers = batch.id in ready or bool(unread_why(approval))  # the queue's next move
     reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
     lane = lane_of(batch, facts, stop, approval, reruns)
     column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
@@ -800,7 +803,7 @@ def _card(
         hint = CONFLICT_HINT  # R19: the queue still plans it; the card never says ready
     elif (repo or "") in (queue_held or {}) and (batch.id in queued or batch.id in ready):
         hint = HINT_QUEUE_UNCONFIGURED  # the queue holds this repo: never "merge ready"
-    elif batch.id in queued or batch.id in ready or batch.id in awaiting:
+    elif batch.id in queued or drivers or batch.id in awaiting:
         hint = ""  # the verdict leads the card and says it (batch-merge-readiness R7)
     elif config is not None and config.hold and _queue_held((verdicts or {}).get(batch.id)):
         hint = ""  # approved, and stopped by more than the hold: the verdict says it
@@ -826,7 +829,7 @@ def _card(
         checks=pr.checks if pr is not None and pr.state == "OPEN" else None,
         has_action=batch.id in actions,
         queued=batch.id in queued,
-        ready=batch.id in ready,
+        ready=drivers,
         awaiting=batch.id in awaiting,
         selected=batch.id in selected,
         deps=tuple(d.state for d in deps),

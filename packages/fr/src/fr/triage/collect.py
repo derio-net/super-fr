@@ -34,9 +34,10 @@ from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, NativeSnapshot, 
 from fr.labels import (
     FR_CLAIMED,
     FR_IN_PROGRESS,
+    PASSED_SUFFIX,
     gate_held,
+    post_merge_passes,
     release_holds,
-    without_unvouched_passes,
 )
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
@@ -122,7 +123,7 @@ class Forge(Protocol):
     def list_prs(self, *, repo: str, state: str, limit: int) -> list[dict[str, Any]]: ...
     def list_open_prs(self, *, repo: str, limit: int) -> list[dict[str, Any]]: ...
     def list_merged_prs_by_label(
-        self, *, repo: str, label: str, limit: int
+        self, *, repo: str, label: str, limit: int, by_update: bool = False
     ) -> list[dict[str, Any]]: ...
 
     def list_label_names(self, *, repo: str, prefix: str) -> list[str]: ...
@@ -136,6 +137,8 @@ class Forge(Protocol):
     def list_prs_by_head(self, *, repo: str, branch: str) -> list[dict[str, Any]]: ...
 
     def pr_labels(self, *, repo: str, number: int) -> list[str]: ...
+
+    def vouched_passes(self, *, repo: str, number: int, labels: Sequence[str]) -> list[str]: ...
 
     def view_pr(self, *, repo: str, number: int) -> dict[str, Any]: ...
 
@@ -226,10 +229,10 @@ class ClientForge:
             return self._client.list_open_prs(repo, limit)
 
     def list_merged_prs_by_label(
-        self, *, repo: str, label: str, limit: int
+        self, *, repo: str, label: str, limit: int, by_update: bool = False
     ) -> list[dict[str, Any]]:
         with _forge_errors():
-            return self._client.list_merged_prs_by_label(repo, label, limit)
+            return self._client.list_merged_prs_by_label(repo, label, limit, by_update=by_update)
 
     def list_label_names(self, *, repo: str, prefix: str) -> list[str]:
         with _forge_errors():
@@ -265,6 +268,17 @@ class ClientForge:
         (exit-gates R14), which no list read carries."""
         with _forge_errors():
             return [str(n) for n in self._client.pr_view(repo, number).get("labels") or [] if n]
+
+    def vouched_passes(self, *, repo: str, number: int, labels: Sequence[str]) -> list[str]:
+        """Which of a merged PR's pass labels count (`fr.triage.ops_pre_pass.vouched_passes`):
+        the gate ledger's own rule, asked for a batch not closed out (only-operator-approves
+        R8). A read that fails is a `ForgeError`."""
+        from fr.triage.ops_pre_pass import OpsPreUnreadError, vouched_passes
+
+        try:
+            return list(vouched_passes(self._client, repo, number, labels))
+        except OpsPreUnreadError as exc:
+            raise ForgeError(str(exc)) from exc
 
     def view_pr(self, *, repo: str, number: int) -> dict[str, Any]:
         """One PR's `pr_view` record: a judged PR past the PR list's limit (R11)."""
@@ -347,6 +361,7 @@ def parse_prs(repo: str, raw: Iterable[dict[str, Any]]) -> list[tuple[PullReques
             is_draft=r["isDraft"],
             created_at=r.get("createdAt"),
             merged_at=r.get("mergedAt"),
+            updated_at=r.get("updatedAt"),
             url=r["url"],
             head_ref=r.get("headRefName") or "",
             head_oid=r.get("headRefOid") or "",
@@ -909,6 +924,10 @@ def collect_facts_counted(
     gated: list[PullRequest] = []
     gated_unread: list[GatedUnread] = []
     passed: list[PullRequest] = []
+    passed_cut: dict[str, str] = {}
+    counted_before = {  # only-operator-approves R8: a count carried while the PR is unchanged
+        (p.repo, p.number): p for p in [*previous.gated_prs, *previous.passed_prs]
+    } if previous is not None else {}  # fmt: skip
     for repo in repos:
         if repo in keep:
             continue
@@ -955,10 +974,14 @@ def collect_facts_counted(
         collected.append(repo)
         comment_facts.update(repo_comments)
         closed_hits.extend(_closed_in_progress(forge, repo, scope, trusted, issue_limit, warnings))
-        gated_found, gated_miss, passed_found = _gated_prs(forge, repo, pr_limit, warnings)
+        gated_found, gated_miss, passed_found, cut = _gated_prs(
+            forge, repo, pr_limit, warnings, counted_before
+        )
         gated.extend(gated_found)
         passed.extend(passed_found)
         gated_unread.extend(gated_miss)
+        if cut is not None:
+            passed_cut[repo] = cut
         if repo_config is not None:
             config[repo] = repo_config
         if dropped:
@@ -1177,12 +1200,14 @@ def collect_facts_counted(
     if prior is not None:
         gated += [p for p in prior.gated_prs if p.repo in keep]
         passed += [p for p in prior.passed_prs if p.repo in keep]
+        passed_cut.update({r: c for r, c in prior.passed_cut.items() if r in keep})
         gated_unread += [u for u in prior.gated_unread if u.repo in keep]
     in_facts = {(p.repo, p.number) for p in [*linked_prs_all(out), *unlinked, *batch_prs]}
     judged_prs = [p for p in judged_prs if (p.repo, p.number) not in in_facts]
     every = [*linked_prs_all(out), *unlinked, *batch_prs, *judged_prs]
+    counted_now = {(p.repo, p.number): p for p in [*gated, *passed]}
     ledger = _ledger_reads(
-        forge, every, ledger_branches, collected, cursor_at, known_labels or {}, keep
+        forge, every, ledger_branches, collected, cursor_at, known_labels or {}, keep, counted_now
     )
     if ledger:
         out = [i.model_copy(update={"prs": [ledger.get((p.repo, p.number), p) for p in i.prs]})
@@ -1214,6 +1239,7 @@ def collect_facts_counted(
         gated_prs=gated,
         gated_unread=gated_unread,
         passed_prs=passed,
+        passed_cut=passed_cut,
         ignored_claims=ignored_claims,
         other_parents=other_parents,
         epics=relationships.epics,
@@ -1231,57 +1257,120 @@ GATE_LABELS = (
 )
 
 
-def _gate_label_names(forge: Forge, repo: str) -> list[str]:
-    """`GATE_LABELS` plus every held env-instance label *repo* defines (`gate:tester@prod`;
-    spec 2026-11-29-tester-gate-walker R5): the forge matches a label name exactly, so a PR
-    held only by an env instance is found by that instance's own label. A `-passed` label
-    and a name that is no gate instance are not read."""
+def _gate_label_names(forge: Forge, repo: str) -> tuple[list[str], list[str]]:
+    """`(holds, passes)`: `GATE_LABELS` plus every held env-instance label *repo* defines
+    (`gate:tester@prod`; spec 2026-11-29-tester-gate-walker R5), and the post-merge pass
+    labels of those instances that *repo* defines (only-operator-approves R8). The forge
+    matches a label name exactly, so a PR held only by an env instance is found by that
+    instance's own label, and one whose hold label was swapped for its pass by the pass. A
+    name that is no gate instance is not read."""
     from fr.gates import GateInstance, read_old_gate
     from fr.labels import malformed_holds
 
     scoped: list[str] = []
+    passes: list[str] = []
     for name in forge.list_label_names(repo=repo, prefix="gate:"):
         text = name.removeprefix("gate:")
         if malformed_holds([name]):  # l-errors-r5: a malformed hold holds a final (#1833)
             scoped.append(name)
             continue
-        if "@" not in text or text.endswith("-passed"):
+        hold = text.removesuffix(PASSED_SUFFIX)
+        if "@" not in hold and hold not in {g.removeprefix("gate:") for g in GATE_LABELS}:
             continue
         try:
-            GateInstance.parse(read_old_gate(text))  # an old label is read too (R29b)
+            GateInstance.parse(read_old_gate(hold))  # an old label is read too (R29b)
         except ValueError:
             continue
-        scoped.append(name)
-    return [*GATE_LABELS, *sorted(set(scoped))]
+        if hold != text:
+            passes.extend(post_merge_passes([name]))
+        elif "@" in hold:
+            scoped.append(name)
+    return [*GATE_LABELS, *sorted(set(scoped))], sorted(set(passes))
 
 
 def _gated_prs(
-    forge: Forge, repo: str, limit: int, warnings: list[Truncation]
-) -> tuple[list[PullRequest], list[GatedUnread], list[PullRequest]]:
+    forge: Forge,
+    repo: str,
+    limit: int,
+    warnings: list[Truncation],
+    known: Mapping[tuple[str, int], PullRequest],
+) -> tuple[list[PullRequest], list[GatedUnread], list[PullRequest], str | None]:
     """The merged PRs of *repo* still holding a gate (gate-backfill §I): one read per gate
-    label, a PR holding both kept once, only those `release_holds` says hold a final; and,
-    apart, those whose every such gate only a pass label settles (review t8-a2: the waiting
-    list holds one again when its pass is not vouched), from the same reads. A list that
-    returns its limit is a truncation; a failed read (or a backend without it) is recorded
-    as unread, never fatal and never an empty answer."""
+    label, a PR holding both kept once, only those `release_holds` says hold a final; apart,
+    those that carry a post-merge pass label and hold nothing by their labels (review t8-a2,
+    only-operator-approves R8: the waiting list holds one again when its pass does not
+    count), from the same reads and one read per pass label, newest update first; and the
+    update time a pass-label read that returned its limit reached back to (the latest of them,
+    `unknown` when a record has none), None when none did. A PR merged after a time was updated
+    after it, so a cut list holds every such PR exactly when it reached back to that time.
+    A hold read that returns its
+    limit is a truncation; a failed read (or a backend without it) is recorded as unread, never
+    fatal and never an empty answer: the PRs read before it are kept beside that. Each listed PR
+    that carries a pass label has its passes counted (`passes_counted`, `_count`); a failed read
+    is None, unknown."""
     found: dict[int, PullRequest] = {}
     passed: dict[int, PullRequest] = {}
+    cuts: list[str] = []
+    unread: list[GatedUnread] = []
+
+    def keep(raw: list[dict[str, Any]]) -> list[PullRequest]:
+        listed = [pr for pr, _ in parse_prs(repo, raw)]
+        for pr in listed:
+            if release_holds(pr.labels):  # l-errors-r5: as `fr release status` counts
+                found.setdefault(pr.number, pr)
+            elif post_merge_passes(pr.labels):
+                passed.setdefault(pr.number, pr)
+        return listed
+
     try:
-        for label in _gate_label_names(forge, repo):
+        holds, passes = _gate_label_names(forge, repo)
+        for label in holds:
             raw = forge.list_merged_prs_by_label(repo=repo, label=label, limit=limit)
             if len(raw) == limit:
                 warnings.append(Truncation(source="gated-prs", target=repo, limit=limit))
-            for pr, _ in parse_prs(repo, raw):
-                if release_holds(pr.labels):  # l-errors-r5: as `fr release status` counts
-                    found.setdefault(pr.number, pr)
-                elif release_holds(without_unvouched_passes(pr.labels or (), ())):
-                    passed.setdefault(pr.number, pr)
+            keep(raw)
+        for label in passes:  # newest update first: a PR merged later was updated later
+            raw = forge.list_merged_prs_by_label(repo=repo, label=label, limit=limit,
+                                                 by_update=True)  # fmt: skip
+            keep(raw)
+            if len(raw) == limit:
+                times = [str(r.get("updatedAt") or "") for r in raw]
+                cuts.append(min(times) if all(times) else UNKNOWN_CUT)
     except ForgeError as exc:
         cause = exc.__cause__
         backend = cause.backend if isinstance(cause, UnsupportedForgeOperation) else None
-        return [], [GatedUnread(repo=repo, why=str(exc), unsupported_backend=backend)], []
+        unread.append(GatedUnread(repo=repo, why=str(exc), unsupported_backend=backend))
+    cut = (UNKNOWN_CUT if UNKNOWN_CUT in cuts else max(cuts)) if cuts else None
+    for listed in (found, passed):
+        for number, pr in listed.items():
+            if post_merge_passes(pr.labels):
+                listed[number] = pr.model_copy(
+                    update={"passes_counted": _count(forge, pr, known.get((repo, number)))}
+                )
     ordered = sorted(found.values(), key=lambda p: p.number)
-    return ordered, [], sorted(passed.values(), key=lambda p: p.number)
+    return ordered, unread, sorted(passed.values(), key=lambda p: p.number), cut
+
+
+def _count(forge: Forge, pr: PullRequest, before: PullRequest | None) -> list[str] | None:
+    """*pr*'s pass labels that count: *before*'s answer when it counted every one and the PR is
+    unchanged, else read (`Forge.vouched_passes`); None when that read fails. An answer that
+    counted less is read again on each pass: the repo's settings or a login's access can make
+    a pass count while the PR stays as it is."""
+    if (
+        before is not None and before.passes_counted is not None and pr.updated_at
+        and before.updated_at == pr.updated_at and before.labels == pr.labels
+        and set(post_merge_passes(pr.labels)) <= set(before.passes_counted)
+    ):  # fmt: skip
+        return list(before.passes_counted)
+    try:
+        return forge.vouched_passes(repo=pr.repo, number=pr.number, labels=pr.labels or [])
+    except ForgeError as exc:
+        print(f"fr triage: {pr.repo}#{pr.number}: gate passes not read: {exc}", file=sys.stderr)
+        return None
+
+
+UNKNOWN_CUT = "unknown"
+"""`Facts.passed_cut` for a pass-label read at its limit with a record of no update time."""
 
 
 def _ledger_reads(
@@ -1292,6 +1381,7 @@ def _ledger_reads(
     cursor_at: CursorReader | None,
     known: Mapping[tuple[str, int], list[str]],
     carried: frozenset[str],
+    judged: Mapping[tuple[str, int], PullRequest] | None = None,
 ) -> dict[tuple[str, int], PullRequest]:
     """(repo, number) -> the PR with its gate-ledger labels (merged) or its cursor
     position (open), for every PR of a *branches* entry this pass read (§D Facts). One
@@ -1326,15 +1416,27 @@ def _ledger_reads(
         ):
             continue
         if pr.state == "MERGED" and key in known and not gate_held(known[key]):
-            # settled (no gate held, or every one passed): never read again (p4-r7)
-            out[key] = pr.model_copy(update={"labels": list(known[key])})
+            # settled (no gate held, or every one passed and counted): never read again (p4-r7)
+            labels = list(known[key])
+            counted = list(post_merge_passes(labels))
+            out[key] = pr.model_copy(update={"labels": labels, "passes_counted": counted})
         elif pr.state == "MERGED":
             try:
-                out[key] = pr.model_copy(
-                    update={"labels": forge.pr_labels(repo=pr.repo, number=pr.number)}
-                )
+                labels = forge.pr_labels(repo=pr.repo, number=pr.number)
             except ForgeError as exc:
                 print(f"fr triage: {pr.repo}#{pr.number}: labels not read: {exc}", file=sys.stderr)
+                continue
+            counted = None
+            same = (judged or {}).get(key)  # R8: this pass's count of the same labels, if any
+            if same is not None and same.labels == labels and same.passes_counted is not None:
+                counted = list(same.passes_counted)
+            elif post_merge_passes(labels):  # a pass label counts by the one rule, read here
+                try:
+                    counted = forge.vouched_passes(repo=pr.repo, number=pr.number, labels=labels)
+                except ForgeError as exc:
+                    print(f"fr triage: {pr.repo}#{pr.number}: gate passes not read: {exc}",
+                          file=sys.stderr)  # fmt: skip
+            out[key] = pr.model_copy(update={"labels": labels, "passes_counted": counted})
         elif pr.state == "OPEN" and cursor_at is not None:
             got = cursor_at(pr)
             out[key] = pr.model_copy(update={"cursor": got.position, "cursor_read": got.read,

@@ -71,6 +71,13 @@ def record_is_bot(record: Mapping[str, object]) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
+def comment_login(comment: Mapping[str, object]) -> str:
+    """The login that wrote *comment*, an App's always spelled `x[bot]` (`typed_login`), for a
+    reader that asks what the login may do; "" for a deleted account."""
+    author = comment.get("author")
+    return typed_login(str(author) if author else None, record_is_bot(comment)) or ""
+
+
 def matches(login: str | None, is_bot: bool | None, logins: Iterable[str]) -> bool:
     """Whether the author *login* (with its record's *is_bot*) is one of *logins*."""
     if not login:

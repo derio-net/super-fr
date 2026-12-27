@@ -141,6 +141,11 @@ matrix_fragment() {
 quiet_clone() {
   fr settings init --quiet >/dev/null 2>&1 || fail "the quiet switch"
   [ $# -eq 0 ] && return 0
+  quiet_config "$1"
+}
+
+# quiet_config <triage.yaml text>: put it as `.fr/triage.yaml` on the quiet clone's fr-config.
+quiet_config() {
   git fetch -q origin fr-config || fail "fetch fr-config"
   local blob dot root commit
   blob="$(printf '%s' "$1" | git hash-object -w --stdin)" || fail "the config blob"

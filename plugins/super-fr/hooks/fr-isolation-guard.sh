@@ -45,9 +45,7 @@ tool_name=$(printf '%s' "$input" | fr_jq -r '.tool_name // empty')
 session_id=$(printf '%s' "$input" | fr_jq -r '.session_id // empty')
 [ -n "$session_id" ] || exit 0
 
-dir="${FR_SENTINEL_DIR:-$HOME/.cache/fr/sentinels}"
-sentinel="$dir/$session_id.json"
-[ -f "$sentinel" ] || exit 0   # no active pipeline for this session
+sentinel=$(fr_sentinel_of "$session_id") || exit 0   # no active pipeline for this session
 
 # Liveness: every Bash call this session makes — from the base clone, the
 # worktree or anywhere — refreshes the sentinel's mtime, so its age means "time

@@ -54,7 +54,6 @@ from fr.verification.labels import (
     close_gate_trackers,
     gate_pass_comment,
     order_refusal,
-    parse_gate_pass,
     pass_gate,
 )
 
@@ -329,30 +328,6 @@ def _repo_root() -> Path | None:
         return repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "no checkout here"
         return None
-
-
-def _require_fr_pass(client: Any, repo: str, pr: int, gate: str, passed: str) -> None:
-    """Refuse (exit 2) a retry unless we commented `fr:gate-pass <gate>` on the PR."""
-    try:
-        me = client.viewer_login()
-        comments = client.list_issue_comments(repo, pr)  # a PR is an issue on GitHub
-    except UnsupportedForgeOperation as exc:
-        _refuse(f"cannot read the comments of PR #{pr} to confirm fr passed {gate}: {exc}")
-        return
-    except _FORGE_FAILURES as exc:
-        _refuse(f"cannot read the comments of PR #{pr} of {repo}: {exc}")
-        return
-    if me and any(
-        c.get("author") == me
-        and (read := parse_gate_pass(str(c.get("body") or ""))) is not None
-        and read.gate == gate
-        for c in comments
-    ):
-        return
-    _refuse(
-        f"{passed} on #{pr} was not set by fr gate pass (no fr:gate-pass comment by "
-        f"{me or 'the viewer'}): nothing to retry"
-    )
 
 
 def _forge_policy(repo: str, client: Any) -> tuple[bool, str | None]:
@@ -663,7 +638,14 @@ def pass_command(
     state = str(view.get("state") or "UNKNOWN")
     if state != "MERGED":
         _refuse(f"PR #{pr} of {repo} is {state}, not merged: a post-merge gate passes on a merge")
-    labels = {str(n) for n in view.get("labels") or []}
+    raw = {str(n) for n in view.get("labels") or []}
+    from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
+
+    try:  # R8: a pass label that does not count is a held gate, passed again below
+        labels = set(counted_labels(client, repo, pr, sorted(raw)))
+    except OpsPreUnreadError as exc:
+        _refuse(f"{exc}: whether {gate} passed is unknown, so nothing was done")
+        return
     try:  # p1-r5: an old long-env hold passes in its own spelling; a longer new one never
         held, passed = pass_spelling(gate, labels)
     except ValueError as exc:
@@ -676,11 +658,8 @@ def pass_command(
     # obligation, so it must not block the one pass that discharges it
     owes = not is_held and _typed_owes(client, repo, pr, gate, run, view, walks)
     if not owes and not is_held and is_passed:
-        # R12's retry: the gate already passed, so only the tracker close is owed. But only
-        # when fr passed it (p3-r3): a label set by hand proves nothing was recorded.
-        # Under forge.comments off no pass leaves a comment, so there is none to ask for.
-        if comment:
-            _require_fr_pass(client, repo, pr, gate, passed)
+        # R12's retry: the gate already passed and the pass counts (p3-r3, R7), so only the
+        # tracker close is owed; a pass label that does not count reads as held above
         read = _check_keep(client, repo, pr, gate, kept, authors)
         typer.echo(f"gate {gate} already passed on #{pr}; closing its trackers")
         report = close(not yes, read)
@@ -736,7 +715,8 @@ def pass_command(
         try:
             owing = pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
                               envs=envs, run=run_id, planless=planless, walks=walks,
-                              tracker=tracker, qualifier=qualifier, life=life)  # fmt: skip
+                              tracker=tracker, qualifier=qualifier, life=life,
+                              on_pr=raw)  # fmt: skip
         except GateOrderRefused as exc:
             _refuse(str(exc))
         except _FORGE_FAILURES as exc:

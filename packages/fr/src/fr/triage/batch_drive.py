@@ -170,23 +170,23 @@ def is_gated(batch: Batch, snap: Snapshot) -> bool:
 def fact_ledgers(
     batches: Iterable[Batch], facts: Facts, stages: Mapping[str, str]
 ) -> dict[str, GateLedger]:
-    """Each landed batch's merged PR as the facts read it (labels only: rows need the
-    default branch). A PR whose labels were never read (facts before 12) has no ledger."""
+    """Each landed batch's merged PR as the facts read it (its `gate_labels` only: rows need
+    the default branch). A PR with none read (facts before 12) has no ledger."""
     out: dict[str, GateLedger] = {}
     for b in batches:
         if stages.get(b.id) not in LANDED:
             continue
         pr = batch_pr(b, facts)
-        if pr is not None and pr.state == "MERGED" and pr.labels is not None:
-            out[b.id] = GateLedger(pr=pr.number, labels=frozenset(pr.labels))
+        if pr and pr.state == "MERGED" and (labels := pr.gate_labels()) is not None:
+            out[b.id] = GateLedger(pr=pr.number, labels=frozenset(labels))
     return out
 
 
 def fact_ledger_unknown(
     batches: Iterable[Batch], facts: Facts, stages: Mapping[str, str]
 ) -> frozenset[str]:
-    """The landed batches with no close-out event whose merged PR's labels collect could
-    not read (p4-r1): from facts 12 on, every such PR is read, so None is a failed read.
+    """The landed batches with no close-out event whose merged PR's labels, or whether its
+    pass labels count, collect could not read: from facts 12 on, None is a failed read.
     Unknown is not ungated: step 2 holds their close-out. A file below 12 never read them,
     and is upgraded by the next collect."""
     if facts.schema_ < 12:
@@ -196,7 +196,7 @@ def fact_ledger_unknown(
         if stages.get(b.id) not in LANDED or closeout_event(b) is not None:
             continue
         pr = batch_pr(b, facts)
-        if pr is not None and pr.state == "MERGED" and pr.labels is None:
+        if pr is not None and pr.state == "MERGED" and pr.gate_labels() is None:
             out.add(b.id)
     return frozenset(out)
 
@@ -309,8 +309,9 @@ class Snapshot:
     scope_args: tuple[str, ...] = ()
     # batch id -> its PR's approval verdict (merge-train-safety §A "The walk"): from the
     # live labels in the driver, from facts on the board and `drive --plan`. A batch
-    # with no verdict here is never approved.
+    # with no verdict here is never approved. `operator_approvals`: an entry's, by repo and key.
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
+    operator_approvals: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
     # Each repo's default branch sha now, for the queue's foreign-move check (R14).
     bases: Mapping[str, str] = field(default_factory=dict)
     # Why this pass dispatches nothing at all (spec 2026-10-12-quota-pacing R7: "quota below
@@ -969,15 +970,14 @@ def queue_snapshot(
         config=snap.wave_queues.get(repo) or QueueConfig(ci=None),
         batches=batches, stages=snap.stages,
         live={**snap.live, **{a.key: a.pr for a in mine}},
-        approvals=snap.approvals, records=records, cursor_details=snap.cursor_details,
+        approvals={**snap.approvals, **snap.operator_approvals.get(repo, {})},
+        records=records, cursor_details=snap.cursor_details,
         base=snap.bases.get(repo, ""),
         slots=snap.queue_slots, default=snap.queue_defaults.get(repo, ""),
         conflicts=snap.queue_conflicts, trials=snap.queue_trials, eligible=eligible,
-        sessions=snap.session_status,
-        head_changed=snap.head_changed,
+        sessions=snap.session_status, head_changed=snap.head_changed,
         others=tuple(OtherEntry(a.key, a.pr.number, a.at) for a in mine),
-        warned=snap.warned, scope_args=snap.scope_args,
-        released=snap.queue_released,
+        warned=snap.warned, scope_args=snap.scope_args, released=snap.queue_released,
         method=snap.queue_methods.get(repo, ""), leads=snap.queue_leads.get(repo, {}),
         carries=_carries(snap, repo, mine), pending_operator=snap.queue_pending.get(repo, {}),
         removed=snap.queue_removed.get(repo, frozenset()),

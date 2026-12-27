@@ -62,6 +62,7 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
 - Devcontainers see only the profile env-file (`~/.config/fr/secrets/<repo>/<profile>.env`), NO SSH identity (#377).
   ALL git-host I/O (push/fetch, PR/MR creation, `gh`/`glab`/`tea` reads in `status`/`down`/`gc`) runs on the HOST outside `exec`; `status --push-check` previews.
 - `fr-merged-pr-push-guard.sh` denies pushes to a `MERGED`/`CLOSED` PR's branch (#320). Cherry-pick onto `main` or a fresh PR.
+- `fr-approval-guard.sh` refuses a session on a run `gh pr merge`, `gh pr ready` and adding `approved-fr`, `preapproved-fr` or a pass label (removing a gate's hold too): those are the operator's.
 - Never run base commands. When cwd resets to base each call, use `cd <worktree> && …` for host git/gh.
   The guard allows a leading `cd` under `~/.cache/fr/worktrees` / temp (#279); `/add-dir` (#281) persists a bare `cd`.
 - `up` writes the gitignored `.fr-isolation` marker the `fr-isolation-required` PreToolUse hook checks; `down` removes it (#328).

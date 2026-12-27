@@ -32,8 +32,18 @@ class TrustAnswers:
     TRUST_LABELS = ("approved-fr", "gate:ops-pre-passed", "fr-queue:release")
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """Each trust label, and each post-merge pass label the PR's view carries, added by
+        `trust_adder` (whether a pass counts asks its adder: only-operator-approves R7)."""
+        from fr.labels import post_merge_passes
+
+        view = getattr(self, "pr_view", None)
+        try:
+            passes = post_merge_passes((view(repo, number) if view else {}).get("labels"))
+        except KeyError:  # a fake with no such PR has no pass label; a failed read is raised
+            passes = ()
         return [{"event": "labeled", "label": x, "actor": self.trust_adder,
-                 "created_at": "2026-11-29T00:00:00Z"} for x in self.TRUST_LABELS]  # fmt: skip
+                 "created_at": "2026-11-29T00:00:00Z"}
+                for x in (*self.TRUST_LABELS, *passes)]  # fmt: skip
 
     def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
         """The push record (gates-and-queue R33): the head `pr_view` reads, pushed once, the
@@ -95,6 +105,9 @@ class FakeGhClient(TrustAnswers):
         self.label_checks: list[tuple[str, str]] = []
         # (repo, pr) -> labels `edit_pr_labels` leaves on the PR (exit-gates R7).
         self.pr_labels: dict[tuple[str, int], set[str]] = {}
+        # The label events `edit_pr_labels` made, as GitHub records them: adding a label that is
+        # already on, or removing one that is not, makes no event (only-operator-approves R7).
+        self.label_log: list[dict[str, Any]] = []
         # repo -> the merged PR records `list_merged_prs_by_label` filters by label.
         self.merged_prs: dict[str, list[dict[str, Any]]] = {}
         self.labels_missing: set[str] = set()
@@ -362,8 +375,23 @@ class FakeGhClient(TrustAnswers):
         self.calls.append(
             ("edit_pr_labels", {"repo": repo, "pr": pr, "add": add, "remove": remove})
         )
+        p = self.prs.get((repo, pr))
+        on = set(self.pr_view(repo, pr).get("labels") or []) if p is not None else set()
+        at = f"2026-11-30T00:{len(self.label_log) // 60:02d}:{len(self.label_log) % 60:02d}Z"
+        self.label_log += [{"event": "unlabeled", "label": n, "actor": self.trust_adder,
+                            "created_at": at} for n in sorted(set(remove) & on)]  # fmt: skip
+        self.label_log += [{"event": "labeled", "label": n, "actor": self.trust_adder,
+                            "created_at": at} for n in sorted(set(add) - on)]  # fmt: skip
+        if p is not None:
+            p["labels"] = [n for n in p.get("labels", []) if n not in remove]
         labels = self.pr_labels.setdefault((repo, pr), set())
         self.pr_labels[(repo, pr)] = (labels | set(add)) - set(remove)
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """`TrustAnswers`' events for the labels `label_log` never names, then the log."""
+        logged = {e["label"] for e in self.label_log}
+        base = [e for e in super().label_events(repo, number) if e["label"] not in logged]
+        return [*base, *self.label_log]
 
     def comment_pr(self, repo: str, pr: int, body: str) -> None:
         self._gate()
@@ -482,7 +510,9 @@ class FakeGhClient(TrustAnswers):
         names = {lb["name"] for p in self.merged_prs.get(repo, []) for lb in p.get("labels", [])}
         return sorted(n for n in names if n.startswith(prefix))
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
         self.calls.append(
             ("list_merged_prs_by_label", {"repo": repo, "label": label, "limit": limit})
         )

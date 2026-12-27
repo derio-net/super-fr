@@ -116,6 +116,13 @@ class FakeForge:
         self.calls.append(("pr_view", number))
         return dict(self.prs[number])
 
+    def vouched_passes(self, number: int, labels: list[str]) -> list[str]:
+        """Every pass label counts: fr passed each gate (only-operator-approves R7)."""
+        from fr.labels import post_merge_passes
+
+        self.calls.append(("vouched_passes", number))
+        return list(post_merge_passes(labels))
+
     def prs_by_head(self, branch: str) -> list[dict[str, Any]]:
         self.calls.append(("prs_by_head", branch))
         return [dict(self.prs[n]) for n in self.by_head.get(branch, [])]

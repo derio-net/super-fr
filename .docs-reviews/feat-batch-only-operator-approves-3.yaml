@@ -1,0 +1,3 @@
+reviewed: 2026-12-26
+pages:
+  docs/explainers/fr-brainstorming-and-plan.md: "fr-execute now says the operator takes the PR out of draft; the page says only that fr:pr-ready is derived and that the executor opens a draft, which still holds"

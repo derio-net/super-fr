@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fr.triage.approval import Approved, First, Held, Unlabelled, Void
 from fr.triage.batch_drive import LivePr
+from fr.triage.label_trust import Unread
 from fr.triage.model import Batch, CursorPosition, QueueRecord
 from fr.triage.readiness import (
     NO_CURSOR_ACTION,
@@ -388,3 +389,16 @@ def test_an_ended_approval_is_not_a_push_void() -> None:
     got = _facts(_qs(_batch(approved, ended), approved=Unlabelled()))
     assert got.facts.approval == "ended: label removed"
     assert got.kind != "approval-voided" and "voided by a push" not in got.verdict
+
+
+def test_an_approval_whose_label_was_not_read_is_the_drivers_to_read_again() -> None:
+    unread = Unlabelled("the approved-fr label: not counted: HTTP 500", kept=True,
+                        unread=Unread("HTTP 500"))  # fmt: skip
+    r = batch_readiness(_batch(), _qs(_batch(), approved=unread))
+    assert r.kind == "approval-unread" and not r.approved and not r.admits
+    said = "whether its approved-fr label counts was not read, and the next pass reads it again"
+    assert said in r.verdict and "HTTP 500" in r.verdict and said in r.facts.approval
+    assert r.facts.whose_move == "the driver" and r.facts.next_action.startswith("none")
+    assert r.uncounted == ""
+    ci = batch_readiness(_batch(), _qs(_batch(), pr=_live(checks="failing"), approved=unread))
+    assert ci.kind == "ci-red"  # the head's own faults come first, as for any approval

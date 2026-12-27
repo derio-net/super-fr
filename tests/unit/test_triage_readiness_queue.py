@@ -171,6 +171,21 @@ def test_the_driver_sends_a_moved_planless_fix_to_review_not_to_devops() -> None
         assert doubt in merge_refusal(["a"], got)
 
 
+def test_the_merge_command_never_calls_an_unread_approval_not_approved() -> None:
+    from fr.triage.approval import Unlabelled
+    from fr.triage.label_trust import Unread
+    from fr.triage.readiness import merge_refusal
+
+    b = drive_batch("a", 1)
+    snap = _snap([b], {"a": "pr-open"})
+    unread = Unlabelled("not counted: HTTP 500", kept=True, unread=Unread("HTTP 500"))
+    said = merge_refusal(["a"], drive_pass(replace(snap, approvals={"a": unread})))
+    assert said.startswith("not ready: a: ") and "HTTP 500" in said
+    assert "was not read, and the next pass reads it again" in said
+    other = drive_pass(replace(snap, approvals={"a": Unlabelled("by sam", kept=True)}))
+    assert merge_refusal(["a"], other).startswith("not approved: a: ")
+
+
 # ------------------------------------- gates-and-queue R29: one entry kind, one admission rule
 
 

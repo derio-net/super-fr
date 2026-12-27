@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.gates import FinalEnvs, env_of, holds_final
 from fr.labels import held_gates
-from fr.triage.approval import ApprovalVerdict
+from fr.triage.approval import ApprovalVerdict, Unlabelled, unread_why
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import conflict_decision, red_decision
@@ -317,6 +317,9 @@ class QueuePlan:
     # #2181: the pass itself (`held_plan`, `pause_landings`) stopped this plan's release-only
     # train, or its asking whether one is owed
     release_held: bool = False
+    # the PRs, operator entries included, whose approval was not read (`approval.unread_why`):
+    # the pass says nothing new of them on the PR (`queue_comment.CommentBook`)
+    unread: frozenset[str] = frozenset()
 
 
 # ------------------------------------------------------------------ reading
@@ -918,6 +921,16 @@ def _train_of(rep: Replay, entries: Sequence[str], qs: QueueSnapshot) -> tuple[s
     return tuple(entries[: len(standing)]) or None
 
 
+def _unread_train(rep: Replay, qs: QueueSnapshot) -> tuple[str, ...]:
+    """The members of the train being run while whether one of them is approved was not read
+    (`approval.unread_why`), front first; () when every one was read. A member the queue ejected
+    is no longer one."""
+    built = dict.fromkeys(k for c in rep.combos.values() for k in c.chain)
+    train = rep.train.members if rep.train is not None else tuple(built)
+    members = tuple(k for k in train if k not in rep.ejected)
+    return members if any(unread_why(qs.approvals.get(k)) for k in members) else ()
+
+
 def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str) -> QueueAction:
     return QueueAction("queue-train", qs.repo, f"train {', '.join(members)} on {base[:12]}{why}",
                        entries=tuple(members), base=base)  # fmt: skip
@@ -1058,6 +1071,8 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
         actions += _plan_release_train(rep, qs)
         # its landing or its end is a plan until it ran: the next pass sees what came of it
         return replace(_tail(record, rep, qs, actions, entries), releasing=True)
+    if still := _unread_train(rep, qs):  # neither landed, rebuilt nor ended on a failed read
+        return _tail(record, rep, qs, actions, [*still, *(k for k in entries if k not in still)])
     bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
@@ -1349,7 +1364,9 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
     view = queue_view(plan, qs=qs, known=known)
-    return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)))
+    unread = frozenset(k for k, v in qs.approvals.items() if unread_why(v))
+    return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)),
+                   unread=unread)  # fmt: skip
 
 
 def unheld(qs: QueueSnapshot) -> QueueSnapshot:
@@ -1423,9 +1440,11 @@ STATE_KINDS: tuple[str, ...] = (
     "legacy",
 )
 """The closed set of entry states (spec 2026-12-09-gates-and-queue R31), each a word or the
-head of a line: `unapproved`, `ready`, `red at <sha>: <checks>`, `conflicts: <paths>`,
+head of a line: `unapproved` (or `unapproved: <why>`, a label that does not count), `ready`,
+`red at <sha>: <checks>`, `conflicts: <paths>`,
 `gated: <gate>`, `waiting: <why>` (what the admission rule refuses for a reason the set has no
-other word for: another base, CI running, not delivered, a held queue, outside the selection;
+other word for: another base, CI running, not delivered, a held queue, outside the selection,
+a label nobody read;
 R36a adds `waiting: gates of wave <N>`), `in train <id> slot <k>`, `landed <sha>` and `legacy`
 (an entry of a kind R29 removed, read from an older record)."""
 
@@ -1520,7 +1539,7 @@ def _verdict_state(r: Readiness, pr: LivePr) -> str:
         return f"waiting: not delivered: {r.reason}"
     if kind == "ci-running":
         return "waiting: CI running"
-    if kind in ("queue-held", "other-base"):
+    if kind in ("queue-held", "other-base", "approval-unread"):
         return f"waiting: {r.reason}"
     return "ready" if r.admits else "waiting: not admitted"
 
@@ -1550,12 +1569,21 @@ def _state_of(
     pr = qs.live.get(key)
     head = pr.head if pr is not None else ""
     eject = _eject_at(key, head, index)
-    if in_train and eject is None and pr is not None:
+    judged = qs.approvals.get(key)
+    unread = unread_why(judged)  # its train stays as it is (`_unread_train`)
+    uncounted = isinstance(judged, Unlabelled) and judged.kept and judged.why != ""
+    if in_train and eject is None and (unread or (pr is not None and not uncounted)):
         for combo in rep.combos.values():
-            if key in combo.chain and combo.heads[combo.chain.index(key)] == head:
+            if key in combo.chain and (
+                unread or combo.heads[combo.chain.index(key)] == head
+            ):  # fmt: skip
                 return f"in train {combo.base[:12]} slot {combo.slot}"
     if key in qs.pending_operator and key not in others:
-        return "unapproved"  # added; its approval at its head is not recorded yet
+        # added; its approval at its head is not recorded, or it was read why it does not count
+        if unread:
+            return f"waiting: {unread}"
+        why = operator_readiness(key, qs).uncounted
+        return f"unapproved: {why}" if why else "unapproved"
     if pr is None or pr.state != "OPEN":
         return None
     batch = batches.get(key)

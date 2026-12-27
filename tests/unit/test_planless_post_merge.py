@@ -268,8 +268,14 @@ def test_a_removed_or_hand_moved_label_does_not_stop_the_typed_pass(
     assert code == 0, said
     comments = [c[1]["body"] for c in fake.calls if c[0] == "comment_pr"]
     assert any(f"run=r landing={LAND}" in b for b in comments), comments
-    (edit,) = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
-    assert edit["add"] == frozenset({"gate:tester-passed"}) and edit["remove"] == frozenset()
+    edits = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
+    if labels:  # the hand-moved pass does not count (R8): the hold goes back first
+        assert edits.pop(0)["add"] == frozenset({"gate:tester"})
+        assert edits.pop(0)["remove"] == frozenset({"gate:tester-passed"})
+        assert edits[-1]["remove"] == frozenset({"gate:tester"})
+    else:
+        assert edits[-1]["remove"] == frozenset()
+    assert [e["add"] for e in edits] == [frozenset({"gate:tester-passed"})]
 
 
 def test_a_planless_runs_post_merge_op_does_not_run_before_its_merge(
@@ -360,7 +366,9 @@ class OrderForge(FakeGhClient):
     def list_label_names(self, repo: str, prefix: str) -> list[str]:
         return sorted({n for p in self.held for n in p["labels"] if n.startswith(prefix)})
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
         return [p for p in self.held if label in p["labels"]]
 
 
@@ -369,6 +377,7 @@ def _ready(
 ) -> str | None:
     from dataclasses import replace
 
+    from fr.ops.order import OrderWindow
     from fr.ops.post_ready import refusal
     from fr.ops.source import run_source
 
@@ -376,7 +385,8 @@ def _ready(
     # newest first: #3 landed before #5; the whole first-parent log, no tag window (gap (b)
     # of round 1: a typed ops-post from before the last final tag can still be owed)
     return refusal(source, source.load().ops, connect=lambda: (fake, REPO),
-                   subjects=lambda: log, follows=lambda verified, merged: False)  # fmt: skip
+                   subjects=lambda: log, follows=lambda verified, merged: False,
+                   window=OrderWindow)  # fmt: skip
 
 
 @pytest.mark.parametrize(

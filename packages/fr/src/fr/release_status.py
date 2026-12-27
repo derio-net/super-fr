@@ -48,7 +48,7 @@ class ReleaseForge(Protocol):
 
     # Optional: `ops_pre_verified(number) -> bool`, whether PR *number*'s `ops-pre` pass
     # is verified (R29c), and `vouched_passes(number) -> Sequence[str]`, the post-merge pass
-    # labels a write-access, non-bot account added (review t8-a2). A forge without one
+    # labels that count (`fr.triage.ops_pre_pass.vouched_passes`). A forge without one
     # leaves those passes unverified (held). `lifecycle_waits(number) -> Sequence[str]`: the
     # post-merge instances a schema-2 run's published obligations still owe at the PR's
     # landing (spec 2026-12-batch-workflow-solo §D), held whatever the labels say.
@@ -65,14 +65,15 @@ class GateStateUnknownError(Exception):
 
 
 def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[str]:
-    """*labels*, without each post-merge pass label the forge does not vouch for (t8-a2), and
+    """*labels*, with each post-merge pass label the forge does not vouch for read as its hold
+    (`fr.labels.without_unvouched_passes`), and
     without the `ops-pre` pass labels unless the forge verifies the pass (R29c):
     the label from a write-access, non-bot adder and its marker comment from such an author.
     A forge with no verifier leaves the pass unverified; one whose read fails raises
     `GateStateUnknownError` with the error (lens l-errors-r1)."""
     from fr.labels import PRE_PASS_LABELS, post_merge_passes, without_unvouched_passes
 
-    if post_merge_passes(labels):  # t8-a2: a post-merge pass counts only once vouched for
+    if post_merge_passes(labels):  # a post-merge pass counts only once vouched for (R7)
         vouch = getattr(forge, "vouched_passes", None)
         try:
             vouched = list(vouch(number)) if vouch is not None else []
@@ -196,7 +197,8 @@ def release_status(
         labels = forge.labels(number)
         # R29a, #1833 (`release_holds`): an unpassed ops-pre, a held instance, a malformed
         # hold; R29c (review p3-r4): an ops-pre pass counts only once verified
-        gates = release_holds(_verified_pass(forge, number, labels))
+        labels = _verified_pass(forge, number, labels)  # one counted list for both reads
+        gates = release_holds(labels)
         typed = _lifecycle_waits(forge, number)  # §D: owed whatever the labels say
         gates = (*gates, *(g for g in typed if g not in gates))
         if not gates:

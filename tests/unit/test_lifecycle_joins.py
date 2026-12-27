@@ -263,11 +263,14 @@ class Forge:
         return {"labels": sorted(self.labels)}
 
 
-def _gate(forge: Forge, run: str | None, digest: str = A) -> tuple[str, ...]:
+def _gate(
+    forge: Forge, run: str | None, digest: str = A, *, counted: tuple[str, ...] | None = None
+) -> tuple[str, ...]:
     life = _life(*forge.comments)
     q = Qualifier(run, LAND, digest) if run else None
     return pass_gate(
-        forge, "o/r", 1, "tester@prod", why="walked", labels=sorted(forge.labels),
+        forge, "o/r", 1, "tester@prod", why="walked", labels=counted or sorted(forge.labels),
+        on_pr=sorted(forge.labels),
         envs=("prod",), qualifier=q, life=life,
     )  # fmt: skip
 
@@ -572,3 +575,16 @@ def test_obligations_that_cannot_be_read_make_the_release_state_unknown() -> Non
     with pytest.raises(GateStateUnknownError, match="obligations markers .* disagree"):
         release_status(repo="o/r", last_final=None, since=None, forge=reader,
                        owed_rows=lambda branch: {})  # fmt: skip
+
+
+def test_a_swapped_shared_label_goes_back_to_its_hold_until_every_run_passed() -> None:
+    """only-operator-approves R8 (p2c-r6): a pass label that does not count comes off with the
+    first run's pass, so the label never says passed while another run owes the gate."""
+    forge = Forge(
+        [_owed("r1", A, False, "tester@prod"), _owed("r2", B, False, "tester@prod")],
+        {"gate:tester@prod-passed"},
+    )
+    assert _gate(forge, "r1", counted=("gate:tester@prod",)) == ("r2",)
+    assert forge.labels == {"gate:tester@prod"}
+    assert _gate(forge, "r2", B) == ()
+    assert forge.labels == {"gate:tester@prod-passed"}

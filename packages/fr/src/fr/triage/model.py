@@ -135,7 +135,13 @@ from fr.triage.stage import Stage, derive_stage
 # 25 adds CursorPosition.planless_debug, the placement evidence for one delivered debug
 # fix. Older facts carry no evidence; their missing-plan holds stand until a fresh read.
 # 26 adds native parent evidence and trusted epic indexes; earlier facts have neither.
-FACTS_SCHEMA: Final[int] = 26
+# 27 adds TriageConfig.approvers, dumped as null when a repo has no list; earlier facts read as
+# having none until the next collect. The same unreleased 27 (only-operator-approves R8) adds
+# `PullRequest.passes_counted` and `updated_at`, dumped as null when not read, and
+# `Facts.passed_cut`; a file
+# below 27 reads a merged batch PR's pass label as not judged, so its gate is unknown, and no
+# pass-label list as cut, until the next collect.
+FACTS_SCHEMA: Final[int] = 27
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence R5), the commit each merged
 # gated PR landed with, or why none can be told.
@@ -445,6 +451,14 @@ class PullRequest(_Strict):
     # schema 12 for an unfinished batch's MERGED PR too: its `gate:*` labels are the gate
     # ledger (2026-10-14-exit-gates R13, R14).
     labels: list[str] | None = None
+    # Which of a merged batch PR's post-merge pass labels count (`fr.triage.ops_pre_pass.
+    # vouched_passes`, facts schema 27), judged by collect; None when not judged or the read
+    # failed. Readers ask `gate_labels`, never this field.
+    passes_counted: list[str] | None = None
+    # When the forge last changed the PR (a gate-labelled list's `updatedAt`): collect carries
+    # a `passes_counted` that counted every pass while it and the labels are the same
+    # (only-operator-approves R8).
+    updated_at: str | None = None
     # The run cursor's position at this PR's head (exit-gates R18, facts schema 12): an
     # open batch PR only; None when never read or no cursor names the PR's branch.
     cursor: CursorPosition | None = None
@@ -458,6 +472,21 @@ class PullRequest(_Strict):
     anchor_path: str | None = None
     anchor_body: str = ""
     anchor_reason: str | None = None
+
+    def gate_labels(self) -> list[str] | None:
+        """This PR's labels as every reader of its gates sees them (spec
+        2026-12-batch-only-operator-approves R8): each pass label that does not count replaced
+        by its hold (`fr.labels.without_unvouched_passes`). None when the labels were not read,
+        or they carry a pass label whose count was not (`passes_counted`)."""
+        from fr.labels import post_merge_passes, without_unvouched_passes
+
+        if self.labels is None:
+            return None
+        if not post_merge_passes(self.labels):
+            return list(self.labels)
+        if self.passes_counted is None:
+            return None
+        return without_unvouched_passes(self.labels, self.passes_counted)
 
 
 class IssueClaim(_Strict):
@@ -837,6 +866,17 @@ class TriageConfig(_Strict):
     # The logins whose PRs on a batch branch are the batch's (gh#936). Empty means
     # the user `collect` ran as (`Facts.viewer`); a list REPLACES that default.
     pr_authors: list[str] = []
+    # The logins that may approve a merge. None (no key): every login with write access may.
+    # Not one of `config.protection.GUARDED_TRIAGE_KEYS`, which says why.
+    approvers: list[str] | None = None
+
+    @field_validator("approvers")
+    @classmethod
+    def _approvers_name_logins(cls, v: list[str] | None) -> list[str] | None:
+        if v is not None and (not v or any(not login.strip() for login in v)):
+            raise ValueError("`approvers:` is a list of at least one forge login, none blank")
+        return v
+
     # The commands that regenerate this repo's generated mirrors, each an argument list
     # (spec 2026-10-06-verification-strategies §G): a conflict hand-back's brief names
     # them, so a session regenerates a mirror instead of hand-resolving it.
@@ -905,13 +945,16 @@ def parse_triage_config(data: object) -> tuple[TriageConfig, tuple[str, ...]]:
     Every triage read is lenient (R4, gh#998): a merge can land a key the running `fr`
     predates before the release that knows it. Unknown TOP-LEVEL keys are dropped and
     named (collect records them, the skew banner and `check` show them); a known key
-    with a bad value, or an unknown key nested in a known block, is still refused.
+    with a bad value, or an unknown key nested in a known block, is still refused. An
+    `approvers:` with nothing after it is a list that names no login, never "no list".
     """
     if not isinstance(data, dict):
         return TriageConfig.model_validate(data), ()
     known = {f.alias or name for name, f in TriageConfig.model_fields.items()}
     ignored = tuple(sorted(str(k) for k in data if k not in known))
     kept = {k: v for k, v in data.items() if k in known}
+    if "approvers" in kept and kept["approvers"] is None:
+        kept["approvers"] = []
     return TriageConfig.model_validate(kept), ignored
 
 
@@ -994,10 +1037,33 @@ class Facts(_Strict):
     # (gate-backfill §I, schema 13).
     gated_prs: list[PullRequest] = []
     gated_unread: list[GatedUnread] = []
-    # Merged PRs whose every final-holding gate a `gate:*-passed` label settles (review t8-a2,
-    # schema 24): the waiting list holds one again when its pass was not added by a
-    # write-access, non-bot account. No gated card shows them.
+    # Merged PRs that carry a post-merge `gate:*-passed` label and hold no gate by their labels
+    # (review t8-a2, schema 24; read by pass label too from schema 27, so a PR whose hold label
+    # was swapped for its pass is found): the waiting list holds one again when its pass does
+    # not count (`fr.triage.ops_pre_pass.vouched_passes`). No gated card shows them.
     passed_prs: list[PullRequest] = []
+    # OWNER/REPO -> the update time the newest-updated-first list of merged PRs carrying a pass
+    # label reached back to, where one such list returned its limit (only-operator-approves R8,
+    # schema 27): the waiting list is unread there unless that is before the last final.
+    passed_cut: dict[str, str] = {}
+
+    def gated_counted(self, *, unread: bool) -> list[PullRequest]:
+        """The merged PRs of `gated_prs` and `passed_prs` that a gate holds by their counted
+        labels (`PullRequest.gate_labels`), each with those labels. A PR whose count was not
+        read, and which a gate would hold if no pass counted, is listed with its labels as they
+        are when *unread*, else left out."""
+        from fr.labels import gate_held, without_unvouched_passes
+
+        out: list[PullRequest] = []
+        for p in [*self.gated_prs, *self.passed_prs]:
+            labels = p.gate_labels()
+            if labels is None and p.labels is not None:
+                if unread and gate_held(without_unvouched_passes(p.labels, ())):
+                    out.append(p)
+            elif labels is not None and gate_held(labels):
+                out.append(p.model_copy(update={"labels": labels}))
+        return out
+
     # Claim markers ignored as untrusted, per issue (2026-11-22-triage-hardening R7, schema 17).
     ignored_claims: list[IgnoredClaims] = []
     # OWNER/REPO -> the state repo that repo's `.fr/settings.yaml` names as

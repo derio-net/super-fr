@@ -644,6 +644,49 @@ def test_a_gated_walk_in_the_ledger_counts_only_with_the_passed_label(quiet: Cle
     assert any(ROW in n and "could not be read" in n for n in unread.notices), unread.notices
 
 
+@pytest.mark.parametrize("label", ["gate:tester-passed", "gate:tester@prod-passed"])
+def test_a_pass_label_that_does_not_count_withholds_the_walk_and_the_notice_says_so(
+    quiet: CleanProduct, label: str
+) -> None:
+    """only-operator-approves R8: the label is on the PR, so "does not carry" would be false.
+    The notice names the label and the pass that would count; a count that could not be read
+    carries its reason."""
+    from fr.placement.merged import ClientMergedPrs
+
+    quiet.feature("a", rows=[_gated()])
+    sha = quiet.merge("a")
+    assert _walked(quiet).exit_code == 0
+    client = _Client({"merge_commit": sha, "head_oid": None, "labels": [label]})
+    client.list_issue_comments = lambda repo, number: []  # type: ignore[method-assign]
+
+    earlier = {"number": 6, "mergedAt": "2026-11-01T00:00:00Z", "headRefName": "feat/a"}
+    rows = client.list_prs_by_head(REPO, "feat/a")
+    views = {6: {**client.view, "merge_commit": "0" * 40}, 7: client.view}
+    client.list_prs_by_head = lambda repo, branch: [earlier, *rows]  # type: ignore[method-assign]
+    client.pr_view = lambda repo, number: views[number]  # type: ignore[method-assign]
+    asked: list[int] = []
+    events = client.label_events
+    client.label_events = lambda repo, n: (asked.append(n), events(repo, n))[1]  # type: ignore[method-assign,func-returns-value]
+
+    def fold() -> str:
+        folded = _fold(quiet.root, ClientMergedPrs(client, "derio-net/widgets"))  # type: ignore[arg-type]
+        assert _st(folded) == "not-implemented"
+        (notice,) = [n for n in folded.notices if ROW in n]
+        return notice
+
+    notice, instance = fold(), label.removeprefix("gate:").removesuffix("-passed")
+    assert f"carries {label}, but it does not count" in notice and "does not carry" not in notice
+    assert f"fr gate pass --gate {instance}`" in notice
+    assert set(asked) == {7}  # the branch's other merged PR is never counted
+
+    def down(repo: str, number: int) -> list[dict[str, Any]]:
+        raise RuntimeError("HTTP 502: bad gateway")
+
+    client.list_issue_comments = down  # type: ignore[method-assign]
+    notice = fold()
+    assert "PR #7's pass labels count was not read" in notice and "HTTP 502" in notice
+
+
 def test_a_gated_walk_in_the_ledger_does_not_count_with_no_forge(quiet: CleanProduct) -> None:
     quiet.feature("a", rows=[_gated()])
     quiet.merge("a")
@@ -679,6 +722,20 @@ class _Client:
 
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         return self.view
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return [{"event": "labeled", "label": n, "actor": "op", "created_at": "x"}
+                for n in self.view.get("labels") or []]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        return "write"
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """fr passed the tester gate (only-operator-approves R7)."""
+        return [{"body": "<!-- fr:gate-pass tester -->", "author": "op", "association": "MEMBER"}]
+
+    def read_file(self, repo: str, path: str) -> str:
+        raise RuntimeError("HTTP 404: Not Found")
 
 
 @pytest.mark.parametrize(
