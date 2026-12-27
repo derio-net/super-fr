@@ -1764,3 +1764,8 @@ A verdict of its own, `approval-unread`: the driver's move, no need for the oper
 - **Effect (from reading the code):** until the next good collect, #12 has no "Needs tester" card. A gate whose rows are all walked is not passed by the driver when the PR is loose. The repo's unread note does show.
 - **Fix:** when a pass-label read fails, return the held PRs found so far together with the `GatedUnread` entry. `gated_reads` already treats the repo as unread in that case.
 - **Scope:** in, because the pass-label lists are new reads in the same `try`.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-27T08:34:41+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: A failed pass-label list in collect discards the held PRs already read, so their tester and DevOps cards and the driver's pass of loose walked gates disappear until the next good collect
+
+Held PRs already read stay beside the unread note. Tests: test_gate_pass_readers, test_gate_pass_collect. ca63f19c5f
