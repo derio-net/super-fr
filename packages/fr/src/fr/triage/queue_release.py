@@ -41,17 +41,16 @@ class ReleaseRefusedError(ReleaseProgramError):
 class ReleaseInputs:
     """What the driver read for one train: *tags* (name -> commit), the PRs merged since the
     last final (*merged*, each a forge record with its `labels` names, `opsPrePass: verified`
-    when its ops-pre pass was verified, and `lifecycleWaits`, what its runs' published
-    obligations still owe, which a slot PR's record holds too), *earlier* (head branch -> every
-    PR merged
-    from it), the `fr` commit the fragments are read at (*fr_sha*, None under `repo`), the
-    repo's environments, and *unknown*: why the gate state cannot be read (None: it can)."""
+    when its ops-pre pass was verified, `lifecycleWaits`, what its runs' published obligations
+    still owe, which a slot PR's record holds too, and under quiet `frCommit` and `frPrevious`,
+    where `fr` stood for it: `fr.release_fragments.place`), the release's `fr` commit
+    (*fr_sha*, None under `repo`), the repo's environments, and *unknown*: why the gate state
+    cannot be read (None: it can)."""
 
     tags: Mapping[str, str]
     last_final: str | None
     since: str | None
     merged: Sequence[Mapping[str, Any]]
-    earlier: Mapping[str, Sequence[Mapping[str, Any]]]
     fr_sha: str | None
     envs: FinalEnvs = None
     envs_missing: str | None = None
@@ -96,7 +95,8 @@ class _Forge:
 
 
 def _fragment_record(pr: Mapping[str, Any]) -> dict[str, Any]:
-    keys = ("number", "headRefName", "mergedAt", "isCrossRepository", "headRepositoryOwner")
+    keys = ("number", "headRefName", "mergedAt", "isCrossRepository", "headRepositoryOwner",
+            "frCommit", "frPrevious")  # fmt: skip
     return {k: pr[k] for k in keys if k in pr}
 
 
@@ -104,7 +104,8 @@ def slot_facts(
     inputs: ReleaseInputs, prs: Sequence[int], at: datetime, *, version: str | None = None
 ) -> dict[str, Any]:
     """The facts for a slot holding the PRs *prs* (front first), each read as merged at *at*
-    (the slot's build): the merged PRs since the last final plus the slot's. A slot PR whose
+    (the slot's build): the merged PRs since the last final plus the slot's, whose fragments
+    are read at the `fr` tip. A slot PR whose
     labels were not read, or a gate state already unknown, makes `waiting` null (R35a: an
     unknown gate state gives a candidate, never a final). *version*: the number the operator
     asked for (`fr triage queue release --version`, R52), else none."""
@@ -116,7 +117,8 @@ def slot_facts(
         if record is None or record.get("labels") is None:
             unread = unread or f"the labels of PR #{n} were not read"
             record = {"number": n, "labels": []} if record is None else record
-        slot.append({**record, "number": n, "mergedAt": stamp})
+        tip = {} if inputs.fr_sha is None else {"frCommit": inputs.fr_sha}
+        slot.append({**record, "number": n, "mergedAt": stamp, **tip})
     every = [*inputs.merged, *slot]
     waiting: list[dict[str, Any]] | None = None
     if unread is None:
@@ -129,7 +131,6 @@ def slot_facts(
             {"number": w.number, "gates": list(w.gates), "final": list(w.final)}
             for w in status.waiting
         ]
-    heads = {str(p.get("headRefName")) for p in every if p.get("headRefName")}
     extra = {} if version is None else {"version": version}
     return {
         **extra,
@@ -140,9 +141,6 @@ def slot_facts(
         "environments": None if inputs.envs is None else dict(inputs.envs),
         "fr_sha": inputs.fr_sha,
         "prs": [_fragment_record(p) for p in every],
-        "earlier": {
-            h: [_fragment_record(p) for p in inputs.earlier.get(h, ())] for h in sorted(heads)
-        },  # fmt: skip
     }
 
 

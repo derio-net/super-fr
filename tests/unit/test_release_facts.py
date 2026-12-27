@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
+from fr.ghclient import RELEASE_PAGE_CAP, HeadChange
 from fr.hostclient import FORGE_ERRORS
 from fr.triage import release_facts
 from fr.triage.gitseam import Checkout, GitError
@@ -96,7 +98,7 @@ def test_a_pr_with_no_base_branch_makes_the_gate_state_unknown(tmp_path: Path) -
 
 
 def _by_head(number: int, base: str = "main") -> dict[str, object]:
-    return {"number": number, "mergedAt": "2026-12-02T00:00:00Z", "headRefName": "feat/x",
+    return {"number": number, "mergedAt": f"2026-12-0{number}T00:00:00Z", "headRefName": "feat/x",
             "isCrossRepository": True, "headRepositoryOwner": {"login": "alice"},
             "baseRefName": base}  # fmt: skip
 
@@ -114,7 +116,7 @@ def test_a_forks_fragment_is_counted_under_its_owner(
     facts = slot_facts(_inputs(monkeypatch, client, placement="quiet"), [], datetime.now(UTC))
     (pr,) = facts["prs"]
     assert pr["isCrossRepository"] and pr["headRepositoryOwner"] == {"login": "alice"}
-    assert [p["headRepositoryOwner"]["login"] for p in facts["earlier"]["feat/x"]] == ["alice"] * 2
+    assert pr["frCommit"] == F and pr["frPrevious"] == E  # the fork's own earlier merge, #3
 
 
 def test_a_fork_whose_prs_the_backend_cannot_list_names_no_owner(
@@ -130,10 +132,10 @@ def test_a_fork_whose_prs_the_backend_cannot_list_names_no_owner(
 def test_an_earlier_merge_into_another_branch_stales_no_fragment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = FakeClient({7: _view([])})
+    client = FakeClient({7: {**_view([]), "head_repo": "alice/r"}})
     client.by_head = [_by_head(3), _by_head(5, base="feat/base"), _by_head(7)]
-    got = _inputs(monkeypatch, client, placement="quiet")
-    assert [p["number"] for p in got.earlier["feat/x"]] == [3, 7]
+    (pr,) = _inputs(monkeypatch, client, placement="quiet").merged
+    assert pr["frPrevious"] == E  # where fr stood at #3's merge, not at #5's
 
 
 def test_the_forges_pr_wins_over_another_number_in_the_subject(tmp_path: Path) -> None:
@@ -157,6 +159,7 @@ def test_a_commit_whose_pr_cannot_be_read_makes_the_gate_state_unknown(tmp_path:
 # -- release_inputs and release_run (lens l-tests-r1, l-security-r2, l-errors-r1) --------------
 
 A, B = "a" * 40, "b" * 40
+E, F = "e" * 40, "f" * 40  # fr was created at E on Dec 1st and pushed to F, its tip, on the 4th
 PASSED = ["gate:ops-pre", "gate:ops-pre-passed"]
 
 
@@ -165,12 +168,13 @@ class FakeCheckout:
 
     def __init__(self, follows: bool = False) -> None:
         self.follows = follows
+        self.refreshed: list[str] = []
 
     def committed_at(self, sha: str) -> str:
         return "2026-12-01T00:00:00Z"
 
     def refresh_remote_branch(self, branch: str) -> None:
-        pass
+        self.refreshed.append(branch)
 
     def rev_parse(self, ref: str) -> str:
         return "f" * 40
@@ -179,9 +183,27 @@ class FakeCheckout:
         return self.follows
 
 
+class FakeGit:
+    """`fr.release_fragments.ReleaseGit` over a line of commits no release commit holds."""
+
+    def __init__(self, root: Path, tip: str) -> None:
+        pass
+
+    def is_ancestor(self, older: str, newer: str) -> bool:
+        return older == newer or (older, newer) == (E, F)
+
+    def release_fr_commit(self, landing: str) -> str | None:
+        return None
+
+
 class FakeClient:
     def __init__(self, views: dict[int, dict[str, object] | Exception]) -> None:
         self.views = views
+        self.moves: list[HeadChange] | Exception = [
+            HeadChange("2026-12-04T00:00:00Z", E, F, False),
+            HeadChange("2026-12-01T00:00:00Z", "0" * 40, E, False),
+        ]
+        self.move_reads: list[int] = []
         self.by_head: list[dict[str, object]] = []
         self.by_commit: dict[str, list[int]] = {}
         self.bases: dict[int, str | None] = {}
@@ -196,6 +218,13 @@ class FakeClient:
 
     def list_prs_by_head(self, repo: str, head: str) -> list[dict[str, object]]:
         return self.by_head
+
+    def branch_moves(self, repo: str, branch: str, pages: int = 30) -> Iterator[HeadChange]:
+        assert branch == "fr"
+        self.move_reads.append(pages)
+        if isinstance(self.moves, Exception):
+            raise self.moves
+        yield from self.moves
 
     def prs_for_commit(self, repo: str, sha: str) -> list[dict[str, object]]:
         if self.commit_error is not None:
@@ -226,6 +255,7 @@ def _inputs(
     entries: Sequence[EntryInput] = (),
 ) -> release_facts.ReleaseInputs:
     monkeypatch.setattr(release_facts, "read_tags", lambda c: {"v1.0.0": "c" * 40})
+    monkeypatch.setattr(release_facts, "RepoGit", FakeGit)
     commits = [release_facts.Landing(f"{n:040x}", "2026-12-02T00:00:00Z", n)
                for n in client.views if n not in {e.pr for e in entries}]  # fmt: skip
     monkeypatch.setattr(release_facts, "landings", lambda c, since, default: commits)
@@ -417,3 +447,133 @@ def test_typed_obligations_that_cannot_be_read_make_the_gate_state_unknown(
     got, facts = _waiting(monkeypatch, client, () if landed else (entry,))
     assert facts["waiting"] is None  # type: ignore[index]
     assert "#42" in got.unknown and "HTTP 502" in got.unknown  # type: ignore[attr-defined]
+
+
+# -- where fr stood for each PR (spec 2026-12-batch-release-fragment-pin R1, R2, R5) ------------
+
+
+def test_fr_is_refreshed_after_the_default_branch_and_read_in_one_log(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checkout = FakeCheckout()
+    client = FakeClient({7: _view([]), 8: _view([])})
+    got = _inputs(monkeypatch, client, placement="quiet", checkout=checkout)
+    assert checkout.refreshed == ["main", "fr"]
+    assert client.move_reads == [RELEASE_PAGE_CAP]  # one log, read as deep as a release may
+    assert [(p["number"], p["frCommit"], p["landing"]) for p in got.merged] == [
+        (7, E, f"{7:040x}"), (8, E, f"{8:040x}")
+    ]  # fmt: skip
+
+
+def test_under_repo_no_push_log_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    checkout = FakeCheckout()
+    client = FakeClient({7: _view([])})
+    client.moves = AssertionError("read")
+    got = _inputs(monkeypatch, client, checkout=checkout)
+    assert checkout.refreshed == ["main"] and "frCommit" not in got.merged[0]
+
+
+def test_a_pr_that_cannot_be_placed_builds_no_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = FakeClient({7: _view([])})
+    client.moves = FORGE_ERRORS[0]("HTTP 502")
+    with pytest.raises(ReleaseProgramError, match=r"PR #7: .*HTTP 502"):
+        _inputs(monkeypatch, client, placement="quiet")
+
+
+def test_a_slots_pr_is_read_at_the_fr_tip(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.triage.queue_release import slot_facts
+
+    client = FakeClient({42: {**_view([]), "head_repo": "o/r"}})
+    client.by_head = [{**_by_head(3), "isCrossRepository": False, "headRepositoryOwner": None}]
+    entry = EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=42, title="t",
+                       head=B, head_ref="feat/x")  # fmt: skip
+    got = _inputs(monkeypatch, client, placement="quiet", entries=[entry])
+    facts = slot_facts(got, [42], datetime(2026, 12, 9, tzinfo=UTC))
+    (pr,) = facts["prs"]
+    assert (pr["number"], pr["frCommit"], pr["frPrevious"]) == (42, F, E)
+    assert "earlier" not in facts
+
+
+# -- one table of histories through the driver's path and the check's ------------------------
+
+
+def _history(tmp_path: Path, case: str) -> tuple[Any, list[dict[str, object]], dict[str, Any]]:
+    """A clone with a bare origin, its `fr` push log, the check's records of the PRs merged
+    since v1.0.0 and the PRs merged from each head (`list_prs_by_head`)."""
+    from tests.unit.release_fragments_support import Sandbox, feature, fragment, run_git
+
+    box = Sandbox(tmp_path / "clone")
+    run_git(box.root, "tag", "v1.0.0")
+    a = "features/2026-12/a"
+    files = {f"{a}/feature.yaml": feature("feat/x"), f"{a}/change.yaml": fragment()}
+    first = box.fr("2026-12-20T09:00:00Z", files)
+    earlier: list[dict[str, object]] = []
+    if case == "reused far back":
+        earlier.append({"number": 1, "headRefName": "feat/x", "isCrossRepository": False,
+                        "mergedAt": "2026-12-20T09:30:00Z", "baseRefName": "main"})  # fmt: skip
+        for hour in range(10, 16):
+            box.fr(f"2026-12-20T{hour}:00:00Z")
+        merged_at = "2026-12-20T16:30:00Z"
+    else:
+        box.fr("2026-12-20T12:00:00Z", {f"{a}/change.yaml": fragment("major", "edited")},
+               dated="2026-12-20T08:00:00Z")  # fmt: skip
+        merged_at = "2026-12-20T13:00:00Z" if case == "train" else "2026-12-20T11:00:00Z"
+    landing = box.main("feat: x (#2)")
+    if case == "train":
+        box.main("release: v1.0.1-rc.1", f"fr-commit: {first}\nlast-final: v1.0.0", bot=True)
+    pr = {"number": 2, "headRefName": "feat/x", "isCrossRepository": False,
+          "mergedAt": merged_at, "baseRefName": "main"}  # fmt: skip
+    earlier.append(pr)
+    origin = tmp_path / "origin.git"
+    run_git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    run_git(box.root, "remote", "add", "origin", str(origin))
+    run_git(box.root, "push", "-q", "origin", "main", "fr", "--tags")
+    check = [{k: v for k, v in pr.items() if k != "baseRefName"} | {"landing": landing}]
+    return box, check, {"feat/x": earlier}
+
+
+@pytest.mark.parametrize("case", ["edited after", "reused far back", "train"])
+def test_the_driver_and_the_check_place_the_same(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    import release_forge
+    from fr.commands import release_cmd
+    from fr.ghclient import branch_moves_of
+
+    from tests.unit.release_fragments_support import gh_reads, place_in_process
+
+    for module in (release_facts, release_cmd):
+        monkeypatch.setattr(module, "RELEASE_PAGE_CAP", 2)
+    monkeypatch.setattr(release_forge, "FR_PAGE_CAP", 2)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    box, check, earlier = _history(tmp_path, case)
+    pages = box.pages()
+
+    class Forge(FakeClient):
+        def branch_moves(self, repo: str, branch: str, pages_: int = 30) -> Iterator[HeadChange]:
+            read = iter(pages)
+            return branch_moves_of(lambda _c: (lambda p: (p["entries"], p["next"]))(next(read)),
+                                   pages_)  # fmt: skip
+
+    client = Forge({2: {**_view([]), "head_ref": "feat/x"}})
+    client.by_head = earlier["feat/x"]
+    driver = release_facts.release_inputs(
+        Checkout(box.root), client, "o/r", "main", [], placement="quiet", envs=None,
+        envs_missing=None,
+    )  # fmt: skip
+    fr_tip = box.moves[0].after
+    cmds = release_forge.Commands(gh_read=gh_reads(box.moves, earlier), place=place_in_process)
+    checked = release_forge.placed_prs(box.root, cmds, check, fr_tip)
+
+    def keys(prs: Sequence[Any]) -> list[tuple[object, ...]]:
+        return [(p["number"], p["frCommit"], p.get("frPrevious", "-")) for p in prs]
+
+    assert keys(driver.merged) == keys(checked)
+    want = {"edited after": box.moves[-1].after, "train": box.moves[-1].after,
+            "reused far back": fr_tip}  # fmt: skip
+    assert driver.merged[0]["frCommit"] == want[case]
+    if case == "reused far back":  # the log is cut before the previous merge
+        assert driver.merged[0]["frPrevious"] == box.moves[3].before

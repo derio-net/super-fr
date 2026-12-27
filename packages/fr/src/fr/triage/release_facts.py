@@ -13,6 +13,12 @@ default branch's first-parent line after that tag (#2085): a squash whose messag
 names none (`Merge pull request #N` or `(#N)`: a pushed landing it left closed unmerged). A
 commit with neither is a direct push, or a release commit, and holds nothing.
 `scripts/release_forge.py`'s `landed_prs` is the same rule for the check before the tag.
+
+Under quiet each merged PR's record also says where `fr` stood for it, by the forge's push log
+(`fr.release_fragments.place`, spec 2026-12-batch-release-fragment-pin): `frCommit`, the
+commit its fragment is read at, and `frPrevious`, where `fr` stood at the previous merge from
+its head. The check before the tag places them with the same code from the same inputs. A
+slot's own PRs are read at the `fr` tip. A PR that cannot be placed builds no slot.
 """
 
 from __future__ import annotations
@@ -23,9 +29,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from fr.gates import FinalEnvs
+from fr.ghclient import RELEASE_PAGE_CAP
 from fr.hostclient import FORGE_ERRORS
 from fr.reason_text import safe_reason
+from fr.release_fragments import PlaceError, PlaceGitError, RepoGit, place
 from fr.release_status import last_final_tag
+from fr.triage.baseline import push_log
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError, git
 from fr.triage.ops_pre_pass import Follows, lifecycle_waits, ops_pre_verified, vouched_passes
@@ -134,10 +143,13 @@ def release_inputs(
     last = last_final_tag(tags)
     since = checkout.committed_at(tags[last]) if last else None
     checkout.refresh_remote_branch(default)
-    fr_sha = checkout.rev_parse("refs/remotes/origin/fr") if placement == "quiet" else None
+    fr_sha = None
+    if placement == "quiet":  # after the default branch: its tip holds every merge listed
+        checkout.refresh_remote_branch("fr")
+        fr_sha = checkout.rev_parse("refs/remotes/origin/fr")
     unknown: str | None = None
     merged: list[dict[str, Any]] = []
-    dates: dict[int, str] = {}  # newest first: a PR of several commits keeps its last one's
+    dates: dict[int, tuple[str, str]] = {}  # newest first: a PR of several commits keeps its last
     for commit in landings(checkout, tags.get(last) if last else None, default):
         try:
             merges = [p for p in client.prs_for_commit(repo, commit.sha) if p.get("merged")]
@@ -150,14 +162,14 @@ def release_inputs(
             )
             brought = []
         for number in brought or ([] if commit.named is None else [commit.named]):
-            dates.setdefault(number, commit.date)
-    for number, date in sorted(dates.items()):
+            dates.setdefault(number, (commit.date, commit.sha))
+    for number, (date, landing) in sorted(dates.items()):
         try:
             view = client.pr_view(repo, number)
         except FORGE_ERRORS as exc:
             unknown = unknown or f"PR #{number} could not be read ({exc})"
             continue
-        record = {**_record(view, number, repo), "mergedAt": date}
+        record = {**_record(view, number, repo), "mergedAt": date, "landing": landing}
         if record["labels"] is None:
             unknown = unknown or f"the labels of PR #{number} were not read"
             record["labels"] = []
@@ -192,28 +204,53 @@ def release_inputs(
                                                                      base=checkout.default_ref),
                               slot[entry.pr])  # fmt: skip
         unknown = unknown or unread
-    earlier: dict[str, list[dict[str, Any]]] = {}
-    if fr_sha is not None:  # p5-r2: a reused head does not inherit the last PR's fragment
-        heads = {str(p["headRefName"]) for p in [*merged, *slot.values()] if p["headRefName"]}
-        for head in sorted(heads):
-            prs = client.list_prs_by_head(repo, head)
-            if len(prs) >= HEAD_LIMIT:
-                raise ReleaseProgramError(f"the PRs merged from {head!r} reached the read's limit")
-            # as the check before the tag: a merge into another branch released nothing
-            earlier[head] = [p for p in prs if p.get("mergedAt")
-                             and p.get("baseRefName") in (None, default)]  # fmt: skip
-        by_number = {int(p["number"]): p for prs in earlier.values() for p in prs}
-        for record in merged:  # the forge's merge time, where it has one
-            if (known := by_number.get(int(record["number"]))) is not None:
-                record["mergedAt"] = known["mergedAt"]
-                # A fork's fragment is filed under its owner, named only when this read lists
-                # the fork's PRs: a REST one does not, and an earlier PR's fragment would then
-                # count as this one's.
-                record["headRepositoryOwner"] = known.get("headRepositoryOwner")
+    if fr_sha is not None:
+        merged, slot = _placed(checkout, client, repo, default, fr_sha, merged, slot)
     return ReleaseInputs(
-        tags=tags, last_final=last, since=since, merged=merged, earlier=earlier, fr_sha=fr_sha,
-        envs=envs, envs_missing=envs_missing, unknown=unknown, slot_prs=slot,
+        tags=tags, last_final=last, since=since, merged=merged, fr_sha=fr_sha, envs=envs,
+        envs_missing=envs_missing, unknown=unknown, slot_prs=slot,
     )  # fmt: skip
+
+
+def _placed(
+    checkout: Checkout,
+    client: Any,
+    repo: str,
+    default: str,
+    fr_sha: str,
+    merged: list[dict[str, Any]],
+    slot: dict[int, dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[int, dict[str, Any]]]:
+    """*merged* and *slot*'s records with where `fr` stood for each (`place`): the PRs merged
+    from each head before, read once, and one push log of `fr` for the release. A slot's PRs
+    are read at *fr_sha*. Raises `ReleaseProgramError` naming the PR that cannot be placed."""
+    earlier: dict[str, list[dict[str, Any]]] = {}  # p5-r2: a reused head inherits nothing
+    heads = {str(p["headRefName"]) for p in [*merged, *slot.values()] if p["headRefName"]}
+    for head in sorted(heads):
+        prs = client.list_prs_by_head(repo, head)
+        if len(prs) >= HEAD_LIMIT:
+            raise ReleaseProgramError(f"the PRs merged from {head!r} reached the read's limit")
+        # as the check before the tag: a merge into another branch released nothing
+        earlier[head] = [p for p in prs if p.get("mergedAt")
+                         and p.get("baseRefName") in (None, default)]  # fmt: skip
+    by_number = {int(p["number"]): p for prs in earlier.values() for p in prs}
+    for record in merged:  # the forge's merge time, where it has one
+        if (known := by_number.get(int(record["number"]))) is not None:
+            record["mergedAt"] = known["mergedAt"]
+            # A fork's fragment is filed under its owner, named only when this read lists
+            # the fork's PRs: a REST one does not, and an earlier PR's fragment would then
+            # count as this one's.
+            record["headRepositoryOwner"] = known.get("headRepositoryOwner")
+    log = push_log(lambda: client.branch_moves(repo, "fr", RELEASE_PAGE_CAP))
+    git_reads = RepoGit(checkout.path, f"refs/remotes/origin/{default}")
+    try:
+        placed = place(merged, earlier, fr_sha, log, git_reads)
+        own = place(list(slot.values()), earlier, fr_sha, log, git_reads, unlanded=set(slot))
+    except (PlaceError, PlaceGitError) as exc:
+        raise ReleaseProgramError(
+            f"where fr stood for a merged PR cannot be told, so no slot is built: {exc}"
+        ) from exc
+    return placed, {int(r["number"]): r for r in own}
 
 
 def release_run(

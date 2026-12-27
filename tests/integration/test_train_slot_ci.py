@@ -60,7 +60,7 @@ def test_rebuilt_slot_passes_tag_judge_and_docs(
     for name, commit in tags.items():
         git(w.clone, "tag", name, commit)
     inputs = ReleaseInputs(tags=tags, last_final=tag, since=None, merged=[],
-                           earlier={}, fr_sha=None)  # fmt: skip
+                           fr_sha=None)  # fmt: skip
     run = ReleaseRun(("python3", "scripts/release_program.py"), lambda _: inputs)
     # Force the second commit-tree call down the date retry path on a rebuild.
     for role in ("AUTHOR", "COMMITTER"):

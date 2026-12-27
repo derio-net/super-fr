@@ -105,7 +105,7 @@ def test_the_release_programs_stderr_tail_is_redacted(tmp_path: Path) -> None:
         def snapshot_export(self, tree: Path, tracked: object, *, own_git: bool) -> dict:
             return {}
 
-    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[],
                            fr_sha=None)  # fmt: skip
     run = queue_exec.ReleaseRun(program=("./rel",), inputs=lambda e: inputs)
     for code in (1, 3):

@@ -660,7 +660,7 @@ class _TrainDriver(Driver):
         def inputs(entries: Any) -> ReleaseInputs:
             slot = {e.pr: {"number": e.pr, "labels": [], "headRefName": e.head_ref}
                     for e in entries}  # fmt: skip
-            return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+            return ReleaseInputs(tags={}, last_final=None, since=None, merged=[],
                                  fr_sha=None, slot_prs=slot)  # fmt: skip
 
         from dataclasses import replace as _replace

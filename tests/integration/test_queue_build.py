@@ -728,7 +728,7 @@ def _run(**facts: object) -> ReleaseRun:
     def inputs(entries: object) -> ReleaseInputs:
         slot = {e.pr: {"number": e.pr, "labels": [], "headRefName": e.head_ref}
                 for e in entries}  # type: ignore[attr-defined]  # fmt: skip
-        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[],
                              fr_sha=None, slot_prs=slot, **facts)  # type: ignore[arg-type]  # fmt: skip
 
     return ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
@@ -809,7 +809,7 @@ def test_a_program_that_refuses_builds_no_slot(tmp_path: Path) -> None:
     w = _release_world(tmp_path)
 
     def inputs(entries: object) -> ReleaseInputs:
-        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[],
                              fr_sha=None, unknown=None)  # fmt: skip
 
     run = ReleaseRun(program=(sys.executable, "-c", "import sys; print('{}'); sys.exit(3)"),

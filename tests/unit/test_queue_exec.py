@@ -1240,7 +1240,7 @@ def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> Non
     slot = {2: {"number": 2, "labels": ["gate:tester"], "headRefName": "feat/b"},
             3: {"number": 3, "labels": None, "headRefName": "feat/c"}}  # fmt: skip
     inputs = ReleaseInputs(tags={"v1.0.0": "t" * 40}, last_final="v1.0.0",
-                           since="2026-11-19T00:00:00Z", merged=merged, earlier={},
+                           since="2026-11-19T00:00:00Z", merged=merged,
                            fr_sha=None, slot_prs=slot)  # fmt: skip
     assert slot_facts(inputs, [], NOW)["waiting"] == []
     unvouched = replace(inputs, merged=[{k: v for k, v in merged[0].items()
@@ -1445,7 +1445,7 @@ def test_a_release_program_that_answers_no_json_names_its_stderr(
         def snapshot_export(self, tree: Path, tracked: object, *, own_git: bool) -> dict[str, str]:
             return {}
 
-    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[],
                            fr_sha=None)  # fmt: skip
     run = queue_exec.ReleaseRun(program=("./rel",), inputs=lambda e: inputs)
     with pytest.raises(queue_exec.MergeStopError) as raised:
