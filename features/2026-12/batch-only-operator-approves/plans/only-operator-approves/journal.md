@@ -1889,3 +1889,8 @@ The page says the walker walks only what is not recorded yet. c2c31fdea6
 - **Case:** a later PR changes only who counts as on a run, in `fr_approval_run_workspace`. `fr docs check` then asks for no page, and the list goes stale unnoticed. A matcher change that also edits `approval.ts` flags only `docs/omp.md` and `docs/reference/install.md`, which link to the list but do not hold it.
 - **Fix:** add both hook files and `packages/fr-harness-core/src/approval.ts` to the `covers:` of `docs/merge-protection.md`, and `fr-approval-guard.sh` to that of `docs/explainers/fr-isolation.md`.
 - **Scope:** in, because this change added both the hooks and the sections that describe them.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-27T08:36:49+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: No page covers fr-approval-command.sh or fr-approval-guard.sh, so fr docs check will not flag merge-protection.md's list of refused commands when the guard changes
+
+The guard's files are in the `covers:` of merge-protection.md and fr-isolation.md. c2c31fdea6
