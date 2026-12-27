@@ -2040,3 +2040,8 @@ The table is gone. The page gives the three answers a page shows, says that the 
 - **Effect:** a listed login's label followed by a push is an ordinary case, and the page's own rule gives the wrong answer for it.
 - **Fix:** "In a repo with the list, a row about another account, or about an adder that was not read, wins over a later push. When an account that may approve added the label, the later push wins." The next sentence, about a repo without the list, can stay.
 - **Scope:** `in`, because 7a104458db wrote this sentence.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-27T10:25:12+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: fr-triage.md says the row about who added the label wins over a later push in a repo with approvers:, which reads as approved for a listed login's label after a push, but the board shows it as not read (recorded) or not counted (none)
+
+The table is gone. The page gives the three answers a page shows, says that the driver decides, and that a page can ask for a label the driver still counts.
