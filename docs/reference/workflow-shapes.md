@@ -294,16 +294,26 @@ warning, and nothing is marked.
 **A review that is abandoned or issued again keeps what it found.** `fr run claim …
 --abandoned` and `fr run advance --redispatch` write every finding its reviewers and
 checkers returned into the review's journal, in the same commit as the cursor: fixed when a
-check said so, open otherwise. Where fr cannot read the returns, the findings of the draft
-step record are kept, all open. An id is never used twice: each brief gives the next free
+check said so, open otherwise, with the link its reviewer gave it. A findings block fr cannot
+parse is kept whole, as one open finding that quotes it, and the second of two findings under
+one id gets the next free id. Where fr cannot read a return or a block, the findings of the
+draft step record are kept too, all open. fr says which of these it did. An id is never used twice: each brief gives the next free
 id, and a returned id that an earlier finding holds is refused. The new brief lists the
 earlier findings with their states. Its reviewer answers each open one: a
 `prior-findings` block line `<id> | fixed | <evidence>`, or a new id whose summary ends
 `(same as <id>)`. That link goes into the journal as `same-as`, and fr then counts the two
 as one finding with the newer one's state, in the gates, the pull request and close-out.
+Only the record of that review may hold the link, and only as the reviewer returned it.
+
+Where fr can read no return at all, as on Hermes, the record of the reissued review says what
+became of an earlier finding, and fr notes `unobserved=reviewer-return`. A link is refused
+there. In a lens review, a finding whose lens has left the set goes to the reviewer of one
+remaining lens. With no lens left, fr refuses while such a finding is open and names the lens to
+add again.
 
 These need the run cursor at version 15, the journal at 7 and the step record at 15. Each
-hop only moves the stamp.
+hop only moves the stamp, and a review that is held while fr is upgraded stays valid: its ticket
+does not see the stamp of the journal, spec or plan it was issued over.
 
 ## The run's own leftovers
 

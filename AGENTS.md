@@ -211,8 +211,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `checkers.py` reads who answered and what the review's agents returned, `review_limit.py`
     holds the limit of 3 rounds and the operator's one answer at it, and `review_lineage.py`
     keeps an abandoned review's findings (written with the cursor by
-    `writes.save_run_state_noted`), never reuses an id and checks `same-as` links. The `run`
-    kind is at version 15 for these transitions (stamp-only hop `fr.artifacts.run_fix_check`).
+    `writes.save_run_state_noted`), never reuses an id and checks `same-as` links; its
+    `lineage` is the one answer to which findings are earlier ones, read from the attempts and
+    `Ticket.journaled`, never from time stamps. The `run` kind is at version 15 for these
+    transitions (stamp-only hop `fr.artifacts.run_fix_check`). A ticket pins a stamped input
+    with its stamp at `ArtifactKind.pinned_at`, so a stamp-only hop moves no held unit's input.
     `ready/refresh.py` is the one fetch before a listing, for the command and
     `RunSource`; the listing's git processes follow the live runs, never the merged.
     What only this host cannot read (`Reader.lose`, `Run.unread`) is named, and the run
