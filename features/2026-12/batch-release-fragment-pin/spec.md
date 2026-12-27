@@ -24,17 +24,18 @@ fragment's digest and a later change voids it; the protected review record of
 
 | ID | Requirement |
 |----|-------------|
-| R1 | Under quiet, a release reads a merged PR's change fragment as `fr` stood just before the merge, and never later than the one `fr` commit the release records. The forge's push log says where `fr` stood. No date written in a commit of `fr` decides anything in the release or its check. |
+| R1 | Under quiet, a release reads a merged PR's change fragment as `fr` stood just before the merge. It never reads it later than the `fr` commit that this release records, nor later than the one recorded by the first release commit on the default branch that holds the PR, so a candidate and its final read the same fragment. The forge's push log says where `fr` stood. No date written in a commit of `fr` decides anything in the release or its check. |
 | R2 | A push with the same time as the merge counts as after it. A PR merged before `fr` existed has no fragment. When the log cannot say where `fr` stood (the read fails, it does not reach back, two pushes do not join up, a later push may be missing from it, or the commit it names and the release's own are on no one line), the release is not made and the check does not tag; each says which PR and why. |
-| R3 | A branch name used again does not inherit the last PR's fragment: the fragment counts only when a commit of `fr` after the previous merge from the same head changed it. The previous merge is placed by the push log. When the log does not reach back to it, a fragment changed since the oldest place the log does know counts, and one that was not is refused, never guessed. |
-| R4 | When several features of `fr` name one head, the fragment that a commit changed last, in the order of the history, is the one read. |
-| R5 | The driver and the check before the tag find the commits with the same code, the push-log reader of super-fr#1954. The check reads the log with the workflow's own token, and the code that decides runs with no forge credential, as the gate decision does. |
+| R2a | The log is read as far back as the release needs, well past the 30 pages that bound the other reads of it (about four weeks of `fr` today). When it is really cut before a merge, the refusal names the way out: a final tag set by hand on a later commit of the default branch, after which that merge is no longer asked about. |
+| R3 | A branch name used again does not inherit the last PR's fragment: the fragment counts only when a commit of `fr` after the previous merge from the same head changed it. The previous merge is placed by the push log, at the oldest commit the log knows when it does not reach back that far. A fragment that does not count is left out, the release goes on, and the program's reason and the check's output name the PR. |
+| R4 | When several features of `fr` name one head, the `change.yaml` that a commit changed last, in the order of the history, is the one read. |
+| R5 | The driver and the check before the tag find the commits with the same code, the push-log reader of super-fr#1954, from the same inputs, and so give the same answer for the same history. The check reads the log with the workflow's own token, and the code that decides runs with no forge credential, as the gate decision does. |
 | R6 | Under quiet, an approval records the digest of the PR's change fragment, or that there is none, beside the patch-id. This holds for a batch's PR, for a PR added to the queue by hand and for a preapproval. |
-| R7 | When the fragment differs from the recorded digest (edited, added or removed), the approval is voided like one whose diff changed: the label is removed, the void is recorded, and the comment and the output say that the change fragment changed. A change elsewhere on `fr` voids nothing. |
+| R7 | When the fragment differs from the recorded digest (edited, added or removed), the approval is voided like one whose diff changed: the label is removed, the void is recorded with its cause, and the comment, the output and the board say that the change fragment changed, never that the label was removed or the head moved. A second such void at the same head is said again. A change elsewhere on `fr` voids nothing. |
 | R8 | A first approval is recorded only when the fragment is still the one that stood when the label was added, by the push log. When it changed since, or that cannot be told, nothing is recorded, and the reason and the way out (remove the label and add it again) are said. |
-| R9 | A fragment that cannot be read holds an approval for the pass. It neither voids nor approves. |
-| R10 | An approval recorded before this change, which holds no digest, gains the digest its fragment has on the next pass that finds the approval valid. |
-| R11 | A slot whose PR has another fragment at the release's `fr` commit than its approval recorded is not built. |
+| R9 | Under quiet, a fragment that cannot be read holds an approval for the pass, with the reason. It neither voids nor approves. A pass that has no way to read fragments is such a case, never a pass without the check. |
+| R10 | An approval recorded before this change holds no digest. It is judged by the fragment that stood when the approval was recorded, by the push log: unchanged, it gains that digest; changed, it is voided; when that cannot be told, it is held and the way out (remove the label and add it again) is said. |
+| R11 | A slot is not built, and the reason is given, when its PR has another fragment at the release's `fr` commit than its approval recorded, when that fragment cannot be read, or when the approval holds no digest yet. |
 | R12 | Under `repo` the fragment is in the PR's diff: nothing changes there, and an approval records no digest. |
 | R13 | `docs/fr-writer-trust.md` says what binds a fragment now, what does not, and that the protected review record is not planned. |
 
@@ -53,32 +54,48 @@ Its `At` says whether it is the *newest* move the log holds; then a later one ma
 check. For each merged PR it asks the log for the commit before the merge and limits it to *cap*,
 the release's `fr` commit: a commit that *cap* is an ancestor of gives *cap*; an ancestor of *cap*
 stands, unless it is the log's newest move, which leaves a later push possible and is refused; one
-on neither side is refused. It does the same for the previous merge from the same head, only when
-there is one. It adds two keys to the PR's record: `frCommit` (a commit, or null when `fr` did not
-exist) and `frPrevious` (`{commit, exact}`, absent when there is no previous merge; not exact when
-it is the oldest place the log knows).
+on neither side is refused. It then limits it the same way to the PR's own cap: a train's PR is dated
+by its landing push, later than the build that read its fragment, so the first release commit on the
+default branch's first-parent line that holds the PR's landing commit gives its `fr-commit:`
+trailer. A release commit is one the release bot made with the exact subject, as `judge` reads it.
+
+The previous merge from the same head is placed too, only when there is one, and at the oldest commit
+the log knows when the log does not reach it. `place` adds two keys to the PR's record: `frCommit` (a
+commit, or null when `fr` did not exist) and `frPrevious` (the same, absent when there is no
+previous merge).
 
 - **The driver.** `release_inputs` refreshes `fr` after the default branch, so its tip holds every
   merge it lists, and places the merged PRs through the client's `branch_moves`. A slot's own PRs
   are read at the tip. A place that cannot be told is a `ReleaseProgramError`: no slot is built.
-- **The check.** `release_forge` reads the pages of `repos/<repo>/activity` for `fr` back to the
-  oldest merge it needs, writes them with the PRs to a file, and runs
+- **The check.** `release_forge` reads, for every head among the merged PRs, the PRs merged from it
+  before, as the driver does; then the pages of `repos/<repo>/activity` for `fr`, back past the
+  oldest merge among all of these, so it never stops short of what the driver read. It writes the
+  pages, the PRs with their landing commits and the earlier PRs to a file and runs
   `fr release fragments --from-json FILE` with `credential_free_env`, as it runs
   `fr release status`. The command replays the pages through `ghclient.branch_moves_of`, so page
   rules have one home, and prints the placed records.
+
+`branch_moves` takes the number of pages it may read. The gates keep 30; a release may read 500, a
+stop against a forge that pages for ever, since the reader stops at the oldest merge it needs.
 
 ### Reading the fragment (R1, R3, R4)
 
 `changes.load_released` reads each PR's fragment at `frCommit` and tests freshness with
 `git log --first-parent <previous>..<commit> -- <path>`. `_commit_before` goes, and so does the
 `earlier` reader. `clean_fragment_path` picks among several features by the newest commit that
-touched one of their files. `last_change` and `is_fresh` stay for `check-change-fragment.py` alone:
-it tells an author whether the PR still owes a fragment and decides nothing about a release.
+touched one of their `change.yaml` files, and no other file of theirs. `load_released` already
+answers the PRs that contribute nothing; those left out because their fragment is the last PR's are
+now named in the program's `why` and in the check's output. `last_change` and `is_fresh` stay for
+`check-change-fragment.py` alone: it tells an author whether the PR still owes a fragment and decides
+nothing about a release.
 
 The program runs from the tip of `main`, and a driver that is one release behind sends no
-`frCommit`. The program then reads at `fr_sha`, with no date. The check places every PR itself, so
-a release whose number comes out differently is not tagged. Without this, the release that carries
-the new driver could never be made.
+`frCommit`. The program then reads at `fr_sha` and tests no freshness, since the facts place no
+merge, and its `why` says that the driver's fr is older and names the upgrade. The check places every
+PR itself. For most histories both give the same number; where they do not (a reused branch, an edit
+after the merge), the release is not tagged, and the next one made by an upgraded driver is right.
+The way out is to install fr from `main` on the driver's host. Refusing instead would stop every
+train until that is done, the one that carries the new driver included.
 
 ### The digest (R6 to R11)
 
@@ -88,14 +105,27 @@ The digest is the SHA-256 of the file's bytes, `none` for no fragment, and when 
 name the head, every one of their digests, so the one the release picks is always bound. Files are
 read through the placement's view, never by a path built here.
 
+The release's own reader (`changes.fragment_path_at`) takes the old layout's path first and has its
+own small reader of `feature.yaml`. The digest must cover whatever it could pick, so where fr's view
+cannot vouch for that, the answer is unread, never a digest: a tree that holds both layouts, and a
+`feature.yaml` that is not valid and may name the head, are refusals of the view already. A table of
+trees run through both readers pins it: whenever the script finds a fragment, the digest covers that
+file or is unread.
+
 The driver builds one reader per repository and pass and hangs it on the patch-id reader, as
 `clean_since` is, so every caller of `judge_approval`, `settle_approvals`, `settle_entry_approval`
-and `first_refusal` gets it with no new argument. Under `repo` there is none.
+and `first_refusal` gets it with no new argument. `_NotedPatchIds`, the driver's wrapper, takes it as
+a required argument: `None` only when the placement was read and is `repo`, and a reader whose every
+answer is unread when the clone, the placement or `fr` could not be read (R9).
 
-`ApprovalEvent` and `QueueApprovalEvent` gain `fragment: str | None`, judgements schema 20; an older
-file that holds one is refused. `Void` gains the reason, so the comment, the output and the board say
-"its change fragment changed". `EntryInput` carries the approved digest, and `release_inputs`
-compares it at `fr_sha` (R11).
+`ApprovalEvent` and `QueueApprovalEvent` gain `fragment: str | None` and `voided_by: "fragment" |
+None`, judgements schema 20; an older file that holds either is refused. A fragment changes with no
+move of the head, and a void at the approved head reads as a removed label today
+(`ended_by_label`), so that function, `readiness._voided_sha` and the board's words in `views` ask
+`voided_by`. `Void` carries the cause. The void comment asks for a review of the change fragment, not
+of a new head, and its marker names the new digest beside the head, so a later fragment void at the
+same head is said again. `EntryInput` carries the approved digest, and `release_inputs` compares it
+at `fr_sha` (R11); under `repo` it compares nothing.
 
 The board reads no fragment, as it reads no diff: a label whose fragment moved shows as counted
 until the driver's next pass says otherwise.
@@ -103,26 +133,40 @@ until the driver's next pass says otherwise.
 ### What stays open
 
 A writer who can plant an approval in the triage state can plant a digest too: that is super-fr#1798.
-Between the last pass that judged the approval and the landing, a fragment can still change; the
-release then reads the one at its own recorded commit. An approver who does not read the text is not
-helped. The push log proves something only while `fr` cannot be rewritten, which its ruleset forbids.
+A fragment that changes between a slot's build and its landing is not in the release: every release
+that holds the PR reads the one at the slot's recorded commit, which the approval covers. A PR merged
+by hand has no recorded digest, and its fragment is the one at its merge. An approver who does not
+read the text is not helped. A writer can hold approvals by pushing a feature file that cannot be
+read. The push log proves something only while `fr` cannot be rewritten, which its ruleset forbids.
 A PR the forge closed without marking it merged has no merge time from the forge; it is dated by its
 landing commit on `main`, which only the queue writes.
 
 ### Tests
 
-Sandbox repositories with a bare origin and a recorded push log:
+Where the plan's steps and this section differ, this section holds. Sandbox repositories with a bare
+origin and a recorded push log:
 
 - a commit pushed after the merge with an earlier committer date, an edit and a removal: the release
   and the check read the reviewed fragment;
 - each reason of R2; a push in the second of the merge; a merge before `fr` existed; a log that lags;
 - a reused branch with its old fragment, with a new one, and with a previous merge older than the log;
-- two features of one head, with misleading dates;
-- the driver's records and the check's are equal for the same history;
-- facts with no `frCommit`;
+  the PR left out is named by the program and by the check;
+- two features of one head, with misleading dates, and with a later push to another file of one;
+- a candidate, then an edit of the fragment between the build and the landing, then the final;
+- a log longer than 30 pages, and one that is cut, whose refusal names the way out;
+- one table of histories run through the driver's path and the check's: their records are equal, a
+  previous merge far back and a train's PR among the cases;
+- facts with no `frCommit`, through the program and then the check, for a plain history and for a
+  reused branch;
 - an approval: fragment edited, added, removed, unread, and an unrelated push to `fr`, for a batch's
-  PR and for a queue entry; a first label with a fragment changed after it; an old approval pinned;
-  a preapproval; a slot whose fragment moved; `repo` with no digest.
+  PR and for a queue entry; two fragment voids at one head, and what the board, `readiness` and the
+  comment say of them; a first label with a fragment changed after it; an old approval pinned,
+  voided and held; a preapproval; a slot whose fragment moved, is unread or has no approved digest;
+  `repo` with no digest; an unread clone through the driver's wrapped reader;
+- the table of trees for the digest and `changes.fragment_path_at`.
+
+`tests/scenarios/fr-branch-release-fragments.sh` calls `load_released` and moves to the new rule.
+`README.md` changes with the CLI table.
 
 ## Design shape
 
@@ -138,12 +182,17 @@ Sandbox repositories with a bare origin and a recorded push log:
     commands/release_cmd.py       # fr release fragments --from-json
     triage/
       release_facts.py            # places the merged PRs; compares a slot's digest
+      queue_release.py            # slot_facts passes the two keys on
 +     approved_fragment.py        # FragmentReader: the digest now, and at a time
       approval.py                 # the digest is judged beside the patch-id
-      model.py                    # fragment on both approval events, schema 20
+      model.py                    # fragment and voided_by on both events, schema 20
+      readiness.py, views.py      # a fragment's void is not a removed label
+      queue_exec.py               # EntryInput.fragment
       operator_entries.py         # a preapproval records it
       wave_driver_reads.py        # one reader per repo and pass
-      wave_driver_queue.py        # EntryInput.fragment
+      wave_driver_queue.py        # fills it from the approval
+    ghclient.py, real_gh*.py      # branch_moves takes its page limit
+  scripts/check-change-fragment.py # keeps last_change and is_fresh, for the author's hint
   docs/fr-writer-trust.md         # what binds a fragment now
 ```
 
@@ -151,8 +200,9 @@ Sandbox repositories with a bare origin and a recorded push log:
 label added ──▶ digest at the label time == digest now?  no → not recorded, say why
                      yes → approval {head, patch_id, fragment}
 each pass   ──▶ digest now == recorded?   no → void, like a changed diff
-slot build  ──▶ digest at fr_sha == recorded?   no → not built
-merged PR   ──▶ push log: fr just before the merge, at most fr_sha ──▶ the fragment
+slot build  ──▶ digest at fr_sha == recorded?   no, unread or none → not built
+merged PR   ──▶ push log: fr just before the merge, at most fr_sha and the
+                fr-commit of the first release that holds the PR ──▶ the fragment
                      same code in the driver and in the check before the tag
 ```
 
