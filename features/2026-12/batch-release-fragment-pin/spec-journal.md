@@ -327,3 +327,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=leftovers-feat-batch-release-fragment-pin-9864ab483d8a-a544912b created=2026-12-27T18:09:38+00:00 decided_by=operator -->
 ### leftovers-feat-batch-release-fragment-pin-9864ab483d8a-a544912b · decision · Hand off leftovers-feat-batch-release-fragment-pin-9864ab483d8a-a544912b
+
+<!-- fr:journal kind=decision scope=spec id=leftovers-feat-batch-release-fragment-pin-9864ab483d8a-a544912b-2 created=2026-12-27T18:11:49+00:00 decided_by=operator -->
+### leftovers-feat-batch-release-fragment-pin-9864ab483d8a-a544912b-2 · decision · Hand off
