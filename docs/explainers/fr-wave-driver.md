@@ -142,7 +142,11 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
    its diff void it and remove the label: an edit (even to spaces or to a binary file), a
    block of changes moved to another place in the file, a merge you resolved by hand, and a
    branch rewritten. If git cannot read the diff in one pass, the approval is held for that
-   pass and the label stays.
+   pass and the label stays. Under the quiet placement the change fragment is on `fr`, not
+   in the diff, so the approval also holds the fragment's digest. A later change to the
+   fragment voids the approval the same way, and the comment says the change fragment
+   changed. If the fragment cannot be read, the approval is held. A label added before the
+   fragment last changed is not recorded: remove it and add it again.
 
     Your label is the approval, so taking it off ends the approval. The driver records
     that and writes nothing to the pull request. To approve again, add the label again.
@@ -192,8 +196,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     those pull requests and each pull request of the train from the forge, with its labels.
     From them it works out which gates still wait, and it hands the program that verdict,
     the pull request records and, under the quiet placement, the commit of the `fr` branch.
-    The program reads the change fragments from git itself: under quiet from that `fr`
-    commit, under `repo` from the slot's own `.changes/`. A pull request or a label the
+    The program reads the change fragments from git itself: under quiet each pull request's
+    at the `fr` commit the forge's push log gives for its merge (never later than the
+    release's `fr` commit), under `repo` from the slot's own `.changes/`. A slot whose pull
+    request's fragment is not the approved one is not built. A pull request or a label the
     driver could not read does not stop the build: it makes the gate state unknown, so the
     program can cut a release candidate at most, never a final. The program decides a final,
     a release candidate or none. It computes the number from the tags, never from the

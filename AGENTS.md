@@ -1144,6 +1144,25 @@ read-only and fine to run anywhere. A hand-written `fr_version` floor
 (`>=X.Y.Z,<X.Y.Z` under `packages/*/src`) naming an unreleased version must
 name the predicted one: the base version plus this PR's highest fragment bump.
 
+**A release reads the fragment that was reviewed** (spec
+`2026-12-batch-release-fragment-pin`, #1971). Under quiet each merged PR is placed on `fr` by
+the forge's push log, never by a commit date: `fr.release_fragments.place` puts `frCommit` (the
+commit just before the merge, no later than the release's `fr` commit nor the `fr-commit:` of
+the first release commit that holds the PR; null when `fr` did not exist) and `frPrevious`
+(where `fr` stood at the previous merge from the same head) on each record, through
+`PushLog.before` (a push in the merge's second is after it). The driver places them in
+`fr.triage.release_facts` (one log, `RELEASE_PAGE_CAP` = 500 pages); the check before the tag
+reads the log in `release_forge.placed_prs` and runs `fr release fragments --from-json FILE`
+credential-free, so both use the same code. `changes.load_released` reads at `frCommit` and
+counts a fragment only when a commit after `frPrevious` changed it; one left out is named.
+Facts with no `frCommit` (a driver one release behind) are read at `fr_sha` and the program's
+`why` names the upgrade. An approval holds the fragment's digest too (judgements schema 20:
+`fragment` and `voided_by: fragment` on a batch's and the queue's `approval`;
+`fr.triage.approved_fragment.FragmentReader`, carried as the patch-id reader's `fragments`, None
+under `repo`): a change voids it, an unread one holds it, a first label records only the
+fragment that stood when it was added, and a slot is not built when its PR's fragment at the
+release's `fr` commit is not the approved one.
+
 **A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56).
 Under `queue.release: train` (needs `land: push`, a `queue.release_program`
 argument list and no `version:` block; `release_workflow` and `release_wait_hours` are dropped
