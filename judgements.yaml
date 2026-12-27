@@ -36155,6 +36155,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-27T07:15:29.131875Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -50149,6 +50156,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-27T07:15:38.194439Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -52846,6 +52860,11 @@ batches:
     runner: herdr-core
     handle: t1my
     branch: feat/batch-landing-evidence
+  - kind: approval
+    at: '2026-12-27T07:08:55.790813Z'
+    pr: 2270
+    head: 9eedfae474ec7bfefd09a25fb6cfeecd2c710247
+    patch_id: 0626a231bda6929d310165c046e1e7cef5e4cdb2
 - id: only-operator-approves
   title: Only the operator can approve a merge
   ids:
@@ -52973,6 +52992,11 @@ batches:
     runner: herdr-core
     handle: t1n3
     branch: fix/batch-goal-guidance
+  - kind: approval
+    at: '2026-12-27T07:08:55.790813Z'
+    pr: 2269
+    head: 7858e613ded5c3364fdaa590503dd63b664b76e5
+    patch_id: 17a7e79657212bfce78fbc2cc9ecfd9305062ccc
 - id: review-convergence
   title: A review ends after its fixes are checked
   ids:
@@ -57875,6 +57899,40 @@ queues:
   - kind: queue_merged
     at: '2026-12-26T21:35:20.951977Z'
     main: 60d5553862b229e4d368caba8f080f16f9651c1e
+  - kind: train_open
+    at: '2026-12-27T07:11:11.697721Z'
+    base: 60d5553862b229e4d368caba8f080f16f9651c1e
+    members:
+    - batch: landing-evidence
+    - batch: goal-guidance
+  - kind: queue_built
+    at: '2026-12-27T07:13:36.738017Z'
+    slot: 1
+    sha: 569a47d120acba84a760b7d9c9a1a6e8cb1f6d2f
+    entry:
+      batch: landing-evidence
+    head: 9eedfae474ec7bfefd09a25fb6cfeecd2c710247
+    patch_id: 0626a231bda6929d310165c046e1e7cef5e4cdb2
+    base: 60d5553862b229e4d368caba8f080f16f9651c1e
+    parent: 60d5553862b229e4d368caba8f080f16f9651c1e
+    release:
+      sha: 46dcd7c6615e2d0e3ce69db08e92713bf153495c
+      kind: final
+      version: 11.8.2
+  - kind: queue_built
+    at: '2026-12-27T07:15:08.007028Z'
+    slot: 2
+    sha: 0a885eb0886fc5ec2a3073d6b9b676797b38b81c
+    entry:
+      batch: goal-guidance
+    head: 7858e613ded5c3364fdaa590503dd63b664b76e5
+    patch_id: 17a7e79657212bfce78fbc2cc9ecfd9305062ccc
+    base: 60d5553862b229e4d368caba8f080f16f9651c1e
+    parent: 569a47d120acba84a760b7d9c9a1a6e8cb1f6d2f
+    release:
+      sha: 401ccd7c528b3231d2e58eb84df6c460637ceb97
+      kind: final
+      version: 11.8.2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
