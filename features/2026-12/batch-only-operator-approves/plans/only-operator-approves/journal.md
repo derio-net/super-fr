@@ -2063,3 +2063,12 @@ I changed nothing in the worktree. An untracked `.coverage.CMP00E04C683CA7_local
 ### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: fr-triage.md says a PR added to the queue follows the table in a repo with approvers:, where not counted means a Reviewer card and a Need, but such a PR gets neither: only its queue line says the label does not count
 
 The page says that only the queue line shows it for a pull request added to the queue.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-27T10:27:30+00:00 -->
+### review-lenses · review · Lens review: 20 findings over four rounds, all fixed; the fifth round raised none in any lens
+
+Four lenses, each read by a fresh reviewer in every round: errors 7 findings, security 1, tests 2,
+docs-accuracy 10. The one that mattered most: a failed read of who added a label was taken as an
+answer, so a forge error could end an approver's approval or discard a running train. It is now a
+state of its own that ends nothing and lands nothing. The closing round read 067c5584dd and raised
+nothing. Along the way origin/main was merged in with #2268, #2269 and #2270.

@@ -3,7 +3,7 @@ run: 2026-12-batch-only-operator-approves
 workflow: fr-goal@2
 branch: feat/batch-only-operator-approves
 started: '2026-12-26T09:10:44+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -1300,8 +1300,8 @@ steps:
           returned: '2026-12-27T06:58:57+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-27T10:26:01+00:00'
+    state: done
+    at: '2026-12-27T10:27:41+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1561,8 +1561,18 @@ steps:
             predecessor: ba303ae4c1b593cb6f30f5d0a06276af742f0563768339ed60c88ad4b711aca6
             revision: f4ceb018f8869f33c471b498336630f4038f26b5db0408b86203b65b87165812
             transitions: []
+            receipt: 9ed94e7efdee9613036e257438eb269540acf3afdf4e59129672e98ba4809ae3
+            results: {}
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 57e5a845-1af2-4e24-aabe-305f339d7c15
+          returned: '2026-12-27T10:27:39+00:00'
+          outcome: done
+        evidence:
+          review: review-lenses
+          reviewer: docs-accuracy=LensDocs5,errors=LensErrors5,security=LensSecurity5,tests=LensTests5
+          findings: l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-security-r1,l-tests-r1,l-tests-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-errors-r6,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-errors-r7,l-docs-accuracy-r9,l-docs-accuracy-r10
+          lenses: docs-accuracy=10:none;errors=11:none;security=8:none;tests=9:none
   deliver:
     state: pending
 execution:
