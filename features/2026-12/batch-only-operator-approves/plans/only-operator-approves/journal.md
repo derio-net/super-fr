@@ -1754,3 +1754,13 @@ The checker matches `http 404` or `not found`, as fr's client does. The rate-lim
 ### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: When who added the label was not read, the board moves a validly recorded approval to Needs you as "its label does not count", the operator's move, though nothing is owed
 
 A verdict of its own, `approval-unread`: the driver's move, no need for the operator. Tests: test_triage_approver_board, test_triage_readiness. ca63f19c5f
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-27T08:34:32+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · A failed pass-label list in collect discards the held PRs already read, so their tester and DevOps cards and the driver's pass of loose walked gates disappear until the next good collect
+
+**l-errors-r5: low. `packages/fr/src/fr/triage/collect.py:1340`**
+- **What goes wrong:** a failed pass-label list throws away the held PRs that were already read.
+- **Case (I ran `_gated_prs`):** `gate:tester` lists held PR #12, then the list for `gate:tester-passed` gives HTTP 502. The result is no gated PR and one unread note. When that list succeeds, #12 is returned.
+- **Effect (from reading the code):** until the next good collect, #12 has no "Needs tester" card. A gate whose rows are all walked is not passed by the driver when the PR is loose. The repo's unread note does show.
+- **Fix:** when a pass-label read fails, return the held PRs found so far together with the `GatedUnread` entry. `gated_reads` already treats the repo as unread in that case.
+- **Scope:** in, because the pass-label lists are new reads in the same `try`.
