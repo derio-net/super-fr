@@ -437,7 +437,8 @@ when they render, and only where it can change what they show:
   In a repo with an `approvers:` list this holds for every `approved-fr` label, also one whose
   approval is recorded, and for a pull request you added to the queue.
   There the pages the driver writes also use the diffs its last pass compared. Where a page did not read
-  who added the label, it shows the label as not counted and says so;
+  who added the label, it counts no approval and says that this was not read. The driver reads it
+  again on its next pass, so the PR stays out of the Reviewer lane and is no Need;
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;

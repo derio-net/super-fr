@@ -13,6 +13,7 @@ covers:
   - plugins/super-fr/rules/fr-isolation-required.md
   - plugins/super-fr/hooks/fr-isolation-required.sh
   - plugins/super-fr/hooks/fr-isolation-guard.sh
+  - plugins/super-fr/hooks/fr-approval-guard.sh
   - packages/fr/src/fr/isolation/**
   - packages/fr/src/fr/config/**
 ---

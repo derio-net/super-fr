@@ -335,7 +335,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       until the driver has tried the merge);
     - `gated: <gate>`: a pre-merge gate, such as `ops-pre`, is still open;
     - `waiting: <why>`: the rule does not admit it yet, for a reason the other states do not
-      name, such as CI still running, another base branch, or a held queue; a gated pull
+      name, such as CI still running, another base branch, a held queue, or a read of who added
+      the label that failed, which the next pass makes again; a gated pull
       request that waits for an earlier wave shows `waiting: gates of wave <N> (#<n>, …)`
       with the merged pull requests it waits on;
     - `in train <base> slot <n>`: it is in a combination under test;
@@ -450,17 +451,19 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     In a repo with an `approvers:` list, `--preapproved` only records your request. The driver
     acts on it while the pull request carries a `preapproved-fr` label that a login on the list
     added last. Until then it approves nothing and says why. When that label goes, the approval
-    ends on the next pass. An `approved-fr` label that does not count does not stop the driver: it
+    ends on the next pass, unless a login on the list added `approved-fr`; then remove that label
+    too. An `approved-fr` label that does not count does not stop the driver: it
     makes its own checks and records its approval, and leaves the label as it is. The login the
-    driver runs as must [not be on the list](../merge-protection.md#set-up-two-logins).
+    driver runs as must [not be on the list](../merge-protection.md#set-up-two-logins). If it has
+    to be, the labels it adds [count by themselves](../merge-protection.md#set-up-two-logins).
     With `--preapproved`, the driver adds `approved-fr` itself at each head whose checks are
     green and that does not conflict, while you are an allowed author, the login fr acts as
     holds write permission, and the pull request is still based on the default branch. It first comments the
     head and the change it approved, then records the approval at that head, and only then
     adds the label. So a push before the driver looks again does not slip in unchecked: it
     changes the diff and cancels the approval. Any later green push to the branch lands,
-    so remove the pull request to stop it, or take `preapproved-fr` off where the repo has the
-    list. While the repository's settings turn off forge
+    so remove the pull request to stop it. Where the repo has the list you can take
+    `preapproved-fr` off instead, and `approved-fr` too if a login on the list added it. While the repository's settings turn off forge
     comments or labels, the driver approves nothing: it writes no comment, label or record,
     and says so once.
 

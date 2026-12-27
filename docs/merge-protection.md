@@ -15,6 +15,9 @@ covers:
   - .github/workflows/release.yml
   - packages/fr/src/fr/triage/intake.py
   - packages/fr/src/fr/triage/label_trust.py
+  - plugins/super-fr/hooks/lib/fr-approval-command.sh
+  - plugins/super-fr/hooks/fr-approval-guard.sh
+  - packages/fr-harness-core/src/approval.ts
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
 ---
@@ -517,7 +520,8 @@ one exception is an approval that you ask for in advance, below.
 - **The label does not count.** The driver leaves it on the pull request, ends the recorded
   approval, and says why.
 - **The driver cannot read who added the label, or which commit was labelled.** The approval does
-  not count on that pass. The next pass reads it again.
+  not count on that pass, and its record stays. The next pass reads it again. If a read failed for
+  a pull request in a train, the train stays as it is and lands nothing until then.
 - **The list is empty, or is not a list of names.** The file is invalid. The driver then merges
   nothing in that repo and says why.
 
@@ -553,8 +557,8 @@ About the review rule in step 1:
   So the sessions' login could approve a change to `approvers:`. Read
   [a change to the list](#what-the-list-does-not-stop) for what to do about it.
 
-If the driver must keep the owner's login, and that login is on the list, a label that the driver
-adds counts by itself, as yours does. In that case `preapproved-fr` still decides whether the
+Read this if the driver must keep the owner's login and that login is on the list. A label that the
+driver adds then counts by itself, as yours does. In that case `preapproved-fr` still decides whether the
 driver approves a new head. But an approval the driver made stays when you remove
 `preapproved-fr`. To take it back, remove `approved-fr` too.
 
