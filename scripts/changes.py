@@ -243,17 +243,18 @@ def feature_claim(text: str) -> tuple[str | None, str | None]:
     return found.get("branch"), found.get("fork")
 
 
-def _git_out(repo: Path, *args: str, stdin: str | None = None) -> str:
-    """git's output; a failure raises `GitReadError`, naming the command and what git said."""
+def _git_out(repo: Path, *args: str) -> str:
+    """git's output, a byte that is not UTF-8 (in a path) kept as `surrogateescape` writes it; a
+    failure raises `GitReadError`, naming the command and what git said."""
     import subprocess
 
     done = subprocess.run(
-        ["git", *args], cwd=repo, capture_output=True, text=True, check=False, input=stdin,
-        env=credential_free_env(),
-    )  # fmt: skip
+        ["git", *args], cwd=repo, capture_output=True, check=False, env=credential_free_env()
+    )
     if done.returncode != 0:
-        raise GitReadError(f"`git {' '.join(args[:2])}` failed: {done.stderr.strip()}")
-    return done.stdout
+        said = done.stderr.decode("utf-8", "replace").strip()
+        raise GitReadError(f"`git {' '.join(args[:2])}` failed: {said}")
+    return done.stdout.decode("utf-8", "surrogateescape")
 
 
 _CLAIMS: dict[tuple[str, str], tuple[str | None, str | None]] = {}

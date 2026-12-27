@@ -240,9 +240,7 @@ def _failing(monkeypatch: pytest.MonkeyPatch, command: str) -> None:
 
     def run(argv: list[str], *args: object, **kw: object) -> object:
         if argv[:2] == ["git", command]:
-            raw = isinstance(kw.get("input"), bytes)
-            said = b"fatal: broken" if raw else "fatal: broken"
-            return subprocess.CompletedProcess(argv, 128, b"" if raw else "", said)
+            return subprocess.CompletedProcess(argv, 128, b"", b"fatal: broken")
         return real(argv, *args, **kw)  # type: ignore[call-overload]
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -279,6 +277,40 @@ def test_a_blob_the_batch_does_not_give_is_an_error(
     monkeypatch.setattr(subprocess, "run", short)
     with pytest.raises(changes.GitReadError, match="cat-file"):
         changes._claims_of(repo, {"a" * 40})
+
+
+def _commit_raw(repo: Path, files: dict[str, tuple[str, bytes]]) -> str:
+    """A commit of *files* (path -> git mode and content) made in the index, for names and modes
+    this file system may refuse; a `160000` entry's content is the commit it names."""
+    index = b""
+    for rel, (mode, data) in files.items():
+        oid = data if mode == "160000" else subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"], cwd=repo, input=data, check=True,
+            capture_output=True).stdout.strip()  # fmt: skip
+        index += mode.encode() + b" " + oid + b"\t" + os.fsencode(rel) + b"\0"
+    subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=repo, input=index,
+                   check=True)  # fmt: skip
+    _git(repo, "commit", "-q", "-m", "x")
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_a_path_that_is_not_utf8_elsewhere_harms_no_release(repo: Path) -> None:
+    """Lens l-security-r3: any writer of `fr` pushes one, and the commit stays in the history."""
+    changes._CLAIMS.clear()
+    odd = "features/2026-12/x\udce9"
+    sha = _commit_raw(repo, {
+        "features/2026-11/a/feature.yaml": ("100644", _feature("feat/a").encode()),
+        "features/2026-11/a/change.yaml": ("100644", FRAG.encode()),
+        "features/2026-12/a/feature.yaml": ("100644", _feature("feat/a").encode()),
+        "features/2026-12/a/change.yaml": ("100644", FRAG.encode()),
+        f"{odd}/feature.yaml": ("100644", _feature("feat/b").encode()),
+        f"{odd}/change.yaml": ("100644", FRAG.replace("patch", "minor").encode()),
+    })  # fmt: skip
+    assert changes.fragment_path_at(repo, sha, "feat/a") == "features/2026-12/a/change.yaml"
+    prs = [merged(1, "2026-12-02T00:00:00Z", frCommit=sha),
+           merged(2, "2026-12-02T00:00:00Z", head="feat/b", frCommit=sha)]  # fmt: skip
+    found, missing, _ = changes.load_released(repo, prs, sha)
+    assert [f.bump for f in found] == ["patch", "minor"] and not missing
 
 
 def test_the_fragment_git_reads_carry_no_forge_credential(
