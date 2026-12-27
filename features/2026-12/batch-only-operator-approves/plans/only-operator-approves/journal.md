@@ -1937,3 +1937,16 @@ An unread approval keeps the PR's last queue comment and its place in `queued`, 
 ### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: fr-triage.md and fr-wave-driver.md say a PR whose label adder was not read stays out of the Reviewer lane, is no Need and shows as waiting, but in a repo without approvers: it is in the Reviewer lane, is a Need and shows unapproved
 
 Both pages say what a repo with the list shows and what one without it shows. 77e55f472a
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-27T09:34:40+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · fr-triage.md says a recorded approval after a later push reads "label not counted" on card and lane with a Need in a repo with approvers:, but the page now says it was not read, with no lane and no Need
+
+**l-docs-accuracy-r6 · low · `docs/explainers/fr-triage.md:436-441`**
+- **Page:** after a later push, the label reads `label not counted` on the card and its lane, and there is a Need. "In a repo with an `approvers:` list this holds for every `approved-fr` label, also one whose approval is recorded."
+- **Code:** a recorded approval whose head moved is now `approval-unread` on a drawn page (`packages/fr/src/fr/triage/board_reads.py`, `_approvals`, the `kept` branch).
+- **Case (I ran it):** a listed login's recorded approval, a later push, and every forge read succeeding.
+  - The card stays in `pr-open`, with no lane reason and no Need.
+  - It says "whether its approved-fr label counts was not read, and the next pass reads it again (… This page compares no diff …)".
+- **Effect:** the page describes a lane and a Need that do not appear. The "did not read who added the label" sentence does not cover this case either, because the page did read who added it.
+- **Fix:** after "for a pull request you added to the queue", add: "After a later push to a pull request whose approval is recorded, a page that compares no diff says that this was not read. The driver decides on its next pass, so it is in no lane and is no Need."
+- **Scope:** in, because the same fix changed this behaviour and left the sentence as it was.
