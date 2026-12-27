@@ -1,5 +1,5 @@
 schema: 18
-ranked_at: 2026-12-22
+ranked_at: 2026-12-27
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2285":
+    tier: 3
+    theme: epic-placement
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "During a wave, an unrelated unpublished feature commit blocks epic decisions and saves. On main, `epic/root.py:159` refuses the whole branch before `commit_epic` builds the edit."
+    note: "Operator priority for the next planning opportunity. Keep other sessions' unpublished commits, index and working files intact; protect stale saves and concurrent writes."
   "super-fr#2261":
     tier: 2
     theme: review-loop
@@ -54151,6 +54160,11 @@ batches:
     handle: t1n4
     branch: feat/batch-review-convergence
 features:
+- rank: 1
+  title: "Record epic decisions while other sessions have unpublished work"
+  ids: ["super-fr#2285"]
+  why: "Wayfinding repeatedly stalls during active waves. Timely recording preserves the context of the operator's answers."
+  start: "Prioritise in the next wave proposal, independently of the running wave. Cover concurrent writers, remote races and rejected pushes on quiet; check stealth too."
 - rank: 7
   title: "Deliver on GitLab end to end"
   ids: ["super-fr#2242"]
