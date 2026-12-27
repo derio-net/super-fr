@@ -292,6 +292,7 @@ class ExecuteMixin(DriverState):
         # the plan's own count: the executor and the planner read one cap rule (R1, R2)
         self._plan_occupants = plan.occupants
         in_flight = len(plan.occupants)
+        tried: set[str] = set()  # the repos whose executor tried to build a slot
         left: dict[str, str] = {}  # #2181: repo -> what its executor left of a release train
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
@@ -317,6 +318,8 @@ class ExecuteMixin(DriverState):
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
                                 acted = acted or line not in executor.quiet  # p2-r3
+                            if executor.build_tried:
+                                tried.add(qplan.repo)
                             if executor.release_left:
                                 left[qplan.repo] = executor.release_left
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
@@ -351,6 +354,8 @@ class ExecuteMixin(DriverState):
                 self._record_released(facts)
                 self._drift(facts, snap)
             unread = self._unread_repos(facts, carried)
+            for repo in self._told.refused_builds.keys() - tried - unread:
+                del self._told.refused_builds[repo]  # held, or nothing to build: no refusal
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))

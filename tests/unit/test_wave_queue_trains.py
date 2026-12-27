@@ -725,12 +725,12 @@ def test_a_build_refused_for_stall_hours_is_a_need_while_a_build_is_planned() ->
     """Lens l-errors-r4: only the terminal said so, and the way out may be the operator's."""
     from fr.triage.wave_queue import RefusedBuild
 
-    refused = RefusedBuild("PR #7: the log is cut; a final tag set by hand", "cut", NOW)
+    refused = RefusedBuild("PR #7: the log is cut; a final tag set by hand", NOW)
     snap = replace(_abc(), refused_build=refused)
     early, late = (replace(snap, now=NOW + timedelta(hours=h)) for h in (3, 4))
     assert "queue-need" not in _kinds(plan_queue(early))
     need, build = _one(plan_queue(late), "queue-need"), _one(plan_queue(late), "queue-build")
-    assert refused.why in need.detail and "refused for 4 h" in need.detail
+    assert f"has gone through for 4 h: {refused.why}" in need.detail
     assert "take the approved-fr label off" in need.detail and need.entries == build.entries
     tested = _abc(_open("a"), _built(1, "s1", "a"), slots={"s1": PENDING})
     assert plan_queue(replace(tested, now=late.now, refused_build=refused)).actions == ()

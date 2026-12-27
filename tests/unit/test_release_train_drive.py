@@ -802,6 +802,7 @@ def test_a_build_refused_for_stall_hours_is_a_need_on_the_page_too(
     from fr.triage.batch_drive import drive_pass
     from fr.triage.board_reads import read_board
     from fr.triage.views import drive_snapshot
+    from fr.triage.wave_driver import WaveDriver
 
     from tests.unit.triage_driver_helpers import make_driver
 
@@ -825,15 +826,32 @@ def test_a_build_refused_for_stall_hours_is_a_need_on_the_page_too(
         snap = drive_snapshot(facts, judgements, max_inflight=4, reads=reads)
         page = drive_pass(replace(snap, now=now))
         return tuple(  # type: ignore[return-value]
-            [a.detail for a in plan.actions if a.kind == "blocked" and "refused for" in a.detail]
+            [
+                a.detail
+                for a in plan.actions
+                if a.kind == "blocked" and "has gone through for" in a.detail
+            ]
             for plan in (driver.last_pass, page)
         )
 
     assert needs(0) == ([], []) and needs(3) == ([], [])
     ours, page = needs(5)
     assert len(ours) == 1 and "the remote hung up" in ours[0] and page == ours
+    # l-errors-r7: a pass that did not read the repo says nothing of its builds; one whose
+    # queue is held tried none, so what was refused before it is no refusal of hours
+    with monkeypatch.context() as m:
+        m.setattr(WaveDriver, "_unread_repos", lambda *a: {REPO})
+        m.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: "git.push: ask")
+        needs(6)
+    assert REPO in driver._told.refused_builds
+    with monkeypatch.context() as m:
+        m.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: "git.push: ask")
+        needs(7)
+        assert driver._told.refused_builds == {}
+        assert needs(12) == ([], [])
+    assert needs(13) == ([], []) and REPO in driver._told.refused_builds
     monkeypatch.setattr(queue_exec, "build", lambda *a, **kw: [])
-    needs(6)
+    needs(14)
     assert driver._told.refused_builds == {}
 
 

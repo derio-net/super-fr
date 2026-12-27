@@ -209,12 +209,11 @@ BUILD_KINDS: frozenset[str] = frozenset({"queue-build", "queue-rebuild", "queue-
 
 @dataclass(frozen=True)
 class RefusedBuild:
-    """A repo's build that is refused on every pass: *why*, *cause* (why in words that do not
-    change from pass to pass), and when the driver first met that cause (*since*, in its memory:
-    a restarted driver counts again)."""
+    """What a repo's last build was refused for (*why*), and when the first was since the last
+    build that went through (*since*). In the driver's memory: a restarted driver counts again,
+    and so does one whose queue was held, or tried no build, for a pass."""
 
     why: str
-    cause: str
     since: datetime
 
 
@@ -277,7 +276,7 @@ class QueueSnapshot:
     # p8-r4: why the environments were not read here (every instance then holds a final, and
     # a waiting line that an environment's instance decides says so); "" when read
     envs_unread: str = ""
-    refused_build: RefusedBuild | None = None  # what the driver's last builds were refused for
+    refused_build: RefusedBuild | None = None  # when the driver's last build was refused
 
 
 @dataclass(frozen=True)
@@ -992,7 +991,8 @@ def _unread_warns(
 
 
 def _refused_build_need(qs: QueueSnapshot, plan: QueuePlan) -> tuple[QueueAction, ...]:
-    """The Need of a build refused for the same cause for `stall_hours`, while *plan* builds."""
+    """The Need of a queue of which no build has gone through for `stall_hours`, while *plan*
+    builds."""
     refused = qs.refused_build
     builds = [a for a in plan.actions if a.kind in BUILD_KINDS]
     if refused is None or not builds:
@@ -1000,8 +1000,8 @@ def _refused_build_need(qs: QueueSnapshot, plan: QueuePlan) -> tuple[QueueAction
     if qs.now - refused.since < timedelta(hours=qs.config.stall_hours):
         return ()
     return (QueueAction(
-        "queue-need", qs.repo, f"a build of {qs.repo}'s merge queue has been refused for "
-        f"{qs.config.stall_hours} h: {refused.why}. Each pass tries it again. Clear that cause; "
+        "queue-need", qs.repo, f"no build of {qs.repo}'s merge queue has gone through for "
+        f"{qs.config.stall_hours} h: {refused.why}. Clear that cause; "
         f"where it is one PR's, take the {APPROVED_FR.name} label off that PR to let the others "
         "go on", entries=tuple(dict.fromkeys(k for a in builds for k in a.entries))),)  # fmt: skip
 
