@@ -84,3 +84,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_baseline.py#test_the_only_run_on_the_branch_is_the_prs_unless_it_records_another
     why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
       the test moved with it
+  - row: loose-gated-pr-no-pass-without-evidence
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_baseline.py#test_only_this_repositorys_url_of_the_pr_names_it
+    why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
+      the test moved with it
