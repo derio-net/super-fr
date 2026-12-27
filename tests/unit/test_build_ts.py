@@ -148,6 +148,8 @@ def test_ci_bun_job_runs_the_approval_guard_scenario_and_never_skips_it() -> Non
     steps = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())["jobs"]["opencode-plugin-test"]
     (step,) = [s for s in steps["steps"] if "approval_shell_guard" in str(s.get("run", ""))]
     assert "-m scenario" in step["run"] and step["env"] == {"FR_REQUIRE_BUN": "1"}
+    # `.fr/candidate-install` is on origin/fr-config, which a shallow checkout does not fetch
+    assert steps["steps"][0]["with"]["fetch-depth"] == 0
 
 
 def test_python_test_jobs_need_no_bun() -> None:
