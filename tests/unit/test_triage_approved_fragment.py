@@ -13,7 +13,14 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import HeadChange
 from fr.placement.pushlog import PushLog, PushLogCutError
-from fr.triage.approved_fragment import NONE, FragmentReader, NoFragments, Unread, head_of
+from fr.triage.approved_fragment import (
+    NONE,
+    FragmentReader,
+    NoFragments,
+    PassFragments,
+    Unread,
+    head_of,
+)
 from fr.triage.gitseam import Checkout
 
 from tests.unit.placement_product import Product, _home, quiet
@@ -151,6 +158,50 @@ def test_a_log_that_lags_behind_the_fetched_tip_tells_nothing(quiet: Product) ->
     # an older move is an answer whatever came after it, and so is the tip itself
     assert lagging.at(HEAD, "2026-12-20T09:30:00Z") == NONE
     assert fr.reader().at(HEAD, "2026-12-20T11:30:00Z") == _digest(fragment("minor", "edited"))
+
+
+def test_an_unread_answer_says_whether_a_later_read_may_tell_it(quiet: Product) -> None:
+    """Review p1-r12: a lagging log and a planted file may be read later; a log that is cut
+    before the time, and a fork that is gone, never tell more."""
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+    fr.push("2026-12-20T11:00:00Z", {f"{A}/change.yaml": fragment("minor", "edited")})
+    lagging = fr.reader(fr.moves[1:]).at(HEAD, "2026-12-20T11:30:00Z")
+
+    def cut() -> object:
+        yield fr.moves[0]
+        raise PushLogCutError("30 pages")
+
+    view = Checkout(quiet.root).view()
+    gone = FragmentReader(view, lambda: PushLog(cut())).at(HEAD, "2026-12-20T10:30:00Z")  # type: ignore[arg-type]
+    fork = head_of({"head_ref": "feat/a", "head_repo": ""}, "o/r")
+    fr.push("2026-12-20T12:00:00Z", BYPASSES["a directory named a--b"])
+    planted = fr.reader().now(HEAD)
+    got = [x.lasting for x in (lagging, planted, gone, fork) if isinstance(x, Unread)]
+    assert got == [False, False, True, True]
+    # its cause does not change with a push elsewhere on fr
+    fr.push("2026-12-20T13:00:00Z", {"features/2026-12/z/spec.md": "z"})
+    assert fr.reader().now(HEAD) == planted
+
+
+def test_the_fragment_answers_of_a_pass_are_given_again_and_nothing_else(quiet: Product) -> None:
+    """Review p1-r13: a page asks fr nothing, and what the pass did not ask is unread."""
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+    noted: list[object] = []
+    answers = PassFragments(fr.reader(), lambda pr, got: noted.append((pr, got)))
+    when = "2026-12-20T10:30:00Z"
+    now, then = answers.now(7, HEAD), answers.at(7, HEAD, when)
+    page = answers.answered()
+    anyone = Unread("a page names no head")
+    assert (
+        (page.now(7, anyone), page.at(7, anyone, when)) == (now, then) == (_digest(fragment()),) * 2
+    )
+    for unasked in (page.now(8, HEAD), page.at(7, HEAD, "2026-12-20T10:31:00Z")):
+        assert isinstance(unasked, Unread)
+    assert noted == []
+    gone = Unread("gone", lasting=True)
+    assert answers.now(9, gone) == gone and noted == [(9, gone)]
 
 
 def test_a_head_is_read_from_the_pr() -> None:
@@ -323,7 +374,7 @@ def _settled(fr: Fr, events: list[object]) -> tuple[object, list[object], list[s
     def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
         return "p1"
 
-    of.fragments = fr.reader()  # type: ignore[attr-defined]
+    of.fragments = PassFragments(fr.reader(), lambda *a: None)  # type: ignore[attr-defined]
     forge = _Lifecycle({**_fview(), "head_ref": "feat/a"})
     written: list[object] = []
     said: list[str] = []

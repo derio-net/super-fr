@@ -187,6 +187,49 @@ def test_each_pass_settles_by_a_push_log_of_its_own(
     assert rig.logs == 2 and rig.entry("b1").fragment == _digest(edited)
 
 
+@pytest.fixture(params=[False, True], ids=["no-list", "listed"])
+def listed(request: pytest.FixtureRequest, rig: Rig) -> bool:
+    """The rig in a repo with no `approvers:` list, and with one that names the labeller."""
+    if request.param:
+        rig.world.config = {"approvers": ["operator"]}
+        _state(rig.target, rig.world, _batch("b1", 1, events=_dispatch_event("b1")))
+    return bool(request.param)
+
+
+@pytest.mark.parametrize("cause", ["lag", "planted", "cut"])
+def test_a_repo_whose_fragment_was_not_read_is_read_again(
+    rig: Rig, listed: bool, cause: str, capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Review p1-r12: said once per PR and cause, and tried again only while a later read may
+    tell it."""
+    from fr.placement.pushlog import PushLogCutError
+
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    if cause == "planted":
+        planted = BYPASSES["a directory named a--b"]
+        rig.fr.push("2026-12-20T10:10:00Z", {
+            p: t and t.replace("branch: feat/a", f"branch: {HEAD}") for p, t in planted.items()
+        })  # fmt: skip
+    elif cause == "lag":
+        rig.fr.push("2026-12-20T10:10:00Z", {"other": "x"})
+        del rig.fr.moves[0]
+    else:
+
+        def cut(repo: str, branch: str, pages: int = 30) -> Iterator[HeadChange]:
+            yield HeadChange("2026-12-20T11:00:00Z", "a" * 40, rig.fr.moves[0].after, False)
+            raise PushLogCutError("30 pages")
+
+        monkeypatch.setattr(rig.world, "branch_moves", cut, raising=False)
+    for _ in range(2):
+        rig.driver.run_pass()
+        assert (REPO in rig.driver._queue_again) is (cause != "cut")
+    assert rig.approvals() == []
+    out = capsys.readouterr()
+    said = "its change fragment could not be read, and an approval that needs it waits"
+    assert " ".join((out.out + out.err).split()).count(f"{REPO}#101: {said}") == 1
+
+
 def test_a_snapshot_outside_a_pass_reads_its_own_log(rig: Rig) -> None:
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     facts = rig.world.facts()

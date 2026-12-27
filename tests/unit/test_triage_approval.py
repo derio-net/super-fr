@@ -1196,10 +1196,10 @@ class _Fragments:
         self._now, self._then = now, now if then is None else then
         self.asked: list[object] = []
 
-    def now(self, head: object) -> object:
+    def now(self, pr: int, head: object) -> object:
         return self._now
 
-    def at(self, head: object, when: object) -> object:
+    def at(self, pr: int, head: object, when: object) -> object:
         self.asked.append(when)
         return self._then
 
@@ -1504,12 +1504,13 @@ def test_the_board_and_readiness_say_the_fragment_changed() -> None:
 
 def test_an_unread_clone_holds_through_the_drivers_wrapped_reader() -> None:
     from fr.triage.approval import judge_approval, pr_fragment
-    from fr.triage.approved_fragment import NoFragments
+    from fr.triage.approved_fragment import NoFragments, PassFragments
     from fr.triage.wave_driver_reads import _NotedPatchIds
 
     noted: list[object] = []
     wrapped = _NotedPatchIds(_reader("p1", None), lambda *a: noted.append(a),
-                             NoFragments("the clone cannot be read"))  # fmt: skip
+                             PassFragments(NoFragments("the clone cannot be read"),
+                                           lambda *a: None))  # fmt: skip
     got, _ = judge_approval([_fapproval(D1)], 7, "h1", [LABEL], wrapped,
-                            fragment=pr_fragment(wrapped, _fview(), REPO))  # fmt: skip
+                            fragment=pr_fragment(wrapped, 7, _fview(), REPO))  # fmt: skip
     assert got.__class__.__name__ == "Held" and "the clone cannot be read" in got.why

@@ -6641,10 +6641,10 @@ def test_the_drivers_reader_carries_the_fragment_reader_of_its_placement(
     if fetched:
         assert fragments is None
         return
-    assert isinstance(fragments, NoFragments)
+    assert isinstance(fragments.reader, NoFragments)
     approved = ApprovalEvent(kind="approval", at=NOW, pr=101, head="old", patch_id=None,
                              fragment="d" * 64)  # fmt: skip
     view = {"head_ref": "feat/batch-b1", "head_repo": REPO}
     got, _ = judge_approval([approved], 101, "old", ["approved-fr"], read,
-                            fragment=pr_fragment(read, view, REPO))  # fmt: skip
+                            fragment=pr_fragment(read, 101, view, REPO))  # fmt: skip
     assert type(got).__name__ == "Held" and "cannot be read" in got.why  # type: ignore[union-attr]

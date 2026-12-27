@@ -32,9 +32,12 @@ NONE = "none"
 
 @dataclass(frozen=True)
 class Unread:
-    """The fragment's digest cannot be told, because of *why*."""
+    """The fragment's digest cannot be told, because of *why*. *cause* is why in words that do
+    not change from read to read (default: *why*), and *lasting* that no later read can tell it."""
 
     why: str
+    cause: str = ""
+    lasting: bool = False
 
 
 Head = tuple[str, str | None]
@@ -47,7 +50,7 @@ def head_of(view: Mapping[str, Any], repo: str) -> Head | Unread:
     branch = str(view.get("head_ref") or "")
     source = str(view.get("head_repo") or "")
     if not branch or not source:
-        return Unread("the PR names no head branch or head repository")
+        return Unread("the PR names no head branch or head repository", lasting=True)
     if source.lower() == repo.lower():
         return branch, None
     return branch, source.split("/", 1)[0]
@@ -81,12 +84,14 @@ class FragmentReader:
             if got.newest and got.commit != (tip := self._tip()):
                 return tip if isinstance(tip, Unread) else Unread(
                     f"the push log's newest move is {got.commit[:12]}, not the fetched tip of fr "
-                    f"{tip[:12]}: a later push may be missing from the log"
+                    f"{tip[:12]}: a later push may be missing from the log", cause="lag"
                 )  # fmt: skip
             return self.at_commit(head, got.commit)
         if got.absent:
             return NONE
-        return Unread(f"where fr stood at {stamp} cannot be told: {got.why}")
+        # a log cut before the time only grows at its other end
+        return Unread(f"where fr stood at {stamp} cannot be told: {got.why}", cause=got.cause,
+                      lasting=got.final or bool(got.oldest))  # fmt: skip
 
     def _tip(self) -> str | Unread:
         try:
@@ -112,9 +117,9 @@ class FragmentReader:
             return Unread(f"the change fragment of {branch} cannot be read: {why}")
         if uncovered:
             return Unread(
-                f"a release would read {', '.join(uncovered)} at fr {sha[:12]} as the change "
-                f"fragment of {branch}, and fr does not: its feature.yaml names the branch, but "
-                "its directory or its text is not a feature's"
+                f"a release would read {', '.join(uncovered)} as the change fragment of "
+                f"{branch}, and fr does not: its feature.yaml names the branch, but its directory "
+                "or its text is not a feature's; remove it from the fr branch"
             )
         digests = sorted(hashlib.sha256(text).hexdigest() for text in covered.values())
         return ",".join(digests) or NONE
@@ -151,6 +156,51 @@ def _blob_id(text: bytes, length: int) -> str:
     """git's id of a blob that holds *text*, in a repository whose ids have *length* digits."""
     data = b"blob %d\0" % len(text) + text
     return (hashlib.sha256 if length == 64 else hashlib.sha1)(data).hexdigest()  # noqa: PLR2004
+
+
+class PageFragments:
+    """The fragment answers a pass got, for a page: it reads nothing, and what the pass never
+    asked is unread."""
+
+    def __init__(self, answers: Mapping[tuple[int, str | None], str | Unread]) -> None:
+        self._answers = answers
+
+    def _of(self, pr: int, when: str | None) -> str | Unread:
+        return self._answers.get((pr, when), Unread("this pass did not read it"))
+
+    def now(self, pr: int, head: Head | Unread) -> str | Unread:
+        return self._of(pr, None)
+
+    def at(self, pr: int, head: Head | Unread, when: str | datetime | None) -> str | Unread:
+        return self._of(pr, _stamp(when))
+
+
+class PassFragments:
+    """*reader*, asked by PR: an unread answer is *noted* (the PR, the answer), and every answer
+    is kept for the pages the pass writes (`answered`)."""
+
+    def __init__(self, reader: FragmentReader, noted: Callable[[int, Unread], None]) -> None:
+        self.reader, self._noted = reader, noted
+        self._answers: dict[tuple[int, str | None], str | Unread] = {}
+
+    def _keep(self, pr: int, when: str | None, got: str | Unread) -> str | Unread:
+        self._answers[pr, when] = got
+        if isinstance(got, Unread):
+            self._noted(pr, got)
+        return got
+
+    def now(self, pr: int, head: Head | Unread) -> str | Unread:
+        return self._keep(pr, None, self.reader.now(head))
+
+    def at(self, pr: int, head: Head | Unread, when: str | datetime | None) -> str | Unread:
+        return self._keep(pr, _stamp(when), self.reader.at(head, when))
+
+    def answered(self) -> PageFragments:
+        return PageFragments(self._answers)
+
+
+def _stamp(when: str | datetime | None) -> str:
+    return when.isoformat() if isinstance(when, datetime) else str(when)
 
 
 class NoFragments(FragmentReader):

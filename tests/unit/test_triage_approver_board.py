@@ -287,7 +287,7 @@ def test_a_page_asks_git_nothing_the_pass_did_not_ask() -> None:
         return True
 
     read.clean_since = since  # type: ignore[attr-defined]
-    noted = _NotedPatchIds(read, lambda: None)
+    noted = _NotedPatchIds(read, lambda *a: None, None)
     noted(7, "a")
     assert noted.clean_since is not None and noted.clean_since(7, "a", "b")
     before = list(asked)

@@ -35,7 +35,7 @@ from fr.triage.timestamps import parse_aware
 RELEASE_BOT = "github-actions[bot]"
 """The release bot's name, as `scripts/release_program.py`'s `BOT_NAME`."""
 _FR_COMMIT = re.compile(r"^fr-commit: (\S+)\s*$", re.MULTILINE)
-_LANDED = re.compile(r"^landed: ((?:#\d+ ?)+)$", re.MULTILINE)
+_LANDED = re.compile(r"^landed: (none|#\d+(?: #\d+)*)$", re.MULTILINE)
 _OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 WAY_OUT = (
     "a final tag set by hand on a later commit of the default branch ends the release's need "
@@ -126,7 +126,7 @@ def _first_of(commits: Sequence[str]) -> FirstRelease | None:
 
 def _landed(body: str) -> frozenset[int]:
     found = _LANDED.findall(body)  # the trailers come last, after the notes
-    return frozenset(int(n[1:]) for n in found[-1].split()) if found else frozenset()
+    return frozenset(int(n) for n in re.findall(r"\d+", found[-1])) if found else frozenset()
 
 
 def head_key(pr: Mapping[str, Any]) -> str | None:

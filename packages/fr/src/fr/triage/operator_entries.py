@@ -347,7 +347,7 @@ def _preapprove(
     if on:
         reader = driver._patch_id_of(facts, repo)
         now = judge_label(events, n, head, labels, reader, trust,
-                          fragment=pr_fragment(reader, view, repo))  # fmt: skip
+                          fragment=pr_fragment(reader, n, view, repo))  # fmt: skip
         if not isinstance(now.verdict, Unlabelled) or (
             unread_why(now.verdict) and live_approval(events, n) is not None
         ):  # a record whose label was not read stays as it is
@@ -376,7 +376,7 @@ def _preapprove(
                             f"{repo}#{n} is preapproved but its patch-id at {head[:12]} could "
                             "not be read: held for this pass")  # fmt: skip
         return view
-    fragment = pr_fragment(reader, view, repo)
+    fragment = pr_fragment(reader, n, view, repo)
     digest = None if fragment is None else fragment.now()
     if digest is not None and not isinstance(digest, str):
         driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0fragment\0{digest.why}",

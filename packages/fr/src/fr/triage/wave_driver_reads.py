@@ -18,7 +18,8 @@ from fr.artifacts import paths
 from fr.ghclient import GhClient
 from fr.reason_text import exc_reason
 from fr.triage.approval import PatchIdOf
-from fr.triage.approved_fragment import FragmentReader, NoFragments
+from fr.triage.approved_fragment import FragmentReader, NoFragments, PassFragments
+from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.batch import (
     BatchStage,
     allowed_authors,
@@ -135,7 +136,7 @@ class _NotedPatchIds:
         self,
         reader: PatchIdOf,
         noted: Callable[[int, str, str], None],
-        fragments: FragmentReader | None,
+        fragments: PassFragments | None,
     ) -> None:
         self._reader, self._noted = reader, noted
         self._ids: dict[tuple[int, str], str | None] = {}
@@ -162,12 +163,15 @@ class _NotedPatchIds:
         return clean
 
     def answered(self) -> PatchIdOf:
-        """What this reader answered so far, for a page: it asks git nothing, and what the pass
-        never asked is None, unread."""
+        """What this reader and its `fragments` answered so far, for a page: it asks git nothing,
+        and what the pass never asked is None, unread."""
 
         def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
             return self._ids.get((pr, head))
 
+        of.fragments = (  # type: ignore[attr-defined]
+            None if self.fragments is None else self.fragments.answered()
+        )
         of.clean_since = lambda pr, approved, head: self._clean.get(  # type: ignore[attr-defined]
             (pr, approved, head)
         )
@@ -248,7 +252,8 @@ class ReadsMixin(DriverState):
         """This pass's `patch_id_reader` for *repo* (wave-merge-queue R12), over the clone
         fetched once per pass; one per repo per pass, so each head is read once. An approval may
         wait on an id that could not be read, so the next pass reads the repo again (R14a), and
-        git's reason is said, once per PR, head and cause."""
+        git's reason is said, once per PR, head and cause. So is a change fragment that was not
+        read, unless no later read can tell it."""
         if repo not in self._patch_ids:
             reader: PatchIdOf = _no_patch_id
             unfetched = ""
@@ -271,7 +276,18 @@ class ReadsMixin(DriverState):
                         f"approval that needs it waits: {cause}",
                     )
 
-            self._patch_ids[repo] = _NotedPatchIds(reader, noted, fragments)
+            def unread(pr: int, got: FragmentUnread) -> None:
+                if not got.lasting:
+                    self._queue_again.add(repo)
+                self._report_once(
+                    f"fragment\0{repo}\0{pr}\0{got.cause or got.why}",
+                    f"{repo}#{pr}: its change fragment could not be read, and an approval that "
+                    f"needs it waits: {got.why}",
+                )
+
+            self._patch_ids[repo] = _NotedPatchIds(
+                reader, noted, None if fragments is None else PassFragments(fragments, unread)
+            )
         return self._patch_ids[repo]
 
     def _fragments(self, facts: Facts, repo: str, checkout: Checkout) -> FragmentReader | None:
@@ -288,7 +304,8 @@ class ReadsMixin(DriverState):
         return FragmentReader(view, lambda: self._push_log(facts, repo, view))
 
     def _page_ids(self) -> dict[str, PatchIdOf]:
-        """The diffs this pass compared, by repo, for the pages it writes (`read_board`)."""
+        """The diffs this pass compared and the change fragments it read, by repo, for the pages
+        it writes (`read_board`)."""
         return {
             repo: ids.answered()
             for repo, ids in self._patch_ids.items()

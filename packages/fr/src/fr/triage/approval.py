@@ -91,7 +91,7 @@ from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from fr.labels import APPROVED_FR, OPS_PRE_PASSED, PRE_PASS_LABELS
-from fr.triage.approved_fragment import Head, head_of
+from fr.triage.approved_fragment import Head, PageFragments, PassFragments, head_of
 from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.label_trust import (
     Trust,
@@ -325,28 +325,27 @@ class PatchIdOf(Protocol):
 
 @dataclass(frozen=True)
 class PrFragment:
-    """One PR's change fragment as a pass reads it: the patch-id reader's `fragments` and
-    the PR's head."""
+    """One PR's change fragment as a pass reads it, or as a page is told (`answered`): the
+    patch-id reader's `fragments`, the PR and its head."""
 
-    reader: Any
+    reader: PassFragments | PageFragments
+    pr: int
     head: Head | FragmentUnread
 
     def now(self) -> str | FragmentUnread:
-        got: str | FragmentUnread = self.reader.now(self.head)
-        return got
+        return self.reader.now(self.pr, self.head)
 
     def at(self, when: str | datetime | None) -> str | FragmentUnread:
-        got: str | FragmentUnread = self.reader.at(self.head, when)
-        return got
+        return self.reader.at(self.pr, self.head, when)
 
 
 def pr_fragment(
-    patch_id_of: PatchIdOf | None, view: Mapping[str, Any], repo: str
+    patch_id_of: PatchIdOf | None, pr: int, view: Mapping[str, Any], repo: str
 ) -> PrFragment | None:
-    """The fragment reads of the PR in *view*, None when *patch_id_of* carries no
+    """The fragment reads of PR *pr*, in *view*, None when *patch_id_of* carries no
     `fragments` (under `repo`: the fragment is in the diff, R12)."""
     reader = getattr(patch_id_of, "fragments", None)
-    return None if reader is None else PrFragment(reader, head_of(view, repo))
+    return None if reader is None else PrFragment(reader, pr, head_of(view, repo))
 
 
 FRAGMENT_RELABEL = f"remove the {APPROVED_FR.name} label and add it again"
@@ -570,7 +569,7 @@ def settle_approvals(
 
             out[batch.id] = _end(end, number, live, head, say, now=now, dry_run=dry_run)
             continue
-        fragment = pr_fragment(patch_id_of, view, repo)
+        fragment = pr_fragment(patch_id_of, number, view, repo)
         judged = judge_label(
             batch.events, number, head, view.get("labels"), patch_id_of, trust,
             waits=view_waits(batch.events, view), fragment=fragment,
@@ -860,7 +859,7 @@ def settle_entry_approval(
     if (ended := _ended(as_batch, number, view)) is not None:
         return _end(write, number, ended, head, say, now=now, dry_run=dry_run), None
     trust = TrustReader(client, repo) if trust is None else trust
-    fragment = pr_fragment(patch_id_of, view, repo)
+    fragment = pr_fragment(patch_id_of, number, view, repo)
     judged = judge_label(as_batch, number, head, view.get("labels"), patch_id_of, trust,
                          fragment=fragment)  # fmt: skip
     verdict, patch_id = judged.verdict, judged.patch_id

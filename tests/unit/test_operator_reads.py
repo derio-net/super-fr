@@ -713,10 +713,10 @@ class _Fragments:
     def __init__(self, now: object) -> None:
         self._now = now
 
-    def now(self, head: object) -> object:
+    def now(self, pr: int, head: object) -> object:
         return self._now
 
-    def at(self, head: object, when: object) -> object:
+    def at(self, pr: int, head: object, when: object) -> object:
         return self._now
 
 

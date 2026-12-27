@@ -189,7 +189,7 @@ class SnapshotMixin(DriverState):
                 approvals[e.batch.id] = judge_label(
                     e.batch.events, e.pr.number, head, view.get("labels"), patches,
                     self.trust(facts, repo), waits=view_waits(e.batch.events, view),
-                    fragment=pr_fragment(patches, view, repo),  # release-fragment-pin R7
+                    fragment=pr_fragment(patches, e.pr.number, view, repo),
                 ).verdict  # fmt: skip
                 live[e.batch.id] = self._cancelled_only(
                     client,
