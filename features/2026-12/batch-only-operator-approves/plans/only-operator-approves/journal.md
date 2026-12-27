@@ -2058,3 +2058,8 @@ The table is gone. The page gives the three answers a page shows, says that the 
 - **Scope:** `in`, because 7a104458db wrote both the bullets and this sentence.
 
 I changed nothing in the worktree. An untracked `.coverage.CMP00E04C683CA7_local.pid75556…` file appeared there while I worked. I ran no pytest, so I left it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-27T10:25:43+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: fr-triage.md says a PR added to the queue follows the table in a repo with approvers:, where not counted means a Reviewer card and a Need, but such a PR gets neither: only its queue line says the label does not count
+
+The page says that only the queue line shows it for a pull request added to the queue.
