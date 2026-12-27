@@ -200,6 +200,14 @@ steps:
         # malformed, an id repeats across reviewers, or a returned id is not a
         # plan-journal finding against phase N or later (where the convention above files it) with the reviewer's scope tag; where it
         # cannot, the check is skipped as `unobserved=reviewer-return`.
+        #
+        # A finding is fixed while the review stays open (spec
+        # 2026-12-batch-review-convergence; docs/reference/workflow-shapes.md, "When a
+        # review finds a defect"): the fix is committed, `fr run fix-check` opens a round,
+        # and a checker reads only the fix. A finding is fixed only when a checker said so;
+        # a changed file no named finding owns voids the review. At most 3 rounds, then fr
+        # asks the operator once. An abandoned or reissued review keeps what its agents
+        # returned, an id is never used twice, and `(same as <id>)` makes two one finding.
         evidence: [review, reviewer, findings, visual]
 
   - id: journal-check
@@ -231,7 +239,8 @@ steps:
     # lens; each ends its return with a fenced `review-lens` block (its lens and
     # the changed files it examined) and a `review-findings` block with ids
     # `l-<lens>-r<k>`. An EMPTY set dispatches nobody: resolve at once with a
-    # record that names no review and no reviewer.
+    # record that names no review and no reviewer. A finding is fixed and checked
+    # with `fr run fix-check`, under the same rounds and limit as `review-phase`.
     #
     # Evidence, verified against the plan journal with no phase (the feature):
     # `review` a global `kind=review` entry created after the step opened;
