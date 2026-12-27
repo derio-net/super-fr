@@ -504,6 +504,76 @@ def test_a_reviewer_may_call_a_closed_earlier_finding_fixed(flow: Flow, state: s
     assert _states(flow)[flow.first] == state
 
 
+@pytest.mark.parametrize("answer", ["prior", "link"])
+def test_an_earlier_finding_the_driver_recorded_fixed_is_confirmed(flow: Flow, answer: str) -> None:
+    first, second = flow.first, _second(flow)
+    flow.review("reviewer-1", f"{first} | in | the token is logged")
+    rule = _rule(flow, _brief(_closed_between(flow, first, "fixed")))
+    assert f"- {first} [claimed fixed, to be confirmed]" in rule
+    flow.review("reviewer-2", "none")
+    _refused(
+        flow, lambda: flow.resolve(reviewer="reviewer-2"), f"{first} is recorded fixed",
+        f"`{first} | fixed | <evidence>`", f"(same as {first})",
+    )  # fmt: skip
+    # Another review of the same code asks again.
+    assert "to be confirmed" in _rule(flow, _brief(_reissue(flow)))
+    flow.session.dispatch("reviewer-3", "general-purpose")
+    if answer == "prior":
+        block = f"```prior-findings\n{first} | fixed | gone in fix.py\n```\n"
+        flow.session.answer("reviewer-3", flow.reviewer_return() + block)
+        _ok(flow.resolve(reviewer="reviewer-3"))
+        return
+    again = flow.reviewer_return(f"{second} | in | still logged (same as {first})")
+    flow.session.answer("reviewer-3", again)
+    linked = {second: first}
+    findings = ((second, "in", "open"),)
+    _refused(
+        flow, lambda: flow.resolve(findings=findings, reviewer="reviewer-3", same_as=linked),
+        "still open",
+    )  # fmt: skip
+
+
+def test_a_finding_an_abandoned_reviews_reviewer_called_fixed_is_not_asked_again(
+    flow: Flow,
+) -> None:
+    first = flow.first
+    flow.review("reviewer-1", f"{first} | in | the token is logged")
+    _reissue(flow)
+    _answers(flow, [], f"{first} | fixed | gone")
+    assert f"- {first} [fixed]" in _rule(flow, _brief(_closed_between(flow, first, "fixed")))
+    flow.review("reviewer-3", "none")
+    _ok(flow.resolve(reviewer="reviewer-3"))
+
+
+def test_a_claimed_fix_that_was_refuted_since_needs_no_answer(flow: Flow) -> None:
+    first = flow.first
+    flow.review("reviewer-1", f"{first} | in | the token is logged")
+    _next_second()
+    flow.abandon()
+    _close(flow, first, "fixed")
+    assert f"- {first} [refuted]" in _rule(flow, _brief(_claimed_then(flow, first, "refuted")))
+    flow.review("reviewer-2", "none")
+    _ok(flow.resolve(reviewer="reviewer-2"))
+
+
+def _claimed_then(flow: Flow, fid: str, state: str):
+    _close(flow, fid, state)
+    _next_second()
+    out = flow.advance()
+    assert out.exit_code == 0, out.output
+    _next_second()
+    return out
+
+
+def test_a_claimed_fix_is_taken_where_no_return_can_be_read(flow: Flow, monkeypatch) -> None:
+    monkeypatch.setattr(UNREAD, lambda *a, **k: None)
+    _draft(flow, (flow.first, "open"))
+    rule = _rule(flow, _brief(_closed_between(flow, flow.first, "fixed")))
+    assert "to be confirmed" in rule
+    _ok(flow.resolve(reviewer="reviewer-2"))
+    assert _states(flow)[flow.first] == "fixed"
+
+
 def test_a_reviewer_that_answers_an_earlier_finding_twice_is_refused(phase: Flow) -> None:
     first, second = phase.first, _second(phase)
     phase.review()

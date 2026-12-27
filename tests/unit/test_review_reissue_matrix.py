@@ -20,7 +20,7 @@ from tests.unit.test_review_reissue import UNREAD, _commit_journal, _states
 
 pytestmark = pytest.mark.own_artifacts
 
-STATES = ("open", "checked fixed", "out of scope", "marked", "refuted")
+STATES = ("open", "checked fixed", "out of scope", "marked", "refuted", "claimed fixed")
 BROKEN = "the retry is lost, and no id"
 
 
@@ -40,7 +40,8 @@ def _in_state(flow: Flow, state: str, monkeypatch) -> None:
         assert out.exit_code == 2, out.output
         flow.answer(out.output, MARK)
         return
-    tag, closed = ("out", "out-of-scope") if state == "out of scope" else ("in", "refuted")
+    closed = {"out of scope": "out-of-scope", "claimed fixed": "fixed"}.get(state, state)
+    tag = "out" if state == "out of scope" else "in"
     flow.review("reviewer-1", f"{flow.first} | {tag} | x")
     _next_second()
     flow.abandon()
@@ -106,6 +107,7 @@ def _walk(
     kept = {
         "checked fixed": "open" if returned == "unreadable" else "fixed",
         "out of scope": "out-of-scope", "refuted": "refuted",
+        "claimed fixed": "fixed",
     }.get(state, "open")  # fmt: skip
     states = _states(flow)
     assert states.pop(first) == kept
@@ -113,20 +115,22 @@ def _walk(
     assert len(quoted) == (returned == "broken")
     assert states == {e.id: "open" for e in quoted}
     still_open = [*([first] if kept == "open" else []), *(e.id for e in quoted)]
+    # What only the driver recorded fixed is asked for too, where a return can be read.
+    claimed = [first] if state == "claimed fixed" and returned != "unreadable" else []
 
     _next_second()
     flow.review("reviewer-2", "none")
     out = flow.resolve(reviewer="reviewer-2")
     if out.exit_code:
-        assert still_open, out.output
+        assert still_open or claimed, out.output
         if way == "claim":  # what it says does not depend on how the review was given up
             _named_commands_work(flow, _said(out), tmp_path)
-        lines = "\n".join(f"{fid} | fixed | gone" for fid in still_open)
+        lines = "\n".join(f"{fid} | fixed | gone" for fid in [*still_open, *claimed])
         flow.session.resume("reviewer-2", "answer the earlier findings")
         block = f"```prior-findings\n{lines}\n```\n"
         flow.session.answer("reviewer-2", flow.reviewer_return() + block)
         out = flow.resolve(reviewer="reviewer-2", fixed=tuple(still_open))
     else:
-        assert state == "marked" or not still_open, out.output
+        assert state == "marked" or not (still_open or claimed), out.output
     _ok(out)
     assert "open" not in _states(flow).values()

@@ -554,8 +554,8 @@ def send_back(state: RunState | None, block: Broken) -> str:
     if block.final:
         return (
             f"{why} A later round over the same commits is open since, so fr would take what "
-            f"{agent} says now for an answer to that one, and a line here gave no id. Abandon and reissue the review{anew}: fr "
-            "keeps the block as an open finding"
+            f"{agent} says now for an answer to that one, and a line here gave no id. Abandon "
+            f"and reissue the review{anew}: fr keeps the block as an open finding"
         )
     return (
         f"{why} Send {agent} back to give its whole answer again, every block of it: fr takes "

@@ -11,9 +11,10 @@
   stands in, all open, and fr says so. The entries are written with the cursor that closes the
   attempt, in one go (`fr.run.writes.save_run_state_noted`).
 - **A finding that comes back is one finding (R16).** A reissued review's brief lists the
-  earlier findings (`earlier_lines`); its reviewer answers each open one, fixed in a
-  `prior-findings` block or still there as a new id ending `(same as <id>)`. `answer_problems`
-  refuses what the resolve may not take; `fr.journal.model.superseded` folds the pair.
+  earlier findings (`earlier_lines`); its reviewer answers each open one, and each that only
+  the driver recorded fixed (`Lineage.claimed`): fixed in a `prior-findings` block, or still
+  there as a new id ending `(same as <id>)`. `answer_problems` refuses what the resolve may
+  not take; `fr.journal.model.superseded` folds the pair.
 
 Engine code: no `typer`, no `rich`, no `fr.commands` (`tests/unit/test_run_writes_layering.py`).
 """
@@ -34,7 +35,7 @@ from fr.run.review_return import ReviewFindingsBlockError, parse_prior_findings,
 
 if TYPE_CHECKING:
     from fr.journal.model import JournalEntry
-    from fr.run.checkers import Broken, Finding, Returned
+    from fr.run.checkers import AgentReturn, Broken, Finding, Returned
     from fr.run.evidence.target import EvidenceTarget
 
 
@@ -128,6 +129,9 @@ class Lineage:
     one an agent of an earlier attempt returned."""
     made: tuple[JournalEntry, ...] = ()
     """The entries journaled since the review was issued."""
+    claimed: frozenset[str] = frozenset()
+    """Those of `findings` recorded fixed since the unit's first attempt was issued, on nobody's
+    word but the driver's: no fix check and no reviewer said so. This review's answers it."""
 
     @property
     def exact(self) -> bool:
@@ -172,14 +176,15 @@ def lineage(
         fix_check.returned_findings(state, key, now, target, env) if before or end is None else None
     )
     mine = {a.agent for a in own.agents} if own is not None else set()
-    # The reading of an earlier attempt also sees the agents dispatched after it.
-    returned = {
-        f.id
-        for a in before
-        if (found := fix_check.returned_findings(state, key, a, target, env)) is not None
-        for f in found.findings.values()
-        if f.agent not in mine
-    }
+    returned: set[str] = set()
+    confirmed: set[str] = set()
+    for a in before:
+        assert a.ticket is not None
+        confirmed |= {f for f, said in fix_check.answers_of(a.ticket).items() if said == "fixed"}
+        if (found := fix_check.returned_findings(state, key, a, target, env)) is not None:
+            # The reading of an earlier attempt also sees the agents dispatched after it.
+            returned |= {f.id for f in found.findings.values() if f.agent not in mine}
+            confirmed |= prior_fixed(x for x in found.agents if x.agent not in mine)
     findings = [e for e in entries if e.kind == "finding" and e.resolves is None]
     if end is None:
         theirs = own.findings if own is not None else {}
@@ -196,17 +201,53 @@ def lineage(
     series = owned_id_grammars(target)
     if first is None and target.phase is not None:  # which entries are the unit's own, then
         series = (re.compile(rf"^p{target.phase}[a-z]?-r[1-9][0-9]*$"),)
+    earlier = tuple(
+        e
+        for e in prior
+        if e.id in returned or (e.id in since and any(g.match(e.id) for g in series))
+    )
+    recorded = entries[first:end] if before else []
     return Lineage(
         ticket,
         bool(before),
-        tuple(
-            e
-            for e in prior
-            if e.id in returned or (e.id in since and any(g.match(e.id) for g in series))
-        ),
+        earlier,
         frozenset(returned | {e.id for e in prior}),
         tuple(entries[end:]),
+        _claimed(entries, {e.id for e in earlier}, recorded) - confirmed,
     )
+
+
+def _claimed(
+    entries: list[JournalEntry], earlier: Collection[str], recorded: Iterable[JournalEntry]
+) -> frozenset[str]:
+    """Those of the `earlier` findings that are fixed now by a record among `recorded` that is
+    not the operator's: a resolution, or the finding's own state."""
+    from fr.journal.model import effective_finding_states, superseded
+
+    by: dict[str, JournalEntry] = {}
+    for e in recorded:
+        if (fid := e.resolves or e.id) in earlier and e.state is not None:
+            by[fid] = e
+    states, gone = effective_finding_states(entries), superseded(entries)
+    return frozenset(
+        fid
+        for fid, e in by.items()
+        if e.state == "fixed"
+        and e.answered_by != "operator"
+        and states.get(fid) == "fixed"
+        and fid not in gone
+    )
+
+
+def prior_fixed(agents: Iterable[AgentReturn]) -> set[str]:
+    """The earlier findings `agents` answered fixed in a prior-findings block."""
+    found: set[str] = set()
+    for agent in agents:
+        try:
+            found |= set(parse_prior_findings(agent.review or "") or {})
+        except ReviewFindingsBlockError:
+            continue  # the resolve refuses it; nothing is taken from it
+    return found
 
 
 def reused(line: Lineage, returned: Returned, entries: list[JournalEntry]) -> list[str]:
@@ -229,23 +270,30 @@ def reused(line: Lineage, returned: Returned, entries: list[JournalEntry]) -> li
 
 # --- R16: what became of the earlier findings ----------------------------------------------
 
+CLAIMED = "claimed fixed, to be confirmed"
+"""How a brief says the state of a finding only the driver recorded fixed."""
 
-def earlier_lines(entries: list[JournalEntry], earlier: Sequence[JournalEntry]) -> list[str]:
+
+def earlier_lines(
+    entries: list[JournalEntry], earlier: Sequence[JournalEntry], claimed: Collection[str]
+) -> list[str]:
     """What a reissued review's brief says of its earlier findings (R16), each line of findings
-    once, as its newest; nothing for a review issued the first time."""
+    once, as its newest, and which are only `claimed` fixed; nothing for a review issued the
+    first time."""
     from fr.journal.model import effective_finding_states, superseded
 
     gone = superseded(entries)
     shown = [e for e in earlier if e.id not in gone]
     if not shown:
         return []
-    states = effective_finding_states(entries)
+    states = {**effective_finding_states(entries), **dict.fromkeys(claimed, CLAIMED)}
     return [
         "This review was issued before. Its earlier findings, with their states:",
         *(f"- {e.id} [{states.get(e.id, e.state)}] {e.title}" for e in shown),
-        "Answer each open one. Fixed: a line `<id> | fixed | <evidence>` in a fenced "
-        "prior-findings block. Still there, or come back: a finding under a new id whose "
-        "summary ends `(same as <id>)`. fr refuses the resolve while an open one has neither.",
+        f"Answer each open one, and each {CLAIMED}. Fixed: a line `<id> | fixed | "
+        "<evidence>` in a fenced prior-findings block. Still there, or come back: a finding "
+        "under a new id whose summary ends `(same as <id>)`. fr refuses the resolve while "
+        "one of these has neither.",
     ]
 
 
@@ -330,7 +378,8 @@ def answer_problems(
     """R16's refusals at the resolve of a review: a link (`same-as`) the reviewer did not
     return, or that the journal leaves out, or to no earlier finding of this journal; any link
     where the return cannot be read; an earlier open finding that no reviewer answered; and an
-    earlier finding recorded fixed that neither a reviewer nor a fix check says is. Where no
+    earlier finding recorded fixed, in this review's record or before it was issued
+    (`Lineage.claimed`), that neither a reviewer nor a fix check says is. Where no
     return can be read, what the record says of an earlier finding is taken as claimed: the
     whole review was issued again, and the caller notes that its return is unobserved (R3)."""
     from fr.journal.model import effective_finding_states, superseded
@@ -396,11 +445,13 @@ def answer_problems(
                 f"finding ending `(same as {fid})`"
             )
         closed_now = any(r.resolves == fid and r.state == "fixed" for r in line.made)
-        if closed_now and fid not in said_fixed and checked.get(fid) != "fixed":
+        claimed = fid in line.claimed and states.get(fid) == "fixed" and fid not in linked
+        if (closed_now or claimed) and fid not in said_fixed and checked.get(fid) != "fixed":
             problems.append(
                 f"{fid} is recorded fixed, and only a reviewer's prior-findings line "
                 f"(`{fid} | fixed | <evidence>`) says that of an earlier finding: send a reviewer "
-                "of this review back for it"
+                f"of this review back for it, or for a new finding ending `(same as {fid})` when "
+                "it is still there"
             )
     return problems
 

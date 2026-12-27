@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.unit.review_flows import KINDS, Flow, commit, git, held
-from tests.unit.test_fix_check_answers import FIX, _check, _ok, _refused, _second
+from tests.unit.test_fix_check_answers import FIX, _ok, _refused, _second
 from tests.unit.test_review_limit import _next_second
 from tests.unit.test_review_lineage import _third
 from tests.unit.test_review_reissue_matrix import _named_commands_work

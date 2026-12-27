@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -884,23 +884,27 @@ def earlier_findings(
     owner: str | None,
     key: str,
     target: EvidenceTarget,
-) -> tuple[list[JournalEntry], tuple[JournalEntry, ...]]:
-    """The review's journal and, for a review issued again, its earlier findings
-    (`fr.run.review_lineage.lineage`); nothing without a run."""
+) -> tuple[list[JournalEntry], tuple[JournalEntry, ...], frozenset[str]]:
+    """The review's journal and, for a review issued again, its earlier findings and the ids
+    of those only claimed fixed (`fr.run.review_lineage.lineage`); nothing without a run."""
     from fr.run import review_lineage
 
     if root is None or state is None or owner is None:
-        return [], ()
+        return [], (), frozenset()
     entries = review_lineage.journal(root, state, target)
-    return entries, review_lineage.lineage(state, owner, key, target, entries).findings
+    line = review_lineage.lineage(state, owner, key, target, entries)
+    return entries, line.findings, line.claimed
 
 
-def earlier_text(entries: list[JournalEntry], earlier: Sequence[JournalEntry]) -> str:
-    """The `earlier` findings with their states, and how the reviewer answers each open one (spec
-    2026-12-batch-review-convergence R16), as lines to add to the return rule; "" for none."""
+def earlier_text(
+    entries: list[JournalEntry], earlier: Sequence[JournalEntry], claimed: Collection[str]
+) -> str:
+    """The `earlier` findings with their states, and how the reviewer answers each open one and
+    each only `claimed` fixed (spec 2026-12-batch-review-convergence R16), as lines to add to
+    the return rule; "" for none."""
     from fr.run import review_lineage
 
-    lines = review_lineage.earlier_lines(entries, earlier)
+    lines = review_lineage.earlier_lines(entries, earlier, claimed)
     return "\n" + "\n".join(lines) if lines else ""
 
 
@@ -953,7 +957,7 @@ def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[s
     key = f"step/{step.id}"
     free = next_free_ids(repo_root, state, step.id, key, target, lenses.ids)
     brief = lens_set_brief(repo_root, lenses, shape_path(repo_root, state.run), free)
-    entries, earlier = earlier_findings(repo_root, state, step.id, key, target)
+    entries, earlier, claimed = earlier_findings(repo_root, state, step.id, key, target)
     # A finding whose lens left the set is given to one remaining lens's reviewer; with none
     # left, the resolve says what to do (`fr.run.evidence.lenses`).
     for n, entry in enumerate(brief["set"]):
@@ -964,6 +968,7 @@ def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[s
                 for e in earlier
                 if (lens := lens_of(e.id)) == entry["lens"] or (n == 0 and lens not in lenses.ids)
             ],
+            claimed,
         )
     return {"lens_review": brief}
 

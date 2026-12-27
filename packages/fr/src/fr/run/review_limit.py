@@ -34,7 +34,6 @@ from fr.run.rounds import classify, closed, review_of, taken_back
 if TYPE_CHECKING:
     from fr.git_policy.ask import RemoteWriteRequest
     from fr.journal.model import JournalEntry
-    from fr.run.checkers import Returned
     from fr.run.evidence.target import EvidenceTarget
     from fr.run.returns import Permit
 
@@ -112,19 +111,6 @@ def _marked(given: Mapping[str, Grant]) -> dict[str, str]:
     return {fid: rid for rid in _chose_mark(given) for fid in given[rid].findings}
 
 
-def _prior_fixed(read: Returned) -> set[str]:
-    """The earlier findings the reviewers of `read` answered fixed in a prior-findings block."""
-    from fr.run.review_return import ReviewFindingsBlockError, parse_prior_findings
-
-    found: set[str] = set()
-    for agent in read.agents:
-        try:
-            found |= set(parse_prior_findings(agent.review or "") or {})
-        except ReviewFindingsBlockError:
-            continue  # the resolve refuses it; nothing is taken from it
-    return found
-
-
 def _linked(marked: dict[str, str], came_back: Mapping[str, str]) -> dict[str, str]:
     """`marked` with each finding that is a marked one come back (R16): fr counts the two as
     one, so the operator's answer about the earlier one is his answer about the later."""
@@ -147,6 +133,7 @@ def open_findings(
     open against it."""
     from fr.journal.model import effective_finding_states, runs_own_finding, superseded
     from fr.run.evidence.journals import target_finding_states
+    from fr.run.review_lineage import prior_fixed
     from fr.run.review_return import same_as_of
 
     filed = {e.id: e for e in entries if e.kind == "finding" and e.resolves is None}
@@ -166,7 +153,7 @@ def open_findings(
         returned = {**{f: (x.scope, x.summary) for f, x in read.findings.items()}, **returned}
         unread += read.unread
         if read.reviewed:
-            answered = _prior_fixed(read)
+            answered = prior_fixed(read.agents)
             break  # no reviewer returned anything before: the review before it stands
     # A finding that came back counts once, as its newest; one a reviewer of the review issued
     # again answered fixed is no longer open (R16).
