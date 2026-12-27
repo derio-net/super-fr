@@ -3,7 +3,7 @@ run: 2026-12-batch-review-convergence
 workflow: fr-goal@2
 branch: feat/batch-review-convergence
 started: '2026-12-26T16:31:57+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -1105,8 +1105,11 @@ steps:
           visual: none
           findings: p1g-r1,p1g-r2,p1g-r3,p1g-r4,p1g-r5,held-review-resolve-advice,p2d-r1,p2d-r2
   journal-check:
-    state: running
-    at: '2026-12-27T15:46:30+00:00'
+    state: done
+    at: '2026-12-27T15:46:42+00:00'
+    exit: 0
+    stdout: "2 deferred finding(s): p2d-r1 → \nhttps://github.com/derio-net/super-fr/issues/2278,\
+      \ p2d-r2 → \nhttps://github.com/derio-net/super-fr/issues/2279\n"
     units:
       step/journal-check:
         attempts:
@@ -1151,6 +1154,10 @@ steps:
             predecessor: 5ad2a6613cf9c0060d4e6217d141ccb62185ceedb81ec6daaf35404542d8766c
             revision: f8446ff8245b3bb4b4e7ee0b93497fd701e693e0e35a57bb49ec922001fbe7b5
             transitions: []
+            receipt: d487bba52bbf3e44e0dbebd7d84554a18ed6beb4a19123f55697f7f25077e35e
+            results: {}
+          returned: '2026-12-27T15:46:42+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
