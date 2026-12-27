@@ -1537,7 +1537,7 @@ steps:
           lenses: docs-accuracy=21:l-docs-accuracy-r8;errors=18:l-errors-r6,l-errors-r7;security=14:l-security-r2,l-security-r3;tests=31:l-tests-r4
   deliver:
     state: running
-    at: '2026-12-27T18:34:31+00:00'
+    at: '2026-12-27T19:01:13+00:00'
     units:
       step/deliver:
         attempts:
@@ -1595,6 +1595,60 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2284
+          harness: omp
+          session: 862cf75c-824b-47da-b547-90cc9c9e469e
+          returned: '2026-12-27T19:01:13+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-27T19:01:13+00:00'
+          ticket:
+            id: 3fa78410b2e66549bfb5f8fb78693dcba7131febff29fd5ed561c947fdfa9d44
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-review-convergence
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-review-convergence
+              plan: plan:2026-12-batch-review-convergence--review-convergence
+            effect: agent
+            inputs:
+              spec: 0e66dd19463305b92c7579f091851634a4f3da9ce37b5eb3357f7fa9737c0ce2
+              plan: 3128607c6ebd9b86a0026ff615084da8fb06c12c1b395ae9d0d0fcff5a9bb27d
+            product_head: 61969fe396128c524cb5395d8fc3c3503d20a1ed
+            code_tree: ec705a670be8eb752eb88e27f6cc6ee3d86104f07ca1e00190288db2fad7302a
+            changes: []
+            predecessor: b7c9ebfdcd16c956851065b0c8fdd5034abdef26780125781b22e2e165e67cef
+            revision: 76912c039a981e447fd59199cb20e59df71f849f9bd2d6254be9b7cfbf5cfc81
+            transitions: []
           harness: omp
           session: 862cf75c-824b-47da-b547-90cc9c9e469e
 execution:
