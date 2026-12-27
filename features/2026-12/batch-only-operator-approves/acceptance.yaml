@@ -91,7 +91,11 @@ rows:
       it.
     origin:
     - spec:2026-12-batch-only-operator-approves#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_approval_label_prose.py#test_no_shipped_skill_agent_or_rule_asks_for_the_label
+      - super-fr:tests/unit/test_tripwire_approval_label_prose.py#test_every_brief_renderer_carries_the_line
+    status: ci
+    notes: The shipped text and every brief are read by a test that fails on a planted
+      sentence
     verify: none
