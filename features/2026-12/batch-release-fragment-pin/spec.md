@@ -97,7 +97,8 @@ merge, and its `notes` say that the driver's fr is older and names the upgrade. 
 PR itself. For most histories both give the same number; where they do not (a reused branch, an edit
 after the merge), the release is not tagged, and the next one made by an upgraded driver is right.
 The check also refuses a tip whose notes hold a line of no fragment it read, so an edit that keeps
-the bump is not published. The way out is to install fr from `main` on the driver's host. Refusing instead would stop every
+the bump is not published; that number is used up then, and the refusal names the command that makes
+the next one (`fr triage queue release --version <X>`). The way out is to install fr from `main` on the driver's host. Refusing instead would stop every
 train until that is done, the one that carries the new driver included.
 
 ### The digest (R6 to R11)
