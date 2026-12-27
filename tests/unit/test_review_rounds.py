@@ -6,9 +6,14 @@ taken back; and the answers that decide the state."""
 from __future__ import annotations
 
 import json
+import re
+import shlex
+import shutil
 from pathlib import Path
 
 import pytest
+from fr.run.fix_check import rounds_used
+from fr.run.model import load_run_state
 
 from tests.unit.review_flows import KINDS, Flow, commit, git, held
 from tests.unit.test_fix_check_answers import (
@@ -19,6 +24,7 @@ from tests.unit.test_fix_check_answers import (
     _ok,
     _opened,
     _refused,
+    _said,
     _second,
 )
 
@@ -35,6 +41,20 @@ def phase(tmp_path: Path, monkeypatch) -> Flow:
     return held("phase", tmp_path, monkeypatch)
 
 
+# --- every state against every command ---------------------------------------------------
+
+SAYS = {
+    "unanswered": "has no answer yet",
+    "malformed": "has no usable answer",
+    "void": "voids the review",
+    "differing": "two checkers differ (checker-1, checker-2)",
+    "unreadable": "cannot be read: the transcript of checker-1",
+    "answered": "checker-1 answered it",
+}
+COUNTS = ("differing", "unreadable", "answered")
+COMMANDS = ("fix-check", "resolve", "advance", "advance --redispatch", "claim --abandoned")
+
+
 def _in_state(flow: Flow, state: str) -> None:
     start, end = _opened(flow)
     if state == "unanswered":
@@ -46,6 +66,92 @@ def _in_state(flow: Flow, state: str) -> None:
         _check(flow, "checker-2", start, end, f"{flow.first} | open | {FIX}")
     if state == "unreadable":
         flow.session.lose("checker-1")
+
+
+def _run(flow: Flow, command: str, code: str):
+    if command == "fix-check":
+        return flow.fix_check(flow.first)
+    if command == "resolve":
+        state = "refuted" if code == "back" else "fixed"
+        return flow.resolve(findings=((flow.first, "in", state),))
+    if command == "claim --abandoned":
+        flow.abandon()
+        return flow.advance()
+    return flow.advance(*command.split()[1:])
+
+
+def _expected(state: str, code: str, command: str) -> tuple[int, str, int | None]:
+    """`(exit code, what it says, the rounds used after a review was issued again)`."""
+    counted = state in COUNTS
+    if command in COMMANDS[3:]:  # the review is issued again: a round when the code changed
+        used = {"same": 1, "moved": 1 + counted, "back": int(counted)}[code]
+        return 0, "", used
+    if code == "back":
+        return {
+            "fix-check": (2, "no code changed since the checked commit", None),
+            "resolve": (0, "", None),
+            "advance": (2, "is ALREADY HELD", None),
+        }[command]
+    if code == "moved":
+        if state == "void":
+            return 2, SAYS["void"], None
+        if command == "fix-check":
+            return 0, f"round {1 + counted} of 3", None
+        said = "issued product code changed" if command == "resolve" else "since the checked"
+        return 2, said, None
+    if command == "fix-check":
+        return 0, "round 1 of 3", None
+    if command == "advance":
+        return 2, SAYS[state], None
+    return (0, "", None) if state == "answered" else (2, SAYS[state], None)
+
+
+@pytest.mark.parametrize("code", ["same", "moved", "back"])
+@pytest.mark.parametrize("state", list(SAYS))
+def test_every_state_has_a_defined_result_and_a_way_on(
+    phase: Flow, tmp_path: Path, state: str, code: str
+) -> None:
+    _in_state(phase, state)
+    if code != "same":
+        commit(phase.repo, {FIX: "2\n" if code == "moved" else None}, code)
+    head, cursor = git(phase.repo, "rev-parse", "HEAD").strip(), phase.cursor_bytes()
+    docs, kept = phase.repo / "docs", tmp_path / "kept"
+    shutil.copytree(docs, kept)
+
+    def restored() -> None:
+        git(phase.repo, "reset", "-q", "--hard", head)
+        shutil.rmtree(docs)
+        shutil.copytree(kept, docs)
+
+    for command in COMMANDS:
+        exit_code, says, used = _expected(state, code, command)
+        out = _run(phase, command, code)
+        what = f"{state} x {command} ({code}): {out.output}"
+        assert out.exit_code == exit_code and says in _said(out), what
+        if used is not None:
+            now = load_run_state(phase.repo, phase.run)
+            assert rounds_used(now, now.cursor, phase.key) == used, what
+        if exit_code:
+            assert phase.cursor_bytes() == cursor, what
+            _the_named_commands_work(phase, _said(out), code, restored)
+        restored()
+
+
+def _the_named_commands_work(flow: Flow, said: str, code: str, restored) -> None:
+    named = [c for c in dict.fromkeys(re.findall(r"`fr (run [^`]+)`", said))]
+    assert named or code == "back", said
+    if code == "same":  # what to run once something more was fixed and committed
+        named = [c for c in named if "<ids>" not in c]
+    for command in named:
+        if "--redispatch" in command or command.startswith("run advance"):
+            continue
+        restored()
+        out = flow.cli(*shlex.split(command.replace("<ids>", flow.first)))
+        assert out.exit_code == 0, f"{command}: {out.output}"
+        if "--abandoned" in command:
+            assert f"run advance {flow.run}" in named
+            again = flow.advance()
+            assert again.exit_code == 0, again.output
 
 
 # --- advance and status ---------------------------------------------------------------
