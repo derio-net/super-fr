@@ -29,7 +29,7 @@ from fr.journal.model import (
     unauthorized_fixes,
 )
 from fr.journal.operator import cure_in_record, cure_without_operator
-from fr.run.debug_journal import require_debug_slug
+from fr.run.debug_journal import debug_slug, require_debug_slug
 from fr.run.evidence import refusal
 from fr.run.evidence.target import EvidenceTarget
 from fr.run.historical import findings_witness
@@ -87,6 +87,26 @@ def review_journal_entries(
             "that emits `spec` first)"
         )
     return journal_entries(repo_root, "spec", spec_journal_slug(Path(spec_rel).stem), "")
+
+
+def written_journal(
+    repo_root: Path, state: RunState, target: EvidenceTarget
+) -> tuple[Literal["plan", "spec", "debug"], str] | None:
+    """`(scope, slug)` of the journal `target` names; None while the run has recorded nothing it
+    is named after, or nobody wrote it."""
+    from fr.requirements import run_spec
+
+    if target.scope == "debug":
+        slug = debug_slug(state)
+    elif target.scope == "spec":
+        spec = run_spec(state)
+        slug = spec_journal_slug(Path(spec).stem) if spec else None
+    else:
+        plan = emitted_plan(state)
+        slug = Path(plan).name if plan else None
+    if slug is None or not resolve_journal_read_path(repo_root, target.scope, slug).exists():
+        return None
+    return target.scope, slug
 
 
 def journal_entries(

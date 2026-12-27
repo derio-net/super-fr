@@ -45,13 +45,13 @@ if TYPE_CHECKING:
 
 def journal(root: Path, state: RunState, target: EvidenceTarget) -> list[JournalEntry]:
     """The review's own journal as this command leaves it: what is on disk, and what an
-    abandon in this command holds for it (`fr.run.writes.held_entries`)."""
+    abandon in this command holds for it (`fr.run.writes.held_entries`). One nobody wrote yet
+    holds nothing; one fr cannot read is a `RunStateError` that names it."""
+    from fr.run.evidence.journals import journal_entries, written_journal
     from fr.run.writes import held_entries
 
-    try:
-        entries = fix_check.journal_of(root, state, target)
-    except RunStateError:
-        entries = []  # a debug journal nobody wrote yet holds nothing
+    written = written_journal(root, state, target)
+    entries = journal_entries(root, *written, "")[1] if written is not None else []
     known = {e.id for e in entries}
     return [*entries, *(e for e in held_entries() if e.id not in known)]
 
@@ -746,8 +746,9 @@ def _drafted(
     root: Path, state: RunState, key: str, target: EvidenceTarget
 ) -> dict[str, tuple[str, str, str]]:
     """The findings the draft step record of `key` names in the review's own grammar:
-    `{id: (scope, title, "the draft step record")}`. What it says of their state is no fix
-    check's, so nothing of it is taken."""
+    `{id: (scope, title, "the draft step record")}`; none without a draft, and `RunStateError`
+    for one fr cannot read, whose findings would be lost. What it says of their state is no
+    fix check's, so nothing of it is taken."""
     import yaml
 
     from fr.record.model import record_path
@@ -755,12 +756,29 @@ def _drafted(
 
     unit = key.split("/")
     step, item = unit[-1], ("/".join(unit[:2]) if unit[0] == "phase" else None)
+    path = record_path(root, state.run, step, item)
+    why = ""
+    items: object = None
     try:
-        data = yaml.safe_load(record_path(root, state.run, step, item).read_text())
-    except OSError, yaml.YAMLError:
+        data = yaml.safe_load(path.read_text())
+    except FileNotFoundError:
         return {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+        why = str(e)
+    else:
+        items = data.get("journal") if isinstance(data, dict) else data
+        if items is not None and not isinstance(data, dict):
+            why = "it is no mapping"
+        elif items is not None and not isinstance(items, list):
+            why = "its `journal` is no list"
+    if why:
+        raise RunStateError(
+            f"{key}: refused — fr cannot read everything this review's agents returned, and the "
+            f"draft step record {path}, which stands in for it, cannot be read either: {why}. "
+            "Correct the file, or remove it when it holds no finding, then run this again."
+        )
+    assert items is None or isinstance(items, list)
     grammars = owned_id_grammars(target)
-    items = data.get("journal") if isinstance(data, dict) else None
     return {
         str(i["id"]): (
             str(i.get("review_scope") or ""),
