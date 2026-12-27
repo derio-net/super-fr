@@ -1696,3 +1696,8 @@ Handed off by the operator as https://github.com/derio-net/super-fr/issues/2272.
 - **Why it is wrong:** R3 says that when fr cannot read what was labelled, the record stays. `shape.md` says "a read that fails → unknown, nothing ends", which this contradicts.
 - **Fix:** in that branch, when `by.unread` or `again.unread` is set, return an unread `Unlabelled` that ends nothing. Keep the void only when the answer was read. `tests/unit/test_approver_verdict.py:309` pins the current behaviour for the 503, so split that case from `pushes=None`.
 - **Scope:** in, because this branch is new here.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-27T08:33:30+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: Under a counting preapproved-fr, a failed push or permission read voids and removes an approver's own approved-fr added again at the live diff, instead of waiting
+
+A failed push, permission or git read ends, voids and writes nothing; the next pass reads again. Tests: test_approver_verdict, test_operator_reads. ca63f19c5f
