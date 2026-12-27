@@ -3,7 +3,7 @@ review (spec 2026-12-batch-review-convergence R3, R5, R10 to R13): who answered 
 and the findings the review's agents returned.
 
 An answer fr cannot read is never taken for one that was not given: every reading here names
-the agents whose transcript is gone (`unread`).
+the agents whose transcript is gone and the sessions that are (`unread`).
 
 Engine code: no `typer`, no `rich`, no `fr.commands` (`tests/unit/test_run_writes_layering.py`).
 """
@@ -54,6 +54,15 @@ def views_of(attempt: Attempt | None, env: Mapping[str, str] | None = None) -> V
             if session and session not in views:
                 views[session] = observed_session(env, session)
     return views
+
+
+def lost_in(views: Views) -> tuple[str, ...]:
+    """What the sessions of `views` that fr cannot read may hold, each named."""
+    return tuple(
+        f"the reviewers of session {session or 'at hand'}"
+        for session, view in views.items()
+        if view is None or view.children() is None
+    )
 
 
 def rounds_of(attempt: Attempt | None) -> tuple[Round, ...]:
@@ -473,7 +482,7 @@ class Returned:
     reviewed: bool
     """A reviewer returned a review-findings block, `none` included."""
     unread: tuple[str, ...]
-    """The agents of whose return nothing can be read."""
+    """What cannot be read and may hold a return: an agent's, or those of a whole session."""
     rounds: tuple[Round, ...] = ()
     """The rounds of the review."""
     ids: frozenset[str] = frozenset()
@@ -537,7 +546,8 @@ def read_returned(
     earlier: Mapping[str, str] | None = None,
 ) -> Returned | None:
     """Every finding a reviewer or checker returned since `since`, from every child of `views`
-    dispatched since; None when no session can be read. What an implementer or a phase
+    dispatched since; None when no session can be read. A session that is lost while another is
+    read is part of what is `unread`. What an implementer or a phase
     executor returned is no review's finding (R10). `earlier`: as `collect` takes it."""
     from fr.run.evidence.review import implementers
 
@@ -546,7 +556,8 @@ def read_returned(
     doing = implementers(state, key, target) if state is not None else set()
     # A spec review is no review of this feature: its reviewer's last answer, as ever.
     agents = _agents(views, since, rounds, doing, target.scope == "spec")
-    return collect(agents, *grammar_of(target), rounds, earlier)
+    found = collect(agents, *grammar_of(target), rounds, earlier)
+    return replace(found, unread=(*lost_in(views), *found.unread))
 
 
 def collect(

@@ -664,8 +664,9 @@ def returned_since(
 
 def lost_sessions(views: Views) -> str | None:
     """The sessions of the review fr cannot read, while it reads another."""
-    lost = [s or "at hand" for s, v in views.items() if v is None or v.children() is None]
-    return f"the reviewers of session {', '.join(lost)}" if lost else None
+    from fr.run.checkers import lost_in
+
+    return ", ".join(lost_in(views)) or None
 
 
 def dispatches_since(since: str | None) -> list[ChildDispatch] | None:

@@ -49,7 +49,7 @@ class LimitReachedError(RunStateError):
 
 @dataclass(frozen=True)
 class Open:
-    """The open findings of a review, and the agents whose return could not be read."""
+    """The open findings of a review, and whose return could not be read."""
 
     findings: dict[str, str]
     unread: tuple[str, ...] = ()
@@ -199,7 +199,10 @@ def _question(
         marks = (
             [*marks, f"    {undone} first: it is not part of what was reviewed"]
             if request.targets
-            else [f"    nothing is open, so nothing is recorded. All this does: {undone}"]
+            else [
+                f"    {'no finding is listed' if still.unread else 'nothing is open'}, so nothing "
+                f"is recorded. All this does: {undone}"
+            ]
         )
     return "\n".join(
         [
