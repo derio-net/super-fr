@@ -399,13 +399,40 @@ def test_what_the_driver_decided_of_another_head_or_label_is_not_shown(
     assert _page(rig)["b1"] == Unlabelled()
 
 
-def test_a_pass_that_fails_after_its_settle_tells_the_page_nothing_old(
+@pytest.mark.parametrize("approvers", [None, ["operator"]], ids=["no-list", "listed"])
+@pytest.mark.parametrize("held", [False, True], ids=["refused", "held"])
+def test_a_pass_that_fails_after_its_settle_keeps_what_the_settle_did_not_change(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, approvers: list[str] | None, held: bool
+) -> None:
+    """Review p1-r24: a label the driver refused, or an approval it holds, stays so on the page
+    a stopping driver writes, with the time its cause was first seen."""
+    from fr.triage.approval import is_approved
+    from fr.triage.wave_driver_reach import ForgeReadError
+
+    rig.world.config = {"queue": {"ci": "push"}, "approvers": approvers}
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    if held:
+        rig.driver.run_pass()
+    rig.fr.push("2026-12-20T11:00:00Z", PLANTED if held else MINOR)
+    rig.driver.run_pass()
+    before = _page(rig)["b1"]
+    assert not is_approved(before)
+
+    def fails(*args: Any, **kw: Any) -> Any:
+        raise ForgeReadError("HTTP 500", code=1)
+
+    monkeypatch.setattr(WaveDriver, "snapshot", fails)
+    with pytest.raises(ForgeReadError):
+        rig.driver.run_pass()
+    assert _page(rig)["b1"] == before
+
+
+def test_a_pass_that_fails_after_its_settle_tells_the_page_nothing_it_ended(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Review p1-r22: a login that is not listed adds the label again, the settle ends the
     approval and leaves the label on, and the snapshot after it fails. The page a stopping
-    driver writes does not show what the pass before decided; when a cause was first seen
-    is not forgotten."""
+    driver writes does not show what the pass before decided."""
     from fr.triage.approval import is_approved
     from fr.triage.wave_driver_reach import ForgeReadError
 
@@ -413,7 +440,6 @@ def test_a_pass_that_fails_after_its_settle_tells_the_page_nothing_old(
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     rig.driver.run_pass()
     assert is_approved(_page(rig)["b1"])
-    before = dict(rig.driver._told)
     events = rig.world.label_events
     monkeypatch.setattr(rig.world, "label_events", lambda repo, number: [
         {**e, "actor": "mallory"} for e in events(repo, number)])  # fmt: skip
@@ -422,13 +448,11 @@ def test_a_pass_that_fails_after_its_settle_tells_the_page_nothing_old(
         raise ForgeReadError("HTTP 500", code=1)
 
     monkeypatch.setattr(WaveDriver, "snapshot", fails)
-    for _ in range(2):
-        with pytest.raises(ForgeReadError):
-            rig.driver.run_pass()
+    with pytest.raises(ForgeReadError):
+        rig.driver.run_pass()
     assert rig.approvals()[-1].voided_at == "sha-101"
     verdict = _page(rig)["b1"]
     assert not is_approved(verdict) and "mallory" in verdict.why
-    assert rig.driver._told == {} and rig.driver._told_before == before
 
 
 def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(

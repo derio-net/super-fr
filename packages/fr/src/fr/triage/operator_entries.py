@@ -436,6 +436,7 @@ def _approver(
             write = driver.ports.event_writer(driver.target, facts, read_errors=True)
             write(batch.id, ApprovalEvent(kind="approval", at=driver.ports.now(), pr=n, head=head,
                                           patch_id=patch_id, fragment=fragment))  # fmt: skip
+            driver._told.pop((batch_repo(batch, facts), batch.id), None)
             return
         record(QueueApprovalEvent(kind="approval", at=driver.ports.now(),
                                   entry=QueueEntryRef(pr=n, kind=OPERATOR_KIND), head=head,
@@ -513,6 +514,7 @@ def operator_reads(
                 base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
                 driver.ports.queue_writer(driver.target, repo, sid)(event, base=base)
                 events.append(event)
+                driver._told.pop((repo, f"{OPERATOR_KIND}#{event.entry.pr}"), None)
 
             if request.preapproved:
                 conflicted = _queue_conflict_at(records, batch.id if batch else key, head) or (

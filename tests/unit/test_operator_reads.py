@@ -106,6 +106,7 @@ class Driver:
         self.warned: list[str] = []
         self.keys: set[str] = set()
         self._queue_again: set[str] = set()
+        self._told: dict[tuple[str, str], Any] = {}
         self.fragments: Any = None  # the pass's change-fragment reader: None under `repo`
         self._label_seen: set[str] = set()
 
@@ -726,8 +727,11 @@ def test_a_preapproval_records_the_fragments_digest(tmp_path: Path) -> None:
     judgements = _state(tmp_path, _request(10, preapproved=True))
     driver = Driver(tmp_path, forge)
     driver.fragments = _Fragments("d" * 64)
+    driver._told = {(REPO, "operator#10"): "old", (REPO, "operator#11"): "kept"}
 
     _read(driver, _facts(_pr(10, "fix/10")), judgements)
+
+    assert driver._told == {(REPO, "operator#11"): "kept"}  # what it wrote is told again
 
     (event,) = _approvals(tmp_path)
     assert (event.head, event.patch_id, event.fragment) == (H1, "pid-1111", "d" * 64)
@@ -909,7 +913,11 @@ def test_with_a_list_a_preapproved_batch_pr_is_recorded_in_its_batch(tmp_path: P
     forge = ListedForge(preapproved_fr="op", approved_fr="sam")
     forge.view(17, labels=(LABEL, PRE))
     _state(tmp_path, _request(17, preapproved=True), batch_pr=True)
-    _pass(ListedDriver(tmp_path, forge), tmp_path, _pr(17, "feat/batch-a"))
+    driver = ListedDriver(tmp_path, forge)
+    (batch,) = load_judgements(tmp_path / "judgements.yaml").batches
+    driver._told = {(REPO, batch.id): "old"}
+    _pass(driver, tmp_path, _pr(17, "feat/batch-a"))
+    assert driver._told == {}
     assert [e.head for e in _batch_approvals(tmp_path)] == [H1]
     assert forge.adders[LABEL] == "sam" and [w[0] for w in forge.writes] == ["comment"]
 

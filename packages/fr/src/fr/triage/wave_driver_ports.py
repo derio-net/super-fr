@@ -185,7 +185,6 @@ class DriverState(Protocol):
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
     _patch_ids: dict[str, PatchIdOf]
     _told: dict[tuple[str, str], Told]
-    _told_before: dict[tuple[str, str], Told]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
 
@@ -293,8 +292,6 @@ class DriverState(Protocol):
     def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr: ...
 
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
-
-    def _untell(self, unread: set[str]) -> None: ...
 
     def _tell(
         self, judged: Mapping[tuple[str, str], ApprovalVerdict],
