@@ -1,6 +1,26 @@
 {
   "schema": 1,
   "batches": {
+    "cloud-cost-diagnostics": {
+      "column": "proposed",
+      "column_since": "2026-12-27T23:27:00.719421Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-27T23:27:00.719421Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "quiet-closeout-handoff": {
+      "column": "proposed",
+      "column_since": "2026-12-27T23:27:00.719421Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-27T23:27:00.719421Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "review-unrelated": {
       "column": "proposed",
       "column_since": "2026-12-27T21:57:55.805668Z",
