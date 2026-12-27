@@ -362,3 +362,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-landing-evidence--landing-evidence-p1 created=2026-12-26T09:31:05+00:00 -->
 ### tier-2026-12-batch-landing-evidence--landing-evidence-p1 · decision · Phase 1 changes which commit every automatic gate pass is judged at, a gate path both routes rely on
+
+<!-- fr:journal kind=finding scope=spec id=s16-resolved-2 created=2026-12-27T00:07:42+00:00 state=fixed resolves=s16 -->
+### s16-resolved-2 · finding [fixed] · resolves s16: _ledger_owed has no callers
+
+Deleted here: the brief asks for small findings to be fixed in this PR. It had no caller and no test.
