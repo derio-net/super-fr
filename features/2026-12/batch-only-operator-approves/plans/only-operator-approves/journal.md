@@ -1749,3 +1749,8 @@ The checker matches `http 404` or `not found`, as fr's client does. The rate-lim
 - **Effect:** one bad spell of the forge lists every approved green PR this way, although nothing is owed. By reading, `merge_refusal` also opens with "not approved" for such a PR.
 - **Fix:** use the same unread mark as in r2. Say "whether its label counts was not read; the next pass reads it again", make it the driver's move, and add no `approve-pr` need. `phase2-round-21` fixed the same fault for gates.
 - **Scope:** in, because recorded approvals did not depend on a forge read before.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-27T08:34:23+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: When who added the label was not read, the board moves a validly recorded approval to Needs you as "its label does not count", the operator's move, though nothing is owed
+
+A verdict of its own, `approval-unread`: the driver's move, no need for the operator. Tests: test_triage_approver_board, test_triage_readiness. ca63f19c5f
