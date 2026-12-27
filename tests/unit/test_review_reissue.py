@@ -636,17 +636,20 @@ def _empty_record(flow: Flow, state: str | None) -> Path:
     return path
 
 
-@pytest.mark.parametrize("state", [None, "fixed"])
+@pytest.mark.parametrize("state", [None, "fixed", "fixed before"])
 def test_with_no_lens_left_the_refusal_names_a_way_that_works(
     tmp_path: Path, monkeypatch, state: str | None
 ) -> None:
     from tests.unit.lens_review_support import review_lens_return
 
     flow = _with_security(tmp_path, monkeypatch, ())
-    _reissue(flow)
+    if before := state == "fixed before":  # by the driver, between the abandon and the issue
+        _closed_between(flow, "l-security-r1", "fixed")
+    else:
+        _reissue(flow)
 
     def resolve():
-        record = _empty_record(flow, state)
+        record = _empty_record(flow, None if before else state)
         return flow.cli(
             "run", "resolve", flow.run, *flow.where(), "--record", str(record), "--no-advance"
         )
@@ -660,7 +663,8 @@ def test_with_no_lens_left_the_refusal_names_a_way_that_works(
     out = flow.cli(*shlex.split(ways[1]))
     _ok(out)
     (entry,) = _brief(out)["lens_review"]["set"]
-    assert entry["lens"] == "security" and "- l-security-r1 [open]" in entry["return_rule"]
+    shown = "claimed fixed, to be confirmed" if before else "open"
+    assert entry["lens"] == "security" and f"- l-security-r1 [{shown}]" in entry["return_rule"]
     _next_second()
     flow.session.dispatch("rs-2", "general-purpose")
     prior = "```prior-findings\nl-security-r1 | fixed | deleted\n```\n"

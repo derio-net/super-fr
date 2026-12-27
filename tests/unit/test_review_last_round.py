@@ -114,13 +114,17 @@ def test_a_finding_fixed_without_code_after_its_code_fix_was_undone_is_checked(
 
 @pytest.mark.parametrize("repeats", [False, True])
 def test_a_findings_block_fr_cannot_parse_stands_until_a_later_answer_repeats_its_ids(
-    phase: Flow, repeats: bool
+    phase: Flow, repeats: bool, monkeypatch
 ) -> None:
+    """In a round over the same commits, which fr opened before it refused that."""
     start, end = _opened(phase)
     late, lost = _second(phase), _third(phase)
     phase.review("reviewer-2", f"{late} | in | the same defect")
     _check(phase, "checker-1", start, end, new=f"{lost} | in-scope | the token is still logged")
-    _ok(phase.fix_check(late))
+    _refused(phase, lambda: phase.fix_check(late), "Send checker-1 back")
+    with monkeypatch.context() as older:
+        older.setattr("fr.run.fix_check.uncorrected", lambda *a, **k: [])
+        _ok(phase.fix_check(late))
     phase.session.resume("checker-1", "round 2")
     new = f"{lost} | in | the token is still logged" if repeats else "none"
     _answer(phase, "checker-1", start, end, new=new)
