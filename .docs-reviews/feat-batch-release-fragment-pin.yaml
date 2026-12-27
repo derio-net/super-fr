@@ -1,0 +1,6 @@
+reviewed: 2026-12-27
+pages:
+  docs/exit-gates-release-walk.md: "still true after the release reads each fragment where the push log places fr (#1971): the walk's gates and fragment states do not change"
+  docs/explainers/fr-exit-gates.md: "still true after the release and the approval were bound to the change fragment (#1971): what holds a final and what is installable do not change"
+  docs/explainers/index.md: "still true after release_forge gained fr's push-log read (#1971): the index lists no rule of it"
+  docs/herdr-control-sessions.md: "still true after the driver gained a change-fragment reader for approvals (#1971): control sessions are not touched"
