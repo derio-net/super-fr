@@ -23,6 +23,12 @@ pytestmark = pytest.mark.own_artifacts
         ("a|b", ["a|b"], ["a|b"]),
         ("src/a, other", ["src/a,b"], ["src/a", "other"]),
         ("", ["a"], []),
+        ("`src/a.py`, ./src/b.py", ["src/a.py", "src/b.py"], ["src/a.py", "src/b.py"]),
+        ("`./a,b`", ["a,b"], ["a,b"]),
+        ("None", ["a"], []),
+        ("`none`.", ["a"], []),
+        ("None", ["None"], ["None"]),
+        ("a (new)", ["a"], ["a (new)"]),
     ],
 )
 def test_the_known_paths_are_matched_first(text: str, known: list[str], found: list[str]) -> None:

@@ -117,10 +117,15 @@ def _git_quoted(path: str, *, ascii_only: bool) -> str:
     return f'"{out}"'
 
 
+def _is_none(text: str) -> bool:
+    return text.strip(" \t`.").casefold() == "none"
+
+
 def paths_in(text: str, known: Collection[str]) -> list[str]:
-    """The comma-separated paths of `text`. The `known` changed paths are matched first, the
-    longest one, so a path that holds a comma is one path; it may also stand in double quotes
-    or as git prints it. What matches none is taken up to the next comma."""
+    """The comma-separated paths of `text`; none for `none`, in any case. The `known` changed
+    paths are matched first, the longest one, so a path that holds a comma is one path; it may
+    also stand in double quotes, in backticks, after `./` or as git prints it. What matches
+    none is taken up to the next comma."""
     spelled = {path: path for path in known}
     for path in known:
         for spelling in (
@@ -130,13 +135,21 @@ def paths_in(text: str, known: Collection[str]) -> list[str]:
             _git_quoted(path, ascii_only=False),
         ):
             spelled.setdefault(spelling, path)
+    if _is_none(text) and text.strip() not in spelled:
+        return []
+
+    def named(given: str) -> str | None:
+        bare = given.strip("`").strip()
+        spellings = (given, bare, bare.removeprefix("./"))
+        return next((spelled[s] for s in spellings if s in spelled), None)
+
     widest = max((s.count(",") for s in spelled), default=0) + 1
     parts = text.split(",")
     found: list[str] = []
     at = 0
     while at < len(parts):
         for width in range(min(widest, len(parts) - at), 0, -1):
-            hit = spelled.get(",".join(parts[at : at + width]).strip())
+            hit = named(",".join(parts[at : at + width]).strip())
             if hit is not None:
                 found.append(hit)
                 at += width
@@ -176,14 +189,16 @@ def parse_fix_check(text: str) -> CheckBlock | None:
         head, sep, rest = line.partition(":")
         if sep and head.strip() in ("from", "to", "unrelated") and "|" not in head:
             value = rest.strip()
+            commit = value.strip("`").strip()
             if head.strip() == "from":
-                start = value
+                start = commit
             elif head.strip() == "to":
-                end = value
+                end = commit
             else:
                 unrelated = "" if value == "none" else value
             continue
         parts = [p.strip() for p in line.split("|", 2)]
+        parts[0] = parts[0].strip("`").strip()
         if len(parts) < 2 or parts[1] not in ("fixed", "open") or not parts[0]:
             raise FixCheckBlockError(
                 f"{FENCE} block line {line!r} is not `<finding> | fixed|open | <files>`"
