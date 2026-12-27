@@ -57,7 +57,7 @@ def _commit(
 ) -> str:
     for rel, text in files.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        (repo / rel).write_text(text)
+        (repo / rel).write_bytes(text.encode("utf-8", "surrogateescape"))
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", message, when=when)
     return _git(repo, "rev-parse", "HEAD")
@@ -278,6 +278,25 @@ def test_a_fragment_left_out_is_named_and_the_release_goes_on(tmp_path: Path, tr
     (note,) = answer["notes"]
     assert note == "left out: #9 (feat/new), whose fragment is the earlier PR's from that head"
     assert answer["why"] == "no pending fragment, and the newest tag is a final"
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [("minor caf\udce9", "is not UTF-8"), ("huge s", "bump: 'huge' is not one of"),
+     ("minor s\nmore: x", "more: unknown key")],
+    ids=["bytes", "value", "key"],
+)  # fmt: skip
+def test_a_fragment_that_is_none_is_refused_naming_pr_commit_and_path(
+    tmp_path: Path, tree: Path, change: str, said: str
+) -> None:
+    """Lens l-errors-r5: an answer the driver can show, never a traceback."""
+    tagged = _tags(tree, "v4.23.0")
+    (fr_sha,) = _fr(tree, change)
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": fr_sha,
+                                         "prs": [_placed(frCommit=fr_sha)]})  # fmt: skip
+    assert code == 1
+    for part in ("#9 (feat/new)", f"{fr_sha[:12]}:{NEW}/change.yaml", said):
+        assert part in answer["error"]
 
 
 def test_facts_that_place_no_merge_are_read_at_fr_sha_and_name_the_upgrade(

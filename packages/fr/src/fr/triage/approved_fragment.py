@@ -9,8 +9,9 @@ push that only touches one, or swaps two, voids as an edit does; with one file, 
 another file of `fr` changes it. Files are read through the placement's view.
 The release has a reader of its own (`scripts/changes.py`), which takes files the view passes
 over; the files that reader could take are asked too (`fr.placement.release_reader`), and one
-the digest does not cover is `Unread`, naming it. A read that cannot be made is `Unread`, never
-`none`: `fr` holds what any writer pushed, so no failure here may end the driver's pass.
+the digest does not cover is `Unread`, naming it. So is one that is not UTF-8, which no release
+can read. A read that cannot be made is `Unread`, never `none`: `fr` holds what any writer
+pushed, so no failure here may end the driver's pass.
 
 `FragmentReader.now` reads at the fetched tip of `fr`, and `at` just before a time, where the
 forge's push log says `fr` stood (`fr.placement.pushlog`).
@@ -169,10 +170,7 @@ class FragmentReader:
         found = self._release.candidates(sha, *head)
         covered = self._covered(head, sha)
         lengths = {len(blob) for blob in found.values()}
-        held = {
-            _blob_id(text, length): hashlib.sha256(text).hexdigest()
-            for text in covered.values() for length in lengths
-        }  # fmt: skip
+        held = {_blob_id(text, n): text for text in covered.values() for n in lengths}
         clean = self._view.clean_commit(sha) == sha
         uncovered = sorted(path for path, blob in found.items()
                            if (path not in covered if clean else blob not in held))  # fmt: skip
@@ -180,7 +178,17 @@ class FragmentReader:
             return [], uncovered
         old = [path for path in found if path == old_path(*head)]
         rest = self._release.pick_order(sha, found.keys() - set(old))
-        return [(path, held[found[path]]) for path in (*old, *rest)], []
+        return [(path, _content_digest(path, held[found[path]])) for path in (*old, *rest)], []
+
+
+def _content_digest(path: str, text: bytes) -> str:
+    """The digest of *text*, the file at *path*; one that is not UTF-8 raises, for no release
+    can read it."""
+    try:
+        text.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path} is not UTF-8 ({exc.reason}); write it again") from None
+    return hashlib.sha256(text).hexdigest()
 
 
 def _blob_id(text: bytes, length: int) -> str:

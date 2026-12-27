@@ -528,8 +528,9 @@ def test_a_file_planted_after_the_approval_holds_it_and_builds_no_slot(quiet: Pr
         approved_fragments(fr.reader(), sha, [entry])
 
 
-def test_a_byte_that_is_not_utf8_never_ends_the_pass(quiet: Product) -> None:
-    from fr.triage.approval import Approved, Unlabelled
+def test_a_fragment_that_is_not_utf8_is_never_approved(quiet: Product) -> None:
+    """Lens l-errors-r5: no release can read it, and the pass goes on."""
+    from fr.triage.approval import Held, Unlabelled
 
     from tests.unit.test_triage_approval import _fapproval
 
@@ -537,11 +538,13 @@ def test_a_byte_that_is_not_utf8_never_ends_the_pass(quiet: Product) -> None:
     fr.push("2026-12-20T10:00:00Z", _feature(A))
     text = fragment("patch", "caf\udce9")
     fr.push("2026-12-20T11:00:00Z", {f"{A}/change.yaml": text})
-    verdict, written, _ = _settled(fr, [_fapproval(_digest(text))])
-    assert isinstance(verdict, Approved) and written == []  # the exact bytes are bound
-    verdict, written, _ = _settled(fr, [_fapproval(_digest(fragment()))])
-    assert isinstance(verdict, Unlabelled)
-    assert written[-1].voided_by == "fragment"  # type: ignore[attr-defined]
+    why = f"{A}/change.yaml is not UTF-8"
+    verdict, written, said = _settled(fr, [])
+    assert isinstance(verdict, Unlabelled) and why in verdict.why and written == []
+    assert any("not recorded" in s and why in s for s in said)
+    for approved in (text, fragment()):
+        verdict, written, _ = _settled(fr, [_fapproval(_digest(approved))])
+        assert isinstance(verdict, Held) and why in verdict.why and written == []
 
 
 def test_a_read_that_fails_in_any_way_holds(

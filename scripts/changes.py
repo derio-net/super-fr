@@ -466,13 +466,20 @@ def parse_fr_text(text: str, name: str) -> tuple[str, str]:
 
 
 def _fr_show(repo: Path, sha: str, rel: str) -> str | None:
+    """The text of *rel* at *sha*, None when git cannot show it. Text that is not UTF-8 raises
+    `FragmentError`."""
     import subprocess
 
     done = subprocess.run(
-        ["git", "show", f"{sha}:{rel}"], cwd=repo, capture_output=True, text=True, check=False,
+        ["git", "show", f"{sha}:{rel}"], cwd=repo, capture_output=True, check=False,
         env=credential_free_env(),
     )  # fmt: skip
-    return done.stdout if done.returncode == 0 else None
+    if done.returncode != 0:
+        return None
+    try:
+        return done.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise FragmentError(f"{_named(sha, rel)}: is not UTF-8 ({exc.reason})") from None
 
 
 def inert_summary(summary: str) -> str:
