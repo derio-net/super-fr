@@ -36,9 +36,15 @@ rows:
     - spec:2026-12-batch-review-convergence#R3
     - spec:2026-12-batch-review-convergence#R4
     - spec:2026-12-batch-review-convergence#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fix_check_round.py#test_a_merge_from_main_voids_the_review
+      - super-fr:tests/unit/test_review_rounds.py#test_a_change_called_unrelated_holds_the_round_until_that_checker_corrects_it
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_fix_check_refused
+    status: ci
+    notes: 'Built and reviewed; walked on the installed build. Known gap when a checker
+      says unrelated in an unusual form and a second checker is wrong too: super-fr#2281'
     verify: candidate
     scenario: tests/scenarios/review-fix-check-refused.sh
   - id: review-rounds-end-with-the-operator
