@@ -36885,6 +36885,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-27T21:31:42.540651Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -51600,6 +51607,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-27T21:31:49.034290Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -54514,6 +54528,16 @@ batches:
     pr: 2284
     head: d72b936ebd3fecf4b32f337788d8dc7ff1ffd86f
     patch_id: 0f5f676d602cc437c17c72d4d7dfe36c27c53d9f
+  - kind: closeout
+    at: '2026-12-27T21:32:14.155777Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-review-convergence
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-27T21:32:20.761376Z'
+    keys:
+    - super-fr#2261
+    - super-fr#2262
 features:
 - rank: 1
   title: "Record epic decisions while other sessions have unpublished work"
@@ -59534,6 +59558,9 @@ queues:
   - kind: train_end
     at: '2026-12-27T21:26:10.338400Z'
     detail: 'the train ends: landed review-convergence'
+  - kind: queue_merged
+    at: '2026-12-27T21:31:21.981982Z'
+    main: 473c1f2aa1eeec1937d7dd0ed395e50c891b029e
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
