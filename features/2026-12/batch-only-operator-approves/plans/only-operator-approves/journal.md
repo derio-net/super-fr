@@ -1880,3 +1880,12 @@ The page and the fr-triage skill say to remove `approved-fr` too when a listed l
 ### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: tester-gate.md says fr tester gate walks the steps again for a hand-swapped label, but it skips every step already recorded ran or n/a, as the same page says later
 
 The page says the walker walks only what is not recorded yet. c2c31fdea6
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-27T08:36:39+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · No page covers fr-approval-command.sh or fr-approval-guard.sh, so fr docs check will not flag merge-protection.md's list of refused commands when the guard changes
+
+**l-docs-accuracy-r4 · low · `docs/merge-protection.md:6-20` and `docs/explainers/fr-isolation.md` (`covers:`)**
+- **Gap:** `docs/merge-protection.md` now holds the full list of refused commands and of what the guard does not see. Its `covers:` gained only `label_trust.py`. No page covers `plugins/super-fr/hooks/lib/fr-approval-command.sh` or `plugins/super-fr/hooks/fr-approval-guard.sh`.
+- **Case:** a later PR changes only who counts as on a run, in `fr_approval_run_workspace`. `fr docs check` then asks for no page, and the list goes stale unnoticed. A matcher change that also edits `approval.ts` flags only `docs/omp.md` and `docs/reference/install.md`, which link to the list but do not hold it.
+- **Fix:** add both hook files and `packages/fr-harness-core/src/approval.ts` to the `covers:` of `docs/merge-protection.md`, and `fr-approval-guard.sh` to that of `docs/explainers/fr-isolation.md`.
+- **Scope:** in, because this change added both the hooks and the sections that describe them.
