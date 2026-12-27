@@ -56,6 +56,7 @@ progress across a scope unless repositories have an explicit dependency.
 | D3 | Use one prioritised Roadmap from exploration through delivery. An initiative can be ranked before its wayfinding chart is published or split into issues. Show its lifecycle stage separately from its priority. | unified-roadmap |
 | D4 | A newly created wayfinding chart appears automatically on the local Roadmap as an unranked initiative. Visibility does not publish an issue, commit to delivery or authorise execution. | automatic-roadmap-discovery |
 | D5 | The Product Owner, Architect or Orchestrator can suggest dependencies during regular work. Show suggestions separately with reasons and provenance. Only confirmed, applicable prerequisites may constrain execution. | proposed-dependencies |
+| D6 | Lifecycle shows each initiative once in its principal stage, with a breakdown of parallel work. The optional Expand workstreams view shows each workstream in its own stage under the same initiative. | lifecycle-workstreams |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -64,7 +65,6 @@ progress across a scope unless repositories have an explicit dependency.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q6 | When an initiative spans several stages, should Lifecycle show one card with a breakdown or separate cards for its work in each stage? | |
 
 ## Non-goals
 
