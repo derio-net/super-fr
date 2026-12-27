@@ -183,56 +183,80 @@ release and the approval are bound to the fragment as the forge's push log place
 **The release.** A release reads each merged PR's change fragment as `fr` stood just
 before the merge. The forge's push log says where that was, never a date written in a
 commit. A push in the same second as the merge counts as after it. The release never
-reads later than its own `fr-commit:`, nor later than the `fr-commit:` of the first
-release commit that holds the PR, so a candidate and its final read the same fragment. A
-landed PR that the forge closed without marking it merged has no merge time from the
+reads later than its own `fr-commit:`. It also never reads later than the `fr-commit:`
+of the first release commit that holds the PR. So a candidate and its final read the
+same fragment.
+
+A landed PR that the forge closed without marking it merged has no merge time from the
 forge. A release commit names the PRs of its own slot (`landed: #12 #13`). When it names
 this one, the fragment is read at its `fr-commit:`, as the release read it. Otherwise
-the date of the landing commit decides: no release landed it, or one that does not say.
-When the log cannot say where `fr` stood, the release is not made and the check does not
-tag; both name the PR and why. When the log is cut before a merge, a final tag set by
-hand on a later commit of the default branch ends the need to read back that far. A
-reused branch's fragment counts only when its content is not what the same path held at
-the previous merge from that head (the earlier landing commit on the default branch, or,
-when a landing is not known, the earlier time); one that does not count is left out and
-named. When the log does not reach back to that previous merge, the release is still made.
-The fragment is then compared with the oldest commit the log knows. One that has not
-changed since is left out, and the note says that the log did not reach the earlier merge. A
-commit that only touches a file, or edits it and puts it back, makes it no newer. Of several files that count, the
-old layout's is read when there is one, else the one that `fr`'s history changed last. The driver and the check place
-every PR with the same code (`fr.release_fragments.place`); the check reads the log with
-the workflow's token, and decides with no forge credential. The check also refuses a tip
-whose notes hold a summary that is not one of the fragments it read. The next pull request
-that lands makes the release again. The program picks its number from the tags, the gates
-and the fragments, so it is the same one unless those changed. The driver says once which
-PRs were left out, and the check's issue names them too. An older driver cannot read the
-program's notes, so it does not say that it is too old. When the check refuses its
-release, the check's issue says to install fr from `main` on the driver's host.
+the date of the landing commit decides.
 
-**The approval.** Under quiet an approval records a SHA-256 of the PR's change
-fragment beside its patch-id: its path and its content. When several files name the head,
-it covers them all, in the order the release would pick them. A later change voids it
-like a changed diff, and so does a push that only touches or swaps one of several: the label is
-removed and the comment, the output and the board say the change fragment changed. A
-fragment that cannot be read holds the approval. So does a file that the release's own
-reader would take and fr's index does not, such as one in a directory whose name is no
-feature's; the reason names the file, and removing it from `fr` ends the hold. A first
-label is recorded only while the fragment is the one that stood when the label was
-added. A slot is not built when its PR's fragment at the release's `fr` commit is not
-the approved one. Under `queue.release: train`, just before each landing push the driver
-fetches `fr` again and holds every PR of the slot to its approval once more, also when the
-slot carries no release: a difference ends the train, and a read that failed waits. Under `repo` the fragment is in the diff.
+When the log cannot say where `fr` stood, the release is not made and the check does not
+tag. Both name the PR and why. When the log is cut before a merge, set a final tag by
+hand on a later commit of the default branch. The release then needs to read back only
+to that tag.
+
+A branch name can be used again. Its fragment then counts only when its content differs
+from what the same path held at the previous merge from that head. That merge is the
+earlier landing commit on the default branch. When a landing is not known, it is the
+earlier one by time. A fragment that does not count is left out and named. A commit that
+only touches a file, or edits it and puts it back, makes it no newer.
+
+When the log does not reach back to that previous merge, the release is still made. The
+fragment is then compared with the oldest commit the log knows. One that has not changed
+since is left out, and the note says that the log did not reach the earlier merge.
+
+Several files can count for one PR. The old layout's file is read when there is one.
+Otherwise the one that `fr`'s history changed last is read.
+
+The driver and the check place every PR with the same code
+(`fr.release_fragments.place`). The check reads the log with the workflow's token, and
+decides with no forge credential. The check also refuses a tip whose notes hold a
+summary that is not one of the fragments it read. The next pull request that lands makes
+the release again. The program picks its number from the tags, the gates and the
+fragments. So the number is the same one unless those changed.
+
+The driver says once which PRs were left out, and the check's issue names them too. An
+older driver cannot read the program's notes, so it does not say that it is too old.
+When the check refuses its release, the check's issue says to install fr from `main` on
+the driver's host.
+
+**The approval.** Under quiet an approval records a SHA-256 of the PR's change fragment
+beside its patch-id. It covers the path and the content. When several files name the
+head, it covers them all, in the order the release would pick them. A later change voids
+it like a changed diff. So does a push that only touches or swaps one of several. The
+driver then removes the label. The comment, the output and the board say that the change
+fragment changed.
+
+A fragment that cannot be read holds the approval. So does a file that the release's own
+reader would take and fr's index does not. One example is a file in a directory whose
+name is no feature's. The reason names the file, and removing it from `fr` ends the
+hold.
+
+A first label is recorded only while the fragment is the one that stood when the label
+was added. A slot is not built when its PR's fragment at the release's `fr` commit is
+not the approved one. Under `queue.release: train` the driver fetches `fr` again just
+before each landing push. It then holds every PR of the slot to its approval once more,
+also when the slot carries no release. A difference ends the train, and a read that
+failed waits. Under `repo` the fragment is in the diff.
 
 ### What stays open
 
 A writer who can plant an approval in the triage state can plant a digest too. In a repo
-with an `approvers:` list, the planted approval still needs a listed login's label. A pull request added with
-`--preapproved` is approved again by the driver: a changed fragment voids the approval, and
-a later pass approves the new one with no review. Under `queue.release: none` nothing
-compares the fragment again at the landing. Under `train`, a push to `fr` in the seconds
-between the last check of a slot with no release and its landing is read by the next
-release and compared with no approval. A PR merged by hand has no recorded digest; its fragment is the one at its merge. An
+with an `approvers:` list, the planted approval still needs a listed login's label.
+
+The driver approves a pull request added with `--preapproved` again by itself. A changed
+fragment voids that approval, and a later pass approves the new one with no review.
+
+Under `queue.release: none` nothing compares the fragment again at the landing. Under
+`train`, some seconds pass between the last check of a slot with no release and its
+landing. The next release reads a push to `fr` in those seconds, and compares it with no
+approval.
+
+A PR merged by hand has no recorded digest. Its fragment is the one at its merge. An
 approver who does not read the text is not helped. A writer can hold approvals by
 pushing a feature file that cannot be read, or one that only the release's reader takes.
-The push log proves something only while `fr` cannot be rewritten. Only the ruleset above
-forbids that, and only in a repo that adopted it.
+
+The push log proves something only while `fr` cannot be rewritten. Only the ruleset
+above forbids that, and only in a repo that adopted it.

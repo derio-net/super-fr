@@ -461,8 +461,9 @@ its `check` job runs `scripts/release_check.py` and nothing else: no suite, no p
 `main`, no app key and no environment. It tags and publishes the tip of `main` only when
 these conditions are all true. The tip is a release commit that changes only the version
 values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
-recorded inputs. Under quiet, the forge's push log says where `fr` stood for each merged pull
-request, and the notes hold only summaries of the fragments read there. For a final, no gate waits that holds it. A gate's pass label counts only when two
+recorded inputs. Under quiet, the forge's push log says where `fr` stood for each merged
+pull request. The notes hold only summaries of the fragments read there. For a final, no gate
+waits that holds it. A gate's pass label counts only when two
 things are true. An account with write access, and no bot, added it last. A `fr:gate-pass` comment
 for that gate by such an account is on the pull request ([what a pass label
 needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). The job reads `forge.comments` from
@@ -580,7 +581,8 @@ remove `preapproved-fr`, it ends on the next pass, unless a login on the list ad
 After a later push, a page you draw does not show the approval as counted, because it compares no
 diff. It says that this was not read, and asks you for nothing. This is also true after a clean
 merge of the default branch. The driver's pages show what the driver last decided for the pull
-request, also when its last pass did not read the repo, until the head or the labels change.
+request, until the head or the labels change. They do so also when its last pass did not read the
+repo.
 
 ### What a session on a run may not type
 
