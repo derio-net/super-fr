@@ -62,12 +62,16 @@ trailer. A release commit is one the release bot made with the exact subject, as
 The previous merge from the same head is placed too, only when there is one, and at the oldest commit
 the log knows when the log does not reach it. `place` adds two keys to the PR's record: `frCommit` (a
 commit, or null when `fr` did not exist) and `frPrevious` (the same, absent when there is no
-previous merge). Two merges of one head are ordered by their landing commits when both are known, and
+previous merge), and `frPreviousCut` when the log does not reach that merge, so that the note on a PR
+left out says so. A page or a cursor handed out twice, or an answer with no body, is a failed read,
+never the end of the log. Two merges of one head are ordered by their landing commits when both are known, and
 by time otherwise.
 
 - **The driver.** `release_inputs` refreshes `fr` after the default branch, so its tip holds every
   merge it lists, and places the merged PRs through the client's `branch_moves`. A slot's own PRs
-  are read at the tip. A place that cannot be told is a `ReleaseProgramError`: no slot is built.
+  are read at the tip. A place that cannot be told, and a merged or slot PR that the forge
+  could not show, is a `ReleaseProgramError`: no slot is built. The same cause for `stall_hours`
+  becomes a Need.
 - **The check.** `release_forge` reads, for every head among the merged PRs, the PRs merged from it
   before, as the driver does; then the pages of `repos/<repo>/activity` for `fr`, back past the
   oldest merge among all of these, so it never stops short of what the driver read. It writes the
@@ -108,7 +112,8 @@ at the fetched tip, `at(pr, when)` the digest just before *when*, and either one
 The digest is one SHA-256 over the path and the content of each fragment the release could pick, in
 the order it would pick them, and `none` for no fragment, so a push that could change the pick voids
 the approval. A conversion of `fr` to the other layout moves the paths and voids too. Files are
-read through the placement's view, never by a path built here.
+read through the placement's view, never by a path built here. A fragment that is not UTF-8 is
+unread, since the release could not read it either.
 
 The release's own reader (`changes.fragment_path_at`) takes the old layout's path first and has its
 own small reader of `feature.yaml`. The digest must cover whatever it could pick, so where fr's view
