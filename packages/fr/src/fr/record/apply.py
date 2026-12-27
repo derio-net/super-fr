@@ -2232,7 +2232,7 @@ def _apply_record(
             reason=record.reason,
             reported=dict(record.evidence) or None,
         )
-    guard = ResolveGuard()
+    guard = ResolveGuard(journaled=frozenset((e.scope, e.id) for e in entries))
     record_bytes: bytes | None = None
     tracked_record = False
     if record_file is not None and record_file.is_file():

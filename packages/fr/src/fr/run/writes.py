@@ -70,6 +70,8 @@ class ResolveGuard:
     landed: bool = False
     before_commit: Callable[[], list[Path]] | None = None
     prepared: bool = False
+    journaled: frozenset[tuple[str, str]] = frozenset()
+    """`(scope, id)` of each journal entry the record holds: gone again when it is refused."""
 
 
 @dataclass

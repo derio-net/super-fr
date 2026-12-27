@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable, Mapping
 
-from fr.journal.leftovers import reopen_command
+from fr.journal.leftovers import reopen_command, reopen_id
 from fr.journal.model import (
     JournalEntry,
     effective_finding_states,
@@ -24,6 +24,7 @@ from fr.journal.model import (
 
 __all__ = [
     "OperatorClaimRefusedError",
+    "cure_in_record",
     "cure_without_operator",
     "verify_operator_answer",
     "verify_operator_claim",
@@ -46,6 +47,25 @@ def cure_without_operator(scope: str, slug: str, entries: list[JournalEntry], fi
             f"resolve it as fixed {_WITHOUT_CLAIM}"
         )
     return "resolve it out of scope again and file the fix as its own finding"
+
+
+def cure_in_record(entries: list[JournalEntry], fid: str) -> str:
+    """`cure_without_operator` in the words of the step record that holds the journal."""
+    if not _own(entries, fid):
+        return (
+            f'`- {{id: {fid}, state: out-of-scope, body: "<why>"}}`, and file the fix as its own '
+            "finding"
+        )
+    found = next(e for e in entries if e.id == fid and e.resolves is None)
+    where = ""
+    if found.scope == "plan":
+        where = f", phase: {found.phase}" if found.phase is not None else ", global: true"
+    return (
+        f"reopen the finding, under `journal`: `- {{kind: finding, id: {reopen_id(fid, entries)}, "
+        f'resolves: {fid}, state: open, title: "reopen {fid}: this change\'s to fix"{where}}}`, '
+        f"and close it under `resolves` {_WITHOUT_CLAIM}: "
+        f'`- {{id: {fid}, state: fixed, body: "<what changed, and the test that pins it>"}}`'
+    )
 
 
 def _way_forward(slug: str, entries: list[JournalEntry], claim: JournalEntry) -> str:

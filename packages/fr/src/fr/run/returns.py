@@ -170,6 +170,37 @@ def with_pr(root: Path, state: RunState, url: str) -> RunState:
     return state.model_copy(update={"pr": url})
 
 
+def _journal_names(scope: str) -> tuple[str, ...]:
+    """The inputs that are the run's journal of `scope`. A debug review needs its journal as
+    `debug` (the file `debug` emitted) and emits `journal:debug`: one file under two names."""
+    return (f"journal:{scope}", "debug") if scope == "debug" else (f"journal:{scope}",)
+
+
+def _by_record_only(schema: int, ticket: Ticket, scope: str, *, closing: bool) -> bool:
+    """Whether the journal of `scope`, an input of `ticket`, takes no entry from a journal verb
+    (*closing*: one that closes or files a finding) while the ticket is open."""
+    if f"journal:{scope}" in ticket.terms["emits"]:
+        return schema != 1 or ticket.number != 1
+    return not closing
+
+
+def closes_by_record(root: Path, state: RunState, key: str, scope: str, fid: str) -> bool:
+    """Whether the finding `fid` of the run's journal of `scope` can be closed only by the step
+    record that returns the unit `key`: the unit's ticket holds the journal, or the journal has
+    the finding from that record alone and loses it when the record is refused."""
+    from fr.run.writes import RUN_WRITES
+
+    writes = RUN_WRITES.get()
+    if writes is not None and writes.guard and (scope, fid) in writes.guard.journaled:
+        return True
+    attempt = units.last_attempt(state, key)
+    ticket = attempt.ticket if attempt is not None else None
+    if ticket is None or not any(n in ticket.inputs for n in _journal_names(scope)):
+        return False
+    schema = steps.resolve_manifest_for_state(root, state).schema_version
+    return _by_record_only(schema, ticket, scope, closing=True)
+
+
 def journal_update(
     root: Path,
     scope: str,
@@ -190,10 +221,7 @@ def journal_update(
     """
     from fr.run.running import runs_on_branch
 
-    emitted = f"journal:{scope}"
-    # A debug review needs its journal as `debug` (the file `debug` emitted) and emits
-    # `journal:debug`: the same file under two names, both of which the verb may amend.
-    names = (emitted, "debug") if scope == "debug" else (emitted,)
+    emitted, names = f"journal:{scope}", _journal_names(scope)
     runs, unreadable = runs_on_branch(root)
     if unreadable:
         raise RunStateError("cannot determine which ticket owns the journal")
@@ -213,7 +241,7 @@ def journal_update(
             after = writes.get(path)
             if (
                 updated
-                or (shape.schema_version != 1 or ticket.number != 1 if emits else not closing)
+                or _by_record_only(shape.schema_version, ticket, scope, closing=closing)
                 or owner != state.cursor
                 or decision.key != key
                 or decision.stale

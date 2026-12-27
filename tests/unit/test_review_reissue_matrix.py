@@ -64,6 +64,8 @@ def _named_commands_work(flow: Flow, said: str, tmp_path: Path) -> None:
     for command in dict.fromkeys(re.findall(r"`fr (run [^`]+)`", said)):
         if flow.run not in command.split() or "<ids>" in command:
             continue  # named in passing
+        if command.startswith("run resolve "):
+            continue  # it returns the record once edited: `test_review_open_findings_advice`
         out = flow.cli(*shlex.split(command))
         assert out.exit_code == 0, f"{command}: {out.output}"
         git(flow.repo, "reset", "-q", "--hard", head)

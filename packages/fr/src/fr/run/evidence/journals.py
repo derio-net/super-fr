@@ -11,7 +11,8 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -27,7 +28,7 @@ from fr.journal.model import (
     spec_journal_slug,
     unauthorized_fixes,
 )
-from fr.journal.operator import cure_without_operator
+from fr.journal.operator import cure_in_record, cure_without_operator
 from fr.run.debug_journal import require_debug_slug
 from fr.run.evidence import refusal
 from fr.run.evidence.target import EvidenceTarget
@@ -226,12 +227,49 @@ def is_lens_finding(fid: str) -> bool:
     return LENS_FINDING_ID_RE.match(fid) is not None
 
 
+@dataclass(frozen=True)
+class RecordWay:
+    """How a finding is closed by the step record that returns the review."""
+
+    path: str
+    again: str
+    """The command that returns the record."""
+    only: Callable[[str, str], bool]
+    """Whether the finding `(scope, id)` can be closed no other way."""
+
+    def intro(self) -> str:
+        return (
+            f"in the step record {self.path}, under `resolves`, in place of any entry it has "
+            f"there for the id (no journal verb can close it now), then `{self.again}`"
+        )
+
+
+def record_way(repo_root: Path, state: RunState, key: str) -> RecordWay:
+    """`RecordWay` for the review unit `key` of this run."""
+    import shlex
+
+    from fr.record.model import record_path
+    from fr.run.returns import closes_by_record
+
+    unit = key.split("/")
+    step, item = unit[-1], ("/".join(unit[:2]) if unit[0] == "phase" else None)
+    path = record_path(repo_root, state.run, step, item)
+    shown = str(path.relative_to(repo_root) if path.is_relative_to(repo_root) else path)
+    at = f"--step {step}" + (f" --item {item}" if item else "")
+    return RecordWay(
+        shown,
+        f"fr run resolve {state.run} {at} --record {shlex.quote(shown)}",
+        lambda scope, fid: closes_by_record(repo_root, state, key, scope, fid),
+    )
+
+
 def closed_findings_witness(
     key: str,
     slug: str,
     entries: list[JournalEntry],
     target: EvidenceTarget,
     carried: Sequence[Carried] = (),
+    record: RecordWay | None = None,
 ) -> Verdict[str]:
     """The `findings` evidence for `target` — or a refusal while any
     finding filed against it is still open.
@@ -245,7 +283,8 @@ def closed_findings_witness(
 
     The value is the WITNESS, not a token: the ids fr saw closed, in the order
     they were raised, or `none`. A finding that genuinely belongs to a later
-    phase is filed against THAT phase, and gates that phase's review instead.
+    phase is filed against THAT phase, and gates that phase's review instead. `record`
+    says how a finding is closed that no journal verb can close now.
     """
     subject, scope = target.subject, target.scope
     states = target_finding_states(entries, target)
@@ -270,6 +309,18 @@ def closed_findings_witness(
             )
         ]
         for fid in unauthorized:
+            if record is not None and record.only(scope, fid):
+                lines += [
+                    Say(f"  {record.intro()}:", markup=False, soft_wrap=True),
+                    Say(
+                        f'  - {{id: {fid}, state: fixed, body: "<what the operator decided>", '
+                        "answered_by: operator}",
+                        markup=False,
+                        soft_wrap=True,
+                    ),
+                    Say(f"    or {cure_in_record(entries, fid)}", markup=False, soft_wrap=True),
+                ]
+                continue
             lines += [
                 Say(
                     f"  fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
@@ -306,25 +357,39 @@ def closed_findings_witness(
             soft_wrap=True,
         ),
     ]
+    evidence = "<what changed, and the test that pins it>"
+    in_record = [f for f in still_open if record is not None and record.only(f[0], f[2])]
+    if record is not None and in_record:
+        lines.append(Say(f"  {record.intro()}:", markup=False, soft_wrap=True))
+        lines.extend(
+            Say(
+                f'  - {{id: {fid}, state: fixed, body: "{evidence}"}}',
+                markup=False,
+                soft_wrap=True,
+            )
+            for _scope, _slug, fid in in_record
+        )
     lines.extend(
         Say(
             f"  fr journal resolve --scope {f_scope} --slug {f_slug} --id {fid} --state fixed "
-            '--note "<what changed, and the test that pins it>"',
+            f'--note "{evidence}"',
             markup=False,
             soft_wrap=True,
         )
         for f_scope, f_slug, fid in still_open
+        if (f_scope, f_slug, fid) not in in_record
     )
     later = (
         f" One that belongs to a later phase is filed against that phase, not {subject}."
         if target.phase is not None
         else ""
     )
+    state = "state: " if in_record else "--state "
     lines.append(
         Say(
-            "  (or `--state refuted` with the reasoning, when the finding is wrong; "
-            "`--state out-of-scope` when this change did not cause it)."
-            f"{later} `--state failed` needs no evidence.",
+            f"  (or `{state}refuted` with the reasoning, when the finding is wrong; "
+            f"`{state}out-of-scope` when this change did not cause it)."
+            f"{later} `{'outcome: ' if in_record else '--state '}failed` needs no evidence.",
             soft_wrap=True,
         )
     )

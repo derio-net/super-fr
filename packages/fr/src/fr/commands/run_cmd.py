@@ -151,6 +151,7 @@ from fr.run.evidence.derived import single_phase_witness as _single_phase_witnes
 from fr.run.evidence.derived import visual_witness as _visual_witness
 from fr.run.evidence.emitted import parse_emitted as _parse_emitted
 from fr.run.evidence.journals import closed_findings_witness as _closed_findings_witness
+from fr.run.evidence.journals import record_way as _record_way
 from fr.run.evidence.journals import review_journal_entries as _review_journal_entries
 from fr.run.evidence.journals import verify_review_entry as _verify_review_entry
 from fr.run.evidence.lenses import lens_set_or_refuse
@@ -643,7 +644,10 @@ def _verified_evidence(
                     )
                 _review_limit.refuse_unmarked(repo_root, state, key, entries, findings_target)
                 carried = _leftovers.carried_of(repo_root, state, findings_target.phase)
-            return _settle(_closed_findings_witness(key, slug, entries, findings_target, carried))
+            way = _record_way(repo_root, state, key)
+            return _settle(
+                _closed_findings_witness(key, slug, entries, findings_target, carried, way)
+            )
 
         derive("findings", findings_witness)
     if state_value == "done" and lenses is not None and "lenses" in step.evidence:
