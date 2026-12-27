@@ -4396,21 +4396,22 @@ def test_a_preview_plans_a_pr_whose_later_push_kept_the_change(
     assert "b1 ready" in out and "queue-train" in out, out
 
 
-@pytest.mark.parametrize("compared", [True, False])
+@pytest.mark.parametrize("told", [True, False])
 def test_the_board_a_pass_writes_counts_an_approval_kept_by_a_clean_merge(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
-    monkeypatch: pytest.MonkeyPatch, compared: bool,
+    monkeypatch: pytest.MonkeyPatch, told: bool,
 ) -> None:  # fmt: skip
-    """batch-only-operator-approves: the pass hands its pages the diffs it compared; without
-    them the same board does not count the label."""
+    """batch-only-operator-approves: the pass hands its pages what it decided; without
+    that the same board does not count the label."""
     from fr.commands import triage_kanban_cmd
     from fr.ghclient import HeadChange
     from fr.triage.board_reads import read_board
 
     monkeypatch.setattr(triage_kanban_cmd, "read_board", read_board)  # conftest reads none
     monkeypatch.setattr(triage_kanban_cmd, "make_client", lambda url: world)
-    if not compared:
-        monkeypatch.setattr(WaveDriver, "_page_ids", lambda self: {})
+    if not told:
+        monkeypatch.setattr(triage_kanban_cmd, "read_board",
+                            lambda *a, **kw: read_board(*a, **{**kw, "told": None}))  # fmt: skip
     world.config = {"approvers": ["operator"], "queue": {"ci": "push"}}
     _pr_open(world, tmp_path)
     checkout.patch_ids = {"sha-labelled": "p1", "sha-101": "p1"}
@@ -4420,8 +4421,8 @@ def test_the_board_a_pass_writes_counts_an_approval_kept_by_a_clean_merge(
     _, out = _drive(tmp_path, "--once", "--yes")
     assert "approval of PR #101 recorded at sha-labelled" in out, out
     page = (tmp_path / "batches.html").read_text("utf-8")
-    assert ("This page compares no diff" not in page) is compared
-    assert ("recorded at sha-labelled" in page) is compared
+    assert ("This page compares no diff" not in page) is told
+    assert ("recorded at sha-labelled" in page) is told
 
 
 def test_a_session_push_after_labelling_voids_the_approval(

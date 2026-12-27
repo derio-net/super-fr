@@ -95,13 +95,11 @@ class Untrusted:
 @dataclass(frozen=True)
 class Unread:
     """fr could not tell who added the label or what they hold (*why*): nothing counts. *lasting*:
-    no later read can tell it. *page_only*: a page did not read it, which says nothing of what
-    the driver reads. *since*: when the driver first saw this cause. *cause*: words
+    no later read can tell it. *since*: when the driver first saw this cause. *cause*: words
     for it that do not change from read to read, "" when *why* does not."""
 
     why: str
     lasting: bool = False
-    page_only: bool = False
     since: datetime | None = None
     cause: str = ""
 

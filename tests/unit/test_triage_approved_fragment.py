@@ -184,26 +184,13 @@ def test_an_unread_answer_says_whether_a_later_read_may_tell_it(quiet: Product) 
     assert fr.reader().now(HEAD) == planted
 
 
-def test_the_fragment_answers_of_a_pass_are_given_again_and_nothing_else(quiet: Product) -> None:
-    """Review p1-r13, p1-r14: a page asks fr nothing, knows the PRs that were asked about, and
-    what was not asked of one is unread. A pass replaces what an earlier one left of a PR."""
+def test_an_unread_answer_is_noted_with_its_pr(quiet: Product) -> None:
     fr = Fr(quiet)
     fr.push("2026-12-20T10:00:00Z", _feature(A))
     noted: list[object] = []
-    kept: dict[int, dict[str | None, str | Unread]] = {7: {"an earlier pass": "old"}, 5: {}}
-    answers = PassFragments(fr.reader(), lambda pr, got: noted.append((pr, got)), kept)
-    when = "2026-12-20T10:30:00Z"
-    now, then = answers.now(7, HEAD), answers.at(7, HEAD, when)
-    page = answers.answered()
-    anyone = Unread("a page names no head")
-    assert (
-        (page.now(7, anyone), page.at(7, anyone, when)) == (now, then) == (_digest(fragment()),) * 2
-    )
-    for unasked in (page.now(8, HEAD), page.at(7, HEAD, "2026-12-20T10:31:00Z")):
-        assert isinstance(unasked, Unread)
-    assert [page.known(n) for n in (5, 7, 8)] == [True, True, False]
-    assert isinstance(page.at(7, HEAD, "an earlier pass"), Unread)
-    assert noted == []
+    answers = PassFragments(fr.reader(), lambda pr, got: noted.append((pr, got)))
+    now, then = answers.now(7, HEAD), answers.at(7, HEAD, "2026-12-20T10:30:00Z")
+    assert now == then == _digest(fragment()) and noted == []
     gone = Unread("gone", lasting=True)
     assert answers.now(9, gone) == gone and noted == [(9, gone)]
 
@@ -378,7 +365,7 @@ def _settled(fr: Fr, events: list[object]) -> tuple[object, list[object], list[s
     def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
         return "p1"
 
-    of.fragments = PassFragments(fr.reader(), lambda *a: None, {})  # type: ignore[attr-defined]
+    of.fragments = PassFragments(fr.reader(), lambda *a: None)  # type: ignore[attr-defined]
     forge = _Lifecycle({**_fview(), "head_ref": "feat/a"})
     written: list[object] = []
     said: list[str] = []

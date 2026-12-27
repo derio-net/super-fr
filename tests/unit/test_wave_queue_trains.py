@@ -721,11 +721,11 @@ def test_a_train_that_waits_stall_hours_for_an_unread_approval_is_a_need_every_p
     assert "queue-land" in _kinds(plan_queue(freed))
 
 
-def test_what_only_a_page_did_not_read_holds_no_train_with_a_need() -> None:
+def test_what_only_a_page_did_not_read_is_no_need() -> None:
     """The page's own gap says nothing of the driver, which reads the approval itself."""
     snap = _abc(_open("a"), _built(1, "s1", "a"), slots=_green("s1"))
     late = replace(_unread(snap, "a", verdict=UNREAD_HERE), now=NOW + timedelta(days=30))
-    assert plan_queue(late).actions == ()
+    assert _kinds(plan_queue(late)) == ["queue-warn"]
 
 
 def test_a_pr_not_in_a_train_does_not_join_one_while_its_approval_is_unread() -> None:

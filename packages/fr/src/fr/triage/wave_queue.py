@@ -939,14 +939,13 @@ def _unread_warns(
     member and cause, and a Need on every pass after `stall_hours`. For a cause no later read can
     change they count from the later of the train's last build and the member's last push (as
     `queue_handback._unread`); for any other, from when the driver first saw it (`Unread.since`,
-    in memory: a restarted driver counts again), so one failed read asks for nobody. What only a
-    page did not read (`Unread.page_only`) is not said: the driver reads it."""
+    in memory: a restarted driver counts again), so one failed read asks for nobody."""
     built = [e.at for e in record.events if isinstance(e, QueueTrainOpenEvent | QueueBuiltEvent)]
     batches = {b.id for b in qs.batches}
     out: list[QueueAction] = []
     for key in members:
         cause = undecided(qs.approvals.get(key))
-        if cause is None or cause.page_only:
+        if cause is None:
             continue
         told = (f"whether {key} is still approved cannot be told: {cause.why}. "
                 + ("No later pass can tell it. " if cause.lasting else ""))  # fmt: skip

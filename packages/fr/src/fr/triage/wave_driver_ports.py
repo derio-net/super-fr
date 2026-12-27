@@ -32,8 +32,7 @@ if TYPE_CHECKING:
     from fr.git_policy.writer import RemoteWriteGate
     from fr.placement.pushlog import PushLog
     from fr.settings.remote import RepoPolicy
-    from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
-    from fr.triage.approved_fragment import FragmentAnswers
+    from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf, Told
     from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
@@ -185,9 +184,7 @@ class DriverState(Protocol):
     _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
     _patch_ids: dict[str, PatchIdOf]
-    _fragment_answers: dict[str, FragmentAnswers]
-    _undecided: dict[tuple[str, str], tuple[str, datetime]]
-    _fragment_facts: Facts | None = None  # a mixin assigns it: see below
+    _told: dict[tuple[str, str], Told]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
 
@@ -296,10 +293,9 @@ class DriverState(Protocol):
 
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
 
-    def _page_ids(self) -> dict[str, PatchIdOf]: ...
-    def _forget_fragments(self, facts: Facts) -> None: ...
-    def _date_undecided(
-        self, judged: Mapping[tuple[str, str], ApprovalVerdict], unread: set[str], now: datetime
+    def _tell(
+        self, judged: Mapping[tuple[str, str], ApprovalVerdict],
+        prs: Mapping[tuple[str, str], PullRequest], unread: set[str], now: datetime,
     ) -> dict[tuple[str, str], ApprovalVerdict]: ...  # fmt: skip
     def _live_patch_ids(
         self, facts: Facts, repo: str, view: dict[str, Any]

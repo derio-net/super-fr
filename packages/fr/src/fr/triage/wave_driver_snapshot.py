@@ -19,6 +19,7 @@ from fr.triage.approval import (
     is_approved,
     judge_label,
     pr_fragment,
+    undecided_why,
     view_waits,
 )
 from fr.triage.baseline import LandingReadError, Unknown
@@ -287,12 +288,16 @@ class SnapshotMixin(DriverState):
             skip = {*unread, *carried, *release_held}
             queue_reads.update(operator_reads(self, facts, judgements, qrepos, skip))
             operators = queue_reads["operator_approvals"]
-            verdicts = {(repos[b], b): v for b, v in approvals.items()}
-            verdicts |= {(r, k): v for r, of in operators.items() for k, v in of.items()}
-            verdicts = self._date_undecided(verdicts, skip, now)
-            approvals = {b: verdicts[repos[b], b] for b in approvals}
+            judged = {(repos[b], b): v for b, v in approvals.items()}
+            prs = {(repos[e.batch.id], e.batch.id): e.pr for e in queue}
+            for repo, by_key in operators.items():
+                for key, (pr, verdict) in by_key.items():
+                    judged[repo, key], prs[repo, key] = verdict, pr
+            judged = self._tell(judged, prs, skip, now)
+            approvals = {b: judged[repos[b], b] for b in approvals}
             queue_reads["operator_approvals"] = {
-                r: {k: verdicts[r, k] for k in by_key} for r, by_key in operators.items()
+                r: {k: judged[r, k] for k in by_key if undecided_why(judged[r, k])}
+                for r, by_key in operators.items()
             }
             queue_reads["queue_released"] = self._ops_pre_reads(
                 facts, judgements, qrepos, queue, live, skip

@@ -32,20 +32,15 @@ from fr.git_policy.writer import refuse_unattended_under_ask
 from fr.hostclient import forge_error_kind
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
-    NO_PATCH_ID,
     NOT_READ,
     UNREAD_HERE,
     ApprovalVerdict,
-    Approved,
+    DriverVerdicts,
     First,
     Held,
-    PatchIdOf,
-    PrFragment,
     Unlabelled,
     Waiting,
-    dated,
     entry_approvals,
-    fragment_judged,
     judge_label,
     live_approval,
     undecided,
@@ -73,7 +68,7 @@ def clean(text: str) -> str:
 @dataclass(frozen=True)
 class BoardReads:
     """The driver's three live answers for one render: each label as judged (*approvals*, by
-    batch id; *operators*, by repo and entry key, only in a repo with an `approvers:` list),
+    batch id; *operators*, by repo and entry key, for the driver's own page or a listed repo),
     each red PR's re-run verdict (*reruns*), each held repo's reason (*holds*), and what could
     not be read (*notes*, one line per repo and cause). Every text is clean."""
 
@@ -187,13 +182,13 @@ def read_board(
     *,
     ci_none: Collection[str] = (),
     rerun_memo: RerunMemo | None = None,
-    driver_ids: Mapping[str, PatchIdOf] | None = None,
+    told: DriverVerdicts | None = None,
 ) -> BoardReads:
     """The live answers the board needs on these facts (R4): *client_for* gives a repo's
     forge client, *clone_for* its local clone (None: none here; raising: one that cannot be
     read). *rerun_memo* is what a driver knows of the re-runs it asked for or was refused.
-    *driver_ids*, given only by the driver on the pages it writes, are the diffs its pass
-    compared and its last answers about change fragments, by repo. Never raises."""
+    *told*, given only by the driver on the pages it writes, is what it decided of each entry.
+    Never raises."""
     notes = _Notes()
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
              if e.pr.state == "OPEN"]  # fmt: skip
@@ -211,7 +206,7 @@ def read_board(
             clones[repo] = _clone(repo, clone_for)
         return clones[repo]
 
-    approvals, operators = _approvals(facts, judgements, queue, forge_of, notes, driver_ids)
+    approvals, operators = _approvals(facts, judgements, queue, forge_of, notes, told or {})
     selected = default_selection(judgements.batches)  # what the driver drives (review p1b-r3)
     reruns = _reruns([e for e in queue if e.batch.id in selected], forge_of, clone_of, notes,
                      ci_none, rerun_memo)  # fmt: skip
@@ -238,28 +233,30 @@ def _approvals(
     queue: list[QueueEntry],
     forge_of: Callable[[str], _Forge],
     notes: _Notes,
-    driver_ids: Mapping[str, PatchIdOf] | None,
+    told: DriverVerdicts,
 ) -> tuple[dict[str, ApprovalVerdict], dict[str, dict[str, ApprovalVerdict]]]:
-    """R1: whether each label counts, by the driver's rule (`approval.judge_label`): every
-    labelled PR of a repo with an `approvers:` list, operator entries included (by repo and
-    entry key), and elsewhere first labels only, with the recorded approvals below. No patch-id
-    is read here, so a label whose head moved since reads as not counted, though the driver, which
-    can tell a clean merge, may; its own page answers by the diffs its pass compared (*driver_ids*)
-    in a repo with the list, and in every repo by its last answers about a batch PR's change
-    fragment, a recorded approval's included. A PR it never asked about, and every PR on another
-    page, is judged without its fragment."""
+    """R1: whether each label counts: what the driver decided of the entry (*told*, on its own
+    pages), while the PR has the head and the labels it had then. Of any other entry the page
+    judges the label itself by the driver's rule (`approval.judge_label`): every labelled PR of a
+    repo with an `approvers:` list, operator entries included (by repo and entry key), and only
+    first labels elsewhere. It reads no patch-id and no change fragment, so a label whose head
+    moved since reads as not counted, though the driver, which can tell a clean merge, may."""
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
 
-    def fragment_of(pr: PullRequest) -> PrFragment | None:
-        read = getattr((driver_ids or {}).get(pr.repo), "fragments", None)
-        if read is None or not read.known(pr.number):
+    def decided(key: str, pr: PullRequest) -> ApprovalVerdict | None:
+        got = told.get((pr.repo, key))
+        if got is None or (got.head, got.labels) != (pr.head_oid, frozenset(pr.labels or ())):
             return None
-        return PrFragment(read, pr.number, (pr.head_ref, None))
-
-    def unjudged(held: Held, own: bool) -> Unlabelled:
-        why = NO_DIFF_WHY if own else clean(held.why)
-        return Unlabelled(why, kept=True, unread=Unread(why, lasting=held.lasting, page_only=own))
+        verdict, cause = got.verdict, undecided(got.verdict)
+        if isinstance(verdict, Held):
+            verdict = Unlabelled(verdict.why, kept=True, unread=cause)
+        if not isinstance(verdict, Unlabelled):
+            return verdict
+        unread = verdict.unread
+        if unread is not None:
+            unread = replace(unread, why=clean(unread.why))
+        return replace(verdict, why=clean(verdict.why), unread=unread)
 
     def judge(
         pr: PullRequest, events: Sequence[BatchEvent], waits: bool = False
@@ -267,26 +264,21 @@ def _approvals(
         forge = forge_of(pr.repo)
         approvers = facts.config_for(pr.repo).approvers
         reader = trust.setdefault(pr.repo, TrustReader(forge, pr.repo, approvers=approvers))
-        answers = (driver_ids or {}).get(pr.repo)
-        compared = approvers is not None and getattr(answers, "compared", True)
-        ids = answers if compared else None
         judged = judge_label(
-            events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits,
-            fragment=fragment_of(pr),
-        )  # fmt: skip
+            events, pr.number, pr.head_oid, pr.labels, _no_patch_id, reader, waits=waits
+        )
         verdict = judged.verdict
         if isinstance(verdict, Held):  # a record nobody could compare with the head: the driver's
-            return unjudged(verdict, ids is None and verdict.why.startswith(NO_PATCH_ID))
+            return Unlabelled(NO_DIFF_WHY, kept=True, unread=Unread(NO_DIFF_WHY))
         if not judged.cause or not isinstance(verdict, Unlabelled):
             return verdict
         why, unread = verdict.why, verdict.unread
-        if ids is None and why.startswith(f"{MOVED_WHY}, and the patch-id"):
+        if why.startswith(f"{MOVED_WHY}, and the patch-id"):
             why = clean(f"{MOVED_WHY}. This page compares no diff: the driver counts the label if "
                         f"the diff did not change; if it did, {RELABEL}")  # fmt: skip
             # a record is the driver's to keep or end; with none, only the approver can act
             kept = live_approval(events, pr.number) is not None
-            unread = Unread(why, page_only=True) if kept else None
-            return replace(verdict, why=why, unread=unread)
+            return replace(verdict, why=why, unread=Unread(why) if kept else None)
         if unread is not None and forge.down:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
         elif unread is not None:
@@ -294,54 +286,47 @@ def _approvals(
             said = said.replace(f" of PR #{pr.number}", "")  # the note names its PRs
             notes.add(pr.repo, f"whether the {label} label counts was not read, so it does not "
                       f"count here: {said}", pr.number)  # fmt: skip
-        if unread is not None:  # the page's own read of the forge failed, or the driver's did
-            own = answers is None or forge.error is not None
-            unread = replace(unread, why=clean(unread.why), page_only=own)
-        return replace(verdict, why=clean(why), unread=unread)
-
-    def as_seen(repo: str, key: str, verdict: ApprovalVerdict) -> ApprovalVerdict:
-        """*verdict* with when the driver first saw its cause, so the page's Need is the queue's."""
-        since = getattr((driver_ids or {}).get(repo), "since", {}).get(key)
-        cause = undecided(verdict)
-        if since is None or cause is None or cause.page_only:
-            return verdict
-        return dated(verdict, since)
+        failed = Unread(clean(unread.why)) if unread is not None else None
+        return replace(verdict, why=clean(why), unread=failed)
 
     out: dict[str, ApprovalVerdict] = {}
     entries = {e.batch.id: e for e in queue}
     for bid, verdict in fact_approvals(queue).items():
         batch, pr = entries[bid].batch, entries[bid].pr
         listed = facts.config_for(pr.repo).approvers is not None
-        if isinstance(verdict, First) or (listed and not isinstance(verdict, Unlabelled)):
+        if isinstance(verdict, Unlabelled):
+            continue
+        if (known := decided(bid, pr)) is not None:
+            out[bid] = known
+        elif listed or isinstance(verdict, First):
             out[bid] = judge(pr, batch.events, isinstance(verdict, Waiting))
-        elif (not isinstance(verdict, Unlabelled) and (fragment := fragment_of(pr))
-              and (live := live_approval(batch.events, pr.number))):  # fmt: skip
-            # the driver asks for the fragment of a recorded approval once the diff keeps it, and
-            # its answers go when the head moves: only the fragment is left to judge
-            told = fragment_judged(batch.events, pr.number, Approved(live.head), fragment)
-            out[bid] = unjudged(told, False) if isinstance(told, Held) else told
-    out = {bid: as_seen(entries[bid].pr.repo, bid, v) for bid, v in out.items()}
-    operators = _operator_approvals(facts, judgements, judge)
-    return out, {r: {k: as_seen(r, k, v) for k, v in by_key.items()}
-                 for r, by_key in operators.items()}  # fmt: skip
+    return out, _operator_approvals(facts, judgements, judge, decided)
 
 
 def _operator_approvals(
-    facts: Facts, judgements: Judgements, judge: Callable[..., ApprovalVerdict]
+    facts: Facts,
+    judgements: Judgements,
+    judge: Callable[..., ApprovalVerdict],
+    decided: Callable[[str, PullRequest], ApprovalVerdict | None],
 ) -> dict[str, dict[str, ApprovalVerdict]]:
-    """*judge*'s answer for each labelled PR the operator added, in the repos with an
-    `approvers:` list; one its trust rule refuses is not counted, with why."""
+    """What the driver *decided* of each labelled PR the operator added; else, in the repos with
+    an `approvers:` list, *judge*'s answer, and one its trust rule refuses is not counted, with
+    why."""
     from fr.triage.operator_entries import OPERATOR_KIND, entry_refusal, queue_approvals
 
     out: dict[str, dict[str, ApprovalVerdict]] = {}
     for repo, keys in _operator_pending(facts, judgements).items():
-        if facts.config_for(repo).approvers is None:
-            continue
+        listed = facts.config_for(repo).approvers is not None
         events = queue_approvals(judgements, repo, scope_id(facts.scope))
         for key in keys:
             number = int(key.partition("#")[2])
             pr = facts.find_pr(repo, number)
             if pr is None or APPROVED_FR.name not in (pr.labels or ()):
+                continue
+            if (known := decided(key, pr)) is not None:
+                out.setdefault(repo, {})[key] = known
+                continue
+            if not listed:
                 continue
             refused = entry_refusal(facts, judgements, repo, pr, pr.head_ref, number)
             entry = QueueEntryRef(pr=number, kind=OPERATOR_KIND)

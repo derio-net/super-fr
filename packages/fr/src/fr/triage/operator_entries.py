@@ -22,7 +22,6 @@ from fr.triage.approval import (
     judge_label,
     live_approval,
     settle_entry_approval,
-    undecided_why,
     unread_why,
 )
 from fr.triage.approval import _comments_off as _comments_off  # queue-followups R3: moved
@@ -459,8 +458,8 @@ def operator_reads(
     on it), a skipped repo's from the state alone (l-errors-r1); `queue_refused` the pending
     ones its trust rule refuses, with why (their Need is due at once, l-errors-r2);
     `queue_removed` the entry keys whose latest request is a remove (R12's eject);
-    `operator_approvals` the verdict of each entry nobody could judge, which leaves the
-    train that holds it as it is."""
+    `operator_approvals` each labelled entry's PR and verdict: the snapshot keeps those nobody
+    could judge, which leave the train that holds them as it is."""
     from fr.triage.queue_requests import added
     from fr.triage.wave_queue import landed_keys
 
@@ -469,7 +468,7 @@ def operator_reads(
     pending: dict[str, dict[str, datetime]] = {}
     refused: dict[str, dict[str, str]] = {}
     removed: dict[str, frozenset[str]] = {}
-    unread: dict[str, dict[str, ApprovalVerdict]] = {}
+    judged: dict[str, dict[str, tuple[PullRequest, ApprovalVerdict]]] = {}
     for repo in sorted(set(repos.values()) & set(skip)):
         if mine := skipped_pending(facts, judgements, repo, sid):
             pending[repo] = mine
@@ -534,8 +533,7 @@ def operator_reads(
                 patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
                 said=vars(driver).setdefault("_waiting_said", set()),
             )  # fmt: skip
-            if undecided_why(verdict):
-                unread.setdefault(repo, {})[key] = verdict
+            judged.setdefault(repo, {})[key] = (known, verdict)
             if is_approved(verdict):
                 found.append((LivePr(
                     number=n, state="OPEN", draft=bool(view.get("draft")), head=head,
@@ -546,7 +544,7 @@ def operator_reads(
         if found:
             admitted[repo] = tuple(found)
     return {"queue_operator": admitted, "queue_pending": pending, "queue_refused": refused,
-            "queue_removed": removed, "operator_approvals": unread}  # fmt: skip
+            "queue_removed": removed, "operator_approvals": judged}  # fmt: skip
 
 
 def removed_keys(judgements: Judgements, repo: str, sid: str) -> frozenset[str]:

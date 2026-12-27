@@ -158,61 +158,22 @@ def _blob_id(text: bytes, length: int) -> str:
     return (hashlib.sha256 if length == 64 else hashlib.sha1)(data).hexdigest()  # noqa: PLR2004
 
 
-FragmentAnswers = dict[int, dict[str | None, str | Unread]]
-"""PR -> when (None: now) -> the answer."""
-
-
-class PageFragments:
-    """The last fragment answers a driver got for each PR, for a page: it reads nothing. A PR
-    nobody asked about is not `known`; of one that was, what was not asked is unread."""
-
-    def __init__(self, answers: FragmentAnswers) -> None:
-        self._answers = answers
-
-    def known(self, pr: int) -> bool:
-        return pr in self._answers
-
-    def _of(self, pr: int, when: str | None) -> str | Unread:
-        return self._answers.get(pr, {}).get(when, Unread("the driver did not read it"))
-
-    def now(self, pr: int, head: Head | Unread) -> str | Unread:
-        return self._of(pr, None)
-
-    def at(self, pr: int, head: Head | Unread, when: str | datetime | None) -> str | Unread:
-        return self._of(pr, _stamp(when))
-
-
 class PassFragments:
-    """*reader*, asked by PR: an unread answer is *noted* (the PR, the answer), and every answer
-    is put in *kept* for the pages (`PageFragments`). The first one for a PR replaces what
-    earlier passes left there of it."""
+    """*reader*, asked by PR: an unread answer is *noted* (the PR, the answer)."""
 
-    def __init__(self, reader: FragmentReader, noted: Callable[[int, Unread], None],
-                 kept: FragmentAnswers) -> None:  # fmt: skip
-        self.reader, self._noted, self._kept = reader, noted, kept
-        self._asked: set[int] = set()
+    def __init__(self, reader: FragmentReader, noted: Callable[[int, Unread], None]) -> None:
+        self.reader, self._noted = reader, noted
 
-    def _keep(self, pr: int, when: str | None, got: str | Unread) -> str | Unread:
-        if pr not in self._asked:
-            self._asked.add(pr)
-            self._kept[pr] = {}
-        self._kept[pr][when] = got
+    def _told(self, pr: int, got: str | Unread) -> str | Unread:
         if isinstance(got, Unread):
             self._noted(pr, got)
         return got
 
     def now(self, pr: int, head: Head | Unread) -> str | Unread:
-        return self._keep(pr, None, self.reader.now(head))
+        return self._told(pr, self.reader.now(head))
 
     def at(self, pr: int, head: Head | Unread, when: str | datetime | None) -> str | Unread:
-        return self._keep(pr, _stamp(when), self.reader.at(head, when))
-
-    def answered(self) -> PageFragments:
-        return PageFragments(self._kept)
-
-
-def _stamp(when: str | datetime | None) -> str:
-    return when.isoformat() if isinstance(when, datetime) else str(when)
+        return self._told(pr, self.reader.at(head, when))
 
 
 class NoFragments(FragmentReader):

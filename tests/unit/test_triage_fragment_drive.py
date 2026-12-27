@@ -235,41 +235,18 @@ def test_a_repo_whose_fragment_was_not_read_is_read_again(
     assert " ".join((out.out + out.err).split()).count(f"{REPO}#101: {said}") == 1
 
 
-@pytest.mark.parametrize("answered", [True, False], ids=["drivers-page", "no-answers"])
-def test_the_drivers_page_refuses_a_label_the_driver_refused_for_its_fragment(
-    rig: Rig, listed: bool, answered: bool
-) -> None:
-    """Review p1-r13."""
-    from fr.triage.approval import First, Unlabelled
-    from fr.triage.board_reads import read_board
-
-    rig.fr.push("2026-12-20T10:00:00Z", FILES)
-    rig.fr.push("2026-12-20T11:00:00Z", MINOR)  # after the label of 10:30
-    rig.driver.run_pass()
-    logs = rig.logs
-    judgements = load_judgements(rig.target / "judgements.yaml")
-    ids = rig.driver._page_ids() if answered else None
-    page = read_board(rig.world.facts(), judgements, lambda repo: rig.world, lambda repo: None,
-                      driver_ids=ids).approvals["b1"]  # fmt: skip
-    assert rig.logs == logs  # the page read no log of its own
-    if answered:
-        assert isinstance(page, Unlabelled) and page.unread is None
-        assert "its change fragment changed after the label was added" in page.why
-    else:
-        assert isinstance(page, First)
-
-
 def _page(rig: Rig, driver: WaveDriver | None = None) -> dict[str, Any]:
     """The verdicts the page of *driver*'s last pass shows, which ask `fr` nothing."""
     from fr.triage.board_reads import read_board
+    from fr.triage.views import drive_snapshot
 
-    logs = rig.logs
+    logs, facts = rig.logs, rig.world.facts()
     judgements = load_judgements(rig.target / "judgements.yaml")
-    ids = (driver or rig.driver)._page_ids()
-    page = read_board(rig.world.facts(), judgements, lambda repo: rig.world, lambda repo: None,
-                      driver_ids=ids)  # fmt: skip
+    reads = read_board(facts, judgements, lambda repo: rig.world, lambda repo: None,
+                       told=(driver or rig.driver)._told)  # fmt: skip
     assert rig.logs == logs
-    return dict(page.approvals)
+    snap = drive_snapshot(facts, judgements, max_inflight=4, reads=reads)
+    return {**snap.approvals, **snap.operator_approvals.get(REPO, {})}
 
 
 def _carry(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -293,55 +270,133 @@ def _carry(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
         rig.driver.run_pass()
 
 
-@pytest.mark.parametrize("change", ["", "head", "labels"])
-def test_a_refused_label_stays_refused_on_the_page_of_a_pass_that_carries_its_repo(
-    rig: Rig, listed: bool, change: str, monkeypatch: pytest.MonkeyPatch
+def _seen(verdict: Any) -> tuple[bool, tuple[str, Any] | None]:
+    """What a verdict means to the queue and to a page: approved, or undecided why and since."""
+    from fr.triage.approval import is_approved, undecided
+
+    cause = undecided(verdict)
+    return verdict is not None and is_approved(verdict), cause and (cause.key, cause.since)
+
+
+CASES = {  # what happens after both approvals are recorded -> approved, undecided (with a list)
+    "approved": (True, False),
+    "moved cleanly": (True, False),
+    "diff unread": (False, True),
+    "fragment unread": (False, True),
+    "adder unread": (True, False),
+    "refused": (False, False),
+    "voided": (False, False),
+}
+
+
+@pytest.mark.parametrize("case", list(CASES))
+@pytest.mark.parametrize("approvers", [None, ["operator"]], ids=["no-list", "listed"])
+def test_the_page_shows_what_the_driver_decided(
+    rig: Rig, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    approvers: list[str] | None, case: str,
+) -> None:  # fmt: skip
+    """Reviews p1-r13, r14, r18 and r21: one source decides. For a batch and for an operator's
+    entry, on the pass that judged them and on later passes that carry their repo."""
+    from fr.gh import GhError
+    from fr.triage import wave_driver_snapshot
+    from fr.triage.approval import Unlabelled
+    from fr.triage.operator_entries import operator_reads
+    from fr.triage.scope_config import scope_id
+
+    other, sid = "features/2026-12/x", scope_id(rig.driver.scope)
+    rig.world.config = {"queue": {"ci": "push"}, "approvers": approvers}
+    rig.world.pr(102, "fix/x", [])
+    _state(rig.target, rig.world, _batch("b1", 1, events=_dispatch_event("b1")))
+    path = rig.target / "judgements.yaml"
+    doc = yaml.safe_load(path.read_text("utf-8"))
+    doc |= {"schema": 14, "queue_requests": [
+        {"kind": "queue_add", "at": NOW, "repo": REPO, "pr": 102, "by": "operator", "scope": sid,
+         "preapproved": False}]}  # fmt: skip
+    path.write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
+    # what the driver itself decided, before any of it is handed to a page
+    batches: dict[str, Any] = {}
+    operators: dict[str, Any] = {}
+
+    def reads(*args: Any) -> Any:
+        got = operator_reads(*args)
+        operators.update({k: v for k, (_, v) in got["operator_approvals"].get(REPO, {}).items()})
+        return got
+
+    snapshot = WaveDriver.snapshot
+
+    def taken(self: WaveDriver, *args: Any, **kw: Any) -> Any:
+        snap = snapshot(self, *args, **kw)
+        batches.update(snap.approvals)
+        return snap
+
+    monkeypatch.setattr(wave_driver_snapshot, "operator_reads", reads)
+    monkeypatch.setattr(WaveDriver, "snapshot", taken)
+    rig.fr.push("2026-12-20T10:00:00Z", {
+        **FILES, f"{other}/feature.yaml": feature("fix/x"), f"{other}/change.yaml": fragment()
+    })  # fmt: skip
+    changed = {**MINOR, f"{other}/change.yaml": fragment("minor", "edited")}
+    if case == "refused":  # the fragment changed after the labels, before any record
+        rig.fr.push("2026-12-20T11:00:00Z", changed)
+    rig.driver.run_pass()
+    if case in ("moved cleanly", "diff unread"):
+        for pr in (101, 102):
+            rig.world.prs[pr]["head_oid"] = f"sha-new-{pr}"
+        checkout.patch_ids |= {"sha-new-101": "p1", "sha-new-102": "p2"}
+        monkeypatch.setattr(rig.world, "head_changes", lambda repo, pr: [
+            HeadChange("2026-12-20T09:00:00Z", "", f"sha-{pr}", False),
+            HeadChange("2026-12-20T10:40:00Z", f"sha-{pr}", f"sha-new-{pr}", False),
+        ], raising=False)  # fmt: skip
+        rig.driver.run_pass()  # the approvals stand, and their fragments were read
+    if case == "diff unread":
+        checkout.patch_ids = {}
+    elif case == "fragment unread":
+        planted = {p.replace("a--b", "c--d"): t and t.replace(HEAD, "fix/x")
+                   for p, t in PLANTED.items()}  # fmt: skip
+        rig.fr.push("2026-12-20T11:00:00Z", {**PLANTED, **planted})
+    elif case == "voided":
+        rig.fr.push("2026-12-20T11:00:00Z", changed)
+    elif case == "adder unread":
+
+        def fails(repo: str, number: int) -> Any:
+            raise GhError("HTTP 502")
+
+        monkeypatch.setattr(rig.world, "label_events", fails)
+    rig.driver.run_pass()
+
+    approved, undecided = (
+        (False, True) if case == "adder unread" and approvers else CASES[case]
+    )  # fmt: skip
+    for carried in range(3):
+        if carried:
+            monkeypatch.setattr(triage_batch_cmd, "_now", lambda: NOW + timedelta(hours=9))
+            _carry(rig, monkeypatch)
+        page = _page(rig)
+        for key, verdict in (("b1", batches["b1"]), ("operator#102", operators["operator#102"])):
+            ok, cause = _seen(verdict)
+            assert (ok, cause is not None) == (approved, undecided), key
+            shown = page.get(key, Unlabelled())
+            assert _seen(shown) == (ok, cause and (cause[0], NOW)), (key, carried)
+            if case == "refused":
+                assert "its change fragment changed after the label was added" in shown.why
+
+
+@pytest.mark.parametrize("change", ["head", "labels"])
+def test_what_the_driver_decided_of_another_head_or_label_is_not_shown(
+    rig: Rig, change: str
 ) -> None:
-    """Review p1-r14: the last answers for a PR stand until it is judged again, or until its
-    head or its labels change."""
     from fr.triage.approval import First, Unlabelled
 
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     rig.fr.push("2026-12-20T11:00:00Z", MINOR)  # after the label of 10:30
     rig.driver.run_pass()
-    for _ in range(2):
-        _carry(rig, monkeypatch)
-        page = _page(rig)["b1"]
-        assert isinstance(page, Unlabelled) and page.unread is None
-        assert "its change fragment changed after the label was added" in page.why
+    assert "its change fragment changed" in _page(rig)["b1"].why
     if change == "head":
         rig.world.prs[101]["head_oid"] = "sha-new"
-    elif change == "labels":
+    else:
         rig.world.prs[101]["labels"] = ["approved-fr", "other"]
-    if change:
-        _carry(rig, monkeypatch)
-        assert rig.driver._fragment_answers.get(REPO, {}) == {}
-        if change == "labels":
-            assert isinstance(_page(rig)["b1"], First)
-        return
-    rig.label_at = "2026-12-20T11:30:00Z"  # labelled again, and read again
-    rig.driver.run_pass()
-    assert len(rig.approvals()) == 1
-    assert isinstance(_page(rig)["b1"], Approved)
-
-
-def test_a_page_of_a_carried_repo_says_why_its_approval_is_held(
-    rig: Rig, listed: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The head did not move: the fragment is what could not be read. Review p1-r18: so says the
-    page of the pass that judged it, in a repo with no `approvers:` list too."""
-    from fr.triage.approval import undecided
-
-    rig.fr.push("2026-12-20T10:00:00Z", FILES)
-    rig.driver.run_pass()
-    rig.fr.push("2026-12-20T11:00:00Z", PLANTED)
-    rig.driver.run_pass()
-    for carried in (False, True):
-        if carried:
-            _carry(rig, monkeypatch)
-        cause = undecided(_page(rig).get("b1"))
-        assert cause is not None and not cause.page_only
-        assert "its change fragment cannot be read" in cause.why
+    assert isinstance(_page(rig)["b1"], First)
+    rig.world.prs[101]["labels"] = []
+    assert _page(rig)["b1"] == Unlabelled()
 
 
 def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(
@@ -355,7 +410,6 @@ def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(
     batches = [_batch(f"b{n}", n, events=_dispatch_event(f"b{n}")) for n in (1, 2)]
     _state(rig.target, rig.world, *batches)
     rig.driver.run_pass()
-    assert {k: type(v) for k, v in _page(rig).items()}.get("b2", Approved) is Approved
     alone = make_driver(
         triage_batch_cmd._scope(REPO, None), rig.target, named=["b1"],
         checkouts=rig.driver.checkout_paths, max_inflight=4, yes=True,
@@ -363,29 +417,7 @@ def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(
     )  # fmt: skip
     alone.run_pass()
     page = _page(rig, alone)
-    assert ("b2" in page) is listed  # with no list a recorded approval needs no read
-    if listed:
-        assert isinstance(page["b1"], Approved) and isinstance(page["b2"], Approved)
-
-
-def test_a_page_judges_a_pr_the_pass_did_not_ask_about_by_its_label(rig: Rig, listed: bool) -> None:
-    """A label added while the page is drawn: nothing was asked, so nothing is said of it; one
-    added again since the pass judged the PR is unread, never changed."""
-    from fr.triage.approval import First, Unlabelled
-
-    rig.fr.push("2026-12-20T10:00:00Z", FILES)
-    rig.world.prs[101]["labels"] = []
-    rig.driver.run_pass()
-    rig.driver._patch_id_of(rig.world.facts(), REPO)  # the pass has a reader, and asked nothing
-    rig.world.prs[101]["labels"] = ["approved-fr"]
-    assert isinstance(_page(rig)["b1"], First)
-
-    rig.fr.push("2026-12-20T11:00:00Z", MINOR)
-    rig.driver.run_pass()
-    rig.label_at = "2026-12-20T11:30:00Z"
-    page = _page(rig)["b1"]
-    assert isinstance(page, Unlabelled) and page.unread is not None
-    assert "changed after the label was added;" not in page.why and "did not read" in page.why
+    assert isinstance(page["b1"], Approved) and isinstance(page["b2"], Approved)
 
 
 @pytest.mark.parametrize("read", ["fetch", "push log", "label events"])
@@ -466,9 +498,8 @@ def test_a_failed_read_becomes_a_need_only_once_it_lasted_for_stall_hours(
     ((kind, need),), stops = after(9, "HTTP 502" if held else "HTTP 403: forbidden")
     assert (kind, stops) == ("blocked", True)
     assert "has not moved for 4 h" in need and "take the approved-fr label off b1" in need
-    if read != "label events":
-        cause = undecided(_page(rig)["b1"])  # the page's own plan says the same Need
-        assert cause is not None and cause.since == NOW + timedelta(hours=5)
+    cause = undecided(_page(rig)["b1"])  # the page's own plan says the same Need
+    assert cause is not None and cause.since == NOW + timedelta(hours=5)
 
 
 def test_a_snapshot_outside_a_pass_reads_its_own_log(rig: Rig) -> None:

@@ -1323,7 +1323,7 @@ def test_a_verdict_says_whether_a_later_read_can_tell_the_fragment(
     verdict, _, _, _ = settle(events, fragments, approvers=["operator"])
     cause = undecided(verdict)
     assert cause is not None and "the push log is cut" in cause.why
-    assert (cause.lasting, cause.page_only) == (lasting, False)
+    assert cause.lasting is lasting
 
 
 @SETTLES
@@ -1529,7 +1529,7 @@ def test_an_unread_clone_holds_through_the_drivers_wrapped_reader() -> None:
     noted: list[object] = []
     wrapped = _NotedPatchIds(_reader("p1", None), lambda *a: noted.append(a),
                              PassFragments(NoFragments("the clone cannot be read"),
-                                           lambda *a: None, {}))  # fmt: skip
+                                           lambda *a: None))  # fmt: skip
     got, _ = judge_approval([_fapproval(D1)], 7, "h1", [LABEL], wrapped,
                             fragment=pr_fragment(wrapped, 7, _fview(), REPO))  # fmt: skip
     assert got.__class__.__name__ == "Held" and "the clone cannot be read" in got.why

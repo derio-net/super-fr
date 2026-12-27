@@ -17,11 +17,10 @@ from rich.markup import escape
 from fr.artifacts import paths
 from fr.ghclient import GhClient
 from fr.reason_text import exc_reason
-from fr.triage.approval import ApprovalVerdict, PatchIdOf, dated, undecided
+from fr.triage.approval import ApprovalVerdict, PatchIdOf, Told, dated, undecided
 from fr.triage.approved_fragment import (
     FragmentReader,
     NoFragments,
-    PageFragments,
     PassFragments,
 )
 from fr.triage.approved_fragment import Unread as FragmentUnread
@@ -63,6 +62,7 @@ from fr.triage.model import (
     CloseoutEvent,
     Facts,
     Launch,
+    PullRequest,
 )
 from fr.triage.runview import view_of
 from fr.triage.wave_driver_ports import DriverState
@@ -130,17 +130,6 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
     return None
 
 
-def _only_fragments(fragments: PageFragments) -> PatchIdOf:
-    """What a page is given of a repo whose diffs the pass did not compare."""
-
-    def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
-        return None
-
-    of.fragments = fragments  # type: ignore[attr-defined]
-    of.compared = False  # type: ignore[attr-defined]
-    return of
-
-
 class _NotedPatchIds:
     """*reader*, whose unread answers are *noted* (PR, head, why): an approval is held on
     either of them. It keeps the reader's `clean_since`: without one, an approval is judged
@@ -155,14 +144,12 @@ class _NotedPatchIds:
         fragments: PassFragments | None,
     ) -> None:
         self._reader, self._noted = reader, noted
-        self._ids: dict[tuple[int, str], str | None] = {}
-        self._clean: dict[tuple[int, str, str], bool | None] = {}
         since = getattr(reader, "clean_since", None)
         self.clean_since = None if since is None else partial(self._since, since)
         self.fragments = fragments
 
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
-        found = self._ids[pr, head] = self._reader(pr, head, fresh=fresh)
+        found = self._reader(pr, head, fresh=fresh)
         if not found:
             self._note(pr, head)
         return found
@@ -173,25 +160,10 @@ class _NotedPatchIds:
     def _since(
         self, since: Callable[[int, str, str], bool | None], pr: int, approved: str, head: str
     ) -> bool | None:
-        clean = self._clean[pr, approved, head] = since(pr, approved, head)
+        clean = since(pr, approved, head)
         if clean is None:
             self._note(pr, head)
         return clean
-
-    def answered(self) -> PatchIdOf:
-        """What this reader answered so far, and the answers `fragments` keeps, for a page: it
-        asks git nothing, and a diff the pass never compared is None, unread."""
-
-        def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
-            return self._ids.get((pr, head))
-
-        of.fragments = (  # type: ignore[attr-defined]
-            None if self.fragments is None else self.fragments.answered()
-        )
-        of.clean_since = lambda pr, approved, head: self._clean.get(  # type: ignore[attr-defined]
-            (pr, approved, head)
-        )
-        return of
 
 
 class ReadsMixin(DriverState):
@@ -303,13 +275,9 @@ class ReadsMixin(DriverState):
                     f"needs it waits: {got.why}",
                 )
 
-            asked = None
-            if fragments is None:
-                self._fragment_answers.pop(repo, None)
-            else:
-                kept = self._fragment_answers.setdefault(repo, {})
-                asked = PassFragments(fragments, unread, kept)
-            self._patch_ids[repo] = _NotedPatchIds(reader, noted, asked)
+            self._patch_ids[repo] = _NotedPatchIds(
+                reader, noted, None if fragments is None else PassFragments(fragments, unread)
+            )
         return self._patch_ids[repo]
 
     def _fragments(self, facts: Facts, repo: str, checkout: Checkout) -> FragmentReader | None:
@@ -325,54 +293,25 @@ class ReadsMixin(DriverState):
             return None
         return FragmentReader(view, lambda: self._push_log(facts, repo, view))
 
-    def _page_ids(self) -> dict[str, PatchIdOf]:
-        """The diffs this pass compared and the last answers about each PR's change fragment, by
-        repo, for the pages it writes (`read_board`). A repo it read nothing of has the second
-        only. Each also carries when the cause of an undecided approval was first seen."""
-        kept = {repo: _only_fragments(PageFragments(a)) for repo, a in
-                self._fragment_answers.items() if a}  # fmt: skip
-        pages = kept | {
-            repo: ids.answered()
-            for repo, ids in self._patch_ids.items()
-            if isinstance(ids, _NotedPatchIds)
-        }
-        for repo, of in pages.items():
-            of.since = {  # type: ignore[attr-defined]
-                key: at for (where, key), (_, at) in self._undecided.items() if where == repo
-            }
-        return pages
-
-    def _date_undecided(
-        self, judged: Mapping[tuple[str, str], ApprovalVerdict], unread: set[str], now: datetime
+    def _tell(
+        self, judged: Mapping[tuple[str, str], ApprovalVerdict],
+        prs: Mapping[tuple[str, str], PullRequest], unread: set[str], now: datetime,
     ) -> dict[tuple[str, str], ApprovalVerdict]:  # fmt: skip
         """The verdicts of *judged*, by repo and entry key, each undecided one with the time its
-        cause was first seen. A cause is forgotten once a pass gets another answer, or none, but
-        for the repos this one did not read (*unread*)."""
-        seen = {k: v for k, v in self._undecided.items() if k[0] in unread}
+        cause was first seen, and what the pages are told: these, for *prs* as the facts have
+        them, and the last ones of the repos this pass did not read (*unread*)."""
+        told = {k: v for k, v in self._told.items() if k[0] in unread}
         out = dict(judged)
         for key, verdict in judged.items():
             if (cause := undecided(verdict)) is not None:
-                was, since = self._undecided.get(key, ("", now))
-                seen[key] = (cause.key, since if was == cause.key else now)
-                out[key] = dated(verdict, seen[key][1])
-        self._undecided.clear()
-        self._undecided.update(seen)
+                last = self._told.get(key)
+                was = undecided(last.verdict) if last is not None else None
+                since = was.since if was is not None and was.key == cause.key else None
+                verdict = out[key] = dated(verdict, since or now)
+            told[key] = Told(verdict, prs[key].head_oid, frozenset(prs[key].labels or ()))
+        self._told.clear()
+        self._told.update(told)
         return out
-
-    def _forget_fragments(self, facts: Facts) -> None:
-        """Drop the kept fragment answers of each PR whose head or labels are not, in this pass's
-        *facts*, what they were in the last one's: they were about another state of it."""
-
-        def state(of: Facts | None, repo: str, number: int) -> tuple[str, frozenset[str]] | None:
-            pr = of.find_pr(repo, number) if of is not None else None
-            return None if pr is None else (pr.head_oid, frozenset(pr.labels or ()))
-
-        for repo, kept in self._fragment_answers.items():
-            for number in list(kept):
-                now = state(facts, repo, number)
-                if now is None or now != state(self._fragment_facts, repo, number):
-                    del kept[number]
-        self._fragment_facts = facts
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
         """The snapshot's patch-id reader for the PR in *view*: none unless it is open (R12:

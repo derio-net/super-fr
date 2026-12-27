@@ -19,7 +19,7 @@ from fr.commands.triage_cmd import _scope
 from fr.gh import GhError
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
 from fr.triage import operator_entries
-from fr.triage.approval import unread_why
+from fr.triage.approval import is_approved, unread_why
 from fr.triage.model import (
     ApprovalEvent,
     Facts,
@@ -1013,7 +1013,7 @@ def test_an_entry_held_on_an_unread_fragment_is_told_to_the_planner(tmp_path: Pa
 
     out = _read(driver, _facts(_pr(10, "fix/10")), load_judgements(tmp_path / "judgements.yaml"))
 
-    held = out["operator_approvals"][REPO]["operator#10"]
+    _, held = out["operator_approvals"][REPO]["operator#10"]
     assert isinstance(held, Held) and "HTTP 502" in held.why
     assert REPO not in out["queue_operator"] and len(_approvals(tmp_path)) == 1
 
@@ -1024,13 +1024,14 @@ def test_an_unread_answer_leaves_an_operator_entry_and_tells_the_planner(tmp_pat
     forge.view(10, labels=(LABEL, PRE))
     _state(tmp_path, _request(10, preapproved=True))
     driver = ListedDriver(tmp_path, forge)
-    assert _pass(driver, tmp_path)["operator_approvals"] == {}
+    _, first = _pass(driver, tmp_path)["operator_approvals"][REPO]["operator#10"]
+    assert is_approved(first)
     forge.view(10, head=H2, labels=(LABEL, PRE))
     forge.pushes = RuntimeError("HTTP 503")
 
     out = _pass(driver, tmp_path, _pr(10, "fix/10", head=H2))
 
-    assert "HTTP 503" in unread_why(out["operator_approvals"][REPO]["operator#10"])
+    assert "HTTP 503" in unread_why(out["operator_approvals"][REPO]["operator#10"][1])
     assert REPO not in out["queue_operator"] and forge.writes == []
     assert [(e.head, e.voided_at) for e in _approvals(tmp_path)] == [(H1, None)]
 

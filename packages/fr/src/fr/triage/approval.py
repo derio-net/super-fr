@@ -91,7 +91,7 @@ from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from fr.labels import APPROVED_FR, OPS_PRE_PASSED, PRE_PASS_LABELS
-from fr.triage.approved_fragment import Head, PageFragments, PassFragments, head_of
+from fr.triage.approved_fragment import Head, PassFragments, head_of
 from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.label_trust import (
     Trust,
@@ -187,11 +187,9 @@ class Waiting:
 ApprovalVerdict = Approved | Unlabelled | First | Void | Held | Waiting
 
 WAITS_WHY = "waits for a conflict-free head"
-NO_PATCH_ID = "could not read the patch-id"
 NOT_READ = f"the {APPROVED_FR.name} label: not counted: who added it was not read here"
 """Why a label counts for nothing where nobody read who added it: a gap is no approval."""
-UNREAD_HERE = Unlabelled(NOT_READ, kept=True, unread=Unread(
-    "who added it was not read here", page_only=True))  # fmt: skip
+UNREAD_HERE = Unlabelled(NOT_READ, kept=True, unread=Unread("who added it was not read here"))
 """The verdict of such a label in a repo with an `approvers:` list."""
 
 
@@ -226,6 +224,20 @@ def dated(verdict: ApprovalVerdict, since: datetime) -> ApprovalVerdict:
         return replace(verdict, since=since)
     assert isinstance(verdict, Unlabelled) and verdict.unread is not None
     return replace(verdict, unread=replace(verdict.unread, since=since))
+
+
+@dataclass(frozen=True)
+class Told:
+    """The driver's last *verdict* on an entry, and the PR's *head* and *labels* in the facts it
+    was given on: it says nothing of another head, or of other labels."""
+
+    verdict: ApprovalVerdict
+    head: str
+    labels: frozenset[str]
+
+
+DriverVerdicts = Mapping[tuple[str, str], Told]
+"""(repo, entry key) -> what the driver decided: what its own pages show."""
 
 
 def undecided_why(verdict: ApprovalVerdict | None) -> str:
@@ -354,10 +366,10 @@ class PatchIdOf(Protocol):
 
 @dataclass(frozen=True)
 class PrFragment:
-    """One PR's change fragment as a pass reads it, or as a page is told (`answered`): the
-    patch-id reader's `fragments`, the PR and its head."""
+    """One PR's change fragment as a pass reads it: the patch-id reader's `fragments`, the PR and
+    its head."""
 
-    reader: PassFragments | PageFragments
+    reader: PassFragments
     pr: int
     head: Head | FragmentUnread
 
@@ -381,7 +393,7 @@ FRAGMENT_RELABEL = f"remove the {APPROVED_FR.name} label and add it again"
 FRAGMENT_CHANGED = "its change fragment changed"
 
 
-def fragment_judged(
+def _fragment_judged(
     events: Sequence[BatchEvent], pr: int, verdict: Approved, fragment: PrFragment
 ) -> ApprovalVerdict:
     """*verdict* with the change fragment judged too (R7, R9, R10)."""
@@ -417,7 +429,7 @@ def judge_approval(
     read only for a labelled PR, and read again against a refetched default branch before
     a patch-id mismatch voids (p1-r3: a stale `origin/<default>` moves the merge base).
     *waits* is `approval_verdict`'s (R2). With *fragment*, an approval the diff keeps is
-    judged by its change fragment too (`fragment_judged`)."""
+    judged by its change fragment too (`_fragment_judged`)."""
     if patch_id_of is None or labels is None or APPROVED_FR.name not in labels:
         return approval_verdict(events, pr, head, labels, waits=waits), None
     since = getattr(patch_id_of, "clean_since", None)
@@ -432,7 +444,7 @@ def judge_approval(
         )  # fmt: skip
         if isinstance(verdict, Void) and patch_id is None:
             # l-errors-r4: an unreadable patch-id is no change; never void on it
-            return Held(verdict.approved_head, f"{NO_PATCH_ID} of {head[:12]}")
+            return Held(verdict.approved_head, f"could not read the patch-id of {head[:12]}")
         return verdict
 
     patch_id = patch_id_of(pr, head)
@@ -441,7 +453,7 @@ def judge_approval(
         patch_id = patch_id_of(pr, head, fresh=True)
         verdict = verdict_of(patch_id)
     if fragment is not None and isinstance(verdict, Approved):
-        verdict = fragment_judged(events, pr, verdict, fragment)
+        verdict = _fragment_judged(events, pr, verdict, fragment)
     return verdict, patch_id
 
 

@@ -210,7 +210,6 @@ class ExecuteMixin(DriverState):
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids, self._queue_again = {}, set()
-        self._forget_fragments(facts)
         self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
@@ -451,7 +450,7 @@ class ExecuteMixin(DriverState):
                 ci_none=frozenset(r for r, none in self._ci.items() if none),  # as walked (p1-r2)
                 checkouts=self.checkout_paths,
                 rerun_memo=self._rerun_memo,
-                driver_ids=self._page_ids(),
+                told=self._told,
                 writer=True,  # this driver holds drive.lock: the dwell ledger's writer
             )
         except Exception as exc:  # noqa: BLE001 - the board is a view; it never fails a pass
@@ -549,7 +548,7 @@ class ExecuteMixin(DriverState):
                 ci_none=frozenset(r for r, none in self._ci.items() if none),
                 checkouts=self.checkout_paths,  # its clones answer the board (R4)
                 rerun_memo=self._rerun_memo,
-                driver_ids=self._page_ids(),
+                told=self._told,
                 matrix=clone.path if clone is not None else None,
             )
             snap = written.snapshot

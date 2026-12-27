@@ -44,7 +44,7 @@ from fr.ghclient import GhClient
 from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
 from fr.triage import placement_notice
-from fr.triage.approval import PatchIdOf
+from fr.triage.approval import DriverVerdicts
 from fr.triage.approval_labels import approval_label_missing
 from fr.triage.batch import (
     batch_item_id,
@@ -1428,7 +1428,7 @@ def write_backlog(
     matrix: Path | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
-    driver_ids: Mapping[str, PatchIdOf] | None = None,
+    told: DriverVerdicts | None = None,
 ) -> PageWritten:
     """Render the Backlog and Issues pages into the state directory *target* from the
     facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
@@ -1436,7 +1436,7 @@ def write_backlog(
     judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
     (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in
-    and with what a driver knows (*rerun_memo*, *driver_ids*); what could not be read is a page
+    and with what a driver knows (*rerun_memo*, *told*); what could not be read is a page
     note. Raises `TriageError` for a broken
     manifest. Takes no snapshot into the store: the caller stores the one it returns, or not."""
     from fr.commands.triage_kanban_cmd import (  # it imports this
@@ -1473,7 +1473,7 @@ def write_backlog(
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
         backlog_notes = [*backlog_notes, *unread]
-    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, driver_ids)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,

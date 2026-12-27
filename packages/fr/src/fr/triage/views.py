@@ -342,19 +342,18 @@ def _listed(facts: Facts, repo: str | None) -> bool:
 def _entry_verdicts(
     facts: Facts, pending: Mapping[str, Mapping[str, datetime]], reads: BoardReads | None
 ) -> dict[str, dict[str, ApprovalVerdict]]:
-    """In each repo with an `approvers:` list, the approval of every *pending* operator entry
-    whose PR carries the label: as read, else not counted. Any other repo's entries show as
-    `unapproved` until the driver's own pass, as nothing was read for them."""
+    """The approval of every *pending* operator entry whose PR carries the label: as read, else
+    not counted in a repo with an `approvers:` list. Any other repo's entries show as `unapproved`
+    on a page that is not the driver's, as nothing was read for them."""
     out: dict[str, dict[str, ApprovalVerdict]] = {}
     for repo, keys in pending.items():
-        if not _listed(facts, repo):
-            continue
         read = reads.operators.get(repo, {}) if reads is not None else {}
         for key in keys:
             pr = facts.find_pr(repo, int(key.partition("#")[2]))
             if key in read:
                 out.setdefault(repo, {})[key] = read[key]
-            elif pr is not None and APPROVED_FR.name in (pr.labels or ()):
+            elif (_listed(facts, repo) and pr is not None
+                  and APPROVED_FR.name in (pr.labels or ())):  # fmt: skip
                 out.setdefault(repo, {})[key] = UNREAD_HERE
     return out
 
