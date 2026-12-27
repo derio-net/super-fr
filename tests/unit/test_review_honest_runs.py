@@ -10,6 +10,7 @@ import shlex
 from pathlib import Path
 
 import pytest
+import yaml
 from fr.run.fix_check import rounds_used
 from fr.run.model import load_run_state
 
@@ -40,6 +41,11 @@ def flow(request, tmp_path: Path, monkeypatch) -> Flow:
 @pytest.fixture
 def phase(tmp_path: Path, monkeypatch) -> Flow:
     return held("phase", tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def lens(tmp_path: Path, monkeypatch) -> Flow:
+    return held("lens", tmp_path, monkeypatch)
 
 
 def _named(said: str, verb: str) -> str:
@@ -217,6 +223,87 @@ def test_a_void_by_a_merge_is_not_cured_by_naming_more(phase: Flow) -> None:
     _check(phase, "checker-1", start, end)
     said = _refused(phase, lambda: phase.fix_check(phase.first, second), "merge commit")
     assert "did not name" not in said
+
+
+# --- a file the fix removed, a lens it removed --------------------------------------------
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_a_reviewer_may_have_read_a_file_the_fix_removed(lens: Flow, renamed: bool) -> None:
+    lens.review()
+    start = lens.issue().product_head
+    moved = {"src/auth/tok.py": "# src/auth/token.py\n"} if renamed else {}
+    end = commit(lens.repo, {"src/auth/token.py": None, **moved})
+    _ok(lens.fix_check(lens.first))
+    _check(lens, "checker-1", start, end)
+    _ok(lens.resolve(findings=_fixed(lens)))
+
+
+def test_a_reviewer_may_have_read_a_file_an_earlier_fix_added(lens: Flow) -> None:
+    from tests.unit.lens_review_support import review_lens_return
+
+    start, end = _opened(lens)
+    _check(lens, "checker-1", start, end)
+    lens.session.dispatch("reviewer-2", "general-purpose")
+    lens.session.answer("reviewer-2", review_lens_return("tests", (FIX,), "l-tests-r2 | in | y"))
+    later = commit(lens.repo, {FIX: None, OTHER: "1\n"})
+    _ok(lens.fix_check("l-tests-r2"))
+    _check(lens, "checker-2", end, later)
+    findings = _fixed(lens, ("l-tests-r2", "in", "fixed"))
+    _ok(lens.resolve(findings=findings, reviewer="reviewer-2"))
+
+
+def test_a_file_the_feature_never_changed_is_refused_as_before(lens: Flow) -> None:
+    from tests.unit.lens_review_support import review_lens_return
+
+    lens.session.dispatch("reviewer-1", "general-purpose")
+    lens.session.answer("reviewer-1", review_lens_return("tests", ("seed.md",)))
+    _refused(lens, lens.resolve, "seed.md, which the feature did not change")
+
+
+@pytest.mark.parametrize("honest", [False, True])
+def test_a_fix_that_empties_the_lens_set_loses_no_finding(
+    tmp_path: Path, monkeypatch, honest: bool
+) -> None:
+    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
+
+    from tests.unit.lens_review_support import review_lens_return
+    from tests.unit.test_lenses_accumulate import AUTH_RULE
+
+    flow = held("lens", tmp_path, monkeypatch, lenses=(), lens_config=AUTH_RULE)
+    flow.first, new = "l-security-r1", "l-security-r2"
+    token = "src/auth/token.py"
+    flow.session.dispatch("reviewer-1", "general-purpose")
+    row = f"{flow.first} | in | delete it"
+    flow.session.answer("reviewer-1", review_lens_return("security", (token,), row))
+    start, end = flow.issue().product_head, commit(flow.repo, {token: None})
+    _ok(flow.fix_check(flow.first))
+    state = "fixed" if honest else "open"
+    line = f"{flow.first} | {state} | {token}"
+    _check(flow, "checker-1", start, end, line, new=f"{new} | in | app.py still leaks it")
+    entries = [
+        {"kind": "finding", "id": fid, "title": fid, "review_scope": "in", "global": True}
+        for fid in (flow.first, new)
+    ]
+    closed = [(flow.first, "fixed"), (new, "refuted")]
+    fields = {
+        "schema_version": RECORD_SCHEMA_VERSION, "run": flow.run, "step": flow.step,
+        "ticket": flow.ticket()[0], "outcome": "done", "evidence": {},
+        "journal": entries if honest else [],
+        "resolves": [{"id": f, "state": s, "body": "x"} for f, s in closed] if honest else [],
+    }  # fmt: skip
+    path = record_path(flow.repo, flow.run, flow.step, None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(fields))
+
+    def resolve():
+        return flow.cli("run", "resolve", flow.run, *flow.where(), "--record", str(path),
+                        "--no-advance")  # fmt: skip
+
+    if honest:
+        _ok(resolve())
+    else:
+        _refused(flow, resolve, flow.first, new, "not in the plan journal")
 
 
 # --- a slip in a findings block -----------------------------------------------------------

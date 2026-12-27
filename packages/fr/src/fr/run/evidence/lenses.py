@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING
 from rich.markup import escape
 
 from fr.journal.model import JournalEntry
+from fr.run import units
+from fr.run.checkers import rounds_of
 from fr.run.evidence.derived import derived_refusal_lines
 from fr.run.evidence.journals import is_lens_finding
 from fr.run.evidence.review import (
@@ -26,11 +28,12 @@ from fr.run.evidence.review import (
     return_refusal,
     return_unobserved,
     returned_since,
+    send_back,
     unreturned_since,
     verify_reviewer,
 )
 from fr.run.evidence.target import EvidenceTarget
-from fr.run.model import RunState
+from fr.run.model import Attempt, RunState
 from fr.run.unobserved import why_unobservable
 from fr.run.verdict import RunRefusal, Say, Verdict, Warn
 from fr.workflow.model import Step
@@ -197,21 +200,58 @@ def lenses_witness(
     """The derived `lenses` evidence (R11): per lens the number of changed files its
     reviewer examined, or `unobserved`, and the findings it raised —
     `security=2:l-security-r1;tests=5:none` — or `none` for an empty set. A refusal of
-    the returns carries the warnings printed before it."""
-    if not lenses.lenses:
+    the returns carries the warnings printed before it. A fix may have emptied the set: what
+    was returned before it is still the review's (spec 2026-12-batch-review-convergence R5)."""
+    attempt = units.last_attempt(state, key) if state is not None else None
+    if not lenses.lenses and not rounds_of(attempt):
         return Verdict("none")
-    assert reviewers is not None  # owed while the set is non-empty, so verified above
+    assert reviewers is not None or not lenses.lenses  # owed while the set is non-empty
     warnings: list[Say] = []
     try:
         seen = check_lens_returns(
-            key, repo_root, lenses, entries, reviewers, since, state=state, warn=warnings.append
+            key,
+            repo_root,
+            lenses,
+            entries,
+            reviewers or {},
+            since,
+            state=state,
+            warn=warnings.append,
         )
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code, warnings=tuple(warnings))
     witness = ";".join(
         f"{lens_id}={count}:{','.join(ids) or 'none'}" for lens_id, (count, ids) in seen.items()
     )
-    return Verdict(witness, warnings=tuple(warnings))
+    return Verdict(witness or "none", warnings=tuple(warnings))
+
+
+def _seen_earlier(
+    repo_root: Path, lenses: LensSet, attempt: Attempt | None, files: list[str]
+) -> list[str]:
+    """`files` less those the feature had changed at a commit this review was issued over or
+    checked: a fix since may have deleted or renamed what its reviewer read (spec
+    2026-12-batch-review-convergence R1). A commit git no longer holds takes nothing off."""
+    from fr.git import GitUnavailableError, git_answer
+    from fr.proportionality import feature_diff
+
+    ticket = attempt.ticket if attempt is not None else None
+    if ticket is None:
+        return files
+    heads = [ticket.product_head, *(r.end for r in rounds_of(attempt))]
+    for head in reversed(dict.fromkeys(heads)):
+        if not files:
+            break
+        if lenses.merge_base is None:
+            listed = git_answer(repo_root, "ls-tree", "-r", "-z", "--name-only", head)
+            there = set(listed.stdout.split("\0")) if listed.returncode == 0 else set()
+        else:
+            try:
+                there = {c.path for c in feature_diff(repo_root, lenses.merge_base, head)}
+            except GitUnavailableError:
+                continue
+        files = [f for f in files if f not in there]
+    return files
 
 
 def check_lens_returns(
@@ -254,6 +294,7 @@ def check_lens_returns(
         return_unobserved(
             key, "the lens reviewers", why_unobservable("subagent returns"), warn=warn
         )
+    attempt = units.last_attempt(state, key) if state is not None else None
     changed = set(lenses.changed) if lenses.changed is not None else None
     seen: dict[str, tuple[str, list[str]]] = {}
     problems: dict[str, list[str]] = {}
@@ -288,6 +329,7 @@ def check_lens_returns(
             )
         elif block is not None and changed is not None:
             outside = [f for f in block[1] if f not in changed]
+            outside = _seen_earlier(repo_root, lenses, attempt, outside)
             if outside:
                 mine_problems.append(
                     f"reviewer {agent} examined {', '.join(outside)}, which the feature "
@@ -295,6 +337,7 @@ def check_lens_returns(
                 )
         elif block is not None:
             missing = [f for f in block[1] if f not in tracked_files(repo_root)]
+            missing = _seen_earlier(repo_root, lenses, attempt, missing)
             if missing:
                 mine_problems.append(
                     f"reviewer {agent} examined {', '.join(missing)}, which is not a "
@@ -328,14 +371,18 @@ def check_lens_returns(
         count = str(len(block[1])) if block is not None else "0"
         seen[lens_id] = (count, ids)
     from_checks: list[str] = []
-    if returned is not None and any(a.rounds for a in returned.agents):
+    if returned is not None and returned.rounds:
         # A fix check covers all lenses at once, and may raise a finding of any (R5, R9).
         if lost := lost_sessions(views):
             return_unobserved(key, lost, "it cannot be read here", warn=warn)
         named = {fid for _count, ids in seen.values() for fid in ids}
         rest = [(f.id, f.scope, f.agent) for f in returned.findings.values() if f.id not in named]
         from_checks = [
-            *(f"{agent}: {why}" for agent, why, in_check in returned.broken if in_check),
+            *(
+                f"{agent}: {why}. {send_back(state, agent)}"
+                for agent, why, in_check in returned.broken
+                if in_check
+            ),
             *returned.clash_lines([e.id for e in entries]),
             *_journal_problems(rest, journaled),
         ]
