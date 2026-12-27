@@ -729,6 +729,27 @@ def test_a_pr_that_cannot_be_placed_is_not_tagged(repo: Path) -> None:
     assert "its recorded inputs cannot be read" in verdict.why and "PR #7" in verdict.why
 
 
+@pytest.mark.parametrize("cause", ["invalid", "unread"])
+def test_a_fragment_the_check_cannot_read_is_not_tagged(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, cause: str
+) -> None:
+    """l-tests-r6: a verdict, which `check` files as its issue, never a traceback."""
+    import changes
+
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("huge" if cause == "invalid" else "patch"))
+    _release(repo, "4.23.1", fr=cap)
+    if cause == "unread":
+
+        def fails(*a: object) -> object:
+            raise changes.GitReadError("#7 (feat/a): bad object")
+
+        monkeypatch.setattr(changes, "load_released", fails)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(7, "2026-12-20T11:00:00Z")]))
+    assert verdict.version is None
+    assert "its recorded inputs cannot be read" in verdict.why and "#7 (feat/a)" in verdict.why
+
+
 def test_a_fragment_left_out_is_named_by_the_check(repo: Path) -> None:
     log = FrLog(repo)
     cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))

@@ -292,5 +292,8 @@ def test_the_drivers_page_shows_a_recorded_approval_as_the_driver_judged_it(
         assert need.kind == "queue-need" and "cut" in need.text
     if answer == "failed":
         assert needs == []
+    if answer == "voided":  # l-tests-r8: the head did not move
+        assert ["its change fragment changed since you approved it" in n.text for n in needs
+                if n.kind == "approve-pr"] == [True]  # fmt: skip
     if approvers is None and answer == "none":
         assert reads.approvals == {}  # as every other page: nothing is judged

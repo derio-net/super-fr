@@ -1504,6 +1504,35 @@ def test_a_recorded_release_in_a_queue_that_makes_none_is_refused(
         ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
 
 
+@pytest.mark.parametrize("how", ["blocked", "retested", "neither"])
+def test_a_landing_says_whether_its_train_left_the_release_out(
+    monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    """R53 (l-tests-r4): else a train tested again without its release is told one is owed."""
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec, queue_release_exec
+
+    ex, _ = _recording()
+    ex.ports = replace(ex.ports, entry_of=lambda key: object(), release=object(),
+                       config=QueueConfig(land="push"))  # fmt: skip
+    slot = SimpleNamespace(sha="s1", chain=("a",), released=None, retest_of=None)
+    again = SimpleNamespace(sha="s2", chain=("a", "b"), released=None,
+                            retest_of=object() if how == "retested" else None)  # fmt: skip
+    monkeypatch.setattr(queue_exec, "replay", lambda r: SimpleNamespace(
+        combos={1: slot, 2: again}, release_train=None, base="b0", asked=None,
+        blocked=object() if how == "blocked" else None))  # fmt: skip
+    seen: list[bool] = []
+    monkeypatch.setattr(queue_release_exec, "release_changed",
+                        lambda *a, **kw: seen.append(kw["left_out"]) or "")  # fmt: skip
+    land = QueueAction("queue-land", REPO, "land 1", entries=("a",), sha="s1")
+    assert ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0")) == ""
+    assert seen == [how != "neither"]
+    ex.ports = replace(ex.ports, entry_of=lambda key: None)  # its PR cannot be read: it waits
+    with pytest.raises(queue_exec.ReleaseUnreadError, match="not readable now"):
+        ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
+
+
 def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

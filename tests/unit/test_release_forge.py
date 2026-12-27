@@ -634,10 +634,17 @@ def test_the_fr_pages_stop_at_the_creation_and_at_the_cap(
     assert len(got) == len(calls) == 3
 
 
-def test_the_page_cap_is_frs() -> None:
+def test_the_pages_are_as_many_and_as_long_as_frs() -> None:
+    """Else the check reaches less far back than the driver (l-tests-r7)."""
     from fr.ghclient import RELEASE_PAGE_CAP
+    from fr.real_ghclient import RealGhClient
+    from fr.real_ghrestclient import RealGhRestClient
 
     assert release_forge.FR_PAGE_CAP == RELEASE_PAGE_CAP
+    calls, read = _activity([[]])
+    release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", None)
+    assert calls[0][-1].endswith("&per_page=100")
+    assert RealGhClient.PER_PAGE == RealGhRestClient.PER_PAGE == 100
 
 
 def test_a_failed_page_read_is_a_release_error() -> None:

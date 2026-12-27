@@ -549,6 +549,18 @@ def test_a_pr_that_cannot_be_placed_builds_no_slot(monkeypatch: pytest.MonkeyPat
         _inputs(monkeypatch, client, placement="quiet")
 
 
+def test_a_git_failure_while_placing_builds_no_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """l-tests-r2: an error the build handles, as one that places no PR."""
+    from fr.release_fragments import PlaceGitError
+
+    def fails(self: FakeGit, landing: str) -> None:
+        raise PlaceGitError("bad object")
+
+    monkeypatch.setattr(FakeGit, "first_release", fails)
+    with pytest.raises(ReleaseProgramError, match="no slot is built: bad object"):
+        _inputs(monkeypatch, FakeClient({7: _view([])}), placement="quiet")
+
+
 def test_a_slots_pr_is_read_at_the_fr_tip(monkeypatch: pytest.MonkeyPatch) -> None:
     from fr.triage.queue_release import slot_facts
 

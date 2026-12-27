@@ -1231,7 +1231,7 @@ def _fapproval(fragment: str | None, head: str = "h1") -> ApprovalEvent:
 def _batch_settle(
     events: list[BatchEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None,
     comments: list[dict[str, Any]] | None = None, patch_id: str = "p1",
-    approvers: list[str] | None = None, adder: str = "operator",
+    approvers: list[str] | None = None, adder: str = "operator", dry_run: bool = False,
 ) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:  # fmt: skip
     forge = _Lifecycle(view or _fview(), comments or [])
     forge.adder = adder
@@ -1240,7 +1240,7 @@ def _batch_settle(
     said: list[str] = []
     got = settle_approvals(
         forge, lambda b, e: written.append(e), REPO, [(_batch(*events), 7)], said.append,
-        now=NOW, patch_id_of=_reader(patch_id, fragments), trust=trust,
+        now=NOW, patch_id_of=_reader(patch_id, fragments), trust=trust, dry_run=dry_run,
     )  # fmt: skip
     return got["a"], written, forge, said
 
@@ -1248,7 +1248,7 @@ def _batch_settle(
 def _entry_settle(
     events: list[ApprovalEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None,
     comments: list[dict[str, Any]] | None = None, patch_id: str = "p1",
-    approvers: list[str] | None = None, adder: str = "operator",
+    approvers: list[str] | None = None, adder: str = "operator", dry_run: bool = False,
 ) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:  # fmt: skip
     """`settle_entry_approval` over the same events as an operator entry's, its writes read
     back as a batch's."""
@@ -1267,7 +1267,7 @@ def _entry_settle(
     said: list[str] = []
     verdict, _ = settle_entry_approval(
         forge, written.append, REPO, ref, queued, view or _fview(), said.append, now=NOW,
-        patch_id_of=_reader(patch_id, fragments), trust=trust,
+        patch_id_of=_reader(patch_id, fragments), trust=trust, dry_run=dry_run,
     )  # fmt: skip
     return verdict, entry_approvals(ref, written), forge, said
 
@@ -1335,6 +1335,25 @@ def test_an_approval_with_no_digest_is_pinned_once_and_stays_approved(settle: An
     assert any("pinned to its change fragment" in s for s in said), said
     again, more, _, _ = settle([_fapproval(None), pin], _Fragments(D1))
     assert isinstance(again, Approved) and more == []
+
+
+@SETTLES
+def test_a_digest_pin_keeps_the_approved_head(settle: Any) -> None:
+    """l-tests-r8: the diff's own rule carries the approval to the live head, not the pin."""
+    view = _fview("h2")
+    verdict, (pin,), _, _ = settle([_fapproval(None)], _Fragments(D1), view)
+    assert isinstance(verdict, Approved) and (pin.head, pin.fragment) == ("h1", D1)
+
+
+@SETTLES
+@pytest.mark.parametrize(("recorded", "said"), [(None, "would pin"), (D2, "would void")])
+def test_a_preview_of_a_fragment_pin_or_void_writes_nothing(
+    settle: Any, recorded: str | None, said: str
+) -> None:
+    """l-tests-r3: a run without --yes."""
+    _, written, forge, lines = settle([_fapproval(recorded)], _Fragments(D1), dry_run=True)
+    assert written == [] and forge.label_edits == [] and forge.posted == []
+    assert [line for line in lines if said in line], lines
 
 
 @SETTLES

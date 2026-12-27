@@ -115,6 +115,18 @@ def test_the_digest_now_and_just_before_a_time(quiet: Product) -> None:
     assert reader.at(HEAD, "2026-12-20T08:00:00Z") == NONE  # fr did not exist yet
 
 
+def test_the_reader_that_holds_a_slot_reads_fr_at_the_releases_commit(quiet: Product) -> None:
+    """R11 (l-tests-r1): the one `release_inputs` compares a slot's PR with."""
+    from fr.triage.release_facts import fragment_reader
+
+    fr = Fr(quiet)
+    first = fr.push("2026-12-20T10:00:00Z", _feature(A))
+    tip = fr.push("2026-12-20T11:00:00Z", {f"{A}/change.yaml": fragment("minor", "edited")})
+    reader = fragment_reader(Checkout(quiet.root))
+    assert reader.at_commit(HEAD, first) == _digest(fragment())
+    assert reader.at_commit(HEAD, tip) == _digest(fragment("minor", "edited"))
+
+
 def test_a_log_whose_page_came_twice_may_tell_it_on_a_later_pass(quiet: Product) -> None:
     """Lens l-errors-r1."""
     from fr.ghclient import branch_moves_of

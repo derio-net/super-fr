@@ -151,6 +151,28 @@ def test_an_operators_entry_carries_its_approvals_digest(rig: Rig) -> None:
     assert event.fragment == _digest(fragment("minor", "x"), "features/2026-12/x/change.yaml")
     assert rig.entry("operator#102").fragment == event.fragment
 
+    # l-tests-r8: the same number in another repository, and in another scope's queue
+    doc = yaml.safe_load(path.read_text())
+    (mine,) = doc["queues"]
+    planted = {**next(e for e in mine["events"] if e["kind"] == "approval"), "fragment": "d" * 64}
+    doc["queues"] += [{**mine, "repo": "derio-net/other", "events": [planted]},
+                      {**mine, "scope": "another", "events": [planted]}]  # fmt: skip
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    assert rig.driver._entry_fragment(REPO, event.entry) == event.fragment
+
+
+def test_under_stealth_no_fragment_is_read(
+    rig: Rig, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r8: only quiet binds one."""
+    from fr.triage import wave_driver_reads
+
+    view = SimpleNamespace(placement="stealth")
+    monkeypatch.setattr(wave_driver_reads, "view_of", lambda c: view)
+    assert rig.driver._fragments(rig.world.facts(), REPO, checkout) is None  # type: ignore[arg-type]
+    view.placement = "quiet"
+    assert rig.driver._fragments(rig.world.facts(), REPO, checkout) is not None  # type: ignore[arg-type]
+
 
 @pytest.mark.parametrize(
     ("files", "verdict"),
@@ -456,19 +478,22 @@ def test_a_pass_that_fails_after_its_settle_tells_the_page_nothing_it_ended(
     assert not is_approved(verdict) and "mallory" in verdict.why
 
 
+@pytest.mark.parametrize("why", ["another login", "changed fragment"])
 def test_a_batch_the_pass_preapproved_is_not_shown_as_refused(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
-    """Review p1-r26: the snapshot judges the label of a login that is not listed, then the
-    driver records its own approval, which counts whoever added the label."""
+    """Review p1-r26: the snapshot judges the label of a login that is not listed, or one whose
+    fragment changed after it (l-tests-r8), then the driver records its own approval, which
+    counts whoever added the label."""
     from fr.triage.approval import is_approved
     from fr.triage.scope_config import scope_id
 
     rig.world.config = {"queue": {"ci": "push"}, "approvers": ["operator"]}
     rig.world.prs[101]["labels"] = ["approved-fr", "preapproved-fr"]
+    labeller = "mallory" if why == "another login" else "operator"
     monkeypatch.setattr(rig.world, "label_events", lambda repo, number: [
         {"event": "labeled", "label": label, "actor": who, "created_at": rig.label_at}
-        for label, who in (("approved-fr", "mallory"), ("preapproved-fr", "operator"))
+        for label, who in (("approved-fr", labeller), ("preapproved-fr", "operator"))
     ])  # fmt: skip
     path = rig.target / "judgements.yaml"
     doc = yaml.safe_load(path.read_text("utf-8"))
@@ -477,6 +502,8 @@ def test_a_batch_the_pass_preapproved_is_not_shown_as_refused(
          "scope": scope_id(rig.driver.scope), "preapproved": True}]}  # fmt: skip
     path.write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    if why == "changed fragment":
+        rig.fr.push("2026-12-20T11:00:00Z", MINOR)
     rig.driver.run_pass()
     assert [e.head for e in rig.approvals()] == ["sha-101"]
     assert is_approved(_page(rig)["b1"])

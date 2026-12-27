@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from fr.ghclient import HeadChange
 from fr.placement.pushlog import PushLog, PushLogCutError, PushLogReadError
-from fr.release_fragments import PlaceError, head_key, place
+from fr.release_fragments import PlaceError, PlaceGitError, head_key, place
 
 from tests.unit.release_fragments_support import Sandbox, run_git
 from tests.unit.release_fragments_support import merged as _pr
@@ -175,6 +175,15 @@ def test_a_page_handed_out_twice_is_no_cut_log(box: Sandbox) -> None:
     assert "previous merge from feat/a" in why and "page twice" in why
     why = _refused(box, [_pr(4, "2026-12-20T10:30:00Z")], three, log=log())
     assert "page twice" in why and "final tag set by hand" not in why
+
+
+def test_a_git_read_that_fails_is_no_answer(box: Sandbox) -> None:
+    """l-tests-r2: never "no release holds it", which drops the cap, nor "not before it"."""
+    unknown, tip = "a" * 40, box.main("feat: a (#4)")
+    with pytest.raises(PlaceGitError, match="release commits after aaaaaaaaaaaa"):
+        box.git().first_release(unknown)
+    with pytest.raises(PlaceGitError, match="whether aaaaaaaaaaaa is before"):
+        box.git().is_ancestor(unknown, tip)
 
 
 def test_heads_not_read_are_refused(box: Sandbox) -> None:
