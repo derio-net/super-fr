@@ -645,9 +645,8 @@ def _verified_evidence(
                 _review_limit.refuse_unmarked(repo_root, state, key, entries, findings_target)
                 carried = _leftovers.carried_of(repo_root, state, findings_target.phase)
             way = _record_way(repo_root, state, key)
-            return _settle(
-                _closed_findings_witness(key, slug, entries, findings_target, carried, way)
-            )
+            found = _closed_findings_witness(key, slug, entries, findings_target, carried, way)
+            return _settle(found)
 
         derive("findings", findings_witness)
     if state_value == "done" and lenses is not None and "lenses" in step.evidence:
@@ -1876,9 +1875,8 @@ def status_cmd(
     """Print the cursor, every step's state, who is holding each dispatched
     unit, since when, and whether it has returned (spec §4.C).
 
-    Then what a held review whose code moved waits for (`fr.run.fix_check`). What a run
-    COST is `fr run cost`'s, read from the usage file — the cost column went with run 7
-    (spec 2026-09-25-lean-cost-aware-process §5.B.4).
+    Then what a held review whose code moved waits for (`fr.run.fix_check`). What a run COST
+    is `fr run cost`'s (spec 2026-09-25-lean-cost-aware-process §5.B.4).
     """
     repo_root = resolve_repo_root()
     if as_json:
@@ -3845,8 +3843,7 @@ def fix_check_cmd(
         raise typer.Exit(2) from e
     if opened.state is not None:
         _save_run_state(repo_root, opened.state)
-    for line in opened.lines:
-        console.print(line, markup=False, soft_wrap=True)
+    console.print("\n".join(opened.lines), markup=False, soft_wrap=True)
 
 
 def _open_dispatches(state: RunState) -> list[tuple[str, str, UnitAttempt]]:
