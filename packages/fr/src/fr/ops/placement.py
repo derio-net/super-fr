@@ -997,25 +997,13 @@ def working_entry_ids(co: ArtifactCheckout, scope: str, slug: str) -> set[str]:
 
 
 def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
-    """Row id -> the walks every feature's acceptance fragments carry at *pin*, in its own
-    root and in its `after-merge/` directory: a row citing the spec may live in another feature's
-    fragment, and a walk recorded after a merge lives in a ledger (spec 2026-12-03 R6), where
-    `gate_items` counts it. A ledger fragment that does not parse is left out, as the fold
-    leaves it out (`fr.acceptance.ledger_fold.read_ledgers`): no walk in it counts."""
-    from fr.acceptance.fragment import parse_fragment
+    """Row id -> the walks every feature's acceptance fragments carry at *pin*
+    (`fr.acceptance.walks.view_walks`); a fragment there that does not parse refuses."""
     from fr.acceptance.model import AcceptanceError
-    from fr.acceptance.walks import fragment_walks
+    from fr.acceptance.walks import view_walks
 
-    texts: list[tuple[str, str]] = []
-    for path, text, after in co.view(pin).fragments():
-        if after:
-            try:
-                parse_fragment(text, source=path)
-            except AcceptanceError:
-                continue
-        texts.append((path, text))
     try:
-        return fragment_walks(texts)
+        return view_walks(co.view(pin))
     except AcceptanceError as exc:
         raise _refusal(
             f"the acceptance fragments at the artifact pin {pin[:12]} cannot be read ({exc}); "

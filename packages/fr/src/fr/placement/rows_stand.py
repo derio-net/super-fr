@@ -267,7 +267,8 @@ def _adoptions(
             then, _ = problems_of(next(iter(files.values())))
             if then and _confirmed(view, feature, then, now, entry.records or ""):
                 sha = wants[fid][1]
-                if intact(fid, feature.sha, sha):
+                # a pin is told by the forge's push log, which no commit date can contradict
+                if fid in layout.pins or intact(fid, feature.sha, sha):
                     out.adoptions[fid] = sha
                     continue
                 why = "the placement history contradicts the snapshot at the merge"

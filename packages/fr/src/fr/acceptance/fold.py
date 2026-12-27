@@ -713,7 +713,8 @@ def fold_of_space(
     placement move` verifies a destination with before its switch makes it the placement (R27), and
     what the wave driver reads a run's rows from. *forge*: as `effective`. *only*: the feature ids
     whose fragments are folded, for a caller that wants the rows no other feature names; which
-    features merged, and which gate holds a row, is still judged among them all."""
+    features merged, and which gate holds a row, is still judged among them all. A layout with
+    `pins` reads each pinned feature at its pin (`CleanLayout.frozen_commits`)."""
     from fr.artifacts.paths import ArtifactSpace
 
     layout = layout_of(space, root) if isinstance(space, ArtifactSpace) else space
@@ -949,7 +950,10 @@ def _adopted_fragment(key: str, original: str, adopted: str | None) -> int:
 def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = None) -> _Merged:
     """What the merged features hold. *only* limits whose texts are read, never the view. Git
     is asked once for all the features, as `_fold` asks it once for all the fragments
-    (gh#2024)."""
+    (gh#2024). A feature the layout pins (`CleanLayout.pins`) is read at its pin alone: an
+    adopted one's additions there (its first freeze stays), one whose merge cannot be told by
+    its pinned text, never by its later versions."""
+    from fr.artifacts.clean_layout import CleanLayout
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import merged_features
     from fr.placement.refhistory import ShallowHistory, whole
@@ -966,8 +970,9 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
         view = layout.rows_merged(judged)
         notices = list(view.notices)
         found = layout.frozen_commits(view.features, KIND)
+        pins = layout.pins if isinstance(layout, CleanLayout) else {}
         read = (view if only is None else _narrowed(view, only)).features
-        late = [f.feature for f in read if f.rows_untold]
+        late = [f.feature for f in read if f.rows_untold and f.feature not in pins]
         versions = layout.versions(late, KIND) if late else {}
     except ShallowHistory as e:
         raise FoldHistoryError(str(e)) from e
@@ -976,9 +981,14 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
     at = {  # with no merge known, its versions alone say what it held
         f.feature: (f.feature, commit, KIND)
         for f in read
-        if (commit := found[f.feature][0]) and not (f.rows_untold and not f.rows_at)
+        if (commit := found[f.feature][0])
+        and (f.feature in pins or not (f.rows_untold and not f.rows_at))
     }
-    adopted = {f.feature: (f.feature, f.adoption_commit, KIND) for f in read if f.adoption_commit}
+    adopted = {
+        f.feature: (f.feature, pins.get(f.feature, f.adoption_commit), KIND)
+        for f in read
+        if f.adoption_commit
+    }
     got = layout.files([*at.values(), *adopted.values()])
     original_count: dict[str, int] = {}
     for feature in read:

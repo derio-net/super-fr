@@ -703,7 +703,7 @@ def test_archive_conflict_event_round_trips(delivered: str) -> None:
 def test_current_judgements_schema_is_written_and_older_ones_are_read(tmp_path: Path) -> None:
     from fr.triage.model import JUDGEMENTS_READS
 
-    assert JUDGEMENTS_SCHEMA == 18
+    assert JUDGEMENTS_SCHEMA == 19
     assert JUDGEMENTS_READS == tuple(range(1, JUDGEMENTS_SCHEMA + 1))
     for schema in JUDGEMENTS_READS:
         assert Judgements.model_validate({"schema": schema}).schema_ == schema
