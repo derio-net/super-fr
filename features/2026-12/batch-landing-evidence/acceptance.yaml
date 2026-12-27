@@ -46,9 +46,12 @@ rows:
       can still be judged weeks later, when the forge's push log no longer reaches back
     origin:
     - spec:2026-12-batch-landing-evidence#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_landing_drive.py#test_with_yes_the_landing_found_is_kept_and_a_plan_keeps_nothing
+      - super-fr:tests/unit/test_triage_baseline.py#test_a_kept_record_is_used_with_no_forge_read
+    status: ci
+    notes: Unit tests in CI on sandbox repositories, under quiet, stealth and repo.
     verify: none
   - id: evidence-from-before-the-merge-passes-nothing
     capability: Wave driver gates
