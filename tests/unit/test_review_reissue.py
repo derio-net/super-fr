@@ -81,6 +81,28 @@ def _commit_journal(flow: Flow) -> None:
     git(where, "commit", "-qm", "chore: the journal", "--no-verify", "--allow-empty")
 
 
+def _closed_between(flow: Flow, fid: str, state: str):
+    """The held review abandoned, its finding `fid` recorded `state` by the driver before the
+    review is issued again."""
+    _next_second()
+    flow.abandon()
+    _close(flow, fid, state)
+    _next_second()
+    out = flow.advance()
+    assert out.exit_code == 0, out.output
+    _next_second()
+    return out
+
+
+def _close(flow: Flow, fid: str, state: str) -> None:
+    scope = "debug" if flow.kind == "debug" else "plan"
+    _ok(flow.cli(
+        "journal", "resolve", "--scope", scope, "--slug", _journal_file(flow).stem, "--id", fid,
+        "--state", state, "--note", "as the driver says",
+    ))  # fmt: skip
+    _commit_journal(flow)
+
+
 def _evidence(flow: Flow) -> dict[str, str]:
     from fr.run import units
     from fr.run.model import load_run_state
@@ -265,6 +287,46 @@ def test_a_finding_under_an_earlier_findings_id_is_kept_under_a_free_one(flow: F
     assert kept == {first: "the token is logged", second: "the cache never expires"}
 
 
+@pytest.mark.parametrize("closed", ["refuted", "out-of-scope", "fixed", "checked"])
+def test_a_closed_finding_returned_again_in_the_same_words_is_kept_open(
+    flow: Flow, closed: str
+) -> None:
+    from fr.journal.model import superseded
+
+    first, second = flow.first, _second(flow)
+    again = f"{first} | in | the token is logged"
+    if closed == "checked":
+        flow.review("reviewer-1", again)
+        end = commit(flow.repo, {FIX: "1\n"})
+        _ok(flow.fix_check(first))
+        _check(flow, "checker-1", flow.issue().product_head, end)
+        _reissue(flow)
+    else:
+        flow.review("reviewer-1", again)
+        _closed_between(flow, first, closed)
+    flow.review("reviewer-2", again)
+    _refused(flow, lambda: flow.resolve(reviewer="reviewer-2"), f"(same as {first})")
+    out = _reissue(flow)
+    assert superseded(flow.journal()) == {first: second}
+    assert _states(flow) == {first: "open", second: "open"}
+    assert f"- {second} [open] the token is logged" in _rule(flow, _brief(out))
+    flow.review("reviewer-3", "none")
+    _refused(flow, lambda: flow.resolve(reviewer="reviewer-3"), second, "no reviewer answered it")
+
+
+@pytest.mark.parametrize("closed", ["refuted", "fixed"])
+def test_an_open_finding_said_once_more_stays_as_it_is_closed_after_the_abandon(
+    flow: Flow, closed: str
+) -> None:
+    """The next issue reads the abandoned review's returns again."""
+    first = flow.first
+    flow.review("reviewer-1", f"{first} | in | the token is logged")
+    _reissue(flow)
+    flow.review("reviewer-2", f"{first} | in | the token is logged")
+    _closed_between(flow, first, closed)
+    assert _states(flow) == {first: closed}
+
+
 @pytest.mark.parametrize("way", ["claim", "redispatch"])
 def test_a_returned_link_is_kept_with_its_finding(flow: Flow, way: str) -> None:
     from fr.journal.model import open_finding_ids, superseded
@@ -434,16 +496,7 @@ def test_a_broken_block_stands_unless_every_finding_of_it_is_repeated(
 def test_a_reviewer_may_call_a_closed_earlier_finding_fixed(flow: Flow, state: str) -> None:
     tag = "out" if state == "out-of-scope" else "in"
     flow.review("reviewer-1", f"{flow.first} | {tag} | x")
-    _next_second()
-    flow.abandon()
-    scope = "debug" if flow.kind == "debug" else "plan"
-    _ok(flow.cli(
-        "journal", "resolve", "--scope", scope, "--slug", _journal_file(flow).stem, "--id",
-        flow.first, "--state", state, "--note", "not ours",
-    ))  # fmt: skip
-    _commit_journal(flow)
-    _next_second()
-    _ok(flow.advance())
+    _closed_between(flow, flow.first, state)
     _answers(flow, [], f"{flow.first} | fixed | gone")
     out = flow.resolve(reviewer="reviewer-2")
     assert "record it fixed" not in _said(out)

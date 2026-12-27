@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -496,6 +496,8 @@ def _to_keep(
     """`(findings by id, those that need a free id, what to say)`, the second as `(series,
     finding, what fr says of it)`: what the agents of an abandoned review returned, and the
     draft step record's findings where a return or a block cannot be read."""
+    from fr.journal.model import effective_finding_states
+
     assert line.ticket is not None
     of = (
         f"to a review that was abandoned (ticket {line.ticket.id[:12]}); kept by fr at the abandon."
@@ -521,12 +523,24 @@ def _to_keep(
     others: list[tuple[str, _Found, str]] = []
     notes: list[str] = []
     twice = [clash.second for clash in found.clashes] if found is not None else []
+    # The states the reviewers were shown: what was closed since the abandon stays closed.
+    shown = effective_finding_states(entries[: line.ticket.journaled])
+    newest = line.newest()
     for f in returned.values():
         there = filed.get(f.id) if f.id in line.ids else None
         if there is None:
             rows[f.id] = row(f)
         elif there.title != " ".join(f.summary.split()):  # not that finding said once more
             twice.append(f)
+        elif (was := shown.get(f.id, "open")) != "open":
+            back = replace(
+                row(f),
+                body=f"Returned by {f.agent} as {f.id}, an earlier finding that was closed, {of}",
+                link=newest.get(f.id, f.id),
+                answer=None,
+            )
+            says = f"{f.id} was {was} and {f.agent} returned it once more: that"
+            others.append((f.id.rstrip("0123456789"), back, says))
     for f in twice:
         says = f"{f.id} names two findings: the one of {f.agent}"
         others.append((f.id.rstrip("0123456789"), row(f, renamed=True), says))
