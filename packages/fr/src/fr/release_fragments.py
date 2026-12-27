@@ -1,0 +1,240 @@
+"""Where `fr` stood for each PR a release reads (spec 2026-12-batch-release-fragment-pin R1
+to R3, R5).
+
+A release reads a merged PR's change fragment as `fr` stood just before the merge, by the
+forge's push log, never by a date written in a commit. `place` puts two keys on each PR's
+record: `frCommit`, the commit to read the fragment at (None: `fr` did not exist yet), and
+`frPrevious`, where `fr` stood at the previous merge from the same head (absent when there is
+none), from which the fragment must have changed to count. `scripts/changes.py` reads them.
+
+The driver (`fr.triage.release_facts`) and the check before the tag (`fr release fragments`)
+both call `place`, so they give the same answer for the same history. It imports no command
+module, no typer and no console.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Protocol
+
+from fr.git import GitUnavailableError, git_answer
+from fr.placement.pushlog import At, PushLog, Untold
+from fr.queue_slot import RELEASE_SUBJECT
+from fr.triage.timestamps import parse_aware
+
+RELEASE_BOT = "github-actions[bot]"
+"""The release bot's name, as `scripts/release_program.py`'s `BOT_NAME`."""
+_FR_COMMIT = re.compile(r"^fr-commit: (\S+)\s*$", re.MULTILINE)
+_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+WAY_OUT = (
+    "a final tag set by hand on a later commit of the default branch ends the release's need "
+    "to read back this far"
+)
+
+
+class PlaceError(Exception):
+    """Where `fr` stood for a PR cannot be told: the release is not made and the check does
+    not tag. The message names the PR and why."""
+
+    def __init__(self, number: object, why: str) -> None:
+        super().__init__(f"PR #{number}: {why}")
+        self.number = number
+
+
+class ReleaseGit(Protocol):
+    """The git reads `place` needs of one clone."""
+
+    def is_ancestor(self, older: str, newer: str) -> bool: ...
+
+    def release_fr_commit(self, landing: str) -> str | None: ...
+
+
+class RepoGit:
+    """`ReleaseGit` over the clone at *root*, whose default branch's tip is *tip*."""
+
+    def __init__(self, root: Path, tip: str) -> None:
+        self.root = root
+        self.tip = tip
+        self._caps: dict[str, str | None] = {}
+
+    def _run(self, *args: str) -> Any:
+        try:
+            return git_answer(self.root, *args)
+        except GitUnavailableError as exc:
+            raise PlaceGitError(f"git could not run: {exc}") from exc
+
+    def is_ancestor(self, older: str, newer: str) -> bool:
+        done = self._run("merge-base", "--is-ancestor", older, newer)
+        if done.returncode not in (0, 1):
+            raise PlaceGitError(
+                f"git cannot tell whether {older[:12]} is before {newer[:12]}: "
+                f"{done.stderr.strip()}"
+            )
+        return bool(done.returncode == 0)
+
+    def release_fr_commit(self, landing: str) -> str | None:
+        """The `fr-commit:` of the first release commit on the default branch's first-parent
+        line that holds *landing*; None when no release commit holds it yet."""
+        if landing not in self._caps:
+            done = self._run(
+                "log", "-z", "--first-parent", "--ancestry-path", "--reverse",
+                "--format=%an%x01%cn%x01%B", f"{landing}..{self.tip}",
+            )  # fmt: skip
+            if done.returncode != 0:
+                raise PlaceGitError(
+                    f"git cannot read the release commits after {landing[:12]}: "
+                    f"{done.stderr.strip()}"
+                )
+            self._caps[landing] = _first_cap(done.stdout.split("\0"))
+        return self._caps[landing]
+
+
+class PlaceGitError(Exception):
+    """git could not answer a read `place` needs."""
+
+
+def _first_cap(commits: Sequence[str]) -> str | None:
+    for commit in commits:
+        author, _, rest = commit.partition("\x01")
+        committer, _, body = rest.partition("\x01")
+        subject = body.split("\n", 1)[0].strip()
+        if author == committer == RELEASE_BOT and RELEASE_SUBJECT.fullmatch(subject):
+            found = _FR_COMMIT.search(body)
+            said = found.group(1) if found else "none"
+            return None if said == "none" else said
+    return None
+
+
+def head_key(pr: Mapping[str, Any]) -> str | None:
+    """The key a merged PR's fragment is filed under, as `scripts/changes.py`'s `head_key`:
+    its head branch, `<owner>:<branch>` from a fork, None when the record cannot tell."""
+    head = pr.get("headRefName")
+    if not isinstance(head, str) or not head:
+        return None
+    cross = pr.get("isCrossRepository")
+    if cross is False:
+        return head
+    owner = pr.get("headRepositoryOwner")
+    login = owner.get("login") if isinstance(owner, Mapping) else None
+    if cross is True and isinstance(login, str) and _OWNER.fullmatch(login):
+        return f"{login}:{head}"
+    return None
+
+
+def place(
+    prs: Sequence[Mapping[str, Any]],
+    earlier: Mapping[str, Sequence[Mapping[str, Any]]],
+    cap: str,
+    log: PushLog,
+    git: ReleaseGit,
+    *,
+    unlanded: Collection[int] = (),
+) -> list[dict[str, Any]]:
+    """Each of *prs* with `frCommit` and, when an earlier PR merged from its head (*earlier*:
+    head branch -> the PRs merged from it), `frPrevious`. *cap* is the release's `fr` commit:
+    no fragment is read later than it, nor later than the `fr-commit:` of the first release
+    commit that holds the PR's `landing`. The PRs in *unlanded* (a slot's own) are read at
+    *cap*. Raises `PlaceError` naming the PR when where `fr` stood cannot be told, and
+    `PlaceGitError` when git cannot answer."""
+    out: list[dict[str, Any]] = []
+    for pr in prs:
+        number = pr.get("number")
+        record = dict(pr)
+        commit = cap if number in unlanded else _commit(pr, cap, log, git)
+        record["frCommit"] = commit
+        if commit is not None:
+            previous = _previous(pr, prs, earlier, log, limited=number not in unlanded)
+            if previous is not _NONE:
+                record["frPrevious"] = previous
+        out.append(record)
+    return out
+
+
+def _commit(pr: Mapping[str, Any], cap: str, log: PushLog, git: ReleaseGit) -> str | None:
+    number = pr.get("number")
+    merged = pr.get("mergedAt")
+    got = log.before(merged if isinstance(merged, str) else None)
+    if isinstance(got, Untold):
+        if got.absent:
+            return None
+        why = f"where fr stood at its merge cannot be told: {got.why}"
+        raise PlaceError(number, f"{why}; {WAY_OUT}" if got.oldest else why)
+    commit = _capped(number, got, cap, "the release's", git)
+    landing = pr.get("landing")
+    own = git.release_fr_commit(landing) if isinstance(landing, str) and landing else None
+    if own is not None:
+        commit = _capped(number, At(commit), own, "its first release's", git)
+    return commit
+
+
+def _capped(number: object, got: At, cap: str, whose: str, git: ReleaseGit) -> str:
+    """*got* limited to *cap*: *cap* when *got* is after it, *got* when it is before, unless
+    it is the log's newest move (a later push may then be missing from the log)."""
+    if got.commit == cap or git.is_ancestor(cap, got.commit):
+        return cap
+    if not git.is_ancestor(got.commit, cap):
+        raise PlaceError(
+            number, f"fr stood at {got.commit[:12]} at its merge, and {whose} fr commit "
+            f"{cap[:12]} is on no one line with it"
+        )  # fmt: skip
+    if got.newest:
+        raise PlaceError(
+            number, f"the push log's newest move is {got.commit[:12]}, before {whose} fr "
+            f"commit {cap[:12]}: a later push may be missing from the log"
+        )  # fmt: skip
+    return got.commit
+
+
+_NONE = object()
+
+
+def _previous(
+    pr: Mapping[str, Any],
+    prs: Sequence[Mapping[str, Any]],
+    earlier: Mapping[str, Sequence[Mapping[str, Any]]],
+    log: PushLog,
+    *,
+    limited: bool,
+) -> object:
+    """Where `fr` stood at the previous merge from *pr*'s head: a commit, None when `fr` did
+    not exist yet, the oldest commit the log knows when it does not reach back that far, and
+    `_NONE` when there was no such merge. *limited*: only merges before *pr*'s count (a slot's
+    PR has not merged, so every earlier one does)."""
+    key = head_key(pr)
+    if key is None:
+        return _NONE
+    head = str(pr["headRefName"])
+    if head not in earlier:
+        raise PlaceError(pr.get("number"), f"the PRs merged from {head!r} before were not read")
+    limit = parse_aware(str(pr.get("mergedAt") or "")) if limited else None
+    if limited and limit is None:
+        raise PlaceError(pr.get("number"), f"its merge time {pr.get('mergedAt')!r} cannot be read")
+    newest: tuple[datetime, str] | None = None
+    for other in _merges(key, [*prs, *earlier[head]]):
+        when, stamp = other
+        if (limit is None or when < limit) and (newest is None or when > newest[0]):
+            newest = (when, stamp)
+    if newest is None:
+        return _NONE
+    got = log.before(newest[1])
+    if isinstance(got, At):
+        return got.commit
+    if got.absent:
+        return None
+    if got.oldest:
+        return got.oldest
+    raise PlaceError(
+        pr.get("number"), f"where fr stood at the previous merge from {key} cannot be told: "
+        f"{got.why}"
+    )  # fmt: skip
+
+
+def _merges(key: str, prs: Sequence[Mapping[str, Any]]) -> Iterator[tuple[datetime, str]]:
+    for other in prs:
+        stamp = other.get("mergedAt")
+        when = parse_aware(stamp) if isinstance(stamp, str) else None
+        if when is not None and head_key(other) == key:
+            yield when, str(stamp)
