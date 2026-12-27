@@ -3,7 +3,7 @@ run: 2026-12-batch-release-fragment-pin
 workflow: fr-goal-light@2
 branch: feat/batch-release-fragment-pin
 started: '2026-12-27T07:50:52+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -998,8 +998,8 @@ steps:
           returned: '2026-12-27T18:13:17+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-27T18:13:58+00:00'
+    state: done
+    at: '2026-12-27T21:23:18+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1311,8 +1311,17 @@ steps:
             predecessor: c377c05a67f24ce93ebbf0b83cec583d4f2d505d06cd2aeb681ffec2a66c2539
             revision: d56a62cb187d92a1f7161fe904b3824046b7832ced8b036746459149bf818419
             transitions: []
+            receipt: 99296fa64120d0877e6e80cbb23ed47bb1e6338ecc7a0e15c3e21cebb2cf42fe
+            results: {}
           harness: omp
           session: e0fbe637-ca51-44c1-a5fd-44bbb494f87c
+          returned: '2026-12-27T21:23:17+00:00'
+          outcome: done
+        evidence:
+          review: lens-review
+          reviewer: security=LensSecuritySix,errors=LensErrorsSix,tests=LensTestsSix,docs-accuracy=LensDocsSix
+          findings: none
+          lenses: docs-accuracy=8:none;errors=15:none;security=20:none;tests=9:none
   deliver:
     state: pending
 execution:

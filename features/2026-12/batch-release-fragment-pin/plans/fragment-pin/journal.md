@@ -969,3 +969,658 @@ Handed off by the operator as https://github.com/derio-net/super-fr/issues/2280.
 ### phase1-f33-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2280] · resolves phase1-f33: (p1-r33) A previous PR closed unmerged and shipped before the last final is not seen, so a reused branch counts its fragment again; same on origin/main (phase 1)
 
 Handed off by the operator as https://github.com/derio-net/super-fr/issues/2280.
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f1 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f1 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r1) herdr-control-sessions.md:333 (stamped "still true"), AGENTS.md:342 and the fr-triage SKILL.md:101 still say judgements schema 19; writers stamp 20
+
+herdr-control-sessions.md:333 (stamped "still true"), AGENTS.md:342 and the fr-triage SKILL.md:101 still say judgements schema 19; writers stamp 20
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f2 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f2 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r2) The pages say a changed fragment voids an approval, but not that under --preapproved the driver approves the changed fragment again by itself (fr-writer-trust.md:204, fr-wave-driver.md:481)
+
+The pages say a changed fragment voids an approval, but not that under --preapproved the driver approves the changed fragment again by itself (fr-writer-trust.md:204, fr-wave-driver.md:481)
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f3 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f3 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r3) fr-writer-trust.md:198 and AGENTS.md:1161 say the driver reports that its fr is too old; only an older driver triages that note and its parse_answer ignores `notes`, so it is never said
+
+fr-writer-trust.md:198 and AGENTS.md:1161 say the driver reports that its fr is too old; only an older driver triages that note and its parse_answer ignores `notes`, so it is never said
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f4 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f4 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r4) fr-writer-trust.md:212 says every landing push rechecks the fragment; that happens only under queue.release: train, and "What stays open" omits that and the no-release window
+
+fr-writer-trust.md:212 says every landing push rechecks the fragment; that happens only under queue.release: train, and "What stays open" omits that and the no-release window
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f5 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f5 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r5) fr-writer-trust.md:197 promises a refused release comes again "with the same number"; the program picks it again from tags, gates and fragments
+
+fr-writer-trust.md:197 promises a refused release comes again "with the same number"; the program picks it again from tags, gates and fragments
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f6 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f6 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r6) fr-wave-driver.md:159 says one void comment per head; a fragment void is said once per voided approval, so one head can get several
+
+fr-wave-driver.md:159 says one void comment per head; a fragment void is said once per voided approval, so one head can get several
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f7 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f7 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r7) fr-triage.md:548 says only a repo with an approvers: list has the "could not tell" answer; the driver's pages now give it in every repo
+
+fr-triage.md:548 says only a repo with an approvers: list has the "could not tell" answer; the driver's pages now give it in every repo
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f8 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f8 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r8) fr-triage.md:544-552 does not say a drawn page reads no change fragment, so it shows "merges next" for a label the driver refused or holds
+
+fr-triage.md:544-552 does not say a drawn page reads no change fragment, so it shows "merges next" for a label the driver refused or holds
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f9 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f9 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r9) fr-triage.md:411 still says an approval holds while the PR's own diff stays the same; under quiet its change fragment must too
+
+fr-triage.md:411 still says an approval holds while the PR's own diff stays the same; under quiet its change fragment must too
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f10 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f10 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r10) fr-wave-driver.md:202 says each PR's fragment is read where the push log puts its merge; the train's own PRs are read at the release's fr commit
+
+fr-wave-driver.md:202 says each PR's fragment is read where the push log puts its merge; the train's own PRs are read at the release's fr commit
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f11 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f11 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r11) fr-wave-driver.md:209 omits the new causes that build no slot: a merged PR that cannot be placed on fr, an unread fragment, an approval with no digest
+
+fr-wave-driver.md:209 omits the new causes that build no slot: a merged PR that cannot be placed on fr, an unread fragment, an approval with no digest
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f12 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f12 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r12) fr-wave-driver.md:222 and AGENTS.md:1198 say a slot with no release is rebuilt when one is owed; a train that carries none on purpose is asked about fragments only
+
+fr-wave-driver.md:222 and AGENTS.md:1198 say a slot with no release is rebuilt when one is owed; a train that carries none on purpose is asked about fragments only
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f13 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f13 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r13) merge-protection.md:461 lists all conditions for a tag without the notes check and the placing of PRs by fr's push log, and :486 omits fr release fragments
+
+merge-protection.md:461 lists all conditions for a tag without the notes check and the placing of PRs by fr's push log, and :486 omits fr release fragments
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f14 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f14 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r14) fr-writer-trust.md:193 and AGENTS.md:1160 say the file changed last is read; the old layout's file is taken first whenever it counts
+
+fr-writer-trust.md:193 and AGENTS.md:1160 say the file changed last is read; the old layout's file is taken first whenever it counts
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f15 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f15 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r15) fr-writer-trust.md:223 says fr's ruleset forbids a rewrite, but the same page calls that ruleset a proposal that needs separate adoption
+
+fr-writer-trust.md:223 says fr's ruleset forbids a rewrite, but the same page calls that ruleset a proposal that needs separate adoption
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f16 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f16 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r16) fr-wave-driver.md:354 omits the unread diff or fragment from `waiting` in repos with no list, and AGENTS.md:1169 omits that `fragments` is None under stealth
+
+fr-wave-driver.md:354 omits the unread diff or fragment from `waiting` in repos with no list, and AGENTS.md:1169 omits that `fragments` is None under stealth
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f17 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f17 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r17) fr-writer-trust.md covers: names none of the new code it describes (release_fragments, pushlog, release_reader, approved_fragment, release_check), so later changes owe it no review
+
+fr-writer-trust.md covers: names none of the new code it describes (release_fragments, pushlog, release_reader, approved_fragment, release_check), so later changes owe it no review
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f18 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f18 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r18) fr-wave-driver.md:215 says the board shows a build refused for stall_hours as a Need; the time is in the driver's memory, so a restart counts again, --once and the cloud driver never show it, nor does a page you draw
+
+fr-wave-driver.md:215 says the board shows a build refused for stall_hours as a Need; the time is in the driver's memory, so a restart counts again, --once and the cloud driver never show it, nor does a page you draw
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f19 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f19 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r19) fr-writer-trust.md does not say that when the log does not reach the previous merge from a head, the release is still made and the fragment is compared with the oldest known commit, which can leave a new one out
+
+fr-writer-trust.md does not say that when the log does not reach the previous merge from a head, the release is still made and the fragment is compared with the oldest known commit, which can leave a new one out
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f20 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f20 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r20) fr-exit-gates.md:281 (stamped "still true") says an unknown gate state can give a release candidate; under quiet a PR that cannot be read now builds no slot
+
+fr-exit-gates.md:281 (stamped "still true") says an unknown gate state can give a release candidate; under quiet a PR that cannot be read now builds no slot
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f21 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f21 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r21) fr-triage SKILL.md:102 and its two copies still bind an approval to the diff alone, limit an unread `waiting` to repos with an approvers: list, and omit the fragment under --preapproved
+
+fr-triage SKILL.md:102 and its two copies still bind an approval to the diff alone, limit an unread `waiting` to repos with an approvers: list, and omit the fragment under --preapproved
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f22 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f22 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r22) fr-wave-driver.md:255 and fr-exit-gates.md:294 omit that a failed read of the release facts, now also one unread PR under quiet, refuses and drops any asked release number
+
+fr-wave-driver.md:255 and fr-exit-gates.md:294 omit that a failed read of the release facts, now also one unread PR under quiet, refuses and drops any asked release number
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f23 created=2026-12-27T21:23:11+00:00 state=open review_scope=out -->
+### lensfix-docs-accuracy-f23 · finding [open] (reviewer: out of scope) · (l-docs-accuracy-r23) merge-protection.md:446 says the release commit goes on the last slot of a train; every slot gets one (older than this branch)
+
+merge-protection.md:446 says the release commit goes on the last slot of a train; every slot gets one (older than this branch)
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f24 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f24 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r24) fr-exit-gates.md:297 says an asked final is dropped whenever the gate state cannot be read; under quiet an unread pull request now leaves the ask standing (queue_exec.py:2523)
+
+fr-exit-gates.md:297 says an asked final is dropped whenever the gate state cannot be read; under quiet an unread pull request now leaves the ask standing (queue_exec.py:2523)
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f25 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f25 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r25) fr-wave-driver.md:261 says an ask stands when the driver cannot read what the release is made from; an unread label or gate state still makes the program refuse an asked final and ends the ask, and the page does not say that no new pull request train starts while an ask stands
+
+fr-wave-driver.md:261 says an ask stands when the driver cannot read what the release is made from; an unread label or gate state still makes the program refuse an asked final and ends the ask, and the page does not say that no new pull request train starts while an ask stands
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f26 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f26 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r26) fr-wave-driver.md:215 counts queue.stall_hours from the last build that went through; the code counts from the first refusal since then, and a pass that tries no build clears it
+
+fr-wave-driver.md:215 counts queue.stall_hours from the last build that went through; the code counts from the first refusal since then, and a pass that tries no build clears it
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f27 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f27 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r27) fr-exit-gates.md:298 and fr-wave-driver.md:262 say nothing is made and the ask stands while a gate's state is unread; an asked release candidate is still made then (release_program.py _asked returns rc before the gate check)
+
+fr-exit-gates.md:298 and fr-wave-driver.md:262 say nothing is made and the ask stands while a gate's state is unread; an asked release candidate is still made then (release_program.py _asked returns rc before the gate check)
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f28 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f28 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r28) fr-wave-driver.md:217 says the build Need's time starts again after a pass that has nothing to build; wave_driver_execute.py:321 now keeps it while a queued pull request's approval is unread
+
+fr-wave-driver.md:217 says the build Need's time starts again after a pass that has nothing to build; wave_driver_execute.py:321 now keeps it while a queued pull request's approval is unread
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f29 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f29 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r29) fr-wave-driver.md now says no new train of pull requests starts while an ask stands; when the asked release is blocked after two red trains the ask still stands and pull request trains do start (wave_queue.py:1121)
+
+fr-wave-driver.md now says no new train of pull requests starts while an ask stands; when the asked release is blocked after two red trains the ask still stands and pull request trains do start (wave_queue.py:1121)
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f30 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-docs-accuracy-f30 · finding [open] (reviewer: in scope) · (l-docs-accuracy-r30) fr-wave-driver.md: the new sentence "It runs on while the open train waits" sits between "The time starts again after a restart" and "So --once and the cloud driver never show it", so the page gives the wrong reason; move it after "A page that you draw does not show it either"
+
+fr-wave-driver.md: the new sentence "It runs on while the open train waits" sits between "The time starts again after a restart" and "So --once and the cloud driver never show it", so the page gives the wrong reason; move it after "A page that you draw does not show it either"
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f1 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f1 · finding [open] (reviewer: in scope) · (l-errors-r1) A repeated page or an empty answer of the push log is taken for a log that is really cut, so a reviewed fragment is dropped with a false reason, or the operator is told to tag by hand or that no later pass can tell
+
+A repeated page or an empty answer of the push log is taken for a log that is really cut, so a reviewed fragment is dropped with a false reason, or the operator is told to tag by hand or that no later pass can tell
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f2 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f2 · finding [open] (reviewer: in scope) · (l-errors-r2) load_released files a listed fragment or feature.yaml that git cannot read under `missing`, which nobody reports, so the release goes on without it
+
+load_released files a listed fragment or feature.yaml that git cannot read under `missing`, which nobody reports, so the release goes on without it
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f3 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f3 · finding [open] (reviewer: in scope) · (l-errors-r3) A failed pr_view of a merged or slot PR leaves its fragment out of the release and the slot is still built, with only the gate state marked unknown
+
+A failed pr_view of a merged or slot PR leaves its fragment out of the release and the slot is still built, with only the gate state marked unknown
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f4 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f4 · finding [open] (reviewer: in scope) · (l-errors-r4) A slot refused because fr cannot be placed is only a "not built" line on each pass, never a Need, though the way out is a tag the operator must set by hand
+
+A slot refused because fr cannot be placed is only a "not built" line on each pass, never a Need, though the way out is a tag the operator must set by hand
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f5 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f5 · finding [open] (reviewer: in scope) · (l-errors-r5) A fragment that is not UTF-8 passes the approval and R11, then crashes the release program with a cut traceback that names no PR, file or cause
+
+A fragment that is not UTF-8 passes the approval and R11, then crashes the release program with a cut traceback that names no PR, file or cause
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f6 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f6 · finding [open] (reviewer: in scope) · (l-errors-r6) Under quiet a failed read of a commit's PR falls back to the number in its subject, so another PR's fragment replaces the reviewed one and the slot is still built
+
+Under quiet a failed read of a commit's PR falls back to the number in its subject, so another PR's fragment replaces the reviewed one and the slot is still built
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f7 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f7 · finding [open] (reviewer: in scope) · (l-errors-r7) A refusal is kept and ages while the queue is held, so the Need says a build tried once has been refused for hours and is tried on each pass
+
+A refusal is kept and ages while the queue is held, so the Need says a build tried once has been refused for hours and is tried on each pass
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f8 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f8 · finding [open] (reviewer: in scope) · (l-errors-r8) One failed forge or push-log read durably refuses the release the operator asked for and tells them to ask for another number
+
+One failed forge or push-log read durably refuses the release the operator asked for and tells them to ask for another number
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f9 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f9 · finding [open] (reviewer: in scope) · (l-errors-r9) Any other passing fault restarts the clock of a lasting build refusal, so its Need may never come
+
+Any other passing fault restarts the clock of a lasting build refusal, so its Need may never come
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f10 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f10 · finding [open] (reviewer: in scope) · (l-errors-r10) A failed gate read (labels, ops-pre pass, typed obligations) still durably refuses an asked final, because the program answers "the gate state cannot be read" and that counts as its own refusal
+
+A failed gate read (labels, ops-pre pass, typed obligations) still durably refuses an asked final, because the program answers "the gate state cannot be read" and that counts as its own refusal
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f11 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f11 · finding [open] (reviewer: in scope) · (l-errors-r11) A pass whose train waits on an unread approval or change fragment drops the kept refusal, so the clock of a lasting build refusal starts again and its Need may never come
+
+A pass whose train waits on an unread approval or change fragment drops the kept refusal, so the clock of a lasting build refusal starts again and its Need may never come
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f12 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-errors-f12 · finding [open] (reviewer: in scope) · (l-errors-r12) Two docs pages say nothing is made while a gate's state cannot be read, but an asked release candidate is still built and can land; only an asked final waits
+
+Two docs pages say nothing is made while a gate's state cannot be read, but an asked release candidate is still built and can land; only an asked final waits
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f1 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-security-f1 · finding [open] (reviewer: in scope) · (l-security-r1) An unread fragment's reason prints raw file names from fr, so a non-UTF-8 directory name crashes the driver's settle pass with UnicodeEncodeError and an ESC in a name reaches the operator's terminal
+
+An unread fragment's reason prints raw file names from fr, so a non-UTF-8 directory name crashes the driver's settle pass with UnicodeEncodeError and an ESC in a name reaches the operator's terminal
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f2 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-security-f2 · finding [open] (reviewer: in scope) · (l-security-r2) The copied feature.yaml reader runs a quadratic regex inside the driver with no time limit (85.6 s for one 256 KiB line) and checks the size limit only after loading the blob, so one push to fr stalls every pass
+
+The copied feature.yaml reader runs a quadratic regex inside the driver with no time limit (85.6 s for one 256 KiB line) and checks the size limit only after loading the blob, so one push to fr stalls every pass
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f3 created=2026-12-27T21:23:11+00:00 state=open review_scope=out -->
+### lensfix-security-f3 · finding [open] (reviewer: out of scope) · (l-security-r3) scripts/changes.py decodes git's listing as strict UTF-8, so one non-UTF-8 path under features/ ends the release program and the check in an uncaught UnicodeDecodeError; the same at the base commit
+
+scripts/changes.py decodes git's listing as strict UTF-8, so one non-UTF-8 path under features/ ends the release program and the check in an uncaught UnicodeDecodeError; the same at the base commit
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f4 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-security-f4 · finding [open] (reviewer: in scope) · (l-security-r4) The hold's reason deletes control and bidi characters from a planted file's name, so a directory `a<U+0001>` is named as the approved `a/change.yaml` and the operator is told to remove the reviewed fragment, which does not end the hold
+
+The hold's reason deletes control and bidi characters from a planted file's name, so a directory `a<U+0001>` is named as the approved `a/change.yaml` and the operator is told to remove the reviewed fragment, which does not end the hold
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f5 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-security-f5 · finding [open] (reviewer: in scope) · (l-security-r5) The r4 fix escapes only characters Python calls non-printable, so a planted directory `a<U+FE0F>` (also U+034F, U+E0100, U+3164) still prints as the approved `a/change.yaml` and the operator is told to remove what looks like the reviewed fragment
+
+The r4 fix escapes only characters Python calls non-printable, so a planted directory `a<U+FE0F>` (also U+034F, U+E0100, U+3164) still prints as the approved `a/change.yaml` and the operator is told to remove what looks like the reviewed fragment
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f6 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-security-f6 · finding [open] (reviewer: in scope) · (l-security-r6) The `_shown` docstring in approved_fragment.py still says a path is made safe by `plain`, but this commit moved the callers to `plain_path` because `plain` lets look-alike names through; a new message written by it would bring r5 back (P3, docstring only)
+
+The `_shown` docstring in approved_fragment.py still says a path is made safe by `plain`, but this commit moved the callers to `plain_path` because `plain` lets look-alike names through; a new message written by it would bring r5 back (P3, docstring only)
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f1 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f1 · finding [open] (reviewer: in scope) · (l-tests-r1) No test runs the real fragment_reader that holds a slot to its approved fragment (R11): every test replaces it, so one that never reads anything passes
+
+No test runs the real fragment_reader that holds a slot to its approved fragment (R11): every test replaces it, so one that never reads anything passes
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f2 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f2 · finding [open] (reviewer: in scope) · (l-tests-r2) No test covers a git failure while placing a PR: a failed first_release read can drop the cap silently, and PlaceGitError can escape the build's handling
+
+No test covers a git failure while placing a PR: a failed first_release read can drop the cap silently, and PlaceGitError can escape the build's handling
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f3 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f3 · finding [open] (reviewer: in scope) · (l-tests-r3) No test holds an operator entry's digest pin or fragment void to dry_run, so a run without --yes could write the record, remove the label and comment
+
+No test holds an operator entry's digest pin or fragment void to dry_run, so a run without --yes could write the record, remove the label and comment
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f4 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f4 · finding [open] (reviewer: in scope) · (l-tests-r4) _release_changed is untested for a train retested without its release (R53) and for an entry whose PR cannot be read, so either could end the train
+
+_release_changed is untested for a train retested without its release (R53) and for an entry whose PR cannot be read, so either could end the train
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f5 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f5 · finding [open] (reviewer: in scope) · (l-tests-r5) No test covers a git or disk error while the release is made again at landing, so a passing failure could end a tested train instead of waiting
+
+No test covers a git or disk error while the release is made again at landing, so a passing failure could end a tested train instead of waiting
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f6 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f6 · finding [open] (reviewer: in scope) · (l-tests-r6) No test gives the check before the tag an invalid fragment, so its refusal could become a traceback with no issue filed
+
+No test gives the check before the tag an invalid fragment, so its refusal could become a traceback with no issue filed
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f7 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f7 · finding [open] (reviewer: in scope) · (l-tests-r7) The check's page size for fr's push log is not pinned to the clients' 100, so it could reach less far back than the driver
+
+The check's page size for fr's push log is not pinned to the clients' 100, so it could reach less far back than the driver
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f8 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f8 · finding [open] (reviewer: in scope) · (l-tests-r8) Five approval branches are unpinned: the head a digest pin keeps, the Need's words for a live fragment Void, no reader under stealth, an entry digest's repo and scope, and the fragment in a listed preapproval
+
+Five approval branches are unpinned: the head a digest pin keeps, the Need's words for a live fragment Void, no reader under stealth, an entry digest's repo and scope, and the fragment in a listed preapproval
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f9 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f9 · finding [open] (reviewer: in scope) · (l-tests-r9) No test asks one release reader twice after a feature file git cannot read, so a failed read kept as "no claim" would give the next PR the digest none and void its approval
+
+No test asks one release reader twice after a feature file git cannot read, so a failed read kept as "no claim" would give the next PR the digest none and void its approval
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f10 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f10 · finding [open] (reviewer: in scope) · (l-tests-r10) No test holds the release script's messages to a printable file name, so a name any writer of fr chose could end the driver's pass or put control characters in the terminal and the check's issue
+
+No test holds the release script's messages to a printable file name, so a name any writer of fr chose could end the driver's pass or put control characters in the terminal and the check's issue
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f11 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f11 · finding [open] (reviewer: in scope) · (l-tests-r11) A failed label or gate read reaches the release program as an unknown gate state, its refusal is recorded as its own answer, and one HTTP 502 ends an asked final release; the new test covers only failures that raise
+
+A failed label or gate read reaches the release program as an unknown gate state, its refusal is recorded as its own answer, and one HTTP 502 ends an asked final release; the new test covers only failures that raise
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f12 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f12 · finding [open] (reviewer: in scope) · (l-tests-r12) No test runs a driver pass whose executor had nothing to build, so an old refusal kept through an idle queue would raise a Need with an old cause and date on the next train
+
+No test runs a driver pass whose executor had nothing to build, so an old refusal kept through an idle queue would raise a Need with an old cause and date on the next train
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f13 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f13 · finding [open] (reviewer: in scope) · (l-tests-r13) No test has the release program answer none for an asked number, so an ask that never ends and holds every pull request train would go unseen
+
+No test has the release program answer none for an asked number, so an ask that never ends and holds every pull request train would go unseen
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f14 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f14 · finding [open] (reviewer: in scope) · (l-tests-r14) No test has the program refuse a release-only train nobody asked for, so recording it as a refused ask, which raises a ValidationError out of the driver's pass, would go unseen
+
+No test has the program refuse a release-only train nobody asked for, so recording it as a refused ask, which raises a ValidationError out of the driver's pass, would go unseen
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f15 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f15 · finding [open] (reviewer: in scope) · (l-tests-r15) A PR outside the train whose approval cannot be read keeps an old build refusal through an idle queue, so the next train raises a Need at once with the old cause, against the docs; the new test sets unread by hand and cannot tell the two apart
+
+A PR outside the train whose approval cannot be read keeps an old build refusal through an idle queue, so the next train raises a Need at once with the old cause, against the docs; the new test sets unread by hand and cannot tell the two apart
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f16 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f16 · finding [open] (reviewer: in scope) · (l-tests-r16) No test gives scripts/changes.py a printable non-ASCII file name, so undoing this commit's change to _named, which lets a planted path look like the approved one in a release refusal, goes unseen
+
+No test gives scripts/changes.py a printable non-ASCII file name, so undoing this commit's change to _named, which lets a planted path look like the approved one in a release refusal, goes unseen
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f17 created=2026-12-27T21:23:11+00:00 state=open review_scope=in -->
+### lensfix-tests-f17 · finding [open] (reviewer: in scope) · (l-tests-r17) fr-wave-driver.md now says no new train of pull requests starts while an ask stands, but an asked release blocked after two red trains keeps its ask and pull request trains do start; no test covers an ask together with a block
+
+fr-wave-driver.md now says no new train of pull requests starts while an ask stands, but an asked release blocked after two red trains keeps its ask and pull request trains do start; no test covers an ask together with a block
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-27T21:23:11+00:00 -->
+### lens-review · review · The whole diff through four lenses, six rounds
+
+Security, errors, tests and docs accuracy, each by a reviewer new to the code. The first round read the whole diff; each later one read the fixes since and what they touch, because a ticket ends when code changes. The last four reviewed 34270eba3c and raised none. Every finding was fixed, the two out-of-scope ones (l-security-r3, l-docs-accuracy-r23) included, since they were on the same lines. Each is journaled as lensfix-<lens>-f<k> with the reviewer's own id in its title: the reviews that returned them ran under earlier tickets.
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f1-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f1 -->
+### lensfix-docs-accuracy-f1-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f1: (l-docs-accuracy-r1) herdr-control-sessions.md:333 (stamped "still true"), AGENTS.md:342 and the fr-triage SKILL.md:101 still say judgements schema 19; writers stamp 20
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f2-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f2 -->
+### lensfix-docs-accuracy-f2-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f2: (l-docs-accuracy-r2) The pages say a changed fragment voids an approval, but not that under --preapproved the driver approves the changed fragment again by itself (fr-writer-trust.md:204, fr-wave-driver.md:481)
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f3-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f3 -->
+### lensfix-docs-accuracy-f3-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f3: (l-docs-accuracy-r3) fr-writer-trust.md:198 and AGENTS.md:1161 say the driver reports that its fr is too old; only an older driver triages that note and its parse_answer ignores `notes`, so it is never said
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f4-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f4 -->
+### lensfix-docs-accuracy-f4-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f4: (l-docs-accuracy-r4) fr-writer-trust.md:212 says every landing push rechecks the fragment; that happens only under queue.release: train, and "What stays open" omits that and the no-release window
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f5-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f5 -->
+### lensfix-docs-accuracy-f5-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f5: (l-docs-accuracy-r5) fr-writer-trust.md:197 promises a refused release comes again "with the same number"; the program picks it again from tags, gates and fragments
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f6-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f6 -->
+### lensfix-docs-accuracy-f6-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f6: (l-docs-accuracy-r6) fr-wave-driver.md:159 says one void comment per head; a fragment void is said once per voided approval, so one head can get several
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f7-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f7 -->
+### lensfix-docs-accuracy-f7-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f7: (l-docs-accuracy-r7) fr-triage.md:548 says only a repo with an approvers: list has the "could not tell" answer; the driver's pages now give it in every repo
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f8-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f8 -->
+### lensfix-docs-accuracy-f8-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f8: (l-docs-accuracy-r8) fr-triage.md:544-552 does not say a drawn page reads no change fragment, so it shows "merges next" for a label the driver refused or holds
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f9-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f9 -->
+### lensfix-docs-accuracy-f9-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f9: (l-docs-accuracy-r9) fr-triage.md:411 still says an approval holds while the PR's own diff stays the same; under quiet its change fragment must too
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f10-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f10 -->
+### lensfix-docs-accuracy-f10-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f10: (l-docs-accuracy-r10) fr-wave-driver.md:202 says each PR's fragment is read where the push log puts its merge; the train's own PRs are read at the release's fr commit
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f11-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f11 -->
+### lensfix-docs-accuracy-f11-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f11: (l-docs-accuracy-r11) fr-wave-driver.md:209 omits the new causes that build no slot: a merged PR that cannot be placed on fr, an unread fragment, an approval with no digest
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f12-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f12 -->
+### lensfix-docs-accuracy-f12-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f12: (l-docs-accuracy-r12) fr-wave-driver.md:222 and AGENTS.md:1198 say a slot with no release is rebuilt when one is owed; a train that carries none on purpose is asked about fragments only
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f13-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f13 -->
+### lensfix-docs-accuracy-f13-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f13: (l-docs-accuracy-r13) merge-protection.md:461 lists all conditions for a tag without the notes check and the placing of PRs by fr's push log, and :486 omits fr release fragments
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f14-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f14 -->
+### lensfix-docs-accuracy-f14-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f14: (l-docs-accuracy-r14) fr-writer-trust.md:193 and AGENTS.md:1160 say the file changed last is read; the old layout's file is taken first whenever it counts
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f15-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f15 -->
+### lensfix-docs-accuracy-f15-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f15: (l-docs-accuracy-r15) fr-writer-trust.md:223 says fr's ruleset forbids a rewrite, but the same page calls that ruleset a proposal that needs separate adoption
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f16-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f16 -->
+### lensfix-docs-accuracy-f16-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f16: (l-docs-accuracy-r16) fr-wave-driver.md:354 omits the unread diff or fragment from `waiting` in repos with no list, and AGENTS.md:1169 omits that `fragments` is None under stealth
+
+4340393224
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f17-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f17 -->
+### lensfix-docs-accuracy-f17-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f17: (l-docs-accuracy-r17) fr-writer-trust.md covers: names none of the new code it describes (release_fragments, pushlog, release_reader, approved_fragment, release_check), so later changes owe it no review
+
+4340393224 and 1949443d25
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f18-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f18 -->
+### lensfix-docs-accuracy-f18-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f18: (l-docs-accuracy-r18) fr-wave-driver.md:215 says the board shows a build refused for stall_hours as a Need; the time is in the driver's memory, so a restart counts again, --once and the cloud driver never show it, nor does a page you draw
+
+dcea90c0d1
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f19-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f19 -->
+### lensfix-docs-accuracy-f19-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f19: (l-docs-accuracy-r19) fr-writer-trust.md does not say that when the log does not reach the previous merge from a head, the release is still made and the fragment is compared with the oldest known commit, which can leave a new one out
+
+dcea90c0d1
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f20-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f20 -->
+### lensfix-docs-accuracy-f20-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f20: (l-docs-accuracy-r20) fr-exit-gates.md:281 (stamped "still true") says an unknown gate state can give a release candidate; under quiet a PR that cannot be read now builds no slot
+
+dcea90c0d1
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f21-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f21 -->
+### lensfix-docs-accuracy-f21-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f21: (l-docs-accuracy-r21) fr-triage SKILL.md:102 and its two copies still bind an approval to the diff alone, limit an unread `waiting` to repos with an approvers: list, and omit the fragment under --preapproved
+
+dcea90c0d1
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f22-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f22 -->
+### lensfix-docs-accuracy-f22-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f22: (l-docs-accuracy-r22) fr-wave-driver.md:255 and fr-exit-gates.md:294 omit that a failed read of the release facts, now also one unread PR under quiet, refuses and drops any asked release number
+
+c77ab948fe (the ask stands) and dcea90c0d1
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f23-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f23 -->
+### lensfix-docs-accuracy-f23-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f23: (l-docs-accuracy-r23) merge-protection.md:446 says the release commit goes on the last slot of a train; every slot gets one (older than this branch)
+
+dcea90c0d1
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f24-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f24 -->
+### lensfix-docs-accuracy-f24-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f24: (l-docs-accuracy-r24) fr-exit-gates.md:297 says an asked final is dropped whenever the gate state cannot be read; under quiet an unread pull request now leaves the ask standing (queue_exec.py:2523)
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f25-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f25 -->
+### lensfix-docs-accuracy-f25-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f25: (l-docs-accuracy-r25) fr-wave-driver.md:261 says an ask stands when the driver cannot read what the release is made from; an unread label or gate state still makes the program refuse an asked final and ends the ask, and the page does not say that no new pull request train starts while an ask stands
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f26-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f26 -->
+### lensfix-docs-accuracy-f26-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f26: (l-docs-accuracy-r26) fr-wave-driver.md:215 counts queue.stall_hours from the last build that went through; the code counts from the first refusal since then, and a pass that tries no build clears it
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f27-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f27 -->
+### lensfix-docs-accuracy-f27-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f27: (l-docs-accuracy-r27) fr-exit-gates.md:298 and fr-wave-driver.md:262 say nothing is made and the ask stands while a gate's state is unread; an asked release candidate is still made then (release_program.py _asked returns rc before the gate check)
+
+3ed5ff9aea
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f28-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f28 -->
+### lensfix-docs-accuracy-f28-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f28: (l-docs-accuracy-r28) fr-wave-driver.md:217 says the build Need's time starts again after a pass that has nothing to build; wave_driver_execute.py:321 now keeps it while a queued pull request's approval is unread
+
+3ed5ff9aea
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f29-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f29 -->
+### lensfix-docs-accuracy-f29-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f29: (l-docs-accuracy-r29) fr-wave-driver.md now says no new train of pull requests starts while an ask stands; when the asked release is blocked after two red trains the ask still stands and pull request trains do start (wave_queue.py:1121)
+
+34270eba3c
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-docs-accuracy-f30-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-docs-accuracy-f30 -->
+### lensfix-docs-accuracy-f30-resolved · finding [fixed] · resolves lensfix-docs-accuracy-f30: (l-docs-accuracy-r30) fr-wave-driver.md: the new sentence "It runs on while the open train waits" sits between "The time starts again after a restart" and "So --once and the cloud driver never show it", so the page gives the wrong reason; move it after "A page that you draw does not show it either"
+
+34270eba3c
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f1-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f1 -->
+### lensfix-errors-f1-resolved · finding [fixed] · resolves lensfix-errors-f1: (l-errors-r1) A repeated page or an empty answer of the push log is taken for a log that is really cut, so a reviewed fragment is dropped with a false reason, or the operator is told to tag by hand or that no later pass can tell
+
+d12ba30e25
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f2-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f2 -->
+### lensfix-errors-f2-resolved · finding [fixed] · resolves lensfix-errors-f2: (l-errors-r2) load_released files a listed fragment or feature.yaml that git cannot read under `missing`, which nobody reports, so the release goes on without it
+
+47d2622f7f
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f3-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f3 -->
+### lensfix-errors-f3-resolved · finding [fixed] · resolves lensfix-errors-f3: (l-errors-r3) A failed pr_view of a merged or slot PR leaves its fragment out of the release and the slot is still built, with only the gate state marked unknown
+
+835ab7de57
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f4-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f4 -->
+### lensfix-errors-f4-resolved · finding [fixed] · resolves lensfix-errors-f4: (l-errors-r4) A slot refused because fr cannot be placed is only a "not built" line on each pass, never a Need, though the way out is a tag the operator must set by hand
+
+3c10adacd8
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f5-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f5 -->
+### lensfix-errors-f5-resolved · finding [fixed] · resolves lensfix-errors-f5: (l-errors-r5) A fragment that is not UTF-8 passes the approval and R11, then crashes the release program with a cut traceback that names no PR, file or cause
+
+6328195f24
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f6-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f6 -->
+### lensfix-errors-f6-resolved · finding [fixed] · resolves lensfix-errors-f6: (l-errors-r6) Under quiet a failed read of a commit's PR falls back to the number in its subject, so another PR's fragment replaces the reviewed one and the slot is still built
+
+45a7aa23f7
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f7-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f7 -->
+### lensfix-errors-f7-resolved · finding [fixed] · resolves lensfix-errors-f7: (l-errors-r7) A refusal is kept and ages while the queue is held, so the Need says a build tried once has been refused for hours and is tried on each pass
+
+8ddaca22e7
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f8-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f8 -->
+### lensfix-errors-f8-resolved · finding [fixed] · resolves lensfix-errors-f8: (l-errors-r8) One failed forge or push-log read durably refuses the release the operator asked for and tells them to ask for another number
+
+c77ab948fe
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f9-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f9 -->
+### lensfix-errors-f9-resolved · finding [fixed] · resolves lensfix-errors-f9: (l-errors-r9) Any other passing fault restarts the clock of a lasting build refusal, so its Need may never come
+
+8ddaca22e7
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f10-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f10 -->
+### lensfix-errors-f10-resolved · finding [fixed] · resolves lensfix-errors-f10: (l-errors-r10) A failed gate read (labels, ops-pre pass, typed obligations) still durably refuses an asked final, because the program answers "the gate state cannot be read" and that counts as its own refusal
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f11-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f11 -->
+### lensfix-errors-f11-resolved · finding [fixed] · resolves lensfix-errors-f11: (l-errors-r11) A pass whose train waits on an unread approval or change fragment drops the kept refusal, so the clock of a lasting build refusal starts again and its Need may never come
+
+5ce23af9a3, narrowed in 3ed5ff9aea
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-errors-f12-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-errors-f12 -->
+### lensfix-errors-f12-resolved · finding [fixed] · resolves lensfix-errors-f12: (l-errors-r12) Two docs pages say nothing is made while a gate's state cannot be read, but an asked release candidate is still built and can land; only an asked final waits
+
+3ed5ff9aea
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f1-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-security-f1 -->
+### lensfix-security-f1-resolved · finding [fixed] · resolves lensfix-security-f1: (l-security-r1) An unread fragment's reason prints raw file names from fr, so a non-UTF-8 directory name crashes the driver's settle pass with UnicodeEncodeError and an ESC in a name reaches the operator's terminal
+
+4bdf6942bd
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f2-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-security-f2 -->
+### lensfix-security-f2-resolved · finding [fixed] · resolves lensfix-security-f2: (l-security-r2) The copied feature.yaml reader runs a quadratic regex inside the driver with no time limit (85.6 s for one 256 KiB line) and checks the size limit only after loading the blob, so one push to fr stalls every pass
+
+234fd6d428
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f3-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-security-f3 -->
+### lensfix-security-f3-resolved · finding [fixed] · resolves lensfix-security-f3: (l-security-r3) scripts/changes.py decodes git's listing as strict UTF-8, so one non-UTF-8 path under features/ ends the release program and the check in an uncaught UnicodeDecodeError; the same at the base commit
+
+7f3431e334
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f4-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-security-f4 -->
+### lensfix-security-f4-resolved · finding [fixed] · resolves lensfix-security-f4: (l-security-r4) The hold's reason deletes control and bidi characters from a planted file's name, so a directory `a<U+0001>` is named as the approved `a/change.yaml` and the operator is told to remove the reviewed fragment, which does not end the hold
+
+4026476e08
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f5-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-security-f5 -->
+### lensfix-security-f5-resolved · finding [fixed] · resolves lensfix-security-f5: (l-security-r5) The r4 fix escapes only characters Python calls non-printable, so a planted directory `a<U+FE0F>` (also U+034F, U+E0100, U+3164) still prints as the approved `a/change.yaml` and the operator is told to remove what looks like the reviewed fragment
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-security-f6-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-security-f6 -->
+### lensfix-security-f6-resolved · finding [fixed] · resolves lensfix-security-f6: (l-security-r6) The `_shown` docstring in approved_fragment.py still says a path is made safe by `plain`, but this commit moved the callers to `plain_path` because `plain` lets look-alike names through; a new message written by it would bring r5 back (P3, docstring only)
+
+3ed5ff9aea
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f1-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f1 -->
+### lensfix-tests-f1-resolved · finding [fixed] · resolves lensfix-tests-f1: (l-tests-r1) No test runs the real fragment_reader that holds a slot to its approved fragment (R11): every test replaces it, so one that never reads anything passes
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f2-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f2 -->
+### lensfix-tests-f2-resolved · finding [fixed] · resolves lensfix-tests-f2: (l-tests-r2) No test covers a git failure while placing a PR: a failed first_release read can drop the cap silently, and PlaceGitError can escape the build's handling
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f3-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f3 -->
+### lensfix-tests-f3-resolved · finding [fixed] · resolves lensfix-tests-f3: (l-tests-r3) No test holds an operator entry's digest pin or fragment void to dry_run, so a run without --yes could write the record, remove the label and comment
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f4-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f4 -->
+### lensfix-tests-f4-resolved · finding [fixed] · resolves lensfix-tests-f4: (l-tests-r4) _release_changed is untested for a train retested without its release (R53) and for an entry whose PR cannot be read, so either could end the train
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f5-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f5 -->
+### lensfix-tests-f5-resolved · finding [fixed] · resolves lensfix-tests-f5: (l-tests-r5) No test covers a git or disk error while the release is made again at landing, so a passing failure could end a tested train instead of waiting
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f6-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f6 -->
+### lensfix-tests-f6-resolved · finding [fixed] · resolves lensfix-tests-f6: (l-tests-r6) No test gives the check before the tag an invalid fragment, so its refusal could become a traceback with no issue filed
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f7-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f7 -->
+### lensfix-tests-f7-resolved · finding [fixed] · resolves lensfix-tests-f7: (l-tests-r7) The check's page size for fr's push log is not pinned to the clients' 100, so it could reach less far back than the driver
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f8-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f8 -->
+### lensfix-tests-f8-resolved · finding [fixed] · resolves lensfix-tests-f8: (l-tests-r8) Five approval branches are unpinned: the head a digest pin keeps, the Need's words for a live fragment Void, no reader under stealth, an entry digest's repo and scope, and the fragment in a listed preapproval
+
+f11d0262ae
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f9-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f9 -->
+### lensfix-tests-f9-resolved · finding [fixed] · resolves lensfix-tests-f9: (l-tests-r9) No test asks one release reader twice after a feature file git cannot read, so a failed read kept as "no claim" would give the next PR the digest none and void its approval
+
+f0156f7d53
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f10-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f10 -->
+### lensfix-tests-f10-resolved · finding [fixed] · resolves lensfix-tests-f10: (l-tests-r10) No test holds the release script's messages to a printable file name, so a name any writer of fr chose could end the driver's pass or put control characters in the terminal and the check's issue
+
+f0156f7d53
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f11-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f11 -->
+### lensfix-tests-f11-resolved · finding [fixed] · resolves lensfix-tests-f11: (l-tests-r11) A failed label or gate read reaches the release program as an unknown gate state, its refusal is recorded as its own answer, and one HTTP 502 ends an asked final release; the new test covers only failures that raise
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f12-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f12 -->
+### lensfix-tests-f12-resolved · finding [fixed] · resolves lensfix-tests-f12: (l-tests-r12) No test runs a driver pass whose executor had nothing to build, so an old refusal kept through an idle queue would raise a Need with an old cause and date on the next train
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f13-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f13 -->
+### lensfix-tests-f13-resolved · finding [fixed] · resolves lensfix-tests-f13: (l-tests-r13) No test has the release program answer none for an asked number, so an ask that never ends and holds every pull request train would go unseen
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f14-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f14 -->
+### lensfix-tests-f14-resolved · finding [fixed] · resolves lensfix-tests-f14: (l-tests-r14) No test has the program refuse a release-only train nobody asked for, so recording it as a refused ask, which raises a ValidationError out of the driver's pass, would go unseen
+
+5ce23af9a3
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f15-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f15 -->
+### lensfix-tests-f15-resolved · finding [fixed] · resolves lensfix-tests-f15: (l-tests-r15) A PR outside the train whose approval cannot be read keeps an old build refusal through an idle queue, so the next train raises a Need at once with the old cause, against the docs; the new test sets unread by hand and cannot tell the two apart
+
+3ed5ff9aea
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f16-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f16 -->
+### lensfix-tests-f16-resolved · finding [fixed] · resolves lensfix-tests-f16: (l-tests-r16) No test gives scripts/changes.py a printable non-ASCII file name, so undoing this commit's change to _named, which lets a planted path look like the approved one in a release refusal, goes unseen
+
+3ed5ff9aea
+
+<!-- fr:journal kind=finding scope=plan id=lensfix-tests-f17-resolved created=2026-12-27T21:23:11+00:00 state=fixed resolves=lensfix-tests-f17 -->
+### lensfix-tests-f17-resolved · finding [fixed] · resolves lensfix-tests-f17: (l-tests-r17) fr-wave-driver.md now says no new train of pull requests starts while an ask stands, but an asked release blocked after two red trains keeps its ask and pull request trains do start; no test covers an ask together with a block
+
+34270eba3c
