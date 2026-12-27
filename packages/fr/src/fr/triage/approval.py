@@ -477,34 +477,47 @@ def settle_approvals(
             say(f"warning: approval of PR #{number} at {verdict.approved_head[:12]} held this "
                 f"pass, label kept: {verdict.why}")  # fmt: skip
         elif isinstance(verdict, Void):
-            was = verdict.approved_head
-            why = void_why(batch.events, number, head, patch_id, verdict)
-            if dry_run:
-                say(f"would void approval of PR #{number} at {was[:12]}: {why}")
-            elif (off := _labels_off(client, repo)) is not None:
-                # R9: the label stays, so no void is recorded and nothing is approved
-                say(f"approval of PR #{number} at {was[:12]} not voided: {off}")
-            else:
-                client.edit_issue_labels(
-                    repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name})
-                )
-                recorded = _live_approval(batch.events, number)
-                writer(
-                    batch.id,
-                    ApprovalEvent(
-                        kind="approval", at=now, pr=number, head=was, voided_at=head,
-                        patch_id=recorded.patch_id if recorded is not None else None,
-                        fragment=recorded.fragment if recorded is not None else None,
-                        voided_by=verdict.by,
-                    ),
-                )  # fmt: skip
-                say(f"approval of PR #{number} at {was[:12]} voided: {why}")
+
+            def write(ev: ApprovalEvent, bid: str = batch.id) -> None:
+                writer(bid, ev)
+
+            if _void(client, repo, batch.events, number, head, patch_id, verdict, fragment,
+                     write, say, now=now, dry_run=dry_run, name=f"PR #{number}"):  # fmt: skip
                 if removed is not None:
                     removed.add(number)
-                void_comment(client, repo, number, head, why, say, new_digest(verdict, fragment))
                 verdict = Unlabelled()
         out[batch.id] = verdict
     return out
+
+
+def _void(
+    client: Any, repo: str, events: Sequence[BatchEvent], number: int, head: str,
+    patch_id: str | None, verdict: Void, fragment: PrFragment | None,
+    write: Callable[[ApprovalEvent], None], say: Callable[[str], None], *, now: datetime,
+    dry_run: bool, name: str,
+) -> bool:  # fmt: skip
+    """Void PR #*number*'s live approval in *events*: remove the label, then *write* the void
+    (the batch's store or the queue's, which the caller names), say why (as *name*'s) and
+    explain it on the PR (R3, R7). False when nothing was voided: a dry run, or a repo whose
+    labels fr may not write (R9: the label stays, so nothing is recorded or approved)."""
+    was = verdict.approved_head
+    why = void_why(events, number, head, patch_id, verdict)
+    if dry_run:
+        say(f"would void approval of PR #{number} at {was[:12]}: {why}")
+        return False
+    if (off := _labels_off(client, repo)) is not None:
+        say(f"approval of PR #{number} at {was[:12]} not voided: {off}")
+        return False
+    client.edit_issue_labels(repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name}))
+    recorded = _live_approval(events, number)
+    write(ApprovalEvent(
+        kind="approval", at=now, pr=number, head=was, voided_at=head,
+        patch_id=recorded.patch_id if recorded is not None else None,
+        fragment=recorded.fragment if recorded is not None else None, voided_by=verdict.by,
+    ))  # fmt: skip
+    say(f"approval of {name} at {was[:12]} voided: {why}")
+    void_comment(client, repo, number, head, why, say, new_digest(verdict, fragment))
+    return True
 
 
 def verdict_patch(events: Sequence[BatchEvent], pr: int) -> str | None:
@@ -747,26 +760,12 @@ def settle_entry_approval(
     if isinstance(verdict, Held):
         say(f"warning: approval of PR #{number} at {verdict.approved_head[:12]} held this "
             f"pass, label kept: {verdict.why}")  # fmt: skip
-    if isinstance(verdict, Void):
-        was = verdict.approved_head
-        why = void_why(as_batch, number, head, patch_id, verdict)
-        if dry_run:
-            say(f"would void approval of PR #{number} at {was[:12]}: {why}")
-        elif (off := _labels_off(client, repo)) is not None:
-            say(f"approval of PR #{number} at {was[:12]} not voided: {off}")  # R9
-        else:
-            client.edit_issue_labels(
-                repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name})
-            )
-            recorded = _live_approval(as_batch, number)
-            record(QueueApprovalEvent(
-                kind="approval", at=now, entry=entry, head=was, voided_at=head,
-                patch_id=recorded.patch_id if recorded is not None else None,
-                fragment=recorded.fragment if recorded is not None else None,
-                voided_by=verdict.by))  # fmt: skip
-            say(f"approval of {entry.kind} PR #{number} at {was[:12]} voided: {why}")
-            void_comment(client, repo, number, head, why, say, new_digest(verdict, fragment))
-            verdict = Unlabelled()
+    if isinstance(verdict, Void) and _void(
+        client, repo, as_batch, number, head, patch_id, verdict, fragment,
+        lambda ev: record(queued(ev)), say, now=now, dry_run=dry_run,
+        name=f"{entry.kind} PR #{number}",
+    ):  # fmt: skip
+        verdict = Unlabelled()
     live = _live_approval(as_batch, number) if is_approved(verdict) else None
     return verdict, live.at if live is not None else None
 
