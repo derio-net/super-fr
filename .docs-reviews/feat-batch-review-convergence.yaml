@@ -5,3 +5,4 @@ pages:
   docs/reference/dispatch-lifecycle.md: "batch review convergence: a review waiting for its fix check is one more reason a ticket waits; the page lists no reasons"
   docs/explainers/index.md: "batch review convergence: the skills now describe the fix check; the front page names no review procedure"
   docs/explainers/why-fr.md: "batch review convergence: the skills now describe the fix check; the essay's claims about independent review still hold"
+  docs/ops.md: "batch review convergence: the debug stub counts a finding that came back once; the page does not list fixed findings one by one"
