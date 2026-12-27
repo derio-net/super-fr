@@ -192,16 +192,22 @@ class QueueMixin(DriverState):
 
     def _release_run(self, block: QueueBlock, client: Any, repo: str) -> ReleaseRun | None:
         """gates-and-queue R35a, R56: under `queue.release: train`, how each slot of a train
-        gets its release commit (the program at the tip of `main`, the facts read per train)."""
+        gets its release commit (the program at the tip of `main`, the facts read per train).
+        Each of the program's notes is said once."""
         checkout = self.checkout(repo)
 
         def envs() -> tuple[Mapping[str, bool] | None, str | None]:
             found, why = self._final_envs({repo})
             return found.get(repo), why.get(repo)
 
+        def said(note: str) -> None:
+            self._report_once(f"release-note\0{repo}\0{note}",
+                              f"{repo}: the release program says: {note}")  # fmt: skip
+
         return release_run(
             queue_config(block), checkout, client, repo, checkout.default_branch(),
             placement=lambda: self._placement_of(repo), envs=envs,
+            say=said,
         )  # fmt: skip
 
     def _say_queue_comment(self, line: str) -> None:

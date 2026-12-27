@@ -347,7 +347,7 @@ def test_release_run_serves_only_a_train_and_turns_git_errors_into_refusals(
     def run(config: QueueConfig) -> object:
         return release_facts.release_run(
             config, FakeCheckout(), FakeClient({}), "o/r", "main",  # type: ignore[arg-type]
-            placement=lambda: "repo", envs=lambda: (None, None),
+            placement=lambda: "repo", envs=lambda: (None, None), say=lambda note: None,
         )  # fmt: skip
 
     assert run(QueueConfig()) is None

@@ -230,7 +230,7 @@ def test_quiet_fragments_are_read_where_each_record_places_them(tmp_path: Path, 
     assert (answer["release"], answer["version"]) == ("final", "4.24.0")
     body = _git(tree, "log", "-1", "--format=%B")
     assert f"fr-commit: {edited}" in body.splitlines() and "the new thing" in body
-    assert "edited after" not in body and "install fr from main" not in answer["why"]
+    assert "edited after" not in body and answer["notes"] == []
     # under quiet nothing is deleted: the commit holds the version values alone
     assert set(_git(tree, "diff", "--name-only", "HEAD^", "HEAD").split()) <= VERSION_FILES
 
@@ -275,7 +275,9 @@ def test_a_fragment_left_out_is_named_and_the_release_goes_on(tmp_path: Path, tr
                                          "prs": [_placed(frCommit=fr_sha,
                                                          frPrevious=fr_sha)]})  # fmt: skip
     assert code == 0 and answer["release"] == "none", answer
-    assert "left out: #9 (feat/new), whose fragment is the earlier PR's" in answer["why"]
+    (note,) = answer["notes"]
+    assert note == "left out: #9 (feat/new), whose fragment is the earlier PR's from that head"
+    assert answer["why"] == "no pending fragment, and the newest tag is a final"
 
 
 def test_facts_that_place_no_merge_are_read_at_fr_sha_and_name_the_upgrade(
@@ -288,7 +290,8 @@ def test_facts_that_place_no_merge_are_read_at_fr_sha_and_name_the_upgrade(
                                          "prs": [_placed()], "earlier": {}})  # fmt: skip
     assert code == 0, answer
     assert (answer["release"], answer["version"]) == ("final", "5.0.0")
-    assert "install fr from main" in answer["why"]
+    (note,) = answer["notes"]
+    assert "install fr from main on the driver's host" in note and note not in answer["why"]
 
 
 def test_no_final_tag_refuses_rather_than_reading_the_version_files(

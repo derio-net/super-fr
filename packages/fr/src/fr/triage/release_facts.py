@@ -318,9 +318,11 @@ def release_run(
     *,
     placement: Callable[[], str],
     envs: Callable[[], tuple[FinalEnvs, str | None]],
+    say: Callable[[str], None],
 ) -> ReleaseRun | None:
     """The queue's `ReleaseRun` for a repo under `queue.release: train` (None otherwise): its
-    program, and its inputs read through *checkout* and *client* when a train is built."""
+    program, and its inputs read through *checkout* and *client* when a train is built. *say*
+    is given the program's notes."""
     if config.release != "train" or not config.release_program:
         return None
 
@@ -333,4 +335,4 @@ def release_run(
         except GitError as exc:
             raise ReleaseProgramError(f"git could not read the release's inputs: {exc}") from exc
 
-    return ReleaseRun(program=config.release_program, inputs=inputs)
+    return ReleaseRun(program=config.release_program, inputs=inputs, say=say)

@@ -536,11 +536,13 @@ RELEASE_TIMEOUT_SECONDS = 600.0
 class ReleaseRun:
     """Under `queue.release: train` (spec 2026-12-09-gates-and-queue R35a, R56): the repo's
     release *program* (an argument list) and *inputs*, what the driver reads once per train
-    for the entries about to be built (tags, merged PRs, labels, the `fr` commit)."""
+    for the entries about to be built (tags, merged PRs, labels, the `fr` commit). *say* is
+    given each of the program's notes, every time it runs."""
 
     program: tuple[str, ...]
     inputs: Callable[[Sequence[EntryInput]], ReleaseInputs]
     timeout: float = RELEASE_TIMEOUT_SECONDS
+    say: Callable[[str], None] = lambda note: None
 
 
 def _release_commit(
@@ -591,6 +593,8 @@ def _release_commit(
                 raise ReleaseProgramError(f"{exc} (exit {code}): {tail}") from None
         except (GitError, OSError, ReleaseProgramError) as exc:
             raise MergeStopError(f"not built: {exc}") from None
+        for note in answer.notes:
+            run.say(safe_reason(note, 300))
         changed = sorted(p for p in {*before, *after} if before.get(p) != after.get(p))
         if answer.kind == "none" or answer.version is None or answer.message is None:
             if changed:

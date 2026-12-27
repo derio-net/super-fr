@@ -154,7 +154,8 @@ def slot_facts(
 @dataclass(frozen=True)
 class ReleaseAnswer:
     """The program's answer: *kind* `final`, `rc` or `none`, the *version* (semver), the
-    release commit's *message* (None for `none`), and why. The program's own commit, made in its
+    release commit's *message* (None for `none`), why, and its *notes* for the operator (none
+    from a program that has no such key). The program's own commit, made in its
     sandbox, is not taken: fr takes the files it left and makes the commit itself (security
     review p9), so an answer's `commit` is read by nobody."""
 
@@ -163,6 +164,7 @@ class ReleaseAnswer:
     message: str | None
     why: str
     github_actions_bot: bool = False
+    notes: tuple[str, ...] = ()
 
 
 def parse_answer(text: str) -> ReleaseAnswer:
@@ -178,13 +180,16 @@ def parse_answer(text: str) -> ReleaseAnswer:
     bot = raw.get("github_actions_bot", False)
     if not isinstance(bot, bool):
         raise ReleaseProgramError("the release program's github_actions_bot must be a boolean")
+    notes = raw.get("notes", [])
+    if not isinstance(notes, list) or not all(isinstance(n, str) for n in notes):
+        raise ReleaseProgramError("the release program's notes must be a list of lines")
     kind, version, message = raw.get("release"), raw.get("version"), raw.get("message")
     if kind not in ("final", "rc", "none"):
         raise ReleaseProgramError(f"the release program answered an unknown release {kind!r}")
     if kind == "none":
         if raw.get("commit") is not None or message is not None:
             raise ReleaseProgramError("the release program made a commit for no release")
-        return ReleaseAnswer("none", None, None, str(raw.get("why") or ""))
+        return ReleaseAnswer("none", None, None, str(raw.get("why") or ""), notes=tuple(notes))
     if not isinstance(version, str) or not isinstance(message, str) or not message.strip():
         raise ReleaseProgramError(f"the release program's {kind} names no version or message")
-    return ReleaseAnswer(kind, version, message, str(raw.get("why") or ""), bot)
+    return ReleaseAnswer(kind, version, message, str(raw.get("why") or ""), bot, tuple(notes))

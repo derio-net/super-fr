@@ -817,3 +817,28 @@ def test_a_trial_that_nothing_runs_is_no_work_to_try_again(
     rig.forge.probe_etags |= dict.fromkeys(checks_probes(REPO, TIP), "E-same")
     _, out = rig.drive(tmp_path)
     assert "quiet:" in out and len(rig.collects) < 3, (rig.collects, out)
+
+
+def test_a_note_of_the_release_program_is_said_once(
+    tmp_path: Path, world: World, checkout: DriveCheckout, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """2026-12-batch-release-fragment-pin R3 (review p1-r31): every slot of every train asks the
+    program, and a PR it left out, or that this fr is too old for it, is one line."""
+    from fr.triage.model import QueueBlock
+
+    from tests.unit.triage_driver_helpers import make_driver
+
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=1, yes=False,
+    )  # fmt: skip
+    block = QueueBlock.model_validate(
+        {"ci": "push", "land": "push", "release": "train", "release_program": ["./rel"]}
+    )
+    for note in ("left out: #2", "left out: #2", "left out: #3"):
+        run = driver._release_run(block, world, REPO)
+        assert run is not None
+        run.say(note)
+    out = " ".join(capsys.readouterr().err.split())
+    assert out.count("the release program says: left out: #2") == 1
+    assert out.count("the release program says: left out: #3") == 1 and REPO in out

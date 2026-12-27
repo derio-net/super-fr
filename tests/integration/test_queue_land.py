@@ -641,7 +641,8 @@ if owed:
     (pathlib.Path(a.tree) / "release.txt").write_text("9.9.9\\n")
 print(json.dumps({"schema": 1, "release": "final" if owed else "none",
                   "version": "9.9.9" if owed else None,
-                  "message": "release: v9.9.9" if owed else None, "why": "test"}))
+                  "message": "release: v9.9.9" if owed else None, "why": "test",
+                  "notes": ["left out: #3", "\\x1b[31mred"]}))
 """
 
 
@@ -683,7 +684,8 @@ def _bare_driver(tmp_path: Path, state: dict[str, Any]) -> Any:
         return ReleaseInputs(tags={}, last_final=None, since=None, merged=owed, fr_sha=sha,
                              slot_prs=slot)  # fmt: skip
 
-    run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+    run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs,
+                     say=state.setdefault("said", []).append)  # fmt: skip
 
     class TrainDriver(Driver):
         def ports(self):  # type: ignore[no-untyped-def]
@@ -715,6 +717,8 @@ def test_a_slot_with_no_release_lands_only_what_was_approved(tmp_path: Path, cha
     d.one_pass()  # both slots built, with no release
     built = d.events(QueueBuiltEvent)
     assert [e.release for e in built] == [None, None] and d.w.main() == base
+    # review p1-r31: what the program says of the release, for each slot, safe to print
+    assert state["said"][:2] == ["left out: #3", "[31mred"] and len(state["said"]) == 4
     if change == "fragment":  # after the pass that planned the landing fetched `fr`
         _push_fragment(d)
     elif change != "none":

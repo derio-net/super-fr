@@ -34,7 +34,7 @@ files it left and makes the release commit itself, with the `message` the answer
                   previous merge from the same head (absent: there was none), whose text the
                   fragment must not still have to count. A driver one release behind sends
                   neither: each fragment is then read at fr_sha with no freshness test, and
-                  `why` says so
+                  a note says so
     slot          the numbers of the PRs of the slot, front first (empty: a release made alone);
                   absent from a driver one release behind
     version       optional: the number the operator asked for (`fr triage queue release
@@ -49,7 +49,9 @@ tag the tree contains (`installable.py`); otherwise no release. With no pending 
 final as the newest tag there is nothing to release, a candidate included.
 
 It prints ONE JSON answer (`ANSWER_SCHEMA`) on stdout: `{"schema", "release": "final" | "rc" |
-"none", "version", "commit", "message", "why", "last_final", "waited", "github_actions_bot"}`.
+"none", "version", "commit", "message", "why", "notes", "last_final", "waited",
+"github_actions_bot"}`. `notes` is a list of lines for the operator, whatever the release: each PR
+left out because its fragment is an earlier PR's, and a driver too old for this program.
 The boolean asks the queue to use the same fixed bot metadata when it recreates the commit.
 When a release is due the program leaves
 ONE commit in *DIR* on its HEAD that changes the version values only (and, under `repo`, removes
@@ -362,7 +364,7 @@ UPGRADE = (
 
 
 def pending_fragments(tree: Path, facts: Facts) -> tuple[list[changes.Fragment], list[str]]:
-    """The fragments a release would consume, and what its `why` must say of them: under quiet
+    """The fragments a release would consume, and the answer's `notes` on them: under quiet
     those of `prs` read on `fr` where each record places it (`changes.load_released`, both
     layouts), the PRs left out because their fragment is the earlier PR's from that head
     named, and `UPGRADE` for facts that place no merge; under `repo` the tree's `.changes/`."""
@@ -377,7 +379,7 @@ def pending_fragments(tree: Path, facts: Facts) -> tuple[list[changes.Fragment],
         raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
     except changes.GitReadError as exc:
         raise ReleaseError(f"the change fragments on fr could not be read: {exc}") from None
-    notes = [f"left out: {', '.join(released.stale)}"] if released.stale else []
+    notes = [f"left out: {one}" for one in released.stale]
     if any("frCommit" not in pr for pr in facts.prs):
         notes.append(UPGRADE)
     return released.fragments, notes
@@ -484,7 +486,8 @@ def run(tree: Path, facts_path: Path) -> dict[str, object]:
         "commit": commit,
         "message": message,
         "github_actions_bot": commit is not None,
-        "why": "; ".join([decision.why, *notes]),
+        "why": decision.why,
+        "notes": notes,
         "last_final": decision.last_final,
         "waited": _waited_trailer(facts.waiting),
     }

@@ -1222,7 +1222,13 @@ def test_parse_answer_reads_the_programs_answer_and_refuses_anything_else() -> N
         '{"schema": 1, "release": "rc", "version": "1.1.0-rc.1", "message": "release: v1"}'
     )
     assert (ok.kind, ok.version, ok.message) == ("rc", "1.1.0-rc.1", "release: v1")
-    assert parse_answer('{"schema": 1, "release": "none", "commit": null}').kind == "none"
+    none = parse_answer('{"schema": 1, "release": "none", "commit": null}')
+    assert (none.kind, none.notes) == ("none", ())  # a program that names no notes
+    said = parse_answer('{"schema": 1, "release": "none", "notes": ["left out: #2"]}')
+    assert said.notes == ("left out: #2",)
+    for bad in ('"left out"', "[1]"):
+        with pytest.raises(ReleaseProgramError, match="notes"):
+            parse_answer(f'{{"schema": 1, "release": "none", "notes": {bad}}}')
     for bad in ("", "not json", '{"schema": 2}', '{"schema": 1, "error": "no tag"}',
                 '{"schema": 1, "release": "final", "version": "1.0.0", "commit": "abc"}',
                 '{"schema": 1, "release": "none", "commit": "abc"}',
