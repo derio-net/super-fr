@@ -735,6 +735,29 @@ def test_a_fragment_left_out_is_named_by_the_check(repo: Path) -> None:
                              "that head",)  # fmt: skip
 
 
+def test_the_check_prints_the_prs_left_out(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """R3, through `check` and its own forge reads."""
+    import release_forge
+
+    from tests.unit.release_fragments_support import gh_reads, place_in_process
+
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    _release(repo, "4.23.1", fr=cap)
+    reads = gh_reads(log.moves, {"feat/a": [_pr(1, "2026-12-20T10:30:00Z")]})
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        if args[:2] == ["pr", "list"] and "--head" not in args:
+            merged = json.dumps([_pr(2, "2026-12-20T11:00:00Z")])
+            return subprocess.CompletedProcess(args, 0, merged, "")
+        return reads(args)
+
+    cmds = release_forge.Commands(gh=Forge(), gh_read=read, place=place_in_process)
+    assert rc.check(repo, cmds) == 1
+    out = capsys.readouterr().out
+    assert "left out: #2 (feat/a), whose fragment is the earlier PR's from that head" in out
+
+
 def test_a_candidate_and_its_final_read_the_same_fragment(repo: Path) -> None:
     """R1: the fragment is never read later than the first release that holds the PR, so an
     edit between a slot's build and its landing push changes nothing."""

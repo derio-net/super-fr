@@ -195,6 +195,10 @@ def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(
         tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
     )
     assert [p["number"] for p in prs] == [9, 10]
+    # where each landed, and that its date is that commit's (release-fragment-pin R1, p1-r6)
+    head = _git(tmp_path, "rev-parse", "HEAD").strip()
+    assert [p["landing"] for p in prs] == [_git(tmp_path, "rev-parse", "HEAD^").strip(), head]
+    assert all(p["landingDated"] is True for p in prs)
     assert prs[0]["mergedAt"] == _git(tmp_path, "log", "-1", "--format=%cI", "HEAD^").strip()
 
 
@@ -229,6 +233,7 @@ def test_only_a_pr_merged_after_the_last_final_and_in_this_checkout_is_counted(
         tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
     )
     assert [p["number"] for p in prs] == [8]
+    assert prs[0]["landing"] == landed and "landingDated" not in prs[0]  # the forge dated it
 
 
 @pytest.mark.parametrize("subject, author", [
