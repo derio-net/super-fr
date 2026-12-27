@@ -932,7 +932,9 @@ class UnsupportedBatchOps:
     def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
         raise self._unsupported("head_changes")
 
-    def branch_moves(self, repo: str, branch: str) -> Iterator[HeadChange]:
+    def branch_moves(
+        self, repo: str, branch: str, pages: int = ACTIVITY_PAGE_CAP
+    ) -> Iterator[HeadChange]:
         raise self._unsupported("branch_moves")
 
     def repo_permission(self, repo: str, login: str) -> str:
