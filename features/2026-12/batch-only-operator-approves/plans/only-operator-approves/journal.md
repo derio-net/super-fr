@@ -2072,3 +2072,8 @@ docs-accuracy 10. The one that mattered most: a failed read of who added a label
 answer, so a forge error could end an approver's approval or discard a running train. It is now a
 state of its own that ends nothing and lands nothing. The closing round read 067c5584dd and raised
 nothing. Along the way origin/main was merged in with #2268, #2269 and #2270.
+
+<!-- fr:journal kind=finding scope=plan id=ooa2-config-codeowners-resolved-2 created=2026-12-27T10:45:16+00:00 phase=3 state=open resolves=ooa2-config-codeowners tracked_by=https://github.com/derio-net/super-fr/issues/2277 -->
+### ooa2-config-codeowners-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2277] · resolves ooa2-config-codeowners: fr-config cannot hold a CODEOWNERS file, so a personal repo cannot require the operator's own review of a change to approvers (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2277.
