@@ -230,6 +230,46 @@ def test_a_repo_whose_fragment_was_not_read_is_read_again(
     assert " ".join((out.out + out.err).split()).count(f"{REPO}#101: {said}") == 1
 
 
+@pytest.mark.parametrize("answered", [True, False], ids=["drivers-page", "no-answers"])
+def test_the_drivers_page_refuses_a_label_the_driver_refused_for_its_fragment(
+    rig: Rig, listed: bool, answered: bool
+) -> None:
+    """Review p1-r13."""
+    from fr.triage.approval import First, Unlabelled
+    from fr.triage.board_reads import read_board
+
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.fr.push("2026-12-20T11:00:00Z", MINOR)  # after the label of 10:30
+    rig.driver.run_pass()
+    logs = rig.logs
+    judgements = load_judgements(rig.target / "judgements.yaml")
+    ids = rig.driver._page_ids() if answered else None
+    page = read_board(rig.world.facts(), judgements, lambda repo: rig.world, lambda repo: None,
+                      driver_ids=ids).approvals["b1"]  # fmt: skip
+    assert rig.logs == logs  # the page read no log of its own
+    if answered:
+        assert isinstance(page, Unlabelled) and page.unread is None
+        assert "its change fragment changed after the label was added" in page.why
+    else:
+        assert isinstance(page, First)
+
+
+def test_a_page_never_says_changed_of_what_the_pass_did_not_ask(rig: Rig, listed: bool) -> None:
+    from fr.triage.approval import Unlabelled
+    from fr.triage.board_reads import read_board
+
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.world.prs[101]["labels"] = []
+    rig.driver.run_pass()
+    rig.driver._patch_id_of(rig.world.facts(), REPO)  # the pass has a reader, and asked nothing
+    rig.world.prs[101]["labels"] = ["approved-fr"]  # labelled while the page is drawn
+    judgements = load_judgements(rig.target / "judgements.yaml")
+    page = read_board(rig.world.facts(), judgements, lambda repo: rig.world, lambda repo: None,
+                      driver_ids=rig.driver._page_ids()).approvals["b1"]  # fmt: skip
+    assert isinstance(page, Unlabelled) and page.unread is not None
+    assert "changed after" not in page.why and "did not read" in page.why
+
+
 def test_a_snapshot_outside_a_pass_reads_its_own_log(rig: Rig) -> None:
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     facts = rig.world.facts()

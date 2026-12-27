@@ -38,6 +38,7 @@ from fr.triage.approval import (
     First,
     Held,
     PatchIdOf,
+    PrFragment,
     Unlabelled,
     Waiting,
     entry_approvals,
@@ -185,7 +186,7 @@ def read_board(
     forge client, *clone_for* its local clone (None: none here; raising: one that cannot be
     read). *rerun_memo* is what a driver knows of the re-runs it asked for or was refused.
     *driver_ids*, given only by the driver on the pages it writes, are the diffs its pass
-    compared, by repo. Never raises."""
+    compared and the change fragments it read, by repo. Never raises."""
     notes = _Notes()
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
              if e.pr.state == "OPEN"]  # fmt: skip
@@ -236,7 +237,8 @@ def _approvals(
     labelled PR of a repo with an `approvers:` list, operator entries included (by repo and
     entry key), and only first labels elsewhere. No patch-id is read here, so a label whose head
     moved since reads as not counted, though the driver, which can tell a clean merge, may; its
-    own page answers by the diffs its pass compared (*driver_ids*) in a repo with the list."""
+    own page answers by the diffs its pass compared (*driver_ids*) in a repo with the list, and in
+    every repo by the change fragments it read. Another page reads no fragment."""
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
 
@@ -246,10 +248,14 @@ def _approvals(
         forge = forge_of(pr.repo)
         approvers = facts.config_for(pr.repo).approvers
         reader = trust.setdefault(pr.repo, TrustReader(forge, pr.repo, approvers=approvers))
-        ids = (driver_ids or {}).get(pr.repo) if approvers is not None else None
+        answers = (driver_ids or {}).get(pr.repo)
+        ids = answers if approvers is not None else None
+        read = getattr(answers, "fragments", None)
+        fragment = None if read is None else PrFragment(read, pr.number, (pr.head_ref, None))
         judged = judge_label(
-            events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits
-        )
+            events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits,
+            fragment=fragment,
+        )  # fmt: skip
         verdict = judged.verdict
         if isinstance(verdict, Held):  # a record nobody could compare with the head: the driver's
             why = NO_DIFF_WHY if ids is None else clean(verdict.why)
