@@ -112,3 +112,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_pr_gates.py#test_two_cursors_naming_the_branch_are_unreadable_for_a_pr
     why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
       the test moved with it
+  - row: loose-gated-pr-no-pass-without-evidence
+    op: drop-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_triage_drive_loose.py#test_loose_ledgers_reports_two_runs_naming_the_branch_and_reads_nothing
+    why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
+      the test moved with it
