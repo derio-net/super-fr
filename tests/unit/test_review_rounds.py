@@ -93,8 +93,11 @@ def _expected(state: str, code: str, command: str) -> tuple[int, str, int | None
         used = {"same": 1, "moved": 1 + counted, "back": int(counted)}[code]
         return 0, "", used
     if code == "back":
+        # A round that counts left the finding unchecked as the code now stands: the checker
+        # may find it fixed without code. One that does not count leaves a review never checked.
+        again = (0, "round 2 of 3", None) if counted else None
         return {
-            "fix-check": (2, "no code changed since the checked commit", None),
+            "fix-check": again or (2, "no code changed since the checked commit", None),
             "resolve": (0, "", None),
             "advance": (2, "is ALREADY HELD", None),
         }[command]

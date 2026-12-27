@@ -83,7 +83,8 @@ class Transition(BaseModel):
     `fix-check` opens a round of a held review over a fix (spec
     2026-12-batch-review-convergence R1): `round`, `from`, `to` (commits), `tree` (the code
     tree at `to`), `findings`, `opened`, `session`, and beyond the limit the operator's
-    `request` and what it `allowed` (R7). The same round printed again from another session
+    `request` and what it `allowed` (R7), and `replaced`: what the checker of the void round it
+    replaced raised (`<id>:<scope>`). The same round printed again from another session
     is another `fix-check` with that `session`. `fix-checked` records the answer fr read for
     it: `round`, `checker`, `answers`, and `taken_back` when the change it covered was undone
     since: it counts and its answers stand, but the checked commit is the earlier one.

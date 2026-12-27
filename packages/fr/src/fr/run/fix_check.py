@@ -368,13 +368,14 @@ def open_round(
     taken = [e.id for e in journal_of(root, state, target)]
     if clashes := returned.clash_lines(taken, fixes):
         raise RunStateError(f"{key}: " + "; ".join(clashes))
+    replaced = ""
     if (pending := ticket.pending_round) is not None:
         prior = Round.of(pending)
         back = taken_back(root, ticket, tree, head)
         # fr's own bookkeeping commits move HEAD and no code: the code tree is the round's.
         if (
             prior.tree == tree
-            and set(_wanted(key, ticket, tree, head, fixes, returned)[2]) == set(prior.findings)
+            and set(_wanted(key, ticket, tree, head, fixes)[2]) == set(prior.findings)
             and has_commit(root, prior.end)
         ):
             session = _session(env)
@@ -384,12 +385,22 @@ def open_round(
             again = {**pending.results, "session": session}
             return _written(root, state, key, held, ticket, again, target, returned, env)
         standing = classify(root, state, key, held, env)
-        more = prior.tree == tree and standing.unnamed and set(prior.findings) < set(fixes)
+        added = set(fixes) - set(prior.findings)
+        more = (
+            prior.tree == tree
+            and set(prior.findings) <= set(fixes)
+            and bool(added)
+            and added <= set(standing.unnamed)
+        )
         if not (back or more or standing.rule.replaced):
             here = prior.tree == tree
             raise standing.refusal(Commands(state.run, key, ticket), here=here)
         ticket = closed(ticket, standing, back=back)
-    start, end, findings = _wanted(key, ticket, tree, head, fixes, returned)
+        if more and standing.raised:
+            # A void round leaves no answer in the cursor: what its checker raised is kept
+            # with the round that replaces it, so a transcript lost later loses no finding.
+            replaced = ",".join(f"{fid}:{scope}" for fid, scope in standing.raised)
+    start, end, findings = _wanted(key, ticket, tree, head, fixes)
     if not has_commit(root, start):
         raise RunStateError(
             f"{key}: this repository no longer holds the checked commit {start[:12]}, so there is "
@@ -407,30 +418,24 @@ def open_round(
         opened=_dt.datetime.now(_dt.UTC).isoformat(),
         session=_session(env) or "",
     )
-    results = {**round_.results(), **allowed}
+    results = {**round_.results(), **allowed, **({"replaced": replaced} if replaced else {})}
     return _written(root, state, key, held, ticket, results, target, returned, env)
 
 
 def _wanted(
-    key: str, ticket: Ticket, tree: str, head: str, fixes: list[str], returned: Returned
+    key: str, ticket: Ticket, tree: str, head: str, fixes: list[str]
 ) -> tuple[str, str, tuple[str, ...]]:
     """`(from, to, findings)` of the round `fixes` asks for. Over changed code: the change since
-    the checked commit. Over the checked code itself: the whole checked change once more, for
-    findings no check answered `fixed`. That code may hold the fix, or the fix is no code; the
-    checker decides. It names the earlier ones too, so that every changed path still has its
-    finding. Where every fix was taken back, only for what no round named: the others were
-    found in that very code."""
+    the checked commit. Over the checked code itself, once the review went through a fix check:
+    the whole checked change once more, for findings no check answered `fixed` as that code
+    stands (also one whose code fix was taken back). That code may hold the fix, or the fix is
+    no code; the checker decides. It names the earlier ones too, so that every changed path
+    still has its finding."""
     if tree != ticket.checked_tree:
         return ticket.checked_head, head, tuple(fixes)
     standing = [Round.of(opened) for opened, _answered in ticket.standing_rounds]
-    if standing:
-        answers = answers_of(ticket)
-        asked = [f for f in fixes if answers.get(f) != "fixed"]
-    elif _went_through(ticket):
-        before = {f for r in returned.rounds for f in r.findings}
-        asked = [f for f in fixes if f not in before]
-    else:
-        asked = []
+    answers = answers_of(ticket)
+    asked = [f for f in fixes if answers.get(f) != "fixed"] if _went_through(ticket) else []
     if not asked:
         raise RunStateError(
             f"{key}: no code changed since the checked commit {ticket.checked_head[:12]}: "

@@ -149,7 +149,6 @@ def test_a_late_finding_is_checked_also_where_the_fix_was_taken_back(phase: Flow
     late = _second(phase)
     _check(phase, "checker-1", start, end, new=f"{late} | in | the row is missing")
     commit(phase.repo, {FIX: None, ROW: "row: 1\n"}, "undo, and the row")
-    _refused(phase, lambda: phase.fix_check(phase.first), "nothing to check")
     _ok(phase.fix_check(late))
     assert phase.briefs[start, start].files == ()
     _check(phase, "checker-2", start, start)

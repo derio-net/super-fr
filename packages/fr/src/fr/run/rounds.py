@@ -122,7 +122,9 @@ class Standing:
     """The new findings its checkers returned with the answer, `(id, scope)`."""
     unnamed: tuple[str, ...] = ()
     """For a void one: the findings it did not name, whose fix the change may hold too. A
-    round over the same code that names more of them may take its place."""
+    round over the same code that names more of them, and none but them, may take its place.
+    A finding a check of this very code raised is never one: it may be about the change that
+    voids the round, which only a whole review reads."""
     gone: bool = False
     """The repository no longer holds its commits: nobody can check it again."""
 
@@ -229,20 +231,18 @@ def classify(
         named = ", ".join(m[:12] for m in merges)
         why = f"it holds merge commit(s) {named}: a merge brings in code no finding names"
         void += [(a, why) for a in [*(c.agent for c in read.claims), *(a for a, _ in read.broken)]]
+    raised = tuple((f.id, f.scope) for f in findings if f.check and f.check.opened == round_.opened)
     if void:
-        fixed = {
-            fid
-            for _opened, answered in ticket.standing_rounds
-            for fid, _, state_ in (p.partition("=") for p in answered.results["answers"].split(","))
-            if state_ == "fixed"
-        }
-        unnamed = [f.id for f in findings if f.id not in {*round_.findings, *fixed}]
+        unnamed = [
+            f.id
+            for f in findings
+            if f.id not in round_.findings and (f.check is None or f.check.tree != round_.tree)
+        ]
         return Standing(
             "void", round_, _once(w for _a, w in void), _once(a for a, _w in void),
-            unnamed=() if merges else tuple(sorted(unnamed)),
+            raised=raised, unnamed=() if merges else tuple(sorted(unnamed)),
         )  # fmt: skip
     whole = [c for c, _void, malformed in judged if not malformed]
-    raised = tuple((f.id, f.scope) for f in findings if f.check and f.check.opened == round_.opened)
     if len({c.block.said(changed) for c in whole}) > 1:
         return Standing("differing", round_, agents=tuple(c.agent for c in whole), raised=raised)
     if whole:

@@ -56,17 +56,27 @@ def views_of(attempt: Attempt | None, env: Mapping[str, str] | None = None) -> V
 
 def rounds_of(attempt: Attempt | None) -> tuple[Round, ...]:
     """Every round of the review, in the order they were opened, replaced ones included, each
-    with what the cursor keeps of its answer."""
+    with what the cursor keeps of its answer. A void round has none: what its checker raised
+    is kept on the round that replaced it (`replaced`)."""
     found: list[Round] = []
     for change in attempt.ticket.transitions if attempt is not None and attempt.ticket else ():
         if change.event == "fix-check":
-            found.append(Round.of(change))
+            new = Round.of(change)
+            if kept := _pairs(change.results.get("replaced", "")):
+                void = max(i for i, r in enumerate(found) if r.opened != new.opened)
+                found[void] = replace(found[void], raised=kept)
+            found.append(new)
         elif change.event in ("fix-checked", "fix-unread"):
-            pairs = (pair.partition(":") for pair in change.results.get("raised", "").split(","))
-            raised = tuple((fid, scope) for fid, _, scope in pairs if fid)
+            raised = _pairs(change.results.get("raised", ""))
             checker = change.results.get("checker", "")
             found[-1] = replace(found[-1], raised=raised, checker=checker)
     return tuple(found)
+
+
+def _pairs(text: str) -> tuple[tuple[str, str], ...]:
+    """`<id>:<scope>`, comma-separated, as `(id, scope)` pairs."""
+    pairs = (pair.partition(":") for pair in text.split(","))
+    return tuple((fid, scope) for fid, _, scope in pairs if fid)
 
 
 def grammar_of(target: EvidenceTarget) -> tuple[re.Pattern[str], str]:
@@ -530,7 +540,7 @@ def collect(
             try:
                 rows = parse_review_findings(answer, id_re=grammar, id_hint=hint)
             except ReviewFindingsBlockError as e:
-                if round_ is None or not _answered_again(a, round_, grammar):
+                if round_ is None or not _answered_again(a, round_, grammar, answer):
                     broken.append((a.agent, str(e), round_ is not None))
                 continue
             claims += [
@@ -560,13 +570,19 @@ def collect(
     )
 
 
-def _answered_again(a: AgentReturn, round_: Round, grammar: re.Pattern[str]) -> bool:
-    """Whether `a` answered a later round over the commits of `round_` with a block fr reads:
-    a corrected answer is about both."""
+def _answered_again(a: AgentReturn, round_: Round, grammar: re.Pattern[str], broken: str) -> bool:
+    """Whether `a` answered a later round over the commits of `round_` with a block fr reads
+    that repeats every id its `broken` block holds: a corrected answer is about both, and one
+    that leaves an id out may have lost its finding."""
+    from fr.run.review_return import FENCE, last_block
+
+    lines = (last_block(broken, FENCE) or "").splitlines()
+    held = {fid for line in lines if grammar.match(fid := line.split("|", 1)[0].strip(" `-*"))}
     return any(
         r.opened_at > round_.opened_at
         and (r.start, r.end) == (round_.start, round_.end)
-        and review_rows(text, grammar) is not None
+        and (rows := review_rows(text, grammar)) is not None
+        and held <= {fid for fid, _scope, _summary in rows}
         for text, _at, r in a.checks
     )
 
