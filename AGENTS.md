@@ -1150,7 +1150,9 @@ the forge's push log, never by a commit date: `fr.release_fragments.place` puts 
 commit just before the merge, no later than the release's `fr` commit nor the `fr-commit:` of
 the first release commit that holds the PR; null when `fr` did not exist) and `frPrevious`
 (where `fr` stood at the previous merge from the same head) on each record, through
-`PushLog.before` (a push in the merge's second is after it). The driver places them in
+`PushLog.before` (a push in the merge's second is after it). A PR the forge closed unmerged is
+dated by its landing commit and marked `landingDated`: it is read at the `fr-commit:` of the
+release that landed it, when there is one. The driver places them in
 `fr.triage.release_facts` (one log, `RELEASE_PAGE_CAP` = 500 pages); the check before the tag
 reads the log in `release_forge.placed_prs` and runs `fr release fragments --from-json FILE`
 credential-free, so both use the same code. `changes.load_released` reads at `frCommit` and
@@ -1158,8 +1160,9 @@ counts a fragment only when a commit after `frPrevious` changed it; one left out
 Facts with no `frCommit` (a driver one release behind) are read at `fr_sha` and the program's
 `why` names the upgrade. An approval holds the fragment's digest too (judgements schema 20:
 `fragment` and `voided_by: fragment` on a batch's and the queue's `approval`;
-`fr.triage.approved_fragment.FragmentReader`, carried as the patch-id reader's `fragments`, None
-under `repo`): a change voids it, an unread one holds it, a first label records only the
+`fr.triage.approved_fragment.FragmentReader`, which also asks `fr.placement.release_reader`,
+the pinned copy of `changes.py`'s reader, for files only the release would take; carried as the
+patch-id reader's `fragments`, None under `repo`): a change voids it, an unread one holds it, a first label records only the
 fragment that stood when it was added, and a slot is not built when its PR's fragment at the
 release's `fr` commit is not the approved one.
 

@@ -221,7 +221,8 @@ def feature_claim(text: str) -> tuple[str | None, str | None]:
     nothing of fr), for the flat top-level `branch:` and `fork:` lines `fr` writes. Anything it
     cannot read as a plain or quoted scalar is None, and a top-level key written twice makes the
     file no claim at all (`(None, None)`), as fr's strict loader refuses such a file: the
-    feature is nobody's."""
+    feature is nobody's. `fr.placement.release_reader` holds a copy of this rule and of
+    `clean_fragment_path`'s, for an approval's digest; a test pins both equal."""
     found: dict[str, str | None] = {}
     seen: set[str] = set()
     for line in text.splitlines():
