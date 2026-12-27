@@ -1319,7 +1319,9 @@ anything **unaccounted**:
 let stand is still an out-of-scope finding, so it needs a tracking issue too
 wherever fr files issues. The agent says so before it asks you. Letting the
 finding stand does not approve a new issue: you can name one that already covers
-it, or refuse, and then the run stops at `deliver` and names the finding.
+it, or refuse, and then the run stops at `deliver` and names the finding. One
+kind needs no issue yet: a finding you marked with `Mark follow-ups` when a
+review reached its limit. `deliver` passes it, and close-out files it.
 `fr journal file` files a finding, an owed action or a narrowing as an issue,
 through the same filer the archive (under quiet, the close-out) uses, and records
 where it went. A promise
