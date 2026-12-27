@@ -1229,21 +1229,23 @@ def _fapproval(fragment: str | None, head: str = "h1") -> ApprovalEvent:
 
 
 def _batch_settle(
-    events: list[BatchEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None
-) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:
-    forge = _Lifecycle(view or _fview())
+    events: list[BatchEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None,
+    comments: list[dict[str, Any]] | None = None, patch_id: str = "p1",
+) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:  # fmt: skip
+    forge = _Lifecycle(view or _fview(), comments or [])
     written: list[BatchEvent] = []
     said: list[str] = []
     got = settle_approvals(
         forge, lambda b, e: written.append(e), REPO, [(_batch(*events), 7)], said.append,
-        now=NOW, patch_id_of=_reader("p1", fragments),
+        now=NOW, patch_id_of=_reader(patch_id, fragments),
     )  # fmt: skip
     return got["a"], written, forge, said
 
 
 def _entry_settle(
-    events: list[ApprovalEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None
-) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:
+    events: list[ApprovalEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None,
+    comments: list[dict[str, Any]] | None = None, patch_id: str = "p1",
+) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:  # fmt: skip
     """`settle_entry_approval` over the same events as an operator entry's, its writes read
     back as a batch's."""
     from fr.triage.approval import as_batch_events, settle_entry_approval
@@ -1254,12 +1256,12 @@ def _entry_settle(
                                  patch_id=e.patch_id, voided_at=e.voided_at,
                                  fragment=e.fragment, voided_by=e.voided_by)
               for e in events]  # fmt: skip
-    forge = _Lifecycle(view or _fview())
+    forge = _Lifecycle(view or _fview(), comments or [])
     written: list[QueueApprovalEvent] = []
     said: list[str] = []
     verdict, _ = settle_entry_approval(
         forge, written.append, REPO, ref, queued, view or _fview(), said.append, now=NOW,
-        patch_id_of=_reader("p1", fragments),
+        patch_id_of=_reader(patch_id, fragments),
     )  # fmt: skip
     return verdict, as_batch_events(written, ref), forge, said
 
@@ -1286,7 +1288,8 @@ def test_a_changed_fragment_voids_though_the_diff_did_not_change(settle: Any) ->
     assert (void.voided_at, void.fragment, void.voided_by) == ("h1", D1, "fragment")
     assert any("voided: its change fragment changed" in s for s in said), said
     ((_, body),) = forge.posted
-    assert body.startswith(f"<!-- fr-queue:approval-voided head=h1 fragment={D2} -->")
+    assert body.startswith(f"<!-- fr-queue:approval-voided head=h1 fragment={D2} "
+                           "approval=2026-11-19T11:00:00+00:00 -->")  # fmt: skip
     assert "change fragment" in body and "Review the change fragment" in body
 
 
@@ -1362,6 +1365,47 @@ def test_a_second_fragment_void_at_one_head_is_said_again() -> None:
     assert len(forge.posted) == 1 and "fragment=" + "3" * 64 in forge.posted[0][1]
     # the void is no label removed, and the board says what changed
     assert not ended_by_label(events, 7) and voided_by_fragment(events, 7)
+
+
+def _said(forge: _Lifecycle) -> list[dict[str, Any]]:
+    """What *forge* was told, as the comments a later read gives."""
+    return [{"body": body, "author": "bot", "association": "MEMBER"} for _, body in forge.posted]
+
+
+@SETTLES
+@pytest.mark.parametrize("digest", [D2, "none"], ids=["edited", "removed"])
+def test_each_voided_approval_is_said_once_whatever_the_fragment_is_now(
+    settle: Any, digest: str
+) -> None:
+    """Review p1-r7: approved, voided at a digest, changed back, approved again and voided at the
+    same digest and head: both voids are said, and the same void run again is not."""
+    first = _fapproval(D1)
+    _, voided, forge, _ = settle([first], _Fragments(digest))
+    comments = _said(forge)
+    assert len(comments) == 1
+    again = first.model_copy(update={"at": datetime(2026, 11, 19, 12, 30, tzinfo=UTC)})
+    events = [first, *voided, again]
+    _, _, forge, _ = settle(events, _Fragments(digest), comments=comments)
+    assert len(forge.posted) == 1
+    # the label went and the void was not recorded: the next pass voids the same approval
+    _, written, retried, _ = settle(events, _Fragments(digest), comments=[*comments, *_said(forge)])
+    assert retried.posted == [] and written[-1].voided_by == "fragment"
+    # and so when the fragment changed again in between
+    _, _, retried, _ = settle(events, _Fragments("3" * 64), comments=[*comments, *_said(forge)])
+    assert retried.posted == []
+
+
+@SETTLES
+def test_a_fragments_void_and_a_diffs_do_not_silence_each_other(settle: Any) -> None:
+    old = [_marker("h1")]  # as every marker was before: a diff's, one comment a head
+    _, _, forge, _ = settle([_fapproval(D1)], _Fragments(D2), comments=old)
+    assert len(forge.posted) == 1
+    view = _fview("h2")
+    fragment_said = [{**_said(forge)[0], "body": forge.posted[0][1].replace("head=h1", "head=h2")}]
+    for comments, posts in ((fragment_said, 1), ([_marker("h2")], 0)):
+        _, _, forge, _ = settle([_fapproval(D1)], _Fragments(D1), view, comments, "p2")
+        assert len(forge.posted) == posts
+        assert all("the new head" in body for _, body in forge.posted)
 
 
 def test_the_board_and_readiness_say_the_fragment_changed() -> None:

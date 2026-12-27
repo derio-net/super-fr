@@ -34,7 +34,7 @@ to the forge. A label on a batch PR with no live approval, whose live head the f
 conflicting and a `conflict` event names (a conflict the queue cannot resolve), is
 `Waiting`: nothing is recorded until a pass reads either condition false, which records it
 at that head (`First`). Every label fr removes is explained by one marked PR comment per
-voided head (`void_comment`).
+voided head, or, when the change fragment changed, per voided approval (`void_comment`).
 
 Who added the label (spec 2026-11-29-release-app-hardening-2 R1-R3): a NEW approval, release
 or post-merge lift is recorded only when the account that most recently added its label holds
@@ -516,7 +516,7 @@ def _void(
         fragment=recorded.fragment if recorded is not None else None, voided_by=verdict.by,
     ))  # fmt: skip
     say(f"approval of {name} at {was[:12]} voided: {why}")
-    void_comment(client, repo, number, head, why, say, new_digest(verdict, fragment))
+    void_comment(client, repo, number, head, why, say, void_mark(verdict, fragment, recorded))
     return True
 
 
@@ -551,13 +551,15 @@ def void_why(
     return void_reason(events, pr, head, patch_id)
 
 
-def new_digest(verdict: Void, fragment: PrFragment | None) -> str | None:
-    """The digest a fragment void's comment names, so a later one at the same head is said
-    again (R7); None for a void by the diff."""
-    if verdict.by != "fragment" or fragment is None:
+def void_mark(
+    verdict: Void, fragment: PrFragment | None, voided: ApprovalEvent | None
+) -> tuple[str, str] | None:
+    """What a fragment void's comment marker holds beside the head: the new digest, and the time
+    of the *voided* approval, which no other approval of the PR has. So each such void is said,
+    and the same one tried again is not (R7). None for a void by the diff."""
+    if verdict.by != "fragment" or fragment is None or voided is None:
         return None
-    now = fragment.now()
-    return now if isinstance(now, str) else None
+    return str(fragment.now()), voided.at.isoformat()
 
 
 def first_record(
@@ -775,7 +777,8 @@ OLD_RELEASE_MARKER_PREFIX = "<!-- fr-queue:release"
 _RELEASE_MARKER = RELEASE_RE  # a schema-2 run's marker also names the run and its digest
 VOID_MARKER_PREFIX = "<!-- fr-queue:approval-voided"
 _VOID_MARKER = re.compile(
-    r"<!-- fr-queue:approval-voided head=(?P<head>\S+)(?: fragment=(?P<fragment>\S+))? -->"
+    r"<!-- fr-queue:approval-voided head=(?P<head>\S+)"
+    r"(?: fragment=\S+ approval=(?P<approval>\S+))? -->"
 )
 
 
@@ -860,15 +863,14 @@ def untrusted_label(trust: TrustReader, number: int, label: str) -> str | None:
 
 def void_comment(
     client: Any, repo: str, number: int, head: str, why: str, say: Callable[[str], None],
-    fragment: str | None = None,
+    mark: tuple[str, str] | None = None,
 ) -> None:  # fmt: skip
     """Say on PR #*number* why fr removed its `approved-fr` at *head* (R3): one comment per
-    voided head, opening with its marker. A void its change fragment caused (*fragment*, the
-    new digest) asks for a review of the fragment, and its marker names the digest too, so a
-    later one at the same head is said again (R7). A trusted marker for the same head and
-    digest already on the PR posts nothing; a repo whose comments are off, or a policy fr
-    cannot read, posts nothing and says why; any failure is a warning and never undoes the
-    void."""
+    voided head, opening with its marker. A void its change fragment caused (*mark*,
+    `void_mark`) asks for a review of the fragment, and is said once for each approval it voids
+    (R7). A trusted marker of the same void already on the PR posts nothing; a repo whose
+    comments are off, or a policy fr cannot read, posts nothing and says why; any failure is a
+    warning and never undoes the void."""
     try:
         off = _comments_off(client, repo)
         if off is not None:
@@ -877,10 +879,12 @@ def void_comment(
         found = _trusted_markers(
             client.list_issue_comments(repo, number), _VOID_MARKER, _any_author
         )
-        if any((m["head"], m["fragment"]) == (head, fragment) for m in found):
+        if any((m["head"], m["approval"]) == (head, mark[1] if mark else None) for m in found):
             return
-        marker = f"{VOID_MARKER_PREFIX} head={head}" + (f" fragment={fragment}" if fragment else "")
-        review = "the change fragment on fr" if fragment else "the new head"
+        marker = f"{VOID_MARKER_PREFIX} head={head}"
+        if mark:
+            marker += f" fragment={mark[0]} approval={mark[1]}"
+        review = "the change fragment on fr" if mark else "the new head"
         client.comment_pr(repo, number, (
             f"{marker} -->\n**Merge queue:** approval voided: {why}. "
             f"Review {review} and label it {APPROVED_FR.name} again."))  # fmt: skip
