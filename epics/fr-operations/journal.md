@@ -233,3 +233,16 @@ Neither option publishes an issue, commits to delivery or authorises execution.
 
 Operator answer:
 A. Let's see the Dependencies view.
+
+<!-- fr:journal kind=decision scope=epic id=proposed-dependencies created=2026-12-27T23:51:14+00:00 decided_by=operator -->
+### proposed-dependencies · decision · Q5: Surface suggested dependencies separately from confirmed prerequisites
+
+## Q5 — Should dependencies be discovered proactively?
+
+- **A — Declared only.** Display relationships explicitly recorded in charts, issues and other authoritative sources. Predictable, but missing dependencies remain invisible.
+- **B — Declared and suggested.** Allow the Product Owner, Architect or Orchestrator to identify possible relationships during their regular work. Show these separately, with reasoning and provenance, until confirmed.
+
+I'd keep suggested relationships visually distinct and independently toggleable. Regardless of the choice, only confirmed, applicable prerequisites should influence execution.
+
+Operator answer:
+B. Let's see the Lifecycle view.
