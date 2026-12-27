@@ -180,6 +180,31 @@ def _the_ops_gate_reads_the_checked_commit(flow: Flow) -> None:
     assert reviewed != issued and not HostCheckout(flow.repo).review_covers(*issued, head)
 
 
+@pytest.mark.parametrize("state", ["open", "fixed"])
+@pytest.mark.parametrize("command", ["fix-check", "advance", "resolve"])
+def test_the_question_says_when_marking_discards_a_change(
+    tmp_path: Path, monkeypatch, one_round, command: str, state: str
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    end = flow.checked(1, f"{{first}} | {state} | src/fix.py")
+    if command == "resolve":
+        if state == "open":
+            said = _refused(flow, lambda: _open(flow), flow.first)
+            assert "taken back" not in said
+        return
+    commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    asks = {
+        "fix-check": lambda: flow.fix_check(flow.first),
+        "advance": lambda: _advance(flow, "--redispatch"),
+    }[command]
+    said = _refused(flow, asks, "One more round")
+    mark = said.split(f"  {MARK} ")[1].split(f"  {MORE} ")[0]
+    assert f"since the checked commit {end[:12]} must be taken back" in mark
+    assert ("nothing is open, so nothing is recorded" in mark) is (state == "fixed")
+    assert ("recorded out of scope" in mark) is (state == "open")
+
+
 def test_the_resolve_line_counts_the_findings_it_marks(
     tmp_path: Path, monkeypatch, one_round
 ) -> None:
@@ -195,6 +220,23 @@ def test_the_resolve_line_counts_the_findings_it_marks(
     assert out.exit_code == 0, out.output
     assert "3 marked" in _said(out) and "markeds" not in out.output
     assert known_open_defects(flow.journal()) == ["p1-r1", "p1-r2", "own-note"]
+
+
+def test_marking_after_a_late_finding_asks_for_no_change_to_be_taken_back(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    """The round asked for is over the checked code itself."""
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1, "{first} | fixed | src/fix.py", new="p1-r2 | in | the row is missing")
+    said = _refused(flow, lambda: flow.fix_check("p1-r2"), "p1-r2")
+    assert "taken back" not in said
+    flow.answer(said, MARK)
+    said = _refused(flow, lambda: flow.fix_check("p1-r2"), "the operator chose")
+    assert "Bring the code back" not in said and "Resolve the review" in said
+    out = flow.resolve(findings=(("p1-r1", "in", "fixed"), ("p1-r2", "in", "open")))
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == ["p1-r2"]
 
 
 # --- the answers that do not count ------------------------------------------------------

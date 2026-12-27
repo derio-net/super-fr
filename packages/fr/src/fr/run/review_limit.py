@@ -159,8 +159,23 @@ def open_findings(
 # --- the question -----------------------------------------------------------------
 
 
-def _question(key: str, request: RemoteWriteRequest, used: int, still: Open, why: str) -> str:
+def _question(
+    key: str, request: RemoteWriteRequest, used: int, still: Open, why: str, moved: str
+) -> str:
+    """`moved`: the checked commit, when the code has changed since."""
     rid = request.id
+    marks = [
+        "    the findings listed here, and no other, are recorded out of scope as the "
+        "operator's decision, listed in the PR as known open defects and filed as issues at "
+        "close-out"
+    ]
+    if moved:
+        undone = f"the change made since the checked commit {moved[:12]} must be taken back"
+        marks = (
+            [*marks, f"    {undone} first: it is not part of what was reviewed"]
+            if request.targets
+            else [f"    nothing is open, so nothing is recorded. All this does: {undone}"]
+        )
     return "\n".join(
         [
             f"{key}: the review took its {used} rounds. Still open:",
@@ -169,9 +184,7 @@ def _question(key: str, request: RemoteWriteRequest, used: int, still: Open, why
             f"fr asks the operator once: request {rid}. Ask with your harness's question tool, "
             "put the request id in the question, and offer exactly these two options:",
             f"  {MARK} {rid}",
-            "    the findings listed here, and no other, are recorded out of scope as the "
-            "operator's decision, listed in the PR as known open defects and filed as issues at "
-            "close-out",
+            *marks,
             f"  {ONE_MORE} {rid}",
             "    one more fix check, or one more whole review; what is open after it is marked "
             "without a second question, findings it raises included",
@@ -255,6 +268,7 @@ def _ask(
     env: Mapping[str, str],
     *,
     recorded: bool,
+    moved: bool = False,
 ) -> str:
     """Ask the operator about the open findings `about`, with the request that asks about them
     already or a new one: `LimitReachedError` with the question, or the request's id where fr
@@ -289,18 +303,20 @@ def _ask(
     if not readable:
         return request.id
     why = asked.said.get(request.id, "")
-    raise LimitReachedError(_question(key, request, used, still, why))
+    at = ticket.checked_head if moved else ""
+    raise LimitReachedError(_question(key, request, used, still, why, at))
 
 
 # --- one round more -----------------------------------------------------------------
 
 
 def allow(
-    root: Path, state: RunState, owner: str, key: str, env: Mapping[str, str]
+    root: Path, state: RunState, owner: str, key: str, env: Mapping[str, str], *, moved: bool
 ) -> dict[str, str]:
     """What the round about to be opened records of its permission: nothing below the limit,
     else the request the operator answered, or could not be read answering. `LimitReachedError`
-    when there is to be no such round. `state` holds the unit's settled rounds."""
+    when there is to be no such round. `state` holds the unit's settled rounds; `moved`: the
+    code changed since the checked commit."""
     used = fix_check.rounds_used(state, owner, key)
     given = grants(state, owner, key)
     if used < _limit(given):
@@ -310,6 +326,8 @@ def allow(
     back = (
         f"Bring the code back to the checked commit {last.checked_head[:12]} (`git revert`) and "
         "resolve the review; one that was abandoned is issued again over that code at no cost"
+        if moved
+        else "Resolve the review"
     )
     target = review_of(key, last)
     assert target is not None
@@ -337,7 +355,7 @@ def allow(
                 f"{key}: the operator chose {chosen}, so there is no further round. {back}: fr "
                 "marks what is open."
             )
-    rid = _ask(root, state, key, last, asked, new, still, used, env, recorded=False)
+    rid = _ask(root, state, key, last, asked, new, still, used, env, recorded=False, moved=moved)
     if any(g.allowed == UNREAD for g in given.values()):
         raise LimitReachedError(
             "\n".join(
@@ -383,7 +401,7 @@ def before_issue(
     if last is None:
         return state, {}
     if not fix_check.counted(last, ticket.code_tree):
-        return state, allow(root, state, owner, key, env)
+        return state, allow(root, state, owner, key, env, moved=True)
     try:
         answers = _asked(root, state, owner, key, last, env).answers
     except RunStateError:

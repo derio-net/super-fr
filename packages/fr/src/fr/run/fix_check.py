@@ -396,7 +396,8 @@ def open_round(
             "nothing to compare the fix with. Abandon and reissue the review."
         )
     settled = tickets.replace(state, key, held.model_copy(update={"ticket": ticket}))
-    allowed = review_limit.allow(root, settled, owner.id, key, env)
+    moved = tree != ticket.checked_tree
+    allowed = review_limit.allow(root, settled, owner.id, key, env, moved=moved)
     round_ = Round(
         number=rounds_used(settled, owner.id, key) + 1,
         start=start,
