@@ -296,8 +296,9 @@ the pull request's labels from the forge.
 To request a particular number, use `fr triage queue release --version <X>`.
 It does not bypass a gate: while a gate holds the final, an asked final is refused
 and the ask is dropped, shown as a Need. Ask again once the gate has passed. When a gate's state
-or a pull request cannot be read, nothing is made, but the ask stands and a later pass tries
-again.
+cannot be read, an asked final is not made, but the ask stands and a later pass tries again; an
+asked release candidate can still be made. A pull request that cannot be read does the same under
+`repo`; under quiet neither is made, and the ask stands.
 Neither the release workflow nor `fr release status` reads an old queue hold.
 
 ## How do you see what a run still owes?

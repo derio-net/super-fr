@@ -336,6 +336,7 @@ class QueuePlan:
     # (`approval.undecided_why`): the pass says nothing new of them on the PR
     # (`queue_comment.CommentBook`)
     unread: frozenset[str] = frozenset()
+    train_waits: bool = False  # the open train stays as it is on such a read (`_unread_train`)
 
 
 # ------------------------------------------------------------------ reading
@@ -1152,7 +1153,8 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
         return replace(_tail(record, rep, qs, actions, entries), releasing=True)
     if still := _unread_train(rep, qs):  # neither landed, rebuilt nor ended on a failed read
         actions += _unread_warns(qs, record, still)
-        return _tail(record, rep, qs, actions, [*still, *(k for k in entries if k not in still)])
+        plan = _tail(record, rep, qs, actions, [*still, *(k for k in entries if k not in still)])
+        return replace(plan, train_waits=True)
     bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once

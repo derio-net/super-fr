@@ -851,12 +851,12 @@ def test_a_build_refused_for_stall_hours_is_a_need_on_the_page_too(
         assert needs(12) == ([], [])
     assert needs(13) == ([], []) and REPO in driver._told.refused_builds
     # l-errors-r11, l-tests-r12: a train that waits on a failed read keeps it, an idle queue not
-    for unread in (frozenset({"b1"}), frozenset()):
+    for waits in (True, False):
         with monkeypatch.context() as m:
-            m.setattr(WaveDriver, "_queue_gate", lambda self, q, facts, unread=unread: replace(
-                q, actions=(), unread=unread))  # fmt: skip
+            m.setattr(WaveDriver, "_queue_gate", lambda self, q, facts, waits=waits: replace(
+                q, actions=(), unread=frozenset({"b9"}), train_waits=waits))  # fmt: skip
             needs(14)
-        assert (REPO in driver._told.refused_builds) is bool(unread)
+        assert (REPO in driver._told.refused_builds) is waits
     needs(14)
     assert REPO in driver._told.refused_builds
     monkeypatch.setattr(queue_exec, "build", lambda *a, **kw: [])

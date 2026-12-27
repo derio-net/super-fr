@@ -664,7 +664,7 @@ def test_a_train_stays_as_it_is_while_a_members_approval_is_unread(
     unread = _unread(snap, members[which], verdict=verdict)
     plan = plan_queue(unread)
     (warn,) = plan.actions
-    assert warn.kind == "queue-warn" and warn.key
+    assert warn.kind == "queue-warn" and warn.key and plan.train_waits
     reason = "HTTP 502" if verdict is UNREAD else "remove x.yaml from the fr branch"
     assert reason in warn.detail
     assert f"take the approved-fr label off {members[which]}" in warn.detail
@@ -753,7 +753,9 @@ def test_what_only_a_page_did_not_read_is_no_need() -> None:
 
 def test_a_pr_not_in_a_train_does_not_join_one_while_its_approval_is_unread() -> None:
     snap = _unread(_abc(), "a")
-    assert _one(plan_queue(snap), "queue-build").entries == ("b", "c")
+    plan = plan_queue(snap)
+    assert _one(plan, "queue-build").entries == ("b", "c")
+    assert plan.unread and not plan.train_waits
     said = "waiting: whether its approved-fr label counts was not read"
     assert states(snap)["a"].startswith(said)
 

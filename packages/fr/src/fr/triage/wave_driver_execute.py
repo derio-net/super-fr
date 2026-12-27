@@ -318,7 +318,7 @@ class ExecuteMixin(DriverState):
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
                                 acted = acted or line not in executor.quiet  # p2-r3
-                            if executor.build_tried or qplan.unread:  # or its train waits
+                            if executor.build_tried or qplan.train_waits:
                                 tried.add(qplan.repo)
                             if executor.release_left:
                                 left[qplan.repo] = executor.release_left

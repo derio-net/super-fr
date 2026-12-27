@@ -41,7 +41,7 @@ _WHY_LIMIT = 4000  # more than any reason with its remedy: git's words may be lo
 def _shown(text: str, limit: int) -> str:
     """*text*, which may hold a file name any writer of `fr` chose, safe to print: each byte that
     is not UTF-8 as an escape (`\\udce9`), and no control character (`safe_reason`). A path is
-    shown by `plain` first, so that one never reads as another."""
+    shown by `plain_path` first, so that one never reads as another."""
     return safe_reason(text.encode("utf-8", "backslashreplace").decode(), limit)
 
 
