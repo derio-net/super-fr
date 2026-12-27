@@ -632,3 +632,318 @@ Steps are compared whole. The tagged case of test_the_na_counts_only_for_the_sam
 ### le-rev2-17-resolved · finding [fixed] · resolves le-rev2-17: A journal below the old root is dropped when the merge commit also has one at the present root (phase 2)
 
 test_a_journal_below_the_old_root_beside_one_at_the_present_root_is_read_too
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-1 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-1 · finding [open] (reviewer: in scope) · The exit-gates page says the driver makes the check fr gate pass makes, but the driver now leaves out evidence from before the merge
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-2 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-2 · finding [open] (reviewer: in scope) · The fr-triage skill and the index page still give the old rule for an automatic pass
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-3 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-3 · finding [open] (reviewer: in scope) · Three pages advise fr gate pass for an unknown landing also under stealth, where it is refused
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-4 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-4 · finding [open] (reviewer: in scope) · The writer-trust page says a rewritten fr branch may give the logged commit other text
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-5 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-5 · finding [open] (reviewer: in scope) · Under stealth an unreadable origin makes the driver read the product repository's push log, and the wrong reason is kept
+
+Round 1, errors.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-6 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-6 · finding [open] (reviewer: in scope) · What cannot be read at the landing holds the gate for good, blamed on the default branch and with no way out
+
+Round 1, errors, docs-accuracy (round 2).
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-7 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-7 · finding [open] (reviewer: in scope) · A git that times out is reported as a missing commit
+
+Round 1, errors.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-8 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-8 · finding [open] (reviewer: in scope) · A forge error whose text changes repeats the once-only report on every pass
+
+Round 1, errors.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-9 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-9 · finding [open] (reviewer: in scope) · A walk another feature recorded before the landing passes the gate when its fragment was edited in between
+
+Round 1, security.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-10 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-10 · finding [open] (reviewer: in scope) · A stealth tracking URL's credentials reach the held report and the driver log
+
+Round 1, security.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-11 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-11 · finding [open] (reviewer: in scope) · The landing cursor's spec path is not checked, so a file outside the snapshot is read
+
+Round 1, security.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-12 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-12 · finding [open] (reviewer: in scope) · The batch route remembers a failed landing read until a tip moves
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-13 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-13 · finding [open] (reviewer: in scope) · Ten stated guards have no test that fails when they are removed (l-tests-r2 to r11)
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-14 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-14 · finding [open] (reviewer: in scope) · The once-only key is the exception type alone, so a lasting failure after a passing one is never reported
+
+Round 2, errors.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-15 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-15 · finding [open] (reviewer: in scope) · Every fragment version of fr is read again for each loose PR on each pass, about 1.8 s each
+
+Round 2, security.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-16 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-16 · finding [open] (reviewer: in scope) · The wave-driver page says an ops-held gate is never reported, but with an unknown landing it is
+
+Round 2, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-17 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-17 · finding [open] (reviewer: in scope) · A sentence still promises the pass by hand, and then the walker alone, under every placement
+
+Round 2, docs-accuracy, errors (round 3).
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-18 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-18 · finding [open] (reviewer: in scope) · Under stealth the report names a walker whose pass is refused there
+
+Round 2, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-19 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-19 · finding [open] (reviewer: in scope) · No route test edits the run cursor after the landing
+
+Round 2, tests.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-20 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-20 · finding [open] (reviewer: in scope) · Op evidence recorded after the merge is never read under quiet or stealth
+
+Round 2, tests.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-21 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-21 · finding [open] (reviewer: in scope) · The after-merge plan journal is the feature's first, not the run's plan's, so a sibling plan's evidence passes a gate
+
+Round 3, all four.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-22 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-22 · finding [open] (reviewer: in scope) · An ops-post gate whose ops cannot be read is held with no report, or with one that names a refused command under stealth
+
+Round 3, errors, docs-accuracy, security, tests (round 4).
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-23 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-23 · finding [open] (reviewer: in scope) · The pages say fr writes no label under stealth, but the driver can pass a gate there from outside the workspace
+
+Round 3, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-24 created=2026-12-27T00:07:54+00:00 state=open review_scope=out -->
+### le-lens-24 · finding [open] (reviewer: out of scope) · Inside a stealth workspace the driver's refused pass ends the whole pass
+
+Round 3, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-25 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-25 · finding [open] (reviewer: in scope) · No test reads two landings of one repository
+
+Round 3, tests.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-26 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-26 · finding [open] (reviewer: in scope) · No test breaks a file at the default branch's tip under repo
+
+Round 3, tests.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-27 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-27 · finding [open] (reviewer: in scope) · A plan or spec name with a dot reads the wrong after-merge journal or none
+
+Round 4, errors, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-28 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-28 · finding [open] (reviewer: in scope) · In a stealth workspace the refused label ends the pass, and the refused gate pass is said on every pass
+
+Round 4, errors, docs-accuracy, security, tests.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-29 created=2026-12-27T00:07:54+00:00 state=open review_scope=out -->
+### le-lens-29 · finding [open] (reviewer: out of scope) · The pages do not say that the driver passes no gate a run published as typed obligations
+
+Round 4, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-30 created=2026-12-27T00:07:54+00:00 state=open review_scope=out -->
+### le-lens-30 · finding [open] (reviewer: out of scope) · In a stealth workspace a refused claim write ends the pass before its gates
+
+Round 4, author of the fixes.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-31 created=2026-12-27T00:07:54+00:00 state=open review_scope=in -->
+### le-lens-31 · finding [open] (reviewer: in scope) · A healthy fix with no plan is reported as having unreadable operations, with a command that refuses it
+
+Round 5, security.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-27T00:07:54+00:00 -->
+### lens-review-1 · review · Lens review: 57 findings over five rounds, all fixed; none in the sixth
+
+The lenses docs-accuracy, errors, security and tests, each with a fresh reviewer in every round: 22 findings, 9, 10, 15, 1, then none. Several reviewers often found the same fault, so the 57 are 31 entries here (le-lens-<n>); fr matches reviewer ids with the last round only. main was merged before the fourth round.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-1-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-1 -->
+### le-lens-1-resolved · finding [fixed] · resolves le-lens-1: The exit-gates page says the driver makes the check fr gate pass makes, but the driver now leaves out evidence from before the merge
+
+The page says which of the two is stricter.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-2-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-2 -->
+### le-lens-2-resolved · finding [fixed] · resolves le-lens-2: The fr-triage skill and the index page still give the old rule for an automatic pass
+
+Both say that the evidence must come from after the merge, with the two exceptions.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-3-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-3 -->
+### le-lens-3-resolved · finding [fixed] · resolves le-lens-3: Three pages advise fr gate pass for an unknown landing also under stealth, where it is refused
+
+The way out is stated per placement.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-4-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-4 -->
+### le-lens-4-resolved · finding [fixed] · resolves le-lens-4: The writer-trust page says a rewritten fr branch may give the logged commit other text
+
+It now says that the landing becomes unknown and the gate is held.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-5-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-5 -->
+### le-lens-5-resolved · finding [fixed] · resolves le-lens-5: Under stealth an unreadable origin makes the driver read the product repository's push log, and the wrong reason is kept
+
+test_under_stealth_an_unreadable_origin_reads_no_log_and_keeps_nothing
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-6-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-6 -->
+### le-lens-6-resolved · finding [fixed] · resolves le-lens-6: What cannot be read at the landing holds the gate for good, blamed on the default branch and with no way out
+
+Fixed by rule in the second round: every read at the landing raises LandingReadError. A parametrized test over the kinds, both routes.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-7-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-7 -->
+### le-lens-7-resolved · finding [fixed] · resolves le-lens-7: A git that times out is reported as a missing commit
+
+test_a_git_that_cannot_answer_is_said_so_never_a_missing_commit
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-8-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-8 -->
+### le-lens-8-resolved · finding [fixed] · resolves le-lens-8: A forge error whose text changes repeats the once-only report on every pass
+
+Unknown.cause. test_a_reason_whose_text_changes_is_reported_once_across_passes
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-9-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-9 -->
+### le-lens-9-resolved · finding [fixed] · resolves le-lens-9: A walk another feature recorded before the landing passes the gate when its fragment was edited in between
+
+test_a_walk_another_feature_recorded_before_the_landing_counts_nothing_once_edited
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-10-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-10 -->
+### le-lens-10-resolved · finding [fixed] · resolves le-lens-10: A stealth tracking URL's credentials reach the held report and the driver log
+
+test_a_tracking_remote_on_no_forge_is_named_without_its_credentials
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-11-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-11 -->
+### le-lens-11-resolved · finding [fixed] · resolves le-lens-11: The landing cursor's spec path is not checked, so a file outside the snapshot is read
+
+test_a_landing_cursor_whose_spec_is_outside_the_specs_is_unreadable
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-12-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-12 -->
+### le-lens-12-resolved · finding [fixed] · resolves le-lens-12: The batch route remembers a failed landing read until a tip moves
+
+test_a_landing_read_that_failed_once_is_read_again
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-13-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-13 -->
+### le-lens-13-resolved · finding [fixed] · resolves le-lens-13: Ten stated guards have no test that fails when they are removed (l-tests-r2 to r11)
+
+One test or case each, every one seen to fail on its mutant. They showed that a held gate's report was printed on every pass; fixed.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-14-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-14 -->
+### le-lens-14-resolved · finding [fixed] · resolves le-lens-14: The once-only key is the exception type alone, so a lasting failure after a passing one is never reported
+
+The key holds forge_error_kind too.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-15-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-15 -->
+### le-lens-15-resolved · finding [fixed] · resolves le-lens-15: Every fragment version of fr is read again for each loose PR on each pass, about 1.8 s each
+
+Kept per landing commit, 64 at most.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-16-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-16 -->
+### le-lens-16-resolved · finding [fixed] · resolves le-lens-16: The wave-driver page says an ops-held gate is never reported, but with an unknown landing it is
+
+Reworded.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-17-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-17 -->
+### le-lens-17-resolved · finding [fixed] · resolves le-lens-17: A sentence still promises the pass by hand, and then the walker alone, under every placement
+
+Reworded; the parenthesis is gone.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-18-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-18 -->
+### le-lens-18-resolved · finding [fixed] · resolves le-lens-18: Under stealth the report names a walker whose pass is refused there
+
+The report says that a person changes the label.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-19-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-19 -->
+### le-lens-19-resolved · finding [fixed] · resolves le-lens-19: No route test edits the run cursor after the landing
+
+test_a_cursor_edited_after_the_landing_drops_no_op_the_gate_asks_for
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-20-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-20 -->
+### le-lens-20-resolved · finding [fixed] · resolves le-lens-20: Op evidence recorded after the merge is never read under quiet or stealth
+
+test_an_op_closed_after_the_landing_counts
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-21-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-21 -->
+### le-lens-21-resolved · finding [fixed] · resolves le-lens-21: The after-merge plan journal is the feature's first, not the run's plan's, so a sibling plan's evidence passes a gate
+
+Read by name, at the tip and at the landing. test_only_the_runs_own_plan_journal_closes_its_op
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-22-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-22 -->
+### le-lens-22-resolved · finding [fixed] · resolves le-lens-22: An ops-post gate whose ops cannot be read is held with no report, or with one that names a refused command under stealth
+
+Reported for the unscoped gate, one environment's and the run's own, on each placement; one parametrized test.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-23-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-23 -->
+### le-lens-23-resolved · finding [fixed] · resolves le-lens-23: The pages say fr writes no label under stealth, but the driver can pass a gate there from outside the workspace
+
+The sentences name fr gate pass and the walkers.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-24-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-24 -->
+### le-lens-24-resolved · finding [fixed] · resolves le-lens-24: Inside a stealth workspace the driver's refused pass ends the whole pass
+
+Fixed here, since the brief asks for small findings to be fixed in this PR.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-25-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-25 -->
+### le-lens-25-resolved · finding [fixed] · resolves le-lens-25: No test reads two landings of one repository
+
+test_two_landings_of_one_repository_hold_their_own_walks
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-26-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-26 -->
+### le-lens-26-resolved · finding [fixed] · resolves le-lens-26: No test breaks a file at the default branch's tip under repo
+
+test_under_repo_a_spec_broken_at_the_tip_is_the_default_branchs
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-27-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-27 -->
+### le-lens-27-resolved · finding [fixed] · resolves le-lens-27: A plan or spec name with a dot reads the wrong after-merge journal or none
+
+Only the kind's own suffix is taken off. Tests with p.2 beside p, and a dotted spec.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-28-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-28 -->
+### le-lens-28-resolved · finding [fixed] · resolves le-lens-28: In a stealth workspace the refused label ends the pass, and the refused gate pass is said on every pass
+
+One helper says each refusal once. Whole two-pass drives with the real policy and guard.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-29-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-29 -->
+### le-lens-29-resolved · finding [fixed] · resolves le-lens-29: The pages do not say that the driver passes no gate a run published as typed obligations
+
+Both pages say it, with the way to pass such a gate.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-30-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-30 -->
+### le-lens-30-resolved · finding [fixed] · resolves le-lens-30: In a stealth workspace a refused claim write ends the pass before its gates
+
+Reported per member. Fixed here for the same reason.
+
+<!-- fr:journal kind=finding scope=plan id=le-lens-31-resolved created=2026-12-27T00:07:54+00:00 state=fixed resolves=le-lens-31 -->
+### le-lens-31-resolved · finding [fixed] · resolves le-lens-31: A healthy fix with no plan is reported as having unreadable operations, with a command that refuses it
+
+Nothing is said of it, as before this feature; an unknown landing names the route of each kind of run.

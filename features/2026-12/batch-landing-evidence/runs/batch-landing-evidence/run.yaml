@@ -3,7 +3,7 @@ run: 2026-12-batch-landing-evidence
 workflow: fr-goal@2
 branch: feat/batch-landing-evidence
 started: '2026-12-26T09:09:42+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -1329,8 +1329,8 @@ steps:
           returned: '2026-12-26T17:34:26+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-26T17:34:39+00:00'
+    state: done
+    at: '2026-12-27T00:08:03+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1642,8 +1642,18 @@ steps:
             predecessor: e6804468e494de219eb566fb0ae3bb6c31f0e7130ff7a014ed47166e6eb53300
             revision: 3570ff5593e6f5992ad78070800a78cc8318ca964afdff673317e1b3a8814eb8
             transitions: []
+            receipt: 05e645d9ec354d920d06e8ebd7fa1954e4546dbb671fec1a4d37ca08545eb227
+            results: {}
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 7efaf00e-26b5-4933-8935-cfd785ee75e5
+          returned: '2026-12-27T00:08:01+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocs6,errors=LensErrors6,security=LensSecurity6,tests=LensTests6
+          findings: none
+          lenses: docs-accuracy=19:none;errors=29:none;security=30:none;tests=29:none
   deliver:
     state: pending
 execution:
