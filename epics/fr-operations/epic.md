@@ -53,6 +53,7 @@ progress across a scope unless repositories have an explicit dependency.
 |----|----------|---------|
 | D1 | During stabilisation and until the stable tag is confirmed, admit candidate fixes and changes that add no new stable-blocking gates. Hold unrelated changes that introduce such gates. Development and PR checks can continue within operator limits. A failed or unreadable required gate blocks stable; a deadline prompts investigation, not a waiver. | stable-admission |
 | D2 | Target a stable release for each wave. As slots free up, later waves may build and run PR checks, but their PRs introducing new stable blockers stay outside the queue until the prior wave clears and its stable release is published. | wave-release-goal |
+| D3 | Use one prioritised Roadmap from exploration through delivery. An initiative can be ranked before its wayfinding chart is published or split into issues. Show its lifecycle stage separately from its priority. | unified-roadmap |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -61,7 +62,7 @@ progress across a scope unless repositories have an explicit dependency.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q3 | Should Roadmap include unpublished wayfinding charts, and if so should they compete for rank with tracked work or appear separately? | |
+| Q4 | When should a saved wayfinding chart first appear on the local Roadmap: automatically as unranked, or only when deliberately added? | |
 
 ## Non-goals
 
