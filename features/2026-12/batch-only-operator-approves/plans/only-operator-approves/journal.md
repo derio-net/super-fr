@@ -2045,3 +2045,16 @@ The table is gone. The page gives the three answers a page shows, says that the 
 ### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: fr-triage.md says the row about who added the label wins over a later push in a repo with approvers:, which reads as approved for a listed login's label after a push, but the board shows it as not read (recorded) or not counted (none)
 
 The table is gone. The page gives the three answers a page shows, says that the driver decides, and that a page can ask for a label the driver still counts.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-27T10:25:29+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · fr-triage.md says a PR added to the queue follows the table in a repo with approvers:, where not counted means a Reviewer card and a Need, but such a PR gets neither: only its queue line says the label does not count
+
+**l-docs-accuracy-r10 · low · `docs/explainers/fr-triage.md:575-576`, with the bullets at `:559-565`**
+- **Page:** "A pull request that you added to the queue follows the table only in a repo with the list." The bullets say that "not counted" means a card in the Reviewer lane and a Need, both with the reason.
+- **Case (I ran it):** a repo with the list, and a PR added with `queue add` whose `approved-fr` label does not count. I tried a label by an unlisted login, and an unrecorded label followed by a push. The queue shows `unapproved: <why>` both times, and `needs_you` returns nothing.
+- **Code:** lanes and approval Needs are made only for batches. `needs_you` walks `snap.queue`, which holds batch PRs (`packages/fr/src/fr/triage/views.py:528`), and `lane_of` takes a batch.
+- **Effect:** someone who added a PR waits for a Need or a Reviewer card that never comes. Only the queue line says that the label must be added again.
+- **Fix:** after "only in a repo with the list", add: "It is in no lane and is never an approval Need: only its line in the queue says that the label does not count, and why."
+- **Scope:** `in`, because 7a104458db wrote both the bullets and this sentence.
+
+I changed nothing in the worktree. An untracked `.coverage.CMP00E04C683CA7_local.pid75556…` file appeared there while I worked. I ran no pytest, so I left it.
