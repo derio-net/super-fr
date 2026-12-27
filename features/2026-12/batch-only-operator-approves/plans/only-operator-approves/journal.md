@@ -1680,3 +1680,19 @@ The operator chose to file an issue: derio-net can require a review from a team 
 ### phase2-round-10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2272] · resolves phase2-round-10: GitLab and Gitea lack the label-event and PR-by-head reads, so a pass label cannot be counted there (phase 2)
 
 Handed off by the operator as https://github.com/derio-net/super-fr/issues/2272.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-27T08:33:21+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · Under a counting preapproved-fr, a failed push or permission read voids and removes an approver's own approved-fr added again at the live diff, instead of waiting
+
+**l-errors-r1: medium. `packages/fr/src/fr/triage/approval.py:362-368`**
+- **What goes wrong:** when `preapproved-fr` counts, a failed read makes the driver remove an approver's own valid approval.
+- **Case (I ran it, for a batch PR and an operator entry):**
+  1. A record exists at head A, and a push then changes the diff to B.
+  2. `op`, who is on the list, adds `approved-fr` again at B.
+  3. On the next pass, reading the branch's pushes gives HTTP 503.
+  4. The driver voids the approval, removes `op`'s label and comments "approval voided … label it approved-fr again".
+- **Same case without `preapproved-fr`:** the answer is "not counted this pass: … HTTP 503", and nothing is written.
+- **By reading:** a failed permission read for a second approver takes the same path.
+- **Why it is wrong:** R3 says that when fr cannot read what was labelled, the record stays. `shape.md` says "a read that fails → unknown, nothing ends", which this contradicts.
+- **Fix:** in that branch, when `by.unread` or `again.unread` is set, return an unread `Unlabelled` that ends nothing. Keep the void only when the answer was read. `tests/unit/test_approver_verdict.py:309` pins the current behaviour for the 503, so split that case from `pushes=None`.
+- **Scope:** in, because this branch is new here.
