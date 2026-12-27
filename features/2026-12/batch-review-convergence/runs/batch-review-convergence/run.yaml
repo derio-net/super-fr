@@ -1105,7 +1105,52 @@ steps:
           visual: none
           findings: p1g-r1,p1g-r2,p1g-r3,p1g-r4,p1g-r5,held-review-resolve-advice,p2d-r1,p2d-r2
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-27T15:46:30+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-27T15:46:30+00:00'
+          ticket:
+            id: 3b4e2a06708280c0fc0bdfc6bb63a8366c9b0c142b8220d1c229c7e991da63e3
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-review-convergence
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-review-convergence--review-convergence
+              journal:plan: journal:plan:2026-12-batch-review-convergence--review-convergence
+            effect: command
+            inputs:
+              plan: 3128607c6ebd9b86a0026ff615084da8fb06c12c1b395ae9d0d0fcff5a9bb27d
+              journal:plan: ca9753fe70d4321f8960bf47dc3937c387f6e05d7bcd78351c2e9891f6c56794
+            product_head: c01d8254825573374d107f7a041def3523ce94f1
+            code_tree: c4e7204344c40030db3945d903a3c007ee0d07f1ee250cd948dd62977b86ee0a
+            changes: []
+            predecessor: 5ad2a6613cf9c0060d4e6217d141ccb62185ceedb81ec6daaf35404542d8766c
+            revision: f8446ff8245b3bb4b4e7ee0b93497fd701e693e0e35a57bb49ec922001fbe7b5
+            transitions: []
   lens-review:
     state: pending
   deliver:
