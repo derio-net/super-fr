@@ -1819,3 +1819,14 @@ Every marker reader takes the author from `logins.comment_login`, which tells an
 ### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test sends a post-merge pass label through release_forge.merged_facts, so the release checker can count every hand-swapped pass, or ignore forge.comments, with all release tests green
 
 Four cases go through `merged_facts` and `waiting_prs`; each named mutation fails exactly one. ab81b47f73
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-27T08:35:26+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · approval-shell-guard.sh prints ok and exits 0 without bun, so CI's test shards pass the four-harness scenario without running its OpenCode and omp part, where the other omp scenarios exit 3 and report a skip
+
+**l-tests-r2: low. `tests/scenarios/approval-shell-guard.sh:84-85`**
+- **What goes wrong:** without `bun`, the scenario skips its OpenCode and omp part but still prints `ok: approval-shell-guard` and exits 0.
+- **Proof:** I ran it with `bun` off PATH. It printed "not run here: the OpenCode and omp bundles need bun", then `ok`.
+- **Where it happens:** `ci.yml` installs `bun` only in the `opencode-plugin-test` job, not in the `test` shards that run the scenarios. The test there discards the output, so the skip is invisible. A candidate walk on a host without `bun` would also pass the `approval-shell-guard` row, which claims all four harnesses.
+- **Limit:** the bun job does test the guard's source and checks that the bundles are fresh. What goes unproven is this scenario's check of the delivered files.
+- **Fix:** exit 3 after the Claude Code and Hermes parts, and have the test report a skip. `omp-extension.sh` and `omp-install.sh` already do this ("a skip, never a pass"). Alternatively, split the bundle part into its own scenario.
+- **Scope:** in, because the scenario is new.
