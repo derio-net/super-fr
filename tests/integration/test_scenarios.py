@@ -268,6 +268,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "review-rounds-limit",
         "review-resumed-reviewer",
         "review-upgrade-in-flight",
+        "review-reissue-lineage",
+        "review-one-procedure",
         "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
@@ -914,6 +916,16 @@ def test_review_resumed_reviewer(installed: Path, tmp_path: Path) -> None:
 def test_review_upgrade_in_flight(installed: Path, tmp_path: Path) -> None:
     """Row review-upgrade-keeps-runs (spec 2026-12-batch-review-convergence R18)."""
     _scenario("review-upgrade-in-flight", installed, tmp_path)
+
+
+def test_review_reissue_lineage(installed: Path, tmp_path: Path) -> None:
+    """Row review-reissue-keeps-findings (spec 2026-12-batch-review-convergence R14-R16)."""
+    _scenario("review-reissue-lineage", installed, tmp_path)
+
+
+def test_review_one_procedure(installed: Path, tmp_path: Path) -> None:
+    """Row review-one-procedure-everywhere (spec 2026-12-batch-review-convergence R17)."""
+    _scenario("review-one-procedure", installed, tmp_path)
 
 
 def test_run_leftovers(installed: Path, tmp_path: Path) -> None:

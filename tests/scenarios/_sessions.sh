@@ -262,9 +262,10 @@ obeyed() {
   session answer "$1" "$(check_return "$from" "$to" "$lines" none "${3:-none}")"
 }
 
-# resolve_review <reviewer> [<id>:<state>...]: the review's record, its findings tagged `in`.
+# resolve_review <reviewer> [<id>:<state>[:<same as>]...]: the review's record, its findings
+# tagged `in`, one that came back linked to the earlier finding it is.
 resolve_review() {
-  local reviewer="$1" place="" one fid state resolves="" record; shift
+  local reviewer="$1" place="" one fid state link resolves="" record; shift
   [ "$STEP" = lens-review ] && reviewer="tests=$reviewer" place=", global: true"
   [ "$STEP" = review-phase ] && place=", phase: 1"
   record="$(record_file "$STEP" "$ITEM")" || exit 1
@@ -275,8 +276,9 @@ resolve_review() {
     printf 'ticket: %s\noutcome: done\nevidence: {review: the-review, reviewer: "%s"}\n' "$(held ticket)" "$reviewer"
     printf 'journal:\n  - {kind: review, id: the-review, title: review, body: done%s}\n' "$place"
     for one in "$@"; do
-      fid="${one%%:*}" state="${one#*:}"
-      printf '  - {kind: finding, id: %s, title: finding %s, review_scope: in%s}\n' "$fid" "$fid" "$place"
+      fid="${one%%:*}" state="${one#*:}" link=""
+      case "$state" in *:*) link=", same_as: ${state#*:}" state="${state%%:*}" ;; esac
+      printf '  - {kind: finding, id: %s, title: finding %s, review_scope: in%s%s}\n' "$fid" "$fid" "$place" "$link"
       [ "$state" = open ] || resolves="$resolves  - {id: $fid, state: $state, body: as checked}"$'\n'
     done
     [ -z "$resolves" ] || printf 'resolves:\n%s' "$resolves"

@@ -27,10 +27,10 @@ three_rounds() {
     obeyed "checker-$n" open
   done
 }
-still_open() { resolve_review "${REVIEWER:-reviewer-1}" "$FID:open"; }
+still_open() { resolve_review "${REVIEWER:-reviewer-1}" "${ROW:-$FID:open}"; }
 advance() { run_fr out run advance "$RUN" "$@"; }
 known_defect() {
-  "$(candidate_python)" - "$JOURNAL" "$RUN" "$FID" <<'PY' || fail 'the marked finding'
+  "$(candidate_python)" - "$JOURNAL" "$RUN" "${1:-$FID}" <<'PY' || fail 'the marked finding'
 import sys
 from pathlib import Path
 
@@ -88,11 +88,13 @@ advance --redispatch
 require_exit 0 "$out"
 [ "$(held rounds)" = 4 ] || fail 'a reviewer lost over unchanged code costs a round'
 REVIEWER=reviewer-2
-reviewed "$REVIEWER" "$FID | in | the retry is still lost"
+# An id is never used twice (R14): the finding comes back under the next one, linked.
+reviewed "$REVIEWER" "$NEXT | in | the retry is still lost (same as $FID)"
+ROW="$NEXT:open:$FID"
 fix 5
-refused 'one more round the operator allowed is used' 'exactly one' fix_check "$FID"
+refused 'one more round the operator allowed is used' 'exactly one' fix_check "$NEXT"
 git_ci revert --no-edit HEAD >/dev/null || fail 'undo the fifth'
 still_open
 require_exit 0 "$out"
-known_defect
+known_defect "$NEXT"
 echo 'ok: review-rounds-limit'
