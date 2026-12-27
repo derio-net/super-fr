@@ -18,9 +18,16 @@ rows:
     - spec:2026-12-batch-only-operator-approves#R2
     - spec:2026-12-batch-only-operator-approves#R3
     - spec:2026-12-batch-only-operator-approves#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_approver_verdict.py#test_a_listed_logins_label_at_the_live_diff_is_recorded_then_counts
+      - super-fr:tests/unit/test_approver_verdict.py#test_a_planted_record_under_another_logins_label_is_ended
+      - super-fr:tests/unit/test_approver_verdict.py#test_without_a_list_a_recorded_approval_is_never_read_for_its_adder
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_approver_list
+    status: ci
+    notes: The verdict over a fake forge with two logins, and a scenario through the
+      installed fr
     verify: candidate
     scenario: tests/scenarios/approver-list.sh
   - id: approver-preapproval-label
