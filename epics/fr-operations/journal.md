@@ -126,3 +126,23 @@ C — Keep merging on main, but stabilise a separate, pinned release line. More 
 
 Operator answer:
 {"release":"B"}
+
+<!-- fr:journal kind=decision scope=epic id=wave-release-goal created=2026-12-27T23:29:27+00:00 decided_by=operator -->
+### wave-release-goal · decision · Q2: Target a stable release per wave; defer queue admission, not builds
+
+Q2 — When should stabilisation begin?
+
+- **A — Immediately after the first RC.** Smallest release scope, but potentially frequent interruptions to gated merges.
+- **B — After configurable limits.** For example, 24 hours since the first RC, five RCs, or ten changes since stable, whichever comes first.
+- **C — Scheduled release windows.** For example, enter stabilisation every Tuesday and Friday.
+- **D — Orchestrator discretion within hard limits.** The Orchestrator can initiate stabilisation earlier based on risk, accumulated changes or operational circumstances, but cannot postpone it beyond configured limits.
+
+In every case, reaching a limit **initiates stabilisation, never forces a stable release**. Required verification must still pass.
+
+Operator answer:
+The goal should be a Release for each Wave. So, as the Wave's issues get merged and slots free up, the wave driver/orchestrator should ban batches from following Waves that introduce blocking changes
+
+By the way, the "continuous development, with deliberate stabilisation periods" is the current operating mode for the wave driver.
+
+Operator clarification:
+"Subsequent waves must not introduce blockers": They may, and they may be built, but their PRs are just not queued until the previous Wave clears and a release is cut.
