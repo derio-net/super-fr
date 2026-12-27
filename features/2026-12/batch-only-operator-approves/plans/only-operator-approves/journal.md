@@ -1732,3 +1732,8 @@ A train with an unread member stays as it is and lands nothing; an unread PR joi
 - **What it should do:** raise `GateStateUnknownError` with the rate limit as the reason. On main, every failed read here raised. fr's own client looks for "http 404" and does not take this text for a 404, so the two readers disagree.
 - **Fix:** match `"http 404"` or `"not found"`, as `_is_404` does. Add a row with this text to the shared table.
 - **Scope:** in, because the 404 branch is new here.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-27T08:34:05+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: The release checker reads any failed permission read whose text contains "404" (such as a rate limit naming a user ID) as no write access, so a passed gate is held as a fact instead of unknown
+
+The checker matches `http 404` or `not found`, as fr's client does. The rate-limit text is a row of gate_pass_table. ca63f19c5f
