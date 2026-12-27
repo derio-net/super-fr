@@ -1701,3 +1701,19 @@ Handed off by the operator as https://github.com/derio-net/super-fr/issues/2272.
 ### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: Under a counting preapproved-fr, a failed push or permission read voids and removes an approver's own approved-fr added again at the live diff, instead of waiting
 
 A failed push, permission or git read ends, voids and writes nothing; the next pass reads again. Tests: test_approver_verdict, test_operator_reads. ca63f19c5f
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-27T08:33:39+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · In a repo with approvers:, one failed label-event or push read takes a member out of the running train, which ends the train or rebuilds the PRs behind it and discards their CI
+
+**l-errors-r2: medium. `packages/fr/src/fr/triage/wave_queue.py:1105-1107`, fed by `wave_driver_snapshot.py:180`**
+- **What goes wrong:** in a repo with the list, one failed label-event or push read takes a PR out of the running train. That discards CI, also for PRs whose own reads succeeded.
+- **Case (I ran the planner with an unread verdict for `a`):**
+
+| Train | With the read | When `a` is unread |
+|---|---|---|
+| `a, b`, slot 1 green, slot 2 testing | nothing to do | `build b` on main again |
+| `a` alone, testing | nothing to do | "the train ends: no member is left in it", then a new train of `b, c` |
+
+- **Why it is new:** before this change, a recorded approval needed no forge read.
+- **Fix:** mark the verdict as unread. While a train member's approval is unread, leave the train as it is and land nothing. The next pass already reads the repo again.
+- **Scope:** in, because the per-pass check of recorded approvals is new here.
