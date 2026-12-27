@@ -1814,3 +1814,8 @@ Every marker reader takes the author from `logins.comment_login`, which tells an
   - no comment with `comments: off` in the settings gives the label;
   - a failed comment read raises `GateStateUnknownError`.
 - **Scope:** in, because this change wrote the wiring.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-27T08:35:17+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test sends a post-merge pass label through release_forge.merged_facts, so the release checker can count every hand-swapped pass, or ignore forge.comments, with all release tests green
+
+Four cases go through `merged_facts` and `waiting_prs`; each named mutation fails exactly one. ab81b47f73
