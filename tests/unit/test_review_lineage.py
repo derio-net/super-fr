@@ -254,6 +254,29 @@ def test_a_marked_finding_that_came_back_is_one_known_open_defect() -> None:
     assert known_open_defects(entries) == ["p1-r2"]
 
 
+def test_journal_check_lists_a_finding_that_came_back_once(tmp_path: Path, monkeypatch) -> None:
+    """`fr journal check` names each out-of-scope line of findings once, as its newest."""
+    import subprocess
+
+    from fr.artifacts.paths import ARTIFACT_ROOT
+    from fr.cli import app
+    from fr.journal.model import JournalEntry, append_journal_entry
+    from typer.testing import CliRunner
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / ARTIFACT_ROOT / "journals" / "plans" / "S.md"
+    marked = JournalEntry(
+        kind="finding", scope="plan", id="p1-r2-out", created="2026-12-27T00:00:01+00:00",
+        title="marked", phase=1, resolves="p1-r2", state="open", out_of_scope=True,
+        answered_by="operator",
+    )  # fmt: skip
+    for entry in (_entry("p1-r1"), _entry("p1-r2", same_as="p1-r1"), marked):
+        append_journal_entry(path, "S", entry)
+    out = CliRunner().invoke(app, ["journal", "check", "--scope", "plan", "--slug", "S"])
+    assert "1 out-of-scope finding(s): p1-r2" in out.output, out.output
+
+
 def _reissued(flow: Flow) -> None:
     flow.review(
         "reviewer-1", f"{flow.first} | in | the token is logged", f"{_second(flow)} | in | b"

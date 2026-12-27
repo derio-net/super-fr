@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fr.artifacts.clean_layout import unlinked
 from fr.artifacts.layout import layout_for
-from fr.journal.model import JournalParseError, effective_finding_states, parse_journal
+from fr.journal.model import JournalParseError, effective_finding_states, parse_journal, superseded
 from fr.record.model import RecordError, load_record
 from fr.run.followup import DEBUG, is_debug
 from fr.run.model import RunStateError, load_run_state
@@ -47,8 +47,14 @@ def checklist(root: Path, run: str) -> list[str]:
     if any(e.scope != "debug" for e in entries) or len({e.id for e in entries}) != len(entries):
         raise ValueError("ambiguous or foreign debug entries")
     states = effective_finding_states(entries)
+    gone = superseded(entries)  # a finding that came back is one fix, its newest
     fixes = [
-        e for e in entries if e.kind == "finding" and not e.resolves and states.get(e.id) == "fixed"
+        e
+        for e in entries
+        if e.kind == "finding"
+        and not e.resolves
+        and e.id not in gone
+        and states.get(e.id) == "fixed"
     ]
     if sum(e.kind == "root-cause" for e in entries) != 1:
         raise ValueError("need one confirmed root-cause")
