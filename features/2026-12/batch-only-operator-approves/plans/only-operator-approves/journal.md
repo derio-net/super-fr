@@ -1722,3 +1722,13 @@ A failed push, permission or git read ends, voids and writes nothing; the next p
 ### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: In a repo with approvers:, one failed label-event or push read takes a member out of the running train, which ends the train or rebuilds the PRs behind it and discards their CI
 
 A train with an unread member stays as it is and lands nothing; an unread PR joins none. Tests: test_wave_queue_trains, test_triage_batch_drive_cmd. ca63f19c5f
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-27T08:33:56+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · The release checker reads any failed permission read whose text contains "404" (such as a rate limit naming a user ID) as no write access, so a passed gate is held as a fact instead of unknown
+
+**l-errors-r3: medium. `scripts/release_forge.py:257`**
+- **What goes wrong:** the release checker takes any failure whose text contains "404" as "this login has no write access".
+- **Case (I ran it):** the permission read fails with `gh: API rate limit exceeded for user ID 14049821. (HTTP 403)`. `gate_passes_vouched` returns `[]`, so a passed gate is read as held, as a fact. The answer is also cached for that login for the rest of the check.
+- **What it should do:** raise `GateStateUnknownError` with the rate limit as the reason. On main, every failed read here raised. fr's own client looks for "http 404" and does not take this text for a 404, so the two readers disagree.
+- **Fix:** match `"http 404"` or `"not found"`, as `_is_404` does. Add a row with this text to the shared table.
+- **Scope:** in, because the 404 branch is new here.
