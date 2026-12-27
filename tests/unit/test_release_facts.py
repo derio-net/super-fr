@@ -312,18 +312,20 @@ def test_under_quiet_a_pr_that_cannot_be_read_builds_no_slot(
 def test_under_quiet_a_commit_whose_pr_is_unknown_builds_no_slot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The same, for a commit whose subject names no PR either; labels stay a gate's matter."""
+    """Lens l-errors-r6: whatever its subject names, which may be another PR; labels stay a
+    gate's matter."""
     client = FakeClient({7: _view(None)})
     assert "labels of PR #7" in str(_inputs(monkeypatch, client, placement="quiet").unknown)
     client.commit_error = FORGE_ERRORS[0]("HTTP 502")
-    assert _inputs(monkeypatch, client, placement="quiet").merged  # its subject names #7
-    unnamed = [release_facts.Landing("d" * 40, "2026-12-02T00:00:00Z", None)]
-    monkeypatch.setattr(release_facts, "landings", lambda c, since, default: unnamed)
-    with pytest.raises(ReleaseProgramError, match=f"commit {'d' * 12} .*HTTP 502"):
-        release_facts.release_inputs(
-            FakeCheckout(), client, "o/r", "main", (),  # type: ignore[arg-type]
-            placement="quiet", envs=None, envs_missing=None,
-        )  # fmt: skip
+    assert _inputs(monkeypatch, client).merged  # under `repo` its subject's #7 counts
+    for named in (7, None):
+        landing = release_facts.Landing("d" * 40, "2026-12-02T00:00:00Z", named)
+        monkeypatch.setattr(release_facts, "landings", lambda c, since, default, x=landing: [x])
+        with pytest.raises(ReleaseProgramError, match=f"commit {'d' * 12} .*HTTP 502"):
+            release_facts.release_inputs(
+                FakeCheckout(), client, "o/r", "main", (),  # type: ignore[arg-type]
+                placement="quiet", envs=None, envs_missing=None,
+            )  # fmt: skip
 
 
 def test_labels_that_were_not_read_are_unknown_never_no_gate(

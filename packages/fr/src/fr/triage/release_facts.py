@@ -178,8 +178,7 @@ def release_inputs(
             brought = [int(p["number"]) for p in merges if p["base"] == default]
         except _ERRORS as exc:
             why = f"the PR of commit {commit.sha[:12]} could not be read ({safe_reason(exc)})"
-            if commit.named is None:
-                _need_its_fragment(fr_sha, why, exc)
+            _need_its_fragment(fr_sha, why, exc)  # its subject may name another PR
             unknown = unknown or why
             brought = []
         for number in brought or ([] if commit.named is None else [commit.named]):
