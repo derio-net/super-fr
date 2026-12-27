@@ -62,7 +62,10 @@ rows:
     - spec:2026-12-batch-landing-evidence#R7
     - spec:2026-12-batch-landing-evidence#R9
     - spec:2026-12-batch-landing-evidence#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_landing_gates.py#test_a_walk_and_an_outcome_the_pr_brought_hold_the_gate
+      - super-fr:tests/unit/test_triage_landing_gates.py#test_the_same_person_recording_both_after_the_landing_passes_it
+    status: ci
+    notes: Unit tests in CI on sandbox repositories, under quiet, stealth and repo.
     verify: none
