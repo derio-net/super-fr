@@ -1894,3 +1894,20 @@ The page says the walker walks only what is not recorded yet. c2c31fdea6
 ### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: No page covers fr-approval-command.sh or fr-approval-guard.sh, so fr docs check will not flag merge-protection.md's list of refused commands when the guard changes
 
 The guard's files are in the `covers:` of merge-protection.md and fr-isolation.md. c2c31fdea6
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-27T09:33:52+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · One failed read of who added approved-fr makes the queue's comment on an approved PR waiting for the next train say "left the queue (it is no longer an entry of this queue)", without the reason, until a later pass reads the label
+
+**l-errors-r6: low. `packages/fr/src/fr/triage/queue_comment.py:78` and `:123`, fed by `packages/fr/src/fr/triage/wave_queue.py:1537` and `:1577`**
+- **What goes wrong:** the queue's comment on the PR does not know the unread state. An approved PR that waits for the next train gets the state `waiting: whether its approved-fr label counts was not read…`. `entry_comments` skips every `waiting` state, so `CommentBook` treats the PR as gone.
+- **Case (I ran the planner and `CommentBook`):** `a` is in the running train; `b` and `c` are approved and wait behind it. One read of `b`'s label fails with HTTP 502.
+
+| Pass | Comment on `b` | Comment on `c` |
+|---|---|---|
+| read | `queued at position 2` | `queued at position 3` |
+| `b` unread | `left the queue (it is no longer an entry of this queue)` | `queued at position 2` |
+| read again | `queued at position 2` | `queued at position 3` |
+
+- **Effect:** the author reads on the PR that it left the queue. The approval still stands, nothing is owed, and the comment does not name the failed read. It stays wrong until a later pass reads the label, and each bad spell costs two extra edits per PR. A member of the running train is not affected, because its state stays `in train`.
+- **Fix:** when a PR's approval is unread, leave its last comment as it is. Keep its key in `queued` and add nothing to `left`. The unread keys must include operator entries, which have no verdict in `plan.readiness`. A test with these three passes would hold it.
+- **Scope:** in, because recorded approvals needed no forge read before this change, and the new unread state maps to `waiting`.
