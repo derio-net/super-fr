@@ -215,11 +215,11 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     `queue.stall_hours` and none has gone through since the first refusal, a looping driver
     shows that as a Need with the cause, in its output and on the pages it writes. The time
     starts again after a restart, and after a pass that has nothing to build or whose queue is
-    held. It runs on while the open train waits because the driver cannot tell whether one of
-    its pull requests is still approved. So `--once` and the cloud driver never show it. A page
-    that you draw does not show it either. A slot built on a slot of the same train counts every
-    pull request of the train up to it. A merge-ref proof never counts for a slot with a release
-    commit. `release: train` needs `land: push`, and no `version:` block.
+    held. So `--once` and the cloud driver never show it. A page that you draw does not show it
+    either. The time runs on while the open train waits because the driver cannot tell whether
+    one of its pull requests is still approved. A slot built on a slot of the same train counts
+    every pull request of the train up to it. A merge-ref proof never counts for a slot with a
+    release commit. `release: train` needs `land: push`, and no `version:` block.
 
     A red slot that carried a release is built once more without it. If it is red again,
     the pull request is at fault and goes back to its session. If it is green, the release
@@ -262,22 +262,22 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     requests keep landing. When the driver cannot read what the release is made from, or the
     program crashes, the ask stands and a later pass tries again. An unread gate state does the
     same to an asked final, but an asked release candidate can still be made. While an ask
-    stands, no new train of pull requests starts; `fr triage queue release --cancel` drops an
-    asked number. A release that landed but has no tag yet is not owed again, so the driver does
-    not run the program for it. A base branch that stands at a tagged release candidate can
-    still owe its final, so there the program is asked. `drive` keeps running until such a train
-    lands, even when every batch is closed out. It stops with exit 3 when the release is
-    blocked, or could not be made in ten passes in a row, since then it needs you. The release
-    workflow only checks the tip of the base branch and tags it, on every push to it and once a
-    day; it tags only the number the program makes from the inputs the release commit records.
-    See the merge protection page. A missing `release:` behaves as `none`, which runs the queue
-    without releases. A repo still set to `workflow` is held without starting its batches or
-    landing its queue entries. Its sessions are not re-homed or restarted, and its open PRs do
-    not keep the driver polling. An unmet `after` dependency on that repo blocks the dependent
-    chain. Other work continues, but even a gate in another repo cannot label its issues. When
-    only blocked work remains, the driver stops with exit 3. A queue retry or release request
-    must wait until you set `release: train` or `release: none`; you can still cancel a pending
-    request.
+    stands and no release is blocked, no new train of pull requests starts; `fr triage queue
+    release --cancel` drops an asked number. A release that landed but has no tag yet is not
+    owed again, so the driver does not run the program for it. A base branch that stands at a
+    tagged release candidate can still owe its final, so there the program is asked. `drive`
+    keeps running until such a train lands, even when every batch is closed out. It stops with
+    exit 3 when the release is blocked, or could not be made in ten passes in a row, since then
+    it needs you. The release workflow only checks the tip of the base branch and tags it, on
+    every push to it and once a day; it tags only the number the program makes from the inputs
+    the release commit records. See the merge protection page. A missing `release:` behaves as
+    `none`, which runs the queue without releases. A repo still set to `workflow` is held
+    without starting its batches or landing its queue entries. Its sessions are not re-homed or
+    restarted, and its open PRs do not keep the driver polling. An unmet `after` dependency on
+    that repo blocks the dependent chain. Other work continues, but even a gate in another repo
+    cannot label its issues. When only blocked work remains, the driver stops with exit 3. A
+    queue retry or release request must wait until you set `release: train` or `release: none`;
+    you can still cancel a pending request.
 
     In a repo that turns it on,
     a pull request alone in the queue can skip the wait for its own run. Its combination

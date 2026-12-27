@@ -500,6 +500,14 @@ def test_a_red_release_only_train_ends_with_its_release_at_fault() -> None:
     assert (end.release_fault, end.checks) == ("9.6.0", ("test",))
 
 
+def test_a_blocked_release_lets_pr_trains_start_though_its_ask_stands() -> None:
+    """Lens l-tests-r17: only an ask that may still form its train goes before pull requests."""
+    asked = {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
+    assert replay(_record_of((asked, BLOCKED))).asked is not None
+    assert "queue-train" in _kinds(plan_queue(_abc(asked, BLOCKED, config=TRAIN)))
+    assert "queue-train" not in _kinds(plan_queue(_abc(asked, config=TRAIN)))
+
+
 def test_a_release_only_train_that_lands_clears_the_asked_version() -> None:
     asked = {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
     rep = replay(_record_of((asked, RT, {"kind": "queue_land", "at": LATER, "main": "rt",
