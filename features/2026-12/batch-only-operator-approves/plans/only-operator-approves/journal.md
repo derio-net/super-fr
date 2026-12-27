@@ -2017,3 +2017,8 @@ A recorded approval that a page cannot compare with the head reads as not read, 
 - **Scope:** in, because this feature wrote both the table and the wave-driver sentence.
 
 I ran one throwaway probe of four cases, which passed. I did not run the repo's own test suite. The working tree is unchanged.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-27T10:24:38+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: fr-triage.md's table and fr-wave-driver.md say a recorded approval after a later push reads "not read" with nothing owed in a repo with approvers:, but after a force-push without preapproved-fr the board shows it not counted, in the Reviewer lane, with a Need to label again
+
+The table is gone. The page gives the three answers a page shows, says that the driver decides, and that a page can ask for a label the driver still counts.
