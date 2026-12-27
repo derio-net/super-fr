@@ -1994,3 +1994,26 @@ The page has a table of what the board shows, with and without the list, written
 ### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: In a repo with approvers:, a recorded approval on a PR with a counting preapproved-fr label shows after a later push as plain unapproved, and a batch PR gets a Need to add approved-fr that is already on, not "not read" as fr-triage.md says
 
 A recorded approval that a page cannot compare with the head reads as not read, in no lane and with no Need, for a batch PR and an operator entry. Two more cells that asked for a label already on are fixed in the same test. 256ee88c85
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-27T10:24:22+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · fr-triage.md's table and fr-wave-driver.md say a recorded approval after a later push reads "not read" with nothing owed in a repo with approvers:, but after a force-push without preapproved-fr the board shows it not counted, in the Reviewer lane, with a Need to label again
+
+**l-errors-r7 · low · `docs/explainers/fr-triage.md:549` and `:562`, and `docs/explainers/fr-wave-driver.md:340`**
+- **Page:** in a repo with the list, a recorded approval followed by a later push reads "not read". The PR is in no lane and is no Need.
+- **Case (I ran it on the board tests' offline fakes):** a listed login added `approved-fr`, the approval is recorded, and the author then force-pushes, for example after a rebase.
+
+| Later push | `preapproved-fr` | Card | Need |
+|---|---|---|---|
+| normal | no | `pr-open`, not read, the driver's move | none |
+| forced | no | `needs-reviewer`, "label not counted … it was force-pushed", the operator's move | `approve-pr` |
+| forced | yes | `pr-open`, not read, the driver's move | none |
+
+- **Cause:** `first_head` (`packages/fr/src/fr/triage/labelled_head.py:97`) refuses a forced push before it needs a diff. The board therefore knows the answer and asks the approver to label again. The board is right and the page is wrong.
+- **Effect:** an approver who relies on the table expects the driver to settle the PR. In fact it waits for them to add the label again.
+- **Fix:**
+  - In `fr-triage.md`, add a row: "recorded | the branch was force-pushed later | not counted | voided". Limit the row above it to a push that was not forced.
+  - Say below the table that with a counting `preapproved-fr`, a forced push also shows as not read.
+  - In `fr-wave-driver.md:340`, write "a later push that was not forced".
+- **Scope:** in, because this feature wrote both the table and the wave-driver sentence.
+
+I ran one throwaway probe of four cases, which passed. I did not run the repo's own test suite. The working tree is unchanged.
