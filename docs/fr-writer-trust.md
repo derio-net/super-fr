@@ -11,7 +11,7 @@ covers:
   - packages/fr/src/fr/git_policy/vouch.py
   - packages/fr/src/fr/placement/move.py
   - packages/fr/src/fr/placement/move_write.py
-    - scripts/changes.py
+  - scripts/changes.py
   - scripts/release_check.py
   - packages/fr/src/fr/release_fragments.py
   - packages/fr/src/fr/placement/pushlog.py
