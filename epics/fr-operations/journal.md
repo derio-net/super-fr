@@ -220,3 +220,16 @@ B keeps the distinction between exploration and commitment clean. C gives the fu
 
 Operator answer:
 C. Let's see what that would look like.
+
+<!-- fr:journal kind=decision scope=epic id=automatic-roadmap-discovery created=2026-12-27T23:41:17+00:00 decided_by=operator -->
+### automatic-roadmap-discovery · decision · Q4: Show new wayfinding charts automatically as unranked initiatives
+
+## Q4 — When should an initiative first appear?
+
+- **A — Automatically.** Creating a wayfinding chart makes it visible on the local Roadmap as an unranked initiative. The Product Owner can prioritise it later. Nothing gets forgotten, but exploratory work may accumulate.
+- **B — Deliberately.** A wayfinding chart remains outside the Roadmap until the operator or Product Owner explicitly adds it. A cleaner portfolio, but potentially less visibility into ongoing exploration.
+
+Neither option publishes an issue, commits to delivery or authorises execution.
+
+Operator answer:
+A. Let's see the Dependencies view.
