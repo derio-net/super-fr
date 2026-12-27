@@ -160,6 +160,59 @@ def settle(
     return ticket
 
 
+def blocker(state: RunState, key: str, ticket: Ticket, tree: str) -> tuple[str, bool] | None:
+    """What holds up the review `ticket` over the code `tree`, for the unit that `advance`,
+    `status` and `pickup` show, and whether it only waits for its fix check: read from the
+    cursor alone. None when nothing does."""
+    review = review_of(key, ticket) is not None
+    pending = ticket.pending_round if review else None
+    if pending is not None and pending.results["tree"] == tree:
+        round_ = Round.of(pending)
+        return (
+            f"{key}: the review waits for its fix check: round {round_.number} "
+            f"({round_.commits()}), findings {', '.join(round_.findings)}, ticket {ticket.id}, "
+            f"revision {ticket.revision}"
+        ), True
+    if not ticket.product_changed(tree):
+        return None
+    what = "changed product code"
+    return (f"{what} {_ways_on(state, key, ticket)}" if review else what), False
+
+
+def standing_lines(root: Path, state: RunState, env: Mapping[str, str]) -> list[str]:
+    """What `fr run status` and `fr run advance` say of the held review while its code moved:
+    `blocker`, and what fr reads of its pending round when that decides what leads on. Empty
+    when nothing is held up, or in a checkout of another branch."""
+    from fr.git import GitUnavailableError
+    from fr.run import liveness
+    from fr.run.code_tree import code_tree
+
+    for owner, key, attempt in liveness.open_attempts(state):
+        ticket = attempt.ticket
+        if owner != state.cursor or ticket is None or review_of(key, ticket) is None:
+            continue
+        ways = Commands(state.run, key, ticket)
+        try:
+            source = checkout(root)
+            if source.branch != state.branch:
+                return []
+            tree = code_tree(root, source.head)
+            held = blocker(state, key, ticket, tree)
+            if held is None:
+                return []
+            if ticket.pending_round is None:
+                return [held[0]]
+            standing = classify(root, state, key, attempt, env)
+            if held[1]:
+                return [held[0], *standing.lines(ways)]
+            if standing.rule.replaced or taken_back(root, ticket, tree, source.head):
+                return [held[0]]
+            return [str(standing.refusal(ways))]
+        except (GitUnavailableError, RunStateError) as e:
+            return [f"{key}: fr cannot tell where its fix check stands: {e}"]
+    return []
+
+
 def witness(ticket: Ticket) -> str | None:
     """The derived `fix_checks` witness: `<round>:<checker>:<from>..<to>`, `;`-separated,
     with `:taken-back` after one whose change was undone."""

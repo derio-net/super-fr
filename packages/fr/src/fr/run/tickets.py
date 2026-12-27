@@ -39,9 +39,11 @@ WAKE_CONTINUE = "explicit continue"
 WAKE_OPERATOR = "operator response"
 WAKE_INSPECT = "inspect command effect"
 WAKE_RETURN = "return or abandon"
+WAKE_CHECK = "fix check"
+"""The held review's pending fix check covers the code as it stands (`fr.run.fix_check`)."""
 WAKE_REPAIR_PLAN = "repair plan"
 WAKE_PUBLICATION = "publication"
-ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE})
+ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE, WAKE_CHECK})
 """The waits a new attempt may still be issued over: each names the held unit itself."""
 INELIGIBLE = "held phase no longer eligible"
 _TERMS: dict[str, type | UnionType] = {
@@ -148,6 +150,8 @@ def verify_disk(source: TicketSource, state: RunState) -> None:
 def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispatch: bool) -> None:
     if state.missing_capability:
         raise RunStateError(f"{state.missing_capability}; retry with --available once restored")
+    from fr.run import fix_check
+
     source = checkout(root)
     for owner, key, active in liveness.open_attempts(state):
         if not active.ticket:
@@ -160,7 +164,13 @@ def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispa
         decision = decide(source, state, shape)
         if decision.key != key or decision.ineligible:
             raise RunStateError(f"{key}: {INELIGIBLE}; restore the plan or abandon")
-        if not redispatch and decision.stale:
+        if redispatch:
+            continue
+        checking = decision.terms["wake"] == WAKE_CHECK
+        only_code = decision.drift.product and len(decision.terms["blockers"]) == 1
+        if (checking or only_code) and (lines := fix_check.standing_lines(root, state, os.environ)):
+            raise RunStateError("\n".join(lines))
+        if decision.stale:
             raise RunStateError(", ".join(decision.terms["blockers"]) + f"; {WAKE_RESTORE}")
 
 
@@ -336,9 +346,11 @@ def _blockers(
     attempt: Attempt | None,
     changes: tuple[str, ...],
     contract: str,
+    code: str | None,
 ) -> tuple[list[str], Drift, bool]:
     """Why the unit cannot go on as it stands, in reporting order, how its inputs moved, and
-    whether a held phase fell out of the plan in force (`INELIGIBLE`)."""
+    whether a held phase fell out of the plan in force (`INELIGIBLE`). `code`: what product
+    code that moved holds up, if any."""
     record = state.steps[owner.id]
     ticket = attempt.ticket if attempt else None
     root, layout = source.root, source.layout
@@ -375,8 +387,8 @@ def _blockers(
             blockers.append("changed contract: " + ", ".join(changes))
         if drift.source or drift.inputs:
             blockers.append("changed inputs")
-        if drift.product:
-            blockers.append("changed product code")
+        if code:
+            blockers.append(code)
     return blockers, drift, ineligible
 
 
@@ -394,9 +406,11 @@ def _next_action(
     held: bool,
     issued: bool,
     blockers: list[str],
+    checking: str | None,
 ) -> tuple[str, str, str | None]:
     """`(action, executor, wake)`: who acts on the unit and, while it waits, on what. A wait
-    that names the unit itself (a pause, a pending gate, a held attempt) joins *blockers*."""
+    that names the unit itself (a pause, a pending gate, a held attempt, *checking*: a held
+    review's pending fix check) joins *blockers*."""
     record = state.steps[owner.id]
     if step.kind == "cli" or not key:
         executor = "engine"
@@ -416,8 +430,8 @@ def _next_action(
         blockers.append(owner.id)
         wake = WAKE_OPERATOR
     elif held:
-        blockers.append(key)
-        wake = WAKE_INSPECT if step.kind == "cli" else WAKE_RETURN
+        blockers.append(checking or key)
+        wake = WAKE_CHECK if checking else WAKE_INSPECT if step.kind == "cli" else WAKE_RETURN
     if blockers:
         action = "wait"
     return action, executor, wake
@@ -438,11 +452,15 @@ def decide(
     held = liveness.hold_on(record, key, running=running)
     attempt = held.holder if held else None
     ticket = attempt.ticket if attempt else None
+    from fr.run.fix_check import blocker
+
+    code, waits = (blocker(state, key, ticket, inputs.tree) if ticket else None) or (None, False)
     blockers, drift, ineligible = _blockers(
-        source, state, owner, key, inputs, attempt, changes, contract
+        source, state, owner, key, inputs, attempt, changes, contract, None if waits else code
     )
+    checking = code if waits else None
     action, executor, wake = _next_action(
-        state, shape, owner, step, key, bool(held), ticket is not None, blockers
+        state, shape, owner, step, key, bool(held), ticket is not None, blockers, checking
     )
     phase = steps.item_phase(item) if item else None
     tier = effective_tier(step, owner)

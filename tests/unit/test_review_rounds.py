@@ -5,6 +5,7 @@ taken back; and the answers that decide the state."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,33 @@ def _in_state(flow: Flow, state: str) -> None:
         _check(flow, "checker-2", start, end, f"{flow.first} | open | {FIX}")
     if state == "unreadable":
         flow.session.lose("checker-1")
+
+
+# --- advance and status ---------------------------------------------------------------
+
+
+def test_advance_and_status_say_what_the_review_waits_for(flow: Flow) -> None:
+    flow.review()
+    commit(flow.repo, {FIX: "1\n"})
+    ways = ("fr run fix-check", "--fixes <ids>", "--abandoned", f"fr run advance {flow.run}")
+    said = _refused(flow, flow.advance, "since the checked commit", *ways)
+    status = _ok(flow.cli("run", "status", flow.run))
+    assert "since the checked commit" in status and all(w in status for w in ways)
+    _ok(flow.fix_check(flow.first))
+    ticket, revision = flow.ticket()
+    waits = (
+        "the review waits for its fix check: round 1 (",
+        f"ticket {ticket}, revision {revision}",
+        "has no answer yet",
+    )
+    said = _refused(flow, flow.advance, *waits)
+    assert "restore or abandon" not in said and "changed product code" not in said
+    status = _ok(flow.cli("run", "status", flow.run))
+    assert all(w in status for w in waits)
+    unit = json.loads(flow.cli("run", "status", flow.run, "--json").output)
+    unit = unit.get("unit", unit)
+    assert unit["wake"] == "fix check" and len(unit["blockers"]) == 1
+    assert waits[0] in unit["blockers"][0] and waits[1] in unit["blockers"][0]
 
 
 # --- a fix that was taken back -----------------------------------------------------------

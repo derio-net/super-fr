@@ -1871,10 +1871,9 @@ def status_cmd(
     """Print the cursor, every step's state, who is holding each dispatched
     unit, since when, and whether it has returned (spec §4.C).
 
-    Two sections: `_render_cursor` and `_render_step_and_items` (which
-    delegates one attempt's holder line to `_render_dispatch_attempt`). What
-    a run COST is `fr run cost`'s, read from the usage file — the cost column
-    went with run 7 (spec 2026-09-25-lean-cost-aware-process §5.B.4).
+    Then what a held review whose code moved waits for (`fr.run.fix_check`). What a run
+    COST is `fr run cost`'s, read from the usage file — the cost column went with run 7
+    (spec 2026-09-25-lean-cost-aware-process §5.B.4).
     """
     repo_root = resolve_repo_root()
     if as_json:
@@ -1897,6 +1896,8 @@ def status_cmd(
     if state.handoff:
         typer.echo(solo.handoff_text(state))
     _render_step_and_items(state, console, _unevidenced_units(repo_root, state))
+    for line in _fix_check.standing_lines(repo_root, state, os.environ):
+        console.print(line, markup=False, soft_wrap=True)
 
 
 def _cost_cursor(repo_root: Path, run_id: str) -> RunState | None:
