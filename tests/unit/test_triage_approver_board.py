@@ -199,6 +199,38 @@ def test_an_operator_entry_shows_what_the_driver_would_decide(recorded: bool) ->
         assert state_kind(state) == "waiting" and "who added it was not read here" in state
 
 
+@pytest.mark.parametrize("asked", [False, True], ids=["no-diff", "driver-could-not-compare"])
+@pytest.mark.parametrize(
+    ("relabelled", "adder"),
+    [(False, "alice"), (False, "sam"), (True, "alice")],
+    ids=["preapproved", "preapproved-other-adder", "labelled-again"],
+)
+def test_a_recorded_approval_a_push_moved_is_the_drivers_to_judge(
+    relabelled: bool, asked: bool, adder: str
+) -> None:
+    """l-docs-accuracy-r8: `approved-fr` is on already, so nothing asks for it: under a counting
+    `preapproved-fr` whoever added it, and when the approver added it again at the new head."""
+
+    def moved(approved: str, now: str) -> Forge:
+        at = "11:15" if relabelled else "11:45"  # the label is of 11:30
+        changes = [HeadChange("2026-10-01T11:00:00Z", "", approved, False),
+                   HeadChange(f"2026-10-01T{at}:00Z", approved, now, False)]  # fmt: skip
+        return (Forge if relabelled else PreapprovedForge)(adder=adder, changes=changes)
+
+    def unread(pr: int, head: str, *, fresh: bool = False) -> str | None:
+        return None
+
+    labels = [LABEL] if relabelled else [LABEL, PRE]
+    kw: dict[str, Any] = {"driver_ids": {REPO: unread}} if asked else {}
+    said = "could not read the patch-id" if asked else "This page compares no diff"
+    f, jd = _world(labels=labels, events=[{**_APPROVAL, "head": "sha-old"}])
+    f = _listed(f)
+    assert said in _drivers_to_read(f, jd, _read(f, jd, moved("sha-old", "sha-20"), **kw)[0])
+    f, jd = _entry(recorded=True, head_oid="sha-new", labels=labels)
+    state = _state(f, jd, _read(f, jd, moved("sha-7", "sha-new"), **kw)[0])
+    assert state_kind(state) == "waiting" and said in state and "was not read" in state
+
+
 def test_an_operator_entry_the_driver_never_admits_counts_nowhere() -> None:
     f, jd = _entry(author="mallory")
     state = _state(f, jd, _read(f, jd, Forge(adder="alice"))[0])

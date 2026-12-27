@@ -36,6 +36,7 @@ from fr.triage.approval import (
     UNREAD_HERE,
     ApprovalVerdict,
     First,
+    Held,
     PatchIdOf,
     Unlabelled,
     Waiting,
@@ -211,6 +212,10 @@ def read_board(
     return BoardReads(approvals, reruns, holds, notes.lines(), operators)
 
 
+NO_DIFF_WHY = (
+    "the head moved after the recorded approval. This page compares no diff: the driver tells "
+    "whether the approval still holds"
+)
 DOWN = "the forge gave no answer, so an unrecorded label does not count and red CI shows red here"
 
 
@@ -246,6 +251,9 @@ def _approvals(
             events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits
         )
         verdict = judged.verdict
+        if isinstance(verdict, Held):  # a record nobody could compare with the head: the driver's
+            why = NO_DIFF_WHY if ids is None else clean(verdict.why)
+            return Unlabelled(why, kept=True, unread=Unread(why))
         if not judged.cause or not isinstance(verdict, Unlabelled):
             return verdict
         why, unread = verdict.why, verdict.unread
