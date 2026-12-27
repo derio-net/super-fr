@@ -488,6 +488,12 @@ jobs:
         env:
           FR_REQUIRE_OPENCODE: "1"
         run: uv run pytest --no-cov -q --fr-ended tests/integration/test_opencode_plugin_live.py
+      # The `test` shards have no bun, so there this scenario skips its OpenCode and omp part;
+      # FR_REQUIRE_BUN=1 turns that skip into a failure here.
+      - name: The approval guard scenario, with the delivered OpenCode and omp bundles
+        env:
+          FR_REQUIRE_BUN: "1"
+        run: uv run pytest --no-cov -q --fr-ended -m scenario tests/integration/test_scenarios.py -k approval_shell_guard
 
   version-sync:
     needs: classify

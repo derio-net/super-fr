@@ -10,10 +10,14 @@
 #   2. Hermes: the candidate's `fr hermes install` delivers and registers the guard; fed the
 #      pre_tool_call payload, it blocks the command inside the workspace (also after a leading
 #      `cd`) and allows it outside any checkout;
-#   3. OpenCode and omp, where bun runs: the bundle scripts/deliver-opencode-plugin.sh delivers
+#   3. OpenCode and omp: the bundle scripts/deliver-opencode-plugin.sh delivers
 #      refuses a bound session's shell call and allows another's; the omp bundle the plugin
 #      ships (plugins/super-fr/hooks/pre/fr-omp.js, the file omp installs) blocks a bound
 #      session's bash call, allows another's, and leaves the operator's own `!` command alone.
+#
+# Part 3 needs `bun`. Without it the script exits 3 (not run) once parts 1 and 2 passed, which
+# tests/integration/test_scenarios.py reports as a skip, never a pass; CI's bun job
+# (`opencode-plugin-test`) sets FR_REQUIRE_BUN=1, where that is a failure.
 #
 # Nothing reaches a forge: no hook asks one, and no command is run.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -80,30 +84,30 @@ expect_grep '"block"' "$out" "Hermes: a leading cd into the workspace is refused
 out="$(hermes "$outside" 'gh pr merge 5')"
 [ -z "$out" ] || fail "Hermes: a command outside any checkout was refused: $out"
 
-# --- 3. OpenCode and omp, where bun runs -------------------------------------------------
+# --- 3. OpenCode and omp -----------------------------------------------------------------
 if ! command -v bun >/dev/null 2>&1; then
-  echo "not run here: the OpenCode and omp bundles need bun"
-else
-  plugins="$world/config/opencode/plugins"
-  mkdir -p "$(dirname "$plugins")"
-  out="$(bash "$repo/scripts/deliver-opencode-plugin.sh" install "$plugins" 2>&1)" || fail "OpenCode delivery: $out"
-  opencode() { (cd "$repo" && bun run tests/scenarios/_opencode_shell.ts "$plugins/fr-opencode-plugin/index.js" "$1" "$outside" "$2" 2>&1); }
-  out="$(opencode s-bound 'gh pr merge 5')"
-  expect_grep "^refused: fr-approval-guard: .*workspace $ws" "$out" "OpenCode: a bound session is refused"
-  out="$(opencode s-free 'gh pr merge 5')"
-  expect_grep '^allowed$' "$out" "OpenCode: a session on no run may merge"
-
-  bundle="$hooks/pre/fr-omp.js"
-  printf '{"toolName": "bash", "toolCallId": "t", "input": {"command": "gh pr merge 5"}}' >"$world/bash.json"
-  printf '{"command": "gh pr merge 5", "cwd": "%s"}' "$outside" >"$world/user_bash.json"
-  omp() { (cd "$repo" && bun run packages/fr-omp-extension/test/drive.ts "$bundle" "$1" "$2" "$outside" "$3" main 2>&1); }
-  out="$(omp tool_call "$world/bash.json" s-bound)"
-  expect_grep '"block":true' "$out" "omp: a bound session's bash call is blocked"
-  expect_grep 'fr-approval-guard' "$out" "by the approval guard"
-  out="$(omp tool_call "$world/bash.json" s-free)"
-  refuse_grep '"block"' "$out" "omp: a session on no run may merge"
-  out="$(omp user_bash "$world/user_bash.json" s-bound)"
-  expect_grep '^null$' "$out" "omp: the operator's own ! command is never refused"
+  echo "not run: approval-shell-guard needs \`bun\` on PATH for its OpenCode and omp part"
+  exit 3
 fi
+plugins="$world/config/opencode/plugins"
+mkdir -p "$(dirname "$plugins")"
+out="$(bash "$repo/scripts/deliver-opencode-plugin.sh" install "$plugins" 2>&1)" || fail "OpenCode delivery: $out"
+opencode() { (cd "$repo" && bun run tests/scenarios/_opencode_shell.ts "$plugins/fr-opencode-plugin/index.js" "$1" "$outside" "$2" 2>&1); }
+out="$(opencode s-bound 'gh pr merge 5')"
+expect_grep "^refused: fr-approval-guard: .*workspace $ws" "$out" "OpenCode: a bound session is refused"
+out="$(opencode s-free 'gh pr merge 5')"
+expect_grep '^allowed$' "$out" "OpenCode: a session on no run may merge"
+
+bundle="$hooks/pre/fr-omp.js"
+printf '{"toolName": "bash", "toolCallId": "t", "input": {"command": "gh pr merge 5"}}' >"$world/bash.json"
+printf '{"command": "gh pr merge 5", "cwd": "%s"}' "$outside" >"$world/user_bash.json"
+omp() { (cd "$repo" && bun run packages/fr-omp-extension/test/drive.ts "$bundle" "$1" "$2" "$outside" "$3" main 2>&1); }
+out="$(omp tool_call "$world/bash.json" s-bound)"
+expect_grep '"block":true' "$out" "omp: a bound session's bash call is blocked"
+expect_grep 'fr-approval-guard' "$out" "by the approval guard"
+out="$(omp tool_call "$world/bash.json" s-free)"
+refuse_grep '"block"' "$out" "omp: a session on no run may merge"
+out="$(omp user_bash "$world/user_bash.json" s-bound)"
+expect_grep '^null$' "$out" "omp: the operator's own ! command is never refused"
 
 echo "ok: approval-shell-guard"
