@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.unit.review_flows import KINDS, Flow, commit, git, held
 from tests.unit.test_fix_check_answers import (
@@ -282,6 +283,80 @@ def test_a_returned_link_is_kept_with_its_finding(flow: Flow, way: str) -> None:
 
 
 # --- a link counts only as the reviewer returned it -------------------------------------------
+
+
+def _elsewhere(tmp_path: Path, monkeypatch, step: str, item: dict, outcome: str = "done"):
+    """A phase run with `p1-r9` open, and `step`'s record that journals `item`."""
+    from fr.journal.model import append_journal_entry
+    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
+
+    from tests.unit.test_review_lineage import _entry
+
+    if step == "code":
+        from tests.unit import review_flows
+
+        real = review_flows._phase
+
+        class _AtCode(Exception):  # noqa: N818
+            pass
+
+        made: list[Flow] = []
+
+        def at_code(path: Path, implementer=None) -> Flow:
+            from tests.unit.test_run_cli import _repo, _started_grouped_with_plan, _write_shape
+
+            repo = _repo(path)
+            shipped = path / "shipped"
+            _write_shape(shipped, "grouped", review_flows.PHASE_SHAPE)
+            _started_grouped_with_plan(repo, shipped)
+            made.append(
+                Flow("phase", repo, shipped, review_flows._cli(repo, shipped), "code", "phase/1",
+                     "p1-r1")
+            )  # fmt: skip
+            return made[0]
+
+        monkeypatch.setattr(review_flows, "_phase", at_code)
+        flow = held("phase", tmp_path, monkeypatch)
+        monkeypatch.setattr(review_flows, "_phase", real)
+    else:
+        flow = held("phase", tmp_path, monkeypatch)
+        flow.abandon()
+    journal = _journal_file(flow)
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    append_journal_entry(journal, journal.stem, _entry("p1-r9"))
+    commit(flow.repo, {"src/app.py": "app = 2\n"}, "phase 1")
+    _commit_journal(flow)
+    _next_second()
+    _ok(flow.advance())
+    fields = {
+        "schema_version": RECORD_SCHEMA_VERSION, "run": "r1", "step": step, "item": "phase/1",
+        "outcome": outcome, "ticket": flow.ticket()[0], "journal": [item],
+    }  # fmt: skip
+    record = record_path(flow.repo, "r1", step, "phase/1")
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(yaml.safe_dump(fields))
+    before = journal.read_bytes()
+    _refused(
+        flow,
+        lambda: flow.cli(
+            "run", "resolve", "r1", "--step", step, "--item", "phase/1", "--record", str(record)
+        ),
+        "same as p1-r9",
+    )
+    assert journal.read_bytes() == before
+
+
+def test_a_link_in_another_steps_record_is_refused(tmp_path: Path, monkeypatch) -> None:
+    item = {"kind": "finding", "id": "note-1", "title": "handled", "state": "fixed", "phase": 1}
+    _elsewhere(tmp_path, monkeypatch, "code", {**item, "same_as": "p1-r9"})
+
+
+@pytest.mark.parametrize("fid", ["note-1", "p1-r10"])
+def test_a_link_no_reviewer_returned_is_refused_in_a_failed_review_too(
+    tmp_path: Path, monkeypatch, fid: str
+) -> None:
+    item = {"kind": "finding", "id": fid, "title": "handled", "state": "fixed", "phase": 1}
+    _elsewhere(tmp_path, monkeypatch, "review-phase", {**item, "same_as": "p1-r9"}, "failed")
 
 
 @pytest.mark.parametrize(

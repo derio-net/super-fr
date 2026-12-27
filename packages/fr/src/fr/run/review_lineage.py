@@ -274,6 +274,43 @@ def link_problems(
     return problems
 
 
+def refused_links(
+    state: RunState,
+    owner: str,
+    key: str,
+    ticket: Ticket,
+    links: list[tuple[str, str]],
+    *,
+    done: bool,
+) -> list[str]:
+    """Why the record that returns the unit `key` may not journal `links`, asked before anything
+    of it is written: only the record of a review fr reads the returns of may, under an id of
+    that review's grammar, and only as a reviewer returned it. `answer_problems` asks the last
+    of a review that is `done`, with what else is wrong; here it is asked of one that failed,
+    which no gate judges."""
+    from fr.run.review_return import owned_id_grammars
+    from fr.run.rounds import review_of
+
+    target = review_of(key, ticket)
+    grammars = owned_id_grammars(target)
+    foreign = [(f, old) for f, old in links if not any(g.match(f) for g in grammars)]
+    if target is None or foreign:
+        named = ", ".join(f"{f or 'a finding'} as the same as {old}" for f, old in foreign or links)
+        return [
+            f"this step may not journal {named}: a link is a reviewer's word, written only by the "
+            "record of the review whose reviewer returned it, under the id it returned"
+        ]
+    if done:
+        return []
+    attempt = next(
+        a
+        for a in reversed(fix_check.attempts_since_done(state, owner, key))
+        if a.ticket is not None and a.ticket.id == ticket.id
+    )
+    returned = fix_check.returned_findings(state, key, attempt, target)
+    return link_problems(Lineage(ticket), returned, links)
+
+
 def _is_earlier(line: Lineage, link: str, journaled: Collection[str], own: Collection[str]) -> bool:
     """Whether `link`, which a finding of the review names, is an earlier finding of the same
     journal: one of `journaled` that the review's agents (`own`) did not return."""

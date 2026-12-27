@@ -761,6 +761,30 @@ def _check_reviewer_ids(ctx: _Context, record: StepRecord) -> None:
         raise RecordRefusedError(reviewer_id_refusal(foreign, ctx.review_who))
 
 
+def _check_links(record: StepRecord, state: Any, permit: Permit | None) -> None:
+    """Refuse a `same_as` that no reviewer of the review this record returns gave (spec
+    2026-12-batch-review-convergence R16): fr counts the two findings as one, so any other
+    step's link would close an open finding nobody checked."""
+    links = [(i.id or "", i.same_as) for i in record.journal if i.same_as is not None]
+    if not links:
+        return
+    from fr.run.review_lineage import refused_links
+
+    problems = (
+        refused_links(
+            state, permit.owner, permit.key, permit.ticket, links, done=record.outcome == "done"
+        )
+        if permit is not None and state is not None
+        else [
+            f"{fid or 'a finding'} is journaled as the same as {old}, and this record returns no "
+            "review: only the record of the review whose reviewer returned a link may write it"
+            for fid, old in links
+        ]
+    )
+    if problems:
+        raise RecordRefusedError("; ".join(problems))
+
+
 def _lens_entry(
     item: Any,
     scope: str,
@@ -2102,6 +2126,7 @@ def _apply_record(
             overlay.put(path, text)
         except (ValueError, SettingsError, OSError) as exc:
             raise RecordRefusedError(str(exc)) from exc
+    _check_links(record, state, permit)
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
     counts.update(journal_counts)
     if permit is not None and record.outcome == "done":
