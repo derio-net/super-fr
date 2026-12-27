@@ -57,8 +57,9 @@ rows:
     origin:
     - spec:2026-12-batch-only-operator-approves#R11
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: manual
+    notes: Read against the code by the docs-accuracy lens in five rounds; the last
+      raised nothing. fr docs check holds the pages to the code they cover.
     verify: none
   - id: approver-pages-agree
     capability: triage board
