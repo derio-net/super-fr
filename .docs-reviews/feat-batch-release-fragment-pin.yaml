@@ -4,3 +4,4 @@ pages:
   docs/explainers/fr-exit-gates.md: "still true after the release and the approval were bound to the change fragment (#1971): what holds a final and what is installable do not change"
   docs/explainers/index.md: "still true after release_forge gained fr's push-log read (#1971): the index lists no rule of it"
   docs/herdr-control-sessions.md: "still true after the driver gained a change-fragment reader for approvals (#1971): control sessions are not touched"
+  docs/merge-protection.md: "still true after an unread label says whether a later read can tell it (#1971): a failed forge read of who added the label is read again on the next pass, as before"
