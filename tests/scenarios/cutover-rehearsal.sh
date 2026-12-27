@@ -110,8 +110,8 @@ slug=2026-11-02-gadget
 mkdir -p src "${ART}/specs" "${ART}/plans/$slug" "${ART}/journals/plans" "${ART}/journals/specs" \
   docs/acceptance/evidence docs/triage .changes .fr
 printf -- '---\nfr_schema: 4\n---\n# Gadget\n' > "${ART}/specs/$slug-design.md"
-printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/specs/$slug.md"
-printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/plans/$slug.md"
+printf '<!-- fr:journal-schema=7 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/specs/$slug.md"
+printf '<!-- fr:journal-schema=7 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/plans/$slug.md"
 cat > "${ART}/plans/$slug/_meta.yaml" <<YAML
 schema_version: 2
 plan: $slug
@@ -152,7 +152,7 @@ YAML
 later=2026-11-03-later
 mkdir -p "${ART}/plans/$later"
 printf -- '---\nfr_schema: 4\n---\n# Later\n' > "${ART}/specs/$later-design.md"
-printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$later" > "${ART}/journals/plans/$later.md"
+printf '<!-- fr:journal-schema=7 -->\n# Journal: %s\n' "$later" > "${ART}/journals/plans/$later.md"
 sed "s/$slug/$later/" "${ART}/plans/$slug/_meta.yaml" > "${ART}/plans/$later/_meta.yaml"
 cp "${ART}/plans/$slug/01.yaml" "${ART}/plans/$later/01.yaml"
 printf 'evidence\n' > docs/acceptance/evidence/e.txt
@@ -183,8 +183,8 @@ printf 'schema_version: [not a phase\n' > "${ART}/implemented/plans/$old/01.yaml
 # Run cursors and usage files, one live run (its branch names its feature root after the move)
 # and one archived (its root is closed out, as every file in it came from an archived path).
 mkdir -p "${ART}/runs" "${ART}/usage" "${ART}/implemented/runs" "${ART}/implemented/usage"
-cursor_of() {   # <run id> <branch>: at the run kind's current version (14, spec 2026-12-batch-workflow-solo)
-  printf 'schema_version: 14\nrun: %s\nworkflow: fr-goal@1\nbranch: %s\nstarted: %s\ncursor: brainstorm\nsteps:\n  brainstorm:\n    state: pending\ndriver: standalone\n' \
+cursor_of() {   # <run id> <branch>: at the run kind's current version
+  printf 'schema_version: 15\nrun: %s\nworkflow: fr-goal@1\nbranch: %s\nstarted: %s\ncursor: brainstorm\nsteps:\n  brainstorm:\n    state: pending\ndriver: standalone\n' \
     "$1" "$2" "'2026-10-01T00:00:00+00:00'"
 }
 usage_of() { printf 'schema_version: 2\nrun: %s\ncaptures: []\n' "$1"; }
