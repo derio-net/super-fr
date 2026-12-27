@@ -640,3 +640,112 @@ def test_a_candidate_judges_its_floors_against_the_final_it_precedes(
         (issue,) = _creates(forge)
         body = issue[issue.index("--body") + 1]
         assert f"{FLOOR_FILE}:1: >=4.24.0 should be >=4.23.1`" in body
+
+
+# -- the fragment that was reviewed (spec 2026-12-batch-release-fragment-pin R1 to R3, R5) ------
+
+FEATURE = "features/2026-12/a"
+
+
+class FrLog:
+    """The `fr` branch of the clone, pushed to origin, and its push log as the forge keeps it."""
+
+    def __init__(self, repo: Path) -> None:
+        from fr.ghclient import HeadChange
+
+        self.repo = repo
+        self.moves = [HeadChange("2026-12-20T09:00:00Z", "0" * 40, _fr(repo), False)]
+
+    def push(self, at: str, files: dict[str, str], dated: str = "") -> str:
+        from fr.ghclient import HeadChange
+
+        _git(self.repo, "checkout", "-q", "fr")
+        for rel, text in files.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(text)
+        _git(self.repo, "add", "-A")
+        env = {**os.environ, "GIT_COMMITTER_DATE": dated or at, "GIT_AUTHOR_DATE": dated or at}
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                        "commit.gpgsign=false", "commit", "-q", "-m", "fr"], cwd=self.repo,
+                       check=True, env=env)  # fmt: skip
+        _git(self.repo, "push", "-q", "origin", "fr")
+        _git(self.repo, "checkout", "-q", "-f", "main")
+        _git(self.repo, "fetch", "-q", "origin")
+        sha = _fr(self.repo)
+        self.moves.insert(0, HeadChange(at, self.moves[0].after, sha, False))
+        return sha
+
+    def merged(
+        self, prs: list[dict[str, object]], earlier: dict[str, list[dict[str, Any]]] | None = None
+    ) -> Callable[[str], list[dict[str, object]]]:
+        """The check's `merged`: `release_forge.placed_prs` over this log, fr run in process."""
+        import release_forge
+
+        from tests.unit.release_fragments_support import gh_reads, place_in_process
+
+        cmds = release_forge.Commands(gh=Forge(), gh_read=gh_reads(self.moves, earlier or {}),
+                                      place=place_in_process)  # fmt: skip
+        return lambda fr_commit: release_forge.placed_prs(self.repo, cmds, prs, fr_commit)
+
+
+def _frag(bump: str, summary: str = "s") -> dict[str, str]:
+    from tests.unit.release_fragments_support import feature, fragment
+
+    return {f"{FEATURE}/feature.yaml": feature("feat/a"),
+            f"{FEATURE}/change.yaml": fragment(bump, summary)}  # fmt: skip
+
+
+def _pr(number: int, at: str, **extra: object) -> dict[str, object]:
+    return {"number": number, "headRefName": "feat/a", "isCrossRepository": False,
+            "mergedAt": at, **extra}  # fmt: skip
+
+
+def test_the_check_reads_the_fragment_at_the_merge(repo: Path) -> None:
+    log = FrLog(repo)
+    log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    # edited after the merge, in a commit dated before it
+    cap = log.push("2026-12-20T12:00:00Z", _frag("major"), dated="2026-12-20T09:30:00Z")
+    _release(repo, "4.23.1", fr=cap)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(1, "2026-12-20T11:00:00Z")]))
+    assert verdict.version == "4.23.1", verdict
+    # the same tip released at the edited fragment's number is refused
+    _git(repo, "reset", "-q", "--hard", "HEAD^")
+    _release(repo, "5.0.0", fr=cap)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(1, "2026-12-20T11:00:00Z")]))
+    assert verdict.version is None and "give 4.23.1, not 5.0.0" in verdict.why
+
+
+def test_a_pr_that_cannot_be_placed_is_not_tagged(repo: Path) -> None:
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    _release(repo, "4.23.1", fr=cap)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(7, "the day after")]))
+    assert verdict.version is None
+    assert "its recorded inputs cannot be read" in verdict.why and "PR #7" in verdict.why
+
+
+def test_a_fragment_left_out_is_named_by_the_check(repo: Path) -> None:
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    _release(repo, "4.23.1", fr=cap)
+    earlier = {"feat/a": [_pr(1, "2026-12-20T10:30:00Z")]}
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(2, "2026-12-20T11:00:00Z")], earlier))
+    assert verdict.version is None and "give no release" in verdict.why
+    assert verdict.notes == ("left out: #2 (feat/a), whose fragment is the earlier PR's from "
+                             "that head",)  # fmt: skip
+
+
+def test_a_candidate_and_its_final_read_the_same_fragment(repo: Path) -> None:
+    """R1: the fragment is never read later than the first release that holds the PR, so an
+    edit between a slot's build and its landing push changes nothing."""
+    log = FrLog(repo)
+    built = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    landing = _git(repo, "rev-parse", "HEAD").strip()  # the PR's landing commit
+    _release(repo, "4.23.1-rc.1", fr=built)
+    _git(repo, "tag", "-a", "v4.23.1-rc.1", "-m", "v4.23.1-rc.1")
+    cap = log.push("2026-12-20T11:00:00Z", _frag("major", "edited after the build"))
+    _release(repo, "4.23.1", fr=cap)
+    # the forge dates the train's PR by its landing push, after the edit
+    pr = _pr(1, "2026-12-20T12:00:00Z", landing=landing)
+    verdict = rc.judge(repo, lambda: [], log.merged([pr]))
+    assert verdict.version == "4.23.1", verdict

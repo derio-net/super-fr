@@ -23,10 +23,10 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -297,9 +297,10 @@ def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str |
 def clean_fragment_path(repo: Path, sha: str, key: str) -> str | None:
     """The `change.yaml` of the feature that *key* (a head branch, or `<owner>:<branch>` of a
     fork) names at *sha*, in the clean layout; None when no feature does. A branch name used
-    again makes several features: the one whose fragment changed last is taken, and
-    `is_fresh` then tells whether that change is this PR's. A fork's fragment is never the
-    branch of this repository (and the reverse): `fork` must equal the owner.
+    again makes several features: the `change.yaml` a commit changed last, in the order of the
+    history and whatever the dates, is taken (`newest_of`), and `load_released` then tells
+    whether that change is this PR's. A fork's fragment is never the branch of this
+    repository (and the reverse): `fork` must equal the owner.
 
     One `git ls-tree` of `features/` and, for the `feature.yaml` blobs not read before by an
     earlier call, one `git cat-file --batch`: the work does not grow with the features once
@@ -323,12 +324,27 @@ def clean_fragment_path(repo: Path, sha: str, key: str) -> str | None:
         if claims[blob] == (branch, fork or None)
         and p.removesuffix(FEATURE_FILE) + CHANGE_FILE in files
     ]
-    if not found:
-        return None
-    if len(found) == 1:
-        return found[0]
-    epoch = datetime.min.replace(tzinfo=datetime.now().astimezone().tzinfo)
-    return max(found, key=lambda rel: (last_change(repo, sha, rel) or epoch, rel))
+    if len(found) <= 1:
+        return found[0] if found else None
+    return newest_of(repo, sha, found)
+
+
+def newest_of(repo: Path, sha: str, paths: list[str]) -> str:
+    """The one of *paths* a commit changed last on *sha*'s first-parent line: its order, never
+    a date written in a commit (spec 2026-12-batch-release-fragment-pin R4). The greatest
+    name when that commit changed several, or none of them ever changed."""
+    out = _git_out(repo, "log", "-1", "-z", "--first-parent", "--format=", "--name-only", sha,
+                   "--", *paths)  # fmt: skip
+    touched = {name.strip() for name in out.split("\0")} & set(paths)
+    return max(touched or paths)
+
+
+def changed_since(repo: Path, previous: str | None, commit: str, rel: str) -> bool:
+    """Whether a commit of `fr` after *previous* (None: from the start) and up to *commit*,
+    on its first-parent line, changed *rel*. A git failure raises `GitReadError`."""
+    span = commit if previous is None else f"{previous}..{commit}"
+    return bool(_git_out(repo, "log", "-1", "--first-parent", "--format=%H", span, "--", rel)
+                .strip())  # fmt: skip
 
 
 def fragment_path_at(repo: Path, sha: str, key: str) -> str | None:
@@ -383,7 +399,9 @@ def previous_merge(prs: list[dict[str, object]], key: str, before: object) -> da
 
 
 def last_change(repo: Path, ref: str, rel: str) -> datetime | None:
-    """When *rel* last changed on *ref* (its newest commit's committer date), None if never."""
+    """When *rel* last changed on *ref* (its newest commit's committer date), None if never.
+    For `check-change-fragment.py`'s hint to an author alone: a committer date decides nothing
+    in a release (spec 2026-12-batch-release-fragment-pin R1)."""
     import subprocess
 
     done = subprocess.run(
@@ -394,8 +412,9 @@ def last_change(repo: Path, ref: str, rel: str) -> datetime | None:
 
 
 def is_fresh(changed: datetime | None, previous: datetime | None) -> bool:
-    """A fragment counts for a PR only when it changed after the previous merge of a PR from
-    the same head (p5-r2): a reused branch name does not inherit the last PR's fragment."""
+    """Whether a fragment changed after the previous merge from the same head (p5-r2), by
+    dates: `check-change-fragment.py`'s hint to an author alone. A release asks
+    `changed_since`, by the push log's commits."""
     return changed is not None and (previous is None or changed > previous)
 
 
@@ -444,49 +463,43 @@ def rendered(fragment: Fragment) -> str:
     return inert_summary(fragment.summary) if fragment.literal else fragment.summary
 
 
-def _commit_before(repo: Path, fr_sha: str, merged_at: str) -> str | None:
-    """The newest commit of `fr` up to *fr_sha* whose committer date is not after *merged_at*
-    (the PR's merge): a fragment changed on `fr` after the merge is not the one reviewed."""
-    import subprocess
-
-    got = subprocess.run(
-        ["git", "rev-list", "-1", "--first-parent", f"--before={merged_at}", fr_sha],
-        cwd=repo, capture_output=True, text=True, check=False, env=credential_free_env(),
-    )  # fmt: skip
-    out = got.stdout.strip()
-    return out if got.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", out) else None
+STALE = "whose fragment is the earlier PR's from that head"
+_SHA = re.compile(r"[0-9a-f]{40}")
 
 
-def load_released(
-    repo: Path,
-    merged_prs: list[dict[str, object]],
-    fr_sha: str,
-    earlier: Callable[[str], list[dict[str, object]]] = lambda _head: [],
-) -> tuple[list[Fragment], list[str]]:
-    """The fragments of *merged_prs* (each a forge fact), each read on `fr` as it stood at
-    the PR's merge (never after, and never later than *fr_sha*): `(fragments, the PRs that
-    contribute none)` (R55).
+class Released(NamedTuple):
+    """What `load_released` read: the *fragments*, the PRs with none (*missing*), and the PRs
+    left out because their fragment did not change since the previous merge from their head
+    (*stale*), which a release names."""
+
+    fragments: list[Fragment]
+    missing: list[str]
+    stale: list[str]
+
+
+def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) -> Released:
+    """The fragments of *merged_prs* (each a forge fact), each read on `fr` where the push log
+    says `fr` stood just before the PR's merge (spec 2026-12-batch-release-fragment-pin R1 to
+    R4): its `frCommit` (`fr.release_fragments.place`; None when `fr` did not exist, so it has
+    none). A record with no `frCommit` (a driver one release behind) is read at *fr_sha*, with
+    no freshness test.
 
     A PR's fragment is filed under its `head_key`: its branch when merged from this
     repository, `<owner>:<branch>` from a fork (p5-r1), which a maintainer writes with `fr
-    change add --branch <owner>:<branch>` (a fork contributor cannot write `fr`). It counts
-    only when it changed after the previous merge of a PR from the same head (p5-r2), read
-    from *merged_prs* and *earlier* (head branch -> the forge's merged PRs from it, at any
-    time; it raises when it cannot read them). `fr` is not protected: a person with write
-    access can still change a fragment, so the merge-time read stops a change AFTER the
-    review, not a forged commit dated before it (journal p5-sec-7, decision
-    d-fragment-trust). An invalid fragment raises `FragmentError`, and a listing git cannot give
-    `GitReadError`; a PR that fails any test
-    contributes nothing and is named."""
+    change add --branch <owner>:<branch>` (a fork contributor cannot write `fr`). When an
+    earlier PR merged from the same head, the record says where `fr` stood then
+    (`frPrevious`), and the fragment counts only when a commit after that one changed it
+    (p5-r2, R3): a reused branch name does not inherit the last PR's fragment. No date
+    written in a commit decides anything. An invalid fragment raises `FragmentError`, and a
+    listing git cannot give `GitReadError`."""
     found: list[Fragment] = []
     missing: list[str] = []
-    asked: dict[str, list[dict[str, object]]] = {}
+    stale: list[str] = []
     for pr in merged_prs:
         head = pr.get("headRefName")
         key = head_key(pr)
         label = f"#{pr.get('number')} ({key or head})"
-        merged_at = pr.get("mergedAt")
-        if key is None or not isinstance(head, str) or not isinstance(merged_at, str):
+        if key is None:
             missing.append(label)
             continue
         try:
@@ -494,21 +507,28 @@ def load_released(
         except FragmentError:
             missing.append(label)
             continue
-        at = _commit_before(repo, fr_sha, merged_at)
-        rel = None if at is None else fragment_path_at(repo, at, key)
-        text = None if at is None or rel is None else _fr_show(repo, at, rel)
-        if text is None or at is None or rel is None:
+        at = pr.get("frCommit", fr_sha)
+        if at is None:  # merged before fr existed
             missing.append(label)
             continue
-        if head not in asked:
-            asked[head] = earlier(head)
-        previous = previous_merge([*merged_prs, *asked[head]], key, merged_at)
-        if not is_fresh(last_change(repo, at, rel), previous):
-            missing.append(f"{label}, whose fragment is the earlier PR's from that head")
+        if not isinstance(at, str) or not _SHA.fullmatch(at):
+            raise FragmentError(f"{label}: frCommit {at!r} is no commit")
+        rel = fragment_path_at(repo, at, key)
+        text = None if rel is None else _fr_show(repo, at, rel)
+        if text is None or rel is None:
+            missing.append(label)
             continue
+        if "frPrevious" in pr:
+            previous = pr["frPrevious"]
+            if previous is not None and (not isinstance(previous, str)
+                                         or not _SHA.fullmatch(previous)):  # fmt: skip
+                raise FragmentError(f"{label}: frPrevious {previous!r} is no commit")
+            if not changed_since(repo, previous, at, rel):
+                stale.append(f"{label}, {STALE}")
+                continue
         bump, summary = parse_fr_text(text, f"{at[:12]}:{rel}")
         found.append(Fragment(Path(rel), bump, summary, literal=True))
-    return found, missing
+    return Released(found, missing, stale)
 
 
 def names_quiet(text: str) -> bool:

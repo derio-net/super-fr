@@ -99,7 +99,7 @@ def _bare_env(tmp_path: Path) -> dict[str, str]:
 
 def _run(tmp_path: Path, tree: Path, facts: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     path = tmp_path / "facts.json"
-    path.write_text(json.dumps({"schema": 1, "prs": [], "earlier": {}, "fr_sha": None,
+    path.write_text(json.dumps({"schema": 1, "prs": [], "fr_sha": None,
                                 "environments": None, **facts}))  # fmt: skip
     done = subprocess.run(
         [sys.executable, str(PROGRAM), "--tree", str(tree), "--facts", str(path)],
@@ -192,57 +192,79 @@ def test_the_gate_state_unknown_is_said_in_the_trailer(tmp_path: Path, tree: Pat
     assert "waited: unknown" in _git(tree, "log", "-1", "--format=%B").splitlines()
 
 
-def test_quiet_fragments_are_read_on_fr_at_the_sha_the_facts_name(
-    tmp_path: Path, tree: Path
-) -> None:
-    tagged = _tags(tree, "v4.23.0")
-    _commit(tree, {"packages/demo/src/demo/new.py": "X = 1\n"})
+NEW = "features/2026-12/new"
+
+
+def _fr(tree: Path, *changes: str) -> list[str]:
+    """Commits on an `fr` branch of *tree*, each setting the fragment of `feat/new` to one of
+    *changes* (`bump summary`), dated misleadingly early; HEAD is back on main after."""
     main = _git(tree, "rev-parse", "HEAD")
     _git(tree, "checkout", "-q", "--orphan", "fr")
-    _git(tree, "rm", "-rq", "--cached", ".")
+    _git(tree, "rm", "-rqf", "--cached", ".")
     for p in list(tree.iterdir()):
         if p.name != ".git":
             subprocess.run(["rm", "-rf", str(p)], check=True)
     feature = render_feature(FeatureFile(fr_schema=1, branch="feat/new", fork=None))
-    _git(tree, "add", "-A")
-    (tree / "features/2026-12/new").mkdir(parents=True)
-    (tree / "features/2026-12/new/feature.yaml").write_text(feature)
-    (tree / "features/2026-12/new/change.yaml").write_text(
-        "schema_version: 1\nbump: minor\nsummary: the new thing\n"
-    )
-    _git(tree, "add", "-A")
-    _git(tree, "commit", "-q", "-m", "fr", when="2026-12-01T00:00:00Z")
-    fr_sha = _git(tree, "rev-parse", "HEAD")
+    shas = []
+    for change in changes:
+        bump, summary = change.split(" ", 1)
+        shas.append(_commit(tree, {f"{NEW}/feature.yaml": feature, f"{NEW}/change.yaml":
+                                   f"schema_version: 1\nbump: {bump}\nsummary: {summary}\n"},
+                            when="2026-01-01T00:00:00Z"))  # fmt: skip
     _git(tree, "checkout", "-q", "-f", main)
-    pr = {"number": 9, "headRefName": "feat/new", "isCrossRepository": False,
-          "mergedAt": "2026-12-02T00:00:00Z"}  # fmt: skip
-    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": fr_sha,
-                                         "prs": [pr], "earlier": {"feat/new": [pr]}})  # fmt: skip
+    return shas
+
+
+def _placed(**extra: Any) -> dict[str, Any]:
+    return {"number": 9, "headRefName": "feat/new", "isCrossRepository": False,
+            "mergedAt": "2026-12-02T00:00:00Z", **extra}  # fmt: skip
+
+
+def test_quiet_fragments_are_read_where_each_record_places_them(tmp_path: Path, tree: Path) -> None:
+    tagged = _tags(tree, "v4.23.0")
+    _commit(tree, {"packages/demo/src/demo/new.py": "X = 1\n"})
+    at_merge, edited = _fr(tree, "minor the new thing", "major edited after the merge")
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": edited,
+                                         "prs": [_placed(frCommit=at_merge)]})  # fmt: skip
     assert code == 0, answer
     assert (answer["release"], answer["version"]) == ("final", "4.24.0")
     body = _git(tree, "log", "-1", "--format=%B")
-    assert f"fr-commit: {fr_sha}" in body.splitlines() and "the new thing" in body
+    assert f"fr-commit: {edited}" in body.splitlines() and "the new thing" in body
+    assert "edited after" not in body and "install fr from main" not in answer["why"]
     # under quiet nothing is deleted: the commit holds the version values alone
     assert set(_git(tree, "diff", "--name-only", "HEAD^", "HEAD").split()) <= VERSION_FILES
 
 
-def test_a_head_the_facts_do_not_cover_refuses(tmp_path: Path, tree: Path) -> None:
+def test_a_pr_merged_before_fr_existed_has_no_fragment(tmp_path: Path, tree: Path) -> None:
     tagged = _tags(tree, "v4.23.0")
-    pr = {"number": 9, "headRefName": "feat/new", "isCrossRepository": False,
-          "mergedAt": "2026-12-02T00:00:00Z"}  # fmt: skip
-    fr_sha = _git(tree, "rev-parse", "HEAD")
-    # a feature for that branch so the fragment is found, then its earlier merges asked for
-    _git(tree, "checkout", "-q", "-b", "fr")
-    feature = render_feature(FeatureFile(fr_schema=1, branch="feat/new", fork=None))
-    fr_sha = _commit(tree, {"features/2026-12/new/feature.yaml": feature,
-                            "features/2026-12/new/change.yaml":
-                            "schema_version: 1\nbump: minor\nsummary: s\n"},
-                     when="2026-12-01T00:00:00Z")  # fmt: skip
-    _git(tree, "checkout", "-q", "main")
+    (fr_sha,) = _fr(tree, "minor s")
     code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": fr_sha,
-                                         "prs": [pr], "earlier": {}})  # fmt: skip
-    assert code == 1 and "feat/new" in answer["error"]
-    assert _git(tree, "log", "-1", "--format=%s") == "base"
+                                         "prs": [_placed(frCommit=None)]})  # fmt: skip
+    assert code == 0 and answer["release"] == "none", answer
+
+
+def test_a_fragment_left_out_is_named_and_the_release_goes_on(tmp_path: Path, tree: Path) -> None:
+    """R3: the fragment did not change after the previous merge from the head."""
+    tagged = _tags(tree, "v4.23.0")
+    (fr_sha,) = _fr(tree, "minor the last PR's")
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": fr_sha,
+                                         "prs": [_placed(frCommit=fr_sha,
+                                                         frPrevious=fr_sha)]})  # fmt: skip
+    assert code == 0 and answer["release"] == "none", answer
+    assert "left out: #9 (feat/new), whose fragment is the earlier PR's" in answer["why"]
+
+
+def test_facts_that_place_no_merge_are_read_at_fr_sha_and_name_the_upgrade(
+    tmp_path: Path, tree: Path
+) -> None:
+    """A driver one release behind sends no frCommit: the program reads at fr_sha."""
+    tagged = _tags(tree, "v4.23.0")
+    _first, edited = _fr(tree, "minor first", "major edited")
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": edited,
+                                         "prs": [_placed()], "earlier": {}})  # fmt: skip
+    assert code == 0, answer
+    assert (answer["release"], answer["version"]) == ("final", "5.0.0")
+    assert "install fr from main" in answer["why"]
 
 
 def test_no_final_tag_refuses_rather_than_reading_the_version_files(
