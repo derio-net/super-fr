@@ -1865,3 +1865,13 @@ The page says stage 6 passes the gate again when only the label does not count. 
 ### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md says removing preapproved-fr ends the approval and stops the PR, which is false when a listed login (also the driver's own) added approved-fr
 
 The page and the fr-triage skill say to remove `approved-fr` too when a listed login added it. c2c31fdea6
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-27T08:36:20+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · tester-gate.md says fr tester gate walks the steps again for a hand-swapped label, but it skips every step already recorded ran or n/a, as the same page says later
+
+**l-docs-accuracy-r3 · low · `docs/tester-gate.md:24-25`**
+- **Page:** for a label swapped in by hand, "`fr tester gate` then walks the steps again".
+- **Code:** `walk_steps` skips every step whose outcome is already recorded `ran` or `n/a` (`packages/fr/src/fr/tester/gate.py`, `_steps` and `walk_steps`). The same page says so at line 177.
+- **Case:** the steps are recorded and the label was then swapped by hand. The walker asks none of them again and goes on to any open row and the pass confirmation. A tester who relies on a second walk does not get one.
+- **Fix:** "`fr tester gate` then walks what is not recorded yet and passes the gate."
+- **Scope:** in, because the sentence is new and contradicts the page's own resume rule.
