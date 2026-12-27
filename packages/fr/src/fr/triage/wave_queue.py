@@ -317,6 +317,9 @@ class QueuePlan:
     # #2181: the pass itself (`held_plan`, `pause_landings`) stopped this plan's release-only
     # train, or its asking whether one is owed
     release_held: bool = False
+    # the PRs, operator entries included, whose approval was not read (`approval.unread_why`):
+    # the pass says nothing new of them on the PR (`queue_comment.CommentBook`)
+    unread: frozenset[str] = frozenset()
 
 
 # ------------------------------------------------------------------ reading
@@ -1361,7 +1364,9 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
     view = queue_view(plan, qs=qs, known=known)
-    return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)))
+    unread = frozenset(k for k, v in qs.approvals.items() if unread_why(v))
+    return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)),
+                   unread=unread)  # fmt: skip
 
 
 def unheld(qs: QueueSnapshot) -> QueueSnapshot:
