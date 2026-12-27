@@ -37,9 +37,16 @@ rows:
       and removing that label ends the approval.
     origin:
     - spec:2026-12-batch-only-operator-approves#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_operator_reads.py#test_with_a_list_preapproval_without_the_approvers_label_does_nothing
+      - super-fr:tests/unit/test_operator_reads.py#test_with_a_list_a_preapproval_with_the_approvers_label_approves_and_renews
+      - super-fr:tests/unit/test_operator_reads.py#test_with_a_list_removing_preapproved_fr_ends_the_approval
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_approver_list
+    status: ci
+    notes: The driver approves only under an approver's preapproved-fr, and ends it
+      when that label goes
     verify: candidate
     scenario: tests/scenarios/approver-list.sh
   - id: approver-docs
