@@ -432,8 +432,8 @@ The board is drawn from the collected facts, but three of the driver's decisions
 read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue list` make it
 when they render, and only where it can change what they show:
 
-- whether an `approved-fr` label counts, as [the table below](#does-an-approval-count-on-the-page)
-  says;
+- whether an `approved-fr` label counts, as
+  [told below](#does-an-approval-count-on-the-page);
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;
@@ -538,42 +538,21 @@ what one pass does and where you act.
 
 ### Does an approval count on the page?
 
-This is what a page shows of a green, delivered pull request with an `approved-fr` label. The
-driver records an approval when it counts the label for the first time.
+A page shows an `approved-fr` label in one of three ways:
 
-| Approval | The label | In a repo with an `approvers:` list | In a repo without it |
-|---|---|---|---|
-| recorded | an account that may approve added it | approved | approved |
-| recorded | another account added it | not counted | approved |
-| recorded | the page could not read who added it | not read | approved |
-| recorded | a commit was pushed later | not read | voided |
-| none | an account that may approve added it | approved | approved |
-| none | another account added it | not counted | not counted |
-| none | the page could not read who added it | not read | not counted |
-| none | a commit was pushed after the label | not counted | not counted |
+- **It counts.** The queue shows the pull request as `ready`, and nothing is asked of you.
+- **It does not count.** The queue shows `unapproved`. The card of a batch is in the Reviewer
+  lane, and a Need says why and what to do.
+- **The page could not tell.** The card and the queue's `waiting` line say what was not read. It
+  is in no lane and is no Need, because the driver decides it on its next pass. Only a repo with an
+  `approvers:` list has this answer.
 
-An account that may approve has write permission and is not a bot. In a repo with the list it is
-also on the list. When two rows fit in a repo with the list, the one about who added the label
-wins. In a repo without it, the one about a later push wins.
+The driver decides, and a page only shows. A page that you draw compares no diff. So after a later
+push it can ask you to label again although the driver still counts the approval.
 
-- **Approved:** the queue shows the pull request as `ready`.
-- **Not counted:** the card is in the Reviewer lane, and the Need says that the label does not
-  count. Both give the reason. The queue shows `unapproved`.
-- **Not read:** the card and the queue's `waiting` line say what was not read. The pull request is
-  in no lane and is no Need, because the driver reads it again on its next pass.
-- **Voided:** the card is in the Reviewer lane, and the Need asks you to label the pull request
-  again. The queue shows `unapproved`.
-
-A page compares no diff, so it cannot tell a push that kept the change. The driver can, and it may
-still count the label. In a repo with the list, the pages that the driver writes use the diffs its
-last pass compared, so there the approval can still show as approved.
-
-In a repo with the list, a `preapproved-fr` label can count too
-([approve in advance](../merge-protection.md#approve-in-advance)). A recorded approval then shows
-as approved whoever added `approved-fr`, and as not read after a later push.
-
-A pull request that you added to the queue follows the table only in a repo with the list. In a
-repo without it, these pages show it as `unapproved` until it lands.
+For a pull request that you added to the queue, only its line in the queue shows this. In a repo
+without an `approvers:` list, that line can say `unapproved` although the driver counts the label.
+[Who approves a merge](../merge-protection.md#who-approves-a-merge) has the rules.
 
 ### History
 
