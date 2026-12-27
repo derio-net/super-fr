@@ -3,7 +3,7 @@ run: 2026-12-batch-release-fragment-pin
 workflow: fr-goal-light@2
 branch: feat/batch-release-fragment-pin
 started: '2026-12-27T07:50:52+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -943,8 +943,12 @@ steps:
           visual: none
           findings: phase1-f1,phase1-f2,phase1-f3,phase1-f4,phase1-f5,phase1-f6,phase1-f7,phase1-f8,phase1-f9,phase1-f10,phase1-f11,phase1-f12,phase1-f13,phase1-f14,phase1-f15,phase1-f16,phase1-f17,phase1-f18,phase1-f19,phase1-f20,phase1-f21,phase1-f22,phase1-f23,phase1-f24,phase1-f25,phase1-f26,phase1-f27,phase1-f28,phase1-f29,phase1-f30,phase1-f31,phase1-f32,phase1-f33,phase1-f34,phase1-f35,phase1-f36
   journal-check:
-    state: running
-    at: '2026-12-27T18:13:07+00:00'
+    state: done
+    at: '2026-12-27T18:13:17+00:00'
+    exit: 0
+    stdout: "3 deferred finding(s): phase1-f9 → \nhttps://github.com/derio-net/super-fr/issues/2280,\
+      \ phase1-f17 → \nhttps://github.com/derio-net/super-fr/issues/2280, phase1-f33\
+      \ → \nhttps://github.com/derio-net/super-fr/issues/2280\n"
     units:
       step/journal-check:
         attempts:
@@ -989,6 +993,10 @@ steps:
             predecessor: f5b7be26919c3626ad95a61162bf2357255f1f81a03490e0f93e110038d4af75
             revision: 7a5df7230f7c9b27a40e2bb300780a36095303303ce1261fd3e7f06c6ddd9d51
             transitions: []
+            receipt: 4be93deee9ff1e4cb633d5f3c2cbad1a846530f404f9b9e63069da1448524e5f
+            results: {}
+          returned: '2026-12-27T18:13:17+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
