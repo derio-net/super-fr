@@ -3,3 +3,4 @@ branch: feat/batch-release-fragment-pin
 base: 401ccd7c528b3231d2e58eb84df6c460637ceb97
 heads:
 - 8170ed52aa2a7b2b4aa9fc45eb996c4d5e193b8a
+- e872e5f0eebcd414991f27b02754ada61f052473

@@ -254,7 +254,7 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-27T08:19:30+00:00'
           ticket:
@@ -303,12 +303,20 @@ steps:
             - predecessor: 281f960b9e91f1329fe989ba2370fce4a1d50dff8d58840704e484583e574ffb
               event: claim
               results: {}
+            receipt: 3f9a72fa4f835d961b5c151afd6e43ff847059be161ec48cb0421afea6f05460
+            results:
+              plan: 3078e5ef9337f6635fc74ab833765dfbfc61880fffe15c8eac4809f0defa4990
           agent: FragmentPinExecutor
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: e0fbe637-ca51-44c1-a5fd-44bbb494f87c
+          returned: '2026-12-27T10:11:50+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
