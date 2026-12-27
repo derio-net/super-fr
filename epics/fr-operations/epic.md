@@ -5,8 +5,32 @@ fr_schema: 1
 
 ## Brief
 
+Can an operator follow an issue through delivery without continually switching between
+sessions, the forge, driver logs and the Orchestrator? Start with the existing local
+triage pages. Explore a consistent layout, collapsible sections, honest filter counts
+and scope, visible ranking reasons and freshness, and readable history. Separate
+observed progress from a session merely being present, and from an agent's assessment.
+Show who can act next, what changed, and when information was last available.
+
+Explore continuous work from a prioritised backlog within operator limits. Keep release
+safety visible even if planning no longer happens one wave at a time. Distinguish code
+landing, release eligibility, a published stable version and completion of outstanding
+verification. Consider event delivery and remote access separately from the local view,
+including cost, privacy and authority. The delivery boundaries are still open.
+
 
 ## Vocabulary
+
+- **Run:** the workflow followed through its cursor and records, even as the session
+  changes. A batch can group several issues; activity on the run need not name one.
+- **Station and Router:** as in #1652. A Station is a role, not a workflow or process.
+  The workflow determines eligibility; the Router matches tickets to sessions.
+- **Orchestrator:** the supervisory role described in #1730, distinct from the session
+  driving one run or ticket. Its proposed relationship to product prioritisation is open.
+- **Wave:** today's grouping of batches, used for ordering and admission of gated PRs.
+  A wave is not a release. One queue serves a repository across waves.
+- **Stable release:** a tagged final version. A release candidate (RC) can carry changes
+  still awaiting verification. Some obligations hold close-out but not a final.
 
 
 ## Decisions
@@ -20,6 +44,13 @@ fr_schema: 1
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
+| Q1 | While preparing an RC for stable release, which new changes may land before the stable tag is confirmed? | |
 
 ## Non-goals
+
+- No second dashboard, scheduler, merger or Station hierarchy. Respect #1652, #1656,
+  #1730 and the independent approval boundary from #1798.
+- Observing a gate, session or conversational delegation does not grant authority,
+  certify a pass or replace a committed workflow handoff.
+- No changes to running operations or issue publication in this exploration.
 
