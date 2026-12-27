@@ -553,7 +553,7 @@ About the review rule in step 1:
   So the sessions' login could approve a change to `approvers:`. Read
   [a change to the list](#what-the-list-does-not-stop) for what to do about it.
 
-The driver may run as a login on the list, for example the owner's. Then a label that the driver
+If the driver must keep the owner's login, and that login is on the list, a label that the driver
 adds counts by itself, as yours does. In that case `preapproved-fr` still decides whether the
 driver approves a new head. But an approval the driver made stays when you remove
 `preapproved-fr`. To take it back, remove `approved-fr` too.
