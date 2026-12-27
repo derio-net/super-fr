@@ -348,3 +348,69 @@ Raised by reviewer P2ReviewA (p2a-r12) as out of scope: the refusal prints 'fr j
 ### held-review-resolve-advice-resolved · finding [out-of-scope] · resolves held-review-resolve-advice: The open-findings refusal prints a command that fails while a phase or debug review is held
 
 Not caused by this change; put to the operator whether to fix it here.
+
+<!-- fr:journal kind=discovery scope=plan id=phase2-review-round-1 created=2026-12-27T15:45:56+00:00 phase=2 -->
+### phase2-review-round-1 · discovery · Review round 1 (P2ReviewA): 11 findings in scope, all fixed with a test, and 1 out of scope (phase 2)
+
+This run is driven by fr 11.7.9, which voids a review at every fix, so the first three rounds belong to
+abandoned tickets and their findings are kept here by hand.
+Where fr cannot read returns, a reissued review could never close a fixed finding; the journal's version
+hop broke every phase or debug review held across an upgrade; a review reissued with --redispatch got stuck
+after a fix check; findings in an unreadable block or under a clashing id were lost at an abandon; a link was
+lost at a second abandon; any step's record could link findings; a broken block was excused too easily; a link
+with a full stop was not read; a closed earlier finding called fixed blocked the resolve; a finding whose lens
+left the set was in no brief; two readers counted a linked pair twice.
+Fixed in 43430626a8 to ae060f70b5. The one out of scope is held-review-resolve-advice.
+
+<!-- fr:journal kind=discovery scope=plan id=phase2-review-round-2 created=2026-12-27T15:45:56+00:00 phase=2 -->
+### phase2-review-round-2 · discovery · Review round 2 (P2ReviewB): 3 findings in scope, all fixed with a test (phase 2)
+
+A checker's slip could no longer be corrected once a second round was open; a finding that came back with the
+words of a closed one was dropped at the abandon; a finding closed as fixed between abandon and reissue needed
+no reviewer's word. Fixed in eafe7fdf8a to fa067bd0e2.
+
+<!-- fr:journal kind=discovery scope=plan id=phase2-review-round-3 created=2026-12-27T15:45:56+00:00 phase=2 -->
+### phase2-review-round-3 · discovery · Review round 3 (P2ReviewC): 1 finding in scope, fixed with a test after the operator allowed one more round (phase 2)
+
+A reviewer that reused an earlier id was refused for ever, also after correcting it as fr asked. Fixed in
+d0c085a572, together with four neighbouring refusals whose own correction was refused.
+
+<!-- fr:journal kind=finding scope=plan id=p2d-r1 created=2026-12-27T15:45:56+00:00 phase=2 state=open review_scope=in -->
+### p2d-r1 · finding [open] (reviewer: in scope) · A finding vanishes with exit 0 and no word when a checker's newer answer to the same round, the second reviewer of an id clash, or a lens reviewer before any fix check leaves it out (phase 2)
+
+Proof and proposed fix: super-fr#2278.
+
+<!-- fr:journal kind=finding scope=plan id=p2d-r2 created=2026-12-27T15:45:56+00:00 phase=2 state=open review_scope=in -->
+### p2d-r2 · finding [open] (reviewer: in scope) · After a reissue, a reviewer that returned a finding as come back and then says the earlier one is fixed leaves no id to name, so the committed fix can no longer get a fix check (phase 2)
+
+Proof and proposed fix: super-fr#2279.
+
+<!-- fr:journal kind=decision scope=plan id=phase2-ends-with-two-issues created=2026-12-27T15:45:56+00:00 phase=2 -->
+### phase2-ends-with-two-issues · decision · The operator ended phase 2's review and chose to track its last two findings instead of fixing them here (phase 2)
+
+Asked after the extra round, with the choice between fixing both and one more round, fixing only p2d-r1, and
+stopping. He chose to stop: both go into follow-up issues in derio-net/super-fr, and the run goes on to
+the lens reviews. p2d-r1 loses a finding now and then; p2d-r2 is a rare dead end. Neither lets unread code pass.
+
+<!-- fr:journal kind=review scope=plan id=phase2-review created=2026-12-27T15:45:56+00:00 phase=2 -->
+### phase2-review · review · Phase 2 reviewed in four rounds; the last one confirmed the last two fixes and raised p2d-r1 and p2d-r2 (phase 2)
+
+Reviewer P2ReviewD, over 3ea2fc14e6..c01d825482: both fixes hold on the phase, lens and debug reviews, and
+54 of the 86 tests of the two new files fail without them. The changed refusals are true and work. Named but not
+raised: a reviewer that puts two findings under one reused id in successive answers loses the first, and the
+refusal for a finding missing from the journal still suggests a command that is refused while the review is held.
+
+<!-- fr:journal kind=finding scope=plan id=held-review-resolve-advice-resolved-2 created=2026-12-27T15:45:56+00:00 phase=2 state=fixed resolves=held-review-resolve-advice answered_by=operator -->
+### held-review-resolve-advice-resolved-2 · finding [fixed] · resolves held-review-resolve-advice: The open-findings refusal prints a command that fails while a phase or debug review is held (phase 2)
+
+The operator chose to fix it in this PR. The refusal names the record's resolves entry while a ticket holds the journal: c01d825482, tests/unit/test_review_open_findings_advice.py.
+
+<!-- fr:journal kind=finding scope=plan id=p2d-r1-resolved created=2026-12-27T15:45:56+00:00 phase=2 state=open resolves=p2d-r1 tracked_by=https://github.com/derio-net/super-fr/issues/2278 -->
+### p2d-r1-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2278] · resolves p2d-r1: A finding vanishes with exit 0 and no word when a checker's newer answer to the same round, the second reviewer of an id clash, or a lens reviewer before any fix check leaves it out (phase 2)
+
+Tracked instead of fixed here, by the operator's decision phase2-ends-with-two-issues.
+
+<!-- fr:journal kind=finding scope=plan id=p2d-r2-resolved created=2026-12-27T15:45:56+00:00 phase=2 state=open resolves=p2d-r2 tracked_by=https://github.com/derio-net/super-fr/issues/2279 -->
+### p2d-r2-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2279] · resolves p2d-r2: After a reissue, a reviewer that returned a finding as come back and then says the earlier one is fixed leaves no id to name, so the committed fix can no longer get a fix check (phase 2)
+
+Tracked instead of fixed here, by the operator's decision phase2-ends-with-two-issues.
