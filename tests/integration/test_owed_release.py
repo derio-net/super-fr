@@ -64,7 +64,7 @@ def _ask(
 
     def inputs(_: Any) -> ReleaseInputs:
         return ReleaseInputs(tags=read_tags(w.checkout), last_final=last, since=None,
-                             merged=list(merged), earlier={}, fr_sha=None,
+                             merged=list(merged), fr_sha=None,
                              unknown=unknown)  # fmt: skip
 
     ex = QueueExecutor(QueuePorts(

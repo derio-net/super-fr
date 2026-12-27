@@ -18,7 +18,7 @@ from fr.artifacts.view import ArtifactView
 from fr.ghclient import BaseRules, GhClient
 from fr.placement.pushlog import PushLog
 from fr.settings.remote import RepoPolicy
-from fr.triage.approval import PatchIdOf
+from fr.triage.approval import DriverVerdicts, PatchIdOf
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX, Pass
 from fr.triage.batch_drive_types import Admitted
 from fr.triage.batch_merge import MergeContext
@@ -195,6 +195,10 @@ class WaveDriver(
         self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
         self._patch_ids: dict[str, PatchIdOf] = {}  # per pass: each repo's patch-id reader
+        # (repo, entry key) -> the last verdict on its approval, kept for a repo a pass does not
+        # read (`_tell`), and the build each queue is refused: what the pages show
+        self._told = DriverVerdicts()
+        self._approved_now: set[tuple[str, str]] = set()  # per snapshot: `_preapprove`'s batches
         # per pass: a repo's failed fetch, re-raised by every later read (R19)
         self._fetch_failed: dict[str, GitError] = {}
         # (repo, PR, head, default-branch sha) -> the paths its trial merge refused: one trial

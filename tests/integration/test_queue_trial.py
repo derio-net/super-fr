@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from fr.triage import queue_trial
 from fr.triage.errors import TriageError
+from fr.triage.gitseam import GitError
 from fr.triage.queue_exec import build
 from fr.triage.queue_trial import TrialFailed, trial_port
 from fr.triage.wave_queue import QueueAction
@@ -129,19 +130,34 @@ def test_a_release_commit_not_on_main_is_never_landed(tmp_path: Path) -> None:
 
 
 def test_an_asked_number_the_program_does_not_make_builds_nothing(tmp_path: Path) -> None:
-    from fr.triage.batch_merge import MergeStopError
-    from fr.triage.queue_exec import slot_ref
+    from fr.triage.queue_exec import ReleaseAnswerError, slot_ref
     from fr.triage.queue_release_exec import build_release_train
 
     from tests.integration.test_queue_build import _release_world, _run
 
     w = _release_world(tmp_path)
     seen: list = []
-    with pytest.raises(MergeStopError, match="not the asked 9.9.9"):
+    with pytest.raises(ReleaseAnswerError, match="not the asked 9.9.9"):
         build_release_train(w.checkout, w.main(), scope=SCOPE, scratch=w.scratch, run=_run(),
                             slot=1, lease=None, now=_now, record=seen.append,
                             version="9.9.9")  # fmt: skip
     assert seen == [] and w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
+
+
+def test_an_asked_number_the_program_answers_none_to_ends_the_ask(tmp_path: Path) -> None:
+    """Lens l-tests-r13: an ask that never ends would hold every train of pull requests."""
+    from fr.triage.queue_exec import ReleaseAnswerError
+    from fr.triage.queue_release_exec import build_release_train
+
+    from tests.integration.test_queue_build import _run
+
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": 'print(\'{"schema": 1, "release": "none"}\')\n'})
+    w.fetch()
+    with pytest.raises(ReleaseAnswerError, match="made no release 9.9.9"):
+        build_release_train(w.checkout, w.main(), scope=SCOPE, scratch=w.scratch, run=_run(),
+                            slot=1, lease=None, now=_now, record=lambda e: None,
+                            version="9.9.9")  # fmt: skip
 
 
 def test_the_landing_slots_release_is_computed_again_before_the_push(tmp_path: Path) -> None:
@@ -171,6 +187,59 @@ def test_the_landing_slots_release_is_computed_again_before_the_push(tmp_path: P
                               main=w.main(), combo_sha=two.sha, tested=two.release,
                               upto=[w.entry(2)], at=_now())  # fmt: skip
     assert "1.0.2" in changed and "1.0.1" in changed
+
+
+def test_inputs_that_cannot_be_read_are_no_changed_release(tmp_path: Path) -> None:
+    """Review p1-r11: a failed read waits; a fragment that is not the approved one was read, and
+    is a difference."""
+    from fr.gh import GhError
+    from fr.triage.queue_exec import ReleaseRun, ReleaseUnreadError
+    from fr.triage.queue_release import ReleaseMovedError, ReleaseProgramError
+    from fr.triage.queue_release_exec import release_changed
+
+    from tests.integration.test_queue_build import _built_on, _release_world, _run
+
+    w = _release_world(tmp_path)
+    (two,) = _built_on(w, w.main(), [2], release=_run())
+    assert two.release is not None
+    tested = two.release
+
+    def again(error: Exception) -> str:
+        def inputs(entries: object) -> Any:
+            raise error
+
+        run = ReleaseRun(program=_run().program, inputs=inputs)
+        return release_changed(w.checkout, scratch=w.scratch, scope=SCOPE, run=run,
+                               main=w.main(), combo_sha=two.sha, tested=tested,
+                               upto=[w.entry(2)], at=_now())  # fmt: skip
+
+    for error in (ReleaseProgramError("PR #2: the push log is cut"), GhError("HTTP 502")):
+        with pytest.raises(ReleaseUnreadError, match=str(error)):
+            again(error)
+    assert "is not the one approved" in again(ReleaseMovedError("PR #2 is not the one approved"))
+
+
+@pytest.mark.parametrize("error", [GitError("the disk hung up"), OSError("no space left")])
+def test_a_git_or_disk_failure_at_the_landing_is_no_changed_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """l-tests-r5: the tested train waits, it does not end."""
+    from fr.triage import queue_release_exec
+    from fr.triage.queue_exec import ReleaseUnreadError
+
+    from tests.integration.test_queue_build import _release_world, _run
+
+    w = _release_world(tmp_path)
+
+    def fails(*args: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(queue_release_exec, "export_program", fails)
+    with pytest.raises(ReleaseUnreadError, match=str(error)):
+        queue_release_exec.release_changed(
+            w.checkout, scratch=w.scratch, scope=SCOPE, run=_run(), main=w.main(),
+            combo_sha=w.main(), tested=None, upto=[w.entry(2)], at=_now(),
+        )  # fmt: skip
 
 
 def test_notes_ignore_where_the_fragments_were_read() -> None:

@@ -49,7 +49,7 @@ READS: Final = frozenset(
         "pickup",
         "plan proportionality", "plan rework-list", "plan self-review",
         "pr request-ci", "pr settle",
-        "release protection", "release status",
+        "release fragments", "release protection", "release status",
         "repos sync",
         "run check", "run cost", "run dispatch-model", "run dod", "run gates", "run ready",
         "run status",

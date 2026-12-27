@@ -10,9 +10,11 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import NoReturn
+from urllib.parse import quote, unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -47,34 +49,24 @@ def _run_gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["gh", *args], capture_output=True, text=True, env=env)
 
 
+def _run_fr(
+    repo: Path, args: list[str], run: Callable[..., subprocess.CompletedProcess[str]]
+) -> subprocess.CompletedProcess[str]:
+    """`fr <args>` in *repo*. fr only decides here: this module already read the forge, so fr
+    runs with no forge credential (`credential_free_env`, plus an empty gh config dir so no
+    stored login is readable either)."""
+    with tempfile.TemporaryDirectory(prefix="fr-release-gh-") as gh_config:
+        env = {**credential_free_env(), "GH_CONFIG_DIR": gh_config}
+        return run(["uv", "run", "--locked", "fr", *args], cwd=repo, capture_output=True,
+                   text=True, env=env)  # fmt: skip
+
+
 def _run_release_decide(
     repo: Path, facts: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 ) -> list[dict[str, object]]:
-    """`fr release status --from-json FACTS --json`'s `waiting` (exit-gates R21). Any
-    failure refuses: an empty answer would cut a final.
-
-    fr only decides here: this module already read the forge, so fr runs with no forge
-    credential (`credential_free_env`, plus an empty gh config dir so no stored login
-    is readable either)."""
-    with tempfile.TemporaryDirectory(prefix="fr-release-gh-") as gh_config:
-        env = {**credential_free_env(), "GH_CONFIG_DIR": gh_config}
-        r = run(
-            [
-                "uv",
-                "run",
-                "--locked",
-                "fr",
-                "release",
-                "status",
-                "--from-json",
-                str(facts),
-                "--json",
-            ],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            env=env,
-        )
+    """`fr release status --from-json FACTS --json`'s `waiting` (exit-gates R21), run by
+    `_run_fr`. Any failure refuses: an empty answer would cut a final."""
+    r = _run_fr(repo, ["release", "status", "--from-json", str(facts), "--json"], run)
 
     def refuse(why: str) -> NoReturn:
         raise ReleaseError(
@@ -96,6 +88,31 @@ def _run_release_decide(
     return waiting
 
 
+FRAGMENTS_SCHEMA = 1
+"""`fr release fragments`' file and answer (`fr.commands.release_cmd.FRAGMENTS_SCHEMA`)."""
+
+
+def _run_release_fragments(
+    repo: Path, path: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> list[dict[str, object]]:
+    """`fr release fragments --from-json PATH`'s placed PRs, run by `_run_fr`: where `fr` stood
+    for each (spec 2026-12-batch-release-fragment-pin R5). Any failure refuses."""
+    r = _run_fr(repo, ["release", "fragments", "--from-json", str(path)], run)
+    if r.returncode != 0:
+        said = (r.stderr or r.stdout).strip() or f"exit {r.returncode}"
+        raise ReleaseError(f"where fr stood for the merged PRs cannot be told: {said}")
+    try:
+        doc = json.loads(r.stdout)
+    except json.JSONDecodeError as exc:
+        raise ReleaseError(f"`fr release fragments` printed no JSON: {exc}") from None
+    if not isinstance(doc, dict) or doc.get("schema") != FRAGMENTS_SCHEMA:
+        raise ReleaseError(f"`fr release fragments` printed no schema-{FRAGMENTS_SCHEMA} answer")
+    prs = doc.get("prs")
+    if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
+        raise ReleaseError("`fr release fragments` printed no list of PRs")
+    return prs
+
+
 @dataclass(frozen=True)
 class Commands:
     """The checker's forge writes, forge reads and offline gate decision."""
@@ -103,6 +120,7 @@ class Commands:
     gh: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh
     gh_read: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh_read
     decide: Callable[[Path, Path], list[dict[str, object]]] = _run_release_decide
+    place: Callable[[Path, Path], list[dict[str, object]]] = _run_release_fragments
 
 
 # -- git ---------------------------------------------------------------------
@@ -148,10 +166,10 @@ def last_final(repo: Path) -> Version | None:
 _PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
 
 
-def landed_prs(repo: Path, cmds: Commands, slug: str, tag: Version) -> dict[int, str]:
-    """The PRs that landed after *tag*, each with the committer date of its newest commit:
-    for each commit of `git log --first-parent <tag>..HEAD`, the PRs the forge says it merged
-    into main with it, or, when it names none, the one its subject does (a merge commit's
+def landed_prs(repo: Path, cmds: Commands, slug: str, tag: Version) -> dict[int, tuple[str, str]]:
+    """The PRs that landed after *tag*, each with the committer date and sha of its newest
+    commit: for each commit of `git log --first-parent <tag>..HEAD`, the PRs the forge says it
+    merged into main with it, or, when it names none, the one its subject does (a merge commit's
     `Merge pull request #N`, a squash's `(#N)`: a pushed landing it left closed unmerged).
     No commit is skipped by its author or subject (#2088). Only the first-parent line: a
     commit inside a merge-committed branch is not a landing (gh#1333). The driver's rule
@@ -162,7 +180,7 @@ def landed_prs(repo: Path, cmds: Commands, slug: str, tag: Version) -> dict[int,
     out = _out(
         repo, "log", "--first-parent", f"refs/tags/{tag.tag}..HEAD", "--format=%H%x00%cI%x00%s"
     )
-    dates: dict[int, str] = {}
+    dates: dict[int, tuple[str, str]] = {}
     for line in out.splitlines():
         sha, date, subject = line.split("\x00", 2)
         try:
@@ -175,7 +193,7 @@ def landed_prs(repo: Path, cmds: Commands, slug: str, tag: Version) -> dict[int,
             ) from None
         named = _PR_SUBJECT_RE.search(subject)
         for number in brought or ([int(named.group(1) or named.group(2))] if named else []):
-            dates.setdefault(number, date)  # newest first: keep it
+            dates.setdefault(number, (date, sha))  # newest first: keep it
     return dates
 
 
@@ -212,8 +230,9 @@ class GateStateUnknownError(Exception):
 def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object] | str:
     """PR *number* as `gh pr list --state merged` would carry it, when the forge reports it
     CLOSED with no `mergedAt` (a push landing GitHub did not mark merged, gh#1705): dated by
-    its first-parent commit. Otherwise a short reason string, for the message that names
-    the PR still missing."""
+    its first-parent commit, which `landingDated` says (`fr.release_fragments`: a release that
+    names the PR as landed says where its fragment was read). Otherwise a short reason string,
+    for the message that names the PR still missing."""
     r = cmds.gh_read(["pr", "view", str(number), "--json", MERGED_PR_FIELDS + ",state"])
     if r.returncode != 0:
         return f"gh pr view failed: {(r.stderr or r.stdout).strip()}"
@@ -228,7 +247,7 @@ def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object
     if view.get("mergedAt"):
         return "state CLOSED but mergedAt set"
     view.pop("state")
-    return {**view, "mergedAt": date}
+    return {**view, "mergedAt": date, "landingDated": True}
 
 
 OPS_PRE_PASS_LABELS = ("gate:ops-pre-passed", "fr-queue:release")
@@ -738,7 +757,7 @@ def merged_facts(
         missing = sorted(set(landed) - read)
         why: dict[int, str] = {}
         for n in list(missing):  # R7, gh#1704: a landing the forge closed unmerged still landed
-            closed = _closed_unmerged(cmds, n, landed[n])
+            closed = _closed_unmerged(cmds, n, landed[n][0])
             if isinstance(closed, str):
                 why[n] = closed
             else:
@@ -749,6 +768,9 @@ def merged_facts(
             raise GateStateUnknownError(
                 f"the merged-PR read misses {names}, merged since {tag.tag}"
             )
+        for p in prs:  # where it landed: a release reads its fragment no later than the
+            if (n := p.get("number")) in landed:  # first release commit after it
+                p["landing"] = landed[n][1]  # type: ignore[index]
     # R29c (review p3-r4): an `ops-pre` pass counts only once verified; unverified is held
     passing = [p for p in prs if any(
         (x.get("name") if isinstance(x, dict) else x) in OPS_PRE_PASS_LABELS
@@ -836,8 +858,104 @@ def merged_from_head(cmds: Commands, head: str) -> list[dict[str, object]]:
     return [p for p in prs if p.get("headRefName") == head]
 
 
+FR_PAGE_CAP = 500
+"""A copy of `fr.ghclient.RELEASE_PAGE_CAP`: the pages of `fr`'s activity log a release may
+follow (spec 2026-12-batch-release-fragment-pin R2a). tests/unit/test_release_forge.py pins it."""
+_PER_PAGE = 100  # as fr's clients read the log, so the cap reaches as far back
+_LINK_NEXT = re.compile(r'<([^>]*)>\s*;\s*rel="next"')
+_AFTER = re.compile(r"[?&]after=([^&]+)")
+
+
+def _page_of(out: str) -> tuple[object, str | None]:
+    """The entries and the next cursor of one `gh api -i` answer (`fr.ghclient`'s
+    `split_response` and `next_cursor`, restated because this script imports no fr)."""
+    head, body = "", out
+    if out.startswith("HTTP/"):
+        for sep in ("\r\n\r\n", "\n\n"):
+            if sep in out:
+                head, body = out.split(sep, 1)
+                break
+    cursor = None
+    for line in head.splitlines():
+        found = _LINK_NEXT.search(line) if line.lower().startswith("link:") else None
+        after = _AFTER.search(found.group(1)) if found else None
+        if after:
+            cursor = unquote(after.group(1))
+    return json.loads(body), cursor  # no body is no JSON: a failed read, never the end
+
+
+def _reaches(entries: object, oldest: datetime | None) -> bool:
+    """Whether a page holds a move older than *oldest*, the branch's creation, or a time the
+    push log stops at; the log is read no further back."""
+    import changes
+
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or entry.get("activity_type") == "branch_creation":
+            return True
+        when = changes.iso_time(entry.get("timestamp"))
+        if when is None or oldest is None or when < oldest:
+            return True
+    return False
+
+
+def fr_pages(cmds: Commands, slug: str, oldest: datetime | None) -> list[dict[str, object]]:
+    """The pages of `fr`'s activity log, newest first, each with the cursor of the next, read
+    with `gh_read` back past *oldest* (one page when None), its creation or `FR_PAGE_CAP`
+    pages. A read that fails or is no JSON is a `ReleaseError`."""
+    pages: list[dict[str, object]] = []
+    cursor: str | None = None
+    route = f"repos/{slug}/activity?ref=refs/heads/fr&per_page={_PER_PAGE}"
+    while len(pages) < FR_PAGE_CAP:
+        r = cmds.gh_read(
+            ["api", "-i", route + (f"&after={quote(cursor, safe='')}" if cursor else "")]
+        )
+        if r.returncode != 0:
+            raise ReleaseError(f"fr's push log cannot be read: {(r.stderr or r.stdout).strip()}")
+        try:
+            entries, cursor = _page_of(r.stdout)
+        except json.JSONDecodeError as exc:
+            raise ReleaseError(f"a page of fr's push log is no JSON: {exc}") from None
+        pages.append({"entries": entries, "next": cursor})
+        if cursor is None or _reaches(entries, oldest):
+            break
+    return pages
+
+
+def placed_prs(
+    repo: Path, cmds: Commands, prs: list[dict[str, object]], fr_commit: str
+) -> list[dict[str, object]]:
+    """*prs* each with where `fr` stood for it (`frCommit`, `frPrevious`), as the wave driver
+    places them: the PRs merged from each head before (`merged_from_head`) and the pages of
+    `fr`'s push log back past the oldest merge either asks about go to `fr release fragments`,
+    which decides with no forge credential (spec 2026-12-batch-release-fragment-pin R5)."""
+    import changes
+
+    if not prs:
+        return []
+    heads = sorted({str(p["headRefName"]) for p in prs if p.get("headRefName")})
+    earlier = {head: merged_from_head(cmds, head) for head in heads}
+    times = []
+    for pr in prs:
+        times.append(changes.iso_time(pr.get("mergedAt")))
+        key, head = changes.head_key(pr), pr.get("headRefName")
+        if key is not None and isinstance(head, str):
+            every = [*prs, *earlier.get(head, [])]
+            times.append(changes.previous_merge(every, key, pr.get("mergedAt")))
+    known = [t for t in times if t is not None]
+    slug = _repo_slug(cmds)
+    if not slug:
+        raise ReleaseError("the repo's OWNER/NAME could not be read, so neither can fr's push log")
+    pages = fr_pages(cmds, slug, min(known) if known else None)
+    doc = {"schema": FRAGMENTS_SCHEMA, "fr_commit": fr_commit, "pages": pages, "prs": prs,
+           "earlier": earlier}  # fmt: skip
+    with tempfile.TemporaryDirectory(prefix="fr-release-fragments-") as tmp:
+        path = Path(tmp) / "fragments.json"
+        path.write_text(json.dumps(doc))
+        return cmds.place(repo, path)
+
+
 FR_TRAILERS_RE = re.compile(
-    r"^(?:fr-commit|last-final|waited|asked): .*$\n?|^fr-queue-v1: \{.*\}\n*\Z", re.MULTILINE
+    r"^(?:fr-commit|landed|last-final|waited|asked): .*$\n?|^fr-queue-v1: \{.*\}\n*\Z", re.MULTILINE
 )
 
 

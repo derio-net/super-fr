@@ -33,6 +33,11 @@ class ReleaseProgramError(TriageError):
     not built (fail closed: no slot is tested without the release it should carry)."""
 
 
+class ReleaseMovedError(ReleaseProgramError):
+    """An input of the release was read and is not the one the slot was approved with. Any other
+    failure to read the inputs says nothing of the release, and a landing waits for it."""
+
+
 class ReleaseRefusedError(ReleaseProgramError):
     """The program's own JSON error answer: it says why, so nothing else is added."""
 
@@ -41,17 +46,16 @@ class ReleaseRefusedError(ReleaseProgramError):
 class ReleaseInputs:
     """What the driver read for one train: *tags* (name -> commit), the PRs merged since the
     last final (*merged*, each a forge record with its `labels` names, `opsPrePass: verified`
-    when its ops-pre pass was verified, and `lifecycleWaits`, what its runs' published
-    obligations still owe, which a slot PR's record holds too), *earlier* (head branch -> every
-    PR merged
-    from it), the `fr` commit the fragments are read at (*fr_sha*, None under `repo`), the
-    repo's environments, and *unknown*: why the gate state cannot be read (None: it can)."""
+    when its ops-pre pass was verified, `lifecycleWaits`, what its runs' published obligations
+    still owe, which a slot PR's record holds too, and under quiet `frCommit` and `frPrevious`,
+    where `fr` stood for it: `fr.release_fragments.place`), the release's `fr` commit
+    (*fr_sha*, None under `repo`), the repo's environments, and *unknown*: why the gate state
+    cannot be read (None: it can)."""
 
     tags: Mapping[str, str]
     last_final: str | None
     since: str | None
     merged: Sequence[Mapping[str, Any]]
-    earlier: Mapping[str, Sequence[Mapping[str, Any]]]
     fr_sha: str | None
     envs: FinalEnvs = None
     envs_missing: str | None = None
@@ -96,7 +100,8 @@ class _Forge:
 
 
 def _fragment_record(pr: Mapping[str, Any]) -> dict[str, Any]:
-    keys = ("number", "headRefName", "mergedAt", "isCrossRepository", "headRepositoryOwner")
+    keys = ("number", "headRefName", "mergedAt", "isCrossRepository", "headRepositoryOwner",
+            "frCommit", "frPrevious", "frPreviousCut")  # fmt: skip
     return {k: pr[k] for k in keys if k in pr}
 
 
@@ -104,10 +109,12 @@ def slot_facts(
     inputs: ReleaseInputs, prs: Sequence[int], at: datetime, *, version: str | None = None
 ) -> dict[str, Any]:
     """The facts for a slot holding the PRs *prs* (front first), each read as merged at *at*
-    (the slot's build): the merged PRs since the last final plus the slot's. A slot PR whose
+    (the slot's build): the merged PRs since the last final plus the slot's, whose fragments
+    are read at the `fr` tip. A slot PR whose
     labels were not read, or a gate state already unknown, makes `waiting` null (R35a: an
-    unknown gate state gives a candidate, never a final). *version*: the number the operator
-    asked for (`fr triage queue release --version`, R52), else none."""
+    unknown gate state gives a candidate, never a final). `slot` names the slot's own PRs, which
+    the release commit records as landed with it (`fr.release_fragments`). *version*: the number
+    the operator asked for (`fr triage queue release --version`, R52), else none."""
     stamp = at.isoformat().replace("+00:00", "Z")
     slot = []
     unread = inputs.unknown
@@ -116,7 +123,8 @@ def slot_facts(
         if record is None or record.get("labels") is None:
             unread = unread or f"the labels of PR #{n} were not read"
             record = {"number": n, "labels": []} if record is None else record
-        slot.append({**record, "number": n, "mergedAt": stamp})
+        tip = {} if inputs.fr_sha is None else {"frCommit": inputs.fr_sha}
+        slot.append({**record, "number": n, "mergedAt": stamp, **tip})
     every = [*inputs.merged, *slot]
     waiting: list[dict[str, Any]] | None = None
     if unread is None:
@@ -129,7 +137,6 @@ def slot_facts(
             {"number": w.number, "gates": list(w.gates), "final": list(w.final)}
             for w in status.waiting
         ]
-    heads = {str(p.get("headRefName")) for p in every if p.get("headRefName")}
     extra = {} if version is None else {"version": version}
     return {
         **extra,
@@ -139,17 +146,16 @@ def slot_facts(
         "unknown": unread,
         "environments": None if inputs.envs is None else dict(inputs.envs),
         "fr_sha": inputs.fr_sha,
+        "slot": list(prs),
         "prs": [_fragment_record(p) for p in every],
-        "earlier": {
-            h: [_fragment_record(p) for p in inputs.earlier.get(h, ())] for h in sorted(heads)
-        },  # fmt: skip
     }
 
 
 @dataclass(frozen=True)
 class ReleaseAnswer:
     """The program's answer: *kind* `final`, `rc` or `none`, the *version* (semver), the
-    release commit's *message* (None for `none`), and why. The program's own commit, made in its
+    release commit's *message* (None for `none`), why, and its *notes* for the operator (none
+    from a program that has no such key). The program's own commit, made in its
     sandbox, is not taken: fr takes the files it left and makes the commit itself (security
     review p9), so an answer's `commit` is read by nobody."""
 
@@ -158,6 +164,7 @@ class ReleaseAnswer:
     message: str | None
     why: str
     github_actions_bot: bool = False
+    notes: tuple[str, ...] = ()
 
 
 def parse_answer(text: str) -> ReleaseAnswer:
@@ -173,13 +180,16 @@ def parse_answer(text: str) -> ReleaseAnswer:
     bot = raw.get("github_actions_bot", False)
     if not isinstance(bot, bool):
         raise ReleaseProgramError("the release program's github_actions_bot must be a boolean")
+    notes = raw.get("notes", [])
+    if not isinstance(notes, list) or not all(isinstance(n, str) for n in notes):
+        raise ReleaseProgramError("the release program's notes must be a list of lines")
     kind, version, message = raw.get("release"), raw.get("version"), raw.get("message")
     if kind not in ("final", "rc", "none"):
         raise ReleaseProgramError(f"the release program answered an unknown release {kind!r}")
     if kind == "none":
         if raw.get("commit") is not None or message is not None:
             raise ReleaseProgramError("the release program made a commit for no release")
-        return ReleaseAnswer("none", None, None, str(raw.get("why") or ""))
+        return ReleaseAnswer("none", None, None, str(raw.get("why") or ""), notes=tuple(notes))
     if not isinstance(version, str) or not isinstance(message, str) or not message.strip():
         raise ReleaseProgramError(f"the release program's {kind} names no version or message")
-    return ReleaseAnswer(kind, version, message, str(raw.get("why") or ""), bot)
+    return ReleaseAnswer(kind, version, message, str(raw.get("why") or ""), bot, tuple(notes))

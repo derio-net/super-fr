@@ -295,14 +295,16 @@ def _queue_conflict_at(records: Iterable[Any], key: str, head: str) -> bool:
 def _preapprove(
     driver: Any, facts: Facts, repo: str, n: int, view: dict[str, Any], *, by: str,
     conflicted: bool, checks: str, events: Sequence[BatchEvent],
-    record: Callable[[str, str], None],
+    record: Callable[[str, str, str | None], None],
 ) -> dict[str, Any]:  # fmt: skip
     """R13: add `approved-fr` to preapproved PR *n* at its head, with the audit comment, when
     its base is still the default branch (re-read now: `add` checked it once), the adder *by*
     is an allowed author now, its own checks are green, the forge does not
     read it as conflicting and no queue conflict is recorded at that head (*conflicted*).
     Returns *view* with the label when it was added. Nothing is written without --yes, and
-    a patch-id git cannot read holds it for this pass, never a durable record.
+    a patch-id git cannot read holds it for this pass, never a durable record; so does a change
+    fragment that cannot be read under quiet, whose digest the approval records (spec
+    2026-12-batch-release-fragment-pin R6, R9).
 
     The order is the audit comment, then the approval *record*ed at the vetted head and
     patch-id (a batch's `approval` or the queue's), then the label (review p2-r1): a label
@@ -315,7 +317,7 @@ def _preapprove(
     by *events*, its approval events, stops nothing there: the driver makes its own checks and
     records its approval, which counts whoever added the label. It takes no label off."""
     from fr.labels import APPROVED_FR
-    from fr.triage.approval import _labels_off
+    from fr.triage.approval import _labels_off, pr_fragment
     from fr.triage.approval_labels import ensure_approval_label
     from fr.triage.label_trust import (
         Trusted,
@@ -343,7 +345,9 @@ def _preapprove(
     if on and not listed:
         return view
     if on:
-        now = judge_label(events, n, head, labels, driver._patch_id_of(facts, repo), trust)
+        reader = driver._patch_id_of(facts, repo)
+        now = judge_label(events, n, head, labels, reader, trust,
+                          fragment=pr_fragment(reader, n, view, repo))  # fmt: skip
         if not isinstance(now.verdict, Unlabelled) or (
             unread_why(now.verdict) and live_approval(events, n) is not None
         ):  # a record whose label was not read stays as it is
@@ -365,11 +369,20 @@ def _preapprove(
             f"{repo}#{n} is preapproved but not approved at {head[:12]}: {why}",
         )
         return view
-    patch_id = driver._patch_id_of(facts, repo)(n, head)
+    reader = driver._patch_id_of(facts, repo)
+    patch_id = reader(n, head)
     if not patch_id:
         driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0patch-id",
                             f"{repo}#{n} is preapproved but its patch-id at {head[:12]} could "
                             "not be read: held for this pass")  # fmt: skip
+        return view
+    fragment = pr_fragment(reader, n, view, repo)
+    digest = None if fragment is None else fragment.now()
+    if digest is not None and not isinstance(digest, str):
+        cause = digest.cause or digest.why
+        driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0fragment\0{cause}",
+                            f"{repo}#{n} is preapproved but its change fragment cannot be read: "
+                            f"{digest.why}: held for this pass")  # fmt: skip
         return view
 
     if not driver.yes:
@@ -399,7 +412,7 @@ def _preapprove(
         head, patch_id, by, command, listed=listed, own_listed=is_approver(trust, mine.login),
         on=on,
     ))  # fmt: skip
-    record(head, patch_id)
+    record(head, patch_id, digest)
     if not on:
         client.edit_issue_labels(repo, n, add=frozenset({APPROVED_FR.name}), remove=frozenset())
     driver.ports.say(
@@ -411,22 +424,25 @@ def _preapprove(
 def _approver(
     driver: Any, facts: Facts, n: int, batch: Any,
     record: Callable[[QueueApprovalEvent], None],
-) -> Callable[[str, str], None]:  # fmt: skip
-    """How `_preapprove` records its approval of PR *n* at `(head, patch_id)` (p2-r1): a
-    batch PR's in the batch's own events, through the one batch event writer, so the
-    batch's settle on the next pass judges the vetted head; any other PR's as the queue's
+) -> Callable[[str, str, str | None], None]:  # fmt: skip
+    """How `_preapprove` records its approval of PR *n* at `(head, patch_id, fragment)`
+    (p2-r1): a batch PR's in the batch's own events, through the one batch event writer, so
+    the batch's settle on the next pass judges the vetted head; any other PR's as the queue's
     `operator` approval."""
     from fr.triage.model import ApprovalEvent
 
-    def approve(head: str, patch_id: str) -> None:
+    def approve(head: str, patch_id: str, fragment: str | None) -> None:
         if batch is not None:
             write = driver.ports.event_writer(driver.target, facts, read_errors=True)
             write(batch.id, ApprovalEvent(kind="approval", at=driver.ports.now(), pr=n, head=head,
-                                          patch_id=patch_id))  # fmt: skip
+                                          patch_id=patch_id, fragment=fragment))  # fmt: skip
+            key = (batch_repo(batch, facts), batch.id)
+            driver._told.pop(key, None)
+            driver._approved_now.add(key)  # this pass judged its label before it
             return
         record(QueueApprovalEvent(kind="approval", at=driver.ports.now(),
                                   entry=QueueEntryRef(pr=n, kind=OPERATOR_KIND), head=head,
-                                  patch_id=patch_id))  # fmt: skip
+                                  patch_id=patch_id, fragment=fragment))  # fmt: skip
 
     return approve
 
@@ -445,8 +461,8 @@ def operator_reads(
     on it), a skipped repo's from the state alone (l-errors-r1); `queue_refused` the pending
     ones its trust rule refuses, with why (their Need is due at once, l-errors-r2);
     `queue_removed` the entry keys whose latest request is a remove (R12's eject);
-    `operator_approvals` the verdict of each entry whose label was not read, which leaves the
-    train that holds it as it is."""
+    `operator_approvals` each labelled entry's PR and verdict: the snapshot keeps those nobody
+    could judge, which leave the train that holds them as it is."""
     from fr.triage.queue_requests import added
     from fr.triage.wave_queue import landed_keys
 
@@ -455,7 +471,7 @@ def operator_reads(
     pending: dict[str, dict[str, datetime]] = {}
     refused: dict[str, dict[str, str]] = {}
     removed: dict[str, frozenset[str]] = {}
-    unread: dict[str, dict[str, ApprovalVerdict]] = {}
+    judged: dict[str, dict[str, tuple[PullRequest, ApprovalVerdict]]] = {}
     for repo in sorted(set(repos.values()) & set(skip)):
         if mine := skipped_pending(facts, judgements, repo, sid):
             pending[repo] = mine
@@ -500,6 +516,7 @@ def operator_reads(
                 base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
                 driver.ports.queue_writer(driver.target, repo, sid)(event, base=base)
                 events.append(event)
+                driver._told.pop((repo, f"{OPERATOR_KIND}#{event.entry.pr}"), None)
 
             if request.preapproved:
                 conflicted = _queue_conflict_at(records, batch.id if batch else key, head) or (
@@ -520,8 +537,7 @@ def operator_reads(
                 patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
                 said=vars(driver).setdefault("_waiting_said", set()),
             )  # fmt: skip
-            if unread_why(verdict):
-                unread.setdefault(repo, {})[key] = verdict
+            judged.setdefault(repo, {})[key] = (known, verdict)
             if is_approved(verdict):
                 found.append((LivePr(
                     number=n, state="OPEN", draft=bool(view.get("draft")), head=head,
@@ -532,7 +548,7 @@ def operator_reads(
         if found:
             admitted[repo] = tuple(found)
     return {"queue_operator": admitted, "queue_pending": pending, "queue_refused": refused,
-            "queue_removed": removed, "operator_approvals": unread}  # fmt: skip
+            "queue_removed": removed, "operator_approvals": judged}  # fmt: skip
 
 
 def removed_keys(judgements: Judgements, repo: str, sid: str) -> frozenset[str]:

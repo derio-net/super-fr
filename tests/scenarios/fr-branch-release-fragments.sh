@@ -4,7 +4,8 @@
 # origin: `fr change add` files a branch's fragment and a fork's at `features/<month>/<name>/
 # change.yaml`; scripts/changes.py reads each by `branch` and `fork`, never the fork's as the
 # branch's; and a fragment in the old tree, which a PR merged before the conversion left, is
-# still read at the commit of its own merge. Nothing reaches a forge.
+# still read at the commit where `fr` stood at its own merge (each record's `frCommit`, which the
+# push log gives: spec 2026-12-batch-release-fragment-pin). Nothing reaches a forge.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 scenario_require_fresh_repo
@@ -54,16 +55,24 @@ tip = git("rev-parse", "refs/remotes/origin/fr")
 from datetime import UTC, datetime, timedelta
 later = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 def pr(n, head, fork=None):
-    d = {"number": n, "headRefName": head, "mergedAt": later, "isCrossRepository": fork is not None}
+    d = {"number": n, "headRefName": head, "mergedAt": later, "isCrossRepository": fork is not None,
+         "frCommit": tip}
     if fork:
         d["headRepositoryOwner"] = {"login": fork}
     return d
-found, missing = changes.load_released(repo, [pr(1, "feat/widget"), pr(2, "feat/widget", "alice")], tip)
+found, missing, _ = changes.load_released(repo, [pr(1, "feat/widget"), pr(2, "feat/widget", "alice")], tip)
 assert not missing, missing
 assert sorted((f.bump, f.summary) for f in found) == [("minor", "adds the widget"), ("patch", "from a fork")], found
 # a fork nobody wrote for is not given the branch's fragment
-found, missing = changes.load_released(repo, [pr(3, "feat/widget", "bob")], tip)
+found, missing, _ = changes.load_released(repo, [pr(3, "feat/widget", "bob")], tip)
 assert not found and len(missing) == 1, (found, missing)
+# an edit pushed after the merge is not read, whatever the release's fr commit
+mine = [p for p in git("ls-tree", "-r", "--name-only", tip).split() if p.endswith("/widget/change.yaml")]
+git("checkout", "-q", "-b", "edited", tip)
+(repo / mine[0]).write_text("schema_version: 1\nbump: major\nsummary: edited after the merge\n")
+git("commit", "-qam", "edit")
+found, _, _ = changes.load_released(repo, [pr(1, "feat/widget")], git("rev-parse", "HEAD"))
+assert [f.summary for f in found] == ["adds the widget"], found
 # a PR merged before the conversion: the old tree, read at its own merge
 old = changes.fr_fragment_path("feat/old")
 env = {**os.environ, "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
@@ -72,8 +81,8 @@ Path(repo / old).parent.mkdir(parents=True, exist_ok=True)
 (repo / old).write_text("schema_version: 1\nbump: major\nsummary: before the conversion\n")
 git("add", "-A"); subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "old"], cwd=repo, env=env, check=True)
 oldsha = git("rev-parse", "HEAD")
-old_pr = {**pr(4, "feat/old"), "mergedAt": "2026-01-02T00:00:00Z"}
-found, missing = changes.load_released(repo, [old_pr], oldsha)
+old_pr = {**pr(4, "feat/old"), "mergedAt": "2026-01-02T00:00:00Z", "frCommit": oldsha}
+found, missing, _ = changes.load_released(repo, [old_pr], tip)
 assert not missing and [f.bump for f in found] == ["major"], (found, missing)
 PY
 rel="$(mktemp -d)/clone"

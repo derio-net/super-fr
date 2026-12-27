@@ -20,16 +20,17 @@ _ZERO = "0" * 40
 
 
 class PushLogCutError(Exception):
-    """The log cannot be followed further back: it ends with no creation of the branch,
-    hands out a page or a cursor twice, or runs past the page cap. Once the log read so far
+    """The log cannot be followed further back: it ends with no creation of the branch, or
+    runs past the page cap. Once the log read so far
     holds the fetched tip, no later read reaches further, so what it cuts off can never be
     told; before that, the log may only lag."""
 
 
 class PushLogReadError(Exception):
-    """The log could not be read this time (the forge failed, or keeps no such log). A
-    later read may succeed. *cause* names the failure in words that do not change from read to
-    read (a forge's message carries request ids and times); the error's type when none."""
+    """The log could not be read this time (the forge failed, answered no page, answered a page
+    or a cursor twice, or keeps no such log). A later read may succeed. *cause* names the
+    failure in words that do not change from read to read (a forge's message carries request ids
+    and times); the error's type when none."""
 
     def __init__(self, message: str, *, cause: str = "") -> None:
         super().__init__(message)
@@ -49,6 +50,9 @@ class At(NamedTuple):
     """The commit the branch was at."""
 
     commit: str
+    newest: bool = False
+    """`before` only: the answer is the newest move the log holds, so a later push may be
+    missing from it."""
 
 
 class Untold(NamedTuple):
@@ -59,6 +63,10 @@ class Untold(NamedTuple):
     cause: str = ""
     """What a once-only report keys on when *why* holds text that changes from read to read
     (a forge's message); empty when *why* is that already."""
+    absent: bool = False
+    """`before` only: the branch did not exist yet."""
+    oldest: str = ""
+    """`before` only: the oldest commit the log knows, when the log is cut before the time."""
 
 
 class PushLog:
@@ -96,33 +104,60 @@ class PushLog:
     def at(self, when: str | None, tip: str) -> At | Untold:
         """The commit the branch was at, at *when*, the forge's time of the merge, checked
         against *tip*, the branch's tip as fetched here."""
-        if when is None:
-            return Untold("the merge time is not known", False)
-        moment = parse_aware(when)
-        if moment is None:
-            return Untold(f"the merge time {when!r} cannot be read", False)
+        moment = _moment(when)
+        if isinstance(moment, Untold):
+            return moment
+        for index, stamp, move in self._walk():
+            if stamp is None:
+                return _unreadable(move)
+            if stamp == moment:
+                return Untold("a push has the same time as the merge", True)
+            if stamp < moment:
+                joined = self._joined(index)
+                if joined is not None:
+                    return joined
+                if all(m.after != tip for _, m in self._seen[: index + 1]):
+                    return Untold("the push log does not yet hold the fetched tip", False)
+                return At(move.after)
+        if self._created:
+            return Untold("the branch did not exist when the PR merged", True)
+        assert self._end is not None
+        held = any(m.after == tip for _, m in self._seen)  # else the log may lag
+        return Untold(self._end, held and not self._failed, self._failed)
+
+    def before(self, when: str | None) -> At | Untold:
+        """The commit the branch was at just before *when*: a push in that very second is
+        after it. It needs no fetched tip, so its `At` says when it is the newest move the
+        log holds, and its `Untold` says when the branch did not exist yet and, for a log
+        cut before *when*, the oldest commit the log knows."""
+        moment = _moment(when)
+        if isinstance(moment, Untold):
+            return moment
+        for index, stamp, move in self._walk():
+            if stamp is None:
+                return _unreadable(move)
+            if stamp < moment:
+                joined = self._joined(index)
+                return joined if joined is not None else At(move.after, newest=index == 0)
+        if self._created:
+            return Untold("the branch did not exist when the PR merged", True, absent=True)
+        assert self._end is not None
+        oldest = self._seen[-1][1].before if self._seen and not self._failed else ""
+        return Untold(self._end, False, self._failed, oldest=oldest)
+
+    def _walk(self) -> Iterator[tuple[int, datetime | None, Move]]:
+        """The moves newest first, those already read and then the rest, each read once."""
         index = 0
         while True:
             entry = self._seen[index] if index < len(self._seen) else self._next()
             if entry is None:
-                if self._created:
-                    return Untold("the branch did not exist when the PR merged", True)
-                assert self._end is not None
-                held = any(m.after == tip for _, m in self._seen)  # else the log may lag
-                return Untold(self._end, held and not self._failed, self._failed)
-            stamp, move = entry
-            if stamp is None:
-                return Untold(f"the push log holds a time that cannot be read ({move.at!r})", False)
-            if stamp == moment:
-                return Untold("a push has the same time as the merge", True)
-            if stamp < moment:
-                break
+                return
+            yield index, entry[0], entry[1]
             index += 1
-        return self._checked(index, tip)
 
-    def _checked(self, index: int, tip: str) -> At | Untold:
-        """`At` the move at *index* once the moves from it to the newest join up and hold
-        *tip*."""
+    def _joined(self, index: int) -> Untold | None:
+        """Why the move at *index* is no answer: it deletes the branch, or the moves from it
+        to the newest do not join up. None when it is one."""
         moves = [move for _, move in self._seen[: index + 1]]
         if moves[-1].after == _ZERO:
             return Untold("the branch was deleted when the PR merged", True)
@@ -133,6 +168,17 @@ class PushLog:
                     f"{newer.before[:12]})",
                     False,
                 )
-        if all(move.after != tip for move in moves):
-            return Untold("the push log does not yet hold the fetched tip", False)
-        return At(moves[-1].after)
+        return None
+
+
+def _moment(when: str | None) -> datetime | Untold:
+    if when is None:
+        return Untold("the merge time is not known", False)
+    moment = parse_aware(when)
+    if moment is None:
+        return Untold(f"the merge time {when!r} cannot be read", False)
+    return moment
+
+
+def _unreadable(move: Move) -> Untold:
+    return Untold(f"the push log holds a time that cannot be read ({move.at!r})", False)

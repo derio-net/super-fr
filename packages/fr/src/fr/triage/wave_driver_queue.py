@@ -15,6 +15,8 @@ from typing import Any
 from fr.labels import PRE_PASS_LABELS
 from fr.triage import ci_rerun
 from fr.triage.approval import (
+    approved_fragment,
+    entry_approvals,
     marker_writer,
     read_lifecycle_markers,
     read_release_marker,
@@ -38,6 +40,7 @@ from fr.triage.model import (
     Facts,
     HandbackOwedEvent,
     Judgements,
+    QueueApprovalEvent,
     QueueBlock,
     QueueDrainEvent,
     QueueEntryRef,
@@ -123,6 +126,7 @@ class QueueMixin(DriverState):
             rerun=lambda action: ci_rerun.rerun(
                 ctx.client, repo, action.sha, action.runs, f"{repo}'s merge queue",
                 self.ports.say, self._rerun_memo),
+            refused=self._told.refused_builds,
         )  # fmt: skip
         return QueueExecutor(ports)
 
@@ -189,16 +193,22 @@ class QueueMixin(DriverState):
 
     def _release_run(self, block: QueueBlock, client: Any, repo: str) -> ReleaseRun | None:
         """gates-and-queue R35a, R56: under `queue.release: train`, how each slot of a train
-        gets its release commit (the program at the tip of `main`, the facts read per train)."""
+        gets its release commit (the program at the tip of `main`, the facts read per train).
+        Each of the program's notes is said once."""
         checkout = self.checkout(repo)
 
         def envs() -> tuple[Mapping[str, bool] | None, str | None]:
             found, why = self._final_envs({repo})
             return found.get(repo), why.get(repo)
 
+        def said(note: str) -> None:
+            self._report_once(f"release-note\0{repo}\0{note}",
+                              f"{repo}: the release program says: {note}")  # fmt: skip
+
         return release_run(
             queue_config(block), checkout, client, repo, checkout.default_branch(),
             placement=lambda: self._placement_of(repo), envs=envs,
+            say=said,
         )  # fmt: skip
 
     def _say_queue_comment(self, line: str) -> None:
@@ -254,9 +264,10 @@ class QueueMixin(DriverState):
             except _GATE_WRITE_FAILURES as exc:
                 self._queue_entry_failed(repo, key, live.number, "read or ready", exc)
                 return None
-            return EntryInput(key=key, ref=QueueEntryRef(pr=live.number, kind=kind),  # type: ignore[arg-type]
-                              pr=live.number, title=title, head=live.head,
-                              head_ref=live.head_ref)  # fmt: skip
+            ref = QueueEntryRef(pr=live.number, kind=kind)  # type: ignore[arg-type]
+            return EntryInput(key=key, ref=ref, pr=live.number, title=title, head=live.head,
+                              head_ref=live.head_ref,
+                              fragment=self._entry_fragment(repo, ref))  # fmt: skip
         pr = batch_pr(batch, facts)
         if pr is None:
             return None
@@ -268,7 +279,18 @@ class QueueMixin(DriverState):
                 return None
         return EntryInput(key=key, ref=QueueEntryRef(batch=key), pr=pr.number,
                           title=pr.title or batch.title, head=live.head,
-                          head_ref=live.head_ref or pr.head_ref, bump=batch.bump)  # fmt: skip
+                          head_ref=live.head_ref or pr.head_ref, bump=batch.bump,
+                          fragment=approved_fragment(batch.events, pr.number))  # fmt: skip
+
+    def _entry_fragment(self, repo: str, ref: QueueEntryRef) -> str | None:
+        """The fragment digest an operator entry's live approval holds (R11)."""
+        from fr.triage.scope_config import scope_id
+
+        judgements = load_judgements(self.target / "judgements.yaml")
+        events = [e for q in judgements.queues if q.repo == repo and q.scope == scope_id(self.scope)
+                  for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
+        assert ref.pr is not None  # an operator entry names its PR
+        return approved_fragment(entry_approvals(ref, events), ref.pr)
 
     def _queue_entry_failed(
         self, repo: str, key: str, number: int, what: str, exc: Exception

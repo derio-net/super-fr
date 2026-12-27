@@ -145,7 +145,11 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
    its diff void it and remove the label: an edit (even to spaces or to a binary file), a
    block of changes moved to another place in the file, a merge you resolved by hand, and a
    branch rewritten. If git cannot read the diff in one pass, the approval is held for that
-   pass and the label stays.
+   pass and the label stays. Under the quiet placement the change fragment is on `fr`, not
+   in the diff, so the approval also holds a digest of its path and text. A later change to the
+   fragment voids the approval the same way, and the comment says the change fragment
+   changed. If the fragment cannot be read, the approval is held. A label added before the
+   fragment last changed is not recorded: remove it and add it again.
 
     Your label is the approval, so taking it off ends the approval. The driver records
     that and writes nothing to the pull request. To approve again, add the label again.
@@ -154,7 +158,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     conflict is fixed, it records your approval at the new head, so you do not need to
     approve a second time. Each time the driver removes the label itself, it writes one
     comment on the pull request that says why and what to do next. It writes it once per
-    head, and not at all when the repo turns comments off.
+    head, or, when the change fragment changed, once for each approval that ends. It writes
+    none when the repo turns comments off.
 
     The queue never changes a pull request's branch. It builds each ready pull request on
     the base branch and on the ones ahead of it, tests that combination on a branch of its
@@ -178,33 +183,43 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     the next pass builds the train again on the new tip.
 
     A repo can let its trains make its releases: `release: train` under `queue:`, with
-    `release_program:`, the repo's own release program as a list of arguments (super-fr's
-    is `scripts/release_program.py`). Each slot then ends with one more commit,
-    the release commit for the pull requests up to that slot. CI tests the slot with that
-    commit, so the suite runs at the new number, and the landing push moves the base branch
-    to the release commit of the last green slot. The next slot is built on the slot's own
-    combination, not on its release commit. The driver runs the copy of the program at the
-    tip of the base branch, never the copy in a slot, because only that copy was reviewed: a
-    pull request that changes the program changes the release from the train after it lands.
-    The program runs with no forge token in its environment, on a throwaway repository of
-    its own that shares nothing with the driver's clone. The driver then takes only the
-    files the program changed and makes the release commit itself. A symlink in the slot is a
-    plain file in that repository, and a release that changes one builds nothing. Before
-    the program runs, the driver reads the tags from git and the pull requests the base
-    branch's first-parent history names since the last final release. It reads each of
-    those pull requests and each pull request of the train from the forge, with its labels.
-    From them it works out which gates still wait, and it hands the program that verdict,
-    the pull request records and, under the quiet placement, the commit of the `fr` branch.
-    The program reads the change fragments from git itself: under quiet from that `fr`
-    commit, under `repo` from the slot's own `.changes/`. A pull request or a label the
-    driver could not read does not stop the build: it makes the gate state unknown, so the
-    program can cut a release candidate at most, never a final. The program decides a final,
-    a release candidate or none. It computes the number from the tags, never from the
-    version files. If the driver cannot read the tags or the `fr` commit, the program
-    refuses, or the program fails, no slot is built, so no slot is tested without the
-    release it should carry. A slot built on a slot of the same train counts every pull
-    request of the train up to it. A merge-ref proof never counts for a slot with a release
-    commit. `release: train` needs `land: push`, and no `version:` block.
+    `release_program:`, the repo's own release program as a list of arguments (super-fr's is
+    `scripts/release_program.py`). Each slot then ends with one more commit, the release commit
+    for the pull requests up to that slot. CI tests the slot with that commit, so the suite runs
+    at the new number, and the landing push moves the base branch to the release commit of the
+    last green slot. The next slot is built on the slot's own combination, not on its release
+    commit. The driver runs the copy of the program at the tip of the base branch, never the
+    copy in a slot, because only that copy was reviewed: a pull request that changes the program
+    changes the release from the train after it lands. The program runs with no forge token in
+    its environment, on a throwaway repository of its own that shares nothing with the driver's
+    clone. The driver then takes only the files the program changed and makes the release commit
+    itself. A symlink in the slot is a plain file in that repository, and a release that changes
+    one builds nothing. Before the program runs, the driver reads the tags from git and the pull
+    requests the base branch's first-parent history names since the last final release. It reads
+    each of those pull requests and each pull request of the train from the forge, with its
+    labels. From them it works out which gates still wait, and it hands the program that
+    verdict, the pull request records and, under the quiet placement, the commit of the `fr`
+    branch. The program reads the change fragments from git itself: under quiet, those of the
+    train's own pull requests at the release's `fr` commit, and those of the ones merged before
+    at the `fr` commit the forge's push log gives for their merge (never later than the
+    release's), under `repo` from the slot's own `.changes/`. A slot whose pull request's
+    fragment is not the approved one is not built. A label the driver could not read does not
+    stop the build: it makes the gate state unknown, so the program can cut a release candidate
+    at most, never a final. A pull request it could not read does the same under `repo`; under
+    quiet no slot is built, because its change fragment is not known. The program decides a
+    final, a release candidate or none. It computes the number from the tags, never from the
+    version files. If the driver cannot read the tags or the `fr` commit, cannot tell from the
+    push log where `fr` stood for a merged pull request, or cannot read the change fragment of
+    one in the train, no slot is built. The same holds when the program refuses or fails. So no
+    slot is tested without the release it should carry. When builds have been refused for
+    `queue.stall_hours` and none has gone through since the first refusal, a looping driver
+    shows that as a Need with the cause, in its output and on the pages it writes. The time
+    starts again after a restart, and after a pass that has nothing to build or whose queue is
+    held. So `--once` and the cloud driver never show it. A page that you draw does not show it
+    either. The time runs on while the open train waits because the driver cannot tell whether
+    one of its pull requests is still approved. A slot built on a slot of the same train counts
+    every pull request of the train up to it. A merge-ref proof never counts for a slot with a
+    release commit. `release: train` needs `land: push`, and no `version:` block.
 
     A red slot that carried a release is built once more without it. If it is red again,
     the pull request is at fault and goes back to its session. If it is green, the release
@@ -213,8 +228,20 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     requests still land, and the board says so. `fr triage queue release --retry` lets the
     next train carry a release again. Just before the landing push, the driver makes the
     release again from the same inputs. When the kind, the number or the notes changed, the
-    train is built again. When the commit it makes differs from the one recorded, the queue
-    halts and lands nothing, because the record could have been written by someone else.
+    train is built again. It asks this of a slot with no release too: when one is owed now
+    (unless the train carries none on purpose, after a red release), or a pull request's change
+    fragment is not the approved one, the train is built again. When the commit it makes differs from the one recorded, the queue
+    halts and lands nothing, because the record could have been written by someone else. When
+    the driver cannot read what the release is made from, it keeps the train, lands nothing in
+    that pass and tries again later, within the same limit as the check below.
+
+    A train also stays as it is while the driver cannot tell whether one of its pull requests
+    is still approved, because git or the change fragment could not be read. It says why, once
+    for each cause. When a later read may still tell, it reads again on each pass, and asks for you
+    once the same cause has lasted for `queue.stall_hours`. A driver that restarts counts that
+    time again. When no later read can tell, it asks for you once the train has not moved for
+    `queue.stall_hours`. Take `approved-fr` off that pull request to let the train go on without
+    it.
 
     Before any landing push, the driver also merges the pull requests of the train again and
     compares the files with each tested combination. The parents of a commit do not say what
@@ -226,28 +253,30 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     and a later one tries again (see **What wakes the driver**). After `queue.check_wait_minutes` of such tries the queue halts
     and names the cause.
 
-    When no pull request is ready and no release is blocked, the driver asks the program
-    whether a release is owed for the base branch as it stands, for example after
-    `fr gate pass` passed the last gate. If one is, it forms a train that holds only the
-    release commit, and lands it once CI is green on it. `fr triage queue release --version
-    <X>` asks for a train with that number; the program refuses a number that is taken, not
-    above the last final, or a final that a gate still holds. A refused number is recorded,
-    the board shows why, and pull requests keep landing; `fr triage queue release --cancel`
-    drops an asked number. A release that landed but has no tag yet is not owed again, so
-    the driver does not run the program for it. A base branch that stands at a tagged release
-    candidate can still owe its final, so there the program is asked. `drive` keeps running
-    until such a train lands, even when every batch is closed out. It stops with exit 3 when
-    the release is blocked, or could not be made in ten passes in a row, since then it needs
-    you. The release workflow only checks the tip of the base branch and tags it, on every
-    push to it and once a day; it tags only the number the program makes from the inputs the
-    release commit records. See the merge
-    protection page. A missing `release:` behaves as `none`, which runs the queue without
-    releases. A repo still set to `workflow` is held without starting its batches or
-    landing its queue entries. Its sessions are not re-homed or restarted, and its open PRs
-    do not keep the driver polling. An unmet `after` dependency on that repo blocks the
-    dependent chain. Other work continues, but even a gate in another repo cannot label
-    its issues. When only blocked work remains, the driver stops with exit 3. A queue
-    retry or release request must wait until you set `release: train` or `release: none`;
+    When no pull request is ready and no release is blocked, the driver asks the program whether
+    a release is owed for the base branch as it stands, for example after `fr gate pass` passed
+    the last gate. If one is, it forms a train that holds only the release commit, and lands it
+    once CI is green on it. `fr triage queue release --version <X>` asks for a train with that
+    number; the program refuses a number that is taken, not above the last final, or a final
+    that a gate still holds. A refused number is recorded, the board shows why, and pull
+    requests keep landing. When the driver cannot read what the release is made from, or the
+    program crashes, the ask stands and a later pass tries again. An unread gate state does the
+    same to an asked final, but an asked release candidate can still be made. While an ask
+    stands and no release is blocked, no new train of pull requests starts; `fr triage queue
+    release --cancel` drops an asked number. A release that landed but has no tag yet is not
+    owed again, so the driver does not run the program for it. A base branch that stands at a
+    tagged release candidate can still owe its final, so there the program is asked. `drive`
+    keeps running until such a train lands, even when every batch is closed out. It stops with
+    exit 3 when the release is blocked, or could not be made in ten passes in a row, since then
+    it needs you. The release workflow only checks the tip of the base branch and tags it, on
+    every push to it and once a day; it tags only the number the program makes from the inputs
+    the release commit records. See the merge protection page. A missing `release:` behaves as
+    `none`, which runs the queue without releases. A repo still set to `workflow` is held
+    without starting its batches or landing its queue entries. Its sessions are not re-homed or
+    restarted, and its open PRs do not keep the driver polling. An unmet `after` dependency on
+    that repo blocks the dependent chain. Other work continues, but even a gate in another repo
+    cannot label its issues. When only blocked work remains, the driver stops with exit 3. A
+    queue retry or release request must wait until you set `release: train` or `release: none`;
     you can still cancel a pending request.
 
     In a repo that turns it on,
@@ -335,9 +364,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       until the driver has tried the merge);
     - `gated: <gate>`: a pre-merge gate, such as `ops-pre`, is still open;
     - `waiting: <why>`: the rule does not admit it yet, for a reason the other states do not
-      name, such as CI still running, another base branch or a held queue. In a repo with an
-      `approvers:` list, a failed read of who added the label is one too, and the next pass
-      reads it again. A gated pull request that waits for an earlier wave shows
+      name, such as CI still running, another base branch or a held queue. In any repo, a diff
+      or a change fragment that could not be read is one too. So is a failed read of who added
+      the label, in a repo with an `approvers:` list. The next pass reads it again. A gated pull request that waits for an earlier wave shows
       `waiting: gates of wave <N> (#<n>, …)` with the merged pull requests it waits on;
     - `in train <base> slot <n>`: it is in a combination under test;
     - `landed <sha>`, and `legacy` for an entry of a kind the queue no longer has.
@@ -462,7 +491,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     head and the change it approved, then records the approval at that head, and only then
     adds the label. So a push before the driver looks again does not slip in unchecked: it
     changes the diff and cancels the approval. Any later green push to the branch lands,
-    so remove the pull request to stop it. Where the repo has the list you can take
+    and under quiet so does a later change of its change fragment, so remove the pull request to stop it. Where the repo has the list you can take
     `preapproved-fr` off instead, and `approved-fr` too if a login on the list added it. While the repository's settings turn off forge
     comments or labels, the driver approves nothing: it writes no comment, label or record,
     and says so once.

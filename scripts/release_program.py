@@ -23,13 +23,21 @@ files it left and makes the release commit itself, with the `message` the answer
                   `fr.release_status` judges it (`final`: the instances that hold a final,
                   R36b); null when the gate state cannot be read
     environments  the repo's environments as fr read them (recorded only)
-    fr_sha        under quiet, the one `fr` commit the fragments are read at (R55); null under
-                  `repo`, where the fragments are the tree's own `.changes/*.yaml`
+    fr_sha        under quiet, the release's `fr` commit, recorded as its `fr-commit:` (R55);
+                  null under `repo`, where the fragments are the tree's own `.changes/*.yaml`
     prs           the PRs whose fragments count (merged since the last final, plus the slot's,
                   each as merged at the slot's build): number, headRefName, mergedAt,
-                  isCrossRepository, headRepositoryOwner
-    earlier       {head branch: [the PRs ever merged from it]}: a reused branch name does not
-                  inherit the last PR's fragment (p5-r2); a head missing here refuses
+                  isCrossRepository, headRepositoryOwner, and where the driver's push log says
+                  `fr` stood (`fr.release_fragments.place`, spec
+                  2026-12-batch-release-fragment-pin): frCommit, the commit the fragment is
+                  read at (null: `fr` did not exist), and frPrevious, where `fr` stood at the
+                  previous merge from the same head (absent: there was none), whose text the
+                  fragment must not still have to count; frPreviousCut: true when the log does
+                  not reach that merge, and frPrevious is the oldest commit it knows. A driver
+                  one release behind sends none of them: each fragment is then read at fr_sha
+                  with no freshness test, and a note says so
+    slot          the numbers of the PRs of the slot, front first (empty: a release made alone);
+                  absent from a driver one release behind
     version       optional: the number the operator asked for (`fr triage queue release
                   --version`, R52). It is made, or the program refuses: it must be above the
                   last final and no existing tag, and a final still needs no holding gate to
@@ -42,12 +50,16 @@ tag the tree contains (`installable.py`); otherwise no release. With no pending 
 final as the newest tag there is nothing to release, a candidate included.
 
 It prints ONE JSON answer (`ANSWER_SCHEMA`) on stdout: `{"schema", "release": "final" | "rc" |
-"none", "version", "commit", "message", "why", "last_final", "waited", "github_actions_bot"}`.
+"none", "version", "commit", "message", "why", "notes", "last_final", "waited",
+"github_actions_bot"}`. `notes` is a list of lines for the operator, whatever the release: each PR
+left out because its fragment is an earlier PR's, and a driver too old for this program.
 The boolean asks the queue to use the same fixed bot metadata when it recreates the commit.
 When a release is due the program leaves
 ONE commit in *DIR* on its HEAD that changes the version values only (and, under `repo`, removes
-the fragments a final consumes), with the trailers `fr-commit: <sha | none>`, `last-final:
-<tag | none>` and `waited: <instances | none | unknown>`. A refusal (exit 1) prints
+the fragments a final consumes), with the trailers `fr-commit: <sha | none>`, `landed: <#12 #13
+| none>`, `last-final: <tag | none>` and `waited: <instances | none | unknown>`. `landed` names
+the `slot` PRs, whose fragments this release read at its `fr-commit:`; it is left out when the
+facts name no slot. `fr.release_fragments` reads both back. A refusal (exit 1) prints
 `{"schema", "error"}` and leaves the tree as it was; a usage error exits 2.
 
 `release_check.py` uses the same decision and diff checks before tagging the train.
@@ -310,8 +322,8 @@ class Facts:
     waiting: list[Mapping[str, object]] | None
     fr_sha: str | None
     prs: list[dict[str, object]]
-    earlier: dict[str, list[dict[str, object]]]
     version: str | None = None
+    slot: list[int] | None = None
 
 
 def read_facts(path: Path) -> Facts:
@@ -323,7 +335,7 @@ def read_facts(path: Path) -> Facts:
     if not isinstance(raw, dict) or raw.get("schema") != FACTS_SCHEMA:
         raise ReleaseError(f"{path}: the facts are not schema {FACTS_SCHEMA}")
     tags, waiting = raw.get("tags"), raw.get("waiting")
-    prs, earlier, fr_sha = raw.get("prs", []), raw.get("earlier", {}), raw.get("fr_sha")
+    prs, fr_sha = raw.get("prs", []), raw.get("fr_sha")
     if not isinstance(tags, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in tags.items()
     ):
@@ -334,40 +346,44 @@ def read_facts(path: Path) -> Facts:
         raise ReleaseError(f"{path}: `waiting` is neither a list of PRs nor null")
     if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
         raise ReleaseError(f"{path}: `prs` is not a list of PRs")
-    if not isinstance(earlier, dict) or not all(isinstance(v, list) for v in earlier.values()):
-        raise ReleaseError(f"{path}: `earlier` is not a map of head branch to PRs")
     if fr_sha is not None and not isinstance(fr_sha, str):
         raise ReleaseError(f"{path}: `fr_sha` is neither a commit nor null")
     version = raw.get("version")
     if version is not None and not isinstance(version, str):
         raise ReleaseError(f"{path}: `version` is neither a version nor absent")
-    return Facts(dict(tags), waiting, fr_sha, prs, earlier, version)
+    slot = raw.get("slot")
+    if slot is not None and (not isinstance(slot, list) or any(type(n) is not int for n in slot)):
+        raise ReleaseError(f"{path}: `slot` is neither a list of PR numbers nor absent")
+    return Facts(dict(tags), waiting, fr_sha, prs, version, slot)
 
 
-def pending_fragments(tree: Path, facts: Facts) -> list[changes.Fragment]:
-    """The fragments a release would consume: under quiet those of `prs` read on `fr` at
-    `fr_sha` (`changes.load_released`, both layouts); under `repo` the tree's `.changes/`."""
+UPGRADE = (
+    "the driver's fr is older than this program and placed no merge on fr, so each fragment "
+    "was read at the release's fr commit with no freshness test; install fr from main on the "
+    "driver's host"
+)
+
+
+def pending_fragments(tree: Path, facts: Facts) -> tuple[list[changes.Fragment], list[str]]:
+    """The fragments a release would consume, and the answer's `notes` on them: under quiet
+    those of `prs` read on `fr` where each record places it (`changes.load_released`, both
+    layouts), the PRs left out because their fragment is the earlier PR's from that head
+    named, and `UPGRADE` for facts that place no merge; under `repo` the tree's `.changes/`."""
     if facts.fr_sha is None:
         try:
-            return changes.load_pending(tree)
+            return changes.load_pending(tree), []
         except changes.FragmentError as exc:
             raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
-
-    def earlier(head: str) -> list[dict[str, object]]:
-        if head not in facts.earlier:
-            raise ReleaseError(
-                f"the facts do not say which PRs were merged from {head!r} before, so its "
-                "fragment's freshness cannot be told"
-            )
-        return facts.earlier[head]
-
     try:
-        found, _missing = changes.load_released(tree, facts.prs, facts.fr_sha, earlier)
+        released = changes.load_released(tree, facts.prs, facts.fr_sha)
     except changes.FragmentError as exc:
         raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
     except changes.GitReadError as exc:
         raise ReleaseError(f"the change fragments on fr could not be read: {exc}") from None
-    return found
+    notes = [f"left out: {one}" for one in released.stale]
+    if any("frCommit" not in pr for pr in facts.prs):
+        notes.append(UPGRADE)
+    return released.fragments, notes
 
 
 def _contained(tree: Path, tags: Mapping[str, str]) -> Callable[[str], bool]:
@@ -434,6 +450,8 @@ def make_commit(
         body = f"{lead}\n\n{previews}" if previews else lead
     trailers = "\n".join([
         f"fr-commit: {facts.fr_sha or 'none'}",
+        *([] if facts.slot is None
+          else [f"landed: {' '.join(f'#{n}' for n in facts.slot) or 'none'}"]),
         f"last-final: {decision.last_final or 'none'}",
         f"waited: {_waited_trailer(facts.waiting)}",
         *([f"asked: {facts.version}"] if facts.version else []),  # p10-r3: the check reads it
@@ -442,6 +460,7 @@ def make_commit(
     _git(
         tree, "-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}",
         "-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify",
+        "--allow-empty",  # the files say the number of an untagged release already
         "--cleanup=verbatim", "-m", message,
     )  # fmt: skip
     return _out(tree, "rev-parse", "HEAD").strip(), message
@@ -450,7 +469,7 @@ def make_commit(
 def run(tree: Path, facts_path: Path) -> dict[str, object]:
     """The answer for *tree* and the facts at *facts_path*; raises `ReleaseError`."""
     facts = read_facts(facts_path)
-    pending = pending_fragments(tree, facts)
+    pending, notes = pending_fragments(tree, facts)
     decision = decide(
         tags=facts.tags,
         contained=_contained(tree, facts.tags),
@@ -470,6 +489,7 @@ def run(tree: Path, facts_path: Path) -> dict[str, object]:
         "message": message,
         "github_actions_bot": commit is not None,
         "why": decision.why,
+        "notes": notes,
         "last_final": decision.last_final,
         "waited": _waited_trailer(facts.waiting),
     }

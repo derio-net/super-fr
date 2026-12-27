@@ -127,3 +127,94 @@ def test_the_lagging_reason_names_no_sha_that_moves() -> None:
     one = _untold(PushLog(LOG).at("2026-12-20T11:30:00Z", D), False)
     two = _untold(PushLog(LOG).at("2026-12-20T11:30:00Z", "e" * 40), False)
     assert one == two and D[:12] not in one
+
+
+# `before`: the commit the branch was at just before a time (spec 2026-12-batch-release-fragment-pin
+# R1, R2). A push at that very second is after it, and it needs no fetched tip.
+
+
+def test_before_answers_the_newest_move_strictly_older() -> None:
+    log = PushLog(LOG)
+    assert log.before("2026-12-20T11:30:00Z") == At(B)
+    assert log.before("2026-12-20T10:00:01Z") == At(A)
+    # a push in the very second counts as later
+    assert log.before("2026-12-20T11:00:00Z") == At(A)
+    assert log.before("2026-12-20T12:00:00+01:00") == At(A)
+
+
+def test_before_counts_several_pushes_in_the_second_as_later() -> None:
+    same = [
+        HeadChange("2026-12-20T11:00:00Z", D, C, False),
+        HeadChange("2026-12-20T11:00:00Z", B, D, False),
+        HeadChange("2026-12-20T10:00:00Z", ZERO, B, False),
+    ]
+    assert PushLog(same).before("2026-12-20T11:00:00Z") == At(B)
+
+
+def test_before_says_when_the_answer_is_the_newest_move() -> None:
+    log = PushLog(LOG)
+    assert log.before("2026-12-20T12:30:00Z") == At(C, newest=True)
+    older = log.before("2026-12-20T11:30:00Z")
+    assert isinstance(older, At) and not older.newest
+
+
+def test_before_needs_no_fetched_tip_and_at_is_unchanged() -> None:
+    log = PushLog(LOG)
+    assert log.before("2026-12-20T11:30:00Z") == At(B)
+    assert log.at("2026-12-20T11:30:00Z", D) != At(B)  # at() still checks the tip
+    assert log.at("2026-12-20T11:30:00Z", C) == At(B)
+
+
+def test_before_says_the_branch_did_not_exist() -> None:
+    for when in ("2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z"):
+        got = PushLog(LOG).before(when)
+        assert isinstance(got, Untold) and got.absent and got.final, got
+
+
+def test_before_names_the_oldest_commit_of_a_cut_log() -> None:
+    got = PushLog(_cut(LOG[:2], PushLogCutError("cut"))).before("2026-12-20T10:30:00Z")
+    assert isinstance(got, Untold) and not got.absent
+    assert got.oldest == A  # the commit before the oldest move the log holds
+    assert "does not reach back" in got.why
+
+
+def test_before_has_a_sentence_for_each_reason() -> None:
+    whys = [
+        # the log is cut
+        PushLog(_cut(LOG[:2], PushLogCutError("cut"))).before("2026-12-20T10:30:00Z"),
+        # the branch did not exist
+        PushLog(LOG).before("2026-12-20T09:00:00Z"),
+        # a gap between two moves
+        PushLog([LOG[0], HeadChange("2026-12-20T11:00:00Z", A, D, False), LOG[2]]).before(
+            "2026-12-20T11:30:00Z"
+        ),
+        # a move whose time cannot be read
+        PushLog([HeadChange("noon", B, C, False), *LOG[1:]]).before("2026-12-20T11:30:00Z"),
+        # the branch was deleted
+        PushLog([HeadChange("2026-12-20T12:30:00Z", C, ZERO, False), *LOG]).before(
+            "2026-12-20T12:45:00Z"
+        ),
+        # the read failed
+        PushLog(_cut([], PushLogReadError("HTTP 502"))).before("2026-12-20T11:30:00Z"),
+        # a time that cannot be read
+        PushLog(LOG).before("yesterday"),
+    ]
+    sentences = [w.why for w in whys if isinstance(w, Untold)]
+    assert len(sentences) == len(whys), whys
+    assert len(set(sentences)) == len(sentences), sentences
+    assert all(not w.oldest for w in whys[1:] if isinstance(w, Untold)), whys
+
+
+def test_before_and_at_share_one_read_of_the_log() -> None:
+    pulled: list[HeadChange] = []
+
+    def moves() -> Iterator[HeadChange]:
+        for move in LOG:
+            pulled.append(move)
+            yield move
+
+    log = PushLog(moves())
+    assert log.before("2026-12-20T11:30:00Z") == At(B)
+    assert pulled == LOG[:2]
+    assert log.at("2026-12-20T11:30:00Z", C) == At(B)
+    assert pulled == LOG[:2]

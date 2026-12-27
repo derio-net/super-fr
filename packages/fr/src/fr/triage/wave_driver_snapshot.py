@@ -18,6 +18,8 @@ from fr.triage.approval import (
     Unlabelled,
     is_approved,
     judge_label,
+    pr_fragment,
+    undecided_why,
     view_waits,
 )
 from fr.triage.baseline import LandingReadError, Unknown
@@ -49,7 +51,6 @@ from fr.triage.batch_drive import (
     fact_ledgers,
     finished_waves,
     is_finished,
-    queue_landed_by_repo,
 )
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.batch_preflight import _find as _find
@@ -74,7 +75,7 @@ from fr.triage.scope_config import scope_id
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_driver_ports import DriverPorts, DriverState
 from fr.triage.wave_driver_reach import ForgeReadError
-from fr.triage.wave_queue import queue_landed
+from fr.triage.wave_queue import queue_landed, queue_landed_by_repo
 
 
 def _chosen(ports: DriverPorts, batches: list[Batch], named: list[str] | None) -> list[Batch]:
@@ -116,6 +117,8 @@ class SnapshotMixin(DriverState):
         judgements: Judgements,
         now: datetime,
         carried: frozenset[str] = frozenset(),
+        *,
+        in_pass: bool = False,
     ) -> Snapshot:
         """Every batch of the file, with the selection marked: the in-flight cap and
         the dependencies read them all, the actions only the selection (rg-3).
@@ -123,8 +126,14 @@ class SnapshotMixin(DriverState):
         A *carried* repo (a paced pass did not read it, spec 2026-10-12-quota-pacing R10)
         is not unread: its batches count and dispatch as usual. But no live read is made
         for them (PR view, required checks, merge commit, hand close-out, archive PRs,
-        claim and export reads), so none is merged, closed out or archived this pass."""
-        self._push_logs, self._found_baselines = {}, {}  # per pass (batch-landing-evidence R5)
+        claim and export reads), so none is merged, closed out or archived this pass.
+
+        *in_pass*: `run_pass` asks, which began this pass's push logs before it settled the
+        approvals; any other snapshot reads logs of its own."""
+        self._found_baselines = {}  # per pass (batch-landing-evidence R5)
+        self._approved_now = set()
+        if not in_pass:
+            self._push_logs = {}
         repos = {b.id: r for b in judgements.batches if (r := batch_repo(b, facts)) is not None}
         # A repo collect skipped (org or group scope: its lists or config failed) still
         # resolves its batches, but with no PRs, so a pr-open or merged one would read
@@ -181,6 +190,7 @@ class SnapshotMixin(DriverState):
                 approvals[e.batch.id] = judge_label(
                     e.batch.events, e.pr.number, head, view.get("labels"), patches,
                     self.trust(facts, repo), waits=view_waits(e.batch.events, view),
+                    fragment=pr_fragment(patches, e.pr.number, view, repo),
                 ).verdict  # fmt: skip
                 live[e.batch.id] = self._cancelled_only(
                     client,
@@ -277,6 +287,18 @@ class SnapshotMixin(DriverState):
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
             skip = {*unread, *carried, *release_held}
             queue_reads.update(operator_reads(self, facts, judgements, qrepos, skip))
+            operators = queue_reads["operator_approvals"]
+            judged = {(repos[b], b): v for b, v in approvals.items()}
+            prs = {(repos[e.batch.id], e.batch.id): e.pr for e in queue}
+            for repo, by_key in operators.items():
+                for key, (pr, verdict) in by_key.items():
+                    judged[repo, key], prs[repo, key] = verdict, pr
+            judged = self._tell(judged, prs, skip, now)
+            approvals = {b: judged[repos[b], b] for b in approvals}
+            queue_reads["operator_approvals"] = {
+                r: {k: judged[r, k] for k in by_key if undecided_why(judged[r, k])}
+                for r, by_key in operators.items()
+            }
             queue_reads["queue_released"] = self._ops_pre_reads(
                 facts, judgements, qrepos, queue, live, skip
             )
@@ -361,6 +383,7 @@ class SnapshotMixin(DriverState):
             session_status=session_status,
             scope_args=tuple(self.scope_args),
             warned=frozenset(self.warned),
+            refused_builds=dict(self._told.refused_builds),
             close_sessions=closing_sessions,
             sessions=sessions,
             selected=frozenset(ids),

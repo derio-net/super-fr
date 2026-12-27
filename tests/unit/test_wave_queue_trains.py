@@ -10,10 +10,11 @@ plan it returns. A train's start and end are the record's `train_open` and `trai
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from fr.triage.approval import First, Unlabelled
+from fr.triage.approval import UNREAD_HERE, First, Held, Unlabelled, dated
 from fr.triage.label_trust import Unread
 from fr.triage.model import SCHEMA_17_EVENTS, QueueRecord
 from fr.triage.wave_queue import (
@@ -499,6 +500,14 @@ def test_a_red_release_only_train_ends_with_its_release_at_fault() -> None:
     assert (end.release_fault, end.checks) == ("9.6.0", ("test",))
 
 
+def test_a_blocked_release_lets_pr_trains_start_though_its_ask_stands() -> None:
+    """Lens l-tests-r17: only an ask that may still form its train goes before pull requests."""
+    asked = {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
+    assert replay(_record_of((asked, BLOCKED))).asked is not None
+    assert "queue-train" in _kinds(plan_queue(_abc(asked, BLOCKED, config=TRAIN)))
+    assert "queue-train" not in _kinds(plan_queue(_abc(asked, config=TRAIN)))
+
+
 def test_a_release_only_train_that_lands_clears_the_asked_version() -> None:
     asked = {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
     rep = replay(_record_of((asked, RT, {"kind": "queue_land", "at": LATER, "main": "rt",
@@ -628,8 +637,12 @@ UNREAD = Unlabelled("the approved-fr label: not counted: HTTP 502", kept=True,
                     unread=Unread("HTTP 502"))  # fmt: skip
 
 
-def _unread(snap: QueueSnapshot, *keys: str) -> QueueSnapshot:
-    return replace(snap, approvals={**snap.approvals, **dict.fromkeys(keys, UNREAD)})
+HELD = Held("old", "its change fragment cannot be read: remove x.yaml from the fr branch")
+"""A recorded approval whose diff or change fragment could not be read (review p1-r11)."""
+
+
+def _unread(snap: QueueSnapshot, *keys: str, verdict: Any = UNREAD) -> QueueSnapshot:
+    return replace(snap, approvals={**snap.approvals, **dict.fromkeys(keys, verdict)})
 
 
 @pytest.mark.parametrize(
@@ -648,23 +661,109 @@ def _unread(snap: QueueSnapshot, *keys: str) -> QueueSnapshot:
     ids=["testing", "green", "red", "alone", "main-moved", "not-built"],
 )  # fmt: skip
 @pytest.mark.parametrize("which", [0, -1], ids=["first", "last"])
+@pytest.mark.parametrize("verdict", [UNREAD, HELD], ids=["label", "held"])
 def test_a_train_stays_as_it_is_while_a_members_approval_is_unread(
-    events: tuple[Any, ...], slots: Any, members: tuple[str, ...], base: str, which: int
-) -> None:
-    """It lands nothing, builds nothing and does not end; once read, it goes on."""
+    events: tuple[Any, ...], slots: Any, members: tuple[str, ...], base: str, which: int,
+    verdict: Any,
+) -> None:  # fmt: skip
+    """It lands nothing, builds nothing and does not end; once read, it goes on. Why it waits,
+    and what lets it go on, is said once."""
     snap = _abc(_open(*members), *events, slots=slots, base=base)
-    plan = plan_queue(_unread(snap, members[which]))
-    assert plan.actions == ()
+    unread = _unread(snap, members[which], verdict=verdict)
+    plan = plan_queue(unread)
+    (warn,) = plan.actions
+    assert warn.kind == "queue-warn" and warn.key and plan.train_waits
+    reason = "HTTP 502" if verdict is UNREAD else "remove x.yaml from the fr branch"
+    assert reason in warn.detail
+    assert f"take the approved-fr label off {members[which]}" in warn.detail
+    assert plan_queue(replace(unread, warned=frozenset({warn.key}))).actions == ()
     assert plan.entries[: len(members)] == members
     if events:
-        assert states(_unread(snap, members[which]))[members[which]].startswith("in train")
+        assert states(unread)[members[which]].startswith("in train")
     waits = slots == {"s1": GREEN, "s2": PENDING}  # its CI still runs: nothing to do either way
     assert (plan_queue(snap).actions == ()) is waits
 
 
+LASTING = "the forge's push log no longer goes back to 2026-01-01"
+
+
+@pytest.mark.parametrize(
+    ("verdict", "again"),
+    [
+        (HELD, True),
+        (Held("old", LASTING, lasting=True), False),
+        (UNREAD, True),
+        (Unlabelled("not counted", kept=True, unread=Unread(LASTING, lasting=True)), False),
+    ],
+    ids=["held", "held-for-good", "label", "label-for-good"],
+)
+def test_a_train_that_waits_stall_hours_for_an_unread_approval_is_a_need_every_pass(
+    verdict: Any, again: bool
+) -> None:
+    """Review p1-r15: said once at first, then a Need naming the PR, the cause and the way out;
+    a cause no later read can change is never said to be read again. Review p1-r19: one that a
+    later read may clear is a Need by the time the driver saw it first, never by the train's."""
+    events = (_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    snap = _unread(_abc(_open("a", "b"), *events, slots=_green("s1", "s2")), "b", verdict=verdict)
+    cause = verdict.why if isinstance(verdict, Held) else verdict.unread.why
+    (warn,) = plan_queue(snap).actions  # the train's last build is 2 h old
+    assert warn.kind == "queue-warn" and cause in warn.detail
+    assert ("reads it again" in warn.detail) is again
+    for hours in (4, 24 * 30):
+        late = replace(snap, now=NOW + timedelta(hours=hours), warned=frozenset({warn.key}))
+        if again:
+            late = _unread(late, "b", verdict=dated(verdict, NOW))
+        (need,) = plan_queue(late).actions
+        assert (need.kind, need.batch, need.entries) == ("queue-need", "b", ("b",))
+        assert cause in need.detail and "take the approved-fr label off b" in need.detail
+        assert "reads it again" not in need.detail
+        recent = late.now - timedelta(hours=1)
+        young = (
+            _unread(late, "b", verdict=dated(verdict, recent)) if again
+            else replace(late, head_changed={"b": recent})
+        )  # fmt: skip
+        assert plan_queue(young).actions == ()  # it may have waited for an hour only
+        if again:
+            assert plan_queue(_unread(late, "b", verdict=verdict)).actions == ()
+    freed = replace(late, approvals={**late.approvals, "b": Unlabelled("no label")})
+    assert "queue-land" in _kinds(plan_queue(freed))
+
+
+def test_a_build_refused_for_stall_hours_is_a_need_while_a_build_is_planned() -> None:
+    """Lens l-errors-r4: only the terminal said so, and the way out may be the operator's."""
+    from fr.triage.wave_queue import RefusedBuild
+
+    refused = RefusedBuild("PR #7: the log is cut; a final tag set by hand", NOW)
+    snap = replace(_abc(), refused_build=refused)
+    early, late = (replace(snap, now=NOW + timedelta(hours=h)) for h in (3, 4))
+    assert "queue-need" not in _kinds(plan_queue(early))
+    need, build = _one(plan_queue(late), "queue-need"), _one(plan_queue(late), "queue-build")
+    assert f"has gone through for 4 h: {refused.why}" in need.detail
+    assert "take the approved-fr label off" in need.detail and need.entries == build.entries
+    asked = _abc(
+        _open("a"), _end(), {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
+    )
+    asked = replace(asked, now=late.now, refused_build=refused,
+                    config=QueueConfig(release="train"))  # fmt: skip
+    need = _one(plan_queue(asked), "queue-need")
+    assert "drop the asked release 9.6.0 with `fr triage queue release" in need.detail
+    assert "--cancel --yes`" in need.detail
+    tested = _abc(_open("a"), _built(1, "s1", "a"), slots={"s1": PENDING})
+    assert plan_queue(replace(tested, now=late.now, refused_build=refused)).actions == ()
+
+
+def test_what_only_a_page_did_not_read_is_no_need() -> None:
+    """The page's own gap says nothing of the driver, which reads the approval itself."""
+    snap = _abc(_open("a"), _built(1, "s1", "a"), slots=_green("s1"))
+    late = replace(_unread(snap, "a", verdict=UNREAD_HERE), now=NOW + timedelta(days=30))
+    assert _kinds(plan_queue(late)) == ["queue-warn"]
+
+
 def test_a_pr_not_in_a_train_does_not_join_one_while_its_approval_is_unread() -> None:
     snap = _unread(_abc(), "a")
-    assert _one(plan_queue(snap), "queue-build").entries == ("b", "c")
+    plan = plan_queue(snap)
+    assert _one(plan, "queue-build").entries == ("b", "c")
+    assert plan.unread and not plan.train_waits
     said = "waiting: whether its approved-fr label counts was not read"
     assert states(snap)["a"].startswith(said)
 
@@ -676,13 +775,15 @@ def test_a_train_goes_on_without_a_member_whose_label_was_read_and_does_not_coun
     assert "queue-land" not in _kinds(plan_queue(gone))
 
 
-def test_an_operator_entry_in_a_train_holds_it_while_its_approval_is_unread() -> None:
+@pytest.mark.parametrize("verdict", [UNREAD, HELD], ids=["label", "held"])
+def test_an_operator_entry_in_a_train_holds_it_while_its_approval_is_unread(verdict: Any) -> None:
     """The driver admits no unread entry, so it is known by its approval alone."""
     key = "operator#7"
     built = _built(1, "s1", "x", head="h7") | {"entry": {"pr": 7, "kind": "operator"}}
     opened = _open() | {"members": [{"pr": 7, "kind": "operator"}]}
     snap = replace(_abc(opened, built, slots=_green("s1")), pending_operator={key: NOW})
-    plan = plan_queue(_unread(snap, key))
-    assert plan.actions == () and plan.entries[0] == key
-    assert states(_unread(snap, key))[key].startswith("in train")
-    assert states(_unread(replace(snap, records=()), key))[key].startswith("waiting: whether")
+    plan = plan_queue(_unread(snap, key, verdict=verdict))
+    assert _kinds(plan) == ["queue-warn"] and plan.entries[0] == key
+    assert states(_unread(snap, key, verdict=verdict))[key].startswith("in train")
+    alone = states(_unread(replace(snap, records=()), key, verdict=verdict))[key]
+    assert alone.startswith("waiting: ")

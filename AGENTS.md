@@ -354,7 +354,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 19 (read 1–19): 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence
+     writers stamp 20 (read 1–20): 20 adds an approval's `fragment` and `voided_by`
+     (2026-12-batch-release-fragment-pin R6, R7); 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence
      R5: one `BaselineRecord` per merged gated PR, the commit it landed with, or the reason
      no later read can tell it, written only by `save_baselines`); 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
      kind beside a batch, `operator`, and reads an older file's close-out, archive, export and
@@ -1160,6 +1161,35 @@ read-only and fine to run anywhere. A hand-written `fr_version` floor
 (`>=X.Y.Z,<X.Y.Z` under `packages/*/src`) naming an unreleased version must
 name the predicted one: the base version plus this PR's highest fragment bump.
 
+**A release reads the fragment that was reviewed** (spec `2026-12-batch-release-fragment-pin`,
+#1971). Under quiet each merged PR is placed on `fr` by the forge's push log, never by a commit
+date: `fr.release_fragments.place` puts `frCommit` (the commit just before the merge, no later
+than the release's `fr` commit nor the `fr-commit:` of the first release commit that holds the
+PR; null when `fr` did not exist) and `frPrevious` (where `fr` stood at the previous merge from
+the same head, in the order of the landing commits when both are known) on each record, through `PushLog.before`, and `frPreviousCut` when the log
+does not reach the earlier merge (a push in the merge's second is after
+it). A PR the forge closed unmerged is dated by its landing commit and marked `landingDated`: it
+is read at the `fr-commit:` of the first release commit that holds it only when that commit's
+`landed: #12 #13` trailer names it (`release_program.make_commit` writes the facts' `slot`), and
+by that date otherwise. The driver places them in `fr.triage.release_facts` (one log,
+`RELEASE_PAGE_CAP` = 500 pages); the check before the tag reads the log in
+`release_forge.placed_prs` and runs `fr release fragments --from-json FILE` credential-free, so
+both use the same code. `changes.load_released` reads at `frCommit` and counts a file only when
+its content is not what its path held at `frPrevious`, then takes the old layout's, else the one the history
+changed last (`pick`); a PR left with none is named. Facts with no `frCommit` (a
+driver one release behind) are read at `fr_sha`, and a line in the answer's `notes` names the
+upgrade, which such a driver cannot read; others name each PR left out (`ReleaseRun.say`: the driver
+says each once), and the check's issue names both. The check
+refuses a tip whose notes hold a summary of no fragment it read (`Expected.unknown_summaries`). An
+approval holds the fragment's digest too (the path and content of every file the release could
+read, in its pick order; judgements schema 20: `fragment` and `voided_by:
+fragment` on a batch's and the queue's `approval`; `fr.triage.approved_fragment.FragmentReader`,
+which asks `fr.placement.release_reader`, the pinned copy of `changes.py`'s reader and pick
+order, and holds on a file only the release would take; carried as the patch-id reader's `fragments`, None under
+`repo` and stealth): a change voids it, an unread one holds it, a first label records only the fragment that
+stood when it was added, and a slot is not built when its PR's fragment at the release's `fr`
+commit is not the approved one.
+
 **A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56).
 Under `queue.release: train` (needs `land: push`, a `queue.release_program`
 argument list and no `version:` block; `release_workflow` and `release_wait_hours` are dropped
@@ -1184,8 +1214,11 @@ red again hands the PR back, green ends the train with `release_fault` after lan
 before it; two faults in a row are a `release_blocked` event, after which trains carry no
 release until `fr triage queue release --retry` (`release_retry`). Before the landing push the
 release is made again (R53a, `queue_release_exec.release_changed`): another kind, number or
-notes rebuilds the train, another tree is `ReleaseTamperedError`, a halt that lands nothing (the
-record is on the state branch, which is not reviewed), and a queue that is not `train` with
+notes rebuilds the train (a slot with none is asked too: a release owed now, unless the train
+leaves it out on purpose, or a fragment that is
+not the approved one, does the same), inputs that could not be read keep it and wait (as the tree proof
+does: `queue.check_wait_minutes`, then a halt with the reason), another tree is
+`ReleaseTamperedError`, a halt that lands nothing (the record is on the state branch, which is not reviewed), and a queue that is not `train` with
 `land: push` lands no recorded release commit. Each combination under it is proven the same way
 (`fr.triage.queue_tree_proof`: its entries merged again, the trees compared); a halt for either
 ends the train, so a retry builds it again. With no PR ready and no block the driver asks the

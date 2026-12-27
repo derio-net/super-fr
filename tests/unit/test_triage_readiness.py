@@ -121,6 +121,13 @@ CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
     ("voided after settlement", _qs(_batch(VOIDED), approved=Unlabelled()),
      "approval-voided", f"Approval voided by a push at {'v' * 12}: re-label once Ready for "
      "approval", False),
+    ("fragment voided before settlement", _qs(B, approved=Void("a" * 40, "fragment")),
+     "approval-voided", f"Approval voided by a change of its change fragment at {HEAD[:12]}: "
+     "re-label once Ready for approval", False),
+    ("fragment voided after settlement",
+     _qs(_batch({**VOIDED, "voided_by": "fragment"}), approved=Unlabelled()),
+     "approval-voided", f"Approval voided by a change of its change fragment at {'v' * 12}: "
+     "re-label once Ready for approval", False),
     ("conflicting, unapproved", _qs(_batch(CONFLICT), approved=None,
                                     pr=_live(mergeable="CONFLICTING")),
      "conflicting", "Not ready: conflicting: a.py, b.py", False),
@@ -133,6 +140,16 @@ CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
     ("approved, delivered, green", _qs(B), "merges-next", "Approved, merges next", True),
 ]  # fmt: skip
 IDS = [c[0] for c in CASES]
+
+
+@pytest.mark.parametrize(
+    ("by", "said"), [("fragment", "a change of its change fragment"), (None, "a push")]
+)
+def test_the_approval_fact_names_what_voided_it(by: str | None, said: str) -> None:
+    """2026-12-batch-release-fragment-pin R7 (review p1-r29): on the board's facts too."""
+    batch = _batch({**VOIDED, "voided_by": by})
+    got = batch_readiness(batch, _qs(batch, approved=Unlabelled())).facts.approval
+    assert got == f"voided by {said} at {'v' * 12}"
 
 
 @pytest.mark.parametrize(("case", "qs", "kind", "line", "admits"), CASES, ids=IDS)

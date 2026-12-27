@@ -422,12 +422,16 @@ def test_a_pr_that_leaves_the_queue_is_told_so_once() -> None:
 
 
 @pytest.mark.parametrize("kind", ["batch", "operator"])
-def test_a_failed_read_of_the_label_leaves_the_queued_comment_as_it_is(kind: str) -> None:
-    """batch-only-operator-approves l-errors-r6: *b* waits behind the running train of *a*. One
-    failed read of its label is no word that it left the queue; an unapproved one is."""
+@pytest.mark.parametrize("what", ["label", "held"])
+def test_a_failed_read_of_the_approval_leaves_the_queued_comment_as_it_is(
+    kind: str, what: str
+) -> None:
+    """batch-only-operator-approves l-errors-r6, review p1-r16: *b* waits behind the running
+    train of *a*. One failed read of its label, or of what its record is judged by, is no word
+    that it left the queue; an unapproved one is."""
     from dataclasses import replace
 
-    from fr.triage.approval import Unlabelled
+    from fr.triage.approval import Held, Unlabelled
     from fr.triage.label_trust import Unread
     from fr.triage.queue_comment import CommentBook, sync
     from fr.triage.wave_queue import OtherEntry
@@ -447,7 +451,7 @@ def test_a_failed_read_of_the_label_leaves_the_queued_comment_as_it_is(kind: str
             others=(OtherEntry(key, 101, NOW),),
         )  # fmt: skip
 
-    def judged(verdict: Unlabelled) -> Any:
+    def judged(verdict: Unlabelled | Held) -> Any:
         gone = {} if kind == "batch" else {"others": (), "live": {"a": live["a"]}}
         return replace(snap, approvals={**snap.approvals, key: verdict}, **gone)
 
@@ -459,7 +463,10 @@ def test_a_failed_read_of_the_label_leaves_the_queued_comment_as_it_is(kind: str
         sync(forge, REPO, cs, allowed=True, trusted=TRUSTED, seen=book.seen)
         return str(forge.comments[101][0]["body"])
 
-    unread = judged(Unlabelled("HTTP 502", kept=True, unread=Unread("HTTP 502")))
+    unread = judged({
+        "label": Unlabelled("HTTP 502", kept=True, unread=Unread("HTTP 502")),
+        "held": Held("h", "its change fragment cannot be read: HTTP 502"),
+    }[what])  # fmt: skip
     queued = comment_after(snap)
     assert "queued at position 2" in queued
     writes = list(forge.calls)

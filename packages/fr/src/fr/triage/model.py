@@ -143,6 +143,9 @@ from fr.triage.stage import Stage, derive_stage
 # pass-label list as cut, until the next collect.
 FACTS_SCHEMA: Final[int] = 27
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
+# 20 adds an approval's `fragment`, the digest of the PR's change fragment on `fr` when it was
+# recorded, and `voided_by: fragment` on a void the change fragment caused, both on a batch's
+# `approval` and the queue's (2026-12-batch-release-fragment-pin R6, R7).
 # 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence R5), the commit each merged
 # gated PR landed with, or why none can be told.
 # 18 allows a ranked feature to name an epic instead of a list of members.
@@ -166,7 +169,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[19] = 19
+JUDGEMENTS_SCHEMA: Literal[20] = 20
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -1434,6 +1437,9 @@ class UpdateEvent(_Strict):
     patch_id: str | None = None
 
 
+VoidCause = Literal["fragment"]
+
+
 class ApprovalEvent(_Strict):
     """fr recorded the operator's `approved-fr` label on PR #*pr* at *head*; *voided_at*
     is the head that voided it, None while it is live (§A, R2). Needs judgements schema
@@ -1448,6 +1454,13 @@ class ApprovalEvent(_Strict):
     # while the live patch-id equals it. None on an approval recorded before schema 13,
     # which `reaches()` reads instead; "" is an empty diff's patch-id.
     patch_id: str | None = None
+    # The digest of the PR's change fragment on `fr` (`fr.triage.approved_fragment`, spec
+    # 2026-12-batch-release-fragment-pin R6): the approval holds while the fragment's digest
+    # equals it. None on an approval recorded before schema 20, or under `repo`.
+    fragment: str | None = None
+    # `fragment` on a void the change fragment caused (R7): its head did not move, so it is
+    # no label removed.
+    voided_by: VoidCause | None = None
 
 
 RedDelivery = Literal["session", "none"]
@@ -1805,6 +1818,8 @@ class QueueApprovalEvent(_Strict):
     head: str = Field(min_length=1)
     patch_id: str | None = None
     voided_at: str | None = None
+    fragment: str | None = None  # `ApprovalEvent.fragment` (schema 20)
+    voided_by: VoidCause | None = None  # `ApprovalEvent.voided_by` (schema 20)
 
 
 class QueueTrustedEvent(_Strict):
@@ -2273,7 +2288,7 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] = Field(
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] = Field(
         1, alias="schema"
     )
     ranked_at: date | None = None
@@ -2434,6 +2449,14 @@ class Judgements(_Strict):
             for e in b.events
         ):
             raise ValueError("an update's `patch_id` needs schema 13")
+        approvals: list[ApprovalEvent | QueueApprovalEvent] = [
+            *(e for b in self.batches for e in b.events if isinstance(e, ApprovalEvent)),
+            *(e for q in self.queues for e in q.events if isinstance(e, QueueApprovalEvent)),
+        ]
+        if self.schema_ < 20 and any(
+            e.fragment is not None or e.voided_by is not None for e in approvals
+        ):
+            raise ValueError("an approval's `fragment` and `voided_by` need schema 20")
         if self.schema_ < 14 and any(
             isinstance(e, ConflictEvent) and (e.onto is not None or e.reissue)
             for b in self.batches

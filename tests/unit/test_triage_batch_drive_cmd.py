@@ -615,6 +615,7 @@ class RecordingQueue:
         self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
         self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
         self.release_left = ""
+        self.build_tried = False
         self.cut_short = False
 
     def main_now(self) -> str:
@@ -4396,21 +4397,22 @@ def test_a_preview_plans_a_pr_whose_later_push_kept_the_change(
     assert "b1 ready" in out and "queue-train" in out, out
 
 
-@pytest.mark.parametrize("compared", [True, False])
+@pytest.mark.parametrize("told", [True, False])
 def test_the_board_a_pass_writes_counts_an_approval_kept_by_a_clean_merge(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
-    monkeypatch: pytest.MonkeyPatch, compared: bool,
+    monkeypatch: pytest.MonkeyPatch, told: bool,
 ) -> None:  # fmt: skip
-    """batch-only-operator-approves: the pass hands its pages the diffs it compared; without
-    them the same board does not count the label."""
+    """batch-only-operator-approves: the pass hands its pages what it decided; without
+    that the same board does not count the label."""
     from fr.commands import triage_kanban_cmd
     from fr.ghclient import HeadChange
     from fr.triage.board_reads import read_board
 
     monkeypatch.setattr(triage_kanban_cmd, "read_board", read_board)  # conftest reads none
     monkeypatch.setattr(triage_kanban_cmd, "make_client", lambda url: world)
-    if not compared:
-        monkeypatch.setattr(WaveDriver, "_page_ids", lambda self: {})
+    if not told:
+        monkeypatch.setattr(triage_kanban_cmd, "read_board",
+                            lambda *a, **kw: read_board(*a, **{**kw, "told": None}))  # fmt: skip
     world.config = {"approvers": ["operator"], "queue": {"ci": "push"}}
     _pr_open(world, tmp_path)
     checkout.patch_ids = {"sha-labelled": "p1", "sha-101": "p1"}
@@ -4420,8 +4422,8 @@ def test_the_board_a_pass_writes_counts_an_approval_kept_by_a_clean_merge(
     _, out = _drive(tmp_path, "--once", "--yes")
     assert "approval of PR #101 recorded at sha-labelled" in out, out
     page = (tmp_path / "batches.html").read_text("utf-8")
-    assert ("This page compares no diff" not in page) is compared
-    assert ("recorded at sha-labelled" in page) is compared
+    assert ("This page compares no diff" not in page) is told
+    assert ("recorded at sha-labelled" in page) is told
 
 
 def test_a_session_push_after_labelling_voids_the_approval(
@@ -6611,3 +6613,40 @@ def test_a_ci_rerun_action_is_routed_to_the_rerun_executor(
     )
     assert did and line == "re-ran"
     assert reruns == [(REPO, 11), (REPO, 12)]
+
+
+@pytest.mark.parametrize("fetched", [True, False])
+def test_the_drivers_reader_carries_the_fragment_reader_of_its_placement(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    fetched: bool,
+) -> None:  # fmt: skip
+    """spec 2026-12-batch-release-fragment-pin R9, R12: none under `repo`, where the fragment
+    is in the diff; one whose every answer is unread when the clone cannot be read, so an
+    approval is held, never judged without its fragment."""
+    from fr.triage.approval import judge_approval, pr_fragment
+    from fr.triage.approved_fragment import NoFragments
+    from fr.triage.gitseam import GitError
+    from fr.triage.model import ApprovalEvent
+
+    if not fetched:
+
+        def broken(*_a: Any, **_k: Any) -> Any:
+            raise GitError("fatal: bad object")
+
+        monkeypatch.setattr(DriveCheckout, "fetch", broken, raising=False)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    read = driver._patch_id_of(world.facts(), REPO)
+    fragments = getattr(read, "fragments", "missing")
+    if fetched:
+        assert fragments is None
+        return
+    assert isinstance(fragments.reader, NoFragments)
+    approved = ApprovalEvent(kind="approval", at=NOW, pr=101, head="old", patch_id=None,
+                             fragment="d" * 64)  # fmt: skip
+    view = {"head_ref": "feat/batch-b1", "head_repo": REPO}
+    got, _ = judge_approval([approved], 101, "old", ["approved-fr"], read,
+                            fragment=pr_fragment(read, 101, view, REPO))  # fmt: skip
+    assert type(got).__name__ == "Held" and "cannot be read" in got.why  # type: ignore[union-attr]

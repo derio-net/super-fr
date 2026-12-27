@@ -281,7 +281,7 @@ def test_init_scaffold_targets_only_a_github_origin(
 
 
 def _one(*, labels: list[str] | None, events: list[dict[str, Any]] | None = None,
-         **kw: Any) -> tuple[Facts, Judgements]:  # fmt: skip
+         judged: int = 9, **kw: Any) -> tuple[Facts, Judgements]:  # fmt: skip
     # Its run delivered (batch-merge-readiness R1) unless a test says otherwise.
     the_pr = pr(20, "feat/batch-x", labels=labels, **{**DELIVERED, **kw})
     f = facts(
@@ -290,7 +290,7 @@ def _one(*, labels: list[str] | None, events: list[dict[str, Any]] | None = None
     jd = judgements(
         {"widgets#1": j(1)},
         [batch("x", [1], wave=1, events=[dispatch("x"), *(events or [])])],
-        schema=9,
+        schema=judged,
     )
     return f, jd
 
@@ -472,3 +472,16 @@ def test_an_ended_approval_asks_for_the_label_without_naming_a_push() -> None:
     f, jd = _one(labels=[], events=[_APPROVED, ended], head_oid="sha-old")
     (need,) = [n for n in needs_you(f, jd) if n.kind == "approve-pr"]
     assert need.text == "PR #20: approval ended (label removed): label it approved-fr to merge"
+
+
+def test_a_fragment_void_asks_for_a_review_of_the_fragment_not_a_label() -> None:
+    """spec 2026-12-batch-release-fragment-pin R7: the head did not move, and no label was
+    removed: the change fragment changed."""
+    void = {**_APPROVED, "at": "2026-10-01T13:00:00Z", "voided_at": "sha-old",
+            "fragment": "d" * 64, "voided_by": "fragment"}  # fmt: skip
+    f, jd = _one(labels=[], events=[_APPROVED, void], head_oid="sha-old", judged=20)
+    (need,) = [n for n in needs_you(f, jd) if n.kind == "approve-pr"]
+    assert need.text == (
+        "PR #20: its change fragment changed since you approved it at sha-old: review it and "
+        "re-label to merge"
+    )

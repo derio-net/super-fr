@@ -27,7 +27,6 @@ from fr.triage.batch_drive import (
     CLOSEOUT_FALLBACK,
     LANDED,
     closeout_event,
-    queue_landed_by_repo,
 )
 from fr.triage.errors import ForgeError
 from fr.triage.model import Facts, Judgements
@@ -167,6 +166,8 @@ def deadline_repos(
     2026-11-27-queue-followups)."""
     if facts is None or judgements is None:
         return set()
+    from fr.triage.wave_queue import queue_landed_by_repo
+
     landed = queue_landed_by_repo(judgements.queues)
     out: set[str] = set()
     for batch in judgements.batches:

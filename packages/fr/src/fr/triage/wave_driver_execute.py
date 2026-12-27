@@ -118,6 +118,8 @@ class ExecuteMixin(DriverState):
         def record(batch_id: str, event: BatchEvent) -> None:
             nonlocal wrote
             writer(batch_id, event)
+            # the pages are not told what this ended, if the snapshot after it fails
+            self._told.pop((repos[batch_id], batch_id), None)
             wrote = True
 
         try:
@@ -210,6 +212,7 @@ class ExecuteMixin(DriverState):
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids, self._queue_again = {}, set()
+        self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
             if voided:  # what the forge says now: this pass's views never show them approved
@@ -234,7 +237,7 @@ class ExecuteMixin(DriverState):
         self.failed_write = False
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
             _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
-        snap = self.snapshot(facts, judgements, self.ports.now(), carried)
+        snap = self.snapshot(facts, judgements, self.ports.now(), carried, in_pass=True)
         if self.yes:  # batch-landing-evidence R5: kept before the pass acts
             self._keep_baselines(facts, judgements)
         if paced is not None and paced.dispatch_held is not None:
@@ -289,6 +292,7 @@ class ExecuteMixin(DriverState):
         # the plan's own count: the executor and the planner read one cap rule (R1, R2)
         self._plan_occupants = plan.occupants
         in_flight = len(plan.occupants)
+        tried: set[str] = set()  # the repos that keep a refused build: one was tried, or waits
         left: dict[str, str] = {}  # #2181: repo -> what its executor left of a release train
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
@@ -314,6 +318,8 @@ class ExecuteMixin(DriverState):
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
                                 acted = acted or line not in executor.quiet  # p2-r3
+                            if executor.build_tried or qplan.train_waits:
+                                tried.add(qplan.repo)
                             if executor.release_left:
                                 left[qplan.repo] = executor.release_left
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
@@ -348,6 +354,8 @@ class ExecuteMixin(DriverState):
                 self._record_released(facts)
                 self._drift(facts, snap)
             unread = self._unread_repos(facts, carried)
+            for repo in self._told.refused_builds.keys() - tried - unread:
+                del self._told.refused_builds[repo]  # held, or nothing to build: no refusal
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
@@ -449,7 +457,7 @@ class ExecuteMixin(DriverState):
                 ci_none=frozenset(r for r, none in self._ci.items() if none),  # as walked (p1-r2)
                 checkouts=self.checkout_paths,
                 rerun_memo=self._rerun_memo,
-                driver_ids=self._page_ids(),
+                told=self._told,
                 writer=True,  # this driver holds drive.lock: the dwell ledger's writer
             )
         except Exception as exc:  # noqa: BLE001 - the board is a view; it never fails a pass
@@ -547,7 +555,7 @@ class ExecuteMixin(DriverState):
                 ci_none=frozenset(r for r, none in self._ci.items() if none),
                 checkouts=self.checkout_paths,  # its clones answer the board (R4)
                 rerun_memo=self._rerun_memo,
-                driver_ids=self._page_ids(),
+                told=self._told,
                 matrix=clone.path if clone is not None else None,
             )
             snap = written.snapshot

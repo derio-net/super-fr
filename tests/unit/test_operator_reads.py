@@ -19,7 +19,7 @@ from fr.commands.triage_cmd import _scope
 from fr.gh import GhError
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
 from fr.triage import operator_entries
-from fr.triage.approval import unread_why
+from fr.triage.approval import is_approved, unread_why
 from fr.triage.model import (
     ApprovalEvent,
     Facts,
@@ -106,6 +106,9 @@ class Driver:
         self.warned: list[str] = []
         self.keys: set[str] = set()
         self._queue_again: set[str] = set()
+        self._told: dict[tuple[str, str], Any] = {}
+        self._approved_now: set[tuple[str, str]] = set()
+        self.fragments: Any = None  # the pass's change-fragment reader: None under `repo`
         self._label_seen: set[str] = set()
 
     def client(self, facts: Any, repo: str) -> Forge:
@@ -123,6 +126,7 @@ class Driver:
         def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
             return self.patch_ids.get((pr, head), f"pid-{head[:4]}")
 
+        of.fragments = self.fragments  # type: ignore[attr-defined]
         return of
 
     def _fetched_reader(self, repo: str) -> Clone:
@@ -704,6 +708,51 @@ def test_an_operator_entry_carries_its_collected_prs_files(tmp_path: Path) -> No
     assert live.files == ("a.py", "pkg/b.py")
 
 
+# ----------------- the change fragment (spec 2026-12-batch-release-fragment-pin R6, R9)
+
+
+class _Fragments:
+    def __init__(self, now: object) -> None:
+        self._now = now
+
+    def now(self, pr: int, head: object) -> object:
+        return self._now
+
+    def at(self, pr: int, head: object, when: object) -> object:
+        return self._now
+
+
+def test_a_preapproval_records_the_fragments_digest(tmp_path: Path) -> None:
+    forge = Forge()
+    forge.view(10, head_repo=REPO)
+    judgements = _state(tmp_path, _request(10, preapproved=True))
+    driver = Driver(tmp_path, forge)
+    driver.fragments = _Fragments("d" * 64)
+    driver._told = {(REPO, "operator#10"): "old", (REPO, "operator#11"): "kept"}
+
+    _read(driver, _facts(_pr(10, "fix/10")), judgements)
+
+    assert driver._told == {(REPO, "operator#11"): "kept"}  # what it wrote is told again
+
+    (event,) = _approvals(tmp_path)
+    assert (event.head, event.patch_id, event.fragment) == (H1, "pid-1111", "d" * 64)
+
+
+def test_a_preapproval_whose_fragment_cannot_be_read_waits(tmp_path: Path) -> None:
+    from fr.triage.approved_fragment import Unread
+
+    forge = Forge()
+    forge.view(10, head_repo=REPO)
+    judgements = _state(tmp_path, _request(10, preapproved=True))
+    driver = Driver(tmp_path, forge)
+    driver.fragments = _Fragments(Unread("HTTP 502"))
+
+    _read(driver, _facts(_pr(10, "fix/10")), judgements)
+
+    assert forge.writes == [] and _approvals(tmp_path) == []
+    assert any("change fragment cannot be read: HTTP 502" in w for w in driver.warned)
+
+
 # ------------------------------------------- a repo with an approvers list (R4)
 
 PRE, LABEL = "preapproved-fr", "approved-fr"
@@ -865,7 +914,11 @@ def test_with_a_list_a_preapproved_batch_pr_is_recorded_in_its_batch(tmp_path: P
     forge = ListedForge(preapproved_fr="op", approved_fr="sam")
     forge.view(17, labels=(LABEL, PRE))
     _state(tmp_path, _request(17, preapproved=True), batch_pr=True)
-    _pass(ListedDriver(tmp_path, forge), tmp_path, _pr(17, "feat/batch-a"))
+    driver = ListedDriver(tmp_path, forge)
+    (batch,) = load_judgements(tmp_path / "judgements.yaml").batches
+    driver._told = {(REPO, batch.id): "old"}
+    _pass(driver, tmp_path, _pr(17, "feat/batch-a"))
+    assert driver._told == {}
     assert [e.head for e in _batch_approvals(tmp_path)] == [H1]
     assert forge.adders[LABEL] == "sam" and [w[0] for w in forge.writes] == ["comment"]
 
@@ -954,19 +1007,40 @@ def test_an_approvers_own_approval_is_not_approved_again(tmp_path: Path) -> None
     assert forge.writes == [] and len(_approvals(tmp_path)) == 1
 
 
+def test_an_entry_held_on_an_unread_fragment_is_told_to_the_planner(tmp_path: Path) -> None:
+    """Review p1-r11: its record stands and is not judged, so its train must stay as it is."""
+    from fr.triage.approval import Held
+    from fr.triage.approved_fragment import Unread as FragmentUnread
+
+    forge = Forge()
+    forge.view(10, labels=("approved-fr",), head_repo=REPO)
+    judgements = _state(tmp_path, _request(10))
+    driver = Driver(tmp_path, forge)
+    driver.fragments = _Fragments("d" * 64)
+    _read(driver, _facts(_pr(10, "fix/10")), judgements)
+    driver.fragments = _Fragments(FragmentUnread("HTTP 502"))
+
+    out = _read(driver, _facts(_pr(10, "fix/10")), load_judgements(tmp_path / "judgements.yaml"))
+
+    _, held = out["operator_approvals"][REPO]["operator#10"]
+    assert isinstance(held, Held) and "HTTP 502" in held.why
+    assert REPO not in out["queue_operator"] and len(_approvals(tmp_path)) == 1
+
+
 def test_an_unread_answer_leaves_an_operator_entry_and_tells_the_planner(tmp_path: Path) -> None:
     """The queue keeps the entry's train on it, and a preapproval writes no new approval."""
     forge = ListedForge(preapproved_fr="op", approved_fr="op")
     forge.view(10, labels=(LABEL, PRE))
     _state(tmp_path, _request(10, preapproved=True))
     driver = ListedDriver(tmp_path, forge)
-    assert _pass(driver, tmp_path)["operator_approvals"] == {}
+    _, first = _pass(driver, tmp_path)["operator_approvals"][REPO]["operator#10"]
+    assert is_approved(first)
     forge.view(10, head=H2, labels=(LABEL, PRE))
     forge.pushes = RuntimeError("HTTP 503")
 
     out = _pass(driver, tmp_path, _pr(10, "fix/10", head=H2))
 
-    assert "HTTP 503" in unread_why(out["operator_approvals"][REPO]["operator#10"])
+    assert "HTTP 503" in unread_why(out["operator_approvals"][REPO]["operator#10"][1])
     assert REPO not in out["queue_operator"] and forge.writes == []
     assert [(e.head, e.voided_at) for e in _approvals(tmp_path)] == [(H1, None)]
 

@@ -72,6 +72,8 @@ def entry_comments(
         kind = state_kind(state)
         if key not in numbers or kind in ("waiting", "legacy"):
             continue
+        if kind == "unapproved" and key in plan.unread:  # nobody could tell that it is
+            continue
         if kind in ("ready", "in train"):
             position += 1
             text = (f"queued at position {position}" if kind == "ready"
@@ -116,7 +118,7 @@ class CommentBook:
     ) -> list[EntryComment]:
         """The comments to bring up to date. *departed* maps an entry key to why it left
         this queue (`deferred out of wave 2`), for those the planner may still list. A PR
-        whose approval was not read (`plan.unread`) keeps the comment it has."""
+        whose approval could not be judged (`plan.unread`) keeps the comment it has."""
         self.numbers.update(live)
         landed = landed_keys(history or ((record,) if record is not None else ()))
         out = [

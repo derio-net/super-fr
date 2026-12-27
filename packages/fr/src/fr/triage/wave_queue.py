@@ -21,8 +21,8 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from fr.gates import FinalEnvs, env_of, holds_final
-from fr.labels import held_gates
-from fr.triage.approval import ApprovalVerdict, Unlabelled, unread_why
+from fr.labels import APPROVED_FR, held_gates
+from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided, undecided_why
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import conflict_decision, red_decision
@@ -203,6 +203,20 @@ class GatedMerged:
     gates: tuple[str, ...]
 
 
+BUILD_KINDS: frozenset[str] = frozenset({"queue-build", "queue-rebuild", "queue-release-train"})
+"""The actions that build a slot."""
+
+
+@dataclass(frozen=True)
+class RefusedBuild:
+    """What a repo's last build was refused for (*why*), and when the first was since the last
+    build that went through (*since*). In the driver's memory: a restarted driver counts again,
+    and so does one whose queue was held, or tried no build, for a pass."""
+
+    why: str
+    since: datetime
+
+
 @dataclass(frozen=True)
 class QueueSnapshot:
     """Everything one repo's queue decides from. Built fresh each pass, never stored."""
@@ -262,6 +276,7 @@ class QueueSnapshot:
     # p8-r4: why the environments were not read here (every instance then holds a final, and
     # a waiting line that an environment's instance decides says so); "" when read
     envs_unread: str = ""
+    refused_build: RefusedBuild | None = None  # when the driver's last build was refused
 
 
 @dataclass(frozen=True)
@@ -317,9 +332,11 @@ class QueuePlan:
     # #2181: the pass itself (`held_plan`, `pause_landings`) stopped this plan's release-only
     # train, or its asking whether one is owed
     release_held: bool = False
-    # the PRs, operator entries included, whose approval was not read (`approval.unread_why`):
-    # the pass says nothing new of them on the PR (`queue_comment.CommentBook`)
+    # the PRs, operator entries included, whose label or record could not be judged
+    # (`approval.undecided_why`): the pass says nothing new of them on the PR
+    # (`queue_comment.CommentBook`)
     unread: frozenset[str] = frozenset()
+    train_waits: bool = False  # the open train stays as it is on such a read (`_unread_train`)
 
 
 # ------------------------------------------------------------------ reading
@@ -749,6 +766,15 @@ def queue_landed(records: Sequence[QueueRecord]) -> frozenset[str]:
     )
 
 
+def queue_landed_by_repo(records: Sequence[QueueRecord]) -> dict[str, frozenset[str]]:
+    """Per repo, the batches a `queue_land` record of that repo names (`queue_landed`): due for
+    close-out at once (R5, R7 of spec 2026-11-27-queue-followups)."""
+    return {
+        repo: queue_landed([r for r in records if r.repo == repo])
+        for repo in {r.repo for r in records}
+    }
+
+
 def landed_keys(records: Sequence[QueueRecord]) -> frozenset[str]:
     """Every entry key (`entry_key`: a batch id, or `<kind>#<pr>`) a queue of *records*
     landed: a non-batch PR it landed is merged, whatever the forge still reads (R32, R35)."""
@@ -922,13 +948,67 @@ def _train_of(rep: Replay, entries: Sequence[str], qs: QueueSnapshot) -> tuple[s
 
 
 def _unread_train(rep: Replay, qs: QueueSnapshot) -> tuple[str, ...]:
-    """The members of the train being run while whether one of them is approved was not read
-    (`approval.unread_why`), front first; () when every one was read. A member the queue ejected
-    is no longer one."""
+    """The members of the train being run while whether one of them is approved could not be told
+    (`approval.undecided_why`), front first; () when every one was judged. A member the queue
+    ejected is no longer one."""
     built = dict.fromkeys(k for c in rep.combos.values() for k in c.chain)
     train = rep.train.members if rep.train is not None else tuple(built)
     members = tuple(k for k in train if k not in rep.ejected)
-    return members if any(unread_why(qs.approvals.get(k)) for k in members) else ()
+    return members if any(undecided_why(qs.approvals.get(k)) for k in members) else ()
+
+
+def _unread_warns(
+    qs: QueueSnapshot, record: QueueRecord, members: Sequence[str]
+) -> list[QueueAction]:
+    """Why the train of *members* waits (`_unread_train`) and what lets it go on: said once per
+    member and cause, and a Need on every pass after `stall_hours`. For a cause no later read can
+    change they count from the later of the train's last build and the member's last push (as
+    `queue_handback._unread`); for any other, from when the driver first saw it (`Unread.since`,
+    in memory: a restarted driver counts again), so one failed read asks for nobody."""
+    built = [e.at for e in record.events if isinstance(e, QueueTrainOpenEvent | QueueBuiltEvent)]
+    batches = {b.id for b in qs.batches}
+    out: list[QueueAction] = []
+    for key in members:
+        cause = undecided(qs.approvals.get(key))
+        if cause is None:
+            continue
+        told = (f"whether {key} is still approved cannot be told: {cause.why}. "
+                + ("No later pass can tell it. " if cause.lasting else ""))  # fmt: skip
+        remedy = ("To let the train go on without it, take the "
+                  f"{APPROVED_FR.name} label off {key}")  # fmt: skip
+        train = f"the train {', '.join(members)}"
+        times = (max(built, default=None), qs.head_changed.get(key))
+        start = max((t for t in times if t), default=None) if cause.lasting else cause.since
+        if start is not None and qs.now - start >= timedelta(hours=qs.config.stall_hours):
+            out.append(QueueAction(
+                "queue-need", qs.repo, f"{train} has not moved for {qs.config.stall_hours} h: "
+                f"{told}{remedy}", entries=(key,),
+                batch=key if key in batches else ""))  # fmt: skip
+        elif (warned := f"queue-unread\0{qs.repo}\0{key}\0{cause.key}") not in qs.warned:
+            again = "" if cause.lasting else "The next pass reads it again. "
+            out.append(QueueAction("queue-warn", qs.repo, f"{train} waits as it is: {told}{again}"
+                                   f"{remedy}", key=warned))  # fmt: skip
+    return out
+
+
+def _refused_build_need(qs: QueueSnapshot, plan: QueuePlan) -> tuple[QueueAction, ...]:
+    """The Need of a queue of which no build has gone through for `stall_hours`, while *plan*
+    builds."""
+    refused = qs.refused_build
+    builds = [a for a in plan.actions if a.kind in BUILD_KINDS]
+    if refused is None or not builds:
+        return ()
+    if qs.now - refused.since < timedelta(hours=qs.config.stall_hours):
+        return ()
+    asked = next((a.version for a in builds if a.version), "")
+    drop = (f", or drop the asked release {asked} with `{release_command(qs, '--cancel')} --yes`"
+            if asked else "")  # fmt: skip
+    return (QueueAction(
+        "queue-need", qs.repo, f"no build of {qs.repo}'s merge queue has gone through for "
+        f"{qs.config.stall_hours} h: {refused.why}. Clear that cause; "
+        f"where it is one PR's, take the {APPROVED_FR.name} label off that PR to let the others "
+        f"go on{drop}",
+        entries=tuple(dict.fromkeys(k for a in builds for k in a.entries))),)  # fmt: skip
 
 
 def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str) -> QueueAction:
@@ -1072,7 +1152,9 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
         # its landing or its end is a plan until it ran: the next pass sees what came of it
         return replace(_tail(record, rep, qs, actions, entries), releasing=True)
     if still := _unread_train(rep, qs):  # neither landed, rebuilt nor ended on a failed read
-        return _tail(record, rep, qs, actions, [*still, *(k for k in entries if k not in still)])
+        actions += _unread_warns(qs, record, still)
+        plan = _tail(record, rep, qs, actions, [*still, *(k for k in entries if k not in still)])
+        return replace(plan, train_waits=True)
     bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
@@ -1361,10 +1443,11 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     named = {k for a in plan.actions if a.kind == "queue-need" for k in a.entries}
     heads = tuple(a for a in _operator_head_needs(qs, known) if not set(a.entries) & named)
     said = {k for a in heads for k in a.entries}
-    needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
+    needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said),
+             *_refused_build_need(qs, plan))  # fmt: skip
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
     view = queue_view(plan, qs=qs, known=known)
-    unread = frozenset(k for k, v in qs.approvals.items() if unread_why(v))
+    unread = frozenset(k for k, v in qs.approvals.items() if undecided_why(v))
     return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)),
                    unread=unread)  # fmt: skip
 
@@ -1570,7 +1653,7 @@ def _state_of(
     head = pr.head if pr is not None else ""
     eject = _eject_at(key, head, index)
     judged = qs.approvals.get(key)
-    unread = unread_why(judged)  # its train stays as it is (`_unread_train`)
+    unread = undecided_why(judged)  # its train stays as it is (`_unread_train`)
     uncounted = isinstance(judged, Unlabelled) and judged.kept and judged.why != ""
     if in_train and eject is None and (unread or (pr is not None and not uncounted)):
         for combo in rep.combos.values():

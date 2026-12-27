@@ -52,6 +52,7 @@ from tests.integration.queue_git import (
     World,
     forge,
     git,
+    identity,
     version_block,
     world,
 )
@@ -566,7 +567,7 @@ def _facts_driver(tmp_path: Path, ci: str = "none") -> Any:
     def inputs(entries: Any) -> ReleaseInputs:
         slot = {e.pr: {"number": e.pr, "labels": labels[e.pr], "headRefName": e.head_ref}
                 for e in entries}  # fmt: skip
-        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[],
                              fr_sha=None, slot_prs=slot)  # fmt: skip
 
     run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
@@ -625,6 +626,145 @@ def test_a_red_slot_is_tested_again_without_its_release_on_the_green_one(tmp_pat
     assert builds[0].release is not None and builds[1].release is None
     assert builds[1].retest_of == builds[0].release and builds[1].retest_checks == ["test"]
     assert builds[1].parent == next(e.sha for e in d.events(QueueBuiltEvent) if e.slot == 1)
+
+
+# ------------------------------- a slot with no release is checked too (review p1-r28)
+
+OWED_PROGRAM = """\
+import argparse, json, pathlib
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+facts = json.loads(pathlib.Path(a.facts).read_text())
+owed = any(pr["number"] == 99 for pr in facts["prs"])
+if owed:
+    (pathlib.Path(a.tree) / "release.txt").write_text("9.9.9\\n")
+print(json.dumps({"schema": 1, "release": "final" if owed else "none",
+                  "version": "9.9.9" if owed else None,
+                  "message": "release: v9.9.9" if owed else None, "why": "test",
+                  "notes": ["left out: #3", "\\x1b[31mred"]}))
+"""
+
+
+def _bare_driver(tmp_path: Path, state: dict[str, Any]) -> Any:
+    """A train of PRs 1 and 2, approved with no change fragment, whose slots carry no release.
+    *state*: `owed` (the program makes one now) and `unread` (the inputs cannot be read)."""
+    from dataclasses import replace as with_
+
+    from fr.triage.approved_fragment import NONE
+    from fr.triage.queue_exec import ReleaseRun
+    from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
+    from fr.triage.release_facts import approved_fragments
+
+    from tests.integration.queue_git import forge as make_forge
+    from tests.integration.test_queue_resume import Driver
+
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": OWED_PROGRAM})
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    git(w.origin, "update-ref", "refs/heads/fr", "main")
+    w.fetch()
+
+    class Fragments:
+        """What the head's fragment is at a commit of `fr`: its file, by name."""
+
+        def at_commit(self, head: Any, commit: str) -> str:
+            name = f"{head[0].replace('/', '-')}.yaml"
+            return git(w.clone, "ls-tree", commit, "--", name).strip() or NONE
+
+    def inputs(entries: Any) -> ReleaseInputs:
+        if state.get("unread"):
+            raise ReleaseProgramError("HTTP 502")
+        w.checkout.refresh_remote_branch("fr")
+        sha = w.checkout.rev_parse("refs/remotes/origin/fr")
+        approved_fragments(Fragments(), sha, [with_(e, fragment=NONE) for e in entries])  # type: ignore[arg-type]
+        slot = {e.pr: {"number": e.pr, "labels": [], "headRefName": e.head_ref} for e in entries}
+        owed = [{"number": 99, "labels": [], "headRefName": "x"}] if state.get("owed") else []
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=owed, fr_sha=sha,
+                             slot_prs=slot)  # fmt: skip
+
+    run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs,
+                     say=state.setdefault("said", []).append)  # fmt: skip
+
+    class TrainDriver(Driver):
+        def ports(self):  # type: ignore[no-untyped-def]
+            return with_(super().ports(), release=run)
+
+    d = TrainDriver(w, make_forge(w, tmp_path), config=QueueConfig(ci="push"), fresh=True)
+    d.green = lambda sha: True
+    return d
+
+
+def _push_fragment(d: Any) -> None:
+    """A writer pushes a change fragment for PR 2, which was approved with none."""
+    writer = d.w.clone.parent / "writer"
+    git(d.w.clone.parent, "clone", "-q", "-b", "fr", str(d.w.origin), str(writer))
+    identity(writer)
+    (writer / f"{d.w.prs[2].replace('/', '-')}.yaml").write_text("bump: major\n")
+    git(writer, "add", "-A")
+    git(writer, "commit", "-qm", "a fragment nobody approved")
+    git(writer, "push", "-q", "origin", "fr")
+
+
+@pytest.mark.parametrize("change", ["none", "fragment", "owed", "unread"])
+def test_a_slot_with_no_release_lands_only_what_was_approved(tmp_path: Path, change: str) -> None:
+    from fr.triage.model import QueueTrainEndEvent, QueueWaitEvent
+
+    state: dict[str, Any] = {}
+    d = _bare_driver(tmp_path, state)
+    base = d.w.main()
+    d.one_pass()  # both slots built, with no release
+    built = d.events(QueueBuiltEvent)
+    assert [e.release for e in built] == [None, None] and d.w.main() == base
+    # review p1-r31: what the program says of the release, for each slot, safe to print
+    assert state["said"][:2] == ["left out: #3", "[31mred"] and len(state["said"]) == 4
+    if change == "fragment":  # after the pass that planned the landing fetched `fr`
+        _push_fragment(d)
+    elif change != "none":
+        state[change] = True
+    lines = d.one_pass()
+    if change == "none":
+        assert d.w.main() == built[-1].sha
+        return
+    assert d.w.main() == base and not d.events(QueueLandEvent), lines
+    if change == "unread":
+        assert not d.events(QueueTrainEndEvent) and d.events(QueueWaitEvent)
+        state.clear()
+        d.one_pass()
+        assert d.w.main() == built[-1].sha
+        return
+    (end,) = d.events(QueueTrainEndEvent)
+    said = "PR #2's change fragment" if change == "fragment" else "a release is owed now (9.9.9)"
+    assert said in end.detail
+    if change == "owed":  # and the train built again carries it
+        d.one_pass()
+        d.one_pass()
+        assert d.events(QueueBuiltEvent)[-1].release.version == "9.9.9"
+        assert d.w.main() == d.events(QueueBuiltEvent)[-1].release.sha
+
+
+@pytest.mark.parametrize("pushed", [False, True])
+def test_a_train_that_leaves_an_owed_release_out_lands_without_it(
+    tmp_path: Path, pushed: bool
+) -> None:
+    """R53: while a release is blocked its trains carry none, so an owed one ends no train; a
+    fragment nobody approved still does."""
+    from fr.triage.model import QueueRecord, QueueReleaseBlockedEvent, QueueTrainEndEvent
+
+    d = _bare_driver(tmp_path, {"owed": True})
+    base = d.w.main()
+    blocked = QueueReleaseBlockedEvent(kind="release_blocked", at=d.now(), version="9.9.9")
+    d.records.append(QueueRecord(repo=REPO, scope=SCOPE, base=base, events=[blocked]))
+    d.one_pass()
+    if pushed:
+        _push_fragment(d)
+    d.one_pass()
+    built = d.events(QueueBuiltEvent)
+    assert [e.release for e in built] == [None, None], built
+    (end,) = d.events(QueueTrainEndEvent)
+    assert d.w.main() == (base if pushed else built[-1].sha)
+    assert ("PR #2's change fragment" if pushed else "landed b1, b2") in end.detail
 
 
 # ------------------------------------------ a landing proves each combination's tree (#2081)

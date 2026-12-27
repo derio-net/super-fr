@@ -35,6 +35,7 @@ from fr import gh as _gh
 from fr.checkstate import bucket_verdict, is_superseded, verdict_of
 from fr.gh import GhError as GhError
 from fr.ghclient import (
+    ACTIVITY_PAGE_CAP,
     MERGE_METHODS,
     BaseRules,
     CommandRunner,
@@ -906,16 +907,19 @@ class RealGhRestClient:
         branch = str((pull.get("head") or {}).get("ref") or "")
         return head_changes_of(pull, lambda cursor: self._activity_page(repo, branch, cursor))
 
-    def branch_moves(self, repo: str, branch: str) -> Iterator[HeadChange]:
-        return branch_moves_of(lambda cursor: self._activity_page(repo, branch, cursor))
+    def branch_moves(
+        self, repo: str, branch: str, pages: int = ACTIVITY_PAGE_CAP
+    ) -> Iterator[HeadChange]:
+        return branch_moves_of(lambda cursor: self._activity_page(repo, branch, cursor), pages)
 
     def _activity_page(
         self, repo: str, branch: str, cursor: str | None
-    ) -> tuple[list[Any], str | None]:
-        """One page of *branch*'s activity log and the cursor of the next (None on the last)."""
+    ) -> tuple[list[Any] | None, str | None]:
+        """One page of *branch*'s activity log (None for an answer with no body) and the cursor
+        of the next (None on the last)."""
         route = activity_route(repo, branch, self.PER_PAGE, cursor)
         headers, body = split_response(self._gh(["api", "-i", route]))
-        return (json.loads(body) if body.strip() else []), next_cursor(headers)
+        return (json.loads(body) if body.strip() else None), next_cursor(headers)
 
     def repo_permission(self, repo: str, login: str) -> str:
         route = f"repos/{repo}/collaborators/{urllib.parse.quote(login, safe='')}/permission"

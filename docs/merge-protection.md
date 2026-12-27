@@ -444,8 +444,8 @@ API. The operator's own credential is never a bypass actor.
 
 With `queue.release: train` in `.fr/triage.yaml` (spec `2026-12-09-gates-and-queue` R35a,
 R51, R52), the driver makes the release commit itself. It runs the repo's release program in
-a sandbox and puts the release commit on top of the last slot of a train. Once CI is green
-on it, the driver lands it with the rest of the train. When no pull request is ready, the driver forms a
+a sandbox and puts a release commit on top of each slot of a train. Once CI is green, the
+driver lands the train up to its last green slot, with that slot's release commit. When no pull request is ready, the driver forms a
 train that holds only the release commit. So the release commit reaches `main` already
 tested, pushed by the same identity as every landing, and nothing needs the app's bypass.
 
@@ -461,7 +461,9 @@ its `check` job runs `scripts/release_check.py` and nothing else: no suite, no p
 `main`, no app key and no environment. It tags and publishes the tip of `main` only when
 these conditions are all true. The tip is a release commit that changes only the version
 values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
-recorded inputs. For a final, no gate waits that holds it. A gate's pass label counts only when two
+recorded inputs. Under quiet, the forge's push log says where `fr` stood for each merged
+pull request. The notes hold only summaries of the fragments read there. For a final, no gate
+waits that holds it. A gate's pass label counts only when two
 things are true. An account with write access, and no bot, added it last. A `fr:gate-pass` comment
 for that gate by such an account is on the pull request ([what a pass label
 needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). The job reads `forge.comments` from
@@ -484,7 +486,7 @@ plant a commit there. A queue that is not set to `train` with `land: push` lands
 release commit at all.
 
 The check job needs the environment guard, reads gate facts with the workflow token,
-and passes them to `fr release status` without credentials. A failed tag or
+and passes them to `fr release status` and `fr release fragments` without credentials. A failed tag or
 publication can be retried by the next run. The old queue hold never vetoes the tag.
 A push landing needs the merge method `merge`. GitHub marks a pushed pull request as
 merged only when its commit is a merge commit. After a squash or a rebase, GitHub closes
@@ -577,9 +579,10 @@ that label is not on yet. Such a recorded approval counts whoever added `approve
 remove `preapproved-fr`, it ends on the next pass, unless a login on the list added `approved-fr`.
 
 After a later push, a page you draw does not show the approval as counted, because it compares no
-diff. It says that this was not read, and asks you for nothing. This is also true after a clean merge of the default branch. The driver's pages use the
-diffs that its last pass compared. If that pass did not read the repo, they do not show it as
-counted either.
+diff. It says that this was not read, and asks you for nothing. This is also true after a clean
+merge of the default branch. The driver's pages show what the driver last decided for the pull
+request, until the head or the labels change. They do so also when its last pass did not read the
+repo.
 
 ### What a session on a run may not type
 

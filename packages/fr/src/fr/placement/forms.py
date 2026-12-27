@@ -103,6 +103,12 @@ def plain(text: str) -> str:
     )
 
 
+def plain_path(path: str) -> str:
+    """*path* of a file any writer of the branch may name, as ASCII: a character that shows as
+    nothing, or as another letter, is told by its escape, so no path reads as another."""
+    return ascii(path)[1:-1]
+
+
 def plain_lines(text: str) -> str:
     """`plain`, of a text whose lines are its own (git's words, or a list of steps)."""
     return "\n".join(plain(line) for line in text.split("\n"))

@@ -39,9 +39,8 @@ def _doc(schema: int, *records: dict[str, Any]) -> dict[str, Any]:
     return {"schema": schema, "tiers": [{"n": 1, "title": "Now"}], "baselines": list(records)}
 
 
-def test_judgements_schema_is_19_and_reads_every_older_one() -> None:
-    assert JUDGEMENTS_SCHEMA == 19
-    assert JUDGEMENTS_READS == tuple(range(1, 20))
+def test_judgements_schema_reads_every_older_one() -> None:
+    assert JUDGEMENTS_READS == tuple(range(1, JUDGEMENTS_SCHEMA + 1))
     for schema in range(1, 19):
         assert Judgements.model_validate({"schema": schema}).schema_ == schema
 

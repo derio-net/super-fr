@@ -34,7 +34,7 @@ to the forge. A label on a batch PR with no live approval, whose live head the f
 conflicting and a `conflict` event names (a conflict the queue cannot resolve), is
 `Waiting`: nothing is recorded until a pass reads either condition false, which records it
 at that head (`First`). Every label fr removes is explained by one marked PR comment per
-voided head (`void_comment`).
+voided head, or, when the change fragment changed, per voided approval (`void_comment`).
 
 Whose label counts (specs 2026-11-29-release-app-hardening-2 R1-R3 and
 2026-12/batch-only-operator-approves R2-R5). `judge_label` is the one verdict the settle
@@ -68,17 +68,31 @@ changed the diff, records nothing and reads `unapproved`.
 only for a labelled PR, and reads it once more against a refetched default branch before
 a mismatch voids (a merge base newer than the clone's copy of the default branch moves
 the id; the re-read tells that from a real change).
+
+The change fragment (spec 2026-12-batch-release-fragment-pin R6 to R12). Under quiet a PR's
+fragment is on `fr`, outside its diff, so an approval also records the fragment's digest
+(`fr.triage.approved_fragment`), which the patch-id reader carries as its `fragments` (None
+under `repo`, where the fragment is in the diff). A digest that differs from the recorded one
+voids the approval as a changed diff does (`Void.by`, recorded as `voided_by: fragment`); one
+that cannot be read holds it. A first label is recorded only while the fragment is the one that
+stood when the label was added, and an approval recorded with no digest is judged by the one
+that stood when it was recorded: pinned to it when unchanged, voided when changed, held when
+that cannot be told. In a repo with an `approvers:` list both rules hold: a listed login's label
+added again after the fragment changed approves the new one, as it does a new diff; any other
+login's never does.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.labels import APPROVED_FR, OPS_PRE_PASSED, PRE_PASS_LABELS
+from fr.triage.approved_fragment import Head, PassFragments, head_of
+from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.label_trust import (
     Trust,
     Trusted,
@@ -88,6 +102,7 @@ from fr.triage.label_trust import (
     Untrusted,
     approval_adder,
     author_trusted,
+    label_added_at,
     label_trusted,
     preapproval,
 )
@@ -102,16 +117,22 @@ from fr.triage.model import (
     QueueEntryRef,
     QueueReleaseEvent,
     UpdateEvent,
+    VoidCause,
 )
 from fr.verification.lifecycle import RELEASE_RE, Lifecycle, Source, unbound_pre
 from fr.verification.lifecycle import release_marker as lifecycle_release_marker
 
+if TYPE_CHECKING:
+    from fr.triage.wave_queue import RefusedBuild
+
 
 @dataclass(frozen=True)
 class Approved:
-    """The label is on, and fr's own updates lead from *approved_head* to the head."""
+    """The label is on, and fr's own updates lead from *approved_head* to the head. *pin* is
+    the fragment digest to record on an approval that holds none yet (R10)."""
 
     approved_head: str
+    pin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -137,19 +158,23 @@ class First:
 @dataclass(frozen=True)
 class Void:
     """The label is on, but the head moved away from *approved_head* by a push fr did
-    not make."""
+    not make, or, *by* `fragment`, the PR's change fragment changed (R7)."""
 
     approved_head: str
+    by: VoidCause | None = None
 
 
 @dataclass(frozen=True)
 class Held:
     """The label is on and an approval is live, but git could not say whether the head is
     still the approved diff (*why*), and `reaches` does not prove it: neither approved nor
-    voided this pass (l-errors-r4)."""
+    voided this pass (l-errors-r4). *lasting*, *since* and *cause* are `Unread`'s."""
 
     approved_head: str
     why: str
+    lasting: bool = False
+    since: datetime | None = None
+    cause: str = ""
 
 
 @dataclass(frozen=True)
@@ -183,8 +208,51 @@ def unread_why(verdict: ApprovalVerdict | None) -> str:
     every pass reads it: elsewhere a recorded approval needs no read."""
     if not isinstance(verdict, Unlabelled) or not verdict.kept or verdict.unread is None:
         return ""
-    return (f"whether its {APPROVED_FR.name} label counts was not read, and the next pass reads "
-            f"it again ({verdict.unread.why})")  # fmt: skip
+    then = ("no later pass can tell it" if verdict.unread.lasting
+            else "the next pass reads it again")  # fmt: skip
+    return (f"whether its {APPROVED_FR.name} label counts was not read, and {then} "
+            f"({verdict.unread.why})")  # fmt: skip
+
+
+def undecided(verdict: ApprovalVerdict | None) -> Unread | None:
+    """The cause behind `undecided_why`, None when *verdict* says one or the other."""
+    if isinstance(verdict, Held):
+        return Unread(verdict.why, verdict.lasting, since=verdict.since, cause=verdict.cause)
+    return verdict.unread if isinstance(verdict, Unlabelled) and verdict.kept else None
+
+
+def dated(verdict: ApprovalVerdict, since: datetime) -> ApprovalVerdict:
+    """*verdict*, whose cause (`undecided`) the driver first saw at *since*."""
+    if isinstance(verdict, Held):
+        return replace(verdict, since=since)
+    assert isinstance(verdict, Unlabelled) and verdict.unread is not None
+    return replace(verdict, unread=replace(verdict.unread, since=since))
+
+
+@dataclass(frozen=True)
+class Told:
+    """The driver's last *verdict* on an entry, and the PR's *head* and *labels* in the facts it
+    was given on: it says nothing of another head, or of other labels."""
+
+    verdict: ApprovalVerdict
+    head: str
+    labels: frozenset[str]
+
+
+class DriverVerdicts(dict[tuple[str, str], Told]):
+    """What the driver's own pages show of its memory: (repo, entry key) -> what it decided, and
+    in *refused_builds* repo -> the build its queue is refused."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.refused_builds: dict[str, RefusedBuild] = {}
+
+
+def undecided_why(verdict: ApprovalVerdict | None) -> str:
+    """Why *verdict* says neither that the PR is approved nor that it is not: `unread_why`, or
+    what holds its record (a diff or a change fragment that could not be read); "" when it says
+    one. The queue leaves the train of such a PR as it is."""
+    return verdict.why if isinstance(verdict, Held) else unread_why(verdict)
 
 
 def approval_verdict(
@@ -304,6 +372,57 @@ class PatchIdOf(Protocol):
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None: ...
 
 
+@dataclass(frozen=True)
+class PrFragment:
+    """One PR's change fragment as a pass reads it: the patch-id reader's `fragments`, the PR and
+    its head."""
+
+    reader: PassFragments
+    pr: int
+    head: Head | FragmentUnread
+
+    def now(self) -> str | FragmentUnread:
+        return self.reader.now(self.pr, self.head)
+
+    def at(self, when: str | datetime | None) -> str | FragmentUnread:
+        return self.reader.at(self.pr, self.head, when)
+
+
+def pr_fragment(
+    patch_id_of: PatchIdOf | None, pr: int, view: Mapping[str, Any], repo: str
+) -> PrFragment | None:
+    """The fragment reads of PR *pr*, in *view*, None when *patch_id_of* carries no
+    `fragments` (under `repo`: the fragment is in the diff, R12)."""
+    reader = getattr(patch_id_of, "fragments", None)
+    return None if reader is None else PrFragment(reader, pr, head_of(view, repo))
+
+
+FRAGMENT_RELABEL = f"remove the {APPROVED_FR.name} label and add it again"
+FRAGMENT_CHANGED = "its change fragment changed"
+
+
+def _fragment_judged(
+    events: Sequence[BatchEvent], pr: int, verdict: Approved, fragment: PrFragment
+) -> ApprovalVerdict:
+    """*verdict* with the change fragment judged too (R7, R9, R10)."""
+    live = live_approval(events, pr)
+    assert live is not None  # an Approved verdict has one
+    now = fragment.now()
+    if isinstance(now, FragmentUnread):
+        return Held(verdict.approved_head, f"its change fragment cannot be read: {now.why}",
+                    lasting=now.lasting, cause=now.cause)  # fmt: skip
+    if live.fragment is None:  # recorded before the digest: judged by the one that stood then
+        then = fragment.at(live.at)
+        if isinstance(then, FragmentUnread):
+            return Held(verdict.approved_head, "whether its change fragment changed since the "
+                        f"approval cannot be told ({then.why}); {FRAGMENT_RELABEL}",
+                        lasting=then.lasting, cause=then.cause)  # fmt: skip
+        return replace(verdict, pin=now) if then == now else Void(verdict.approved_head, "fragment")
+    if live.fragment != now:
+        return Void(verdict.approved_head, "fragment")
+    return verdict
+
+
 def judge_approval(
     events: Sequence[BatchEvent],
     pr: int,
@@ -312,11 +431,13 @@ def judge_approval(
     patch_id_of: PatchIdOf | None,
     *,
     waits: bool = False,
+    fragment: PrFragment | None = None,
 ) -> tuple[ApprovalVerdict, str | None]:
     """The verdict for PR *pr* at *head*, and the live patch-id it read (None when unread):
     read only for a labelled PR, and read again against a refetched default branch before
     a patch-id mismatch voids (p1-r3: a stale `origin/<default>` moves the merge base).
-    *waits* is `approval_verdict`'s (R2)."""
+    *waits* is `approval_verdict`'s (R2). With *fragment*, an approval the diff keeps is
+    judged by its change fragment too (`_fragment_judged`)."""
     if patch_id_of is None or labels is None or APPROVED_FR.name not in labels:
         return approval_verdict(events, pr, head, labels, waits=waits), None
     since = getattr(patch_id_of, "clean_since", None)
@@ -339,6 +460,8 @@ def judge_approval(
     if isinstance(verdict, Void) and patch_id is not None and approved_patch_ids(events, pr):
         patch_id = patch_id_of(pr, head, fresh=True)
         verdict = verdict_of(patch_id)
+    if fragment is not None and isinstance(verdict, Approved):
+        verdict = _fragment_judged(events, pr, verdict, fragment)
     return verdict, patch_id
 
 
@@ -352,6 +475,8 @@ class Judged:
     verdict: ApprovalVerdict
     patch_id: str | None
     at: Labelled | None = None
+    digest: str | None = None
+    """A `First`'s change-fragment digest, recorded with it (None under `repo`)."""
     cause: Literal["", "trust", "labelled", "unread"] = ""
     ends: bool = False
     reason: str = ""
@@ -366,11 +491,14 @@ def judge_label(
     trust: TrustReader,
     *,
     waits: bool = False,
+    fragment: PrFragment | None = None,
 ) -> Judged:
     """Whether PR *pr*'s label approves it at *head*: `judge_approval`'s verdict, less a label
-    whose last adder may not approve or that names another diff (the table in this module's
-    docstring). *trust* carries the repo's `approvers:` list."""
-    verdict, patch_id = judge_approval(events, pr, head, labels, patch_id_of, waits=waits)
+    whose last adder may not approve or that names another diff or change *fragment* (the table
+    in this module's docstring). *trust* carries the repo's `approvers:` list."""
+    verdict, patch_id = judge_approval(
+        events, pr, head, labels, patch_id_of, waits=waits, fragment=fragment
+    )
     listed = trust.approvers is not None
     if isinstance(verdict, Unlabelled) or not (listed or isinstance(verdict, First)):
         return Judged(verdict, patch_id)
@@ -397,9 +525,9 @@ def judge_label(
         if isinstance(by, Uncounted) and by.unread is not None:
             return refuse(by.why, unread=by.unread)
         if isinstance(by, Trusted):
-            again = labelled_first(trust, pr, head, patch_id, patch_id_of)
-            if isinstance(again, Labelled):
-                return Judged(First(head), patch_id, again)
+            again = first_record(trust, pr, head, patch_id, patch_id_of, fragment)
+            if not isinstance(again, Refused):
+                return Judged(First(head), patch_id, *again)
             if again.unread is not None:
                 return refuse(again.why, unread=again.unread, labelled=True)
         return Judged(verdict, patch_id)
@@ -407,15 +535,18 @@ def judge_label(
     adder = approval_adder(trust, pr, APPROVED_FR.name)
     if isinstance(adder, Uncounted):
         return refuse(adder.why, ends=True, unread=adder.unread)
-    at = labelled_first(trust, pr, head, patch_id, patch_id_of)
-    if isinstance(at, Refused):
+    # an approval that holds is held by its record: when its label was added is not asked again
+    asked = None if isinstance(verdict, Approved) else fragment
+    first = first_record(trust, pr, head, patch_id, patch_id_of, asked)
+    if isinstance(first, Refused):
+        at = first
         if at.moved and isinstance(verdict, Void):
             return Judged(verdict, patch_id)
         return refuse(at.why, labelled=True, ends=at.moved and isinstance(verdict, Approved),
                       unread=at.unread)  # fmt: skip
     if isinstance(verdict, Void) or (isinstance(verdict, Held) and patch_id is not None):
         verdict = First(head)  # the label was added again at this diff, after the record
-    return Judged(verdict, patch_id, at)
+    return Judged(verdict, patch_id, *first)
 
 
 def _uncounted(
@@ -426,7 +557,9 @@ def _uncounted(
     """Settle a label that does not count: end the live record it contradicts, else say why it
     records nothing or does not count, once per head and cause (every time without *said*)."""
     assert isinstance(judged.verdict, Unlabelled)
-    key = (repo, number, f"{judged.cause}:{head}\0{judged.reason}")
+    unread = judged.verdict.unread
+    reason = judged.reason if unread is None else unread.cause or judged.reason
+    key = (repo, number, f"{judged.cause}:{head}\0{reason}")
     if judged.ends and live is not None:
         _end(write, number, live, head, say, now=now, dry_run=dry_run, why=judged.verdict.why)
     elif said is None or key not in said:
@@ -489,9 +622,10 @@ def settle_approvals(
 
             out[batch.id] = _end(end, number, live, head, say, now=now, dry_run=dry_run)
             continue
+        fragment = pr_fragment(patch_id_of, number, view, repo)
         judged = judge_label(
             batch.events, number, head, view.get("labels"), patch_id_of, trust,
-            waits=view_waits(batch.events, view),
+            waits=view_waits(batch.events, view), fragment=fragment,
         )  # fmt: skip
         verdict, patch_id = judged.verdict, judged.patch_id
 
@@ -507,19 +641,21 @@ def settle_approvals(
             if (repo, number, f"{head}\0{verdict.why}") not in said:
                 said.add((repo, number, f"{head}\0{verdict.why}"))
                 say(f"approval of PR #{number} at {head[:12]} not recorded: {verdict.why}")
-        elif isinstance(verdict, Approved) and _unpinned(batch.events, number, patch_id):
+        elif isinstance(verdict, Approved) and (
+            _unpinned(batch.events, number, patch_id) or verdict.pin is not None
+        ):
             # p1-r8: an approval recorded with no patch-id gains the one its head reads now,
-            # so R12 applies from here on rather than `reaches` for the approval's life.
-            assert patch_id is not None
+            # so R12 applies from here on rather than `reaches` for the approval's life; R10:
+            # one with no fragment digest gains the one that stood when it was recorded.
+            pin = _pin(batch.events, number, head, patch_id, verdict, now)
+            what = "its patch-id" if pin.patch_id != verdict_patch(batch.events, number) else (
+                "its change fragment")  # fmt: skip
             if dry_run:
-                say(f"would pin approval of PR #{number} at {head[:12]} to its patch-id")
+                say(f"would pin approval of PR #{number} at {pin.head[:12]} to {what}")
             else:
-                writer(
-                    batch.id,
-                    ApprovalEvent(kind="approval", at=now, pr=number, head=head, patch_id=patch_id),
-                )
-                say(f"approval of PR #{number} at {head[:12]} pinned to its patch-id")
-                verdict = Approved(head)
+                writer(batch.id, pin)
+                say(f"approval of PR #{number} at {pin.head[:12]} pinned to {what}")
+                verdict = Approved(pin.head)
         elif isinstance(verdict, First):
             at = judged.at
             assert at is not None  # a first label that counts names its head
@@ -529,7 +665,7 @@ def settle_approvals(
                 writer(
                     batch.id,
                     ApprovalEvent(kind="approval", at=now, pr=number, head=at.head,
-                                  patch_id=at.patch_id),
+                                  patch_id=at.patch_id, fragment=judged.digest),
                 )  # fmt: skip
                 say(f"approval of PR #{number} recorded at {at.head[:12]}")
                 verdict = Approved(at.head)
@@ -537,33 +673,127 @@ def settle_approvals(
             say(f"warning: approval of PR #{number} at {verdict.approved_head[:12]} held this "
                 f"pass, label kept: {verdict.why}")  # fmt: skip
         elif isinstance(verdict, Void):
-            was = verdict.approved_head
-            if dry_run:
-                why = void_reason(batch.events, number, head, patch_id)
-                say(f"would void approval of PR #{number} at {was[:12]}: {why}")
-            elif (off := _labels_off(client, repo)) is not None:
-                # R9: the label stays, so no void is recorded and nothing is approved
-                say(f"approval of PR #{number} at {was[:12]} not voided: {off}")
-            else:
-                client.edit_issue_labels(
-                    repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name})
-                )
-                why = void_reason(batch.events, number, head, patch_id)
-                recorded = live_approval(batch.events, number)
-                writer(
-                    batch.id,
-                    ApprovalEvent(
-                        kind="approval", at=now, pr=number, head=was, voided_at=head,
-                        patch_id=recorded.patch_id if recorded is not None else None,
-                    ),
-                )  # fmt: skip
-                say(f"approval of PR #{number} at {was[:12]} voided: {why}")
+            if _void(client, repo, batch.events, number, head, patch_id, verdict, fragment,
+                     write, say, now=now, dry_run=dry_run, name=f"PR #{number}"):  # fmt: skip
                 if removed is not None:
                     removed.add(number)
-                void_comment(client, repo, number, head, why, say)
                 verdict = Unlabelled()
         out[batch.id] = verdict
     return out
+
+
+def _void(
+    client: Any, repo: str, events: Sequence[BatchEvent], number: int, head: str,
+    patch_id: str | None, verdict: Void, fragment: PrFragment | None,
+    write: Callable[[ApprovalEvent], None], say: Callable[[str], None], *, now: datetime,
+    dry_run: bool, name: str,
+) -> bool:  # fmt: skip
+    """Void PR #*number*'s live approval in *events*: remove the label, then *write* the void
+    (the batch's store or the queue's, which the caller names), say why (as *name*'s) and
+    explain it on the PR (R3, R7). False when nothing was voided: a dry run, or a repo whose
+    labels fr may not write (R9: the label stays, so nothing is recorded or approved)."""
+    was = verdict.approved_head
+    why = void_why(events, number, head, patch_id, verdict)
+    if dry_run:
+        say(f"would void approval of PR #{number} at {was[:12]}: {why}")
+        return False
+    if (off := _labels_off(client, repo)) is not None:
+        say(f"approval of PR #{number} at {was[:12]} not voided: {off}")
+        return False
+    client.edit_issue_labels(repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name}))
+    recorded = live_approval(events, number)
+    write(ApprovalEvent(
+        kind="approval", at=now, pr=number, head=was, voided_at=head,
+        patch_id=recorded.patch_id if recorded is not None else None,
+        fragment=recorded.fragment if recorded is not None else None, voided_by=verdict.by,
+    ))  # fmt: skip
+    say(f"approval of {name} at {was[:12]} voided: {why}")
+    void_comment(client, repo, number, head, why, say, void_mark(verdict, fragment, recorded))
+    return True
+
+
+def verdict_patch(events: Sequence[BatchEvent], pr: int) -> str | None:
+    """The patch-id PR *pr*'s live approval holds, None when it holds none."""
+    live = live_approval(events, pr)
+    return live.patch_id if live is not None else None
+
+
+def _pin(
+    events: Sequence[BatchEvent], pr: int, head: str, patch_id: str | None, verdict: Approved,
+    now: datetime,
+) -> ApprovalEvent:  # fmt: skip
+    """The live approval of PR *pr* with what it lacks: the patch-id its *head* reads now
+    (p1-r8), the fragment digest *verdict* pins (R10), or both."""
+    live = live_approval(events, pr)
+    assert live is not None  # an Approved verdict has one
+    patched = _unpinned(events, pr, patch_id)
+    return ApprovalEvent(
+        kind="approval", at=now, pr=pr, head=head if patched else live.head,
+        patch_id=patch_id if patched else live.patch_id,
+        fragment=verdict.pin if verdict.pin is not None else live.fragment,
+    )  # fmt: skip
+
+
+def void_why(
+    events: Sequence[BatchEvent], pr: int, head: str, patch_id: str | None, verdict: Void
+) -> str:
+    """What voids PR *pr*'s live approval, as said: its change fragment, else `void_reason`."""
+    if verdict.by == "fragment":
+        return FRAGMENT_CHANGED
+    return void_reason(events, pr, head, patch_id)
+
+
+def void_mark(
+    verdict: Void, fragment: PrFragment | None, voided: ApprovalEvent | None
+) -> tuple[str, str] | None:
+    """What a fragment void's comment marker holds beside the head: the new digest, and the time
+    of the *voided* approval, which no other approval of the PR has. So each such void is said,
+    and the same one tried again is not (R7). None for a void by the diff."""
+    if verdict.by != "fragment" or fragment is None or voided is None:
+        return None
+    return str(fragment.now()), voided.at.isoformat()
+
+
+def first_record(
+    trust: TrustReader, number: int, head: str, patch_id: str | None,
+    patch_id_of: PatchIdOf | None, fragment: PrFragment | None,
+) -> tuple[Labelled, str | None] | Refused:  # fmt: skip
+    """Where PR #*number*'s first approval is recorded (`labelled_first`) and the fragment
+    digest it records (`first_fragment`), or why it is not."""
+    at = labelled_first(trust, number, head, patch_id, patch_id_of)
+    if isinstance(at, Refused):
+        return at
+    digest = first_fragment(trust, number, fragment)
+    return digest if isinstance(digest, Refused) else (at, digest)
+
+
+def first_fragment(
+    trust: TrustReader, number: int, fragment: PrFragment | None
+) -> str | None | Refused:
+    """The digest a first approval of PR #*number* records (R8): the fragment that stood when
+    the label was added, by the push log, while it is still the one now. None with no
+    *fragment* (under `repo`); `Refused` when it changed since or that cannot be told."""
+    if fragment is None:
+        return None
+    now = fragment.now()
+    if isinstance(now, FragmentUnread):
+        return Refused(why := f"its change fragment cannot be read: {now.why}",
+                       unread=Unread(why, lasting=now.lasting, cause=now.cause))  # fmt: skip
+    events = trust.events(number)
+    added = None if isinstance(events, Unread) else label_added_at(events, APPROVED_FR.name)
+    then = (
+        fragment.at(added) if added is not None
+        else FragmentUnread(events.why, events.cause) if isinstance(events, Unread)
+        else FragmentUnread("no label event")
+    )  # fmt: skip
+    if isinstance(then, FragmentUnread):
+        why = ("whether its change fragment changed after the label was added cannot be told "
+               f"({then.why}); {FRAGMENT_RELABEL}")  # fmt: skip
+        return Refused(why, unread=Unread(why, lasting=then.lasting, cause=then.cause))
+    if then != now:
+        return Refused("its change fragment changed after the label was added; "
+                       f"{FRAGMENT_RELABEL}", moved=True)  # fmt: skip
+    return now
 
 
 def labelled_first(
@@ -600,22 +830,40 @@ def _end(
         say(f"would end approval of PR #{number} at {live.head[:12]}: {why}")
         return Unlabelled()
     write(ApprovalEvent(kind="approval", at=now, pr=number, head=live.head, voided_at=head,
-                        patch_id=live.patch_id))  # fmt: skip
+                        patch_id=live.patch_id, fragment=live.fragment))  # fmt: skip
     say(f"approval of PR #{number} at {live.head[:12]} ended: {why}")
     return Unlabelled()
 
 
-def ended_by_label(events: Sequence[BatchEvent], pr: int) -> bool:
-    """Whether PR *pr*'s last approval event is an end of it by a removed label (R1): voided
-    at the approved head itself. The end stores the live head as `voided_at`, so it reads
-    as ended only when the head had not moved; a label removed after a push reads as that
-    push's void, which is also true. A push-void always moved the head. An approval ended while
-    its label stays on has the same shape: a page asks its verdict (`Unlabelled.kept`) first."""
+def _last_approval(events: Sequence[BatchEvent], pr: int) -> ApprovalEvent | None:
     last = None
     for event in events:
         if isinstance(event, ApprovalEvent) and event.pr == pr:
             last = event
-    return last is not None and last.voided_at == last.head
+    return last
+
+
+def ended_by_label(events: Sequence[BatchEvent], pr: int) -> bool:
+    """Whether PR *pr*'s last approval event is an end of it by a removed label (R1): voided
+    at the approved head itself, by no change fragment. The end stores the live head as
+    `voided_at`, so it reads as ended only when the head had not moved; a label removed after
+    a push reads as that push's void, which is also true. A push-void always moved the head;
+    a fragment's void did not, and says so (`voided_by`). An approval ended while its label
+    stays on has the same shape: a page asks its verdict (`Unlabelled.kept`) first."""
+    last = _last_approval(events, pr)
+    return last is not None and last.voided_at == last.head and last.voided_by is None
+
+
+def voided_by_fragment(events: Sequence[BatchEvent], pr: int) -> bool:
+    """Whether PR *pr*'s last approval event is a void its change fragment caused (R7)."""
+    last = _last_approval(events, pr)
+    return last is not None and last.voided_by == "fragment"
+
+
+def approved_fragment(events: Sequence[BatchEvent], pr: int) -> str | None:
+    """The fragment digest PR *pr*'s live approval holds, None when it holds none (R11)."""
+    live = live_approval(events, pr)
+    return live.fragment if live is not None else None
 
 
 def entry_approvals(entry: QueueEntryRef, events: Sequence[QueueApprovalEvent]) -> list[BatchEvent]:
@@ -624,7 +872,7 @@ def entry_approvals(entry: QueueEntryRef, events: Sequence[QueueApprovalEvent]) 
     assert entry.pr is not None
     return [
         ApprovalEvent(kind="approval", at=e.at, pr=entry.pr, head=e.head, voided_at=e.voided_at,
-                      patch_id=e.patch_id)
+                      patch_id=e.patch_id, fragment=e.fragment, voided_by=e.voided_by)
         for e in events
         if e.entry.pr == entry.pr and e.entry.kind == entry.kind
     ]  # fmt: skip
@@ -658,18 +906,21 @@ def settle_entry_approval(
     as_batch = entry_approvals(entry, events)
     head = str(view.get("head_oid") or "")
 
-    def end(ev: ApprovalEvent) -> None:
+    def write(ev: ApprovalEvent) -> None:
         record(QueueApprovalEvent(kind="approval", at=ev.at, entry=entry, head=ev.head,
-                                  voided_at=ev.voided_at, patch_id=ev.patch_id))  # fmt: skip
+                                  voided_at=ev.voided_at, patch_id=ev.patch_id,
+                                  fragment=ev.fragment, voided_by=ev.voided_by))  # fmt: skip
 
     if (ended := _ended(as_batch, number, view)) is not None:
-        return _end(end, number, ended, head, say, now=now, dry_run=dry_run), None
+        return _end(write, number, ended, head, say, now=now, dry_run=dry_run), None
     trust = TrustReader(client, repo) if trust is None else trust
-    judged = judge_label(as_batch, number, head, view.get("labels"), patch_id_of, trust)
+    fragment = pr_fragment(patch_id_of, number, view, repo)
+    judged = judge_label(as_batch, number, head, view.get("labels"), patch_id_of, trust,
+                         fragment=fragment)  # fmt: skip
     verdict, patch_id = judged.verdict, judged.patch_id
     if judged.cause:
         return _uncounted(
-            judged, f"{entry.kind} PR", live_approval(as_batch, number), number, head, end, say,
+            judged, f"{entry.kind} PR", live_approval(as_batch, number), number, head, write, say,
             said if trust.approvers is not None else None, repo, now=now, dry_run=dry_run,
         ), None  # fmt: skip
     if isinstance(verdict, First):
@@ -679,30 +930,25 @@ def settle_entry_approval(
             say(f"would record approval of PR #{number} at {at.head[:12]}")
             return verdict, None
         record(QueueApprovalEvent(kind="approval", at=now, entry=entry, head=at.head,
-                                  patch_id=at.patch_id))  # fmt: skip
+                                  patch_id=at.patch_id, fragment=judged.digest))  # fmt: skip
         say(f"approval of {entry.kind} PR #{number} recorded at {at.head[:12]}")
         return Approved(at.head), now
+    if isinstance(verdict, Approved) and verdict.pin is not None:
+        pin = _pin(as_batch, number, head, patch_id, verdict, now)  # R10
+        if dry_run:
+            say(f"would pin approval of PR #{number} at {pin.head[:12]} to its change fragment")
+        else:
+            write(pin)
+            as_batch.append(pin)
+            say(f"approval of PR #{number} at {pin.head[:12]} pinned to its change fragment")
     if isinstance(verdict, Held):
         say(f"warning: approval of PR #{number} at {verdict.approved_head[:12]} held this "
             f"pass, label kept: {verdict.why}")  # fmt: skip
-    if isinstance(verdict, Void):
-        was = verdict.approved_head
-        why = void_reason(as_batch, number, head, patch_id)
-        if dry_run:
-            say(f"would void approval of PR #{number} at {was[:12]}: {why}")
-        elif (off := _labels_off(client, repo)) is not None:
-            say(f"approval of PR #{number} at {was[:12]} not voided: {off}")  # R9
-        else:
-            client.edit_issue_labels(
-                repo, number, add=frozenset(), remove=frozenset({APPROVED_FR.name})
-            )
-            recorded = live_approval(as_batch, number)
-            record(QueueApprovalEvent(
-                kind="approval", at=now, entry=entry, head=was, voided_at=head,
-                patch_id=recorded.patch_id if recorded is not None else None))  # fmt: skip
-            say(f"approval of {entry.kind} PR #{number} at {was[:12]} voided: {why}")
-            void_comment(client, repo, number, head, why, say)
-            verdict = Unlabelled()
+    if isinstance(verdict, Void) and _void(
+        client, repo, as_batch, number, head, patch_id, verdict, fragment, write, say,
+        now=now, dry_run=dry_run, name=f"{entry.kind} PR #{number}",
+    ):  # fmt: skip
+        verdict = Unlabelled()
     live = live_approval(as_batch, number) if is_approved(verdict) else None
     return verdict, live.at if live is not None else None
 
@@ -711,7 +957,10 @@ RELEASE_MARKER_PREFIX = "<!-- fr:gate-pass ops-pre"
 OLD_RELEASE_MARKER_PREFIX = "<!-- fr-queue:release"
 _RELEASE_MARKER = RELEASE_RE  # a schema-2 run's marker also names the run and its digest
 VOID_MARKER_PREFIX = "<!-- fr-queue:approval-voided"
-_VOID_MARKER = re.compile(r"<!-- fr-queue:approval-voided head=(?P<head>\S+) -->")
+_VOID_MARKER = re.compile(
+    r"<!-- fr-queue:approval-voided head=(?P<head>\S+)"
+    r"(?: fragment=\S+ approval=(?P<approval>\S+))? -->"
+)
 
 
 def release_marker(
@@ -794,12 +1043,15 @@ def untrusted_label(trust: TrustReader, number: int, label: str) -> str | None:
 
 
 def void_comment(
-    client: Any, repo: str, number: int, head: str, why: str, say: Callable[[str], None]
-) -> None:
+    client: Any, repo: str, number: int, head: str, why: str, say: Callable[[str], None],
+    mark: tuple[str, str] | None = None,
+) -> None:  # fmt: skip
     """Say on PR #*number* why fr removed its `approved-fr` at *head* (R3): one comment per
-    voided head, opening with its marker. A trusted marker for *head* already on the PR
-    posts nothing; a repo whose comments are off, or a policy fr cannot read, posts nothing
-    and says why; any failure is a warning and never undoes the void."""
+    voided head, opening with its marker. A void its change fragment caused (*mark*,
+    `void_mark`) asks for a review of the fragment, and is said once for each approval it voids
+    (R7). A trusted marker of the same void already on the PR posts nothing; a repo whose
+    comments are off, or a policy fr cannot read, posts nothing and says why; any failure is a
+    warning and never undoes the void."""
     try:
         off = _comments_off(client, repo)
         if off is not None:
@@ -808,11 +1060,15 @@ def void_comment(
         found = _trusted_markers(
             client.list_issue_comments(repo, number), _VOID_MARKER, _any_author
         )
-        if any(m["head"] == head for m in found):
+        if any((m["head"], m["approval"]) == (head, mark[1] if mark else None) for m in found):
             return
+        marker = f"{VOID_MARKER_PREFIX} head={head}"
+        if mark:
+            marker += f" fragment={mark[0]} approval={mark[1]}"
+        review = "the change fragment on fr" if mark else "the new head"
         client.comment_pr(repo, number, (
-            f"{VOID_MARKER_PREFIX} head={head} -->\n**Merge queue:** approval voided: {why}. "
-            f"Review the new head and label it {APPROVED_FR.name} again."))  # fmt: skip
+            f"{marker} -->\n**Merge queue:** approval voided: {why}. "
+            f"Review {review} and label it {APPROVED_FR.name} again."))  # fmt: skip
     except Exception as exc:  # R3: a comment never fails the void
         say(f"warning: could not say on PR #{number} why its approval was voided: {exc}")
 

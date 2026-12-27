@@ -3,7 +3,7 @@ title: "Protecting quiet history without blocking writers"
 tldr: |
   Audit the shared fr branch for protection against deletion and history rewrites.
   Normal writers still push directly. A fast-forward can replace a release fragment.
-  The proposed review record below is a separate decision.
+  A release and an approval are bound to the fragment the push log places.
 standalone_style: broadsheet
 covers:
   - scripts/check-fr-history.py
@@ -12,6 +12,11 @@ covers:
   - packages/fr/src/fr/placement/move.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
+  - scripts/release_check.py
+  - packages/fr/src/fr/release_fragments.py
+  - packages/fr/src/fr/placement/pushlog.py
+  - packages/fr/src/fr/placement/release_reader.py
+  - packages/fr/src/fr/triage/approved_fragment.py
 ---
 
 # Protecting quiet history without blocking writers
@@ -170,53 +175,88 @@ stop for review. Disable only the newly added ruleset. Audit against the previou
 baseline. Check normal writes. Preserve other protections and all commits. A missing
 or divergent history is an incident, not a reason to force-push a backup.
 
-## Reviewed fragments: proposed contract, not implemented (#1971)
+## Reviewed fragments: what binds them (#1971)
 
-Today `scripts/changes.py` separates a fork head (`<owner>:<branch>`) from a local branch.
-A maintainer can supply a fork fragment. Reusing the same head requires a fragment
-change since the previous merge. The reader starts from the recorded `fr` snapshot.
-It selects a first-parent commit by committer date at or before merge. The release-note
-display on the PR aids review. Rendering quiet text as inert code limits markup.
-Neither the display nor a release snapshot (`fr-commit:`) proves what a reviewer saw.
-A writer can append a backdated replacement with a different bump or summary.
+The operator decided on 2026-12-22 not to build a protected review record. Instead the
+release and the approval are bound to the fragment as the forge's push log places it.
 
-**Preferred boundary:** an independent review authority keeps a protected record outside
-ordinary writer and session credentials. A separately managed signing service could
-instead sign the same record. That requires key rotation, revocation and durable storage.
-A session signing its own input does not establish independent approval. Neither does a
-writer-supplied digest, PR text or a label.
+**The release.** A release reads each merged PR's change fragment as `fr` stood just
+before the merge. The forge's push log says where that was, never a date written in a
+commit. A push in the same second as the merge counts as after it. The release never
+reads later than its own `fr-commit:`. It also never reads later than the `fr-commit:`
+of the first release commit that holds the PR. So a candidate and its final read the
+same fragment.
 
-### Bind approval to the displayed input
+A landed PR that the forge closed without marking it merged has no merge time from the
+forge. A release commit names the PRs of its own slot (`landed: #12 #13`). When it names
+this one, the fragment is read at its `fr-commit:`, as the release read it. Otherwise
+the date of the landing commit decides.
 
-Display the exact fragment bytes and parsed bump and summary to the reviewer.
-On approval, atomically bind that displayed input to a versioned record. Include the
-stable target repository and PR identity, source repository or fork, branch and exact
-product head. Include reviewer identity and SHA-256 of those bytes. Permit an explicit absence
-only for a PR that requires no fragment. Never fetch mutable bytes after approval to
-make a pin.
+When the log cannot say where `fr` stood, the release is not made and the check does not
+tag. Both name the PR and why. When the log is cut before a merge, set a final tag by
+hand on a later commit of the default branch. The release then needs to read back only
+to that tag.
 
-Retain the approved bytes and record independently through branch deletion or reuse,
-reruns and release candidates through final release. Check identities and digest before
-consuming bytes. A new head, substituted fragment or changed identity needs fresh
-approval. Read replacements and revocations from protected state. Reject replay across
-PRs or forks. A valid rerun of the same decision is not a new approval.
+A branch name can be used again. Its fragment then counts only when its content differs
+from what the same path held at the previous merge from that head. That merge is the
+earlier landing commit on the default branch. When a landing is not known, it is the
+earlier one by time. A fragment that does not count is left out and named. A commit that
+only touches a file, or edits it and puts it back, makes it no newer.
 
-### Where to verify each PR in the v10 release train
+When the log does not reach back to that previous merge, the release is still made. The
+fragment is then compared with the oldest commit the log knows. One that has not changed
+since is left out, and the note says that the log did not reach the earlier merge.
 
-Check every contributing PR at slot build, pre-landing recomputation and tag verification,
-including release-only trains. Bind the release to that verified set, not equality of
-global `fr` tips. Unrelated appends must not invalidate it. The v10 release train
-(#2080) checks ancestry and version before it tags a release (R51). Before landing,
-it compares recomputed output (R53a). Neither check establishes review. Equal rendered
-output can hide different inputs. Missing, stale, unavailable, conflicting, revoked or
-replayed evidence for an enforced PR must block release. Never fall back to a timestamp.
+Several files can count for one PR. The old layout's file is read when there is one.
+Otherwise the one that `fr`'s history changed last is read.
 
-### Stage enforcement separately
+The driver and the check place every PR with the same code
+(`fr.release_fragments.place`). The check reads the log with the workflow's token, and
+decides with no forge credential. The check also refuses a tip whose notes hold a
+summary that is not one of the fragments it read. The next pull request that lands makes
+the release again. The program picks its number from the tags, the gates and the
+fragments. So the number is the same one unless those changed.
 
-First compare in report-only mode. Exercise backdating, replacement, deletion, fork
-collision, branch reuse, revocation, reruns and unrelated movement. Record an explicit
-cutover and PR cohort in protected state. Review open PRs before enrollment. Pin their
-approved inputs. Keep any historical exceptions explicit. On a failure stop expanding
-the cohort. Hold affected releases. Repair or reapprove the record. Do not silently
-downgrade enrolled PRs. Keep #1971 open for consumer enforcement. The audit does not
-read pins or change release or queue behavior.
+The driver says once which PRs were left out, and the check's issue names them too. An
+older driver cannot read the program's notes, so it does not say that it is too old.
+When the check refuses its release, the check's issue says to install fr from `main` on
+the driver's host.
+
+**The approval.** Under quiet an approval records a SHA-256 of the PR's change fragment
+beside its patch-id. It covers the path and the content. When several files name the
+head, it covers them all, in the order the release would pick them. A later change voids
+it like a changed diff. So does a push that only touches or swaps one of several. The
+driver then removes the label. The comment, the output and the board say that the change
+fragment changed.
+
+A fragment that cannot be read holds the approval. So does a file that the release's own
+reader would take and fr's index does not. One example is a file in a directory whose
+name is no feature's. The reason names the file, and removing it from `fr` ends the
+hold.
+
+A first label is recorded only while the fragment is the one that stood when the label
+was added. A slot is not built when its PR's fragment at the release's `fr` commit is
+not the approved one. Under `queue.release: train` the driver fetches `fr` again just
+before each landing push. It then holds every PR of the slot to its approval once more,
+also when the slot carries no release. A difference ends the train, and a read that
+failed waits. Under `repo` the fragment is in the diff.
+
+### What stays open
+
+A writer who can plant an approval in the triage state can plant a digest too. In a repo
+with an `approvers:` list, the planted approval still needs a listed login's label.
+
+The driver approves a pull request added with `--preapproved` again by itself. A changed
+fragment voids that approval, and a later pass approves the new one with no review.
+
+Under `queue.release: none` nothing compares the fragment again at the landing. Under
+`train`, some seconds pass between the last check of a slot with no release and its
+landing. The next release reads a push to `fr` in those seconds, and compares it with no
+approval.
+
+A PR merged by hand has no recorded digest. Its fragment is the one at its merge. An
+approver who does not read the text is not helped. A writer can hold approvals by
+pushing a feature file that cannot be read, or one that only the release's reader takes.
+
+The push log proves something only while `fr` cannot be rewritten. Only the ruleset
+above forbids that, and only in a repo that adopted it.

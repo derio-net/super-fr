@@ -103,15 +103,20 @@ def _fr(repo: Path) -> str:
 
 
 def _release(repo: Path, version: str, *, fr: str = "none", last: str = f"v{BASE}",
-             extra: str | None = None, bot: bool = True, waited: str = "none") -> str:  # fmt: skip
+             extra: str | None = None, bot: bool = True, waited: str = "none",
+             note: str | None = None) -> str:  # fmt: skip
+    """The release commit the driver made, whose notes hold *note* (default: the summary of the
+    fragment under `.changes/`, or `_frag`'s as a release shows one read from `fr`)."""
+    if note is None:
+        note = "a fix" if fr == "none" else "` s `"
     vs.write_version(repo, version)
     if extra:
         (repo / extra).write_text("not a release\n")
     if "-rc." not in version and (repo / ".changes/fix-a.yaml").exists():
         _git(repo, "rm", "-q", ".changes/fix-a.yaml")  # a final consumes its fragments
     _git(repo, "add", "-A")
-    message = (f"release: v{version}\n\n### Patch changes\n\n- a fix\n\n"
-               f"fr-commit: {fr}\nlast-final: {last}\nwaited: {waited}")  # fmt: skip
+    message = (f"release: v{version}\n\n### Patch changes\n\n- {note}\n\n"
+               f"fr-commit: {fr}\nlanded: #1\nlast-final: {last}\nwaited: {waited}")  # fmt: skip
     _git(repo, "commit", "-q", "--cleanup=verbatim", "-m", message, bot=bot)
     return _git(repo, "rev-parse", "HEAD").strip()
 
@@ -449,7 +454,7 @@ def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Pa
     assert notes == (
         "### Patch changes\n\n- notes mention fr-queue-v1: in prose\nfr-queue-v1: example"
     )
-    for trailer in ("fr-commit:", "last-final:", "waited:", "asked:"):
+    for trailer in ("fr-commit:", "landed:", "last-final:", "waited:", "asked:"):
         assert trailer not in notes
 
 
@@ -640,3 +645,232 @@ def test_a_candidate_judges_its_floors_against_the_final_it_precedes(
         (issue,) = _creates(forge)
         body = issue[issue.index("--body") + 1]
         assert f"{FLOOR_FILE}:1: >=4.24.0 should be >=4.23.1`" in body
+
+
+# -- the fragment that was reviewed (spec 2026-12-batch-release-fragment-pin R1 to R3, R5) ------
+
+FEATURE = "features/2026-12/a"
+
+
+class FrLog:
+    """The `fr` branch of the clone, pushed to origin, and its push log as the forge keeps it."""
+
+    def __init__(self, repo: Path) -> None:
+        from fr.ghclient import HeadChange
+
+        self.repo = repo
+        self.moves = [HeadChange("2026-12-20T09:00:00Z", "0" * 40, _fr(repo), False)]
+
+    def push(self, at: str, files: dict[str, str], dated: str = "") -> str:
+        from fr.ghclient import HeadChange
+
+        _git(self.repo, "checkout", "-q", "fr")
+        for rel, text in files.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(text)
+        _git(self.repo, "add", "-A")
+        env = {**os.environ, "GIT_COMMITTER_DATE": dated or at, "GIT_AUTHOR_DATE": dated or at}
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                        "commit.gpgsign=false", "commit", "-q", "-m", "fr"], cwd=self.repo,
+                       check=True, env=env)  # fmt: skip
+        _git(self.repo, "push", "-q", "origin", "fr")
+        _git(self.repo, "checkout", "-q", "-f", "main")
+        _git(self.repo, "fetch", "-q", "origin")
+        sha = _fr(self.repo)
+        self.moves.insert(0, HeadChange(at, self.moves[0].after, sha, False))
+        return sha
+
+    def merged(
+        self, prs: list[dict[str, object]], earlier: dict[str, list[dict[str, Any]]] | None = None
+    ) -> Callable[[str], list[dict[str, object]]]:
+        """The check's `merged`: `release_forge.placed_prs` over this log, fr run in process."""
+        import release_forge
+
+        from tests.unit.release_fragments_support import gh_reads, place_in_process
+
+        cmds = release_forge.Commands(gh=Forge(), gh_read=gh_reads(self.moves, earlier or {}),
+                                      place=place_in_process)  # fmt: skip
+        return lambda fr_commit: release_forge.placed_prs(self.repo, cmds, prs, fr_commit)
+
+
+def _frag(bump: str, summary: str = "s") -> dict[str, str]:
+    from tests.unit.release_fragments_support import feature, fragment
+
+    return {f"{FEATURE}/feature.yaml": feature("feat/a"),
+            f"{FEATURE}/change.yaml": fragment(bump, summary)}  # fmt: skip
+
+
+def _pr(number: int, at: str, **extra: object) -> dict[str, object]:
+    return {"number": number, "headRefName": "feat/a", "isCrossRepository": False,
+            "mergedAt": at, **extra}  # fmt: skip
+
+
+def test_the_check_reads_the_fragment_at_the_merge(repo: Path) -> None:
+    log = FrLog(repo)
+    log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    # edited after the merge, in a commit dated before it
+    cap = log.push("2026-12-20T12:00:00Z", _frag("major"), dated="2026-12-20T09:30:00Z")
+    _release(repo, "4.23.1", fr=cap)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(1, "2026-12-20T11:00:00Z")]))
+    assert verdict.version == "4.23.1", verdict
+    # the same tip released at the edited fragment's number is refused
+    _git(repo, "reset", "-q", "--hard", "HEAD^")
+    _release(repo, "5.0.0", fr=cap)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(1, "2026-12-20T11:00:00Z")]))
+    assert verdict.version is None and "give 4.23.1, not 5.0.0" in verdict.why
+
+
+def test_a_pr_that_cannot_be_placed_is_not_tagged(repo: Path) -> None:
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    _release(repo, "4.23.1", fr=cap)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(7, "the day after")]))
+    assert verdict.version is None
+    assert "its recorded inputs cannot be read" in verdict.why and "PR #7" in verdict.why
+
+
+@pytest.mark.parametrize("cause", ["invalid", "unread"])
+def test_a_fragment_the_check_cannot_read_is_not_tagged(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, cause: str
+) -> None:
+    """l-tests-r6: a verdict, which `check` files as its issue, never a traceback."""
+    import changes
+
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("huge" if cause == "invalid" else "patch"))
+    _release(repo, "4.23.1", fr=cap)
+    if cause == "unread":
+
+        def fails(*a: object) -> object:
+            raise changes.GitReadError("#7 (feat/a): bad object")
+
+        monkeypatch.setattr(changes, "load_released", fails)
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(7, "2026-12-20T11:00:00Z")]))
+    assert verdict.version is None
+    assert "its recorded inputs cannot be read" in verdict.why and "#7 (feat/a)" in verdict.why
+
+
+def test_a_fragment_left_out_is_named_by_the_check(repo: Path) -> None:
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    _release(repo, "4.23.1", fr=cap)
+    earlier = {"feat/a": [_pr(1, "2026-12-20T10:30:00Z")]}
+    verdict = rc.judge(repo, lambda: [], log.merged([_pr(2, "2026-12-20T11:00:00Z")], earlier))
+    assert verdict.version is None and "give no release" in verdict.why
+    assert verdict.notes == ("left out: #2 (feat/a), whose fragment is the earlier PR's from "
+                             "that head",)  # fmt: skip
+
+
+def test_the_check_prints_the_prs_left_out(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """R3, through `check` and its own forge reads."""
+    import release_forge
+
+    from tests.unit.release_fragments_support import gh_reads, place_in_process
+
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    _release(repo, "4.23.1", fr=cap)
+    reads = gh_reads(log.moves, {"feat/a": [_pr(1, "2026-12-20T10:30:00Z")]})
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        if args[:2] == ["pr", "list"] and "--head" not in args:
+            merged = json.dumps([_pr(2, "2026-12-20T11:00:00Z")])
+            return subprocess.CompletedProcess(args, 0, merged, "")
+        return reads(args)
+
+    cmds = release_forge.Commands(gh=Forge(), gh_read=read, place=place_in_process)
+    assert rc.check(repo, cmds) == 1
+    (create,) = [c for c in cmds.gh.calls if c[:2] == ["issue", "create"]]
+    body = create[create.index("--body") + 1]
+    assert "left out: #2 (feat/a), whose fragment is the earlier PR's from that head" in body
+    assert "install fr from main on the driver's host" in body  # it would read them again
+    out = capsys.readouterr().out
+    assert "left out: #2 (feat/a), whose fragment is the earlier PR's from that head" in out
+
+
+def test_a_candidate_and_its_final_read_the_same_fragment(repo: Path) -> None:
+    """R1: the fragment is never read later than the first release that holds the PR, so an
+    edit between a slot's build and its landing push changes nothing."""
+    log = FrLog(repo)
+    built = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    landing = _git(repo, "rev-parse", "HEAD").strip()  # the PR's landing commit
+    _release(repo, "4.23.1-rc.1", fr=built)
+    _git(repo, "tag", "-a", "v4.23.1-rc.1", "-m", "v4.23.1-rc.1")
+    cap = log.push("2026-12-20T11:00:00Z", _frag("major", "edited after the build"))
+    _release(repo, "4.23.1", fr=cap)
+    # the forge dates the train's PR by its landing push, after the edit
+    pr = _pr(1, "2026-12-20T12:00:00Z", landing=landing)
+    verdict = rc.judge(repo, lambda: [], log.merged([pr]))
+    assert verdict.version == "4.23.1", verdict
+
+
+# -- the notes are the ones the check reads (review p1-r30) --------------------------------------
+
+
+@pytest.mark.parametrize("version", ["4.23.1", "4.23.1-rc.1"])
+def test_notes_nobody_reviewed_are_not_tagged(repo: Path, version: str) -> None:
+    """A driver one release behind read the fragment at the `fr` tip: the bump is the same, and
+    the text is the one an edit after the merge left."""
+    log = FrLog(repo)
+    log.push("2026-12-20T10:00:00Z", _frag("patch", "reviewed"))
+    cap = log.push("2026-12-20T12:00:00Z", _frag("patch", "NOBODY REVIEWED THIS"))
+    waited = "none" if version == "4.23.1" else "#1 tester"
+    merged = log.merged([_pr(1, "2026-12-20T11:00:00Z")])
+    _release(repo, version, fr=cap, note="` NOBODY REVIEWED THIS `", waited=waited)
+    verdict = rc.judge(repo, lambda: [], merged)
+    assert verdict.version is None
+    assert "` NOBODY REVIEWED THIS ` (PR #1)" in verdict.why
+    assert "install fr from main on the driver's host" in verdict.why
+    _git(repo, "reset", "-q", "--hard", "HEAD^")
+    _release(repo, version, fr=cap, note="` reviewed `", waited=waited)
+    assert rc.judge(repo, lambda: [], merged).version == version
+
+
+@pytest.mark.parametrize("version", ["4.23.1", "4.23.1-rc.1"])
+def test_a_release_refused_for_its_notes_is_made_again_with_its_number(
+    repo: Path, tmp_path: Path, version: str
+) -> None:
+    """Review p1-r34: main's files say the number already, so the release changes no file; the
+    next train makes it from the reviewed fragments, on the PR it lands, and it is tagged."""
+    import release_program
+
+    log = FrLog(repo)
+    log.push("2026-12-20T10:00:00Z", _frag("patch", "reviewed"))
+    cap = log.push("2026-12-20T12:00:00Z", _frag("patch", "BAD"))
+    merged = log.merged([_pr(1, "2026-12-20T11:00:00Z")])
+    waits = [{"number": 1, "gates": ["tester"], "final": ["tester"]}] if "rc" in version else []
+    _release(repo, version, fr=cap, note="` BAD `", waited="#1 tester" if waits else "none")
+    assert rc.judge(repo, lambda: waits, merged).version is None
+
+    (repo / "README.md").write_text("# the next PR\n")
+    _git(repo, "commit", "-qam", "docs (#2)")
+    facts = tmp_path / "facts.json"
+    facts.write_text(json.dumps({
+        "schema": 1, "prs": merged(cap), "fr_sha": cap, "environments": None, "waiting": waits,
+        "tags": {t: _tag_of(repo, t) for t in _git(repo, "tag").split()}}))  # fmt: skip
+    assert release_program.run(repo, facts)["version"] == version
+    verdict = rc.judge(repo, lambda: waits, merged)
+    assert verdict.version == version, verdict.why
+
+
+def test_a_note_that_is_no_prs_is_refused_and_a_missing_one_is_not(repo: Path) -> None:
+    log = FrLog(repo)
+    cap = log.push("2026-12-20T10:00:00Z", _frag("patch"))
+    merged = log.merged([_pr(1, "2026-12-20T11:00:00Z")])
+    _release(repo, "4.23.1", fr=cap, note="` s `\n- ` made up `")
+    why = rc.judge(repo, lambda: [], merged).why
+    assert "` made up `" in why and "PR #" not in why
+    _git(repo, "reset", "-q", "--hard", "HEAD^")
+    _release(repo, "4.23.1", fr=cap, note="").strip()
+    assert rc.judge(repo, lambda: [], merged).version is None  # an empty line is no summary
+    _git(repo, "commit", "-q", "--amend", "--cleanup=verbatim", "-m",
+         f"release: v4.23.1\n\nfr-commit: {cap}\nlast-final: v{BASE}\nwaited: none",
+         bot=True)  # fmt: skip
+    assert rc.judge(repo, lambda: [], merged).version == "4.23.1"
+
+
+def test_a_note_under_repo_is_held_to_the_fragments_it_consumed(repo: Path) -> None:
+    _release(repo, "4.23.1", note="something else")
+    verdict = rc.judge(repo, lambda: [])
+    assert verdict.version is None and "something else" in verdict.why
+    assert "install fr" not in verdict.why  # the driver read no fr branch

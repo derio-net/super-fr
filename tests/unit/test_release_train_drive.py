@@ -793,6 +793,77 @@ def test_queue_work_that_never_goes_through_ends_in_the_full_passes(
     assert ("quiet:" in out) is not moved
 
 
+def test_a_build_refused_for_stall_hours_is_a_need_on_the_page_too(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any
+) -> None:
+    """Lens l-errors-r4: from the driver's memory, as a held approval's."""
+    from datetime import timedelta
+
+    from fr.triage.batch_drive import drive_pass
+    from fr.triage.board_reads import read_board
+    from fr.triage.views import drive_snapshot
+    from fr.triage.wave_driver import WaveDriver
+
+    from tests.unit.triage_driver_helpers import make_driver
+
+    _must_try_again(tmp_path, world, checkout, monkeypatch, "not built")
+    driver = make_driver(
+        Scope(kind="repo", target=REPO), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+        scope_args=["--repo", REPO, "--dir", str(tmp_path)],
+    )  # fmt: skip
+
+    def needs(hours: int) -> tuple[list[str], list[str]]:
+        """What asks for the operator after a pass *hours* later: the pass, and its page."""
+        now = NOW + timedelta(hours=hours)
+        monkeypatch.setattr(triage_batch_cmd, "_now", lambda: now)
+        driver.run_pass()
+        assert driver.last_pass is not None
+        facts = world.facts()
+        judgements = load_judgements(tmp_path / "judgements.yaml")
+        reads = read_board(facts, judgements, lambda repo: world, lambda repo: None,
+                           told=driver._told)  # fmt: skip
+        snap = drive_snapshot(facts, judgements, max_inflight=4, reads=reads)
+        page = drive_pass(replace(snap, now=now))
+        return tuple(  # type: ignore[return-value]
+            [
+                a.detail
+                for a in plan.actions
+                if a.kind == "blocked" and "has gone through for" in a.detail
+            ]
+            for plan in (driver.last_pass, page)
+        )
+
+    assert needs(0) == ([], []) and needs(3) == ([], [])
+    ours, page = needs(5)
+    assert len(ours) == 1 and "the remote hung up" in ours[0] and page == ours
+    # l-errors-r7: a pass that did not read the repo says nothing of its builds; one whose
+    # queue is held tried none, so what was refused before it is no refusal of hours
+    with monkeypatch.context() as m:
+        m.setattr(WaveDriver, "_unread_repos", lambda *a: {REPO})
+        m.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: "git.push: ask")
+        needs(6)
+    assert REPO in driver._told.refused_builds
+    with monkeypatch.context() as m:
+        m.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: "git.push: ask")
+        needs(7)
+        assert driver._told.refused_builds == {}
+        assert needs(12) == ([], [])
+    assert needs(13) == ([], []) and REPO in driver._told.refused_builds
+    # l-errors-r11, l-tests-r12: a train that waits on a failed read keeps it, an idle queue not
+    for waits in (True, False):
+        with monkeypatch.context() as m:
+            m.setattr(WaveDriver, "_queue_gate", lambda self, q, facts, waits=waits: replace(
+                q, actions=(), unread=frozenset({"b9"}), train_waits=waits))  # fmt: skip
+            needs(14)
+        assert (REPO in driver._told.refused_builds) is waits
+    needs(14)
+    assert REPO in driver._told.refused_builds
+    monkeypatch.setattr(queue_exec, "build", lambda *a, **kw: [])
+    needs(14)
+    assert driver._told.refused_builds == {}
+
+
 def test_a_trial_that_nothing_runs_is_no_work_to_try_again(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any
 ) -> None:
@@ -817,3 +888,28 @@ def test_a_trial_that_nothing_runs_is_no_work_to_try_again(
     rig.forge.probe_etags |= dict.fromkeys(checks_probes(REPO, TIP), "E-same")
     _, out = rig.drive(tmp_path)
     assert "quiet:" in out and len(rig.collects) < 3, (rig.collects, out)
+
+
+def test_a_note_of_the_release_program_is_said_once(
+    tmp_path: Path, world: World, checkout: DriveCheckout, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """2026-12-batch-release-fragment-pin R3 (review p1-r31): every slot of every train asks the
+    program, and a PR it left out, or that this fr is too old for it, is one line."""
+    from fr.triage.model import QueueBlock
+
+    from tests.unit.triage_driver_helpers import make_driver
+
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=1, yes=False,
+    )  # fmt: skip
+    block = QueueBlock.model_validate(
+        {"ci": "push", "land": "push", "release": "train", "release_program": ["./rel"]}
+    )
+    for note in ("left out: #2", "left out: #2", "left out: #3"):
+        run = driver._release_run(block, world, REPO)
+        assert run is not None
+        run.say(note)
+    out = " ".join(capsys.readouterr().err.split())
+    assert out.count("the release program says: left out: #2") == 1
+    assert out.count("the release program says: left out: #3") == 1 and REPO in out

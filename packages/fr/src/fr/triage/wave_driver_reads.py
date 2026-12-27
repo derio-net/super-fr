@@ -14,9 +14,16 @@ from typing import Any
 
 from rich.markup import escape
 
+from fr.artifacts import paths
 from fr.ghclient import GhClient
 from fr.reason_text import exc_reason
-from fr.triage.approval import PatchIdOf
+from fr.triage.approval import ApprovalVerdict, PatchIdOf, Told, dated, undecided
+from fr.triage.approved_fragment import (
+    FragmentReader,
+    NoFragments,
+    PassFragments,
+)
+from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.batch import (
     BatchStage,
     allowed_authors,
@@ -55,7 +62,9 @@ from fr.triage.model import (
     CloseoutEvent,
     Facts,
     Launch,
+    PullRequest,
 )
+from fr.triage.runview import view_of
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import ForgeReadError
 
@@ -124,17 +133,23 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
 class _NotedPatchIds:
     """*reader*, whose unread answers are *noted* (PR, head, why): an approval is held on
     either of them. It keeps the reader's `clean_since`: without one, an approval is judged
-    with no succession check at all."""
+    with no succession check at all. *fragments* is the pass's change-fragment reader (spec
+    2026-12-batch-release-fragment-pin R9): required, so no wrapped reader drops it; None only
+    when the placement was read and keeps the fragment in the PR's diff."""
 
-    def __init__(self, reader: PatchIdOf, noted: Callable[[int, str, str], None]) -> None:
+    def __init__(
+        self,
+        reader: PatchIdOf,
+        noted: Callable[[int, str, str], None],
+        fragments: PassFragments | None,
+    ) -> None:
         self._reader, self._noted = reader, noted
-        self._ids: dict[tuple[int, str], str | None] = {}
-        self._clean: dict[tuple[int, str, str], bool | None] = {}
         since = getattr(reader, "clean_since", None)
         self.clean_since = None if since is None else partial(self._since, since)
+        self.fragments = fragments
 
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
-        found = self._ids[pr, head] = self._reader(pr, head, fresh=fresh)
+        found = self._reader(pr, head, fresh=fresh)
         if not found:
             self._note(pr, head)
         return found
@@ -145,22 +160,10 @@ class _NotedPatchIds:
     def _since(
         self, since: Callable[[int, str, str], bool | None], pr: int, approved: str, head: str
     ) -> bool | None:
-        clean = self._clean[pr, approved, head] = since(pr, approved, head)
+        clean = since(pr, approved, head)
         if clean is None:
             self._note(pr, head)
         return clean
-
-    def answered(self) -> PatchIdOf:
-        """What this reader answered so far, for a page: it asks git nothing, and what the pass
-        never asked is None, unread."""
-
-        def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
-            return self._ids.get((pr, head))
-
-        of.clean_since = lambda pr, approved, head: self._clean.get(  # type: ignore[attr-defined]
-            (pr, approved, head)
-        )
-        return of
 
 
 class ReadsMixin(DriverState):
@@ -237,16 +240,22 @@ class ReadsMixin(DriverState):
         """This pass's `patch_id_reader` for *repo* (wave-merge-queue R12), over the clone
         fetched once per pass; one per repo per pass, so each head is read once. An approval may
         wait on an id that could not be read, so the next pass reads the repo again (R14a), and
-        git's reason is said, once per PR, head and cause."""
+        git's reason is said, once per PR, head and cause. So is a change fragment that was not
+        read, unless no later read can tell it."""
         if repo not in self._patch_ids:
             reader: PatchIdOf = _no_patch_id
             unfetched = ""
+            fragments: FragmentReader | None
             try:
                 checkout = self._fetched_reader(repo)
             except GitError as exc:
                 unfetched = str(exc)
+                fragments = NoFragments(
+                    f"the clone of {repo} cannot be read: {exc}", cause="the clone cannot be read"
+                )
             else:
                 reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
+                fragments = self._fragments(facts, repo, checkout)
 
             def noted(pr: int, head: str, why: str) -> None:
                 self._queue_again.add(repo)
@@ -257,16 +266,54 @@ class ReadsMixin(DriverState):
                         f"approval that needs it waits: {cause}",
                     )
 
-            self._patch_ids[repo] = _NotedPatchIds(reader, noted)
+            def unread(pr: int, got: FragmentUnread) -> None:
+                if not got.lasting:
+                    self._queue_again.add(repo)
+                self._report_once(
+                    f"fragment\0{repo}\0{pr}\0{got.cause or got.why}",
+                    f"{repo}#{pr}: its change fragment could not be read, and an approval that "
+                    f"needs it waits: {got.why}",
+                )
+
+            self._patch_ids[repo] = _NotedPatchIds(
+                reader, noted, None if fragments is None else PassFragments(fragments, unread)
+            )
         return self._patch_ids[repo]
 
-    def _page_ids(self) -> dict[str, PatchIdOf]:
-        """The diffs this pass compared, by repo, for the pages it writes (`read_board`)."""
-        return {
-            repo: ids.answered()
-            for repo, ids in self._patch_ids.items()
-            if isinstance(ids, _NotedPatchIds)
-        }
+    def _fragments(self, facts: Facts, repo: str, checkout: Checkout) -> FragmentReader | None:
+        """*repo*'s change-fragment reader for this pass, over its placement's view and the
+        push log `_push_log` keeps for the pass (R6, R8): None when the placement keeps the
+        fragment in the PR's diff, and one whose every answer is unread when the placement or
+        its view cannot be read (R9)."""
+        try:
+            view = view_of(checkout)
+        except TriageError as exc:
+            return NoFragments(f"the placement of {repo} cannot be read: {exc}")
+        if view.placement != paths.QUIET:
+            return None
+        return FragmentReader(view, lambda: self._push_log(facts, repo, view))
+
+    def _tell(
+        self, judged: Mapping[tuple[str, str], ApprovalVerdict],
+        prs: Mapping[tuple[str, str], PullRequest], unread: set[str], now: datetime,
+    ) -> dict[tuple[str, str], ApprovalVerdict]:  # fmt: skip
+        """The verdicts of *judged*, by repo and entry key, each undecided one with the time its
+        cause was first seen, and what the pages are told: these, for *prs* as the facts have
+        them, and the last ones of the repos this pass did not read (*unread*). Of an entry the
+        pass approved itself after it judged the label, they are told nothing until the next."""
+        told = {k: v for k, v in self._told.items() if k[0] in unread}
+        out = dict(judged)
+        for key, verdict in judged.items():
+            if (cause := undecided(verdict)) is not None:
+                last = self._told.get(key)
+                was = undecided(last.verdict) if last is not None else None
+                since = was.since if was is not None and was.key == cause.key else None
+                verdict = out[key] = dated(verdict, since or now)
+            if key not in self._approved_now:
+                told[key] = Told(verdict, prs[key].head_oid, frozenset(prs[key].labels or ()))
+        self._told.clear()
+        self._told.update(told)
+        return out
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
         """The snapshot's patch-id reader for the PR in *view*: none unless it is open (R12:

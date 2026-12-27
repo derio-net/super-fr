@@ -282,6 +282,8 @@ number in the commit's title. If a gate still holds the final, or its state cann
 be established, the train can make a **release candidate**, `vX.Y.Z-rc.N`, only
 when something installable changed since the newest release tag the tree contains,
 final or candidate. A candidate leaves change fragments pending.
+Under quiet, a pull request that fr cannot read at all stops the build instead, because its
+change fragment is not known.
 Documentation, tests and a change fragment on its own do not count as installable.
 
 After the last gate passes, the next train can make the final. The release
@@ -292,9 +294,11 @@ closed without merging, the checker uses the landing date from Git and reads
 the pull request's labels from the forge.
 
 To request a particular number, use `fr triage queue release --version <X>`.
-It does not bypass a gate: while a gate holds the final, or its state cannot be read,
-an asked final is refused and the ask is dropped, shown as a Need. Ask again once the
-gate has passed.
+It does not bypass a gate: while a gate holds the final, an asked final is refused
+and the ask is dropped, shown as a Need. Ask again once the gate has passed. When a gate's state
+cannot be read, an asked final is not made, but the ask stands and a later pass tries again; an
+asked release candidate can still be made. A pull request that cannot be read does the same under
+`repo`; under quiet neither is made, and the ask stands.
 Neither the release workflow nor `fr release status` reads an old queue hold.
 
 ## How do you see what a run still owes?

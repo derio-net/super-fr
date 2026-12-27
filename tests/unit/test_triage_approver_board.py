@@ -9,7 +9,16 @@ from typing import Any
 import pytest
 from fr.gh import GhError
 from fr.ghclient import HeadChange
-from fr.triage.approval import Approved, First, Unlabelled
+from fr.triage.approval import (
+    Approved,
+    DriverVerdicts,
+    First,
+    Held,
+    Told,
+    Unlabelled,
+    Void,
+    is_approved,
+)
 from fr.triage.board_reads import BoardReads
 from fr.triage.kanban import _default_plan
 from fr.triage.lanes import lane_of
@@ -199,14 +208,13 @@ def test_an_operator_entry_shows_what_the_driver_would_decide(recorded: bool) ->
         assert state_kind(state) == "waiting" and "who added it was not read here" in state
 
 
-@pytest.mark.parametrize("asked", [False, True], ids=["no-diff", "driver-could-not-compare"])
 @pytest.mark.parametrize(
     ("relabelled", "adder"),
     [(False, "alice"), (False, "sam"), (True, "alice")],
     ids=["preapproved", "preapproved-other-adder", "labelled-again"],
 )
 def test_a_recorded_approval_a_push_moved_is_the_drivers_to_judge(
-    relabelled: bool, asked: bool, adder: str
+    relabelled: bool, adder: str
 ) -> None:
     """l-docs-accuracy-r8: `approved-fr` is on already, so nothing asks for it: under a counting
     `preapproved-fr` whoever added it, and when the approver added it again at the new head."""
@@ -217,17 +225,14 @@ def test_a_recorded_approval_a_push_moved_is_the_drivers_to_judge(
                    HeadChange(f"2026-10-01T{at}:00Z", approved, now, False)]  # fmt: skip
         return (Forge if relabelled else PreapprovedForge)(adder=adder, changes=changes)
 
-    def unread(pr: int, head: str, *, fresh: bool = False) -> str | None:
-        return None
-
     labels = [LABEL] if relabelled else [LABEL, PRE]
-    kw: dict[str, Any] = {"driver_ids": {REPO: unread}} if asked else {}
-    said = "could not read the patch-id" if asked else "This page compares no diff"
+    said = "This page compares no diff"
     f, jd = _world(labels=labels, events=[{**_APPROVAL, "head": "sha-old"}])
     f = _listed(f)
-    assert said in _drivers_to_read(f, jd, _read(f, jd, moved("sha-old", "sha-20"), **kw)[0])
+    reads = _read(f, jd, moved("sha-old", "sha-20"))[0]
+    assert said in _drivers_to_read(f, jd, reads)
     f, jd = _entry(recorded=True, head_oid="sha-new", labels=labels)
-    state = _state(f, jd, _read(f, jd, moved("sha-7", "sha-new"), **kw)[0])
+    state = _state(f, jd, _read(f, jd, moved("sha-7", "sha-new"))[0])
     assert state_kind(state) == "waiting" and said in state and "was not read" in state
 
 
@@ -255,43 +260,40 @@ def test_every_page_counts_a_recorded_preapproval() -> None:
     assert page == Approved("sha-20")
 
 
-@pytest.mark.parametrize("kept", [True, False], ids=["clean-merge", "another-diff"])
-def test_the_drivers_page_uses_the_diffs_its_pass_compared(kept: bool) -> None:
-    changes = [HeadChange("2026-10-01T11:00:00Z", "", "sha-old", False),
-               HeadChange("2026-10-01T11:45:00Z", "sha-old", "sha-20", False)]  # fmt: skip
-    f, jd = _batch()
-    raw = jd.model_dump(mode="json", by_alias=True) | {"schema": 17}
-    raw["batches"][0]["events"].append({**_APPROVAL, "head": "sha-old", "patch_id": "p"})
+@pytest.mark.parametrize("approvers", [None, ["alice"]], ids=["no-list", "listed"])
+@pytest.mark.parametrize("answer", ["none", "approved", "lasting", "failed", "voided"])
+def test_the_drivers_page_shows_a_recorded_approval_as_the_driver_judged_it(
+    approvers: list[str] | None, answer: str
+) -> None:
+    """Review p1-r18: the card and Needs You say what the driver does, which holds the train. A
+    read that failed just now is a warning of the queue: nothing for the operator to do yet."""
+    f, jd = _world(labels=[LABEL], events=[_APPROVAL])
+    f = _listed(f, approvers)
+    raw = jd.model_dump(mode="json", by_alias=True) | {"schema": 20}
+    raw["queues"] = [{"repo": REPO, "scope": scope_id(f.scope), "base": "m" * 40, "events": [
+        {"kind": "train_open", "at": "2026-01-01T12:00:00Z", "base": "m" * 40,
+         "members": [{"batch": "x"}]}]}]  # fmt: skip
     jd = Judgements.model_validate(raw)
-
-    def ids(pr: int, head: str, *, fresh: bool = False) -> str | None:
-        return "p" if kept or head == "sha-old" else "q"
-
-    ids.clean_since = lambda pr, approved, head: True  # type: ignore[attr-defined]
-    forge = Forge(adder="alice", changes=changes)
-    verdict = _read(f, jd, forge, driver_ids={REPO: ids})[0].approvals["x"]
-    assert (verdict == Approved("sha-old")) is kept
-
-
-def test_a_page_asks_git_nothing_the_pass_did_not_ask() -> None:
-    from fr.triage.wave_driver_reads import _NotedPatchIds
-
-    asked: list[Any] = []
-
-    def read(pr: int, head: str, *, fresh: bool = False) -> str | None:
-        asked.append(head)
-        return f"id-{head}"
-
-    def since(pr: int, approved: str, head: str) -> bool | None:
-        asked.append((approved, head))
-        return True
-
-    read.clean_since = since  # type: ignore[attr-defined]
-    noted = _NotedPatchIds(read, lambda: None)
-    noted(7, "a")
-    assert noted.clean_since is not None and noted.clean_since(7, "a", "b")
-    before = list(asked)
-    page: Any = noted.answered()
-    assert (page(7, "a", fresh=True), page(7, "b")) == ("id-a", None)
-    assert (page.clean_since(7, "a", "b"), page.clean_since(7, "a", "c")) == (True, None)
-    assert asked == before
+    driver = {
+        "approved": Approved("sha-20"), "lasting": Held("sha-20", "cut", lasting=True),
+        "failed": Held("sha-20", "HTTP 502"), "voided": Void("sha-20", "fragment"),
+    }  # fmt: skip
+    head, labels = f.prs[0].head_oid, frozenset(f.prs[0].labels or ())
+    told = DriverVerdicts()
+    if answer != "none":
+        told[REPO, "x"] = Told(driver[answer], head, labels)
+    reads = _read(f, jd, Forge(adder="alice"), told=told)[0]
+    card, needs = _card(f, jd, reads), _needs(f, jd, reads)
+    stands = answer in ("none", "approved")
+    assert card.readiness.approved is stands
+    assert is_approved(reads.approvals.get("x", Approved("sha-20"))) is stands
+    if answer == "lasting":
+        (need,) = needs
+        assert need.kind == "queue-need" and "cut" in need.text
+    if answer == "failed":
+        assert needs == []
+    if answer == "voided":  # l-tests-r8: the head did not move
+        assert ["its change fragment changed since you approved it" in n.text for n in needs
+                if n.kind == "approve-pr"] == [True]  # fmt: skip
+    if approvers is None and answer == "none":
+        assert reads.approvals == {}  # as every other page: nothing is judged

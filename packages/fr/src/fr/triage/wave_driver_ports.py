@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from fr.git_policy.writer import RemoteWriteGate
     from fr.placement.pushlog import PushLog
     from fr.settings.remote import RepoPolicy
-    from fr.triage.approval import EventWriter, PatchIdOf
+    from fr.triage.approval import ApprovalVerdict, DriverVerdicts, EventWriter, PatchIdOf
     from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
@@ -184,6 +184,8 @@ class DriverState(Protocol):
     _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
     _patch_ids: dict[str, PatchIdOf]
+    _told: DriverVerdicts
+    _approved_now: set[tuple[str, str]]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
 
@@ -270,6 +272,8 @@ class DriverState(Protocol):
 
     def _keep_baselines(self, facts: Facts, judgements: Judgements) -> None: ...
 
+    def _push_log(self, facts: Facts, repo: str, view: ArtifactView) -> PushLog: ...
+
     def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]: ...
 
     def path_of(self, repo: str) -> Path | None: ...
@@ -290,7 +294,10 @@ class DriverState(Protocol):
 
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
 
-    def _page_ids(self) -> dict[str, PatchIdOf]: ...
+    def _tell(
+        self, judged: Mapping[tuple[str, str], ApprovalVerdict],
+        prs: Mapping[tuple[str, str], PullRequest], unread: set[str], now: datetime,
+    ) -> dict[tuple[str, str], ApprovalVerdict]: ...  # fmt: skip
     def _live_patch_ids(
         self, facts: Facts, repo: str, view: dict[str, Any]
     ) -> PatchIdOf | None: ...
@@ -458,6 +465,8 @@ class DriverState(Protocol):
         judgements: Judgements,
         now: datetime,
         carried: frozenset[str] = frozenset(),
+        *,
+        in_pass: bool = False,
     ) -> Snapshot: ...
 
 

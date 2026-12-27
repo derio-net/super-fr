@@ -198,6 +198,10 @@ def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(
         tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
     )
     assert [p["number"] for p in prs] == [9, 10]
+    # where each landed, and that its date is that commit's (release-fragment-pin R1, p1-r6)
+    head = _git(tmp_path, "rev-parse", "HEAD").strip()
+    assert [p["landing"] for p in prs] == [_git(tmp_path, "rev-parse", "HEAD^").strip(), head]
+    assert all(p["landingDated"] is True for p in prs)
     assert prs[0]["mergedAt"] == _git(tmp_path, "log", "-1", "--format=%cI", "HEAD^").strip()
 
 
@@ -232,6 +236,7 @@ def test_only_a_pr_merged_after_the_last_final_and_in_this_checkout_is_counted(
         tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
     )
     assert [p["number"] for p in prs] == [8]
+    assert prs[0]["landing"] == landed and "landingDated" not in prs[0]  # the forge dated it
 
 
 @pytest.mark.parametrize("subject, author", [
@@ -571,6 +576,157 @@ def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
         )
     assert release_forge.gate_passes_vouched(release_forge.Commands(gh_read=_gh_answers({})), "o/r",
                                        _ops_pre_pr()) == []  # fmt: skip
+
+
+# -- where fr stood for each merged PR (spec 2026-12-batch-release-fragment-pin R2a, R5) -----
+
+
+def _activity(
+    pages: list[list[dict[str, object]]],
+) -> tuple[list[list[str]], Callable[[list[str]], subprocess.CompletedProcess[str]]]:
+    """A forge whose `fr` activity log is *pages*, each linked to the next by its cursor."""
+    calls: list[list[str]] = []
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        route = args[-1]
+        index = int(route.rsplit("after=c", 1)[1]) if "after=c" in route else 0
+        link = (f'link: <https://api.github.com/x?after=c{index + 1}>; rel="next"\r\n'
+                if index + 1 < len(pages) else "")  # fmt: skip
+        out = f"HTTP/2.0 200 OK\r\n{link}\r\n{json.dumps(pages[index])}"
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    return calls, read
+
+
+def _move(at: str, kind: str = "push") -> dict[str, object]:
+    return {"timestamp": at, "activity_type": kind, "before": "a" * 40, "after": "b" * 40}
+
+
+def test_the_fr_pages_are_read_by_cursor_back_past_the_oldest_merge() -> None:
+    from datetime import UTC, datetime
+
+    pages = [[_move("2026-12-20T12:00:00Z")], [_move("2026-12-20T11:00:00Z")],
+             [_move("2026-12-20T10:00:00Z")], [_move("2026-12-20T09:00:00Z")]]  # fmt: skip
+    calls, read = _activity(pages)
+    oldest = datetime(2026, 12, 20, 11, 0, tzinfo=UTC)  # a move in its second is after it
+    got = release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", oldest)
+    assert [p["entries"] for p in got] == pages[:3]
+    assert [p["next"] for p in got] == ["c1", "c2", "c3"]
+    assert calls[0][:2] == ["api", "-i"] and "activity?ref=refs/heads/fr" in calls[0][-1]
+    assert calls[1][-1].endswith("&after=c1")
+
+
+def test_the_fr_pages_stop_at_the_creation_and_at_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import UTC, datetime
+
+    long_ago = datetime(2020, 1, 1, tzinfo=UTC)
+    created = [[_move("2026-12-20T12:00:00Z")], [_move("2026-12-20T11:00:00Z", "branch_creation")],
+               [_move("2026-12-20T10:00:00Z")]]  # fmt: skip
+    _, read = _activity(created)
+    got = release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", long_ago)
+    assert len(got) == 2
+    monkeypatch.setattr(release_forge, "FR_PAGE_CAP", 3)
+    calls, read = _activity([[_move(f"2026-12-2{9 - n}T00:00:00Z")] for n in range(6)])
+    got = release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", long_ago)
+    assert len(got) == len(calls) == 3
+
+
+def test_the_pages_are_as_many_and_as_long_as_frs() -> None:
+    """Else the check reaches less far back than the driver (l-tests-r7)."""
+    from fr.ghclient import RELEASE_PAGE_CAP
+    from fr.real_ghclient import RealGhClient
+    from fr.real_ghrestclient import RealGhRestClient
+
+    assert release_forge.FR_PAGE_CAP == RELEASE_PAGE_CAP
+    calls, read = _activity([[]])
+    release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", None)
+    assert calls[0][-1].endswith("&per_page=100")
+    assert RealGhClient.PER_PAGE == RealGhRestClient.PER_PAGE == 100
+
+
+def test_a_failed_page_read_is_a_release_error() -> None:
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+
+    with pytest.raises(release_forge.ReleaseError, match="HTTP 502"):
+        release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", None)
+
+
+def test_a_page_with_no_body_is_a_release_error_never_the_logs_end() -> None:
+    """Lens l-errors-r1."""
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, "HTTP/2.0 200 OK\r\nX: y\r\n\r\n", "")
+
+    with pytest.raises(release_forge.ReleaseError, match="page of fr's push log"):
+        release_forge.fr_pages(release_forge.Commands(gh_read=read), "o/r", None)
+
+
+def test_the_placed_prs_come_from_fr_with_the_pages_and_the_earlier_prs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    earlier = [{"number": 1, "headRefName": "feat/a", "isCrossRepository": False,
+                "mergedAt": "2026-12-20T09:30:00Z"}]  # fmt: skip
+    pages = [[_move("2026-12-20T12:00:00Z")], [_move("2026-12-20T10:00:00Z")],
+             [_move("2026-12-20T09:00:00Z")], [_move("2026-12-20T08:00:00Z")]]  # fmt: skip
+    _, activity = _activity(pages)
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        if args[0] == "api":
+            return activity(args)
+        assert args[:2] == ["pr", "list"] and "feat/a" in args
+        return subprocess.CompletedProcess(args, 0, json.dumps(earlier), "")
+
+    seen: list[dict[str, object]] = []
+
+    def place(repo: Path, path: Path) -> list[dict[str, object]]:
+        doc = json.loads(path.read_text())
+        seen.append(doc)
+        return [{**p, "frCommit": "c" * 40} for p in doc["prs"]]
+
+    pr = {"number": 2, "headRefName": "feat/a", "isCrossRepository": False,
+          "mergedAt": "2026-12-20T11:30:00Z"}  # fmt: skip
+    cmds = release_forge.Commands(gh_read=read, place=place)
+    got = release_forge.placed_prs(tmp_path, cmds, [pr], "f" * 40)
+    assert got == [{**pr, "frCommit": "c" * 40}]
+    (doc,) = seen
+    assert doc["schema"] == 1 and doc["fr_commit"] == "f" * 40
+    assert doc["earlier"] == {"feat/a": earlier}
+    # back past the previous merge from the same head, not only past the PR's own
+    assert len(doc["pages"]) == 3
+
+
+def test_the_fragments_command_runs_credential_free_and_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    calls: list[tuple[list[str], object]] = []
+    answers = iter([
+        (0, json.dumps({"schema": 1, "prs": [{"number": 1, "frCommit": None}]})),
+        (1, ""), (0, "not json"), (0, json.dumps({"schema": 2, "prs": []})),
+    ])  # fmt: skip
+
+    def run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        calls.append((cmd, kw.get("env")))
+        rc, out = next(answers)
+        return subprocess.CompletedProcess(cmd, rc, out, "PR #1: the log is cut")
+
+    path = tmp_path / "f.json"
+    assert release_forge._run_release_fragments(tmp_path, path, run=run) == [
+        {"number": 1, "frCommit": None}
+    ]
+    cmd, env = calls[0]
+    assert cmd[-4:] == ["release", "fragments", "--from-json", str(path)]
+    assert isinstance(env, dict) and "secret" not in env.values() and "GH_CONFIG_DIR" in env
+    with pytest.raises(release_forge.ReleaseError, match="PR #1: the log is cut"):
+        release_forge._run_release_fragments(tmp_path, path, run=run)
+    for _ in range(2):
+        with pytest.raises(release_forge.ReleaseError):
+            release_forge._run_release_fragments(tmp_path, path, run=run)
 
 
 def _table_reads(row: Row) -> Callable[[list[str]], subprocess.CompletedProcess[str]]:

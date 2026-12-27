@@ -8,12 +8,17 @@ import importlib.util
 import os
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fr.artifacts import layout
 from fr.artifacts.feature_kind import FeatureFile, render_feature
+from fr.placement.pushlog import PushLog, PushLogCutError
+from fr.release_fragments import place
+
+from tests.unit.release_fragments_support import Sandbox, feature, fragment, merged
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -138,23 +143,9 @@ def test_a_reused_branch_name_takes_the_newest_fragment(repo: Path) -> None:
     assert changes.fragment_path_at(repo, sha, "feat/a") == "features/2026-12/a/change.yaml"
 
 
-def test_commit_before_follows_first_parents(repo: Path) -> None:
-    base = _commit(repo, {"f": "1"}, "2026-01-01T00:00:00Z")
-    _git(repo, "checkout", "-q", "-b", "side")
-    _commit(repo, {"g": "1"}, "2026-01-02T00:00:00Z")
-    _git(repo, "checkout", "-q", "fr")
-    _commit(repo, {"h": "1"}, "2026-01-03T00:00:00Z")
-    _git(repo, "merge", "-q", "--no-ff", "side", "-m", "m", when="2026-01-04T00:00:00Z")
-    tip = _git(repo, "rev-parse", "HEAD")
-    side = _git(repo, "rev-parse", "side")
-    got = changes._commit_before(repo, tip, "2026-01-02T12:00:00Z")
-    assert got == base or got != side  # the side branch's commit is no first-parent answer
-    assert got != side
-
-
 def test_load_released_reads_both_layouts_at_the_merge(repo: Path) -> None:
     old = changes.fr_fragment_path("feat/old")
-    _commit(repo, {old: FRAG}, "2026-01-01T00:00:00Z")
+    first = _commit(repo, {old: FRAG}, "2026-01-01T00:00:00Z")
     tip = _commit(
         repo,
         {
@@ -165,11 +156,11 @@ def test_load_released_reads_both_layouts_at_the_merge(repo: Path) -> None:
     )
     prs = [
         {"number": 1, "headRefName": "feat/old", "isCrossRepository": False,
-         "mergedAt": "2026-01-02T00:00:00Z"},
+         "mergedAt": "2026-01-02T00:00:00Z", "frCommit": first},
         {"number": 2, "headRefName": "feat/new", "isCrossRepository": False,
-         "mergedAt": "2026-12-02T00:00:00Z"},
+         "mergedAt": "2026-12-02T00:00:00Z", "frCommit": tip},
     ]  # fmt: skip
-    found, missing = changes.load_released(repo, prs, tip)
+    found, missing, _ = changes.load_released(repo, prs, tip)
     assert missing == []
     assert sorted(f.bump for f in found) == ["minor", "patch"]
 
@@ -230,12 +221,12 @@ def test_the_git_work_per_pr_does_not_grow_with_the_features(
     calls = _git_calls(monkeypatch)
     prs = [
         {"number": n, "headRefName": f"feat/f{n}", "isCrossRepository": False,
-         "mergedAt": f"2026-12-0{n + 2}T12:00:00Z"}
+         "mergedAt": f"2026-12-0{n + 2}T12:00:00Z", "frCommit": tip}
         for n in range(4)
     ]  # fmt: skip
-    found, missing = changes.load_released(repo, prs, tip)
+    found, missing, _ = changes.load_released(repo, prs, tip)
     assert len(found) == 4 and not missing
-    reads = [c for c in calls if "cat-file" in c]
+    reads = [c for c in calls if c[-2:] == ["cat-file", "--batch"]]
     assert len(reads) == 1, "every feature.yaml is read once, not once for each PR"
     # a fixed number of git processes for each PR, whatever the number of features
     assert len(calls) <= 4 * 6 + 1, [c[:3] for c in calls]
@@ -249,9 +240,7 @@ def _failing(monkeypatch: pytest.MonkeyPatch, command: str) -> None:
 
     def run(argv: list[str], *args: object, **kw: object) -> object:
         if argv[:2] == ["git", command]:
-            raw = isinstance(kw.get("input"), bytes)
-            said = b"fatal: broken" if raw else "fatal: broken"
-            return subprocess.CompletedProcess(argv, 128, b"" if raw else "", said)
+            return subprocess.CompletedProcess(argv, 128, b"", b"fatal: broken")
         return real(argv, *args, **kw)  # type: ignore[call-overload]
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -267,9 +256,9 @@ def test_a_listing_git_cannot_give_is_said_not_missed(
     tip = _commit(repo, files, "2026-12-01T00:00:00Z")
     _failing(monkeypatch, command)
     with pytest.raises(changes.GitReadError, match=f"git {command}.*fatal: broken"):
-        changes.clean_fragment_path(repo, tip, "feat/a")
+        changes.fragment_path_at(repo, tip, "feat/a")
     prs = [{"number": 7, "headRefName": "feat/a", "isCrossRepository": False,
-            "mergedAt": "2026-12-02T00:00:00Z"}]  # fmt: skip
+            "mergedAt": "2026-12-02T00:00:00Z", "frCommit": tip}]  # fmt: skip
     with pytest.raises(changes.GitReadError, match=f"git {command}"):
         changes.load_released(repo, prs, tip)  # refused, never "this PR has none"
 
@@ -287,7 +276,90 @@ def test_a_blob_the_batch_does_not_give_is_an_error(
 
     monkeypatch.setattr(subprocess, "run", short)
     with pytest.raises(changes.GitReadError, match="cat-file"):
-        changes._claims_of(repo, {"a" * 40})
+        changes._claims_of(repo, "b" * 40, {"features/2026-12/a/feature.yaml": "a" * 40})
+
+
+def _commit_raw(repo: Path, files: dict[str, tuple[str, bytes]]) -> str:
+    """A commit of *files* (path -> git mode and content) made in the index, for names and modes
+    this file system may refuse; a `160000` entry's content is the commit it names."""
+    index = b""
+    for rel, (mode, data) in files.items():
+        oid = data if mode == "160000" else subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"], cwd=repo, input=data, check=True,
+            capture_output=True).stdout.strip()  # fmt: skip
+        index += mode.encode() + b" " + oid + b"\t" + os.fsencode(rel) + b"\0"
+    subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=repo, input=index,
+                   check=True)  # fmt: skip
+    _git(repo, "commit", "-q", "-m", "x")
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_a_path_that_is_not_utf8_elsewhere_harms_no_release(repo: Path) -> None:
+    """Lens l-security-r3: any writer of `fr` pushes one, and the commit stays in the history."""
+    changes._CLAIMS.clear()
+    odd = "features/2026-12/x\udce9"
+    sha = _commit_raw(repo, {
+        "features/2026-11/a/feature.yaml": ("100644", _feature("feat/a").encode()),
+        "features/2026-11/a/change.yaml": ("100644", FRAG.encode()),
+        "features/2026-12/a/feature.yaml": ("100644", _feature("feat/a").encode()),
+        "features/2026-12/a/change.yaml": ("100644", FRAG.encode()),
+        f"{odd}/feature.yaml": ("100644", _feature("feat/b").encode()),
+        f"{odd}/change.yaml": ("100644", FRAG.replace("patch", "minor").encode()),
+    })  # fmt: skip
+    assert changes.fragment_path_at(repo, sha, "feat/a") == "features/2026-12/a/change.yaml"
+    prs = [merged(1, "2026-12-02T00:00:00Z", frCommit=sha),
+           merged(2, "2026-12-02T00:00:00Z", head="feat/b", frCommit=sha)]  # fmt: skip
+    found, missing, _ = changes.load_released(repo, prs, sha)
+    assert [f.bump for f in found] == ["patch", "minor"] and not missing
+
+
+def test_a_message_shows_a_file_name_of_fr_as_text(repo: Path) -> None:
+    """Lens l-tests-r10: any writer of `fr` picks the name, and the driver and the check's issue
+    print the message."""
+    changes._CLAIMS.clear()
+    odd = "features/2026-12/x\x1b]0;\udce9\u0430"
+    sha = _commit_raw(repo, {
+        f"{odd}/feature.yaml": ("100644", _feature("feat/a").encode()),
+        f"{odd}/change.yaml": ("100644", FRAG.replace("patch", "huge").encode()),
+    })  # fmt: skip
+    with pytest.raises(changes.FragmentError, match="change.yaml") as refused:
+        changes.load_released(repo, [merged(1, "2026-12-02T00:00:00Z", frCommit=sha)], sha)
+    assert str(refused.value).isprintable() and str(refused.value).isascii()
+
+
+@pytest.mark.parametrize("name", ["change.yaml", "feature.yaml"])
+def test_a_listed_file_git_cannot_show_is_said_not_missed(repo: Path, name: str) -> None:
+    """Lens l-errors-r2: the listing names it, so it is there: a release without it is wrong."""
+    changes._CLAIMS.clear()
+    files = {"features/2026-12/a/feature.yaml": _feature("feat/a"),
+             "features/2026-12/a/change.yaml": FRAG}  # fmt: skip
+    tip = _commit(repo, files, "2026-12-01T00:00:00Z")
+    path = f"features/2026-12/a/{name}"
+    blob = _git(repo, "rev-parse", f"{tip}:{path}")
+    (repo / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    pr = merged(7, "2026-12-02T00:00:00Z", frCommit=tip)
+    with pytest.raises(changes.GitReadError) as caught:
+        changes.load_released(repo, [pr], tip)
+    for said in ("#7 (feat/a)", tip[:12], path):
+        assert said in str(caught.value)
+
+
+def test_a_commit_listed_in_place_of_a_file_is_no_file(repo: Path) -> None:
+    """A submodule's entry names a commit this clone does not hold: any writer of `fr` pushes
+    one, and it is no fragment and no claim, never a read that fails."""
+    from fr.placement.release_reader import ReleaseReader
+
+    changes._CLAIMS.clear()
+    link = ("160000", b"a" * 40)
+    sha = _commit_raw(repo, {
+        "features/2026-12/a/feature.yaml": ("100644", _feature("feat/a").encode()),
+        "features/2026-12/a/change.yaml": link,
+        "features/2026-12/b/feature.yaml": link,
+        "features/2026-12/b/change.yaml": ("100644", FRAG.encode()),
+    })  # fmt: skip
+    found, missing, _ = changes.load_released(repo, [merged(7, "x", frCommit=sha)], sha)
+    assert not found and missing == ["#7 (feat/a)"]
+    assert ReleaseReader(repo).candidates(sha, "feat/a", None) == {}
 
 
 def test_the_fragment_git_reads_carry_no_forge_credential(
@@ -299,7 +371,7 @@ def test_the_fragment_git_reads_carry_no_forge_credential(
                                ("change.yaml", FRAG))}  # fmt: skip
     sha = _commit(repo, tree, "2026-12-01T00:00:00Z")
     pr = {"number": 1, "headRefName": "feat/a", "isCrossRepository": False,
-          "mergedAt": "2026-12-02T00:00:00Z"}  # fmt: skip
+          "mergedAt": "2026-12-02T00:00:00Z", "frCommit": sha, "frPrevious": None}  # fmt: skip
     changes._CLAIMS.clear()
     monkeypatch.setenv("GH_TOKEN", "secret")
     seen: list[tuple[str, bool]] = []
@@ -311,7 +383,123 @@ def test_the_fragment_git_reads_carry_no_forge_credential(
         return real(cmd, **kw)
 
     monkeypatch.setattr(subprocess, "run", spy)
-    found, missing = changes.load_released(repo, [pr], sha)
+    found, missing, _ = changes.load_released(repo, [pr], sha)
     assert [f.bump for f in found] == ["patch"] and missing == []
     assert not changes.is_quiet(repo)
     assert seen and set(seen) == {("git", False)}
+
+
+# --- the fragment that was reviewed (spec 2026-12-batch-release-fragment-pin R1, R3, R4) --------
+
+
+def _box(tmp_path: Path) -> Sandbox:
+    changes._CLAIMS.clear()
+    return Sandbox(tmp_path / "box")
+
+
+A = "features/2026-12/a"
+
+
+def _feat(root: str, bump: str = "patch", summary: str = "s") -> dict[str, str | None]:
+    return {
+        f"{root}/feature.yaml": feature("feat/a"),
+        f"{root}/change.yaml": fragment(bump, summary),
+    }
+
+
+def _read(box: Sandbox, prs: list[dict[str, Any]], cap: str, **kw: Any) -> Any:
+    """*prs* placed by the push log, as the driver and the check place them, then read."""
+    earlier = kw.pop("earlier", {p["headRefName"]: [] for p in prs})
+    placed = place(prs, earlier, cap, kw.pop("log", None) or box.log(), box.git())
+    return changes.load_released(box.root, placed, cap)
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        {f"{A}/change.yaml": fragment("major", "edited")},
+        {f"{A}/change.yaml": None},
+    ],
+)  # fmt: skip
+def test_the_fragment_at_the_merge_is_read_whatever_came_after(
+    tmp_path: Path, after: dict[str, str | None]
+) -> None:
+    box = _box(tmp_path)
+    box.fr("2026-12-20T10:00:00Z", _feat(A))
+    # pushed after the merge, and the second time dated before it
+    box.fr("2026-12-20T12:00:00Z", after)
+    tip = box.fr("2026-12-20T13:00:00Z", {f"{A}/change.yaml": fragment("major", "forged")},
+                 dated="2026-12-20T10:30:00Z")  # fmt: skip
+    found, missing, stale = _read(box, [merged(1, "2026-12-20T11:00:00Z")], tip)
+    assert [(f.bump, f.summary) for f in found] == [("patch", "s")]
+    assert not missing and not stale
+
+
+def test_a_pr_merged_before_fr_existed_contributes_none(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    tip = box.fr("2026-12-20T10:00:00Z", _feat(A))
+    found, missing, _ = _read(box, [merged(1, "2026-12-20T09:00:00Z")], tip)
+    assert not found and missing == ["#1 (feat/a)"]
+
+
+def test_a_reused_branch_counts_a_fragment_only_once_changed(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    old = "features/2026-11/a"
+    box.fr("2026-12-20T10:00:00Z", _feat(old))
+    # pushed after the first merge but dated long after the second: no date counts
+    box.fr("2026-12-20T11:30:00Z", {"other": "x"}, dated="2026-12-21T00:00:00Z")
+    tip = box.fr("2026-12-20T13:00:00Z", {"other": "y"})
+    earlier = {"feat/a": [merged(1, "2026-12-20T11:00:00Z")]}
+    found, _, stale = _read(box, [merged(2, "2026-12-20T12:00:00Z")], tip, earlier=earlier)
+    assert not found and stale == [f"#2 (feat/a), {changes.STALE}"]
+    # a new fragment pushed after the first merge, dated before it, counts
+    box2 = _box(tmp_path / "2")
+    box2.fr("2026-12-20T10:00:00Z", _feat(old))
+    box2.fr("2026-12-20T11:30:00Z", _feat(A, "minor", "new"), dated="2026-12-19T00:00:00Z")
+    tip = box2.fr("2026-12-20T13:00:00Z")
+    found, _, stale = _read(box2, [merged(2, "2026-12-20T12:00:00Z")], tip, earlier=earlier)
+    assert [f.summary for f in found] == ["new"] and not stale
+
+
+def _cut(moves: list[Any]) -> Iterator[Any]:
+    yield from moves
+    raise PushLogCutError("cut")
+
+
+def test_a_previous_merge_older_than_the_log_counts_only_a_changed_fragment(
+    tmp_path: Path,
+) -> None:
+    earlier = {"feat/a": [merged(1, "2026-12-20T09:30:00Z")]}
+    for changed in (False, True):
+        box = _box(tmp_path / str(changed))
+        box.fr("2026-12-20T09:00:00Z", _feat(A))
+        box.fr("2026-12-20T10:00:00Z", {"other": "x"})
+        box.fr("2026-12-20T11:00:00Z", _feat(A, "minor", "new") if changed else {"other": "y"})
+        tip = box.fr("2026-12-20T13:00:00Z")
+        cut = PushLog(_cut(box.moves[:3]))  # it reaches 10:00 only
+        found, _, stale = _read(box, [merged(2, "2026-12-20T12:00:00Z")], tip,
+                                earlier=earlier, log=cut)  # fmt: skip
+        assert [f.summary for f in found] == (["new"] if changed else [])
+        # lens l-errors-r1: that merge was not read, so its fragment is not named
+        assert stale == ([] if changed else [f"#2 (feat/a), {changes.STALE_CUT}"])
+        assert "does not reach the earlier merge" in changes.STALE_CUT
+
+
+def test_two_features_of_one_head_take_the_one_changed_last_in_history(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    old = "features/2026-11/a"
+    box.fr("2026-12-20T10:00:00Z", _feat(A, "minor", "first"), dated="2026-12-25T00:00:00Z")
+    box.fr("2026-12-20T11:00:00Z", _feat(old, "major", "last"), dated="2026-12-01T00:00:00Z")
+    # a later push to another file of the first feature changes nothing
+    tip = box.fr("2026-12-20T12:00:00Z", {f"{A}/spec.md": "x"}, dated="2026-12-26T00:00:00Z")
+    assert changes.fragment_path_at(box.root, tip, "feat/a") == f"{old}/change.yaml"
+    found, _, _ = _read(box, [merged(1, "2026-12-20T12:30:00Z")], tip)
+    assert [f.summary for f in found] == ["last"]
+
+
+def test_facts_with_no_fr_commit_are_read_at_the_release_commit(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    box.fr("2026-12-20T10:00:00Z", _feat(A))
+    tip = box.fr("2026-12-20T12:00:00Z", {f"{A}/change.yaml": fragment("major", "edited")})
+    found, _, stale = changes.load_released(box.root, [merged(1, "2026-12-20T11:00:00Z")], tip)
+    assert [f.summary for f in found] == ["edited"] and not stale

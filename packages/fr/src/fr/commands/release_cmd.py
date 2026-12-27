@@ -5,7 +5,10 @@ Lists every PR merged since the last final tag (`vX.Y.Z`, read from this checkou
 tags) that a `gate:tester` or `gate:ops-post` label still holds, with its owed rows, read
 through the forge adapter. `scripts/release_forge.py` does its own forge read (it holds the
 release token) and hands the facts to `--from-json FILE`, which never reaches a forge:
-fr decides credential-free, through the same `release_status` the forge path calls. It
+fr decides credential-free, through the same `release_status` the forge path calls.
+`fr release fragments --from-json FILE` is the same split for where `fr` stood for each
+merged PR (spec 2026-12-batch-release-fragment-pin R5): the script reads `fr`'s push log, and
+fr places the PRs with the wave driver's `fr.release_fragments.place`. It
 touches no registered artifact, so `release` is in
 `fr.artifacts.trigger.READ_ONLY_COMMANDS`; a forge read that fails exits 1, never an
 empty list, because "nothing waits" would cut a final.
@@ -22,8 +25,9 @@ import typer
 
 from fr.commands.gate_cmd import resolve_target
 from fr.gates import PRE_MERGE_HOLD_GATES
-from fr.ghclient import GhClient, UnsupportedForgeOperation
+from fr.ghclient import RELEASE_PAGE_CAP, GhClient, UnsupportedForgeOperation, branch_moves_of
 from fr.hostclient import FORGE_ERRORS, client_for_target
+from fr.placement.pushlog import PushLogCutError
 from fr.release_status import (
     GateStateUnknownError,
     OwedRows,
@@ -337,6 +341,87 @@ def status_command(
         typer.echo("nothing waits on a post-merge gate that holds a final: a final may be cut")
         return
     typer.echo(f"{len(status.waiting)} PR(s) wait: a release now is an RC")
+
+
+FRAGMENTS_SCHEMA = 1
+"""The schema of `fr release fragments`' file and answer (`scripts/release_forge.py`'s
+`FRAGMENTS_SCHEMA`)."""
+
+
+@release_app.command("fragments")
+def fragments_command(
+    from_json: Annotated[
+        Path,
+        typer.Option(
+            "--from-json",
+            help="The release's `fr` commit, the pages of `fr`'s activity log, the merged PRs "
+            "and the PRs merged from each head before; never reaches a forge.",
+        ),
+    ],
+) -> None:
+    """Print where `fr` stood for each merged PR, by its push log, as the wave driver places it.
+
+    Exit 1 when that cannot be told for a PR, 2 on a malformed file.
+    """
+    from fr.placement.pushlog import PushLog
+    from fr.release_fragments import PlaceError, PlaceGitError, RepoGit, place
+    from fr.triage.errors import TriageError
+    from fr.triage.gitseam import Checkout
+
+    def fail(message: str, code: int) -> NoReturn:
+        typer.echo(f"fr release fragments: {message}", err=True)
+        raise typer.Exit(code=code)
+
+    try:
+        root = Checkout.at(None).path
+        doc = json.loads(from_json.read_text())
+    except (OSError, ValueError, TriageError) as exc:
+        fail(f"cannot read {from_json}: {exc}", 2)
+    why = _fragments_doc_problem(doc)
+    if why is not None:
+        fail(f"{from_json}: {why}", 2)
+    log = PushLog(branch_moves_of(_replayed(doc["pages"]), RELEASE_PAGE_CAP))
+    try:
+        placed = place(doc["prs"], doc["earlier"], doc["fr_commit"], log, RepoGit(root, "HEAD"))
+    except (PlaceError, PlaceGitError) as exc:
+        fail(str(exc), 1)
+    typer.echo(json.dumps({"schema": FRAGMENTS_SCHEMA, "prs": placed}))
+
+
+def _fragments_doc_problem(doc: object) -> str | None:
+    """Why *doc* is no `fr release fragments` file, None when it is one."""
+    if not isinstance(doc, dict) or doc.get("schema") != FRAGMENTS_SCHEMA:
+        return f"not a schema-{FRAGMENTS_SCHEMA} document"
+    if not isinstance(doc.get("fr_commit"), str) or not doc["fr_commit"]:
+        return "`fr_commit` names no commit"
+    pages = doc.get("pages")
+    if not isinstance(pages, list) or not all(
+        isinstance(p, dict) and isinstance(p.get("entries"), list) and "next" in p for p in pages
+    ):
+        return "`pages` is not a list of activity pages"
+    prs = doc.get("prs")
+    if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
+        return "`prs` is not a list of PR records"
+    earlier = doc.get("earlier")
+    if not isinstance(earlier, dict) or not all(
+        isinstance(v, list) and all(isinstance(p, dict) for p in v) for v in earlier.values()
+    ):
+        return "`earlier` is not a map of head branch to PR records"
+    return None
+
+
+def _replayed(pages: list[dict[str, Any]]) -> Callable[[str | None], tuple[list[Any], str | None]]:
+    """The pages a script read, answered in their order; a page past the last one read is a
+    cut, never the end of the branch."""
+    read = iter(pages)
+
+    def fetch(_cursor: str | None) -> tuple[list[Any], str | None]:
+        page = next(read, None)
+        if page is None:
+            raise PushLogCutError("the pages read end there")
+        return page["entries"], page["next"]
+
+    return fetch
 
 
 @release_app.command("protection")

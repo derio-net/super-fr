@@ -1065,6 +1065,51 @@ def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
     assert "check_wait_minutes" in halt.detail and not is_check_pending(halt.detail)
 
 
+# ------------------------------------------------ a build refused again and again (l-errors-r4)
+
+
+def test_a_refused_build_is_dated_by_the_first_since_the_last_that_went_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lens l-errors-r9: a passing fault between two others starts no clock again, and the cause
+    kept is the last one."""
+    from fr.triage import queue_exec
+    from fr.triage.batch_merge import MergeStopError
+    from fr.triage.queue_exec import QueueExecutor
+
+    clock = [NOW]
+    ports = _eject_ports([])
+    ports.now = lambda: clock[0]
+    ports.entry_of = lambda key: object()
+    answer: list[Any] = [None]
+
+    def build(*a: Any, **kw: Any) -> Any:
+        if isinstance(answer[0], str):
+            raise MergeStopError(answer[0])
+        return []
+
+    monkeypatch.setattr(queue_exec, "build", build)
+    action = QueueAction("queue-build", REPO, "", entries=("b",), slots=(1,), base="b0")
+
+    def one_pass(hours: int, said: str | None) -> tuple[str, int] | None:
+        """The refusal kept after a pass *hours* later: its cause, and the hour it is dated."""
+        clock[0], answer[0] = NOW + timedelta(hours=hours), said
+        executor = QueueExecutor(ports)
+        executor.execute(QueuePlan(REPO, (action,)), None)
+        assert executor.build_tried
+        kept = ports.refused.get(REPO)
+        return kept and (kept.why, (kept.since - NOW) // timedelta(hours=1))
+
+    assert one_pass(0, "not built: the log is cut") == ("the log is cut", 0)
+    assert one_pass(3, "HTTP 502") == ("HTTP 502", 0)
+    assert one_pass(5, "the log is cut") == ("the log is cut", 0)
+    assert one_pass(6, None) is None  # built
+    assert one_pass(7, "the log is cut") == ("the log is cut", 7)
+    idle = QueueExecutor(ports)
+    idle.execute(QueuePlan(REPO, (QueueAction("queue-warn", REPO, ""),)), None)
+    assert not idle.build_tried  # the driver then drops it
+
+
 # ---------------------------------------------- trials (2026-11-29-queue-overlap-authority R5, R8)
 
 
@@ -1222,7 +1267,13 @@ def test_parse_answer_reads_the_programs_answer_and_refuses_anything_else() -> N
         '{"schema": 1, "release": "rc", "version": "1.1.0-rc.1", "message": "release: v1"}'
     )
     assert (ok.kind, ok.version, ok.message) == ("rc", "1.1.0-rc.1", "release: v1")
-    assert parse_answer('{"schema": 1, "release": "none", "commit": null}').kind == "none"
+    none = parse_answer('{"schema": 1, "release": "none", "commit": null}')
+    assert (none.kind, none.notes) == ("none", ())  # a program that names no notes
+    said = parse_answer('{"schema": 1, "release": "none", "notes": ["left out: #2"]}')
+    assert said.notes == ("left out: #2",)
+    for bad in ('"left out"', "[1]"):
+        with pytest.raises(ReleaseProgramError, match="notes"):
+            parse_answer(f'{{"schema": 1, "release": "none", "notes": {bad}}}')
     for bad in ("", "not json", '{"schema": 2}', '{"schema": 1, "error": "no tag"}',
                 '{"schema": 1, "release": "final", "version": "1.0.0", "commit": "abc"}',
                 '{"schema": 1, "release": "none", "commit": "abc"}',
@@ -1240,7 +1291,7 @@ def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> Non
     slot = {2: {"number": 2, "labels": ["gate:tester"], "headRefName": "feat/b"},
             3: {"number": 3, "labels": None, "headRefName": "feat/c"}}  # fmt: skip
     inputs = ReleaseInputs(tags={"v1.0.0": "t" * 40}, last_final="v1.0.0",
-                           since="2026-11-19T00:00:00Z", merged=merged, earlier={},
+                           since="2026-11-19T00:00:00Z", merged=merged,
                            fr_sha=None, slot_prs=slot)  # fmt: skip
     assert slot_facts(inputs, [], NOW)["waiting"] == []
     unvouched = replace(inputs, merged=[{k: v for k, v in merged[0].items()
@@ -1251,6 +1302,8 @@ def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> Non
     waits = slot_facts(inputs, [2], NOW)
     assert waits["waiting"] == [{"number": 2, "gates": ["tester"], "final": ["tester"]}]
     assert [p["number"] for p in waits["prs"]] == [1, 2]
+    assert waits["slot"] == [2]  # what the release commit records as landed with it
+    assert slot_facts(inputs, [], NOW)["slot"] == []
     unread = slot_facts(inputs, [2, 3], NOW)  # a slot PR whose labels were not read
     assert unread["waiting"] is None and "#3" in unread["unknown"]
 
@@ -1288,6 +1341,50 @@ def test_a_landing_whose_release_changed_ends_the_train_and_lands_nothing(
     assert [e.kind for e in events] == ["train_end"]
     assert "the release changed" in events[0].detail and "built again" in lines[0]
     assert len(lines) == 1  # the planned end is not written a second time
+
+
+def test_a_release_that_cannot_be_read_again_waits_and_keeps_the_train(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p1-r11: nothing lands and nothing is built again; the wait is recorded once, and
+    after `check_wait_minutes` the queue is held with the reason, never silent for good."""
+    from fr.triage.queue_exec import QueueExecutor, ReleaseUnreadError
+
+    ex, events = _recording()
+    clock = [NOW]
+    ports = replace(ex.ports, now=lambda: clock[0])
+    proven = [""]
+    monkeypatch.setattr(QueueExecutor, "_trees_unproven", lambda *a: proven[0])
+    monkeypatch.setattr(QueueExecutor, "main_now", lambda self: "m" * 40)
+    monkeypatch.setattr(QueueExecutor, "_land", lambda *a: pytest.fail("must not land"))
+
+    def unread(self: Any, action: Any, record: Any) -> str:
+        raise ReleaseUnreadError("PR #7: the push log could not be read (HTTP 502)")
+
+    monkeypatch.setattr(QueueExecutor, "_release_changed", unread)
+    land = QueueAction("queue-land", REPO, "land a", entries=("a",), sha="s1")
+    end = QueueAction("queue-train-end", REPO, "the train ends: landed a")
+
+    def one_pass() -> str:
+        record = QueueRecord(repo=REPO, scope="s", base="b0", events=list(events))
+        executor = QueueExecutor(ports)
+        (line,) = executor.execute(_plan(land, end), record)
+        assert executor.cut_short
+        return line
+
+    line = one_pass()
+    assert "waiting: " in line and "HTTP 502" in line
+    clock[0] = NOW + timedelta(minutes=5)
+    proven[0] = "bad object"  # another cause of the same wait: one clock
+    assert "waiting: " in one_pass()
+    proven[0] = ""
+    clock[0] = NOW + timedelta(minutes=10)
+    one_pass()
+    assert [e.kind for e in events] == ["queue_wait"]
+    clock[0] = NOW + timedelta(minutes=ports.config.check_wait_minutes)
+    assert "held: " in one_pass()
+    assert [e.kind for e in events] == ["queue_wait", "queue_halt"]
+    assert "HTTP 502" in events[1].detail
 
 
 def test_a_retest_build_records_the_release_it_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1377,18 +1474,47 @@ def test_a_recorded_release_in_a_queue_that_makes_none_is_refused(
         ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
 
 
+@pytest.mark.parametrize("how", ["blocked", "retested", "neither"])
+def test_a_landing_says_whether_its_train_left_the_release_out(
+    monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    """R53 (l-tests-r4): else a train tested again without its release is told one is owed."""
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec, queue_release_exec
+
+    ex, _ = _recording()
+    ex.ports = replace(ex.ports, entry_of=lambda key: object(), release=object(),
+                       config=QueueConfig(land="push"))  # fmt: skip
+    slot = SimpleNamespace(sha="s1", chain=("a",), released=None, retest_of=None)
+    again = SimpleNamespace(sha="s2", chain=("a", "b"), released=None,
+                            retest_of=object() if how == "retested" else None)  # fmt: skip
+    monkeypatch.setattr(queue_exec, "replay", lambda r: SimpleNamespace(
+        combos={1: slot, 2: again}, release_train=None, base="b0", asked=None,
+        blocked=object() if how == "blocked" else None))  # fmt: skip
+    seen: list[bool] = []
+    monkeypatch.setattr(queue_release_exec, "release_changed",
+                        lambda *a, **kw: seen.append(kw["left_out"]) or "")  # fmt: skip
+    land = QueueAction("queue-land", REPO, "land 1", entries=("a",), sha="s1")
+    assert ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0")) == ""
+    assert seen == [how != "neither"]
+    ex.ports = replace(ex.ports, entry_of=lambda key: None)  # its PR cannot be read: it waits
+    with pytest.raises(queue_exec.ReleaseUnreadError, match="not readable now"):
+        ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
+
+
 def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Review p10-r1: the refusal is durable, so the ask no longer stands before every train."""
     from fr.triage import queue_release_exec
-    from fr.triage.queue_exec import MergeStopError
+    from fr.triage.queue_exec import ReleaseAnswerError
 
     ex, events = _recording()
     ex.ports = replace(ex.ports, release=object())
 
     def refuse(*a: Any, **k: Any) -> Any:
-        raise MergeStopError("the asked 9.6.0 exists already")
+        raise ReleaseAnswerError("the asked 9.6.0 exists already")
 
     monkeypatch.setattr(queue_release_exec, "build_release_train", refuse)
     act = QueueAction("queue-release-train", REPO, "release 9.6.0", base="b0", version="9.6.0")
@@ -1396,6 +1522,42 @@ def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
     assert [e.kind for e in events] == ["release_refused"]
     assert events[0].version == "9.6.0" and "exists already" in events[0].reason
     assert "refused" in line
+
+
+@pytest.mark.parametrize("version", ["9.6.0", "9.6.0-rc.1"])
+@pytest.mark.parametrize("failed", ["forge", "push log", "program"])
+def test_an_asked_release_stands_after_a_failure_that_is_no_refusal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, version: str, failed: str
+) -> None:
+    """Lens l-errors-r8: a failed read says nothing of the number the operator asked for."""
+    from types import SimpleNamespace
+
+    from fr.gh import GhError
+    from fr.triage import queue_release_exec
+    from fr.triage.queue_exec import MergeStopError, ReleaseRun
+    from fr.triage.queue_release import ReleaseProgramError
+
+    error: Exception = {
+        "forge": GhError("HTTP 502"),
+        "push log": ReleaseProgramError("PR #7: the push log could not be read (HTTP 502)"),
+        "program": MergeStopError("not built: the release program failed (exit 137)"),
+    }[failed]
+
+    def fails(*a: Any, **kw: Any) -> Any:
+        raise error
+
+    if failed == "program":
+        monkeypatch.setattr(queue_release_exec, "_program_release", fails)
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=ReleaseRun(program=("./rel",), inputs=fails),
+                       checkout=SimpleNamespace(remote_sha=lambda ref: None),
+                       scratch=tmp_path)  # fmt: skip
+    act = QueueAction("queue-release-train", REPO, f"release {version}", base="b0",
+                      version=version)  # fmt: skip
+    (line,) = ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert events == [] and ex.release_left == "unbuilt"
+    said = str(error).removeprefix("not built: ")
+    assert "not built: " in line and said in line and said in ex.ports.refused[REPO].why
 
 
 def test_an_idle_pass_with_a_release_waiting_for_its_tag_runs_no_program(
@@ -1445,13 +1607,39 @@ def test_a_release_program_that_answers_no_json_names_its_stderr(
         def snapshot_export(self, tree: Path, tracked: object, *, own_git: bool) -> dict[str, str]:
             return {}
 
-    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[],
                            fr_sha=None)  # fmt: skip
     run = queue_exec.ReleaseRun(program=("./rel",), inputs=lambda e: inputs)
     with pytest.raises(queue_exec.MergeStopError) as raised:
         queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, inputs, [], "s" * 40,  # type: ignore[arg-type]
                                    set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
     assert ("ImportError" in str(raised.value)) is tail_said, raised.value
+    # only its own answer ends an ask (l-errors-r8), and none while a gate was not read (r10)
+    assert isinstance(raised.value, queue_exec.ReleaseAnswerError) is ("refused for" in out)
+    unread = replace(inputs, unknown="the labels of PR #7 were not read")
+    with pytest.raises(queue_exec.MergeStopError) as again:
+        queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, unread, [], "s" * 40,  # type: ignore[arg-type]
+                                   set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
+    assert not isinstance(again.value, queue_exec.ReleaseAnswerError)
+    if "refused for" in out:
+        assert "the labels of PR #7 were not read" in str(again.value)
+
+
+def test_a_refusal_nobody_asked_for_is_no_refused_ask(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lens l-tests-r14: an invalid fragment refuses a release-only train with no number."""
+    from fr.triage import queue_release_exec
+    from fr.triage.queue_exec import ReleaseAnswerError
+
+    def refuse(*a: Any, **k: Any) -> Any:
+        raise ReleaseAnswerError("not built: the release program refused: invalid fragment")
+
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=object())
+    monkeypatch.setattr(queue_release_exec, "waits_for_tag", lambda c, b: "")
+    monkeypatch.setattr(queue_release_exec, "build_release_train", refuse)
+    act = QueueAction("queue-release-train", REPO, "release what is owed", base="b0")
+    ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert events == [] and "invalid fragment" in ex.ports.refused[REPO].why
 
 
 @pytest.mark.parametrize("required", [["test"], []])

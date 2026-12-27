@@ -99,6 +99,7 @@ from fr.triage.wave_queue import (
     QueueAction,
     QueueConfig,
     QueuePlan,
+    RefusedBuild,
     SlotCheck,
     entry_key,
     is_check_pending,
@@ -139,6 +140,9 @@ class EntryInput:
     bump: Bump | None = None
     # Admission requires a known same-repository head (batch.distrust).
     fork: str | None = None
+    # The change fragment digest its live approval holds (spec 2026-12-batch-release-fragment-pin
+    # R11): the release's slot is built only while the fragment at its `fr` commit is this one.
+    fragment: str | None = None
 
 
 @dataclass(frozen=True)
@@ -518,6 +522,17 @@ def _fresh_commit(
         date = f"@{wt.commit_date(sha) + 1} +0000"
 
 
+class ReleaseUnreadError(MergeStopError):
+    """What a slot's release is made from could not be read, so nothing is known of it: a build
+    makes no slot, and a landing waits with its train kept."""
+
+
+class ReleaseAnswerError(MergeStopError):
+    """The release program's own answer: it does not make the release. It ends an ask for a
+    number (R52); any other failure says nothing of that number, so the ask stands. So does a
+    refusal while a gate could not be read (`ReleaseInputs.unknown`)."""
+
+
 _FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
 
 RELEASE_TIMEOUT_SECONDS = 600.0
@@ -528,11 +543,13 @@ RELEASE_TIMEOUT_SECONDS = 600.0
 class ReleaseRun:
     """Under `queue.release: train` (spec 2026-12-09-gates-and-queue R35a, R56): the repo's
     release *program* (an argument list) and *inputs*, what the driver reads once per train
-    for the entries about to be built (tags, merged PRs, labels, the `fr` commit)."""
+    for the entries about to be built (tags, merged PRs, labels, the `fr` commit). *say* is
+    given each of the program's notes, every time it runs."""
 
     program: tuple[str, ...]
     inputs: Callable[[Sequence[EntryInput]], ReleaseInputs]
     timeout: float = RELEASE_TIMEOUT_SECONDS
+    say: Callable[[str], None] = lambda note: None
 
 
 def _release_commit(
@@ -581,19 +598,27 @@ def _release_commit(
                 if code == 0:
                     raise
                 raise ReleaseProgramError(f"{exc} (exit {code}): {tail}") from None
+        except ReleaseRefusedError as exc:
+            if inputs.unknown:  # a gate that was not read: the next pass may read it
+                raise MergeStopError(f"not built: {exc}; {inputs.unknown}") from None
+            raise ReleaseAnswerError(f"not built: {exc}") from None
         except (GitError, OSError, ReleaseProgramError) as exc:
             raise MergeStopError(f"not built: {exc}") from None
+        for note in answer.notes:
+            run.say(safe_reason(note, 300))
         changed = sorted(p for p in {*before, *after} if before.get(p) != after.get(p))
         if answer.kind == "none" or answer.version is None or answer.message is None:
             if changed:
                 raise MergeStopError("not built: the release program moved the tree for no release")
             if version:  # R52: an asked number is made, or nothing is built
-                raise MergeStopError(f"not built: the release program made no release {version} "
-                                     f"({answer.why or 'none is due'})")  # fmt: skip
+                raise ReleaseAnswerError(
+                    f"not built: the release program made no release {version} "
+                    f"({answer.why or 'none is due'})"
+                )
             return None
         if version and answer.version != version:
-            raise MergeStopError(f"not built: the release program answered {answer.version}, not "
-                                 f"the asked {version}")  # fmt: skip
+            raise ReleaseAnswerError(f"not built: the release program answered {answer.version}, "
+                                     f"not the asked {version}")  # fmt: skip
         linked = [p for p in changed if p in links]
         if linked:  # review p9-r2: never written through, in the sandbox or here
             raise MergeStopError(
@@ -602,12 +627,20 @@ def _release_commit(
             )
         bad = [p for p in changed
                if _unsafe_path(p) or (after.get(p) or "").startswith(IRREGULAR)]  # fmt: skip
-        if bad or not changed:
-            why = f"left {', '.join(bad)} as no regular file" if bad else "changed no file"
-            raise MergeStopError(f"not built: the release program {why}")
+        if bad:
+            raise MergeStopError(
+                f"not built: the release program left {', '.join(bad)} as no regular file"
+            )
         try:
-            wt.take_generated(tree, changed)
-            wt.stage_paths(changed)
+            if not changed:  # only a landed, untagged release of this number left none to change
+                from fr.triage.queue_release_exec import untagged_release
+
+                left = untagged_release(checkout, sha, inputs.tags.values())
+                if left is None or left[0] != answer.version:
+                    raise MergeStopError("not built: the release program changed no file")
+            else:
+                wt.take_generated(tree, changed)
+                wt.stage_paths(changed)
             released = wt.write_tree()
         except (GitError, OSError) as exc:
             wt.reset_hard(sha)
@@ -1864,6 +1897,9 @@ class QueuePorts:
     # super-fr#1816: starts a `queue-rerun`'s failed jobs again; whether any started. What it
     # keeps across passes is the driver's `RerunMemo`, as for a batch PR's re-run
     rerun: Callable[[QueueAction], bool] | None = None
+    # repo -> the build it is refused, kept by the driver across passes: it moves no decision,
+    # and asks for the operator once it lasted (`fr.triage.wave_queue.RefusedBuild`)
+    refused: dict[str, RefusedBuild] = field(default_factory=dict)
 
 
 class QueueExecutor:
@@ -1893,6 +1929,7 @@ class QueueExecutor:
         self._leases: dict[int, str | None] = {}
         self._tried: set[tuple[str, str]] = set()
         self._waits: dict[str, datetime] = {}
+        self.build_tried = False  # whether this `execute` tried to build a slot
 
     # ---------------------------------------------------------- resumption (R24)
 
@@ -2148,6 +2185,7 @@ class QueueExecutor:
         self.quiet = set()
         self.release_left = ""
         self.cut_short = False
+        self.build_tried = False
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -2189,7 +2227,7 @@ class QueueExecutor:
                     checks=list(action.checks)))  # fmt: skip
                 lines.append(f"{line}: blocked until `fr triage queue release --retry`")
             elif action.kind == "queue-release-train":  # R52
-                said = self._release_train(action, record)
+                said = self._build_said(self._release_train(action, record))
                 lines.append(f"{line}: {said}")
                 if said.startswith("no release"):
                     self.quiet.add(lines[-1])
@@ -2203,11 +2241,17 @@ class QueueExecutor:
                 # the base it builds on (the default branch as the planner read it)
                 queue_base = action.base if action.kind == "queue-rebuild" or record is None \
                     else (opened or landed or replay(record).base)  # fmt: skip
-                lines.append(f"{line}: {self._build(action, queue_base, record)}")
+                lines.append(f"{line}: {self._build_said(self._build(action, queue_base, record))}")
             elif action.kind == "queue-land" and record is not None:
+                unproven = changed = ""
                 try:
-                    unproven = self._trees_unproven(action, record)
-                    changed = "" if unproven else self._release_changed(action, record)
+                    if why := self._trees_unproven(action, record):
+                        unproven = ("the combination could not be made again to check its tree "
+                                    f"({why})")  # fmt: skip
+                    else:
+                        changed = self._release_changed(action, record)
+                except ReleaseUnreadError as exc:
+                    unproven = f"its release could not be made again to check it ({exc})"
                 except MergeStopError as exc:  # a planted commit: halt, land nothing
                     # The train ends too, and first: a retry that kept its commits would halt
                     # on them again. The rest of the plan judged slots built on them (d-r5).
@@ -2218,9 +2262,8 @@ class QueueExecutor:
                     lines.append(f"{line}: held: {exc}")
                     self.cut_short = True
                     break
-                if unproven:  # nor is anything behind it judged until its tree is
-                    result = LandResult("wait", detail="the combination could not be made again "
-                                        f"to check its tree ({unproven})")  # fmt: skip
+                if unproven:  # nor is anything behind it judged until this one is
+                    result = LandResult("wait", detail=unproven)
                     said = self._landed_said(action, result, [], wait=PROOF + action.sha)
                     lines.append(f"{line}: {said}")
                     if said.startswith("waiting"):
@@ -2263,6 +2306,19 @@ class QueueExecutor:
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
         return lines
+
+    def _build_said(self, said: str) -> str:
+        """*said*, what trying a build came to. Why it was refused is kept, dated by the first
+        refusal since the last build that was not, whatever the causes between."""
+        self.build_tried = True
+        refused, repo = self.ports.refused, self.ports.repo
+        if not said.startswith("not built: "):
+            refused.pop(repo, None)
+            return said
+        why = said.removeprefix("not built: ").removeprefix("not built: ")
+        since = refused[repo].since if repo in refused else self.ports.now()
+        refused[repo] = RefusedBuild(safe_reason(why, 1000), since)
+        return said
 
     def _trial(self, action: QueueAction) -> str:
         """R5, R8: run *action*'s trial once per (head, target) and keep its result. A trial
@@ -2467,12 +2523,11 @@ class QueueExecutor:
             )  # fmt: skip
         except SlotLostError as exc:
             return self._slot_lost(exc.slot, exc.sha, "before the release train was pushed")
-        except MergeStopError as exc:
-            if action.version:  # p10-r1: a refused ask is durable, so PR trains go on
+        except (MergeStopError, GitError) as exc:
+            if action.version and isinstance(exc, ReleaseAnswerError):
+                # p10-r1: a refused ask is durable, so PR trains go on
                 return self._ask_refused(action, str(exc))
-            return f"not built: {exc}"
-        except GitError as exc:  # transient: the ask stands, the next pass tries again
-            return f"not built: {exc}"
+            return f"not built: {exc}"  # an ask stands, and the next pass tries again
         if release is None:
             if action.version:
                 return self._ask_refused(action, "the release program made no release")
@@ -2518,7 +2573,8 @@ class QueueExecutor:
 
     def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
         """R53a: just before the landing push, the landing slot's release computed again; how
-        it differs from the tested one, "" when it does not (or the slot carries none)."""
+        it differs from the tested one (or from none), "" when it does not. Raises
+        `ReleaseUnreadError` when that could not be told this pass."""
         from fr.triage.queue_release_exec import ReleaseTamperedError, release_changed
 
         p = self.ports
@@ -2537,15 +2593,17 @@ class QueueExecutor:
             return ""
         if alone and (combo is None or combo.released is None or combo.tip != action.sha):
             raise ReleaseTamperedError("the release-only train's commit is not the recorded one")
-        if combo is None or combo.released is None:
+        if combo is None:
             return ""
+        left_out = combo.released is None and (
+            rep.blocked is not None or any(c.retest_of for c in rep.combos.values()))  # fmt: skip
         upto = [p.entry_of(k) for k in combo.chain]
         if any(i is None for i in upto):
-            return "an entry's PR is not readable now"
+            raise ReleaseUnreadError("an entry's PR is not readable now")
         return release_changed(
             p.checkout, scratch=p.scratch, scope=p.scope, run=p.release, main=rep.base,
             combo_sha=combo.sha, tested=combo.released, upto=[i for i in upto if i is not None],
-            at=p.now(), version=rep.asked if alone else None,
+            at=p.now(), version=rep.asked if alone else None, left_out=left_out,
         )  # fmt: skip
 
     def _eject(self, action: QueueAction, record: QueueRecord | None) -> str:

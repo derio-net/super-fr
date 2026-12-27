@@ -43,6 +43,7 @@ from fr.triage.approval import (
     not_read,
     unread_why,
     voided_at,
+    voided_by_fragment,
 )
 from fr.triage.batch import (
     QueueEntry,
@@ -307,6 +308,7 @@ def drive_snapshot(
         placements_read=False,  # no clone here: the driver's pass judges placement (R30)
         queue_pending=pending,
         queue_removed=removed,
+        refused_builds=reads.refused_builds if reads is not None else {},
     )
 
 
@@ -341,19 +343,18 @@ def _listed(facts: Facts, repo: str | None) -> bool:
 def _entry_verdicts(
     facts: Facts, pending: Mapping[str, Mapping[str, datetime]], reads: BoardReads | None
 ) -> dict[str, dict[str, ApprovalVerdict]]:
-    """In each repo with an `approvers:` list, the approval of every *pending* operator entry
-    whose PR carries the label: as read, else not counted. Any other repo's entries show as
-    `unapproved` until the driver's own pass, as nothing was read for them."""
+    """The approval of every *pending* operator entry whose PR carries the label: as read, else
+    not counted in a repo with an `approvers:` list. Any other repo's entries show as `unapproved`
+    on a page that is not the driver's, as nothing was read for them."""
     out: dict[str, dict[str, ApprovalVerdict]] = {}
     for repo, keys in pending.items():
-        if not _listed(facts, repo):
-            continue
         read = reads.operators.get(repo, {}) if reads is not None else {}
         for key in keys:
             pr = facts.find_pr(repo, int(key.partition("#")[2]))
             if key in read:
                 out.setdefault(repo, {})[key] = read[key]
-            elif pr is not None and APPROVED_FR.name in (pr.labels or ()):
+            elif (_listed(facts, repo) and pr is not None
+                  and APPROVED_FR.name in (pr.labels or ())):  # fmt: skip
                 out.setdefault(repo, {})[key] = UNREAD_HERE
     return out
 
@@ -561,6 +562,14 @@ def needs_you(
             else f"PR #{pr.number}: approval ended (label removed): label it {APPROVED_FR.name} "
             "to merge"
             if was is not None and ended_by_label(entry.batch.events, pr.number)
+            else f"PR #{pr.number}: its change fragment changed since you approved it at "
+            f"{was[:12]}: review it and re-label to merge"
+            if was is not None
+            and (
+                approval.by == "fragment"
+                if isinstance(approval, Void)
+                else voided_by_fragment(entry.batch.events, pr.number)
+            )  # fmt: skip
             else f"PR #{pr.number} changed since you approved it at {was[:12]}: re-label to merge"
             if was is not None
             else f"PR #{pr.number} is green: label it {APPROVED_FR.name} to merge"
@@ -574,6 +583,8 @@ def needs_you(
         if action.kind == "warn":
             if action.detail.startswith(ARCHIVE_WAIT):
                 continue  # an archive PR's waiting line (merge-truth R9), never a Need
+            if action.batch not in by_id:
+                continue  # the merge queue's own warning, of its repo: nothing to do yet
             if run_owns_red(action.head) or drivers_rerun(action):
                 continue  # batch-driver-truth R5, triage-board-fixes R2: the run's, the driver's
             failing_pr = batch_pr(by_id[action.batch], facts)
