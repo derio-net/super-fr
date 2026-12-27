@@ -64,11 +64,19 @@ class Sandbox:
         run_git(self.root, "checkout", "-q", "main")
         return sha
 
-    def main(self, subject: str, body: str = "", *, bot: bool = False) -> str:
+    def main(self, subject: str, body: str = "", *, bot: bool = False, when: str = "") -> str:
         message = subject + (f"\n\n{body}" if body else "")
-        run_git(self.root, "commit", "-q", "--allow-empty", "-m", message,
+        run_git(self.root, "commit", "-q", "--allow-empty", "-m", message, when=when or None,
                 who=BOT if bot else None)  # fmt: skip
         return run_git(self.root, "rev-parse", "HEAD")
+
+    def release(self, version: str, fr_commit: str, *, only: bool = False, when: str = "") -> str:
+        """The queue's release commit: a slot's, or with *only* a release-only train's."""
+        record = {"previous": run_git(self.root, "rev-parse", "HEAD"), "only": only}
+        body = f"fr-commit: {fr_commit}\nlast-final: v1.0.0\nwaited: none\nfr-queue-v1: " + (
+            json.dumps(record, separators=(",", ":"))
+        )
+        return self.main(f"release: v{version}", body, bot=True, when=when)
 
     def log(self) -> PushLog:
         return PushLog(list(self.moves))

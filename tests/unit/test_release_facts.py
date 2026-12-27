@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -192,7 +194,7 @@ class FakeGit:
     def is_ancestor(self, older: str, newer: str) -> bool:
         return older == newer or (older, newer) == (E, F)
 
-    def release_fr_commit(self, landing: str) -> str | None:
+    def first_release(self, landing: str) -> None:
         return None
 
 
@@ -508,42 +510,118 @@ def test_a_slots_pr_is_read_at_the_fr_tip(monkeypatch: pytest.MonkeyPatch) -> No
 # -- one table of histories through the driver's path and the check's ------------------------
 
 
-def _history(tmp_path: Path, case: str) -> tuple[Any, list[dict[str, object]], dict[str, Any]]:
-    """A clone with a bare origin, its `fr` push log, the check's records of the PRs merged
-    since v1.0.0 and the PRs merged from each head (`list_prs_by_head`)."""
+@dataclass
+class History:
+    """A clone with a bare origin, its `fr` push log, the PRs merged since v1.0.0, the PRs the
+    forge says merged from each head (`list_prs_by_head`), and what lands next, if anything."""
+
+    box: Any
+    landings: dict[int, str]
+    earlier: dict[str, list[dict[str, object]]]
+    slot: list[int] = field(default_factory=list)
+    """The PRs of the slot the driver builds before the check reads its release."""
+    land: Callable[[], None] = lambda: None
+    """Land the slot, or the release alone: what `main` holds when the check runs."""
+
+
+A_DIR = "features/2026-12/a"
+
+
+def _history(tmp_path: Path, case: str) -> History:
     from tests.unit.release_fragments_support import Sandbox, feature, fragment, run_git
 
     box = Sandbox(tmp_path / "clone")
     run_git(box.root, "tag", "v1.0.0")
-    a = "features/2026-12/a"
-    files = {f"{a}/feature.yaml": feature("feat/x"), f"{a}/change.yaml": fragment()}
+    files = {f"{A_DIR}/feature.yaml": feature("feat/x"), f"{A_DIR}/change.yaml": fragment()}
+    edited = {f"{A_DIR}/change.yaml": fragment("major", "edited")}
     first = box.fr("2026-12-20T09:00:00Z", files)
     earlier: list[dict[str, object]] = []
+    got = History(box, {}, {"feat/x": earlier})
+    push = ("push", "-q", "origin", "main", "fr", "--tags")
+
+    def merged(number: int, at: str) -> None:
+        earlier.append({"number": number, "headRefName": "feat/x", "isCrossRepository": False,
+                        "mergedAt": at, "baseRefName": "main"})  # fmt: skip
+
+    def slot_lands(at: str) -> None:
+        got.landings[2] = box.main("feat: x (#2)", when=at)
+        box.release("1.0.1", box.moves[0].after, when=at)
+        run_git(box.root, *push)
+
     if case == "reused far back":
-        earlier.append({"number": 1, "headRefName": "feat/x", "isCrossRepository": False,
-                        "mergedAt": "2026-12-20T09:30:00Z", "baseRefName": "main"})  # fmt: skip
+        merged(1, "2026-12-20T09:30:00Z")
         for hour in range(10, 16):
             box.fr(f"2026-12-20T{hour}:00:00Z")
-        merged_at = "2026-12-20T16:30:00Z"
+        merged(2, "2026-12-20T16:30:00Z")
+    elif case in ("edited after", "train"):
+        box.fr("2026-12-20T12:00:00Z", edited, dated="2026-12-20T08:00:00Z")
+        merged(2, "2026-12-20T13:00:00Z" if case == "train" else "2026-12-20T11:00:00Z")
+    elif case == "the previous PR closed unmerged":  # #2 reuses its head and its fragment
+        got.landings[1] = box.main("feat: x (#1)", when="2026-12-20T09:30:00Z")
+        box.release("1.0.1-rc.1", first, when="2026-12-20T09:30:01Z")
+        box.fr("2026-12-20T10:00:00Z")
+        got.slot = [2]
+        got.land = lambda: slot_lands("2026-12-20T11:00:00Z")
+    elif case == "a clock two seconds slow":  # built after the edit, stamped before it
+        box.fr("2026-12-20T11:00:00Z", edited)
+        box.fr("2026-12-20T11:30:00Z")
+        got.slot = [2]
+        got.land = lambda: slot_lands("2026-12-20T10:59:58Z")
     else:
-        box.fr("2026-12-20T12:00:00Z", {f"{a}/change.yaml": fragment("major", "edited")},
-               dated="2026-12-20T08:00:00Z")  # fmt: skip
-        merged_at = "2026-12-20T13:00:00Z" if case == "train" else "2026-12-20T11:00:00Z"
-    landing = box.main("feat: x (#2)")
+        assert case == "closed unmerged, then released alone"
+        got.landings[2] = box.main("feat: x (#2)", when="2026-12-20T10:00:00Z")
+        tip = box.fr("2026-12-20T12:00:00Z", edited)
+
+        def alone() -> None:
+            box.release("1.0.1", tip, only=True, when="2026-12-20T13:00:00Z")
+            run_git(box.root, *push)
+
+        got.land = alone
+    if any(pr["number"] == 2 for pr in earlier):
+        got.landings[2] = box.main("feat: x (#2)")
     if case == "train":
         box.main("release: v1.0.1-rc.1", f"fr-commit: {first}\nlast-final: v1.0.0", bot=True)
-    pr = {"number": 2, "headRefName": "feat/x", "isCrossRepository": False,
-          "mergedAt": merged_at, "baseRefName": "main"}  # fmt: skip
-    earlier.append(pr)
     origin = tmp_path / "origin.git"
     run_git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     run_git(box.root, "remote", "add", "origin", str(origin))
-    run_git(box.root, "push", "-q", "origin", "main", "fr", "--tags")
-    check = [{k: v for k, v in pr.items() if k != "baseRefName"} | {"landing": landing}]
-    return box, check, {"feat/x": earlier}
+    run_git(box.root, *push)
+    return got
 
 
-@pytest.mark.parametrize("case", ["edited after", "reused far back", "train"])
+def _checked(history: History) -> list[dict[str, Any]]:
+    """The records the check before the tag places: each PR the forge merged, and one it closed
+    unmerged as `merged_facts` reads it."""
+    import release_forge
+
+    from tests.unit.release_fragments_support import gh_reads, place_in_process, run_git
+
+    box, earlier = history.box, history.earlier
+    reads = gh_reads(box.moves, earlier)
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        if args[:2] == ["pr", "view"]:
+            view = {"number": int(args[2]), "state": "CLOSED", "mergedAt": None,
+                    "headRefName": "feat/x", "isCrossRepository": False}  # fmt: skip
+            return subprocess.CompletedProcess(args, 0, json.dumps(view), "")
+        return reads(args)
+
+    cmds = release_forge.Commands(gh_read=read, place=place_in_process)
+    merged = {p["number"]: p for p in earlier["feat/x"]}
+    prs: list[dict[str, Any]] = []
+    for number, landing in sorted(history.landings.items()):
+        date = run_git(box.root, "show", "-s", "--format=%cI", landing)
+        record = merged.get(number) or release_forge._closed_unmerged(cmds, number, date)
+        assert isinstance(record, dict)
+        prs.append({**record, "landing": landing})
+    placed: list[dict[str, Any]] = release_forge.placed_prs(box.root, cmds, prs, box.moves[0].after)
+    return placed
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["edited after", "reused far back", "train", "the previous PR closed unmerged",
+     "a clock two seconds slow", "closed unmerged, then released alone"],
+)  # fmt: skip
 def test_the_driver_and_the_check_place_the_same(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -553,14 +631,15 @@ def test_the_driver_and_the_check_place_the_same(
     import release_forge
     from fr.commands import release_cmd
     from fr.ghclient import branch_moves_of
-
-    from tests.unit.release_fragments_support import gh_reads, place_in_process
+    from fr.triage.queue_release import slot_facts
 
     for module in (release_facts, release_cmd):
         monkeypatch.setattr(module, "RELEASE_PAGE_CAP", 2)
     monkeypatch.setattr(release_forge, "FR_PAGE_CAP", 2)
+    monkeypatch.setattr(release_facts, "fragment_reader", lambda c: FakeFragments())
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
-    box, check, earlier = _history(tmp_path, case)
+    history = _history(tmp_path, case)
+    box = history.box
     pages = box.pages()
 
     class Forge(FakeClient):
@@ -569,25 +648,38 @@ def test_the_driver_and_the_check_place_the_same(
             return branch_moves_of(lambda _c: (lambda p: (p["entries"], p["next"]))(next(read)),
                                    pages_)  # fmt: skip
 
-    client = Forge({2: {**_view([]), "head_ref": "feat/x"}})
-    client.by_head = earlier["feat/x"]
-    driver = release_facts.release_inputs(
-        Checkout(box.root), client, "o/r", "main", [], placement="quiet", envs=None,
-        envs_missing=None,
-    )  # fmt: skip
-    fr_tip = box.moves[0].after
-    cmds = release_forge.Commands(gh_read=gh_reads(box.moves, earlier), place=place_in_process)
-    checked = release_forge.placed_prs(box.root, cmds, check, fr_tip)
+    client = Forge({n: {**_view([]), "head_ref": "feat/x"} for n in (1, 2)})
+    client.by_head = history.earlier["feat/x"]
+
+    def driver(slot: list[int]) -> list[tuple[object, ...]]:
+        entries = [EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=n, title="t", head=B,
+                              head_ref="feat/x", fragment="d") for n in slot]  # fmt: skip
+        got = release_facts.release_inputs(
+            Checkout(box.root), client, "o/r", "main", entries, placement="quiet", envs=None,
+            envs_missing=None,
+        )  # fmt: skip
+        return keys(slot_facts(got, slot, datetime(2026, 12, 21, tzinfo=UTC))["prs"])
 
     def keys(prs: Sequence[Any]) -> list[tuple[object, ...]]:
         return [(p["number"], p["frCommit"], p.get("frPrevious", "-")) for p in prs]
 
-    assert keys(driver.merged) == keys(checked)
-    want = {"edited after": box.moves[-1].after, "train": box.moves[-1].after,
-            "reused far back": fr_tip}  # fmt: skip
-    assert driver.merged[0]["frCommit"] == want[case]
-    if case == "reused far back":  # the log is cut before the previous merge
-        assert driver.merged[0]["frPrevious"] == box.moves[3].before
+    built = driver(history.slot)
+    history.land()
+    assert built == keys(_checked(history))
+    if history.slot:  # and a later pass, which reads the slot's PRs as landed
+        assert driver([]) == built
+    tip, first = box.moves[0].after, box.moves[-1].after
+    if case == "reused far back":  # the log is cut before that merge
+        assert built[-1] == (2, tip, box.moves[3].before)
+    else:
+        want: dict[str, tuple[object, object]] = {
+            "edited after": (first, "-"),
+            "train": (first, "-"),
+            "the previous PR closed unmerged": (tip, first),
+            "a clock two seconds slow": (tip, "-"),
+            "closed unmerged, then released alone": (first, "-"),
+        }
+        assert built[-1] == (2, *want[case])
 
 
 # -- a slot is built only on the fragment its approval holds (R11) ------------------------------

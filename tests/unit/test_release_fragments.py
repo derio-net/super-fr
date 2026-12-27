@@ -195,6 +195,63 @@ def test_a_pr_is_read_no_later_than_its_first_releases_fr_commit(box: Sandbox) -
     assert got["frCommit"] == three
 
 
+def test_a_previous_merge_at_a_lagging_logs_newest_move_is_refused(box: Sandbox) -> None:
+    """Review p1-r5: the log lacks the push at 12:00, so the fragment of the merge at 12:30 would
+    be read as changed since then and counted twice."""
+    _one, two, three = _three(box)
+    slot, lagging = _pr(9, ""), PushLog(box.moves[1:])
+    earlier = {"feat/a": [_pr(3, "2026-12-20T12:30:00Z")]}
+    why = _refused(box, [slot], three, earlier=earlier, unlanded={9}, log=lagging)
+    assert "previous merge from feat/a" in why and "a later push may be missing" in why
+    (got,) = _place(box, [slot], three, earlier=earlier, unlanded={9})
+    assert got["frPrevious"] == three
+    # the newest move is the release's commit, or after it: nothing before it is missing
+    (got,) = _place(box, [slot], two, earlier=earlier, unlanded={9}, log=lagging)
+    assert got["frPrevious"] == two
+    (got,) = _place(box, [slot], two, earlier=earlier, unlanded={9})
+    assert got["frPrevious"] == three
+
+
+def test_a_pr_is_not_its_own_previous_merge(box: Sandbox) -> None:
+    """A commit whose subject names an open PR puts it among the merged ones too."""
+    *_, three = _three(box)
+    prs = [_pr(9, "2026-12-20T11:30:00Z"), _pr(9, "")]
+    got = _place(box, prs, three, unlanded={9})
+    assert all("frPrevious" not in p for p in got)
+
+
+# -- a landed PR the forge closed unmerged, dated by its landing commit (review p1-r6) ----------
+
+
+def test_a_pr_dated_by_its_landing_is_read_where_its_release_read_it(box: Sandbox) -> None:
+    one, two, three = _three(box)
+    landing = box.main("feat: a (#4)")
+    pr = _pr(4, "2026-12-20T10:59:58Z", landing=landing, landingDated=True)
+    (got,) = _place(box, [pr], three)
+    assert got["frCommit"] == one  # no release holds it yet: by its landing's date
+    box.release("1.0.1", two)
+    (got,) = _place(box, [pr], three)
+    assert got["frCommit"] == two  # what the driver read, whatever its clock said
+    (got,) = _place(box, [pr], one)
+    assert got["frCommit"] == one  # never later than the release's own
+    (got,) = _place(box, [{**pr, "landingDated": False}], three)
+    assert got["frCommit"] == one  # the forge's time stands
+    # the next PR from its head starts from there too
+    later = _pr(5, "2026-12-20T12:30:00Z")
+    got = _place(box, [pr, later], three)[1]
+    assert got["frPrevious"] == two
+
+
+def test_a_release_made_alone_did_not_read_the_pr_in_its_slot(box: Sandbox) -> None:
+    """The release of PRs landed before it read them by their landing's date."""
+    one, two, three = _three(box)
+    landing = box.main("feat: a (#4)")
+    box.release("1.0.1", two, only=True)
+    pr = _pr(4, "2026-12-20T10:59:58Z", landing=landing, landingDated=True)
+    (got,) = _place(box, [pr], three)
+    assert got["frCommit"] == one
+
+
 def _changes() -> Any:
     sys.path.insert(0, str(SCRIPTS))
     spec = importlib.util.spec_from_file_location("changes_for_place", SCRIPTS / "changes.py")

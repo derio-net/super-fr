@@ -17,8 +17,9 @@ commit with neither is a direct push, or a release commit, and holds nothing.
 Under quiet each merged PR's record also says where `fr` stood for it, by the forge's push log
 (`fr.release_fragments.place`, spec 2026-12-batch-release-fragment-pin): `frCommit`, the
 commit its fragment is read at, and `frPrevious`, where `fr` stood at the previous merge from
-its head. The check before the tag places them with the same code from the same inputs. A
-slot's own PRs are read at the `fr` tip. A PR that cannot be placed builds no slot.
+its head. The check before the tag places them with the same code from the same inputs. A PR
+dated by its landing commit, for the forge has no merge time for it, says so (`landingDated`).
+A slot's own PRs are read at the `fr` tip. A PR that cannot be placed builds no slot.
 """
 
 from __future__ import annotations
@@ -270,7 +271,9 @@ def _placed(
                          and p.get("baseRefName") in (None, default)]  # fmt: skip
     by_number = {int(p["number"]): p for prs in earlier.values() for p in prs}
     for record in merged:  # the forge's merge time, where it has one
-        if (known := by_number.get(int(record["number"]))) is not None:
+        if (known := by_number.get(int(record["number"]))) is None:
+            record["landingDated"] = True
+        else:
             record["mergedAt"] = known["mergedAt"]
             # A fork's fragment is filed under its owner, named only when this read lists
             # the fork's PRs: a REST one does not, and an earlier PR's fragment would then
@@ -279,13 +282,15 @@ def _placed(
     log = push_log(lambda: client.branch_moves(repo, "fr", RELEASE_PAGE_CAP))
     git_reads = RepoGit(checkout.path, f"refs/remotes/origin/{default}")
     try:
-        placed = place(merged, earlier, fr_sha, log, git_reads)
-        own = place(list(slot.values()), earlier, fr_sha, log, git_reads, unlanded=set(slot))
+        # in one call, as the check places them: a merged PR the forge closed unmerged is in
+        # no `earlier`, and may be the previous one of a slot's
+        placed = place([*merged, *slot.values()], earlier, fr_sha, log, git_reads,
+                       unlanded=set(slot))  # fmt: skip
     except (PlaceError, PlaceGitError) as exc:
         raise ReleaseProgramError(
             f"where fr stood for a merged PR cannot be told, so no slot is built: {exc}"
         ) from exc
-    return placed, {int(r["number"]): r for r in own}
+    return placed[: len(merged)], {int(r["number"]): r for r in placed[len(merged) :]}
 
 
 def release_run(
