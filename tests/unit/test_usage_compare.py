@@ -238,6 +238,15 @@ def test_v8_row_counts_phases_turns_split_findings_and_reopens(repo: Path) -> No
     assert row.reopened == 1
 
 
+def test_a_finding_that_came_back_is_counted_once() -> None:
+    from fr.usage.compare import _journal_counts
+
+    back = _finding("b", 1).model_copy(update={"same_as": "a"})
+    entries = [_finding("a", 1), _resolution("a", "refuted"), _resolution("a", "open", 2), back]
+    entries += [_resolution("b", "fixed"), _resolution("b", "open", 2), _finding("c", 2)]
+    assert _journal_counts(entries) == (2, 0, 1)
+
+
 def test_pre_v5_cursor_reads_items_and_a_v1_usage_file(repo: Path) -> None:
     row = run_row(load_run_inputs(repo, "2026-09-01-feat-old"))
     assert row.phases == 3  # the plan folder has 01-03; the cursor lists only phase/1
