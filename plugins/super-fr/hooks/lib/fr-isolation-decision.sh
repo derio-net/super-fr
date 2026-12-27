@@ -866,6 +866,31 @@ fr_strip_command_prefix() {
     -e 's/^[[:space:]]*uv[[:space:]]+run[[:space:]]+//'
 }
 
+# fr_sentinel_of <session-id>
+#   Prints the path of the session's pipeline sentinel (fr-pipeline-sentinel.sh writes it) when
+#   it is a file; non-zero otherwise, and for an id that is no file name. The one place the
+#   Claude Code guards find it.
+fr_sentinel_of() {
+  case "$1" in '' | */* | . | ..) return 1 ;; esac
+  _fr_sentinel="${FR_SENTINEL_DIR:-$HOME/.cache/fr/sentinels}/$1.json"
+  [ -f "$_fr_sentinel" ] || return 1
+  printf '%s\n' "$_fr_sentinel"
+}
+
+# fr_bound_worktree <session-id>
+#   Prints the worktree the session index (`fr.isolation.sessions`, gh#500) binds the session
+#   to, keyed on `worktree` alone, when that is a directory that still exists; non-zero
+#   otherwise, also when jq cannot read the index. The core's binding.ts `boundWorktree` is
+#   the same read.
+fr_bound_worktree() {
+  case "$1" in '' | */* | . | ..) return 1 ;; esac
+  _fr_index="${FR_SESSIONS_DIR:-${HOME:-}/.cache/fr/sessions}/$1.json"
+  [ -f "$_fr_index" ] || return 1
+  _fr_bound=$(fr_jq -r 'if type == "object" then (.worktree | strings) else empty end' <"$_fr_index" 2>/dev/null) || return 1
+  [ -n "$_fr_bound" ] && [ -d "$_fr_bound" ] || return 1
+  printf '%s\n' "$_fr_bound"
+}
+
 # fr_sentinel_lock <sentinel-path> [max-attempts]  -> 0 held, 1 not held
 # fr_sentinel_owns <sentinel-path>                 -> 0 iff this process holds it
 # fr_sentinel_unlock <sentinel-path>               -> releases only its OWN lock

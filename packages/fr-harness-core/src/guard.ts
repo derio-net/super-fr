@@ -69,7 +69,7 @@ function under(path: string, root: string): boolean {
   return `${path}/`.startsWith(`${root}/`);
 }
 
-function toplevelOf(dir: string): string | undefined {
+export function toplevelOf(dir: string): string | undefined {
   const top = git(dir, "rev-parse", "--show-toplevel");
   return top === undefined ? undefined : realDir(top);
 }

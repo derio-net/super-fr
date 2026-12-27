@@ -217,11 +217,13 @@ def _entry_major(entry: Mapping[str, Any]) -> int | None:
 
 def resume_brief(run: str, branch: str, release: str) -> str:
     """The fresh session's brief: continue *run* on *branch* from its cursor and journal."""
+    from fr.triage.batch_dispatch import NO_APPROVAL_LINE
+
     return (
         f"Continue run {run} on branch `{branch}`: its session was re-homed onto fr "
         f"{release}, whose major differs from the fr the run started with.\n"
         f"Check out `{branch}`, run `fr pickup --run {run}` and follow the brief it prints, "
-        "in order. Do not start a new run."
+        f"in order. Do not start a new run.\n\n{NO_APPROVAL_LINE}"
     )
 
 

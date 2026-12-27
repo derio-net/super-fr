@@ -9,7 +9,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.triage.ops_pre_pass import OpsPreUnreadError, ops_pre_verified
+from fr.gh import GhError
+from fr.real_ghrestclient import _is_404
+from fr.triage.ops_pre_pass import (
+    OpsPreUnreadError,
+    counted_labels,
+    ops_pre_verified,
+    vouched_passes,
+)
+
+from tests.unit.gate_pass_table import COMMENTS_OFF, ROWS, Row
 
 REPO = "o/r"
 A = "a" * 40
@@ -182,3 +191,114 @@ def test_a_clean_merge_of_origin_main_after_the_pass_is_verified(tmp_path: Path)
     _git(root, "update-ref", "-d", "refs/remotes/origin/main")
     with pytest.raises(OpsPreUnreadError):
         ops_pre_verified(Client(a), REPO, 9, LABELS, merged_head=merged, follows=follows)
+
+
+# -- post-merge passes (spec 2026-12-batch-only-operator-approves R7) ------------------------
+
+
+class PassClient:
+    """A forge for one merged PR of the shared table (`gate_pass_table.ROWS`)."""
+
+    def __init__(self, row: Row) -> None:
+        self.events: list[dict[str, Any]] | Exception = [
+            {"event": event, "label": label, "actor": actor, "created_at": at}
+            for event, label, actor, at in row.events
+            or [("labeled", n, a, "2026-12-01T00:00:00Z") for n, a in row.adders.items()]
+        ]  # fmt: skip
+        self.perms: dict[str, str | Exception] = dict(row.perms)
+        self.comments: list[dict[str, Any]] | Exception = [
+            {"body": body, "author": author, "is_bot": author in row.apps,
+             "association": row.associations.get(author, "MEMBER")}
+            for author, body in row.comments
+        ]  # fmt: skip
+        self.settings: str | Exception | None = COMMENTS_OFF if row.comments_off else None
+        self.reads: list[str] = []
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        self.reads.append("events")
+        if isinstance(self.events, Exception):
+            raise self.events
+        return self.events
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        got = self.perms.get(login, "read")
+        if isinstance(got, Exception):
+            raise got
+        if got.startswith("gh: "):  # the failed read's text, judged as the clients do
+            if _is_404(failed := GhError(got, stderr=got)):
+                return "none"
+            raise failed
+        return got
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+        self.reads.append("comments")
+        if isinstance(self.comments, Exception):
+            raise self.comments
+        return self.comments
+
+    def read_file(self, repo: str, path: str) -> str:
+        self.reads.append("settings")
+        if isinstance(self.settings, Exception):
+            raise self.settings
+        if self.settings is None:
+            raise RuntimeError("HTTP 404: Not Found")
+        return self.settings
+
+
+@pytest.mark.parametrize("name", sorted(ROWS))
+def test_a_pass_counts_by_the_shared_table(name: str) -> None:
+    row = ROWS[name]
+    if row.counted is None:
+        with pytest.raises(OpsPreUnreadError):
+            vouched_passes(PassClient(row), REPO, 9, list(row.labels))
+        return
+    assert vouched_passes(PassClient(row), REPO, 9, list(row.labels)) == row.counted
+
+
+def test_a_pr_with_no_pass_label_costs_no_read() -> None:
+    client = PassClient(ROWS["label and comment"])
+    assert vouched_passes(client, REPO, 9, ["gate:tester", "approved-fr"]) == ()
+    assert counted_labels(client, REPO, 9, ["gate:tester"]) == ["gate:tester"]
+    assert client.reads == []
+
+
+@pytest.mark.parametrize("broken", ["events", "permission", "comments", "settings"])
+def test_a_pass_read_that_fails_is_unknown(broken: str) -> None:
+    client = PassClient(ROWS["label and comment"])
+    if broken == "events":
+        client.events = RuntimeError("events: HTTP 502")
+    elif broken == "permission":
+        client.perms = {"op": RuntimeError("permission: HTTP 502")}
+    elif broken == "comments":
+        client.comments = RuntimeError("comments: HTTP 502")
+    else:
+        client.settings = RuntimeError("settings: HTTP 502")
+    with pytest.raises(OpsPreUnreadError, match="gate passes could not be verified.*502"):
+        vouched_passes(client, REPO, 9, ["gate:tester-passed"])
+
+
+@pytest.mark.parametrize(
+    ("labels", "counted"),
+    [
+        (["gate:tester", "gate:tester-passed"], ["gate:tester"]),
+        (["gate:tester-passed"], ["gate:tester"]),
+        (["gate:ops-post-passed", "approved-fr"], ["gate:ops-post", "approved-fr"]),
+        (["gate:ops-post@prod-passed"], ["gate:ops-post@prod"]),
+        (["gate:devops", "gate:devops-passed"], ["gate:devops"]),
+        (["gate:devops-passed"], ["gate:devops"]),
+        (["gate:tester", "gate:ops-post@Prod-passed"], ["gate:tester"]),  # malformed: dropped
+    ],
+)
+def test_an_uncounted_pass_becomes_its_hold_again(labels: list[str], counted: list[str]) -> None:
+    from fr.labels import held_gates, without_unvouched_passes
+
+    assert without_unvouched_passes(labels, ()) == counted
+    assert held_gates(counted) or not counted
+    assert without_unvouched_passes(labels, labels) == labels
+
+
+def test_counted_labels_hold_a_hand_swapped_pass_and_keep_a_counted_one() -> None:
+    swapped = PassClient(ROWS["a hand-swapped label"])
+    assert counted_labels(swapped, REPO, 9, ["gate:tester-passed"]) == ["gate:tester"]
+    ok = PassClient(ROWS["label and comment"])
+    assert counted_labels(ok, REPO, 9, ["gate:tester-passed"]) == ["gate:tester-passed"]

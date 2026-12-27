@@ -47,7 +47,7 @@ from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify
 from fr.triage.errors import TriageError
-from fr.triage.gated_merged import Typed, Vouch
+from fr.triage.gated_merged import Typed
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.handback_rules import fresh_sessions
 from fr.triage.model import (
@@ -128,11 +128,13 @@ class _NotedPatchIds:
 
     def __init__(self, reader: PatchIdOf, noted: Callable[[int, str, str], None]) -> None:
         self._reader, self._noted = reader, noted
+        self._ids: dict[tuple[int, str], str | None] = {}
+        self._clean: dict[tuple[int, str, str], bool | None] = {}
         since = getattr(reader, "clean_since", None)
         self.clean_since = None if since is None else partial(self._since, since)
 
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
-        found = self._reader(pr, head, fresh=fresh)
+        found = self._ids[pr, head] = self._reader(pr, head, fresh=fresh)
         if not found:
             self._note(pr, head)
         return found
@@ -143,10 +145,22 @@ class _NotedPatchIds:
     def _since(
         self, since: Callable[[int, str, str], bool | None], pr: int, approved: str, head: str
     ) -> bool | None:
-        clean = since(pr, approved, head)
+        clean = self._clean[pr, approved, head] = since(pr, approved, head)
         if clean is None:
             self._note(pr, head)
         return clean
+
+    def answered(self) -> PatchIdOf:
+        """What this reader answered so far, for a page: it asks git nothing, and what the pass
+        never asked is None, unread."""
+
+        def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
+            return self._ids.get((pr, head))
+
+        of.clean_since = lambda pr, approved, head: self._clean.get(  # type: ignore[attr-defined]
+            (pr, approved, head)
+        )
+        return of
 
 
 class ReadsMixin(DriverState):
@@ -245,6 +259,14 @@ class ReadsMixin(DriverState):
 
             self._patch_ids[repo] = _NotedPatchIds(reader, noted)
         return self._patch_ids[repo]
+
+    def _page_ids(self) -> dict[str, PatchIdOf]:
+        """The diffs this pass compared, by repo, for the pages it writes (`read_board`)."""
+        return {
+            repo: ids.answered()
+            for repo, ids in self._patch_ids.items()
+            if isinstance(ids, _NotedPatchIds)
+        }
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
         """The snapshot's patch-id reader for the PR in *view*: none unless it is open (R12:
@@ -409,19 +431,6 @@ class ReadsMixin(DriverState):
             except (GitError, TriageError) as exc:
                 unread[repo] = exc_reason(exc)
         return read, unread
-
-    def _gate_vouch(self, facts: Facts) -> Vouch:
-        """The waiting list's vouch reader (review t8-a2): a merged PR's post-merge pass labels
-        that a write-access, non-bot account added, through the one reader the release reads
-        (`fr.triage.ops_pre_pass.vouched_passes`) on the repo's client. `gated_reads` asks it
-        only for a PR inside the window that carries a pass; a failed read raises, and the
-        repo is then unread with its reason."""
-        from fr.triage import ops_pre_pass
-
-        def vouch(repo: str, number: int, labels: Sequence[str]) -> Sequence[str]:
-            return ops_pre_pass.vouched_passes(self.client(facts, repo), repo, number, labels)
-
-        return vouch
 
     def _gate_typed(self, facts: Facts) -> Typed:
         """The waiting list's typed reader (spec 2026-12-batch-workflow-solo §D): what a merged

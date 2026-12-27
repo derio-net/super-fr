@@ -646,7 +646,7 @@ def _planless_journal(
 def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]:
     """The post-merge unit's order read (gates-and-queue R29d): the default branch's
     first-parent log in the base checkout and the forge's gate-labelled merged PRs."""
-    from fr.ops.order import earlier_open
+    from fr.ops.order import earlier_open, order_window
     from fr.triage.gitseam import git
 
     t = g.target
@@ -657,7 +657,10 @@ def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]
         return out.splitlines()
 
     def read(instance: str) -> list[tuple[int, tuple[str, ...]]]:
-        return earlier_open(t.repo, t.pr, instance, forge=g.forge, git=subjects)
+        return earlier_open(
+            t.repo, t.pr, instance, forge=g.forge, git=subjects,
+            window=lambda: order_window(t.primary),
+        )  # fmt: skip
 
     return read
 

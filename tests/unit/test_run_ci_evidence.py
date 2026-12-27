@@ -977,8 +977,8 @@ def test_a_stranded_gate_on_a_branch_label_the_default_lacks_names_it(tmp_path: 
 
     assert (
         "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not "
-        "declare: add `ci:run` to the PR by hand and run `fr pr request-ci`, mark the PR ready, "
-        "or merge the default branch if it renamed the label" in str(exc.value)
+        "declare: add `ci:run` to the PR by hand and run `fr pr request-ci`, ask the operator to "
+        "mark the PR ready, or merge the default branch if it renamed the label" in str(exc.value)
     )
     assert request.calls == []
 

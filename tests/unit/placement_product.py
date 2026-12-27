@@ -83,6 +83,12 @@ class FakeForge:
             raise RuntimeError("HTTP 401")
         return list(self.prs.get(branch, []))
 
+    def vouched_passes(self, pr: MergedPr) -> tuple[str, ...]:
+        """Every pass label counts: fr passed each gate."""
+        from fr.labels import post_merge_passes
+
+        return post_merge_passes(pr.labels)
+
 
 class Product:
     """A product clone with feature roots below *space*'s root, committed and pushed in

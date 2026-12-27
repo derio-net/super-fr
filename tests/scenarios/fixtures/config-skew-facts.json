@@ -1,5 +1,5 @@
 {
-  "schema": 26,
+  "schema": 27,
   "scope": "example-org",
   "kind": "org",
   "collected_at": "2026-10-12T00:00:00Z",
@@ -31,6 +31,7 @@
   "gated_prs": [],
   "gated_unread": [],
   "passed_prs": [],
+  "passed_cut": {},
   "ignored_claims": [],
   "state_repo_declared": {},
   "other_parents": {},

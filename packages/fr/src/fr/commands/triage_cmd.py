@@ -44,7 +44,8 @@ from fr.ghclient import GhClient
 from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
 from fr.triage import placement_notice
-from fr.triage.approval import approval_label_missing
+from fr.triage.approval import PatchIdOf
+from fr.triage.approval_labels import approval_label_missing
 from fr.triage.batch import (
     batch_item_id,
     batch_repo,
@@ -760,20 +761,25 @@ def collect_into(
 
 def ledger_branches(batches: Iterable[Batch]) -> list[tuple[str, str, datetime]]:
     """The gate-ledger branches (exit-gates §D Facts, p4-r7): `(repo name, branch,
-    dispatched at)` of each dispatched, uncancelled batch with no close-out event. A
-    close-out is started only once no gate holds the batch, so its labels are settled."""
+    dispatched at)` of each dispatched, uncancelled batch with no close-out event, and of each
+    closed-out one that such a batch waits for (`after`): the pass-label lists are cut, so they
+    may not hold an old batch's PR."""
+    batches = list(batches)
+    done = {b.id for b in batches if any(isinstance(e, CloseoutEvent) for e in b.events)}
+    awaited = {dep for b in batches if b.id not in done for dep in b.after}
     return [
         entry
         for b in batches
-        if not any(isinstance(e, CloseoutEvent) for e in b.events)
+        if b.id not in done or b.id in awaited
         for entry in _dispatched_branch(b)
     ]
 
 
 def known_settled_labels(previous: Facts | None) -> dict[tuple[str, int], list[str]]:
     """Merged PRs whose labels the previous facts read with no gate held (none, or every
-    one passed), by (repo, number) (p4-r7): a pass label is never taken back, so they are
-    carried rather than read again."""
+    one passed by a pass that counts, `PullRequest.gate_labels`), by (repo, number) (p4-r7):
+    a pass label is never taken back, so they are carried rather than read again. A pass
+    label that did not count, or whose count was not read, is read again."""
     from fr.labels import gate_held
     from fr.triage.collect import linked_prs_all
 
@@ -784,7 +790,10 @@ def known_settled_labels(previous: Facts | None) -> dict[tuple[str, int], list[s
     return {
         (p.repo, p.number): list(p.labels)
         for p in every
-        if p.state == "MERGED" and p.labels is not None and not gate_held(p.labels)
+        if p.state == "MERGED"
+        and p.labels is not None
+        and (counted := p.gate_labels()) is not None
+        and not gate_held(counted)
     }
 
 
@@ -1419,6 +1428,7 @@ def write_backlog(
     matrix: Path | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
+    driver_ids: Mapping[str, PatchIdOf] | None = None,
 ) -> PageWritten:
     """Render the Backlog and Issues pages into the state directory *target* from the
     facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
@@ -1426,7 +1436,7 @@ def write_backlog(
     judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
     (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in
-    and with the re-runs a driver knows of (*rerun_memo*); what could not be read is a page
+    and with what a driver knows (*rerun_memo*, *driver_ids*); what could not be read is a page
     note. Raises `TriageError` for a broken
     manifest. Takes no snapshot into the store: the caller stores the one it returns, or not."""
     from fr.commands.triage_kanban_cmd import (  # it imports this
@@ -1463,7 +1473,7 @@ def write_backlog(
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
         backlog_notes = [*backlog_notes, *unread]
-    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, driver_ids)
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,

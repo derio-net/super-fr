@@ -60,7 +60,8 @@ the older `fr-queue:release` is read as the same pass).
 forge's own UI, which is why the label is the ledger and not a lock. A pull request that
 merged while its `ops-pre` was not passed holds the final release, and `fr release status`
 names it. A pass counts only when a person with write access added the label and wrote the
-marker: a label on its own holds the release too.
+marker: a label on its own holds the release too. A post-merge pass label needs the same,
+[below](#what-a-pass-label-needs).
 
 These two gates replace the one `devops` gate of earlier versions. fr still reads that old
 name everywhere it was written, as `ops-post`: in a spec, a journal, a strategy, a label, a
@@ -114,8 +115,9 @@ When fr delivers the run, it puts a `verification:<kind>` label and a `gate:<gat
 for each post-merge gate on the pull request. With environments, there is one label for each
 instance, such as `gate:tester@prod`. A gate is **held** while the pull request has
 `gate:<g>` and no `gate:<g>-passed`; an instance is held the same way, and a held instance
-holds the release as the plain gate does. The passed label is the record of a pass, and nothing
-removes it. A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
+holds the release as the plain gate does. The passed label is the record of a pass. fr
+removes one only when it does not count, just before it passes that gate again ([what a pass
+label needs](#what-a-pass-label-needs)). A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
 (an environment name starts with a lower-case letter), still holds its gate, and no passed label
 releases it: change the label to a correct one. The board names such a label. Under the
 `repo` placement nothing about a gate lives in a file in the repo, so passing one needs no
@@ -191,7 +193,9 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   the operations of the run's plan cannot be read, it says the same of each ops gate. The way out under quiet:
   walk the gate and pass it with `fr gate pass`. Under stealth, `fr gate pass` and the walkers'
   pass are refused in a stealth workspace: the walker records the walk, and a person with write
-  access to the target changes the label, for example `gate:tester` to `gate:tester-passed`.
+  access to the target changes the label, for example `gate:tester` to `gate:tester-passed`, and
+  comments `<!-- fr:gate-pass tester -->` on the pull request. Without that comment
+  [the label does not count](#what-a-pass-label-needs).
   Where fr may write no label (a stealth workspace, or `forge.labels: off`), the driver's own
   pass is refused too, and it says so once. The driver also passes no gate that a run's
   obligations marker (above) says is owed: its walker passes it, or `fr gate pass --run <id>`.
@@ -236,6 +240,32 @@ print the accepted form. A spec that already merged is not asked again: record i
 `fr:owed` trackers fr filed for that pull request and gate. **The recorded pass stands
 even if a tracker stays open.** It does not authorize closing a GitHub parent while
 a child is open or the child list cannot be verified.
+
+### What a pass label needs
+
+A post-merge pass label, such as `gate:tester-passed` or `gate:ops-post@prod-passed`, counts
+only when two things are true. A login with write access, and no bot, added the label last.
+And a comment by such a login opens with the `fr:gate-pass` marker of the same gate instance.
+`fr gate pass` and both walkers write that comment. A label that someone swapped in by hand has
+none, so it passes nothing. Its gate still holds, also when the `gate:<g>` label is gone. Every
+reader of the gates applies this rule: `fr release status`, the release check, the train's
+release, the merge queue's list of gated pull requests, the driver's close-out, a batch that
+waits for another, the board, both walkers and the acceptance matrix. When fr cannot read the
+comments, who added the label or the repo's settings, whether the gate passed is unknown, and
+nothing treats it as passed. With `forge.comments: off`, no pass leaves a comment, so the label
+alone counts.
+
+This stops a careless swap. It does not stop a login with write access that also writes the
+`fr:gate-pass` comment by hand: fr cannot tell who typed a comment.
+
+A gate whose pass label does not count is held, so you pass it as any held gate: with its
+walker or `fr gate pass`. The pass makes its usual checks. It first puts the `gate:<g>` label
+back in place of the pass label, then comments and adds the pass label again. The forge records
+no one for a label that is already on, so only this new add makes the pass count. When a step
+fails after the hold went back, the gate stays held, and you run the pass again. `collect` keeps
+its answer for a pull request whose pass labels all count, at least until that pull request
+changes, also when the login that passed the gate loses its access. A pass label that did not count, or that it
+could not check, it checks again each time it reads the repo.
 
 After the pull request's last gate, fr reads `queue.release` from the fetched default
 branch of `origin` (under quiet, `origin/fr-config`). With `train`, the driver

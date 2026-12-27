@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
+    UNREAD_HERE,
     ApprovalVerdict,
     Unlabelled,
     Void,
@@ -36,7 +37,11 @@ from fr.triage.approval import (
     approval_verdict,
     conflict_waits,
     ended_by_label,
+    entry_approvals,
     is_approved,
+    live_approval,
+    not_read,
+    unread_why,
     voided_at,
 )
 from fr.triage.batch import (
@@ -70,7 +75,7 @@ from fr.triage.batch_drive import _dispatch_key as dispatch_key
 from fr.triage.batch_drive import (
     finished_waves as finished_waves,
 )
-from fr.triage.batch_drive_types import Action, LivePr
+from fr.triage.batch_drive_types import Action, LivePr, RerunVerdict
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.epics import EpicRelationships
@@ -94,6 +99,8 @@ from fr.triage.model import (
     Facts,
     Judgement,
     Judgements,
+    PullRequest,
+    QueueEntryRef,
     RedHandbackEvent,
     Severity,
 )
@@ -200,10 +207,11 @@ def drive_snapshot(
     *final_envs* are the environments the caller read from a clone with the driver's own
     reader (`fr.triage.final_envs`, `board_final_envs`): a repo it holds no answer for is
     unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4). *gated* is the
-    waiting list's window and vouch reader, read as the driver reads them (`board_gated`,
+    waiting list's window and typed reader, read as the driver reads them (`board_gated`,
     review t8 leftovers B1, A2): a repo it has no window for holds every gated PR, and says
     so. *reads* are the driver's live answers the caller read (`board_reads.read_board`):
-    a first label counts only where its adder may approve, a red PR carries
+    a first label counts only where its adder may approve (in a repo with an `approvers:` list
+    every label does, a recorded approval's and an operator entry's too), a red PR carries
     its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3)."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
@@ -211,22 +219,9 @@ def drive_snapshot(
     queue = tuple(pr_open_queue(batches, facts, judgements.issues))
     live: dict[str, LivePr] = {}
     for entry in queue:
-        none = repos.get(entry.batch.id) in ci_none
-        verdict, failing = checks_verdict([], entry.pr.checks or {}, ci_none=none)
-        live[entry.batch.id] = LivePr(
-            number=entry.pr.number,
-            state=entry.pr.state,
-            draft=entry.pr.is_draft,
-            head=entry.pr.head_oid,
-            checks=verdict,
-            failing=failing,
-            head_ref=entry.pr.head_ref,
-            trusted=True,  # the queue holds `batch_pr`s only (gh#936)
-            labels=tuple(entry.pr.labels) if entry.pr.labels is not None else None,
-            url=entry.pr.url,
-            mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
-            merge_state=entry.pr.merge_state or "",
-            files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
+        live[entry.batch.id] = _live_of(
+            entry.pr,  # the queue holds `batch_pr`s only (gh#936)
+            ci_none=repos.get(entry.batch.id) in ci_none,
             rerun=reads.reruns.get(entry.batch.id) if reads is not None else None,
         )
     merged_at: dict[str, datetime] = {}
@@ -254,6 +249,7 @@ def drive_snapshot(
     from fr.triage.operator_entries import offline_operator
 
     pending, removed = offline_operator(facts, judgements, queue_cfg, driven_by)
+    entry_verdicts = _entry_verdicts(facts, pending, reads)
     from fr.triage.gated_merged import GatedInputs, gated_reads
 
     read = gated or GatedInputs()
@@ -266,7 +262,6 @@ def drive_snapshot(
         batches,
         since=read.since,
         since_unread=since_unread,
-        vouch=read.vouch,
         typed=read.typed,
     )  # R36a: the board reads the waiting list like the driver
     return Snapshot(
@@ -291,9 +286,15 @@ def drive_snapshot(
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),
         approvals={
-            k: reads.counted(k, v) if reads is not None else v
+            k: reads.counted(k, v, listed=_listed(facts, repos.get(k)))
+            if reads is not None
+            else not_read(v)
+            if _listed(facts, repos.get(k))
+            else v
             for k, v in fact_approvals(queue).items()
-        },
+        },  # fmt: skip
+        operator_approvals=entry_verdicts,
+        queue_operator=_admitted_entries(facts, judgements, entry_verdicts, driven_by, ci_none),
         cursors=fact_cursors(queue),
         cursor_details=fact_cursor_details(queue),
         ledgers=fact_ledgers(batches, facts, stages),  # labels only: no clone (R13)
@@ -307,6 +308,81 @@ def drive_snapshot(
         queue_pending=pending,
         queue_removed=removed,
     )
+
+
+def _live_of(
+    pr: PullRequest, *, ci_none: bool, rerun: RerunVerdict | None = None
+) -> LivePr:  # fmt: skip
+    """*pr*, whose author the caller trusts, as the facts show it."""
+    verdict, failing = checks_verdict([], pr.checks or {}, ci_none=ci_none)
+    return LivePr(
+        number=pr.number,
+        state=pr.state,
+        draft=pr.is_draft,
+        head=pr.head_oid,
+        checks=verdict,
+        failing=failing,
+        head_ref=pr.head_ref,
+        trusted=True,
+        labels=tuple(pr.labels) if pr.labels is not None else None,
+        url=pr.url,
+        mergeable=pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
+        merge_state=pr.merge_state or "",
+        files=tuple(pr.files),  # queue-overlap-authority §B: the driver's order
+        rerun=rerun,
+    )
+
+
+def _listed(facts: Facts, repo: str | None) -> bool:
+    """Whether *repo* lists who approves a merge (`approvers:`)."""
+    return repo is not None and facts.config_for(repo).approvers is not None
+
+
+def _entry_verdicts(
+    facts: Facts, pending: Mapping[str, Mapping[str, datetime]], reads: BoardReads | None
+) -> dict[str, dict[str, ApprovalVerdict]]:
+    """In each repo with an `approvers:` list, the approval of every *pending* operator entry
+    whose PR carries the label: as read, else not counted. Any other repo's entries show as
+    `unapproved` until the driver's own pass, as nothing was read for them."""
+    out: dict[str, dict[str, ApprovalVerdict]] = {}
+    for repo, keys in pending.items():
+        if not _listed(facts, repo):
+            continue
+        read = reads.operators.get(repo, {}) if reads is not None else {}
+        for key in keys:
+            pr = facts.find_pr(repo, int(key.partition("#")[2]))
+            if key in read:
+                out.setdefault(repo, {})[key] = read[key]
+            elif pr is not None and APPROVED_FR.name in (pr.labels or ()):
+                out.setdefault(repo, {})[key] = UNREAD_HERE
+    return out
+
+
+def _admitted_entries(
+    facts: Facts,
+    judgements: Judgements,
+    verdicts: Mapping[str, Mapping[str, ApprovalVerdict]],
+    sid: str,
+    ci_none: Collection[str],
+) -> dict[str, tuple[tuple[LivePr, datetime | None], ...]]:
+    """`Snapshot.queue_operator` from the *verdicts* a page read: each approved entry's PR and
+    when its approval was recorded, as `operator_entries.operator_reads` hands the driver."""
+    from fr.triage.operator_entries import OPERATOR_KIND, queue_approvals
+
+    out: dict[str, tuple[tuple[LivePr, datetime | None], ...]] = {}
+    for repo, found in verdicts.items():
+        mine: list[tuple[LivePr, datetime | None]] = []
+        for key, verdict in found.items():
+            pr = facts.find_pr(repo, int(key.partition("#")[2]))
+            if pr is None or not is_approved(verdict):
+                continue
+            entry = QueueEntryRef(pr=pr.number, kind=OPERATOR_KIND)
+            events = entry_approvals(entry, queue_approvals(judgements, repo, sid))
+            recorded = live_approval(events, pr.number)
+            mine.append((_live_of(pr, ci_none=repo in ci_none), recorded.at if recorded else None))
+        if mine:
+            out[repo] = tuple(mine)
+    return out
 
 
 def fact_approvals(queue: Iterable[QueueEntry]) -> dict[str, ApprovalVerdict]:
@@ -462,8 +538,8 @@ def needs_you(
         approval = snap.approvals.get(entry.batch.id)
         if verdict != "green" or (approval is not None and is_approved(approval)):
             continue
-        if isinstance(approval, Waiting):
-            continue  # queue-followups R2: labelled; its conflict Need speaks for it
+        if isinstance(approval, Waiting) or unread_why(approval):
+            continue  # R2: its conflict Need speaks for it; or its label is the driver's to read
         if conflict_at(entry.batch, live.head if live is not None else pr.head_oid) is not None:
             continue  # R18: conflicting at its head: handed back, or the merge-conflict need
         if pr.cursor is not None and pr.cursor.pre_ops_unread in PLANLESS_HELD:

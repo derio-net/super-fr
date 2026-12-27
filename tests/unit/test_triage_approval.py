@@ -1030,7 +1030,7 @@ def test_a_head_that_changed_the_diff_after_the_label_is_unapproved() -> None:
     assert got == {
         "a": Unlabelled(
             "head moved after the approval: the diff changed; "
-            "remove the approval label and add it again at the current head"
+            "an approver removes the approval label and adds it again at the current head"
         )
     }
     assert any("head moved after the approval" in line for line in said)
@@ -1155,21 +1155,22 @@ def test_a_queue_entry_is_recorded_at_the_labelled_head_too() -> None:
     assert recorded == [] and isinstance(verdict, Unlabelled) and at is None
 
 
-@pytest.mark.parametrize("refused_by", ["untrusted_label", "labelled_first"])
+@pytest.mark.parametrize("refused_by", ["approval_adder", "labelled_first"])
 def test_a_refusals_second_cause_at_one_head_is_said_too(
     monkeypatch: pytest.MonkeyPatch, refused_by: str
 ) -> None:
     """super-fr#2254: a failed read, then the real refusal, at the same head: each once."""
     from fr.triage import approval
     from fr.triage.approval import Refused
+    from fr.triage.label_trust import Trusted, Uncounted
 
     causes = iter(["the forge timed out", "the forge timed out", "x holds read", "x holds read"])
 
     def refuse(*_a: Any, **_k: Any) -> Any:
         why = next(causes)
-        return why if refused_by == "untrusted_label" else Refused(why)
+        return Uncounted(why) if refused_by == "approval_adder" else Refused(why)
 
-    monkeypatch.setattr(approval, "untrusted_label", lambda *a, **k: None)
+    monkeypatch.setattr(approval, "approval_adder", lambda *a, **k: Trusted("operator"))
     monkeypatch.setattr(approval, refused_by, refuse)
     forge = _Lifecycle({"state": "OPEN", "head_oid": "H", "labels": [LABEL]})
     said: list[str] = []

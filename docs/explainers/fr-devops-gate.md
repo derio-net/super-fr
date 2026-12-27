@@ -157,8 +157,10 @@ longer closes it. Only its live check, or evidence recorded after the merge, doe
 brings in from the default branch do not count either. If this happens at stage 5, 6 or 7,
 the run goes back to stage 4 and applies those ops again before anything later runs. If only
 the Test Plan changed at stage 6 or 7, the run goes back to stage 5 and asks about the steps
-again. A `gate:ops-post-passed` label that stage 6 has not recorded counts only when nothing on
-the updated workspace still holds the gate; otherwise stage 6 stops and names what holds it.
+again. A `gate:ops-post-passed` label that stage 6 has not recorded counts only when it counts
+at all ([what a pass label needs](fr-exit-gates.md#what-a-pass-label-needs)) and nothing on
+the updated workspace still holds the gate. If something still holds the gate, stage 6 stops
+and names it. If only the label does not count, stage 6 passes the gate again.
 If the ops branch already has the commit and still differs from it, the stage stops and asks
 you to fix it by hand. If the plan directory is not on the default branch, the stage stops and
 names it.

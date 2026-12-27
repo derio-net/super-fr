@@ -97,6 +97,8 @@ class PlanEntry(_Strict):
     """The delivering PR already carries `gate:<gate>-passed` (computed, refreshed on every dry
     run; gh#1322). Informational: `--yes` re-reads the PR's labels itself, never re-gates a
     passed PR, and files the item's tracker as tracked only."""
+    gate_unread: str = ""
+    """Why whether that pass label counts was not read; "" when it was, or there is none."""
 
     @field_validator("decision", "default_decision")
     @classmethod

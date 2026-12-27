@@ -1,7 +1,7 @@
-// fr-opencode-plugin sha256:30c77fc57729573ca367dc7860c9f577e79cd69bded11f1d24413ffd7c144999 body:62a7d4a991184f8cd26efa5b9d19046593bf263ebbc904199d45e722f0a2650c
+// fr-opencode-plugin sha256:184ca47339a056ae2f609e581d972c826da944170d13e99bd8d1c2332e48473a body:8acf96f22fb20df9a89565c050667167888f2de61c616509ada3d71f2dafa4dc
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
-import { dirname as dirname5, isAbsolute as isAbsolute7, join as join10 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute7, join as join12 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-harness-core/src/git.ts
@@ -1213,17 +1213,243 @@ function decideUnresolvableTarget(directory) {
   return "fr-isolation: edit with an unresolvable patch target blocked";
 }
 
+// packages/fr-harness-core/src/approval.ts
+import { statSync as statSync7 } from "fs";
+import { join as join8 } from "path";
+
+// packages/fr-harness-core/src/binding.ts
+import { readFileSync as readFileSync4, statSync as statSync6 } from "fs";
+import { join as join7 } from "path";
+function sessionsDir(env = process.env) {
+  const override = env.FR_SESSIONS_DIR;
+  if (typeof override === "string" && override !== "")
+    return override;
+  const home = env.HOME;
+  return typeof home === "string" && home !== "" ? join7(home, ".cache", "fr", "sessions") : undefined;
+}
+function indexableSession(sessionID) {
+  return sessionID !== "" && !sessionID.includes("/") && sessionID !== "." && sessionID !== "..";
+}
+function boundWorktree(sessionID, env = process.env) {
+  try {
+    if (!indexableSession(sessionID))
+      return;
+    const dir = sessionsDir(env);
+    if (!dir)
+      return;
+    const index = JSON.parse(readFileSync4(join7(dir, `${sessionID}.json`), "utf8"));
+    if (typeof index !== "object" || index === null || Array.isArray(index))
+      return;
+    const worktree = index.worktree;
+    if (typeof worktree !== "string" || worktree === "")
+      return;
+    return statSync6(worktree).isDirectory() ? worktree : undefined;
+  } catch {
+    return;
+  }
+}
+
+// packages/fr-harness-core/src/approval.ts
+var ADDED = "((pre)?approved-fr|fr-queue:release|gate:[^ ,]*-passed)";
+var MUTATION = /(merge|enqueue)PullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|(add|remove|clear)Labels(To|From)Labelable/;
+var STDIN = /(^|[ /;&|(])(sh|bash|zsh)( +-[^ ]+| +pipefail)*( +-s .*)? *<</;
+var PIPED = /[|] *([^ ]*\/)?(sh|bash|zsh)( +-[^ ]+)* *($|[;&|)])/;
+var HIDDEN = { " ": "\x01", "\t": "\x02" };
+var hide = (c) => HIDDEN[c] ?? c;
+var show = (w) => w.replaceAll("\x01", " ").replaceAll("\x02", "\t");
+function script(s) {
+  const lines = s.split(`
+`);
+  let out = "";
+  for (let i = 0;i < lines.length; i += 1) {
+    out += `${lines[i]}
+`;
+    const doc = /<<-? *["'\\]?([A-Za-z_][A-Za-z0-9_-]*)/.exec(lines[i]);
+    if (!doc || STDIN.test(lines[i]) || PIPED.test(lines[i].slice(doc.index)))
+      continue;
+    const end = lines.findIndex((line, j) => j > i && line.replace(/^\t+/, "") === doc[1]);
+    if (end > 0)
+      i = end;
+  }
+  return out.replaceAll("\\\n", "");
+}
+function scan(s) {
+  const commands = [];
+  const open = [{ text: "", quote: "", by: "" }];
+  let before = "";
+  for (let i = 0;i < s.length; i += 1) {
+    let c = s[i];
+    const at = open[open.length - 1];
+    if (at.quote === "'")
+      c === "'" ? at.quote = "" : at.text += hide(c);
+    else if (c === "\\") {
+      i += 1;
+      at.text += hide(s[i] ?? "");
+      c = "";
+    } else if (c === "`" ? at.by !== "`" : c === "(" && (at.quote === "" || before === "$"))
+      open.push({ text: "", quote: "", by: c });
+    else if (at.quote === '"')
+      c === '"' ? at.quote = "" : at.text += hide(c);
+    else if (open.length > 1 && c === (at.by === "(" ? ")" : "`")) {
+      commands.push(at.text);
+      open.pop();
+      open[open.length - 1].text += "\x01";
+    } else if (c === '"' || c === "'")
+      at.quote = c;
+    else if (c === "#" && /(^|[ \t])$/.test(at.text))
+      while (i + 1 < s.length && s[i + 1] !== `
+`)
+        i += 1;
+    else if (/[\n;&|)]/.test(c)) {
+      commands.push(at.text);
+      at.text = "";
+    } else
+      at.text += c;
+    before = c;
+  }
+  return commands.concat(open.reverse().map((at) => at.text));
+}
+function judge(cmd, queue) {
+  const words = cmd.split(/[ \t]+/).filter(Boolean);
+  let [word, wrapped, alone, i] = ["", false, false, 0];
+  for (;i < words.length; i += 1) {
+    const w = words[i];
+    word = w.replace(/^.*\//, "");
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || /^(if|then|elif|else|do|while|until|!|[{])$/.test(word))
+      continue;
+    if (/^(env|command|exec|nohup|time|timeout|sudo|xargs)$/.test(word))
+      wrapped = true;
+    else if (word === "uv" && words[i + 1] === "run")
+      [wrapped, i] = [true, i + 1];
+    else if (word === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec")
+      [wrapped, alone, i] = [true, true, i + 2];
+    else if (wrapped && /^(-[Iu]|--project|--repo|--branch)$/.test(w))
+      i += 1;
+    else if (!wrapped || !/^(-|[0-9.]+[smh]?$)/.test(w))
+      break;
+  }
+  const rest = words.slice(i + 1);
+  if (alone && /[\x01\x02]/.test(words[i] ?? ""))
+    queue.push(show(words[i]));
+  else if (word === "eval")
+    queue.push(rest.map(show).join(" "));
+  else if (/^(sh|bash|zsh)$/.test(word)) {
+    const c = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
+    if (c >= 0 && c < rest.findIndex((w) => !/^([-+]|pipefail$)/.test(w)))
+      queue.push(show(rest[c + 1]));
+  } else if (word === "gh") {
+    const t = ` ${rest.join(" ")} `.replace(/[\x01\x02]/g, "").replace(/ (-R|--repo)[ =][^ ]+/g, "");
+    if (!/ (--help|-h) /.test(t))
+      return gh(t.toLowerCase(), queue[0]);
+  }
+  return;
+}
+function gh(t, all) {
+  const [sub, verb] = t.trim().split(" ");
+  const label = (what, re, text = t) => {
+    const word = new RegExp(re).exec(text)?.[0].slice(0, -1).replace(/.*[ =,]/, "").replace(/^-l/, "");
+    return word && `gh ${sub} ${what} ${word}`;
+  };
+  if (/^ pr merge /.test(t) && !t.includes(" --disable-auto "))
+    return "gh pr merge";
+  if (/^ pr ready /.test(t) && !t.includes(" --undo "))
+    return "gh pr ready";
+  if (/^ (pr|issue) edit /.test(t)) {
+    const passless = t.replace(/gate:[^ ,]*-passed/g, "");
+    return label("edit --add-label", ` --add-label[ =]([^ ]*,)?${ADDED}[ ,]`) ?? label("edit --remove-label", " --remove-label[ =]([^ ]*,)?gate:[^ ,]+[ ,]", passless);
+  }
+  if (/^ (pr|issue) (create|new) /.test(t))
+    return label("create --label", ` (--label[ =]|-l[ =]?)([^ ]*,)?${ADDED}[ ,]`);
+  if (/^ label (delete|edit) /.test(t) || /^ label create /.test(t) && / (--force|-f) /.test(t))
+    return label(verb, ` (${ADDED}|gate:[^ ]+) `);
+  if (sub !== "api")
+    return;
+  if (/ \/?graphql /.test(t)) {
+    const mutation = MUTATION.exec(all) ?? (all.includes("labelIds") ? /update(PullRequest|Issue)/.exec(all) : null);
+    return mutation ? `gh api graphql ${mutation[0]}` : undefined;
+  }
+  const method = / (-x ?|--method[ =])([a-z]+) /.exec(t)?.[2] ?? (/ (-f|--field|--raw-field|--input)/.test(t) ? "post" : "get");
+  if (method === "get")
+    return;
+  const route = t.replaceAll("%3a", ":");
+  const labels = / [^ =]*\/issues\/[^ /]*\/labels(\/[^ ]*)? /.exec(route);
+  const name = labels?.[1]?.slice(1);
+  const refused = name ? method === "delete" && name.startsWith("gate:") && !name.endsWith("-passed") : method !== "post" || new RegExp(ADDED).test(all.toLowerCase());
+  const hit = / [^ =]*\/pulls\/[^ /]*\/merge /.exec(route) ?? (refused ? labels : null);
+  return hit ? `gh api ${method.toUpperCase()}${hit[0].slice(0, -1)}` : undefined;
+}
+function matchApprovalCommand(command) {
+  try {
+    if (!command.includes("gh"))
+      return;
+    const queue = [command];
+    for (let next = 0;next < queue.length; next += 1) {
+      for (const cmd of scan(script(queue[next]))) {
+        const matched = judge(cmd, queue);
+        if (matched)
+          return matched;
+      }
+    }
+  } catch {}
+  return;
+}
+function isDir3(path) {
+  try {
+    return statSync7(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function livePipeline(id) {
+  if (!id || id.includes("/"))
+    return;
+  const sentinel = sentinelPath(id);
+  const repoRoot = readRepoRoot(sentinel);
+  const listed = readWorkspaces(sentinel);
+  if (!repoRoot)
+    return;
+  if (listed.length === 0)
+    return `its fr pipeline is live in ${repoRoot} and lists no workspace; a new session works on no run`;
+  const ws = listed.map((entry) => join8(frHome(), ".cache", "fr", entry)).find(isDir3);
+  return ws && `its fr pipeline is live in ${ws}; a new session works on no run, and \`fr isolation down --branch <branch>\` only for a workspace that is this session's own and whose work is over`;
+}
+function runWorkspace(sessionIDs, directory) {
+  for (const id of sessionIDs) {
+    const bound = boundWorktree(id);
+    if (bound)
+      return `bound to workspace ${bound}; once that work is over, \`fr isolation detach --session ${id}\` unbinds it`;
+  }
+  for (const id of sessionIDs) {
+    const live = livePipeline(id);
+    if (live)
+      return live;
+  }
+  return markerValid(directory) ? `it sits in workspace ${toplevelOf(directory)}` : undefined;
+}
+function approvalRefusal(matched, why) {
+  return `fr-approval-guard: this session works on an fr run (${why}), so it may not run \`${matched}\`. ` + "Merging a PR, marking one ready, adding approved-fr, preapproved-fr or a gate's pass label, and " + "removing a gate's label are the operator's, or a session's outside the run: ask the operator.";
+}
+async function decideApproval(command, directory, sessionIDs) {
+  try {
+    const matched = matchApprovalCommand(command);
+    const why = matched && runWorkspace(await sessionIDs(), directory);
+    return matched && why ? approvalRefusal(matched, why) : undefined;
+  } catch {
+    return;
+  }
+}
+
 // packages/fr-harness-core/src/push.ts
-import { statSync as statSync6 } from "fs";
+import { statSync as statSync8 } from "fs";
 var SP = "[ \\t\\n\\v\\f\\r]";
 var NSP = "[^ \\t\\n\\v\\f\\r]";
 var GIT_PUSH = new RegExp(`(^|[^A-Za-z0-9_])git(${SP}+-${NSP}+(${SP}+[^ \\t\\n\\v\\f\\r-]${NSP}*)?)*${SP}+push($|[^A-Za-z0-9_-])`);
 var GH_TIMEOUT_MS = 20000;
 function readPrState(cwd, resolve4 = () => resolveTool("gh"), runner = run) {
-  const gh = resolve4();
-  if (gh === null)
+  const gh2 = resolve4();
+  if (gh2 === null)
     return Promise.resolve({ code: null, stdout: "" });
-  return runner(gh, ["pr", "view", "--json", "state"], { cwd, timeoutMs: GH_TIMEOUT_MS });
+  return runner(gh2, ["pr", "view", "--json", "state"], { cwd, timeoutMs: GH_TIMEOUT_MS });
 }
 var defaultReader = (cwd) => readPrState(cwd);
 function isGitPush(command) {
@@ -1235,7 +1461,7 @@ async function decidePush(command, cwd, sessionID, readState = defaultReader) {
     if (!sessionID)
       return;
     try {
-      if (!statSync6(sentinelPath(sessionID)).isFile())
+      if (!statSync8(sentinelPath(sessionID)).isFile())
         return;
     } catch {
       return;
@@ -1286,7 +1512,7 @@ function writeSkillSentinel(event, cwd, key) {
 import { resolve as resolve5 } from "path";
 
 // packages/fr-harness-core/src/bind.ts
-import { realpathSync as realpathSync4, statSync as statSync7 } from "fs";
+import { realpathSync as realpathSync4, statSync as statSync9 } from "fs";
 import { isAbsolute as isAbsolute6, resolve as resolve4 } from "path";
 var DEFAULT_BIND_TIMEOUT_MS = 20000;
 var S2 = "[ \\t\\n\\v\\f\\r]";
@@ -1299,7 +1525,7 @@ function bindRunner(timeoutMs = DEFAULT_BIND_TIMEOUT_MS) {
 }
 function realDir2(path) {
   try {
-    return statSync7(path).isDirectory() ? realpathSync4(path) : undefined;
+    return statSync9(path).isDirectory() ? realpathSync4(path) : undefined;
   } catch {
     return;
   }
@@ -1575,25 +1801,25 @@ async function runIdleLoop(events, handle, signal) {
 
 // packages/fr-harness-core/src/nag.ts
 import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname3, join as join7, resolve as resolve6 } from "path";
+import { dirname as dirname3, join as join9, resolve as resolve6 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
 }
 function checkoutAcceptanceDir(root) {
-  return join7(root, "docs", "acceptance");
+  return join9(root, "docs", "acceptance");
 }
 function hasAcceptance(root) {
   try {
-    if ((existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+    if ((existsSync4(join9(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
       return true;
     }
     const dir = checkoutAcceptanceDir(root);
-    const features = join7(dir, "features");
+    const features = join9(dir, "features");
     if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
     }
-    return existsSync4(join7(dir, "matrix.yaml"));
+    return existsSync4(join9(dir, "matrix.yaml"));
   } catch {
     return false;
   }
@@ -1601,7 +1827,7 @@ function hasAcceptance(root) {
 function repoRootOf(directory) {
   let dir = resolve6(directory);
   for (;; ) {
-    if (existsSync4(join7(dir, ".git")))
+    if (existsSync4(join9(dir, ".git")))
       return dir;
     const parent = dirname3(dir);
     if (parent === dir)
@@ -1699,19 +1925,19 @@ function createPinHandler(options = {}) {
 }
 
 // packages/fr-opencode-plugin/src/release.ts
-import { readFileSync as readFileSync4 } from "fs";
-import { dirname as dirname4, join as join8 } from "path";
+import { readFileSync as readFileSync5 } from "fs";
+import { dirname as dirname4, join as join10 } from "path";
 import { fileURLToPath } from "url";
 var PACKAGE_NAME = "@derio-net/fr-opencode-plugin";
 var MODULE_DIR = dirname4(fileURLToPath(import.meta.url));
 function readRelease(dir) {
   try {
-    const version = readFileSync4(join8(dir, "VERSION"), "utf-8");
+    const version = readFileSync5(join10(dir, "VERSION"), "utf-8");
     if (majorMinor(version))
       return version;
   } catch {}
   try {
-    const pkg = JSON.parse(readFileSync4(join8(dir, "..", "package.json"), "utf-8"));
+    const pkg = JSON.parse(readFileSync5(join10(dir, "..", "package.json"), "utf-8"));
     return pkg?.name === PACKAGE_NAME && typeof pkg.version === "string" ? pkg.version : undefined;
   } catch {
     return;
@@ -1724,10 +1950,10 @@ function setVersionDir(dir) {
 setVersionDir(undefined);
 
 // packages/fr-opencode-plugin/src/rules.ts
-import { readdirSync as readdirSync5, readFileSync as readFileSync5 } from "fs";
+import { readdirSync as readdirSync5, readFileSync as readFileSync6 } from "fs";
 
 // packages/fr-harness-core/src/rules.ts
-import { join as join9 } from "path";
+import { join as join11 } from "path";
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1753,7 +1979,7 @@ function loadRules(dir, readdir, readFile, warn) {
   const rules = [];
   let complete = true;
   for (const name of names) {
-    const path = join9(dir, name);
+    const path = join11(dir, name);
     try {
       const text = readFile(path);
       const header = new RegExp(`Instructions from: \\S*[/\\\\]${escapeRe(name)}(?:\\s|$)`);
@@ -1783,7 +2009,7 @@ function missingRules(rules, system) {
 function createRulesHandler(options) {
   let cached2;
   const readdir = options.readdir ?? ((d) => readdirSync5(d));
-  const readFile = options.readFile ?? ((p) => readFileSync5(p, "utf8"));
+  const readFile = options.readFile ?? ((p) => readFileSync6(p, "utf8"));
   const warn = options.warn ?? ((line) => console.error(line));
   return async (event) => {
     try {
@@ -2025,7 +2251,7 @@ var plugin = {
     const idle = createIdleHandler({ session: ctx.session, directory, actedOn: sharedActedOn() });
     const bind = createBindHandler({ session: ctx.session, directory });
     const unbind = createUnbindHandler({ directory });
-    const rules = createRulesHandler({ rulesDir: join10(dirname5(fileURLToPath2(import.meta.url)), "rules") });
+    const rules = createRulesHandler({ rulesDir: join12(dirname5(fileURLToPath2(import.meta.url)), "rules") });
     const nag = createNagHandler({ session: ctx.session, directory, served: sharedServed() });
     const sessionDir = createSessionDirectoryResolver({
       session: ctx.session,
@@ -2049,6 +2275,12 @@ var plugin = {
         const pushRefusal = await decidePush(command, cwd, gateID);
         if (pushRefusal)
           throw new Error(pushRefusal);
+        const approvalRefusal2 = await decideApproval(command, here, async () => [
+          event.sessionID,
+          ...(await ancestry(event.sessionID)).ancestors
+        ]);
+        if (approvalRefusal2)
+          throw new Error(approvalRefusal2);
       }
       await gate(here, event);
     });

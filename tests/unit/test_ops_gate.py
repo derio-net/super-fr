@@ -459,17 +459,39 @@ class FakeForge:
         self, repo: str, pr: int, *, add: frozenset[str], remove: frozenset[str]
     ) -> None:
         self.calls.append(("labels", (pr, sorted(add), sorted(remove))))
-        self.pr["labels"] = [*(x for x in self.pr["labels"] if x not in remove), *sorted(add)]
+        on = set(self.pr["labels"])  # GitHub: a label already on, or not on, makes no event
+        self.pr["labels"] = [*(x for x in self.pr["labels"] if x not in remove),
+                             *sorted(set(add) - on)]  # fmt: skip
         at = f"2026-11-29T00:00:{len(self.label_log):02d}Z"
         self.label_log += [{"event": "unlabeled", "label": x, "actor": "operator",
-                            "created_at": at} for x in sorted(remove)]  # fmt: skip
+                            "created_at": at} for x in sorted(set(remove) & on)]  # fmt: skip
         self.label_log += [{"event": "labeled", "label": x, "actor": "operator",
-                            "created_at": at} for x in sorted(add)]  # fmt: skip
+                            "created_at": at} for x in sorted(set(add) - on)]  # fmt: skip
         if self.queue_lands and "gate:ops-pre-passed" in add:
             self.land()
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
-        return [dict(c) for c in self.comments]
+        """The PR's comments, and fr's `fr:gate-pass` comment for each post-merge pass label a
+        test put on the PR directly, unless it is in `swapped` (a pass label put on by hand,
+        which only-operator-approves R7 does not count)."""
+        from fr.verification.labels import gate_pass_comment
+
+        written = [dict(c) for c in self.comments]
+        for name in self._direct_passes():
+            body = gate_pass_comment(name[len("gate:") : -len("-passed")], "walked")
+            written.append({"association": "OWNER", "author": "operator", "body": body})
+        return written
+
+    swapped: frozenset[str] = frozenset()
+
+    def _direct_passes(self) -> list[str]:
+        """The post-merge pass labels on the PR that no `edit_pr_labels` or `hand_label` put
+        there and that are not `swapped`: a test's shorthand for a pass fr made."""
+        from fr.labels import post_merge_passes
+
+        logged = {e["label"] for e in self.label_log}
+        return [n for n in post_merge_passes(self.pr["labels"])
+                if n not in logged and n not in self.swapped]  # fmt: skip
 
     def comment_pr(self, repo: str, pr: int, body: str) -> None:
         self.calls.append(("comment", body))
@@ -494,12 +516,23 @@ class FakeForge:
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         """Every label change `edit_pr_labels` made, as fr's login (`operator`); a test
-        adds one by another login to stand for a hand-added label."""
-        return list(self.label_log)
+        adds one by another login to stand for a hand-added label. A pass label a test put on
+        the PR directly was added by fr's login too (`_direct_passes`)."""
+        from fr.labels import post_merge_passes
+
+        logged = {e["label"] for e in self.label_log}
+        direct = [n for n in post_merge_passes(self.pr["labels"]) if n not in logged]
+        added = [{"event": "labeled", "label": n, "actor": "operator",
+                  "created_at": "2026-11-27T00:00:00Z"} for n in direct]  # fmt: skip
+        return [*added, *self.label_log]
 
     def repo_permission(self, repo: str, login: str) -> str:
         """The operator's own login holds admin (release-app-hardening-2 R2)."""
         return "admin" if login == "operator" else "read"
+
+    def read_file(self, repo: str, path: str) -> str:
+        """No `.fr/settings.yaml`: `forge.comments` is on (only-operator-approves R7)."""
+        raise FileNotFoundError(f"HTTP 404: Not Found: {repo}:{path}")
 
     def passed_at(self, head: str) -> None:
         """The pre-merge unit's pass as stage 2 leaves it: the label added by fr's login and
@@ -961,7 +994,7 @@ def test_a_readd_whose_add_fails_says_the_label_was_removed_and_how_to_put_it_ba
     assert result.failed == 2
     assert "removed the label gate:ops-pre-passed from PR #5" in result.why
     assert "HTTP 502" in result.why
-    assert f"gh pr edit 5 --repo {REPO} --add-label gate:ops-pre-passed" in result.why
+    assert "run the stage again, or the operator adds gate:ops-pre-passed" in result.why
     assert "gate:ops-pre-passed" not in forge.pr["labels"]
 
 
@@ -1010,7 +1043,9 @@ def test_a_repo_with_no_queue_is_told_to_merge_by_hand_and_a_hand_merge_complete
     result = run(gate)
     assert result.waiting and [a for a in prompt.asked if a.startswith("PASS ops-pre")]
     assert _labelled(forge, "gate:ops-pre-passed")
-    assert any("does not serve" in line and "merge PR #5 by hand" in line for line in said)
+    assert any(
+        "does not serve" in line and "the operator merges PR #5 by hand" in line for line in said
+    )
     forge.land()  # the operator merges it
     again = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
     assert run(again).ran[0] == 3 and 2 not in run(again).ran

@@ -1009,8 +1009,12 @@ def test_collect_keeps_gate_labelled_merged_prs_once_each() -> None:
     assert facts.gated_unread == []
     labels = sorted(kw["label"] for kw in forge.called("list_merged_prs_by_label"))
     # the old name is still listed (spec 2026-12-09-gates-and-queue R29b)
-    # and `gate:ops-pre`, which holds a final when a PR merged unpassed (l-errors-r5)
-    assert labels == ["gate:dev" + "ops", "gate:ops-post", "gate:ops-pre", "gate:tester"]
+    # and `gate:ops-pre`, which holds a final when a PR merged unpassed (l-errors-r5); a pass
+    # label the repo defines is listed too (only-operator-approves R8)
+    assert labels == [
+        "gate:dev" + "ops", "gate:ops-post", "gate:ops-pre", "gate:tester", "gate:tester-passed"
+    ]  # fmt: skip
+    assert [p.number for p in facts.passed_prs] == [3]
 
 
 def test_a_gated_list_returning_its_limit_is_a_truncation() -> None:

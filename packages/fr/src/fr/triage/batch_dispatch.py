@@ -26,7 +26,7 @@ from fr.issue_relations import QualifiedIssue
 from fr.labels import FR_IN_PROGRESS
 from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.admit_recheck import recheck_admitted
-from fr.triage.approval import ensure_approval_label
+from fr.triage.approval_labels import ensure_approval_label
 from fr.triage.batch import (
     batch_branch,
     batch_item_id,
@@ -174,10 +174,12 @@ def _cloud_preflight(
 
 
 NO_APPROVAL_LINE = (
-    "Never add the `approved-fr` label: it is the operator's approval to merge, and fr "
-    "voids it on your next push."
+    "Never merge a PR, mark one ready, add `approved-fr`, `preapproved-fr` or a gate's pass "
+    "label, or remove a gate's label, with a forge command or by hand: these are the "
+    "operator's, and fr voids an `approved-fr` on your next push."
 )
-"""Every brief fr sends a batch session carries it (merge-train-safety §A, R6)."""
+"""Every brief fr sends a batch session carries it (merge-train-safety §A, R6; spec
+2026-12-batch-only-operator-approves R10)."""
 
 
 UNTRUSTED_OPEN = "<!-- untrusted: written from the issue tracker -->"
@@ -948,8 +950,9 @@ def dispatch_batch(
     )  # fmt: skip
     # The label the operator approves the batch's PR with (merge-train-safety R4).
     ensure_approval_label(
-        client, owner_repo, ports.say, seen=label_seen if label_seen is not None else set()
-    )
+        client, owner_repo, ports.say, seen=label_seen if label_seen is not None else set(),
+        listed=facts.config_for(owner_repo).approvers is not None,
+    )  # fmt: skip
     # R3: the claims, R4's re-read included, before the launch, which cannot be undone,
     # and before any other forge write. A member another scope holds refuses the batch.
     posted = _claim_for_dispatch(ports, env, batch)

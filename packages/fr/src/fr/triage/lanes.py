@@ -17,7 +17,7 @@ from typing import Literal
 
 from fr.gatebackfill.trackers import pass_command
 from fr.gates import POST_MERGE_OPS_GATE as OPS
-from fr.gates import GateInstance
+from fr.gates import GateInstance, gate_of
 from fr.labels import (
     PRE_PASS_LABELS,
     awaiting_ops_pre,
@@ -25,6 +25,7 @@ from fr.labels import (
     malformed_gate_labels,
     malformed_holds,
     pre_merge_held,
+    without_unvouched_passes,
 )
 from fr.triage.approval import (
     ApprovalVerdict,
@@ -33,6 +34,8 @@ from fr.triage.approval import (
     approval_verdict,
     conflict_waits,
     is_approved,
+    not_read,
+    unread_why,
 )
 from fr.triage.batch import batch_pr, derive_batch_stage
 from fr.triage.batch_drive import LANDED, closeout_event, fact_ledger_unknown, fact_ledgers
@@ -57,7 +60,8 @@ def lane_of(
 ) -> LaneVerdict | None:
     """The lane *batch* sits in, or None. *stop* is the batch's live merge stop (the
     caller judged it live against the PR head). *approval* is the batch PR's approval as
-    the caller judged it (`Snapshot.approvals`); None judges it from the facts here. With
+    the caller judged it (`Snapshot.approvals`); None judges it from the facts here, where no
+    label counts in a repo with an `approvers:` list. With
     *driver_reruns* the driver re-runs its cancelled-only CI: no Reviewer lane then."""
     if not batch.events:
         return None
@@ -108,6 +112,10 @@ def lane_of(
                 verdict = approval_verdict(
                     batch.events, pr.number, pr.head_oid, pr.labels, waits=waits
                 )
+                if facts.config_for(pr.repo).approvers is not None:
+                    verdict = not_read(verdict)
+            if unread_why(verdict):
+                return None  # the driver's to read again, not the reviewer's
             if not is_approved(verdict) and not isinstance(verdict, Waiting):
                 why = (f"; label not counted: {verdict.why}"
                        if isinstance(verdict, Unlabelled) and verdict.why else "")  # fmt: skip
@@ -116,8 +124,9 @@ def lane_of(
         return None
     if stage in LANDED and closeout_event(batch) is None:
         ledger = fact_ledgers([batch], facts, {batch.id: stage}).get(batch.id)
-        if ledger is not None and pr is not None:
-            return gated_pr_lane(pr, in_batch=True)  # the ledger is this very PR's labels
+        if ledger is not None and pr is not None:  # the ledger is this very PR's counted labels
+            counted = pr.model_copy(update={"labels": sorted(ledger.labels)})
+            return gated_pr_lane(counted, in_batch=True)
     return None
 
 
@@ -139,7 +148,11 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     The reason carries `trackers.pass_command`, which names `--notes`; for devops it
     names `--no-run-evidence`, as the board has no checkout to find the run in. A BATCH PR
     (*in_batch*) has a run cursor naming its branch, which refuses that escape, so its
-    devops command names neither flag and `fr gate pass` resolves the run itself."""
+    devops command names neither flag and `fr gate pass` resolves the run itself. A gate whose
+    pass label collect could not count (`PullRequest.gate_labels`) may have passed: the reason
+    says that it was not read and names no command."""
+    doubt = _uncounted_doubt(pr)
+    also = f"; {_doubt_note(doubt)}" if doubt else ""
     held = [GateInstance.parse(g) for g in held_gates(pr.labels or [])]
     if all(i.env is None for i in held):
         gates = sorted(held, key=lambda i: i.gate != "tester")  # unscoped: tester first
@@ -151,19 +164,36 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
         gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != OPS))
     if not gates:
         bad = malformed_holds(pr.labels)
+        if doubt and not bad:
+            first: Lane = "needs-tester" if "tester" in map(gate_of, doubt) else "needs-devops"
+            return LaneVerdict(first, f"merged; {_doubt_note(doubt)}{malformed_note(pr)}")
         if not bad:
             return None
         # super-fr#1833: only a mistyped hold is left; it is no instance, so the lane names
         # the label to fix rather than a pass command
         lane_of_bad: Lane = "needs-tester" if "tester" in bad.values() else "needs-devops"
-        return LaneVerdict(lane_of_bad, f"merged, held{malformed_note(pr)}")
+        return LaneVerdict(lane_of_bad, f"merged, held{malformed_note(pr)}{also}")
     owed = "; ".join(
         f"gate:{g} ({TESTER_HINT if g.gate == 'tester' else ''}"
         f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )
     lane: Lane = "needs-tester" if gates[0].gate == "tester" else "needs-devops"
-    return LaneVerdict(lane, f"merged, held by {owed}{malformed_note(pr)}")
+    return LaneVerdict(lane, f"merged, held by {owed}{malformed_note(pr)}{also}")
+
+
+def _uncounted_doubt(pr: PullRequest) -> list[str]:
+    """The gate instances on merged *pr* that hold only if their pass label, whose count was not
+    read, does not count; none when the count was read."""
+    if pr.labels is None or pr.gate_labels() is not None:
+        return []
+    return sorted(held_gates(without_unvouched_passes(pr.labels, ())) - held_gates(pr.labels))
+
+
+def _doubt_note(doubt: Sequence[str]) -> str:
+    names = ", ".join(f"gate:{g}-passed" for g in doubt)
+    return (f"whether {names} counts was not read, so the gate may still hold; the next collect "
+            "reads it again")  # fmt: skip
 
 
 def malformed_note(pr: PullRequest) -> str:
@@ -186,10 +216,10 @@ def malformed_note(pr: PullRequest) -> str:
 def unlisted_gated_prs(
     batches: Sequence[Batch], facts: Facts, stops: Mapping[str, MergeStop]
 ) -> list[PullRequest]:
-    """The `facts.gated_prs` that are NOT already a Needs-you lane card of their batch: a
-    PR whose batch `lane_of` places is listed through that batch, and one whose batch's
-    ledger could not be read waits on `ledger-unread` (gate-backfill R13). A closed-out
-    batch's PR is `lane_of`-less, so it is listed here."""
+    """The merged PRs a gate holds (`Facts.gated_counted`) that are NOT already a Needs-you
+    lane card of their batch: a PR whose batch `lane_of` places is listed through that
+    batch, and one whose batch's ledger could not be read waits on `ledger-unread`
+    (gate-backfill R13). A closed-out batch's PR is `lane_of`-less, so it is listed here."""
     covered: set[tuple[str, int]] = set()
     for b in batches:
         pr = batch_pr(b, facts)
@@ -199,7 +229,8 @@ def unlisted_gated_prs(
         unread = b.id in fact_ledger_unknown([b], facts, {b.id: stage})
         if unread or lane_of(b, facts, stops.get(b.id)) is not None:
             covered.add((pr.repo, pr.number))
-    return [p for p in facts.gated_prs if (p.repo, p.number) not in covered]
+    # R8: a PR whose count was not read is listed too, and `gated_pr_lane` says so
+    return [p for p in facts.gated_counted(unread=True) if (p.repo, p.number) not in covered]
 
 
 def live_stops(

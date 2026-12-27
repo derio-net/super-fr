@@ -13,6 +13,7 @@ covers:
   - plugins/super-fr/rules/fr-isolation-required.md
   - plugins/super-fr/hooks/fr-isolation-required.sh
   - plugins/super-fr/hooks/fr-isolation-guard.sh
+  - plugins/super-fr/hooks/fr-approval-guard.sh
   - packages/fr/src/fr/isolation/**
   - packages/fr/src/fr/config/**
 ---
@@ -432,6 +433,22 @@ design docs say so.
   it cannot hold the workspace for longer. A session that you exit and resume is protected
   again after its next `fr isolation exec`. `fr isolation down` still removes it at once. The background sweep names each workspace in
   `~/.cache/fr/isolation-gc.log` before it removes it.
+
+## What may a session on a run not type?
+
+A workspace keeps a run's edits away from your checkout. It does not keep the run from
+approving itself. So a second guard sits beside the shell gate on every harness: a session that
+works on a run is refused the `gh` commands that merge a pull request, mark one ready, add
+`approved-fr`, `preapproved-fr` or a gate's pass label, or remove a gate's hold. Those steps are
+yours. The session works on a run while its pipeline is live, it is bound to a workspace that
+still exists, or its own directory is in a workspace; a subagent counts as the session that started it. Hermes records neither, so there
+the guard refuses these commands inside an fr workspace. Any other session may run them, so an
+orchestrator merges when you ask it to (on Hermes, from outside any checkout).
+
+The guard reads where a command starts, so a commit message that names `gh pr merge` passes. Like
+the shell gate, it catches a habit and is no boundary: a script file or another program can still
+call the forge. [Merge protection](../merge-protection.md#what-a-session-on-a-run-may-not-type)
+lists every refused form, what binds a session and how to unbind it.
 
 ## How do you drive the boundary by hand?
 

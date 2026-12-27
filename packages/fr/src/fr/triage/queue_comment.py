@@ -115,7 +115,8 @@ class CommentBook:
         departed: Mapping[str, str],
     ) -> list[EntryComment]:
         """The comments to bring up to date. *departed* maps an entry key to why it left
-        this queue (`deferred out of wave 2`), for those the planner may still list."""
+        this queue (`deferred out of wave 2`), for those the planner may still list. A PR
+        whose approval was not read (`plan.unread`) keeps the comment it has."""
         self.numbers.update(live)
         landed = landed_keys(history or ((record,) if record is not None else ()))
         out = [
@@ -124,7 +125,8 @@ class CommentBook:
             if c.key in landed or c.key not in departed
         ]
         entries = {c.key for c in out if c.key not in landed}
-        for key in sorted(self.queued - landed - entries):
+        kept = (self.queued & plan.unread) - landed - departed.keys()
+        for key in sorted(self.queued - landed - entries - kept):
             if key in self.numbers:
                 why = departed.get(key, "it is no longer an entry of this queue")
                 self.left[key] = EntryComment(
@@ -134,7 +136,7 @@ class CommentBook:
             c = self.left[key]
             if key in entries or key in landed or self.seen.get(f"{self.repo}#{c.pr}") == c.body:
                 del self.left[key]
-        self.queued = entries
+        self.queued = entries | kept
         return [*out, *self.left.values()]
 
 

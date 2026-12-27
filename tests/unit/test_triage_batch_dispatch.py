@@ -409,6 +409,25 @@ def test_a_checkout_of_another_repo_is_refused_naming_both(
     assert runner.dispatched == []
 
 
+@pytest.mark.parametrize("listed", [True, False])
+def test_dispatch_creates_preapproved_fr_where_the_repo_lists_approvers(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, listed: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from fr.triage import batch_dispatch
+
+    seen: list[bool] = []
+    monkeypatch.setattr(
+        batch_dispatch, "ensure_approval_label", lambda *a, **kw: seen.append(kw["listed"])
+    )
+    config = {"approvers": ["op"]} if listed else {"pr_authors": ["operator"]}
+    _state(tmp_path, _facts(config=config))
+    checkout.serve(config)
+    code, out = _dispatch(tmp_path, "lifecycle", "--yes")
+    assert code == 0, out
+    assert seen == [listed]
+
+
 def test_launch_defaults_resolve_from_the_collected_config_at_dispatch(
     tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout
 ) -> None:

@@ -136,6 +136,15 @@ APPROVED_FR = LabelDef(
     "Operator approval: fr may merge this PR at its approved head",
 )
 
+# The operator's leave for the driver to approve a PR itself, in a repo whose `.fr/triage.yaml`
+# lists `approvers:`. It counts only while one of them added it last. fr creates the label in the
+# repo and never puts it on a PR.
+PREAPPROVED_FR = LabelDef(
+    "preapproved-fr",
+    "0E8A16",
+    "Operator: the merge queue may approve this PR at each green head",
+)
+
 # The DevOps stage's old words to the wave merge queue (spec 2026-11-19-wave-merge-queue R26),
 # read only (gates-and-queue R29c, R29g): fr writes neither. An old `fr-queue:release` with its
 # marker comment is read as the pass of `ops-pre` (`OPS_PRE_PASSED`, below); a recorded
@@ -257,8 +266,8 @@ PRE_PASS_LABELS = (OPS_PRE_PASSED.name, QUEUE_RELEASE.name)
 
 def post_merge_passes(labels: Iterable[object] | None) -> tuple[str, ...]:
     """The pass labels of post-merge gates among *labels* (`gate:tester-passed`,
-    `gate:ops-post[@<env>]-passed`, any `gate:<g>-passed` but `ops-pre`'s): a release counts
-    one only from a write-access, non-bot adder (review t8-a2), as `ops-pre`'s (R29c)."""
+    `gate:ops-post[@<env>]-passed`, any `gate:<g>-passed` but `ops-pre`'s). Which of them
+    count is `fr.triage.ops_pre_pass.vouched_passes`' to say."""
     return tuple(
         name for name in (str(n) for n in labels or ())
         if name.startswith(GATE_PREFIX) and name.endswith(PASSED_SUFFIX)
@@ -267,11 +276,23 @@ def post_merge_passes(labels: Iterable[object] | None) -> tuple[str, ...]:
 
 
 def without_unvouched_passes(labels: Iterable[object], vouched: Iterable[str]) -> list[str]:
-    """*labels* without each post-merge pass label not in *vouched*: an unvouched pass is no
-    pass, so the gate it would pass still holds (review t8-a2)."""
+    """*labels* with each post-merge pass label not in *vouched* replaced by its hold
+    (`gate:<i>-passed` by `gate:<i>`, in the pass label's own spelling): a pass that does not
+    count is no pass, so its gate holds, also when the hold label it replaced is gone. One that
+    names no gate instance is dropped, as before."""
+    from fr.gates import is_instance, read_old_gate
+
     names = [str(n) for n in labels]
     drop = set(post_merge_passes(names)) - set(vouched)
-    return [n for n in names if n not in drop]
+    out: list[str] = []
+    for name in names:
+        kept: str | None = name
+        if name in drop:  # a pass label that names no gate instance passes and holds nothing
+            hold = name.removesuffix(PASSED_SUFFIX)
+            kept = hold if is_instance(read_old_gate(hold.removeprefix(GATE_PREFIX))) else None
+        if kept is not None and kept not in out:
+            out.append(kept)
+    return out
 
 
 LABEL_MAX = 50
@@ -285,7 +306,8 @@ def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:
     R29a); only an old `gate:devops@<env>` hold has one, its own old `-passed`, which passes
     the same `ops-post` instance (R29b), so that is the swap (p1-r5); an old hold under its
     own name (`gate:tester@<env>`) passes as `-passed` when that fits `LABEL_MAX`. Any other
-    raises `ValueError` naming the gate, the limit and the pass by hand: fr never writes it."""
+    raises `ValueError` naming the gate, the limit and the operator's pass by hand: fr never
+    writes it."""
     from fr.gates import ENV_MAX, OLD_GATE_NAMES, GateInstance, env_fits
 
     instance = GateInstance.parse(gate)
@@ -305,8 +327,8 @@ def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:
     raise ValueError(
         f"environment {instance.env!r} of {instance.gate} has {len(instance.env)} characters, "
         f"over the {ENV_MAX} characters a new label allows: `{passed}` would not fit the "
-        f"forge's label limit of {LABEL_MAX}, so fr writes no such label. To pass it by "
-        f"hand, a write-access holder removes `{held}` from the PR and comments why"
+        f"forge's label limit of {LABEL_MAX}, so fr writes no such label. Passing it by hand "
+        f"is the operator's: removing `{held}` from the PR with a comment that says why"
     )
 
 

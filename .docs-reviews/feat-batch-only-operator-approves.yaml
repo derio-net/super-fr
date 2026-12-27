@@ -1,0 +1,8 @@
+reviewed: 2026-12-26
+pages:
+  docs/explainers/fr-init.md: "fr init also creates preapproved-fr where the repo lists approvers; the page names no label"
+  docs/explainers/fr-isolation.md: "protection.py only gained the reason approvers is no guarded key; nothing of isolation changed"
+  docs/explainers/index.md: "the approvers list narrows whose approved-fr label counts; the page's sentence on your label holds"
+  docs/herdr-control-sessions.md: "the driver's approval check changed in a repo with approvers; the page is about sessions"
+  docs/reference/dispatch-lifecycle.md: "labels.py gained preapproved-fr, a merge approval label and no dispatch state"
+  docs/reference/cli.md: "regenerated after the queue add help changed: the command list is the same"

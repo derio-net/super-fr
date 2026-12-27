@@ -59,7 +59,8 @@ def token_note(*, own_token: bool) -> str:
 def pr_body(sweep: Sweep, *, stale_days: int, own_token: bool) -> str:
     lines = [
         f"Plans merged complete and unarchived for more than {stale_days} days "
-        "(`fr debt archive-pr`). Review, mark ready and merge; this job never does.",
+        "(`fr debt archive-pr`). The operator reviews it, marks it ready and merges it; "
+        "this job never does.",
         "",
         "## Archived",
         "",

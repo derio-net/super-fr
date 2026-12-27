@@ -79,8 +79,8 @@ class ClientReleaseForge:
                                 follows=self.follows)  # fmt: skip
 
     def vouched_passes(self, number: int) -> tuple[str, ...]:
-        """t8-a2: the post-merge pass labels a write-access, non-bot account added. A failed
-        read raises (unknown)."""
+        """The post-merge pass labels that count (`fr.triage.ops_pre_pass.vouched_passes`). A
+        failed read raises (unknown)."""
         from fr.triage.ops_pre_pass import vouched_passes
 
         labels = [str(n) for n in self.client.pr_view(self.repo, number).get("labels") or []]

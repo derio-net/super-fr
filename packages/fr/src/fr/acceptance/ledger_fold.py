@@ -68,7 +68,7 @@ from fr.artifacts.layout import (
 from fr.artifacts.paths import ArtifactSpace
 
 if TYPE_CHECKING:
-    from fr.placement.merged import MergedFeature, MergedPrs, MergedView
+    from fr.placement.merged import LabelledPrs, MergedFeature, MergedPr, MergedView
 
 KIND = "acceptance-fragment"
 
@@ -247,8 +247,9 @@ class Admission:
     root: Path
     view: MergedView
     layout: Layout
-    forge: MergedPrs | None | _Unset = UNSET
+    forge: LabelledPrs | None | _Unset = UNSET
     _labels: dict[str, tuple[tuple[str, ...] | None, str]] = field(default_factory=dict)
+    _uncounted: dict[str, tuple[str, ...]] = field(default_factory=dict)
     claims: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
     """Row id -> each `(gate instance, branch)` whose passed label alone withheld a change."""
     voices: dict[tuple[str, tuple[str, str]], tuple[str, frozenset[str], dict[str, str]]] = field(
@@ -268,7 +269,7 @@ class Admission:
     _said: AsMerged | None = None
     _remap: tuple[dict[str, str], str | None] | None = None
 
-    def _forge(self) -> tuple[MergedPrs | None, str]:
+    def _forge(self) -> tuple[LabelledPrs | None, str]:
         if isinstance(self.forge, _Unset):
             from fr.placement.merged import forge_for
 
@@ -309,9 +310,27 @@ class Admission:
             elif pr.labels is None:
                 result = (None, f"PR #{pr.number}'s labels were not read")
             else:
-                result = (pr.labels, f"PR #{pr.number}")
+                result = self._counted(feature.feature, forge, pr, pr.labels)
         self._labels[feature.feature] = result
         return result
+
+    def _counted(
+        self, fid: str, forge: LabelledPrs, pr: MergedPr, on: tuple[str, ...]
+    ) -> tuple[tuple[str, ...] | None, str]:
+        """The labels *on* the merged *pr*, each pass label that does not count as its hold
+        (only-operator-approves R8) and kept in `_uncounted`; None, with why, when the count
+        cannot be read."""
+        from fr.labels import post_merge_passes, without_unvouched_passes
+
+        passes = post_merge_passes(on)
+        if not passes:
+            return on, f"PR #{pr.number}"
+        try:
+            counted = forge.vouched_passes(pr)
+        except Exception as e:  # a forge failure is "unread", never a crash
+            return None, f"whether PR #{pr.number}'s pass labels count was not read: {e}"
+        self._uncounted[fid] = tuple(n for n in passes if n not in counted)
+        return tuple(without_unvouched_passes(on, counted)), f"PR #{pr.number}"
 
     def holds_spec(self, fid: str, slug: str) -> bool:
         """Whether *fid*'s root held the spec *slug* as it merged: `fr.placement.ledger.target`
@@ -459,6 +478,15 @@ class Admission:
             if missing is None:
                 return None
             why = f"{branch}'s merged {what} does not carry {missing}"
+            swapped = _uncounted_pass(missing, self._uncounted.get(feature.feature, ()))
+            if swapped is not None:
+                label, owed = swapped
+                why = (
+                    f"{branch}'s merged {what} carries {label}, but it does not count: a login "
+                    "with write access must have added it, and one must have written a "
+                    f"`fr:gate-pass {owed}` comment there. Pass the gate with its walker or "
+                    f"`fr gate pass --gate {owed}`"
+                )
         if feature.branch:
             self.claims.setdefault(before.id, set()).add(needs)
             checks = frozenset(
@@ -735,6 +763,18 @@ def cited_spec(origin: str) -> str | None:
         return spec_slug(ref.slug) if ref.kind == "spec" else None
     path = PurePosixPath(origin.partition(":")[2].partition("#")[0])
     return fragment_slug_for_spec(path.name) if path.parent.name == "specs" else None
+
+
+def _uncounted_pass(missing: str, uncounted: tuple[str, ...]) -> tuple[str, str] | None:
+    """The label among *uncounted* that stands for the *missing* passed label, as it is on the
+    PR (an old gate name is its new one), and the gate instance it names; None when none does."""
+    from fr.gates import read_old_gate
+
+    def instance(label: str) -> str:
+        return read_old_gate(label.removeprefix("gate:").removesuffix("-passed"))
+
+    owed = instance(missing)
+    return next(((label, owed) for label in uncounted if instance(label) == owed), None)
 
 
 def _missing(labels: tuple[str, ...], gate: str) -> str | None:

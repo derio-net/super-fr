@@ -45,7 +45,7 @@ class _Forge:
         return _load("super-fr-prs.json")
 
     def list_merged_prs_by_label(
-        self, *, repo: str, label: str, limit: int
+        self, *, repo: str, label: str, limit: int, by_update: bool = False
     ) -> list[dict[str, Any]]:
         return []
 

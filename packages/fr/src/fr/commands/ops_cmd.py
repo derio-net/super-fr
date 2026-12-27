@@ -340,7 +340,7 @@ def _require_post_merge_ready(verb: str, sel: Selection, ops: Sequence[LoadedOp]
     from fr.ghclient import UnsupportedForgeOperation
     from fr.git import remote_default_ref
     from fr.hostclient import FORGE_ERRORS
-    from fr.ops.order import OrderReadError
+    from fr.ops.order import OrderReadError, order_window
     from fr.ops.post_ready import post_instances, refusal
     from fr.triage.gitseam import Checkout, GitError, git
     from fr.verification.lifecycle import ObligationsUnknownError
@@ -363,7 +363,8 @@ def _require_post_merge_ready(verb: str, sel: Selection, ops: Sequence[LoadedOp]
     )  # fmt: skip
     try:
         why = refusal(sel.source, ops, connect=lambda: _post_merge_forge(sel.root),
-                      subjects=subjects, follows=follows)  # fmt: skip
+                      subjects=subjects, follows=follows,
+                      window=lambda: order_window(sel.root))  # fmt: skip
     except unread as exc:
         why = f"whether its post-merge ops may run cannot be read ({exc}); nothing ran"
     if why is not None:

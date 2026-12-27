@@ -17,6 +17,7 @@ rather than half-hooked.
 | Edit gate | `tool.execute.before` on `write`/`edit`/`patch`/`multiedit` | `fr-isolation-required.sh` |
 | Shell gate | `execute.before` on the **whole** shell command line | `fr-isolation-guard.sh` |
 | Push guard | `execute.before` on `git push` | `fr-merged-pr-push-guard.sh` |
+| Approval guard | `execute.before` on a `gh` merge, ready or approval-label command of a session on a run | `fr-approval-guard.sh` |
 | Pipeline sentinel | `execute.after` on a pipeline `skill` call | `fr-pipeline-sentinel.sh` |
 | Session bind/unbind | `execute.after` on `fr isolation up\|exec\|down`, `fr run start`; `session.deleted` | `fr-session-bind.sh`, `fr-session-unbind.sh` |
 | Child-session claim | `execute.before`, the child's first call (gh#530) | — |

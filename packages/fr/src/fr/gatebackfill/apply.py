@@ -304,9 +304,26 @@ class _Apply:
         # gh#1322: a passed gate is never put back (that would re-hold the release and reverse
         # the operator's pass). The item is still owed, so it is tracked only.
         passed = gate_label(gate, passed=True).name in labels
+        if passed:  # R8: a pass label counts only by the one rule; one that does not is held
+            from fr.triage.ops_pre_pass import OpsPreUnreadError, vouched_passes
+
+            try:
+                passed = gate_label(gate, passed=True).name in vouched_passes(
+                    self.client, self.repo, pr, sorted(labels)
+                )
+            except OpsPreUnreadError as exc:
+                raise BackfillError(str(exc)) from exc
+            if not passed:
+                res.notes.append(
+                    f"gate:{gate}-passed on PR #{pr} does not count (a login with write access "
+                    f"must have added it, and one must have written a `fr:gate-pass {gate}` "
+                    "comment there): the gate is held; pass it with its walker or `fr gate pass`"
+                )
         if passed:
             res.notes.append(f"gate:{gate} already passed on PR #{pr}; tracked only, no relabel")
-        elif gate_label(gate).name not in labels:
+        elif (
+            gate_label(gate).name not in labels and gate_label(gate, passed=True).name not in labels
+        ):
             self.w.pr_label(pr, gate_label(gate))
             res.actions.append(f"PR #{pr}: + {gate_label(gate).name}")
         if tracked:

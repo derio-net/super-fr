@@ -86,10 +86,24 @@ class _Chain:
     def _view(self, number: int) -> dict[str, object] | Exception:
         if number not in self.cache.views:
             try:
-                self.cache.views[number] = dict(self.forge.pr_view(number))
+                self.cache.views[number] = self._counted(number, dict(self.forge.pr_view(number)))
             except Exception as exc:  # noqa: BLE001 — one unreadable PR degrades its entry only
                 self.cache.views[number] = exc
         return self.cache.views[number]
+
+    def _counted(self, number: int, view: dict[str, object]) -> dict[str, object]:
+        """*view* with `passesCounted`, the pass labels that count (spec
+        2026-12-batch-only-operator-approves R8), read only when it carries one; a failed read
+        is `passesUnread`, its reason."""
+        from fr.labels import post_merge_passes
+
+        labels = [str(n) for n in view.get("labels") or []]  # type: ignore[attr-defined]
+        if post_merge_passes(labels):
+            try:
+                view["passesCounted"] = self.forge.vouched_passes(number, labels)
+            except Exception as exc:  # noqa: BLE001 — unread is unknown, never "passed"
+                view["passesUnread"] = str(exc)
+        return view
 
     def confirm(self, number: int) -> dict[str, object] | None:
         """The PR's record when the forge says it is merged; else `None`, noting why."""
@@ -262,19 +276,21 @@ class _Chain:
 
 
 def mark_gate_passed(entries: list[PlanEntry], cache: DeliveryCache) -> list[PlanEntry]:
-    """*entries* with `gate_passed` set from the delivering PR's labels (gh#1322). It reads only
+    """*entries* with `gate_passed` set from the delivering PR's labels and their count (gh#1322,
+    R8: a pass label that does not count is no pass; one whose count was not read sets
+    `gate_unread`). It reads only
     the views the delivery chain already cached, so it adds no forge read; a PR the chain could
     not read stays `False`. Run it after `merge_plan`: an operator-written `gate:` counts."""
     out = []
     for e in entries:
         view = cache.views.get(e.pr.number) if e.pr is not None else None
         labels = view.get("labels") if isinstance(view, dict) else None
-        passed = (
-            e.gate is not None
-            and isinstance(labels, list)
-            and gate_label(e.gate, passed=True).name in {str(n) for n in labels}
-        )
-        out.append(e.model_copy(update={"gate_passed": passed}))
+        counted = view.get("passesCounted") if isinstance(view, dict) else None
+        name = gate_label(e.gate, passed=True).name if e.gate is not None else ""
+        carried = isinstance(labels, list) and name in {str(n) for n in labels}
+        passed = carried and isinstance(counted, list) and name in counted
+        unread = str(view.get("passesUnread") or "") if carried and isinstance(view, dict) else ""
+        out.append(e.model_copy(update={"gate_passed": passed, "gate_unread": unread}))
     return out
 
 

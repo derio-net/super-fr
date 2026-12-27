@@ -411,7 +411,17 @@ never waive either check.
 (its first-parent log, read to its end). The post-merge unit of a PR stops with exit 2
 while an earlier PR still holds an `ops-post` instance that orders against its own. A run with no `--gate` stops the same way. An instance orders against another when it
 is the same instance, or when either one is unscoped. A passed instance, or one at another environment, does
-not hold it. A PR the log does not name refuses, because its place cannot be told. To go
+not hold it. A PR the log does not name refuses, because its place cannot be told.
+
+An earlier PR's `gate:ops-post-passed` label must count
+([what a pass label needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)), or that PR still
+holds. A pass on a PR that merged before the last final release is not checked, because no
+final is released over a held gate. An environment with `holds_final: false` gets no such proof,
+and neither does a repo with no final. There fr checks the 100 PRs with that pass label that were
+updated last, and takes the older ones as passed. When a final does bound the check and those 100
+PRs do not reach back to it, fr refuses.
+
+To go
 ahead of one earlier PR, run
 `fr ops gate --run <run-id> --yes --gate ops-post@prod --before <n> --why "<reason>"`.
 That records the skip in the feature's `after-merge/gate-passes.yaml` and closes nothing of
@@ -706,8 +716,11 @@ Test Plan steps again.
 
 A `gate:ops-post-passed` (or the old `gate:devops-passed`) label can be on the PR when stage 6 has not recorded it. This can
 occur after a restart, or without one. Such a label counts only when the ops-post blockers on
-the updated workspace are empty. Stage 6 reads them itself. If one
-remains, stage 6 stops and names it. fr never removes the label.
+the updated workspace are empty. Stage 6 reads those blockers itself. If one remains, stage 6
+stops and names it, and the label stays. The label must also count at all. It counts when a login
+with write access added it and fr's `fr:gate-pass` comment is on the PR
+([what a pass label needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). One that does
+not count is a held gate. Stage 6 passes it again, and fr removes that label just before it does.
 
 If the ops branch already holds the pinned commit and the comparison still differs, a merge
 changes nothing. The stage stops, names the ops that differ, and tells you to resolve it by
