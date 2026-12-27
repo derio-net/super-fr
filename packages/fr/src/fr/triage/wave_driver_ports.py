@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from fr.git_policy.writer import RemoteWriteGate
     from fr.placement.pushlog import PushLog
     from fr.settings.remote import RepoPolicy
-    from fr.triage.approval import EventWriter, PatchIdOf
+    from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
     from fr.triage.approved_fragment import FragmentAnswers
     from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
@@ -186,6 +186,7 @@ class DriverState(Protocol):
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
     _patch_ids: dict[str, PatchIdOf]
     _fragment_answers: dict[str, FragmentAnswers]
+    _undecided: dict[tuple[str, str], tuple[str, datetime]]
     _fragment_facts: Facts | None = None  # a mixin assigns it: see below
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
@@ -297,6 +298,9 @@ class DriverState(Protocol):
 
     def _page_ids(self) -> dict[str, PatchIdOf]: ...
     def _forget_fragments(self, facts: Facts) -> None: ...
+    def _date_undecided(
+        self, judged: Mapping[tuple[str, str], ApprovalVerdict], unread: set[str], now: datetime
+    ) -> dict[tuple[str, str], ApprovalVerdict]: ...  # fmt: skip
     def _live_patch_ids(
         self, facts: Facts, repo: str, view: dict[str, Any]
     ) -> PatchIdOf | None: ...

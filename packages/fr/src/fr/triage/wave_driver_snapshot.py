@@ -286,6 +286,14 @@ class SnapshotMixin(DriverState):
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
             skip = {*unread, *carried, *release_held}
             queue_reads.update(operator_reads(self, facts, judgements, qrepos, skip))
+            operators = queue_reads["operator_approvals"]
+            verdicts = {(repos[b], b): v for b, v in approvals.items()}
+            verdicts |= {(r, k): v for r, of in operators.items() for k, v in of.items()}
+            verdicts = self._date_undecided(verdicts, skip, now)
+            approvals = {b: verdicts[repos[b], b] for b in approvals}
+            queue_reads["operator_approvals"] = {
+                r: {k: verdicts[r, k] for k in by_key} for r, by_key in operators.items()
+            }
             queue_reads["queue_released"] = self._ops_pre_reads(
                 facts, judgements, qrepos, queue, live, skip
             )

@@ -43,10 +43,12 @@ from fr.triage.approval import (
     PrFragment,
     Unlabelled,
     Waiting,
+    dated,
     entry_approvals,
     fragment_judged,
     judge_label,
     live_approval,
+    undecided,
 )
 from fr.triage.batch import QueueEntry, pr_open_queue
 from fr.triage.batch_dispatch import visible
@@ -297,6 +299,14 @@ def _approvals(
             unread = replace(unread, why=clean(unread.why), page_only=own)
         return replace(verdict, why=clean(why), unread=unread)
 
+    def as_seen(repo: str, key: str, verdict: ApprovalVerdict) -> ApprovalVerdict:
+        """*verdict* with when the driver first saw its cause, so the page's Need is the queue's."""
+        since = getattr((driver_ids or {}).get(repo), "since", {}).get(key)
+        cause = undecided(verdict)
+        if since is None or cause is None or cause.page_only:
+            return verdict
+        return dated(verdict, since)
+
     out: dict[str, ApprovalVerdict] = {}
     entries = {e.batch.id: e for e in queue}
     for bid, verdict in fact_approvals(queue).items():
@@ -310,7 +320,10 @@ def _approvals(
             # its answers go when the head moves: only the fragment is left to judge
             told = fragment_judged(batch.events, pr.number, Approved(live.head), fragment)
             out[bid] = unjudged(told, False) if isinstance(told, Held) else told
-    return out, _operator_approvals(facts, judgements, judge)
+    out = {bid: as_seen(entries[bid].pr.repo, bid, v) for bid, v in out.items()}
+    operators = _operator_approvals(facts, judgements, judge)
+    return out, {r: {k: as_seen(r, k, v) for k, v in by_key.items()}
+                 for r, by_key in operators.items()}  # fmt: skip
 
 
 def _operator_approvals(

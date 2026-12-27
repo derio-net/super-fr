@@ -200,6 +200,8 @@ class WaveDriver(
         # and labels are those of the facts of the last pass (`_forget_fragments`)
         self._fragment_answers: dict[str, FragmentAnswers] = {}
         self._fragment_facts: Facts | None = None
+        # (repo, entry key) -> why its approval could not be judged and when that was first seen
+        self._undecided: dict[tuple[str, str], tuple[str, datetime]] = {}
         # per pass: a repo's failed fetch, re-raised by every later read (R19)
         self._fetch_failed: dict[str, GitError] = {}
         # (repo, PR, head, default-branch sha) -> the paths its trial merge refused: one trial

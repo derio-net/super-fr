@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final
 
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
@@ -95,11 +96,12 @@ class Untrusted:
 class Unread:
     """fr could not tell who added the label or what they hold (*why*): nothing counts. *lasting*:
     no later read can tell it. *page_only*: a page did not read it, which says nothing of what
-    the driver reads."""
+    the driver reads. *since*: when the driver first saw this cause."""
 
     why: str
     lasting: bool = False
     page_only: bool = False
+    since: datetime | None = None
 
     def line(self) -> str:
         return _line(None, f"not counted: {self.why}")

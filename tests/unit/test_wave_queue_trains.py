@@ -14,7 +14,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from fr.triage.approval import UNREAD_HERE, First, Held, Unlabelled
+from fr.triage.approval import UNREAD_HERE, First, Held, Unlabelled, dated
 from fr.triage.label_trust import Unread
 from fr.triage.model import SCHEMA_17_EVENTS, QueueRecord
 from fr.triage.wave_queue import (
@@ -693,7 +693,8 @@ def test_a_train_that_waits_stall_hours_for_an_unread_approval_is_a_need_every_p
     verdict: Any, again: bool
 ) -> None:
     """Review p1-r15: said once at first, then a Need naming the PR, the cause and the way out;
-    a cause no later read can change is never said to be read again."""
+    a cause no later read can change is never said to be read again. Review p1-r19: one that a
+    later read may clear is a Need by the time the driver saw it first, never by the train's."""
     events = (_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
     snap = _unread(_abc(_open("a", "b"), *events, slots=_green("s1", "s2")), "b", verdict=verdict)
     cause = verdict.why if isinstance(verdict, Held) else verdict.unread.why
@@ -702,12 +703,20 @@ def test_a_train_that_waits_stall_hours_for_an_unread_approval_is_a_need_every_p
     assert ("reads it again" in warn.detail) is again
     for hours in (4, 24 * 30):
         late = replace(snap, now=NOW + timedelta(hours=hours), warned=frozenset({warn.key}))
+        if again:
+            late = _unread(late, "b", verdict=dated(verdict, NOW))
         (need,) = plan_queue(late).actions
         assert (need.kind, need.batch, need.entries) == ("queue-need", "b", ("b",))
         assert cause in need.detail and "take the approved-fr label off b" in need.detail
         assert "reads it again" not in need.detail
-        pushed = replace(late, head_changed={"b": late.now - timedelta(hours=1)})
-        assert plan_queue(pushed).actions == ()  # it may have waited for an hour only
+        recent = late.now - timedelta(hours=1)
+        young = (
+            _unread(late, "b", verdict=dated(verdict, recent)) if again
+            else replace(late, head_changed={"b": recent})
+        )  # fmt: skip
+        assert plan_queue(young).actions == ()  # it may have waited for an hour only
+        if again:
+            assert plan_queue(_unread(late, "b", verdict=verdict)).actions == ()
     freed = replace(late, approvals={**late.approvals, "b": Unlabelled("no label")})
     assert "queue-land" in _kinds(plan_queue(freed))
 

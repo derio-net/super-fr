@@ -936,10 +936,11 @@ def _unread_warns(
     qs: QueueSnapshot, record: QueueRecord, members: Sequence[str]
 ) -> list[QueueAction]:
     """Why the train of *members* waits (`_unread_train`) and what lets it go on: said once per
-    member and cause, and a Need on every pass once `stall_hours` went by since the later of the
-    train's last build and the member's last push (as `queue_handback._unread`), because a file
-    fr cannot read never passes by itself. What only a page did not read (`Unread.page_only`) is
-    not said: the driver reads it."""
+    member and cause, and a Need on every pass after `stall_hours`. For a cause no later read can
+    change they count from the later of the train's last build and the member's last push (as
+    `queue_handback._unread`); for any other, from when the driver first saw it (`Unread.since`,
+    in memory: a restarted driver counts again), so one failed read asks for nobody. What only a
+    page did not read (`Unread.page_only`) is not said: the driver reads it."""
     built = [e.at for e in record.events if isinstance(e, QueueTrainOpenEvent | QueueBuiltEvent)]
     batches = {b.id for b in qs.batches}
     out: list[QueueAction] = []
@@ -952,8 +953,9 @@ def _unread_warns(
         remedy = ("To let the train go on without it, take the "
                   f"{APPROVED_FR.name} label off {key}")  # fmt: skip
         train = f"the train {', '.join(members)}"
-        times = [t for t in (max(built, default=None), qs.head_changed.get(key)) if t]
-        if times and qs.now - max(times) >= timedelta(hours=qs.config.stall_hours):
+        times = (max(built, default=None), qs.head_changed.get(key))
+        start = max((t for t in times if t), default=None) if cause.lasting else cause.since
+        if start is not None and qs.now - start >= timedelta(hours=qs.config.stall_hours):
             out.append(QueueAction(
                 "queue-need", qs.repo, f"{train} has not moved for {qs.config.stall_hours} h: "
                 f"{told}{remedy}", entries=(key,),

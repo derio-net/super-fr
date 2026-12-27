@@ -165,11 +165,12 @@ class Void:
 class Held:
     """The label is on and an approval is live, but git could not say whether the head is
     still the approved diff (*why*), and `reaches` does not prove it: neither approved nor
-    voided this pass (l-errors-r4). *lasting*: no later read can say it."""
+    voided this pass (l-errors-r4). *lasting* and *since* are `Unread`'s."""
 
     approved_head: str
     why: str
     lasting: bool = False
+    since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -214,8 +215,16 @@ def unread_why(verdict: ApprovalVerdict | None) -> str:
 def undecided(verdict: ApprovalVerdict | None) -> Unread | None:
     """The cause behind `undecided_why`, None when *verdict* says one or the other."""
     if isinstance(verdict, Held):
-        return Unread(verdict.why, lasting=verdict.lasting)
+        return Unread(verdict.why, lasting=verdict.lasting, since=verdict.since)
     return verdict.unread if isinstance(verdict, Unlabelled) and verdict.kept else None
+
+
+def dated(verdict: ApprovalVerdict, since: datetime) -> ApprovalVerdict:
+    """*verdict*, whose cause (`undecided`) the driver first saw at *since*."""
+    if isinstance(verdict, Held):
+        return replace(verdict, since=since)
+    assert isinstance(verdict, Unlabelled) and verdict.unread is not None
+    return replace(verdict, unread=replace(verdict.unread, since=since))
 
 
 def undecided_why(verdict: ApprovalVerdict | None) -> str:

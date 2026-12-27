@@ -17,7 +17,7 @@ from rich.markup import escape
 from fr.artifacts import paths
 from fr.ghclient import GhClient
 from fr.reason_text import exc_reason
-from fr.triage.approval import PatchIdOf
+from fr.triage.approval import ApprovalVerdict, PatchIdOf, dated, undecided
 from fr.triage.approved_fragment import (
     FragmentReader,
     NoFragments,
@@ -326,14 +326,36 @@ class ReadsMixin(DriverState):
     def _page_ids(self) -> dict[str, PatchIdOf]:
         """The diffs this pass compared and the last answers about each PR's change fragment, by
         repo, for the pages it writes (`read_board`). A repo it read nothing of has the second
-        only."""
+        only. Each also carries when the cause of an undecided approval was first seen."""
         kept = {repo: _only_fragments(PageFragments(a)) for repo, a in
                 self._fragment_answers.items() if a}  # fmt: skip
-        return kept | {
+        pages = kept | {
             repo: ids.answered()
             for repo, ids in self._patch_ids.items()
             if isinstance(ids, _NotedPatchIds)
         }
+        for repo, of in pages.items():
+            of.since = {  # type: ignore[attr-defined]
+                key: at for (where, key), (_, at) in self._undecided.items() if where == repo
+            }
+        return pages
+
+    def _date_undecided(
+        self, judged: Mapping[tuple[str, str], ApprovalVerdict], unread: set[str], now: datetime
+    ) -> dict[tuple[str, str], ApprovalVerdict]:  # fmt: skip
+        """The verdicts of *judged*, by repo and entry key, each undecided one with the time its
+        cause was first seen. A cause is forgotten once a pass gets another answer, or none, but
+        for the repos this one did not read (*unread*)."""
+        seen = {k: v for k, v in self._undecided.items() if k[0] in unread}
+        out = dict(judged)
+        for key, verdict in judged.items():
+            if (cause := undecided(verdict)) is not None:
+                why, since = self._undecided.get(key, ("", now))
+                seen[key] = (cause.why, since if why == cause.why else now)
+                out[key] = dated(verdict, seen[key][1])
+        self._undecided.clear()
+        self._undecided.update(seen)
+        return out
 
     def _forget_fragments(self, facts: Facts) -> None:
         """Drop the kept fragment answers of each PR whose head or labels are not, in this pass's
