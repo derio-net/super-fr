@@ -1971,3 +1971,8 @@ The page says that a page which compares no diff leaves a recorded approval to t
 - **Effect:** the page says nothing is owed, while the board asks the operator to label again. A repo with no list is the default.
 - **Fix:** start the paragraph with "In a repo with an `approvers:` list, after a later push to…", and change the next sentence to "The same is true there when a page did not read who added the label." Then add: "In a repo without the list, a later push to a recorded approval shows as voided, in the Reviewer lane and as a Need to label it again." Keep the existing last sentence about an unread adder.
 - **Scope:** `in`, because 77e55f472a wrote this sentence without the condition.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-27T10:20:42+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: fr-triage.md says a recorded approval after a later push reads as not read, in no lane and with no Need, but in a repo without approvers: the board shows it voided, in the Reviewer lane and as a Need to re-label
+
+The page has a table of what the board shows, with and without the list, written from the board's own output. 7a104458db
