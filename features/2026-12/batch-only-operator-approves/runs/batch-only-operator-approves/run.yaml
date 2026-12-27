@@ -1246,7 +1246,52 @@ steps:
           visual: none
           findings: ooa2-config-codeowners,p2-r1,phase3-round-1,phase3-round-2,phase3-round-3,phase3-round-4,phase3-round-5,phase3-round-6,phase3-round-7,phase3-round-8,phase3-round-9,phase3-round-10,phase3-round-11,phase3-round-12,phase3-round-13,phase3-round-14,phase3-round-15,phase3-round-16,phase3-round-17,phase3-round-18,phase3-round-19,phase3-round-20,phase3-round-21,phase3-round-22,phase3-round-23,phase3-round-24,phase3-round-25,phase3-round-26,phase3-round-27,phase3-round-28,phase3-round-29,phase3-round-30,phase3-round-31
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-27T06:58:47+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-27T06:58:47+00:00'
+          ticket:
+            id: f02d65deb72261e8f6b15cf2c85c063db26f1e83f09855cbaa0f8654319fc7fc
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-only-operator-approves
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-only-operator-approves--only-operator-approves
+              journal:plan: journal:plan:2026-12-batch-only-operator-approves--only-operator-approves
+            effect: command
+            inputs:
+              plan: f919bc2d6eff294813fac6db02a90a11ec45f684eb89d48e1565c448125ca882
+              journal:plan: 236397e74f51c654e0b8affdf8a75fdb06383be40fd0abcd1a5c32d93cfebcc1
+            product_head: bb46486894d9b1a597097c4263194a7c00f24ec8
+            code_tree: 8eacc96df88822370fc8c3040aab114bf70a0f5d530d5c91efec73dffb93ad6d
+            changes: []
+            predecessor: 08cad2f2ac66669afe2c6a78c3208835d7dae38fba2c3edd54e85fe6ed1a0136
+            revision: 53714b42ebf8b7b1d5222de7ae816a6c3819765606aeb61c4871bd80203fb954
+            transitions: []
   lens-review:
     state: pending
   deliver:
