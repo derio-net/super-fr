@@ -7,6 +7,8 @@ fr run fix-check --fixes p1-r1      # opens a round: last checked commit -> HEAD
 rounds.classify(every answer, every session of the review)
   unanswered, malformed    not counted; newer code replaces the round
   void                     not counted; an unrelated change: take it back, or reissue the review
+  unclear                  not counted; "unrelated" in words fr cannot match: that checker
+                           corrects it, or take the change back, or reissue the review
   differing, unreadable    counted; nothing is taken as checked
   answered                 counted; the checked commit moves
 fr run resolve              # passes only if the last answered round ends at the code as it stands
