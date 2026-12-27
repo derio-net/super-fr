@@ -3,12 +3,13 @@ run: 2026-12-batch-release-fragment-pin
 step: implement-phase
 item: phase/1
 ticket: 8181cf3ec91fbed308e0c30853e16080af30104d57868139d2a07d9aefcfb381
-outcome: failed
-ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T2.S4, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T3.S4, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T4.S4]
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T2.S4, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T3.S4, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T4.S4, P1.T4.S5, P1.T5.S1, P1.T5.S2]
 refactor:
   P1.T1: "before() and at() were made to share one walk (_walk) and one join check (_joined) as they were written; nothing else was left to clean"
   P1.T2: "place() is new and small; the fr call of release_forge was shared with _run_release_decide (_run_fr) in the green step itself"
   P1.T3: "the earlier reader, _commit_before and the facts' `earlier` were removed in the green step; no copy was left behind"
+  P1.T5: "pages, the change fragment and the quality gate: no code to clean; the gate's one finding (the no-push-log forges' branch_moves signature) was fixed"
 journal:
   - kind: decision
     id: fragment-reader-takes-the-head-per-call
@@ -33,18 +34,5 @@ journal:
     body: |
       The brief's command for the change fragment pushes on `fr` as part of its work; that is
       the only push this step made.
-  - kind: finding
-    id: phase-1-left-unfinished
-    phase: 1
-    review_scope: in
-    title: P1.T4.S5 (refactor of the two settle functions) and most of P1.T5 are not done
-    body: |
-      The executor stopped at its request budget. Done: docs/fr-writer-trust.md (R13), the
-      fr-triage skill's schema number and both mirrors, the change fragment. Not done: the
-      shared helper for settle_approvals / settle_entry_approval (T4.S5); the other pages of
-      T5.S1 (docs/explainers/fr-triage.md, fr-wave-driver.md, fr-exit-gates.md,
-      docs/merge-protection.md, AGENTS.md); the .docs-reviews stamp and `fr docs check`;
-      the full quality gate of T5.S2 (mypy over all packages, sync scripts --check). The
-      fragments scenario passed (2 passed); the fast tier passed (726 passed, 376 skipped).
 resolves: []
 evidence: {}
