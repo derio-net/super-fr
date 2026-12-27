@@ -75,9 +75,15 @@ rows:
     - spec:2026-12-batch-review-convergence#R14
     - spec:2026-12-batch-review-convergence#R15
     - spec:2026-12-batch-review-convergence#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_review_lineage.py#test_an_abandoned_review_keeps_its_open_and_its_checked_findings
+      - super-fr:tests/unit/test_review_lineage.py#test_a_reissued_reviewer_that_numbers_from_one_again_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_reissue_lineage
+    status: ci
+    notes: 'Built and reviewed; walked on the installed build. Known gaps: super-fr#2278
+      and super-fr#2282'
     verify: candidate
     scenario: tests/scenarios/review-reissue-lineage.sh
   - id: review-who-counts-before-dispatch
