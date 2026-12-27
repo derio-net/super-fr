@@ -332,3 +332,10 @@ s19: a resumed reviewer could have written the fix it then checks (R12 now asks 
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-review-convergence--review-convergence-p2 created=2026-12-26T18:16:56+00:00 -->
 ### tier-2026-12-batch-review-convergence--review-convergence-p2 · decision · it changes how the state of every finding is computed, and migrates journals and records
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-27T20:06:17+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the candidate scenarios exercise every requirement on the installed build, and the operator chose no gate after the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
