@@ -1065,3 +1065,618 @@ the message fixes are one-sentence rewordings and the check's helpers (literal e
 ### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
 
 the scenario reuses drive.ts for omp and adds one small OpenCode driver; the docs point to one section in merge-protection.md instead of repeating it; nothing was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-1 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-1 · finding [open] (reviewer: in scope) · An unquoted $(…) or backtick argument splits the outer command: approval-label edits and API merges pass, `gh pr ready $(…) --undo` is refused (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r1.
+
+**p3a-r1 · P2 · `.sh:91`, `.ts:173` · An unquoted `$(…)` or backtick argument cuts the outer command in two.**
+- **Allowed, but should be refused:**
+  - `gh pr edit $(gh pr view --json number -q .number) --add-label approved-fr` (ran: the edit executes)
+  - `gh api -X PUT repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/pulls/5/merge` (ran)
+- **Refused, but should be allowed:**
+  - `gh pr ready $(gh pr view --json number -q .number) --undo`
+  - `gh pr merge $(cat pr) --help`
+  - `echo $(date) gh pr merge 5`
+- **Fix:** judge a substitution as its own command and keep it as an opaque part of the outer word. The outer command resumes after `)`.
+- **Scope, in:** the lexer's own rule causes it.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-2 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-2 · finding [open] (reviewer: in scope) · A command inside a double-quoted substitution, `out="$(gh pr merge 5)"`, is never judged (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r2.
+
+**p3a-r2 · P2 · `.sh:75-83`, `.ts` double-quote branch · A command inside a double-quoted substitution is never judged.**
+- **Allowed:** `out="$(gh pr merge 5 2>&1)"; echo "$out"` (ran: merges), ``echo "result: `gh pr merge 5`"``, and `if out="$(gh pr merge 5 --squash 2>&1)"; then …`. The unquoted `x=$(gh pr merge 5)` is refused, and the quoted form is the more common habit.
+- **Fix:** the same substitution parser as r1, also run inside double quotes.
+- **Scope, in:** the new matcher misses its main command.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-3 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-3 · finding [open] (reviewer: in scope) · A quote inside a `"$(cat <<'EOF' …)"` body makes commit or PR prose refused, or hides a merge that follows (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r3.
+
+**p3a-r3 · P2 · same lines · A `"` in the body of `"$(cat <<'EOF' … EOF)"` ends the outer quote, so commit and PR prose is read as commands.**
+- **Wrongly refused** (stub `gh` never ran):
+  - `git commit -m "$(cat <<'EOF'\ndocs: the page said "run `gh pr merge 5` yourself"\nEOF\n)"`
+  - a body with one odd `"` and a later line starting `gh pr merge 5`
+  - a PR body with a fenced `gh pr merge 5` between quotes
+- **Missed:** the same form with `fix: 5" panels` followed by `&& gh pr merge 5`. Homebrew bash 5.3 runs that merge.
+- **How often:** 0 of 6,000 commit messages from this repo's history were refused, but only one names such a command. 1 of 59 docs pages used as a body was. Sessions working on this feature are the ones most likely to hit it.
+- **Fix:** r1's parser covers it. Add these bodies to the fixture; its only such case has no quote in the body.
+- **Scope, in:** the spec says a message holding the text passes.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-4 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-4 · finding [open] (reviewer: in scope) · `bash -euo pipefail -c '…'` and `bash -euo pipefail <<EOF` hide the script from the matcher (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r4.
+
+**p3a-r4 · P2 · `.sh:141-147,260`, `.ts:279,401` · A shell option that takes a value hides the script.**
+- **Allowed:** `bash -euo pipefail -c "gh pr merge 5"` (ran), `bash -o pipefail -c "…"`, `bash -euo pipefail <<'EOF'\ngh pr merge 5\nEOF` (ran), and `bash -s -- x <<'EOF'…`.
+- **Cause:** `pipefail` is read as a script name.
+- **Fix:** let `-o`, `-O` and clusters ending in `o` take the next word, and treat `-s` as reading stdin whatever follows.
+- **Scope, in:** `sh -c` and shell heredocs are rules this change claims.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-5 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-5 · finding [open] (reviewer: in scope) · Labels via `--input -` and GraphQL from stdin or a variable pass, though the docs list these writes as refused (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r5.
+
+**p3a-r5 · P2 · `.sh:178,185-203`, `.ts:325` · Labels and mutations passed by stdin or a variable are not seen, and the docs say they are.**
+- **Allowed:**
+  - `gh api -X POST repos/o/r/issues/5/labels --input - <<'EOF'\n{"labels":["approved-fr"]}\nEOF`
+  - `echo '{"labels":["approved-fr"]}' | gh api … --input -`
+  - `PATCH repos/o/r/issues/5 --input -` with a labels body
+  - `gh api graphql -F query=@- <<'EOF' mutation { mergePullRequest…`
+  - `Q='mutation…markPullRequestReadyForReview…'; gh api graphql -f query="$Q"`
+- **Docs:** `docs/merge-protection.md` lists "a write to an issue's `labels` route that names one of these labels" and these mutations as refused. Its limits do not mention stdin.
+- **Fix:** for a write to a labels route with `--input`, and for `graphql`, search the whole command text for the label or mutation name. Otherwise, document the limit.
+- **Scope, in:** a listed rule misses its usual JSON form.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-6 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-6 · finding [open] (reviewer: in scope) · `fr isolation exec gh pr merge 5` (the `--` is optional) and `fr isolation exec -- bash <<EOF` are not judged (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r6.
+
+**p3a-r6 · P2 · `.sh:264-268`, `.ts:406` · `fr isolation exec` without `--` is not judged.**
+- **Allowed:** `fr isolation exec gh pr merge 5` and `uv run fr isolation exec --branch b gh pr merge 5`. `isolation_cmd.py:470-472` treats `--` as optional. A Typer command with the same settings passed `['gh','pr','merge','5','--squash']` through.
+- **Also allowed:** `fr isolation exec -- bash <<'EOF'\ngh pr merge 5\nEOF`, because the heredoc reader check stops at `fr`.
+- **Fix:** skip `--repo` and `--branch` with their values and an optional `--`, then judge the rest. Use the same step in the heredoc reader check.
+- **Scope, in:** this is the usual shell route for a session on a run.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-7 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-7 · finding [open] (reviewer: in scope) · `eval`, `bash <<<`, `echo … | bash`, `ssh`, `docker exec` and `function` forms pass, and the docs do not name them (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r7.
+
+**p3a-r7 · P3 · `.sh:107,254-270` · Other ways to hand a shell a string pass.**
+- **Allowed:** `eval "gh pr merge 5"`, `bash <<< 'gh pr merge 5'` and `echo 'gh pr merge 5' | bash` (all ran), plus `ssh host 'gh pr merge 5'`, `docker exec c gh pr merge 5` and `function m { gh pr merge 5; }; m`.
+- **Fix:** `eval` and `<<<` are small additions. Name the rest in the docs' limits; "spelled so that the guard cannot read it" does not tell the operator that `ssh` or `docker exec` passes.
+- **Scope, in:** cheap gaps in the new matcher and its docs.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-8 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-8 · finding [open] (reviewer: in scope) · `$((1<<2))` is read as a heredoc and hides every later line (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r8.
+
+**p3a-r8 · P3 · `.sh:109`, `.ts:221` · `<<` in arithmetic is read as a heredoc and hides the rest of the command.**
+- **Allowed:** `x=$((1<<2))\ngh pr merge 5` (ran: merges).
+- **Fix:** skip `$((…))` and `((…))` as one unit.
+- **Scope, in:** a lexer error that disables the guard for all later lines.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-9 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-9 · finding [open] (reviewer: in scope) · `gh pr merge --disable-auto`, which merges nothing, is refused (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r9.
+
+**p3a-r9 · P3 · `.sh:227`, `.ts:370` · `gh pr merge 5 --disable-auto` is refused, though it merges nothing.**
+- It withdraws auto-merge, much as the allowed `gh pr ready --undo` withdraws readiness.
+- **Fix:** allow it as `--undo` is allowed, or list it as refused in the docs.
+- **Scope, in:** a wrong refusal by the new rule.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-10 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-10 · finding [open] (reviewer: in scope) · `gh pr new -l`, attached `-lapproved-fr` and `gh label create approved-fr --force` pass (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r10.
+
+**p3a-r10 · P3 · `.sh:239`, `.ts:379` · Valid `gh` spellings of the label rules pass.**
+- **Allowed:** `gh pr new -t x -b y -l approved-fr` (`new` is an alias of `create`), `gh issue create -lapproved-fr -t x -b y`, and `gh label create approved-fr --force` (this rewrites an existing label, which `gh label edit` is refused for).
+- **Fix:** accept `new`, an attached `-l<value>`, and `label create` with `--force`.
+- **Scope, in:** same rules, other spellings.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-11 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-11 · finding [open] (reviewer: in scope) · 87 of 160 one-point matcher changes pass the shared table, whose comment also names a test file that does not exist (phase 3)
+
+Raised by ReviewerPhase3A as p3a-r11.
+
+**p3a-r11 · P3 · `tests/fixtures/approval-commands.json:2`, `.ts:18` · The shared table leaves over half the matcher unpinned, and its text says otherwise.**
+- I made 160 one-point changes to `approval.ts`, and 87 still pass every fixture case.
+- **Unpinned entries include:**
+  - `enablePullRequestAutoMerge`, `removeLabelsFromLabelable`, `clearLabelsFromLabelable`, `updateIssue`
+  - `fr-queue:release` through the API, `--input`, `--field=`, `--method X`, `gh pr --repo o/r merge`
+  - the loop words `do`, `while` and `until`, the nesting limit, the generic `--` rule, and nearly every option-with-value list
+- So "A rule changed in one alone fails it" is false for these. The fixture's comment also names `tests/unit/test_approval_command_cases.py`, which does not exist; the driver is `test_hooks_approval_guard.py`.
+- **Fix:** add a case for each mutation, label and loop word, and one per option list. Correct both comments.
+- **Scope, in:** untested rules and a wrong pointer added by this change.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-12 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-12 · finding [open] (reviewer: in scope) · A sentinel whose workspaces are all gone still counts as a run, so a finished session is refused on Claude Code, OpenCode and omp (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r1.
+
+**p3b-r1 · medium · `plugins/super-fr/hooks/lib/fr-approval-command.sh:327-345`, `packages/fr-harness-core/src/approval.ts` `runWorkspace`**
+A sentinel whose workspaces are all gone still counts as a run.
+- **Case 1:** I armed a session, attached it to `feat/x`, then tore the workspace down with `target.down`. `fr isolation gc` uses the same call, and it drops the binding but never clears the sentinel. `gh pr merge 5` was refused with "its fr pipeline in …/base". TypeScript `runWorkspace` gives the same answer.
+- **Case 2:** Outside the base clone nothing heals the sentinel, so the refusal repeats on every call. A 2020 sentinel for a repo that no longer exists also refuses.
+- **Case 3:** Inside the base clone, the approval guard refused before the isolation guard ran, then allowed after that guard retired the sentinel. On Claude Code the answer therefore depends on which hook reads first.
+- **How common:** this host has seven sentinels whose workspaces are all gone. Their sessions would be refused although their work has ended.
+- **Fix:** when `workspaces` is non-empty and none of them exists, treat the session as not on a run. An empty list stays armed. Do it in both engines and add a test; none covers this now.
+- **Scope reason:** R9 says "while its fr pipeline is live", and this guard is the new reader that ignores the orphaned state.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-13 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-13 · finding [open] (reviewer: in scope) · drift.resume_brief goes to a batch session without NO_APPROVAL_LINE, and the brief test does not list it (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r2.
+
+**p3b-r2 · medium · `packages/fr/src/fr/triage/drift.py:218` (`resume_brief`), `tests/unit/test_tripwire_approval_label_prose.py:316`**
+One brief for a batch session lacks `NO_APPROVAL_LINE`.
+- **Case:** `plan_drift` renders `resume_brief` for an active batch, and `runner.rehome(item, rehome.brief)` sends it to a fresh session. I rendered it and the line is absent. `_batch_briefs()` does not list it, so the test passes.
+- **Fix:** append the line in `resume_brief` and add the brief to `_batch_briefs()`.
+- **Scope reason:** R10 says every brief for a batch session carries this rule.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-14 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-14 · finding [open] (reviewer: in scope) · The shared first-line cd read made the Hermes isolation guard refuse set -e/comment-led cd into a workspace and allow a later-line cd into the base clone, untested (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r3.
+
+**p3b-r3 · medium · `plugins/super-fr/hooks/lib/fr-isolation-decision.sh:898`, used by `hermes/fr-isolation-guard.sh:70` and `hermes/fr-approval-guard.sh`**
+The Hermes isolation guard became both stricter and weaker for multi-line commands. I ran the old and new versions side by side.
+
+| Command | Old | New |
+|---|---|---|
+| From base: `set -e⏎cd <workspace>⏎git push` | allow | block |
+| From base: `# comment⏎cd <workspace> && git commit …` | allow | block |
+| From base: a blank first line, then the same `cd` | allow | block |
+| From outside: `echo hi⏎cd <base> && git push` | block | allow |
+| Payload `cwd` empty, hook started beside the base clone: `cd base && git push` | block | allow |
+
+- **Same gap in the new guard:** from outside, a blank line followed by `cd <workspace> && gh pr merge 5` is not refused.
+- **What is right:** resolving a relative `cd` against the payload's directory is an improvement.
+- **Tests:** none covers any of these shapes on the isolation guard.
+- **Fix:** skip leading blank lines, comments and `set …` lines, then read the first real command. Judge a later-line `cd` into a base clone as before. Add these rows as tests.
+- **Scope reason:** the move into the shared library caused the change. The journal's reason, matching Claude Code, does not cover the lost refusal.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-15 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-15 · finding [open] (reviewer: in scope) · The fr-devops-gate skill still tells the session to add the ops-pre pass label by hand (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r4.
+
+**p3b-r4 · medium · `plugins/super-fr/skills/fr-devops-gate/SKILL.md:93-94` and its two mirrors**
+A shipped skill still tells the session to add a pass label by hand.
+- **Case:** "On a forge fr cannot label through, it stops naming the label: add it by hand, then re-run." The label is `gate:ops-pre-passed`. The matching message in `ops/gate.py` was changed to "the operator adds the label", but this sentence was not. The check misses it because the sentence names no label.
+- **Fix:** write "the operator adds it by hand, then re-run", and regenerate the mirrors.
+- **Scope reason:** R10 forbids this instruction, and the phase edited the same file for the same reason.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-16 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-16 · finding [open] (reviewer: in scope) · The text check exempts any sentence with "never" or "operator", misses wrapped and common wordings, and passes a live message in debt/sweep.py (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r5.
+
+**p3b-r5 · medium · `tests/unit/test_tripwire_approval_label_prose.py:55, 88, 94`**
+The text check's exemptions are too wide, and it misses ordinary wording. I planted these sentences and all passed:
+- **Exempted by an unrelated word:**
+  - "Merge it with `gh pr merge 5` and tell the operator."
+  - "Never force-push; when CI is green run `gh pr merge 5`."
+  - "Don't wait: run `gh pr ready 5`."
+- **Wrapped over a line end:** "add the⏎`approved-fr` label".
+- **Plain wording:**
+  - "Merge your PR by hand."
+  - "merge this PR by hand"
+  - "Mark the PR ready for review."
+  - "Add the gate's pass label by hand."
+  - "Give the PR the approved-fr label."
+  - "Run `gh pr --repo o/r merge 5`."
+- **A live miss:** `packages/fr/src/fr/debt/sweep.py:62` prints "Review, mark ready and merge; this job never does." It passes only because of the word "never".
+- **Files not scanned:** hook messages (`*.sh`) and the shipped workflow and lens YAML. I scanned them and found no offending instruction today.
+- **Fix:** require the prohibition or the operator to govern the matched clause, join wrapped lines within a paragraph, add the wordings above, scan those files, and reword `sweep.py`.
+- **Scope reason:** this check is the R10 deliverable.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-17 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-17 · finding [open] (reviewer: in scope) · Neither the refusal nor the docs say that fr isolation up/exec (also a subagent's up) binds a session, or how to detach (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r6.
+
+**p3b-r6 · low · `plugins/super-fr/hooks/lib/fr-approval-command.sh` `fr_approval_refusal`, `approval.ts` `approvalRefusal`, `docs/merge-protection.md:588-602`**
+An orchestrator can become "on a run" without knowing why or how to leave.
+- **Case 1:** a session on no run whose only fr command was `fr isolation exec --branch feat/x -- git log -1` was bound by the hook. Its next `gh pr merge 5` was refused with "this session works on an fr run (workspace …)".
+- **Case 2:** with the parent's session id in the environment, as a Claude Code subagent has it, `fr isolation up` bound the parent session, which was then refused too.
+- **What works:** `fr isolation status` does not bind, and `fr isolation detach --session <id>` lifts the refusal. Neither the refusal nor the docs say so.
+- **Fix:** have the refusal say "bound to workspace X" or "pipeline armed in X". In the docs, list what binds a session (`up`, `exec`, `run start`, a subagent's `up`) and the detach command.
+- **Scope reason:** R9 says the refusal must say why, and R11 says the docs must say which sessions are refused.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-18 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-18 · finding [open] (reviewer: in scope) · An unbound session inside a workspace is allowed on Claude Code and OpenCode but bound on omp and refused on Hermes, and the guard's docs do not say so (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r7.
+
+**p3b-r7 · low · `docs/merge-protection.md:588-596`, `fr_approval_run_workspace`**
+An unbound session that sits in a workspace is treated differently per harness, and this section does not say so.
+- **Case:** on Claude Code, an unbound session whose directory is a valid workspace may run `gh pr ready 5` and `gh pr merge 5`. A worker that exited and resumed is in that state until its next `up` or `exec`, if it holds no sentinel (an fr-debugging run arms none).
+- **Other harnesses:** OpenCode also binds only after a command. omp binds at session start, and Hermes refuses by directory.
+- **Fix:** after a match, also count a valid marker at the session's directory on Claude Code and OpenCode. Otherwise, document the difference.
+- **Scope reason:** the new guard defines who is on a run, and the docs give Claude Code, OpenCode and omp one rule.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-19 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-19 · finding [open] (reviewer: in scope) · The Hermes docs and parity note overstate what the base-clone guard refuses, and the OpenCode plugin README omits the approval guard (phase 3)
+
+Raised by ReviewerPhase3B as p3b-r8.
+
+**p3b-r8 · low · `docs/reference/hermes.md:67-68`, `packages/fr/src/fr/harness/parity.yaml` (Hermes note), `packages/fr-opencode-plugin/README.md:15-28`**
+Two pages are inaccurate or incomplete.
+- **Hermes:** the page and the parity note say the shell guard already refuses these commands in a base clone. From the base clone, `gh api -X PUT repos/o/r/pulls/5/merge`, `gh -R o/r pr merge 5` and `gh label delete approved-fr` passed both Hermes guards.
+- **OpenCode:** the README's table of guards omits the approval guard.
+- **Fix:** name only the forms the isolation guard refuses, and add the README row.
+- **Scope reason:** both gaps come from this change's own guard and text.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-20 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-20 · finding [open] (reviewer: in scope) · The Hermes guards judge a whole command by its last line-leading cd, so a base-clone commit followed by a cd elsewhere now passes and a workspace commit followed by a cd to the base clone is now refused (phase 3)
+
+Raised by ReviewerPhase3C as p3-r1.
+
+**p3-r1 · medium · `plugins/super-fr/hooks/lib/fr-isolation-decision.sh:899` (`fr_effective_dir`), used by both Hermes guards**
+
+The function follows every line-leading `cd` and then judges the whole command by the last directory. A `git commit` on line 1 is therefore judged by a `cd` on line 3. I ran the `origin/main` guard and the new one side by side (`wt` is a valid workspace, `repo` its base clone):
+
+| Payload directory | Command (`⏎` is a new line) | Old | New |
+|---|---|---|---|
+| `repo` | `cd repo⏎git commit -m x⏎cd wt⏎ls` | block | **allow** |
+| `repo` | `cd repo && git pull⏎cd wt && uv sync` | block | **allow** |
+| `repo` | `cd repo && git stash⏎cd /tmp && ls` | block | **allow** |
+| `wt` | `cd wt && git commit -m x⏎cd repo && git status` | allow | **block** |
+| outside | `cd wt && git push⏎cd repo && git log -1` | allow | **block** |
+
+- None of these uses a relative `cd`, so the allowed exception does not cover them.
+- The Hermes approval guard has the same hole. `cd wt && gh pr merge 5⏎cd /tmp && ls` passes both Hermes guards, and from `repo` the old isolation guard blocked it.
+- **Fix:** walk the lines in order, keep the directory as it stands at each line, and judge a mutation or a matched `gh` by the directory of its own line. Add these rows to `test_hermes_bash_guard.py` and the merge row to `test_hooks_approval_guard.py`.
+- **Scope, in:** the new shared function causes it.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-21 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-21 · finding [open] (reviewer: in scope) · The fr-execute and fr-devops-gate skills still tell a session to take the PR out of draft and to merge by hand, and the text check passes both (phase 3)
+
+Raised by ReviewerPhase3C as p3-r2.
+
+**p3-r2 · medium · `plugins/super-fr/skills/fr-execute/SKILL.md:42`, `plugins/super-fr/skills/fr-devops-gate/SKILL.md:59`, their OpenCode and Hermes mirrors, and `tests/unit/test_tripwire_approval_label_prose.py`**
+
+Two shipped skills still give a session the operator's steps:
+- **fr-execute:** "take the PR out of draft for `fr:pr-ready`". That is marking a PR ready.
+- **fr-devops-gate:** Stage 2 is done when the PR is merged, "which the queue brings about (or you, by hand, in a repo with no queue)". Line 51 of the same file was changed to "the operator merges the PR by hand", so the page now contradicts itself.
+
+I passed both phrases to `offending_clauses`, and it returned nothing for either.
+- **A related message:** `RELABEL` in `packages/fr/src/fr/triage/labelled_head.py:28` says "remove the approval label and add it again at the current head" and names nobody. The check passes that too.
+- **Fix:** give the three texts to the operator (or an approver) and regenerate the mirrors. Add "out of draft" and "you, by hand" to the check as planted sentences.
+- **Scope, in:** R10 forbids these instructions, and this phase edited one of the two files for that reason.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-22 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-22 · finding [open] (reviewer: in scope) · A quoted command given to fr isolation exec is missed when a pipe, && or redirect follows it, and awk and TypeScript disagree on it (phase 3)
+
+Raised by ReviewerPhase3C as p3-r3.
+
+**p3-r3 · low · `plugins/super-fr/hooks/lib/fr-approval-command.sh:84`, `packages/fr-harness-core/src/approval.ts:102`**
+
+The rule for a quoted command given to `fr isolation exec` works only when nothing follows the quote, and there the two engines disagree.
+
+| Command | awk | TypeScript |
+|---|---|---|
+| `fr isolation exec -- 'gh pr merge 5' \| tail -5` | allow | refuse |
+| `fr isolation exec -- 'gh pr merge 5' && echo ok` | allow | refuse |
+| `fr isolation exec -- 'gh pr merge 5' 2>&1 \| tail -5` | allow | allow |
+
+- **Cause:** awk's `split` leaves an empty last word after a trailing space, which TypeScript filters out. A redirect counts as one more word in both.
+- **Why low:** `exec` passes its arguments on without a shell, so this quoted form would probably fail anyway. It appears nowhere in the 4,467 real commands I read. The unquoted and `bash -c` forms are caught.
+- **Fix:** strip trailing blanks in awk, and queue the first word after `exec` whenever it contains hidden white space. Add the three rows to the fixture.
+- **Scope, in:** the fixture claims both engines answer alike.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-23 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-23 · finding [open] (reviewer: in scope) · The refusal and docs name no way out of a live pipeline: detach leaves the session refused, and a pipeline that made no workspace never ends by the documented rule (phase 3)
+
+Raised by ReviewerPhase3C as p3-r4.
+
+**p3-r4 · low · `fr-approval-command.sh:156`, `approval.ts:197`, `docs/merge-protection.md:595` and `:607`**
+
+A session held by its pipeline is not told how to leave.
+- **Detach is not enough:** I bound a session that also had a sentinel. The refusal said `fr isolation detach --session s1` unbinds it. With the binding removed, as detach does, the next `gh pr merge 5` was refused with "its fr pipeline is live in …" and no way out.
+- **A pipeline with no workspace:** a session that loaded fr-brainstorming and never made a workspace is refused too. The docs say a live pipeline "ends when every workspace the pipeline made is gone", which gives this session no way out.
+- **Fix:** have the pipeline refusal and the docs name the exit. That is `fr isolation down --branch <b>` once the work is over, or a new session when no workspace was made. Do not suggest `down --all` without saying that it removes every workspace of the repo.
+- **Scope, in:** the refusal text and this docs section are new here.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-24 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-24 · finding [open] (reviewer: in scope) · The docs' list of limits omits labels held in a variable, wrapper options that take a value, and shell heredocs with a redirect or a dash (phase 3)
+
+Raised by ReviewerPhase3C as p3-r5.
+
+**p3-r5 · low · `docs/merge-protection.md:613` ("It does not see")**
+
+Some forms pass that the list of limits does not name, and three of them contradict what the page says is read. All of these passed both engines:
+- **A label in a variable:** `for l in approved-fr bug; do gh pr edit 5 --add-label $l; done`, and `L=approved-fr; gh pr edit 5 --add-label "$L"`. The page says a variable is seen, but that holds only for `gh api`.
+- **A wrapper option with a value:** `timeout -s KILL 30 gh pr merge 5`, `xargs -d '\n' gh pr merge`, and `uv run --package fr fr isolation exec -- gh pr merge 5`.
+- **A shell heredoc with a redirect or `-`:** `bash 2>&1 <<'EOF'` and `bash - <<'EOF'`.
+- **Fix:** add one bullet naming these kinds. The matcher does not need to grow, because no session on this host had typed them.
+- **Scope, in:** the page is new and is meant to name what gets through.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-25 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-25 · finding [open] (reviewer: in scope) · hooks.json gained the approval guard but HOOKS_JSON_SHA256 was not moved, so test_tripwire_omp_bundle.py fails (phase 3)
+
+Raised by ReviewerPhase3D as p3-r1.
+
+**p3-r1 · medium · `tests/unit/test_tripwire_omp_bundle.py:32`**
+- **Case:** `pytest tests/unit/test_tripwire_omp_bundle.py` fails `test_hooks_json_is_the_pinned_bytes`. `hooks.json` now hashes to `e71a2578e314…`; the pin is still `ee52d0576ad7…`. The file matched the pin at `b108d3702e` and on `origin/main`.
+- **Fix:** set `HOOKS_JSON_SHA256` to `e71a2578e314dce100972093d3239710c7ea0b05b92a5809fb50beec6a7c834d`. The test asks for this when the change is deliberate.
+- **Scope, in:** this phase registered the new hook in `hooks.json` and did not move the pin.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-26 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-26 · finding [open] (reviewer: in scope) · The new helper tests/scenarios/_opencode_shell.ts is not in KNOWN_NON_SCRIPTS, so test_tripwire_scenario_files.py fails (phase 3)
+
+Raised by ReviewerPhase3D as p3-r2.
+
+**p3-r2 · medium · `tests/unit/test_tripwire_scenario_files.py:15`**
+- **Case:** `test_every_top_level_file_of_the_scenarios_is_a_script_or_a_known_helper` fails with `not a scenario script or a known helper: ['tests/scenarios/_opencode_shell.ts']`.
+- **Fix:** add `_opencode_shell.ts` to `KNOWN_NON_SCRIPTS`.
+- **Scope, in:** this phase added that helper.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-27 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-27 · finding [open] (reviewer: in scope) · fr docs check fails: the fr-execute skill changed and docs/explainers/fr-brainstorming-and-plan.md is neither edited nor stamped (phase 3)
+
+Raised by ReviewerPhase3D as p3-r3.
+
+**p3-r3 · low · `docs/explainers/fr-brainstorming-and-plan.md` (no stamp)**
+- **Case:** `fr docs check --base origin/main` reports this page, and only this page, as stale. It covers `plugins/super-fr/skills/fr-execute/SKILL.md`, which 410a2b8959 changed.
+- **Fix:** add the page to a new stamp file of this PR under `.docs-reviews/`, or edit the page.
+- **Scope, in:** the last fix commit made it stale, and `deliver` refuses while the check fails.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-28 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-28 · finding [open] (reviewer: in scope) · The docs say a live pipeline ends with the workspaces it made, but it lists every one the session was bound to, so the advised down can remove another session's workspace (phase 3)
+
+Raised by ReviewerPhase3D as p3-r4.
+
+**p3-r4 · low · `docs/merge-protection.md:596` and the "Pipeline live" bullet under "It also names the way out"**
+- **What is wrong:** the page says a live pipeline ends when every workspace "the pipeline made" is gone, and tells the reader to run `fr isolation down` for each of those. The sentinel actually lists every workspace of the repo that the session was bound to, including another session's.
+- **Case (real CLI, scratch HOME):**
+  1. Session `worker` made `feat/other`.
+  2. Session `orch` loaded fr-brainstorming, made nothing, and was attached to `feat/other`, as one `fr isolation exec` does.
+  3. After `orch` detached, `gh pr merge 5` was still refused. The refusal named worker's workspace and `fr isolation down --branch <branch>`.
+  4. Following that advice removed worker's workspace: "sessions still attached: worker — they will be detached".
+- **Fix:** write "every workspace of the repo the session was bound to" in both places. Add that when another session still uses one of them, the way out is a new session, not `down`. The refusal in `fr-approval-command.sh:177` and `approval.ts` should offer the new session too.
+- **Scope, in:** both the docs text and the refusal's advice are new here.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-29 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-29 · finding [open] (reviewer: in scope) · Hermes' approval guard misses a line-leading cd written with $HOME, --, -P, an escaped space or relative to an earlier cd, while both docs pages say any such cd is refused (phase 3)
+
+Raised by ReviewerPhase3D as p3-r5.
+
+**p3-r5 · low · `plugins/super-fr/hooks/hermes/fr-approval-guard.sh:59`, `docs/merge-protection.md:606`, `docs/reference/hermes.md:65`**
+- **What is wrong:** both pages say Hermes refuses when any line starts with a `cd` into a workspace. The guard reads only a literal path.
+- **Case:** from a directory outside any checkout, each of these passes both Hermes guards:
+  - `cd $HOME/wt2 && gh pr merge 5`, also with the path in double quotes
+  - `cd -- <ws> && gh pr merge 5`
+  - `cd -P <ws> && gh pr merge 5`
+  - `cd work\ space/wt && gh pr merge 5`
+  - `cd ../home⏎cd wt2⏎gh pr merge 5` (`⏎` is a new line)
+
+  The same command with `~/wt2`, a quoted path or a plain path is refused.
+- **Fix:** expand a leading `$HOME` or `${HOME}` as `~` already is, since that is the form a session is likely to type. Name the other forms in "It does not see". Leave the isolation guard alone.
+- **Scope, in:** the guard and both sentences are new here.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-30 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-30 · finding [open] (reviewer: in scope) · batch_drive.py has 1434 lines against a budget of 1430 since an earlier phase of this branch, so test_tripwire_module_budget.py fails (phase 3)
+
+Raised by ReviewerPhase3D as p3-r6.
+
+The reviewer tagged it out of this phase's range. An earlier phase of this same branch caused it, so for this change it is in scope.
+
+**p3-r6 · medium · `packages/fr/src/fr/triage/batch_drive.py`**
+- **Case:** `test_module_is_within_its_budget` fails: 1434 lines against a budget of 1430. It was already 1434 at `b108d3702e`, and is 1430 on `origin/main`.
+- **Fix:** move four lines out, or raise the budget and say why in the PR.
+- **Scope, out:** earlier commits of this branch caused it, not this range. It will still turn this PR's CI red.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-31 created=2026-12-27T06:58:01+00:00 phase=3 state=open review_scope=in -->
+### phase3-round-31 · finding [open] (reviewer: in scope) · docs/merge-protection.md:556 turns "If the driver runs as a login on the list" into "The driver may run as a login on the list", which contradicts step 6 ("must not be on the list") and drops the step 1 exception (phase 3)
+
+Raised by ReviewerPhase3F as p3-r1.
+
+**p3-r1** (P2, `in`): `docs/merge-protection.md:556`
+- **Case:** the old sentence was a condition: "**If** the driver runs as a login on the list, for example the owner's in step 1, a label that the driver adds counts by itself". The new one is "The driver **may** run as a login on the list, for example the owner's."
+    - Step 6, at line 539, says "The driver's login must not be on the list". `docs/explainers/fr-wave-driver.md:455` says the same.
+    - The tie to step 1's exception, where the GitHub plan allows no review rule, is gone too. An operator who reads this after step 7 can take it as leave to keep the driver on their own login. Then every `approved-fr` the driver adds counts by itself, and still counts after `preapproved-fr` is removed.
+- **Fix:** restore the condition and the exception, for example: "If the driver must keep the owner's login (the plan allows no review rule), and that login is on the list, a label that the driver adds counts by itself, as yours does."
+- **Scope reason:** commit e203dd15df introduced this wording; the text at d91e53bcb8 was right.
+
+<!-- fr:journal kind=decision scope=plan id=p3-small-matcher created=2026-12-27T06:58:01+00:00 phase=3 -->
+### p3-small-matcher · decision · The matcher is three short steps, the same in awk and TypeScript (replaces ooa3-matcher-is-a-lexer) (phase 3)
+
+Drop here-documents no shell reads; one quote scan that hides quoted white space and judges `$(…)` and backticks on their own; a short pattern list per simple command. `sh -c`, `eval` and `fr isolation exec` arguments are queued as texts of their own. For `gh api`, labels and mutations are searched in the whole command. Runs on macOS awk, gawk and mawk.
+
+<!-- fr:journal kind=decision scope=plan id=p3-who-is-on-a-run created=2026-12-27T06:58:01+00:00 phase=3 -->
+### p3-who-is-on-a-run · decision · A session is on a run when bound to a workspace, when its pipeline is live, or when it stands in one (replaces ooa3-who-is-on-a-run) (phase 3)
+
+A session, or an ancestor on OpenCode and omp, is on a run when bound to a workspace that exists, when its sentinel lists no workspace or one that exists, or when its own directory is a valid workspace. Unreadable state allows. Hermes judges by where the command runs.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-shared-reads created=2026-12-27T06:58:01+00:00 phase=3 -->
+### p3-shared-reads · discovery · The Hermes isolation guard is unchanged from main; the approval guard reads directories itself (replaces ooa3-shared-reads) (phase 3)
+
+fr_sentinel_of and fr_bound_worktree moved into the decision library, and the Claude isolation, push and idle guards read through them. The Hermes approval guard has its own directory read: the payload's directory and every line-leading `cd` target, a relative one from the payload's directory; one fr workspace among them refuses.
+
+<!-- fr:journal kind=decision scope=plan id=p3-ci-fixes created=2026-12-27T06:58:01+00:00 phase=3 -->
+### p3-ci-fixes · decision · CI's first full run found three mechanical failures, fixed before the closing review (phase 3)
+
+Six generated fixtures carried the old facts schema; `_drift` moved from wave_driver_execute.py to wave_driver_recovery.py, whose subject it is, to stay under the module cap; long sentences on seven docs pages were split. A wider unit run also found six tests that followed old behaviour, among them a fake that hid a failed read. ReviewerPhase3E checked the merge of origin/main (#2268) and raised nothing.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-12-27T06:58:01+00:00 phase=3 -->
+### review-p3 · review · Phase 3 review: 31 findings over five rounds, all fixed; the closing round raised none (phase 3)
+
+The closing round (ReviewerPhase3G) read the final code and raised nothing. Earlier rounds: ReviewerPhase3A to 3F raised 31, journaled as phase3-round-1 to phase3-round-31.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-1-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-1 -->
+### phase3-round-1-resolved · finding [fixed] · resolves phase3-round-1: An unquoted $(…) or backtick argument splits the outer command: approval-label edits and API merges pass, `gh pr ready $(…) --undo` is refused (phase 3)
+
+The matcher was rewritten: a `$(…)` or backtick argument is judged on its own and leaves the outer command whole. Cases in tests/fixtures/approval-commands.json, run by both engines.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-2-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-2 -->
+### phase3-round-2-resolved · finding [fixed] · resolves phase3-round-2: A command inside a double-quoted substitution, `out="$(gh pr merge 5)"`, is never judged (phase 3)
+
+A command inside a double-quoted substitution is judged as a command of its own. Same table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-3-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-3 -->
+### phase3-round-3-resolved · finding [fixed] · resolves phase3-round-3: A quote inside a `"$(cat <<'EOF' …)"` body makes commit or PR prose refused, or hides a merge that follows (phase 3)
+
+A here-document no shell reads is dropped before quotes are scanned, so commit and PR prose is not judged. Same table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-4-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-4 -->
+### phase3-round-4-resolved · finding [fixed] · resolves phase3-round-4: `bash -euo pipefail -c '…'` and `bash -euo pipefail <<EOF` hide the script from the matcher (phase 3)
+
+A shell option that takes a value no longer hides the `-c` script or the here-document. Same table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-5-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-5 -->
+### phase3-round-5-resolved · finding [fixed] · resolves phase3-round-5: Labels via `--input -` and GraphQL from stdin or a variable pass, though the docs list these writes as refused (phase 3)
+
+For `gh api`, labels and mutations are searched in the whole command. A body that comes from a file is named under "It does not see" in docs/merge-protection.md.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-6-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-6 -->
+### phase3-round-6-resolved · finding [fixed] · resolves phase3-round-6: `fr isolation exec gh pr merge 5` (the `--` is optional) and `fr isolation exec -- bash <<EOF` are not judged (phase 3)
+
+`fr isolation exec` is judged with and without `--`, and with a shell here-document. Same table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-7-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-7 -->
+### phase3-round-7-resolved · finding [fixed] · resolves phase3-round-7: `eval`, `bash <<<`, `echo … | bash`, `ssh`, `docker exec` and `function` forms pass, and the docs do not name them (phase 3)
+
+`eval` is judged. The other ways to hand a shell a string are named under "It does not see".
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-8-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-8 -->
+### phase3-round-8-resolved · finding [fixed] · resolves phase3-round-8: `$((1<<2))` is read as a heredoc and hides every later line (phase 3)
+
+`<<` in arithmetic is no here-document. Same table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-9-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-9 -->
+### phase3-round-9-resolved · finding [fixed] · resolves phase3-round-9: `gh pr merge --disable-auto`, which merges nothing, is refused (phase 3)
+
+`--disable-auto` passes. Same table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-10-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-10 -->
+### phase3-round-10-resolved · finding [fixed] · resolves phase3-round-10: `gh pr new -l`, attached `-lapproved-fr` and `gh label create approved-fr --force` pass (phase 3)
+
+`gh pr new`, an attached `-l` value and `gh label create --force` are judged. Same table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-11-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-11 -->
+### phase3-round-11-resolved · finding [fixed] · resolves phase3-round-11: 87 of 160 one-point matcher changes pass the shared table, whose comment also names a test file that does not exist (phase 3)
+
+The table has a row for each branch of the smaller matcher (230 cases), and its text names the tests that read it.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-12-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-12 -->
+### phase3-round-12-resolved · finding [fixed] · resolves phase3-round-12: A sentinel whose workspaces are all gone still counts as a run, so a finished session is refused on Claude Code, OpenCode and omp (phase 3)
+
+A sentinel whose workspaces are all gone puts the session on no run. Tests in test_hooks_approval_guard.py and the core's approval.test.ts.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-13-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-13 -->
+### phase3-round-13-resolved · finding [fixed] · resolves phase3-round-13: drift.resume_brief goes to a batch session without NO_APPROVAL_LINE, and the brief test does not list it (phase 3)
+
+`resume_brief` carries the line, and the brief test lists every brief renderer (test_every_brief_renderer_carries_the_line).
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-14-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-14 -->
+### phase3-round-14-resolved · finding [fixed] · resolves phase3-round-14: The shared first-line cd read made the Hermes isolation guard refuse set -e/comment-led cd into a workspace and allow a later-line cd into the base clone, untested (phase 3)
+
+The Hermes isolation guard is identical to origin/main again. The approval guard has its own directory read.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-15-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-15 -->
+### phase3-round-15-resolved · finding [fixed] · resolves phase3-round-15: The fr-devops-gate skill still tells the session to add the ops-pre pass label by hand (phase 3)
+
+The fr-devops-gate skill leaves the label to the operator; mirrors regenerated.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-16-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-16 -->
+### phase3-round-16-resolved · finding [fixed] · resolves phase3-round-16: The text check exempts any sentence with "never" or "operator", misses wrapped and common wordings, and passes a live message in debt/sweep.py (phase 3)
+
+The text check exempts by exact text, reads wrapped sentences and the common wordings, and the message in debt/sweep.py names the operator.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-17-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-17 -->
+### phase3-round-17-resolved · finding [fixed] · resolves phase3-round-17: Neither the refusal nor the docs say that fr isolation up/exec (also a subagent's up) binds a session, or how to detach (phase 3)
+
+The refusal and docs/merge-protection.md say what binds a session and how to detach it.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-18-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-18 -->
+### phase3-round-18-resolved · finding [fixed] · resolves phase3-round-18: An unbound session inside a workspace is allowed on Claude Code and OpenCode but bound on omp and refused on Hermes, and the guard's docs do not say so (phase 3)
+
+A session whose own directory is a valid workspace is on a run on every harness, and the docs say so.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-19-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-19 -->
+### phase3-round-19-resolved · finding [fixed] · resolves phase3-round-19: The Hermes docs and parity note overstate what the base-clone guard refuses, and the OpenCode plugin README omits the approval guard (phase 3)
+
+The Hermes page, the parity note and the OpenCode plugin README say what each guard refuses.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-20-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-20 -->
+### phase3-round-20-resolved · finding [fixed] · resolves phase3-round-20: The Hermes guards judge a whole command by its last line-leading cd, so a base-clone commit followed by a cd elsewhere now passes and a workspace commit followed by a cd to the base clone is now refused (phase 3)
+
+The Hermes isolation guard is identical to origin/main. The approval guard refuses when the payload's directory or any line-leading `cd` target lies in an fr workspace.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-21-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-21 -->
+### phase3-round-21-resolved · finding [fixed] · resolves phase3-round-21: The fr-execute and fr-devops-gate skills still tell a session to take the PR out of draft and to merge by hand, and the text check passes both (phase 3)
+
+Both skills name the operator, and the text check catches both wordings, each with a planted sentence.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-22-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-22 -->
+### phase3-round-22-resolved · finding [fixed] · resolves phase3-round-22: A quoted command given to fr isolation exec is missed when a pipe, && or redirect follows it, and awk and TypeScript disagree on it (phase 3)
+
+`exec` judges its first word when that is a quoted command, whatever follows. Rows in the shared table.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-23-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-23 -->
+### phase3-round-23-resolved · finding [fixed] · resolves phase3-round-23: The refusal and docs name no way out of a live pipeline: detach leaves the session refused, and a pipeline that made no workspace never ends by the documented rule (phase 3)
+
+The refusal and the docs name the way out of a live pipeline.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-24-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-24 -->
+### phase3-round-24-resolved · finding [fixed] · resolves phase3-round-24: The docs' list of limits omits labels held in a variable, wrapper options that take a value, and shell heredocs with a redirect or a dash (phase 3)
+
+The docs name the three forms under "It does not see".
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-25-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-25 -->
+### phase3-round-25-resolved · finding [fixed] · resolves phase3-round-25: hooks.json gained the approval guard but HOOKS_JSON_SHA256 was not moved, so test_tripwire_omp_bundle.py fails (phase 3)
+
+The pin follows hooks.json.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-26-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-26 -->
+### phase3-round-26-resolved · finding [fixed] · resolves phase3-round-26: The new helper tests/scenarios/_opencode_shell.ts is not in KNOWN_NON_SCRIPTS, so test_tripwire_scenario_files.py fails (phase 3)
+
+The helper is on the list.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-27-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-27 -->
+### phase3-round-27-resolved · finding [fixed] · resolves phase3-round-27: fr docs check fails: the fr-execute skill changed and docs/explainers/fr-brainstorming-and-plan.md is neither edited nor stamped (phase 3)
+
+The page is stamped in .docs-reviews/feat-batch-only-operator-approves-3.yaml.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-28-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-28 -->
+### phase3-round-28-resolved · finding [fixed] · resolves phase3-round-28: The docs say a live pipeline ends with the workspaces it made, but it lists every one the session was bound to, so the advised down can remove another session's workspace (phase 3)
+
+The refusal and the docs name a new session first, and `fr isolation down` only for a workspace that is the session's own and whose work is over.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-29-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-29 -->
+### phase3-round-29-resolved · finding [fixed] · resolves phase3-round-29: Hermes' approval guard misses a line-leading cd written with $HOME, --, -P, an escaped space or relative to an earlier cd, while both docs pages say any such cd is refused (phase 3)
+
+A leading `$HOME` is read; the other forms are named on both pages.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-30-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-30 -->
+### phase3-round-30-resolved · finding [fixed] · resolves phase3-round-30: batch_drive.py has 1434 lines against a budget of 1430 since an earlier phase of this branch, so test_tripwire_module_budget.py fails (phase 3)
+
+batch_drive.py is back at its budget of 1430 lines, by cutting text this branch added.
+
+<!-- fr:journal kind=finding scope=plan id=phase3-round-31-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=fixed resolves=phase3-round-31 -->
+### phase3-round-31-resolved · finding [fixed] · resolves phase3-round-31: docs/merge-protection.md:556 turns "If the driver runs as a login on the list" into "The driver may run as a login on the list", which contradicts step 6 ("must not be on the list") and drops the step 1 exception (phase 3)
+
+The sentence is a condition again: "If the driver must keep the owner's login, and that login is on the list".
+
+<!-- fr:journal kind=finding scope=plan id=ooa2-config-codeowners-resolved created=2026-12-27T06:58:01+00:00 phase=3 state=open resolves=ooa2-config-codeowners out_of_scope=true answered_by=operator -->
+### ooa2-config-codeowners-resolved · finding [out-of-scope] · resolves ooa2-config-codeowners: fr-config cannot hold a CODEOWNERS file, so a personal repo cannot require the operator's own review of a change to approvers (phase 3)
+
+The operator chose to file an issue: derio-net can require a review from a team that holds only the operator, so only a personal repo is without a rule of its own. The issue is filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-10-resolved-2 created=2026-12-27T06:58:34+00:00 phase=2 state=open resolves=phase2-round-10 tracked_by=https://github.com/derio-net/super-fr/issues/2272 answered_by=operator -->
+### phase2-round-10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2272] · resolves phase2-round-10: GitLab and Gitea lack the label-event and PR-by-head reads, so a pass label cannot be counted there (phase 2)
+
+Handed off by the operator as https://github.com/derio-net/super-fr/issues/2272.
