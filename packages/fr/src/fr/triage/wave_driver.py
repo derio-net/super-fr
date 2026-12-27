@@ -198,6 +198,7 @@ class WaveDriver(
         # (repo, entry key) -> the last verdict on its approval, kept for a repo a pass does not
         # read (`_tell`): what the pages show
         self._told: dict[tuple[str, str], Told] = {}
+        self._approved_now: set[tuple[str, str]] = set()  # per snapshot: `_preapprove`'s batches
         # per pass: a repo's failed fetch, re-raised by every later read (R19)
         self._fetch_failed: dict[str, GitError] = {}
         # (repo, PR, head, default-branch sha) -> the paths its trial merge refused: one trial

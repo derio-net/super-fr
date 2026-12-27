@@ -299,7 +299,8 @@ class ReadsMixin(DriverState):
     ) -> dict[tuple[str, str], ApprovalVerdict]:  # fmt: skip
         """The verdicts of *judged*, by repo and entry key, each undecided one with the time its
         cause was first seen, and what the pages are told: these, for *prs* as the facts have
-        them, and the last ones of the repos this pass did not read (*unread*)."""
+        them, and the last ones of the repos this pass did not read (*unread*). Of an entry the
+        pass approved itself after it judged the label, they are told nothing until the next."""
         told = {k: v for k, v in self._told.items() if k[0] in unread}
         out = dict(judged)
         for key, verdict in judged.items():
@@ -308,7 +309,8 @@ class ReadsMixin(DriverState):
                 was = undecided(last.verdict) if last is not None else None
                 since = was.since if was is not None and was.key == cause.key else None
                 verdict = out[key] = dated(verdict, since or now)
-            told[key] = Told(verdict, prs[key].head_oid, frozenset(prs[key].labels or ()))
+            if key not in self._approved_now:
+                told[key] = Told(verdict, prs[key].head_oid, frozenset(prs[key].labels or ()))
         self._told.clear()
         self._told.update(told)
         return out

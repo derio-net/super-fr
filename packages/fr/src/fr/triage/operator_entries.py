@@ -436,7 +436,9 @@ def _approver(
             write = driver.ports.event_writer(driver.target, facts, read_errors=True)
             write(batch.id, ApprovalEvent(kind="approval", at=driver.ports.now(), pr=n, head=head,
                                           patch_id=patch_id, fragment=fragment))  # fmt: skip
-            driver._told.pop((batch_repo(batch, facts), batch.id), None)
+            key = (batch_repo(batch, facts), batch.id)
+            driver._told.pop(key, None)
+            driver._approved_now.add(key)  # this pass judged its label before it
             return
         record(QueueApprovalEvent(kind="approval", at=driver.ports.now(),
                                   entry=QueueEntryRef(pr=n, kind=OPERATOR_KIND), head=head,

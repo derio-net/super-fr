@@ -107,6 +107,7 @@ class Driver:
         self.keys: set[str] = set()
         self._queue_again: set[str] = set()
         self._told: dict[tuple[str, str], Any] = {}
+        self._approved_now: set[tuple[str, str]] = set()
         self.fragments: Any = None  # the pass's change-fragment reader: None under `repo`
         self._label_seen: set[str] = set()
 

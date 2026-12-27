@@ -455,6 +455,36 @@ def test_a_pass_that_fails_after_its_settle_tells_the_page_nothing_it_ended(
     assert not is_approved(verdict) and "mallory" in verdict.why
 
 
+def test_a_batch_the_pass_preapproved_is_not_shown_as_refused(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r26: the snapshot judges the label of a login that is not listed, then the
+    driver records its own approval, which counts whoever added the label."""
+    from fr.triage.approval import is_approved
+    from fr.triage.scope_config import scope_id
+
+    rig.world.config = {"queue": {"ci": "push"}, "approvers": ["operator"]}
+    rig.world.prs[101]["labels"] = ["approved-fr", "preapproved-fr"]
+    monkeypatch.setattr(rig.world, "label_events", lambda repo, number: [
+        {"event": "labeled", "label": label, "actor": who, "created_at": rig.label_at}
+        for label, who in (("approved-fr", "mallory"), ("preapproved-fr", "operator"))
+    ])  # fmt: skip
+    path = rig.target / "judgements.yaml"
+    doc = yaml.safe_load(path.read_text("utf-8"))
+    doc |= {"schema": 14, "queue_requests": [
+        {"kind": "queue_add", "at": NOW, "repo": REPO, "pr": 101, "by": "operator",
+         "scope": scope_id(rig.driver.scope), "preapproved": True}]}  # fmt: skip
+    path.write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.driver.run_pass()
+    assert [e.head for e in rig.approvals()] == ["sha-101"]
+    assert is_approved(_page(rig)["b1"])
+    _carry(rig, monkeypatch)
+    assert is_approved(_page(rig)["b1"])
+    rig.driver.run_pass()
+    assert is_approved(_page(rig)["b1"]) and (REPO, "b1") in rig.driver._told
+
+
 def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(
     rig: Rig, listed: bool
 ) -> None:

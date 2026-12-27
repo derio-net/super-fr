@@ -185,6 +185,7 @@ class DriverState(Protocol):
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
     _patch_ids: dict[str, PatchIdOf]
     _told: dict[tuple[str, str], Told]
+    _approved_now: set[tuple[str, str]]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
 

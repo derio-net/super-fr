@@ -132,6 +132,7 @@ class SnapshotMixin(DriverState):
         *in_pass*: `run_pass` asks, which began this pass's push logs before it settled the
         approvals; any other snapshot reads logs of its own."""
         self._found_baselines = {}  # per pass (batch-landing-evidence R5)
+        self._approved_now = set()
         if not in_pass:
             self._push_logs = {}
         repos = {b.id: r for b in judgements.batches if (r := batch_repo(b, facts)) is not None}
