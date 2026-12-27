@@ -48,6 +48,12 @@ def pushed_name(placement: str, checkout: Path) -> str:
     return f"refs/remotes/origin/{head_branch(checkout) or ''}"
 
 
+def pushed_ref(placement: str, root: Path) -> tuple[Path, str]:
+    """(the checkout *root* is in, the ref that it knows the placement's pushed branch by)."""
+    checkout, _ = _checkout(placement, root)
+    return checkout, pushed_name(placement, checkout)
+
+
 def layout_at_root(
     placement: str, root: Path, product: Path | None, feature: str | None = None
 ) -> CleanLayout:

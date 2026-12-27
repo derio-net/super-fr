@@ -1,0 +1,6 @@
+reviewed: 2026-12-26
+pages:
+  docs/explainers/fr-acceptance.md: "still true after gh#2264: the page does not say when a new row's origin is checked"
+  docs/explainers/index.md: "still true after gh#2263, gh#2265 and gh#2266: the index names no fr pr create option, plan id or tracking rule"
+  docs/explainers/why-fr.md: "still true after gh#2263, gh#2265 and gh#2266: the page describes no delivery command and no decision id"
+  docs/reference/cli.md: "still true after gh#2265: fr plan create prints one more line; no command or option changed"

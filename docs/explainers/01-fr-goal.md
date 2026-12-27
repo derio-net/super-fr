@@ -950,7 +950,8 @@ phases, and the orchestrator's bookkeeping cost five times what the code did.
 So a one-phase plan is not a shortcut; for most features it is the right shape.
 
 A second phase has to say why it exists. `fr-plan` records a
-`phase-split-<plan>-p<N>` decision in the spec's journal. It names either the
+`phase-split-<plan>-p<N>` decision in the spec's journal, where `<plan>` is the
+`plan id:` that `fr plan create` prints. It names either the
 ask the phase serves on its own or one of three other reasons. The phase may
 need a different model tier, a risky piece may need to land before the rest,
 or the diff may be too large for one review. The walking skeleton smokes the delivery path
@@ -1296,7 +1297,11 @@ anything **unaccounted**:
 - a decision that narrows an issue: this change does part of #n, not all of
   it.
 
-It prints each one with the command that accounts for it.
+`deliver` prints each one with the command that accounts for it. A finding you
+let stand is still an out-of-scope finding, so it needs a tracking issue too
+wherever fr files issues. The agent says so before it asks you. Letting the
+finding stand does not approve a new issue: you can name one that already covers
+it, or refuse, and then the run stops at `deliver` and names the finding.
 `fr journal file` files a finding, an owed action or a narrowing as an issue,
 through the same filer the archive (under quiet, the close-out) uses, and records
 where it went. A promise

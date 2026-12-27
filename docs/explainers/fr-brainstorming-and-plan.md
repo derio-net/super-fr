@@ -130,7 +130,9 @@ fr plan self-review docs/fr/plans/2026-11-11-webhook-rate-limit
 ```
 
 `create` scaffolds the folder and adds a row to the spec's
-`## Implementation Plans` table.
+`## Implementation Plans` table. It also prints `plan id:`, the name the journal's
+decisions about the plan use, such as `phase-split-<plan id>-p2`. In a quiet repository
+the id is `<feature>--<folder>`, not the slug you typed.
 `self-review` lints what the schema cannot: a missing tier, a phase that cites no
 requirement, a step that tells an agent to dispatch another agent.
 
