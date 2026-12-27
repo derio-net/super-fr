@@ -133,7 +133,7 @@ def verify_reviewer(
     # Imported here: `fr.run.brief` imports the lens checks, which import this module.
     from fr.run.brief import PHASE_EXECUTOR_AGENT
 
-    phase = target.phase
+    phase, named = target.phase, escape(agent_id)
     if workflow_schema(state) == 2 and target.feature:
         from fr.run.staffing import independent
 
@@ -147,7 +147,7 @@ def verify_reviewer(
     if phase is not None and agent_id in implementers(state, key, target):
         raise RunRefusal(
             refusal(
-                f"[red]{key}: --evidence reviewer={agent_id} is the agent that IMPLEMENTED phase "
+                f"[red]{key}: --evidence reviewer={named} is the agent that IMPLEMENTED phase "
                 f"{phase} — a review must come from a separate context, not the one whose work "
                 "it judges. Dispatch a reviewer subagent and name its id.[/red]"
             )
@@ -167,7 +167,7 @@ def verify_reviewer(
         # any phase's — so it is never the separate context a review needs.
         raise RunRefusal(
             refusal(
-                f"[red]{key}: --evidence reviewer={agent_id} is a {PHASE_EXECUTOR_AGENT} "
+                f"[red]{key}: --evidence reviewer={named} is a {PHASE_EXECUTOR_AGENT} "
                 "dispatch — an implementer, not a reviewer. Dispatch a reviewer subagent.[/red]"
             )
         )
@@ -178,9 +178,9 @@ def verify_reviewer(
     ):
         raise RunRefusal(
             refusal(
-                f"[red]{key}: --evidence reviewer={agent_id} is a {observed.agent_type!r} "
-                f"dispatch — this step's reviewer is {expected_agent}. Dispatch that agent "
-                "and name its id.[/red]"
+                f"[red]{key}: --evidence reviewer={named} is a "
+                f"{escape(repr(observed.agent_type))} dispatch — this step's reviewer is "
+                f"{expected_agent}. Dispatch that agent and name its id.[/red]"
             )
         )
     if observed is False:
@@ -189,7 +189,7 @@ def verify_reviewer(
             why += f" fr cannot read {lost} here, so none of them counts."
         raise RunRefusal(
             refusal(
-                f"[red]{key}: --evidence reviewer={agent_id} names no subagent this session "
+                f"[red]{key}: --evidence reviewer={named} names no subagent this session "
                 f"dispatched since the review opened at {opened}. The review must be done by "
                 "a dispatched reviewer (a separate context), and named by the id its dispatch "
                 f"returned. {escape(why)}[/red]"
@@ -214,7 +214,7 @@ def verify_reviewer(
         note_unobserved("reviewer")
         warn(
             Say(
-                f"[yellow]{key}: could not verify reviewer {agent_id!r} — "
+                f"[yellow]{key}: could not verify reviewer {escape(repr(agent_id))} — "
                 f"{why_unobservable('subagent dispatches')}; recorded as claimed, unverified "
                 "(evidence: unobserved=reviewer).[/yellow]",
                 soft_wrap=True,
@@ -685,8 +685,8 @@ def return_unobserved(key: str, who: str, why: str, *, warn: Warn) -> None:
     note_unobserved("reviewer-return")
     warn(
         Say(
-            f"[yellow]{key}: could not read what {who} returned — {why}; the record is "
-            "taken as claimed (evidence: unobserved=reviewer-return).[/yellow]",
+            f"[yellow]{key}: could not read what {escape(who)} returned — {escape(why)}; "
+            "the record is taken as claimed (evidence: unobserved=reviewer-return).[/yellow]",
             soft_wrap=True,
         )
     )

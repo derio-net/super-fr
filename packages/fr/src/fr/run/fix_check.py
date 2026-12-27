@@ -292,11 +292,13 @@ def refuse_unchecked(
     key: str, entries: list[JournalEntry], state: RunState, target: EvidenceTarget
 ) -> None:
     """`unchecked_fixes` as the refusal of the findings witness."""
+    from rich.markup import escape
+
     from fr.run.evidence import refusal
     from fr.run.verdict import RunRefusal
 
     if why := unchecked_fixes(key, entries, state, target):
-        raise RunRefusal(refusal(f"[red]{why}[/red]"))
+        raise RunRefusal(refusal(f"[red]{escape(why)}[/red]"))
 
 
 # --- opening a round ----------------------------------------------------------------
@@ -437,10 +439,10 @@ def open_round(
             f"{key}: this repository no longer holds the checked commit {start[:12]}, so there is "
             "nothing to compare the fix with. Abandon and reissue the review."
         )
-    settled = tickets.replace(state, key, held.model_copy(update={"ticket": ticket}))
-    moved = tree != ticket.checked_tree
     if target.feature:
         _lens_texts(root, state, key, findings)  # refused before the operator is asked
+    settled = tickets.replace(state, key, held.model_copy(update={"ticket": ticket}))
+    moved = tree != ticket.checked_tree
     allowed = review_limit.allow(root, settled, owner.id, key, env, moved=moved)
     round_ = Round(
         number=rounds_used(settled, owner.id, key) + 1,
