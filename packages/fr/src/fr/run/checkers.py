@@ -21,6 +21,7 @@ from fr.run.check_block import (
     CheckBlock,
     FixCheckBlockError,
     Round,
+    called_unrelated,
     has_check,
     parse_fix_check,
 )
@@ -124,8 +125,9 @@ class RoundRead:
     """The answers of the agents that may check it."""
     refused: tuple[str, ...]
     """The refusals of the agents that answered and may not count."""
-    broken: tuple[tuple[str, str], ...]
-    """`(agent, why)` for each agent that may count and whose newest block fr cannot parse."""
+    broken: tuple[tuple[str, str, tuple[str, ...]], ...]
+    """`(agent, why, what it calls unrelated)` for each agent that may count and whose newest
+    block fr cannot parse."""
     unread: tuple[str, ...]
     """What could not be read and may hold an answer: a session, or an agent's transcript."""
 
@@ -272,7 +274,7 @@ def read_round(
     assert attempt.ticket is not None
     claims: list[Claim] = []
     refused: list[str] = []
-    broken: list[tuple[str, str]] = []
+    broken: list[tuple[str, str, tuple[str, ...]]] = []
     grammar, _hint = grammar_of(target)
     doing = implementers(state, key, target)
     opened = round_.opened_at
@@ -320,7 +322,7 @@ def read_round(
             try:
                 block = parse_fix_check(newest.text)
             except FixCheckBlockError as e:
-                broken.append((agent, str(e)))
+                broken.append((agent, str(e), tuple(called_unrelated(newest.text))))
             else:
                 assert block is not None
                 claims.append(Claim(agent, block))

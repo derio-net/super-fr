@@ -25,7 +25,7 @@ from fr.run.model import Attempt, RunState, RunStateError, Ticket, Transition
 if TYPE_CHECKING:
     from fr.run.evidence.target import EvidenceTarget
 
-State = Literal["unanswered", "malformed", "void", "differing", "unreadable", "answered"]
+State = Literal["unanswered", "malformed", "void", "unclear", "differing", "unreadable", "answered"]
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,14 @@ RULES: Final[Mapping[State, Rule]] = {
         "{undo}bandon and reissue the review (`{abandon}`, then `{advance}`):",
         "Only when {agents} forgot to give a file to its finding: send it back to the round, "
         "and fr takes its last answer.",
+    ),
+    "unclear": Rule(
+        False, False,
+        "cannot be judged: {agents} calls something unrelated, and fr cannot tell which change "
+        "that is.",
+        "Send {agents} back to the round for a corrected answer (after `unrelated:` only changed "
+        "files as the brief lists them, or `none`): fr takes its last one, and nobody else's "
+        "stands in for it. {undo}bandon and reissue the review (`{abandon}`, then `{advance}`).",
     ),
     "differing": Rule(
         True, True,
@@ -146,13 +154,14 @@ class Standing:
                 f"(`{commands.check()}`).",
                 *self._first(),
             ]
+        alone = "Or a" if self.state == "unclear" else "A"
         said = {
             "agents": ", ".join(self.agents),
             "check": commands.check(self.round.findings),
             "abandon": commands.abandon,
             "advance": commands.advance,
             # A round over code that was checked before has no change of its own to undo.
-            "undo": "A"
+            "undo": alone
             if self.round.tree == commands.ticket.checked_tree
             else "Take the whole change back, or a",
         }
@@ -200,9 +209,10 @@ def classify(
     root: Path, state: RunState, key: str, attempt: Attempt, env: Mapping[str, str]
 ) -> Standing:
     """The one state of the pending round of `attempt`. In this order: a change that is no
-    named finding's voids it, whoever else answered; then only whole answers are held against
-    each other; and an answer that may have been given and cannot be read is said to be so
-    before one that is there and wrong."""
+    named finding's voids it, whoever else answered; then one a checker calls unrelated in
+    words fr cannot match holds it, until that checker corrects them; then only whole answers
+    are held against each other; and an answer that may have been given and cannot be read is
+    said to be so before one that is there and wrong."""
     from fr.run.code_tree import changed_between, has_commit, merges_between
     from fr.run.evidence.review import send_back
     from fr.run.telemetry import parse_timestamp
@@ -237,13 +247,25 @@ def classify(
     broken = returned.broken if returned else ()
     blocks = tuple(send_back(state, b) for b in broken if b.about(round_.start, round_.end))
     judged = [(c, *return_problems(c.block, round_, changed)) for c in read.claims]
-    void = [(c.agent, f"{c.agent}: {why}") for c, whys, _m in judged for why in whys]
+    void = [(c.agent, f"{c.agent}: {why}") for c, whys, _u, _m in judged for why in whys]
+    unclear = [
+        (c.agent, f"{c.agent}: {why}")
+        for c, _v, whys, malformed in judged
+        if whys
+        for why in (*whys, *malformed)
+    ]
+    for agent, why, apart in read.broken:
+        if named_apart := [a for a in apart if changed.apart(a)]:
+            calls = f"it calls this unrelated in that block: {'; '.join(named_apart)}"
+            unclear += [(agent, f"{agent}: {w}") for w in (why, calls)]
     if merges:
         named = ", ".join(m[:12] for m in merges)
         why = f"it holds merge commit(s) {named}: a merge brings in code no finding names"
-        void += [(a, why) for a in [*(c.agent for c in read.claims), *(a for a, _ in read.broken)]]
+        void += [(a, why) for a in [*(c.agent for c in read.claims), *(a for a, *_ in read.broken)]]
     raised = tuple((f.id, f.scope) for f in findings if f.check and f.check.opened == round_.opened)
     if void:
+        # What another checker calls unrelated is that one's to correct, not a wider round's.
+        others = {a for a, _w in unclear} - {a for a, _w in void}
         unnamed = [
             f.id
             for f in findings
@@ -251,9 +273,15 @@ def classify(
         ]
         return Standing(
             "void", round_, _once(w for _a, w in void), _once(a for a, _w in void),
-            raised=raised, unnamed=() if merges else tuple(sorted(unnamed)), blocks=blocks,
+            raised=raised, unnamed=() if merges or others else tuple(sorted(unnamed)),
+            blocks=blocks,
         )  # fmt: skip
-    whole = [c for c, _void, malformed in judged if not malformed]
+    if unclear:
+        return Standing(
+            "unclear", round_, _once(w for _a, w in unclear), _once(a for a, _w in unclear),
+            raised=raised, blocks=blocks,
+        )  # fmt: skip
+    whole = [c for c, _v, _u, malformed in judged if not malformed]
     if len({c.block.said(changed) for c in whole}) > 1:
         agents = tuple(c.agent for c in whole)
         return Standing("differing", round_, agents=agents, raised=raised, blocks=blocks)
@@ -261,8 +289,8 @@ def classify(
         checker = whole[0]
         said = checker.block.answers()
         return Standing("answered", round_, (), (checker.agent,), said, raised, blocks=blocks)
-    wrong = [(c.agent, f"{c.agent}: {why}") for c, _v, whys in judged for why in whys]
-    wrong += [(agent, f"{agent}: {why}") for agent, why in read.broken]
+    wrong = [(c.agent, f"{c.agent}: {why}") for c, _v, _u, whys in judged for why in whys]
+    wrong += [(agent, f"{agent}: {why}") for agent, why, _apart in read.broken]
     whys = _once(w for _a, w in wrong)
     if read.unread:
         return Standing("unreadable", round_, whys, read.unread, blocks=blocks)

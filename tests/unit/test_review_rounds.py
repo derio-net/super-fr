@@ -47,6 +47,7 @@ SAYS = {
     "unanswered": "has no answer yet",
     "malformed": "has no usable answer",
     "void": "voids the review",
+    "unclear": "and fr cannot tell which change that is",
     "differing": "two checkers differ (checker-1, checker-2)",
     "unreadable": "cannot be read: the transcript of checker-1",
     "answered": "checker-1 answered it",
@@ -65,7 +66,7 @@ def _in_state(flow: Flow, state: str) -> None:
     if state == "unanswered":
         return
     line = f"{flow.first} | still open | {FIX}" if state == "malformed" else ""
-    kw = {"unrelated": FIX} if state == "void" else {}
+    kw = {"void": {"unrelated": FIX}, "unclear": {"unrelated": "the new flag"}}.get(state, {})
     _check(flow, "checker-1", start, end, line, **kw)
     if state == "differing":
         _check(flow, "checker-2", start, end, f"{flow.first} | open | {FIX}")
@@ -102,8 +103,8 @@ def _expected(state: str, code: str, command: str) -> tuple[int, str, int | None
             "advance": (2, "is ALREADY HELD", None),
         }[command]
     if code == "moved":
-        if state == "void":
-            return 2, SAYS["void"], None
+        if state in ("void", "unclear"):
+            return 2, SAYS[state], None
         if command == "fix-check":
             return 0, f"round {1 + counted} of 3", None
         said = "issued product code changed" if command == "resolve" else "since the checked"
@@ -256,6 +257,65 @@ def test_a_slip_asks_for_a_corrected_answer_from_that_agent_or_a_fresh_one(
     else:
         _check(flow, who, start, end)
     _ok(flow.resolve(findings=_fixed(flow)))
+
+
+OTHER = "src/other.py"
+
+
+def _with_other(flow: Flow) -> tuple[str, str]:
+    """A round over the fix and one more file, which nothing asked for."""
+    return _opened(flow, {FIX: "1\n", OTHER: "retry = 1\n"})
+
+
+@pytest.mark.parametrize(
+    "unrelated",
+    [
+        f"{OTHER} - new flag",
+        f"{OTHER} (a new flag, not asked for)",
+        f"`{OTHER}` new flag",
+        f"{OTHER}\nunrelated: none",
+    ],
+)
+def test_a_reason_after_an_unrelated_path_voids_the_round(phase: Flow, unrelated: str) -> None:
+    start, end = _with_other(phase)
+    _check(phase, "checker-1", start, end, f"{phase.first} | fixed | {FIX}", unrelated=unrelated)
+    resolve = lambda: phase.resolve(findings=_fixed(phase))  # noqa: E731
+    _refused(phase, resolve, "voids the review", f"calls changes unrelated: {OTHER}")
+    _check(phase, "checker-2", start, end)
+    _refused(phase, resolve, "voids the review", "checker-1")
+
+
+@pytest.mark.parametrize(
+    ("said", "instead"),
+    [
+        ("unrelated: none", "unrelated: the retry flag"),
+        ("unrelated: none", f"unrelated: {OTHER}: a new flag"),
+        ("unrelated: none", f"Unrelated: {OTHER}"),
+        ("unrelated: none", f"- unrelated: {OTHER}"),
+        ("unrelated: none", f"{OTHER} | unrelated\nunrelated: {OTHER}"),
+        ("unrelated: none", f"{OTHER} | unrelated\nunrelated: none"),
+        ("| fixed |", "| done |"),
+    ],
+)
+def test_a_change_called_unrelated_holds_the_round_until_that_checker_corrects_it(
+    flow: Flow, said: str, instead: str
+) -> None:
+    start, end = _with_other(flow)
+    apart = OTHER if said.startswith("|") else "none"
+    slip = flow.check_return(start, end, flow.obedient(start, end), unrelated=apart)
+    flow.session.dispatch("checker-1", "general-purpose")
+    flow.session.answer("checker-1", slip.replace(said, instead))
+
+    def resolve():
+        return flow.resolve(findings=_fixed(flow))
+
+    refused = _refused(flow, resolve, SAYS["unclear"], "Send checker-1 back", "--abandoned")
+    assert "fresh checker" not in refused
+    _check(flow, "checker-2", start, end)
+    assert "checker-2" not in _refused(flow, resolve, SAYS["unclear"], "checker-1")
+    flow.session.resume("checker-1", "correct it")
+    _answer(flow, "checker-1", start, end)
+    _ok(resolve())
 
 
 def test_an_incomplete_answer_is_not_held_against_a_whole_one(flow: Flow) -> None:

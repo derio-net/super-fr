@@ -103,6 +103,12 @@ class Changed:
         """The paths `text` names, less fr's own."""
         return [p for p in paths_in(text, (*self.code, *self.own)) if p not in self.own]
 
+    def apart(self, unrelated: str) -> list[str]:
+        """The paths an `unrelated:` line names, each with or without a reason after it, less
+        fr's own; what is no changed path comes as it is written."""
+        found = paths_in(unrelated, (*self.code, *self.own), reasons=True)
+        return [p for p in found if p not in self.own]
+
 
 @dataclass(frozen=True)
 class CheckBlock:
@@ -127,7 +133,7 @@ class CheckBlock:
         lines = frozenset(
             (fid, state, frozenset(changed.named(files))) for fid, state, files in self.lines
         )
-        return lines, frozenset(changed.named(self.unrelated))
+        return lines, frozenset(changed.apart(self.unrelated))
 
 
 def _same_commit(given: str, full: str) -> bool:
@@ -155,11 +161,12 @@ def printed(path: str) -> str:
     return path if plain else _git_quoted(path, ascii_only=False)
 
 
-def paths_in(text: str, known: Collection[str]) -> list[str]:
+def paths_in(text: str, known: Collection[str], *, reasons: bool = False) -> list[str]:
     """The comma-separated paths of `text`; none for `none`, in any case. The `known` changed
     paths are matched first, the longest one, so a path that holds a comma is one path; it may
-    also stand in double quotes, in backticks, after `./` or as git prints it. What matches
-    none is taken up to the next comma."""
+    also stand in double quotes, in backticks, after `./` or as git prints it. With `reasons`,
+    a space and any text may follow a known path. What matches none is taken up to the next
+    comma."""
     spelled = {path: path for path in known}
     for path in known:
         for spelling in (
@@ -177,13 +184,20 @@ def paths_in(text: str, known: Collection[str]) -> list[str]:
         spellings = (given, bare, bare.removeprefix("./"))
         return next((spelled[s] for s in spellings if s in spelled), None)
 
+    def with_reason(given: str) -> str | None:
+        """The longest known path `given` starts with; none that ends before its last comma,
+        for the words after that may be another path."""
+        ends = [m.start() for m in re.finditer(r"\s", given) if m.start() > given.rfind(",")]
+        return next((hit for end in reversed(ends) if (hit := named(given[:end]))), None)
+
     widest = max((s.count(",") for s in spelled), default=0) + 1
     parts = text.split(",")
     found: list[str] = []
     at = 0
     while at < len(parts):
         for width in range(min(widest, len(parts) - at), 0, -1):
-            hit = named(",".join(parts[at : at + width]).strip())
+            given = ",".join(parts[at : at + width]).strip()
+            hit = named(given) or (with_reason(given) if reasons else None)
             if hit is not None:
                 found.append(hit)
                 at += width
@@ -198,6 +212,22 @@ def paths_in(text: str, known: Collection[str]) -> list[str]:
 def has_check(text: str) -> bool:
     """`text` answers a fix check, whether or not fr can read its block."""
     return _OPENING.search(text) is not None
+
+
+def called_unrelated(text: str) -> list[str]:
+    """What the last ```fix-check block of `text`, one fr cannot parse, calls unrelated: what
+    follows each `unrelated:` but `none`, and each line one of whose fields says it."""
+    openings = list(_OPENING.finditer(text))
+    block = text[openings[-1].end() :].partition("```")[0] if openings else ""
+    found: list[str] = []
+    for line in block.splitlines():
+        head, _, value = line.partition(":")
+        if head.strip(" \t`*-").lower() == "unrelated":
+            if not is_none(value):
+                found.append(value.strip())
+        elif "unrelated" in (field.strip(" \t`*-").lower() for field in line.split("|")[1:]):
+            found.append(line.strip())
+    return found
 
 
 def parse_fix_check(text: str) -> CheckBlock | None:
@@ -229,7 +259,8 @@ def parse_fix_check(text: str) -> CheckBlock | None:
             elif head.strip() == "to":
                 end = commit
             else:
-                unrelated = "" if value == "none" else value
+                said = "" if value == "none" else value
+                unrelated = ", ".join(filter(None, (unrelated, said)))
             continue
         parts = [p.strip() for p in line.split("|", 2)]
         parts[0] = parts[0].strip("`").strip()
@@ -251,11 +282,12 @@ def parse_fix_check(text: str) -> CheckBlock | None:
 
 def return_problems(
     block: CheckBlock, round_: Round, changed: Changed
-) -> tuple[list[str], list[str]]:
-    """`(void, malformed)`: what in a checker's block voids the review (R4) and what makes it
-    no answer to this round. Only two things void: a path that changed and that the checker
-    calls unrelated, and, in a block that is whole and names nothing fr does not know, a
-    changed path given to no finding. Anything else is a slip the checker can correct."""
+) -> tuple[list[str], list[str], list[str]]:
+    """`(void, unclear, malformed)`: what in a checker's block voids the review (R4), what it
+    calls unrelated that fr can match to no changed path, and what else makes it no answer to
+    this round. Only two things void: a path that changed and that the checker calls
+    unrelated, and, in a block that is whole and names nothing fr does not know, a changed
+    path given to no finding."""
     malformed: list[str] = []
     named = {fid for fid, _s, _f in block.lines}
     missing = [f for f in round_.findings if f not in named]
@@ -266,15 +298,18 @@ def return_problems(
         malformed.append(f"lines for {', '.join(extra)}, which the round did not name")
     code = set(changed.code)
     given = {path for _fid, _s, files in block.lines for path in changed.named(files)}
-    apart = set(changed.named(block.unrelated))
-    unchanged = sorted((given | apart) - code)
-    if unchanged:
+    apart = set(changed.apart(block.unrelated))
+    if unchanged := sorted(given - code):
         malformed.append(f"files that did not change in {round_.commits()}: {', '.join(unchanged)}")
+    unclear: list[str] = []
+    if unknown := sorted(apart - code):
+        what = f"which is no path that changed in {round_.commits()}"
+        unclear.append(f"it calls this unrelated, {what}: {', '.join(unknown)}")
     if stray := sorted(apart & code):
-        return [f"the checker calls changes unrelated: {', '.join(stray)}"], malformed
+        return [f"the checker calls changes unrelated: {', '.join(stray)}"], unclear, malformed
     if nobody := sorted(code - given):
         why = f"changed paths given to no finding: {', '.join(nobody)}"
-        if not malformed:
-            return [why], []
+        if not malformed and not unclear:
+            return [why], [], []
         malformed.append(why)
-    return [], malformed
+    return [], unclear, malformed

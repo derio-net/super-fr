@@ -603,7 +603,7 @@ def brief(
         "`<id> | fixed|open | <the changed files that belong to it, or none>`, and "
         "`unrelated: none` — or the changed files that belong to no finding. Every changed "
         "file listed above belongs to a line or to `unrelated`, written as it is listed, "
-        "separated by commas. Then a fenced review-findings "
+        "separated by commas, with nothing after it. Then a fenced review-findings "
         f"block for anything new, ids from {', '.join(new_ids)} on, never one named above "
         "(`none` when you raised nothing):",
         f"```{FENCE}",

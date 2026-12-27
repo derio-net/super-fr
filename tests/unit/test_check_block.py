@@ -35,6 +35,24 @@ def test_the_known_paths_are_matched_first(text: str, known: list[str], found: l
     assert paths_in(text, known) == found
 
 
+@pytest.mark.parametrize(
+    ("text", "known", "found"),
+    [
+        ("a - new", ["a"], ["a"]),
+        ("a b c", ["a", "a b"], ["a b"]),
+        ("a new, b", ["a", "b"], ["a", "b"]),
+        ("x, y.py new, z", ["x, y.py", "z"], ["x, y.py", "z"]),
+        ("a: new", ["a"], ["a: new"]),
+        ("ab new", ["a"], ["ab new"]),
+        ("a (one, two)", ["a"], ["a", "two)"]),
+    ],
+)
+def test_a_reason_after_a_known_path_is_no_part_of_it(
+    text: str, known: list[str], found: list[str]
+) -> None:
+    assert paths_in(text, known, reasons=True) == found
+
+
 def test_the_newest_block_decides_even_when_it_is_not_closed() -> None:
     whole = "```fix-check\nfrom: aaaaaaa\nto: bbbbbbb\nd-r1 | fixed | a\nunrelated: none\n```\n"
     block = parse_fix_check(whole)
