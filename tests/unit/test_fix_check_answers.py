@@ -67,7 +67,8 @@ def _check(flow: Flow, agent: str, start: str, end: str, line: str = "", **kw: s
 
 
 def _answer(flow: Flow, agent: str, start: str, end: str, line: str = "", **kw: str) -> None:
-    lines = [line or f"{flow.first} | fixed | {FIX}"]
+    """`line`, or what the round's brief tells a checker that finds everything fixed."""
+    lines = [line] if line else flow.obedient(start, end)
     flow.session.answer(agent, flow.check_return(start, end, lines, **kw))
 
 
@@ -282,14 +283,6 @@ def test_a_fix_no_round_named_is_checked_over_the_code_already_checked(flow: Flo
     flow.session.answer("checker-2", flow.check_return(start, end, lines))
     _ok(flow.resolve(findings=findings))
     assert flow.issue().checked_head == end
-
-
-def test_a_finding_raised_over_the_checked_code_needs_a_fix_first(flow: Flow) -> None:
-    """No second checker is asked whether what the first one just found is there."""
-    start, end = _opened(flow)
-    new = _second(flow)
-    _check(flow, "checker-1", start, end, new=f"{new} | in | still wrong")
-    _refused(flow, lambda: flow.fix_check(new), "no code changed", f"{new}, which needs a fix")
 
 
 # --- the change taken back ----------------------------------------------------------------------

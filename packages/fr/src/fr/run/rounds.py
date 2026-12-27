@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal
 
 from fr.git import GitUnavailableError
-from fr.run.check_block import FENCE, Round, return_problems
+from fr.run.check_block import FENCE, Changed, Round, return_problems
 from fr.run.checkers import read_returned, read_round, rounds_of, views_of
 from fr.run.model import Attempt, RunState, RunStateError, Ticket, Transition
 
@@ -118,8 +118,11 @@ class Standing:
     """Who answered it: the checker, those whose answer is at fault, or what fr cannot read."""
     answers: str = ""
     """`<finding>=fixed|open`, comma-separated, when it is answered."""
-    raised: tuple[str, ...] = ()
-    """The new findings its checker returned with the answer."""
+    raised: tuple[tuple[str, str], ...] = ()
+    """The new findings its checkers returned with the answer, `(id, scope)`."""
+    unnamed: tuple[str, ...] = ()
+    """For a void one: the findings it did not name, whose fix the change may hold too. A
+    round over the same code that names more of them may take its place."""
     gone: bool = False
     """The repository no longer holds its commits: nobody can check it again."""
 
@@ -127,10 +130,11 @@ class Standing:
     def rule(self) -> Rule:
         return RULES[self.state]
 
-    def lines(self, commands: Commands) -> list[str]:
-        """What fr read, and what to do about it."""
+    def lines(self, commands: Commands, *, here: bool = True) -> list[str]:
+        """What fr read, and what to do about it. `here`: the code is the round's."""
         if self.state == "answered":
-            raised = f", and raised {', '.join(self.raised)}" if self.raised else ""
+            ids = ", ".join(fid for fid, _scope in self.raised)
+            raised = f", and raised {ids}" if ids else ""
             return [
                 f"{self.agents[0]} answered it: {self.answers.replace(',', ', ')}{raised}. "
                 "Resolve the review; or fix what is open, commit, and check that "
@@ -150,10 +154,18 @@ class Standing:
         if self.gone:
             then = "Abandon and reissue the review (`{abandon}`, then `{advance}`)."
         head = self.rule.says.format(**said)
-        return [head, *(f"- {why}" for why in self.why), then.format(**said)]
+        more = []
+        if here and self.unnamed:
+            whole = commands.check((*self.round.findings, *self.unnamed))
+            more = [
+                f"Or, when the change also fixes {' or '.join(self.unnamed)}, which the round did "
+                f"not name: name that too, and a fresh checker judges every file anew (`{whole}`, "
+                "less what it does not fix)."
+            ]
+        return [head, *(f"- {why}" for why in self.why), then.format(**said), *more]
 
-    def refusal(self, commands: Commands) -> RunStateError:
-        head, *more = self.lines(commands)
+    def refusal(self, commands: Commands, *, here: bool = True) -> RunStateError:
+        head, *more = self.lines(commands, here=here)
         named = f"{commands.key}: refused — fix check round {self.round.number}"
         return RunStateError("\n".join([f"{named} ({self.round.commits()}) {head}", *more]))
 
@@ -181,7 +193,7 @@ def classify(
     named finding's voids it, whoever else answered; then only whole answers are held against
     each other; and an answer that may have been given and cannot be read is said to be so
     before one that is there and wrong."""
-    from fr.run.code_tree import changed_code_paths, has_commit, merges_between
+    from fr.run.code_tree import changed_between, has_commit, merges_between
     from fr.run.telemetry import parse_timestamp
 
     ticket = attempt.ticket
@@ -196,7 +208,7 @@ def classify(
             return Standing("unreadable", round_, read.refused, read.unread)
         return Standing("unanswered", round_, read.refused)
     try:
-        changed = changed_code_paths(root, round_.start, round_.end)
+        code, own = changed_between(root, round_.start, round_.end)
         merges = merges_between(root, round_.start, round_.end)
     except GitUnavailableError as e:
         if has_commit(root, round_.start) and has_commit(root, round_.end):
@@ -206,6 +218,11 @@ def classify(
             ) from e
         why = "this repository no longer holds its commits (the branch was rewritten, and git "
         return Standing("unreadable", round_, (), (f"{why}pruned them)",), gone=True)
+    changed = Changed(tuple(code), tuple(own))
+    returned = read_returned(
+        views, state, key, parse_timestamp(attempt.dispatched), rounds_of(attempt), target
+    )
+    findings = returned.findings.values() if returned else ()
     judged = [(c, *return_problems(c.block, round_, changed)) for c in read.claims]
     void = [(c.agent, f"{c.agent}: {why}") for c, whys, _m in judged for why in whys]
     if merges:
@@ -213,22 +230,24 @@ def classify(
         why = f"it holds merge commit(s) {named}: a merge brings in code no finding names"
         void += [(a, why) for a in [*(c.agent for c in read.claims), *(a for a, _ in read.broken)]]
     if void:
-        return Standing("void", round_, _once(w for _a, w in void), _once(a for a, _w in void))
+        fixed = {
+            fid
+            for _opened, answered in ticket.standing_rounds
+            for fid, _, state_ in (p.partition("=") for p in answered.results["answers"].split(","))
+            if state_ == "fixed"
+        }
+        unnamed = [f.id for f in findings if f.id not in {*round_.findings, *fixed}]
+        return Standing(
+            "void", round_, _once(w for _a, w in void), _once(a for a, _w in void),
+            unnamed=() if merges else tuple(sorted(unnamed)),
+        )  # fmt: skip
     whole = [c for c, _void, malformed in judged if not malformed]
+    raised = tuple((f.id, f.scope) for f in findings if f.check and f.check.opened == round_.opened)
     if len({c.block.said(changed) for c in whole}) > 1:
-        return Standing("differing", round_, agents=tuple(c.agent for c in whole))
+        return Standing("differing", round_, agents=tuple(c.agent for c in whole), raised=raised)
     if whole:
         checker = whole[0]
-        since = parse_timestamp(attempt.dispatched)
-        returned = read_returned(views, state, key, since, rounds_of(attempt), target)
-        raised = [
-            f.id
-            for f in (returned.findings.values() if returned else ())
-            if f.check is not None and f.check.opened == round_.opened
-        ]
-        return Standing(
-            "answered", round_, (), (checker.agent,), checker.block.answers(), tuple(raised)
-        )
+        return Standing("answered", round_, (), (checker.agent,), checker.block.answers(), raised)
     wrong = [(c.agent, f"{c.agent}: {why}") for c, _v, whys in judged for why in whys]
     wrong += [(agent, f"{agent}: {why}") for agent, why in read.broken]
     whys = _once(w for _a, w in wrong)
@@ -273,5 +292,7 @@ def closed(ticket: Ticket, standing: Standing, *, back: bool) -> Ticket:
     else:
         event = "fix-unread"
         results = {"round": number, "tree": standing.round.tree, "why": standing.state}
+    if standing.raised:
+        results["raised"] = ",".join(f"{fid}:{scope}" for fid, scope in standing.raised)
     change = Transition(event=event, predecessor=ticket.revision, results=results)
     return ticket.model_copy(update={"transitions": (*ticket.transitions, change)})

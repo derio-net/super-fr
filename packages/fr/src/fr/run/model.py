@@ -88,7 +88,8 @@ class Transition(BaseModel):
     it: `round`, `checker`, `answers`, and `taken_back` when the change it covered was undone
     since: it counts and its answers stand, but the checked commit is the earlier one.
     `fix-unread` closes a round that counts and has no one answer (`round`, `tree`, `why`):
-    fr can no longer read it, or its checkers differ. It checks nothing. Run version 15
+    fr can no longer read it, or its checkers differ. It checks nothing. Both keep the
+    findings its checkers `raised` (`<id>:<scope>`), which the resolve requires. Run version 15
     (`fr.artifacts.run_fix_check`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")

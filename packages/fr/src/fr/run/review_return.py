@@ -57,6 +57,12 @@ def fence_re(fence: str) -> re.Pattern[str]:
     )
 
 
+def is_none(text: str) -> bool:
+    """The word `none` as a reviewer or checker spells it: in any case, in backticks, with a
+    full stop."""
+    return text.strip(" \t`.").casefold() == "none"
+
+
 def last_block(text: str, fence: str) -> str | None:
     """The body of the LAST ```<fence> block in `text`, or None when there is none."""
     blocks = list(fence_re(fence).finditer(text))
@@ -101,7 +107,7 @@ def parse_review_findings(
         raise ReviewFindingsBlockError(
             f"{FENCE} block is empty — one line per finding, or the single line `none`"
         )
-    if lines == ["none"]:
+    if len(lines) == 1 and is_none(lines[0]):
         return []
     rows: list[tuple[str, str, str]] = []
     for line in lines:

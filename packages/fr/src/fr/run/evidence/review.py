@@ -465,8 +465,8 @@ def check_returned_findings(
                 )
             )
             continue
-        problems.append(f"{agent}: {why}")
-        malformed = True  # refused below; its re-dispatch is judged afresh
+        problems.append(f"{agent}: {why}. {send_back(state, agent)}")
+        malformed = True  # refused below; its corrected return is judged afresh
     findings = returned.findings
     owned = owned_id_grammars(target)
     minted = unreturned_since(
@@ -507,9 +507,21 @@ def check_returned_findings(
         return_refusal(
             key,
             problems,
-            "Journal every returned finding under its id with the reviewer's tag, or "
-            "re-dispatch a reviewer whose return is malformed; never edit a return.",
+            "Journal every returned finding under its id with the reviewer's tag; never edit a "
+            "return.",
         )
+
+
+def send_back(state: RunState | None, agent: str) -> str:
+    """What leads on from a findings block of `agent` fr cannot read. What it holds may be a
+    finding, so no other agent's return stands in for it: `agent` returns it again, or the
+    review is issued anew."""
+    # Never the claim that abandons: its revision is the one this refused return would write.
+    anew = f" (`fr run advance {state.run} --redispatch`)" if state is not None else ""
+    return (
+        f"Send {agent} back to give its whole answer again, every block of it: fr takes its last "
+        f"one. When it cannot be resumed, abandon and reissue the review{anew}"
+    )
 
 
 def _journaled_findings(
@@ -594,13 +606,16 @@ def returned_since(
     """What the agents dispatched since `since` returned, and the sessions read: every one of
     the held review for a review a fix check may follow (`fr.run.checkers.views_of`), this
     one alone for a spec review. None where fr can read none."""
-    from fr.run.checkers import read_returned, rounds_of, views_of
+    from fr.run.checkers import collect, grammar_of, read_returned, rounds_of, views_of
 
     attempt = units.last_attempt(state, key) if state is not None else None
     if target.scope == "spec":
         attempt = None
-    views = views_of(attempt)
-    return read_returned(views, state, key, _parse(since), rounds_of(attempt), target), views
+    views, rounds = views_of(attempt), rounds_of(attempt)
+    found = read_returned(views, state, key, _parse(since), rounds, target)
+    if found is None and any(r.raised for r in rounds):
+        found = collect((), *grammar_of(target), rounds)  # what the cursor keeps is still owed
+    return found, views
 
 
 def lost_sessions(views: Views) -> str | None:

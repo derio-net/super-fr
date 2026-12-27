@@ -196,26 +196,27 @@ def default_merge_base(repo: Path) -> str | None:
     return res.stdout.strip() or None
 
 
-def changed_code_paths(repo: Path, since: str | None, end: str | None = None) -> list[str]:
+def changed_between(repo: Path, start: str, end: str) -> tuple[list[str], list[str]]:
+    """`(code, fr's own)` paths that differ between two commits, each sorted, and nothing
+    uncommitted (the path set of a fix check, spec 2026-12-batch-review-convergence R4):
+    without rename detection, so a rename names both paths, and with a deleted or mode-only
+    path listed as any other change; fr's own are what the placement calls bookkeeping."""
+    paths = _nul_split(
+        _out(
+            repo, "diff", "-z", "--no-renames", "--ignore-submodules=none", "--name-only",
+            start, end,
+        )
+    )  # fmt: skip
+    prefixes = _artifact_prefixes(repo)
+    code = {p for p in paths if is_code_path(p, prefixes)}
+    return sorted(code), sorted(set(paths) - code)
+
+
+def changed_code_paths(repo: Path, since: str | None) -> list[str]:
     """Code paths that differ from commit `since` — committed on HEAD or still
     uncommitted — sorted. `since=None` (no merge-base could be found) counts
     every tracked code path: failing toward stricter, never toward "nothing
-    changed".
-
-    With an `end` commit, only the two commits are compared, and nothing uncommitted is
-    added (the path set of a fix check, spec 2026-12-batch-review-convergence R4): without
-    rename detection, so a rename names both paths, and with a deleted or mode-only path
-    listed as any other change; only what the placement calls bookkeeping is left out."""
-    if end is not None:
-        assert since is not None, "an end commit is compared with a start commit"
-        committed = _nul_split(
-            _out(
-                repo, "diff", "-z", "--no-renames", "--ignore-submodules=none", "--name-only",
-                since, end,
-            )
-        )  # fmt: skip
-        prefixes = _artifact_prefixes(repo)
-        return sorted({p for p in committed if is_code_path(p, prefixes)})
+    changed"."""
     if since is None:
         committed = _nul_split(_out(repo, "ls-files", "-z"))
     else:

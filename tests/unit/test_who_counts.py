@@ -44,9 +44,7 @@ def _round(flow: Flow) -> tuple[str, str]:
 
 
 def _answer(flow: Flow, agent: str, start: str, end: str, **kw: str) -> None:
-    flow.session.answer(
-        agent, flow.check_return(start, end, [f"{flow.first} | fixed | {FIX}"]), **kw
-    )
+    flow.session.answer(agent, flow.check_return(start, end, flow.obedient(start, end)), **kw)
 
 
 def _resolved(flow: Flow, reviewer: str = "reviewer-1"):

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from fr.run.model import Transition
+from fr.run.review_return import is_none
 
 FENCE: Final = "fix-check"
 _OPENING: Final = re.compile(rf"^[ \t]*```{FENCE}(?![\w-])", re.MULTILINE)
@@ -32,6 +33,11 @@ class Round:
     findings: tuple[str, ...]
     opened: str
     session: str
+    raised: tuple[tuple[str, str], ...] = ()
+    """The findings its checkers raised, `(id, scope)`, as the cursor keeps them once the
+    round is closed."""
+    checker: str = ""
+    """Who answered it, once it is closed."""
 
     @classmethod
     def of(cls, change: Transition) -> Round:
@@ -85,6 +91,20 @@ class FixCheckBlockError(ValueError):
 
 
 @dataclass(frozen=True)
+class Changed:
+    """What changed between a round's two commits."""
+
+    code: tuple[str, ...]
+    """The paths a checker gives to a finding, and the brief lists."""
+    own: tuple[str, ...] = ()
+    """fr's own files (`fr.run.code_tree`): naming one in a block says nothing."""
+
+    def named(self, text: str) -> list[str]:
+        """The paths `text` names, less fr's own."""
+        return [p for p in paths_in(text, (*self.code, *self.own)) if p not in self.own]
+
+
+@dataclass(frozen=True)
 class CheckBlock:
     start: str
     end: str
@@ -101,13 +121,13 @@ class CheckBlock:
         return ",".join(f"{fid}={state}" for fid, state, _files in self.lines)
 
     def said(
-        self, changed: Collection[str]
+        self, changed: Changed
     ) -> tuple[frozenset[tuple[str, str, frozenset[str]]], frozenset[str]]:
         """What it says, whatever order it lists findings and files in."""
         lines = frozenset(
-            (fid, state, frozenset(paths_in(files, changed))) for fid, state, files in self.lines
+            (fid, state, frozenset(changed.named(files))) for fid, state, files in self.lines
         )
-        return lines, frozenset(paths_in(self.unrelated, changed))
+        return lines, frozenset(changed.named(self.unrelated))
 
 
 def _same_commit(given: str, full: str) -> bool:
@@ -129,8 +149,10 @@ def _git_quoted(path: str, *, ascii_only: bool) -> str:
     return f'"{out}"'
 
 
-def _is_none(text: str) -> bool:
-    return text.strip(" \t`.").casefold() == "none"
+def printed(path: str) -> str:
+    """`path` on a line of its own, in a spelling `paths_in` reads."""
+    plain = path.isprintable() and path == path.strip() and path[:1] not in ("-", '"', "`")
+    return path if plain else _git_quoted(path, ascii_only=False)
 
 
 def paths_in(text: str, known: Collection[str]) -> list[str]:
@@ -147,7 +169,7 @@ def paths_in(text: str, known: Collection[str]) -> list[str]:
             _git_quoted(path, ascii_only=False),
         ):
             spelled.setdefault(spelling, path)
-    if _is_none(text) and text.strip() not in spelled:
+    if is_none(text) and text.strip() not in spelled:
         return []
 
     def named(given: str) -> str | None:
@@ -228,7 +250,7 @@ def parse_fix_check(text: str) -> CheckBlock | None:
 
 
 def return_problems(
-    block: CheckBlock, round_: Round, changed: list[str]
+    block: CheckBlock, round_: Round, changed: Changed
 ) -> tuple[list[str], list[str]]:
     """`(void, malformed)`: what in a checker's block voids the review (R4) and what makes it
     no answer to this round. Only two things void: a path that changed and that the checker
@@ -242,14 +264,15 @@ def return_problems(
     extra = sorted(named - set(round_.findings))
     if extra:
         malformed.append(f"lines for {', '.join(extra)}, which the round did not name")
-    given = {path for _fid, _s, files in block.lines for path in paths_in(files, changed)}
-    apart = set(paths_in(block.unrelated, changed))
-    unchanged = sorted((given | apart) - set(changed))
+    code = set(changed.code)
+    given = {path for _fid, _s, files in block.lines for path in changed.named(files)}
+    apart = set(changed.named(block.unrelated))
+    unchanged = sorted((given | apart) - code)
     if unchanged:
         malformed.append(f"files that did not change in {round_.commits()}: {', '.join(unchanged)}")
-    if stray := sorted(apart & set(changed)):
+    if stray := sorted(apart & code):
         return [f"the checker calls changes unrelated: {', '.join(stray)}"], malformed
-    if nobody := sorted(set(changed) - given):
+    if nobody := sorted(code - given):
         why = f"changed paths given to no finding: {', '.join(nobody)}"
         if not malformed:
             return [why], []

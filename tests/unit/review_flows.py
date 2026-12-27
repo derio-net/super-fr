@@ -7,6 +7,7 @@ no test reads the operator's sessions."""
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import re
 import subprocess
 from collections.abc import Callable
@@ -69,7 +70,7 @@ def git(repo: Path, *args: str) -> str:
     ).stdout
 
 
-def commit(repo: Path, files: dict[str, str | None], message: str = "fix") -> str:
+def commit(repo: Path, files: dict[str, str | None], message: str = "fix(app): it") -> str:
     """Write (or, for None, delete) `files`, commit them; the new HEAD."""
     for rel, text in files.items():
         path = repo / rel
@@ -81,6 +82,37 @@ def commit(repo: Path, files: dict[str, str | None], message: str = "fix") -> st
         git(repo, "add", "--", rel)
     git(repo, "commit", "-qm", message, "--no-verify")
     return git(repo, "rev-parse", "HEAD").strip()
+
+
+@dataclass(frozen=True)
+class Brief:
+    """What a checker reads in the text `fr run fix-check` prints for it, and nothing else."""
+
+    start: str
+    end: str
+    findings: tuple[str, ...]
+    files: tuple[str, ...]
+
+    @classmethod
+    def read(cls, output: str) -> Brief:
+        lines = [line.removeprefix("  ") for line in output.splitlines()]
+        block = lines[lines.index("```fix-check") + 1 :]
+        block = block[: block.index("```")]
+        start, end = (
+            next(x for x in block if x.startswith(f"{k}: ")).split(": ")[1] for k in ("from", "to")
+        )
+        listed = lines[lines.index("Changed files:") + 1 :]
+        files = tuple(itertools.takewhile(lambda x: x.startswith("- "), listed))
+        findings = tuple(x.split(" | ")[0] for x in block if x.endswith(" | <files>"))
+        return cls(start, end, findings, tuple(f.removeprefix("- ") for f in files))
+
+    def lines(self, **states: str) -> list[str]:
+        """One line per finding, as the brief asks: every listed file given to the first one."""
+        given = [", ".join(self.files) or "none", *("none" for _ in self.findings[1:])]
+        return [
+            f"{fid} | {states.get(fid.replace('-', '_'), 'fixed')} | {files}"
+            for fid, files in zip(self.findings, given, strict=True)
+        ]
 
 
 @dataclass
@@ -95,14 +127,18 @@ class Flow:
     item: str | None
     first: str
     """The id grammar's first finding id: `p1-r1`, `l-tests-r1`, `d-r1`."""
+    run_id: str = ""
+    debug_journal: Path | None = None
     session: Any = field(init=False)
+    briefs: dict[tuple[str, str], Brief] = field(init=False, default_factory=dict)
+    """The brief printed for each round, by its two commits."""
 
     def __post_init__(self) -> None:
         self.session = sessions.Session(Path.home(), SESSION)
 
     @property
     def run(self) -> str:
-        return "r" if self.kind == "debug" else "r1"
+        return self.run_id or ("r" if self.kind == "debug" else "r1")
 
     @property
     def key(self) -> str:
@@ -123,7 +159,7 @@ class Flow:
 
     def fix_check(self, *fixes: str, ticket: str | None = None, revision: str | None = None):
         token, rev = self.ticket()
-        return self.cli(
+        out = self.cli(
             "run",
             "fix-check",
             self.run,
@@ -135,6 +171,18 @@ class Flow:
             "--fixes",
             ",".join(fixes),
         )
+        if out.exit_code == 0:
+            brief = Brief.read(out.output)
+            self.briefs[brief.start, brief.end] = brief
+        return out
+
+    def obedient(self, start: str, end: str, **states: str) -> list[str]:
+        """The lines of a checker that does what the brief of `start..end` says: it looks at
+        the diff, and gives each file the brief lists to a finding."""
+        brief = self.briefs[start, end]
+        shown = git(self.repo, "diff", "--no-renames", "--name-only", start, end).splitlines()
+        assert set(brief.files) <= set(shown), (brief, shown)
+        return brief.lines(**states)
 
     def reviewer_return(self, *rows: str) -> str:
         body = "\n".join(rows) if rows else "none"
@@ -162,18 +210,19 @@ class Flow:
         body = "\n".join([f"from: {start}", f"to: {end}", *lines, f"unrelated: {unrelated}"])
         return f"Checked.\n\n```fix-check\n{body}\n```\n\n```review-findings\n{new}\n```\n"
 
-    def checked(self, n: int, line: str = "{first} | open | src/fix.py", **kw: str) -> str:
-        """One whole round: a commit, `fr run fix-check`, and checker `n`'s return. The commit."""
+    def checked(self, n: int, line: str = "", **kw: str) -> str:
+        """One whole round: a commit, `fr run fix-check`, and checker `n`'s return: `line`, or
+        what the brief asks for while the finding is still open. The commit."""
         end = commit(self.repo, {"src/fix.py": f"fix = {n}\n"})
         out = self.fix_check(self.first)
         assert out.exit_code == 0, out.output
         pending = self.issue().pending_round
         assert pending is not None
         self.session.dispatch(f"checker-{n}", "general-purpose")
-        self.session.answer(
-            f"checker-{n}",
-            self.check_return(pending.results["from"], end, [line.format(first=self.first)], **kw),
-        )
+        start = pending.results["from"]
+        still = {self.first.replace("-", "_"): "open"}
+        lines = [line.format(first=self.first)] if line else self.obedient(start, end, **still)
+        self.session.answer(f"checker-{n}", self.check_return(start, end, lines, **kw))
         return end
 
     def issue(self) -> Any:
@@ -209,10 +258,10 @@ class Flow:
 
     def restart_debug(self) -> None:
         """`fr run reshape --reopen-debug`, and the debug step returned again."""
-        assert self.kind == "debug"
+        assert self.kind == "debug" and self.debug_journal is not None
         out = self.cli("run", "reshape", "r", "--reopen-debug", "--yes")
         assert out.exit_code == 0, out.output
-        _debug_done(self.repo, self.cli)
+        _debug_done(self.repo, self.cli, self.run, self.debug_journal)
 
     def journal(self) -> list[Any]:
         """The review's own journal."""
@@ -222,9 +271,8 @@ class Flow:
 
         state = load_run_state(self.repo, self.run)
         if self.kind == "debug":
-            from fr.artifacts.layout import repo_rel
-
-            return parse_journal((self.repo / repo_rel("journal-debug", "bug")).read_text())
+            assert self.debug_journal is not None
+            return parse_journal(self.debug_journal.read_text())
         return journal_of(self.repo, state, EvidenceTarget("plan", None))
 
     def resolve(
@@ -294,15 +342,18 @@ def held(
     implementer: str | None = None,
     debug_shape: str | None = None,
     lens_config: str | None = None,
+    lenses: tuple[str, ...] = ("tests",),
+    quiet: bool = False,
 ) -> Flow:
     """A review of `kind` issued and held, its session laid out, no reviewer dispatched. A
-    phase's `implementer` is dispatched in the session and holds its code unit."""
+    phase's `implementer` is dispatched in the session and holds its code unit. `quiet`: fr's
+    files live on the `fr` branch, for the debug review, which needs no plan."""
     _claude(monkeypatch)
     if kind == "lens":
-        return _lens(tmp_path, lens_config)
+        return _lens(tmp_path, lens_config, lenses)
     if kind == "phase":
         return _phase(tmp_path, implementer)
-    return _debug(tmp_path, monkeypatch, debug_shape)
+    return _debug(tmp_path, monkeypatch, debug_shape, quiet)
 
 
 def _cli(repo: Path, shipped: Path) -> Callable[..., Any]:
@@ -311,10 +362,10 @@ def _cli(repo: Path, shipped: Path) -> Callable[..., Any]:
     return lambda *args: _invoke(repo, shipped, list(args))
 
 
-def _lens(tmp_path: Path, config: str | None = None) -> Flow:
+def _lens(tmp_path: Path, config: str | None, lenses: tuple[str, ...]) -> Flow:
     from tests.unit.lens_review_support import at_lens_review
 
-    repo, shipped, _opened = at_lens_review(tmp_path, lenses=("tests",), config=config)
+    repo, shipped, _opened = at_lens_review(tmp_path, lenses=lenses, config=config)
     return Flow("lens", repo, shipped, _cli(repo, shipped), "lens-review", None, "l-tests-r1")
 
 
@@ -349,51 +400,68 @@ def _phase(tmp_path: Path, implementer: str | None = None) -> Flow:
     return Flow("phase", repo, shipped, cli, "review-phase", "phase/1", "p1-r1")
 
 
-def _debug(tmp_path: Path, monkeypatch: Any, shape: str | None = None) -> Flow:
-    from fr.artifacts.layout import repo_rel
-    from fr.journal.model import append_journal_entry
+def _quiet_workspace(tmp_path: Path) -> Path:
+    from fr.isolation.hostworktree import HostWorktreeTarget
+
+    from tests.unit.settings_repo import make_repo
+    from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
+
+    target = make_repo(tmp_path)
+    push_quiet_switch(target, QUIET)
+    return Path(HostWorktreeTarget(target).up(profile=None, branch="feat/b").worktree)
+
+
+def _debug(tmp_path: Path, monkeypatch: Any, shape: str | None, quiet: bool) -> Flow:
+    from fr.journal.model import append_journal_entry, journal_path
 
     from tests.unit.shipped_env import defaults_root
     from tests.unit.test_fr_debugging_shape import _entry
     from tests.unit.test_run_cli import _repo, _write_shape
     from tests.unit.test_solo_debug import SHAPE
 
-    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    root = _quiet_workspace(tmp_path) if quiet else _repo(tmp_path)
+    shipped = tmp_path / "shipped"
     monkeypatch.chdir(root)
     _write_shape(shipped, "fr-debugging", shape or SHAPE)
     monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "workflows")))
     cli = _cli(root, shipped)
-    out = cli("run", "start", "fr-debugging", "--branch", "b", "--run-id", "r")
+    where = ("--branch", "feat/b") if quiet else ("--branch", "b", "--run-id", "r")
+    out = cli("run", "start", "fr-debugging", *where)
     assert out.exit_code == 0, (out.output, out.exception)
-    journal = repo_rel("journal-debug", "bug")
-    append_journal_entry(root / journal, "bug", _entry("root-cause", "cause"))
-    commit(root, {"src/app.py": "app = 1\n"}, "the fix")
-    _debug_done(root, cli)
-    out = cli("run", "advance", "r")
+    run = out.output.split("started run ")[1].split()[0]
+    slug = f"{run}--bug" if quiet else "bug"
+    journal = journal_path(root, "debug", slug)
+    append_journal_entry(journal, slug, _entry("root-cause", "cause"))
+    commit(root, {"src/app.py": "app = 1\n"}, "fix(app): the fix")
+    _debug_done(root, cli, run, journal)
+    out = cli("run", "advance", run)
     assert out.exit_code == 0, (out.output, out.exception)
-    return Flow("debug", root, shipped, cli, "review", None, "d-r1")
+    return Flow("debug", root, shipped, cli, "review", None, "d-r1", run, journal)
 
 
-def _debug_done(root: Path, cli: Callable[..., Any]) -> None:
+def _debug_done(root: Path, cli: Callable[..., Any], run: str, journal: Path) -> None:
     """The run's `debug` step issued and returned with its record."""
-    from fr.artifacts.layout import repo_rel
     from fr.record.model import RECORD_SCHEMA_VERSION, record_path
 
     from tests.unit.test_run_cli import _brief_of
 
-    out = cli("run", "advance", "r")
+    out = cli("run", "advance", run)
     assert out.exit_code == 0, (out.output, out.exception)
     fields = {
         "schema_version": RECORD_SCHEMA_VERSION,
-        "run": "r",
+        "run": run,
         "step": "debug",
         "ticket": _brief_of(str(out.output))["unit"]["ticket"],
         "outcome": "done",
-        "emitted": {"debug": repo_rel("journal-debug", "bug")},
+        "emitted": {
+            "debug": str(journal.relative_to(root))
+            if journal.is_relative_to(root)
+            else str(journal)
+        },
         "followup": {"schema_version": 1, "none": "Nothing to follow up"},
     }
-    path = record_path(root, "r", "debug")
+    path = record_path(root, run, "debug")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(fields))
-    out = cli("run", "resolve", "r", "--step", "debug", "--record", str(path), "--no-advance")
+    out = cli("run", "resolve", run, "--step", "debug", "--record", str(path), "--no-advance")
     assert out.exit_code == 0, (out.output, out.exception)

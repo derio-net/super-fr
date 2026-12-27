@@ -56,7 +56,12 @@ COMMANDS = ("fix-check", "resolve", "advance", "advance --redispatch", "claim --
 
 
 def _in_state(flow: Flow, state: str) -> None:
-    start, end = _opened(flow)
+    if state == "void":  # the round forgot the second one: naming it too is a way on
+        flow.review("reviewer-1", f"{flow.first} | in | x", f"{_second(flow)} | in | y")
+        start, end = flow.issue().product_head, commit(flow.repo, {FIX: "1\n"})
+        _ok(flow.fix_check(flow.first))
+    else:
+        start, end = _opened(flow)
     if state == "unanswered":
         return
     line = f"{flow.first} | still open | {FIX}" if state == "malformed" else ""
@@ -68,12 +73,13 @@ def _in_state(flow: Flow, state: str) -> None:
         flow.session.lose("checker-1")
 
 
-def _run(flow: Flow, command: str, code: str):
+def _run(flow: Flow, command: str, code: str, state: str):
     if command == "fix-check":
         return flow.fix_check(flow.first)
     if command == "resolve":
-        state = "refuted" if code == "back" else "fixed"
-        return flow.resolve(findings=((flow.first, "in", state),))
+        forgotten = [(_second(flow), "in", "refuted")] if state == "void" else []
+        first = (flow.first, "in", "refuted" if code == "back" else "fixed")
+        return flow.resolve(findings=(first, *forgotten))
     if command == "claim --abandoned":
         flow.abandon()
         return flow.advance()
@@ -125,7 +131,7 @@ def test_every_state_has_a_defined_result_and_a_way_on(
 
     for command in COMMANDS:
         exit_code, says, used = _expected(state, code, command)
-        out = _run(phase, command, code)
+        out = _run(phase, command, code, state)
         what = f"{state} x {command} ({code}): {out.output}"
         assert out.exit_code == exit_code and says in _said(out), what
         if used is not None:
@@ -134,6 +140,8 @@ def test_every_state_has_a_defined_result_and_a_way_on(
         if exit_code:
             assert phase.cursor_bytes() == cursor, what
             _the_named_commands_work(phase, _said(out), code, restored)
+            names_both = f"--fixes {phase.first},{_second(phase)}" in _said(out)
+            assert names_both is (state == "void" and code == "same"), what
         restored()
 
 
@@ -253,7 +261,7 @@ def test_an_incomplete_answer_is_not_held_against_a_whole_one(flow: Flow) -> Non
     start = flow.issue().product_head
     end = commit(flow.repo, {FIX: "1\n", "src/other.py": "1\n"})
     _ok(flow.fix_check(flow.first, second))
-    _check(flow, "checker-1", start, end)
+    _check(flow, "checker-1", start, end, f"{flow.first} | fixed | {FIX}")
     findings = _fixed(flow, (second, "in", "fixed"))
     said = _refused(flow, lambda: flow.resolve(findings=findings), f"no line for {second}")
     assert "voids" not in said

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from fr.run import steps, tickets, units
-from fr.run.check_block import FENCE, Round
+from fr.run.check_block import FENCE, Round, printed
 from fr.run.checkers import Returned, read_returned, rounds_of, views_of
 from fr.run.model import Attempt, RunState, RunStateError, StepRecord, Ticket, Transition
 from fr.run.rounds import Commands, classify, closed, review_of, taken_back
@@ -153,7 +153,7 @@ def settle(
         back = taken_back(root, ticket, tree, checkout(root).head)
         here = ticket.pending_round.results["tree"] == tree
         if not back and (standing.state != "answered" if here else not standing.rule.replaced):
-            raise standing.refusal(Commands(state.run, key, ticket))
+            raise standing.refusal(Commands(state.run, key, ticket), here=here)
         ticket = closed(ticket, standing, back=back)
     if ticket.product_changed(tree):
         raise _changed(state, key, ticket)
@@ -207,7 +207,7 @@ def standing_lines(root: Path, state: RunState, env: Mapping[str, str]) -> list[
                 return [held[0], *standing.lines(ways)]
             if standing.rule.replaced or taken_back(root, ticket, tree, source.head):
                 return [held[0]]
-            return [str(standing.refusal(ways))]
+            return [str(standing.refusal(ways, here=False))]
         except (GitUnavailableError, RunStateError) as e:
             return [f"{key}: fr cannot tell where its fix check stands: {e}"]
     return []
@@ -237,7 +237,7 @@ def unchecked_fixes(
 
     attempt = units.last_attempt(state, key)
     ticket = attempt.ticket if attempt is not None else None
-    if attempt is None or ticket is None or not (ticket.answered_rounds or ticket.unread_trees):
+    if attempt is None or ticket is None or not _went_through(ticket):
         return None
     states = effective_finding_states(entries)
     answers = answers_of(ticket)
@@ -246,7 +246,8 @@ def unchecked_fixes(
         return (
             f"{key}: refused — {', '.join(left_open)} recorded fixed, but the fix check's last "
             "answer says open, or its fix was taken back since. Fix it and open a fix check for "
-            "it, or record it open."
+            "it (where fr prints the same round again, its fix changed no code: send the "
+            "checker back to look once more), or record it open."
         )
     grammars = owned_id_grammars(target)
     unread = sorted(
@@ -261,11 +262,16 @@ def unchecked_fixes(
     if unread:
         return (
             f"{key}: refused — {', '.join(unread)} recorded fixed, but no fix check of this "
-            "review says so. Name it in the next one (`fr run fix-check ... --fixes`; when its "
-            "fix is already in the checked code, that round reads the whole checked change "
+            "review says so. Name it in the next one (`fr run fix-check ... --fixes`; when no "
+            "code changed since the checked commit, that round reads the whole checked change "
             "again), or record it open."
         )
     return None
+
+
+def _went_through(ticket: Ticket) -> bool:
+    """The review went through a fix check that counted, so only a checker says `fixed`."""
+    return bool(ticket.answered_rounds or ticket.unread_trees)
 
 
 def refuse_unchecked(
@@ -378,8 +384,10 @@ def open_round(
             again = {**pending.results, "session": session}
             return _written(root, state, key, held, ticket, again, target, returned, env)
         standing = classify(root, state, key, held, env)
-        if not back and not standing.rule.replaced:
-            raise standing.refusal(Commands(state.run, key, ticket))
+        more = prior.tree == tree and standing.unnamed and set(prior.findings) < set(fixes)
+        if not (back or more or standing.rule.replaced):
+            here = prior.tree == tree
+            raise standing.refusal(Commands(state.run, key, ticket), here=here)
         ticket = closed(ticket, standing, back=back)
     start, end, findings = _wanted(key, ticket, tree, head, fixes, returned)
     if not has_commit(root, start):
@@ -407,24 +415,28 @@ def _wanted(
 ) -> tuple[str, str, tuple[str, ...]]:
     """`(from, to, findings)` of the round `fixes` asks for. Over changed code: the change since
     the checked commit. Over the checked code itself: the whole checked change once more, for
-    findings no round named whose fix it may hold; it names the earlier ones too, so that every
-    changed path still has its finding."""
+    findings no check answered `fixed`. That code may hold the fix, or the fix is no code; the
+    checker decides. It names the earlier ones too, so that every changed path still has its
+    finding. Where every fix was taken back, only for what no round named: the others were
+    found in that very code."""
     if tree != ticket.checked_tree:
         return ticket.checked_head, head, tuple(fixes)
-    rounds = [Round.of(opened) for opened, _answered in ticket.standing_rounds]
-    named = list(dict.fromkeys(f for r in rounds for f in r.findings))
-    missed = [f for f in fixes if f not in named]
-    # One returned after the last checked code was committed is about that very code.
-    late = (
-        [f for f in missed if returned.findings[f].at >= rounds[-1].opened_at] if rounds else missed
-    )
-    if not missed or late:
+    standing = [Round.of(opened) for opened, _answered in ticket.standing_rounds]
+    if standing:
+        answers = answers_of(ticket)
+        asked = [f for f in fixes if answers.get(f) != "fixed"]
+    elif _went_through(ticket):
+        before = {f for r in returned.rounds for f in r.findings}
+        asked = [f for f in fixes if f not in before]
+    else:
+        asked = []
+    if not asked:
         raise RunStateError(
             f"{key}: no code changed since the checked commit {ticket.checked_head[:12]}: "
             "there is nothing to check"
-            + (f" for {', '.join(late)}, which needs a fix first" if late and rounds else "")
         )
-    return ticket.product_head, ticket.checked_head, (*named, *missed)
+    findings = dict.fromkeys([*(f for r in standing for f in r.findings), *asked])
+    return ticket.product_head, ticket.checked_head, tuple(findings)
 
 
 def _written(
@@ -506,6 +518,7 @@ def brief(
     """What `fr run fix-check` prints: the round, who counts, and the checker's prompt."""
     from fr.harness.detect import detect_harness
     from fr.harness.model import HarnessError
+    from fr.run.code_tree import changed_between
     from fr.run.evidence.review import who_counts
 
     try:
@@ -517,18 +530,25 @@ def brief(
     taken = [e.id for e in entries] + list(returned.findings)
     new_ids = next_ids(target, taken, round_.findings)
     lens_text = _lens_texts(root, state, round_.findings) if target.feature else []
+    changed, _own = changed_between(root, round_.start, round_.end)
     prompt = [
         f"You check one fix of a held review, not the whole change. Read only the change "
         f"from {round_.start} to {round_.end} (`git diff {round_.start} {round_.end}`), "
         "and say for each finding below whether it is fixed or still open.",
         "Findings:",
         *(f"- {fid}: {titles.get(fid) or _said(returned, fid)}" for fid in round_.findings),
+        "Changed files:",
+        *([f"- {printed(path)}" for path in changed] or ["none"]),
         *lens_text,
+        "`git diff` may show files of fr's own beside these (its runs, journals, acceptance "
+        "rows): they belong to no line. A fix that changes none of the files listed is not in "
+        "the diff: look for it as it is now, in the checkout or where `fr settings paths` says "
+        "fr keeps it, and give `none` as its files.",
         f"End your return with a fenced {FENCE} block: both commits, one line per finding "
         "`<id> | fixed|open | <the changed files that belong to it, or none>`, and "
         "`unrelated: none` — or the changed files that belong to no finding. Every changed "
-        "path belongs to a line or to `unrelated`, written as git prints it. Then a fenced "
-        "review-findings "
+        "file listed above belongs to a line or to `unrelated`, written as it is listed, "
+        "separated by commas. Then a fenced review-findings "
         f"block for anything new, ids from {', '.join(new_ids)} on, never one named above "
         "(`none` when you raised nothing):",
         f"```{FENCE}",

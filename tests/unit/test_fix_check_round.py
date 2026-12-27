@@ -46,7 +46,7 @@ def _check(flow: Flow, start: str, end: str, line: str | None = None, **kw: str)
     flow.session.dispatch("checker-1", "general-purpose")
     flow.session.answer(
         "checker-1",
-        flow.check_return(start, end, [line or f"{flow.first} | fixed | {FIX}"], **kw),
+        flow.check_return(start, end, [line] if line else flow.obedient(start, end), **kw),
     )
 
 
