@@ -30,9 +30,12 @@ rows:
       release is made or tagged, and the operator is told which PR and why
     origin:
     - spec:2026-12-batch-release-fragment-pin#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_release_fragments.py#test_each_cause_is_refused_naming_the_pr
+      - super-fr:tests/unit/test_release_facts.py#test_a_git_failure_while_placing_builds_no_slot
+    status: ci
+    notes: Recorded logs for each cause.
     verify: none
   - id: approval-binds-the-change-fragment
     capability: Quiet release trust
