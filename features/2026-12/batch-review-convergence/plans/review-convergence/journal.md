@@ -414,3 +414,90 @@ Tracked instead of fixed here, by the operator's decision phase2-ends-with-two-i
 ### p2d-r2-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2279] · resolves p2d-r2: After a reissue, a reviewer that returned a finding as come back and then says the earlier one is fixed leaves no id to name, so the committed fix can no longer get a fix check (phase 2)
 
 Tracked instead of fixed here, by the operator's decision phase2-ends-with-two-issues.
+
+<!-- fr:journal kind=discovery scope=plan id=lens-review-round-1 created=2026-12-27T18:34:10+00:00 -->
+### lens-review-round-1 · discovery · Lens round 1 over the whole diff: 16 findings in scope, all fixed, code findings with a test
+
+fr 11.7.9, which drives this run, voids a review at every fix, so this round belongs to an abandoned ticket
+and its findings are kept here by hand.
+Security (LensSecurity), 1: a change called unrelated with a reason after the path passed by a second checker.
+Errors (LensErrors), 5: a lost session read as no findings; a draft and a journal that do not parse were taken
+for empty; a round opened without its lens text; a refusal printed a quoted line as markup.
+Docs (LensDocs), 7: statements on five pages that the code does not bear out.
+Tests (LensTests), 3: no held review on omp, no failed review issued again, no plain-text agent.
+Fixed in 373dae1b1f to f6b7a72457.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-27T18:34:10+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · A checker that calls a changed file unrelated in a list under `unrelated:`, in a finding's files column, or as `unrelated files:` or `unrelated -` is still read as malformed, so a second checker's answer resolves the review and the unrelated change passes
+
+Proof and proposed fix: super-fr#2281.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-27T18:34:10+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · The shape file's list of round states omits `unclear`
+
+Raised by three lenses (also l-errors-r7 and l-tests-r4).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-27T18:34:10+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · At an abandon with unreadable returns, a draft step record with a repeated `journal:` key, a finding without a usable id or an item that is no mapping is still reported as kept as open (none), and its findings are lost
+
+Proof and proposed fix: super-fr#2282.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-27T18:34:10+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · The shape file lists six round states and leaves out `unclear`
+
+The same as l-security-r3.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-27T18:34:10+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · pr_body.py writes `filed at close-out` after every known open defect in the PR body, also where fr files no issue
+
+Proof and proposed fix: super-fr#2283.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-27T18:34:10+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · The shape file lists six states of a fix-check round and omits `unclear`
+
+The same as l-security-r3.
+
+<!-- fr:journal kind=decision scope=plan id=lens-review-ends-with-three-issues created=2026-12-27T18:34:10+00:00 -->
+### lens-review-ends-with-three-issues · decision · The operator chose to deliver and to track the last three code findings instead of fixing them here
+
+Asked after the second lens round, with the choice between fixing all three with one more short round and
+delivering now with a follow-up issue for each. He was told that l-security-r2 is a way past the review that
+the released fr does not have. He chose to deliver: super-fr#2281, #2282 and #2283.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-27T18:34:10+00:00 -->
+### lens-review · review · Four lenses over the feature in two rounds; the second read the fixes of the first and left three findings to follow-up issues
+
+Round 2, over c01d825482..f6b7a72457: security raised l-security-r2 and r3, errors l-errors-r6 and r7, docs
+l-docs-accuracy-r8, tests l-tests-r4. The findings of round 1 are settled, but for the rest that r2 and r6 name.
+The shape file is corrected. Named but not raised: a lost transcript of the checker that said unrelated, a
+journal that is not UTF-8, an extra record in the omp test helper, and two mutations no test catches.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-27T18:34:10+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: The shape file's list of round states omits `unclear`
+
+The shape file names `unclear`: 8b9e77c3ea on the fr branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-27T18:34:10+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: The shape file lists six round states and leaves out `unclear`
+
+The shape file names `unclear`: 8b9e77c3ea on the fr branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-27T18:34:10+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: The shape file lists six states of a fix-check round and omits `unclear`
+
+The shape file names `unclear`: 8b9e77c3ea on the fr branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-27T18:34:10+00:00 state=open resolves=l-security-r2 tracked_by=https://github.com/derio-net/super-fr/issues/2281 -->
+### l-security-r2-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2281] · resolves l-security-r2: A checker that calls a changed file unrelated in a list under `unrelated:`, in a finding's files column, or as `unrelated files:` or `unrelated -` is still read as malformed, so a second checker's answer resolves the review and the unrelated change passes
+
+Tracked instead of fixed here, by the operator's decision lens-review-ends-with-three-issues.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-27T18:34:10+00:00 state=open resolves=l-errors-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2282 -->
+### l-errors-r6-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2282] · resolves l-errors-r6: At an abandon with unreadable returns, a draft step record with a repeated `journal:` key, a finding without a usable id or an item that is no mapping is still reported as kept as open (none), and its findings are lost
+
+Tracked instead of fixed here, by the operator's decision lens-review-ends-with-three-issues.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-27T18:34:10+00:00 state=open resolves=l-docs-accuracy-r8 tracked_by=https://github.com/derio-net/super-fr/issues/2283 -->
+### l-docs-accuracy-r8-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2283] · resolves l-docs-accuracy-r8: pr_body.py writes `filed at close-out` after every known open defect in the PR body, also where fr files no issue
+
+Tracked instead of fixed here, by the operator's decision lens-review-ends-with-three-issues.
