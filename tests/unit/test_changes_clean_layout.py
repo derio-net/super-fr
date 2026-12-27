@@ -258,7 +258,7 @@ def test_a_listing_git_cannot_give_is_said_not_missed(
     tip = _commit(repo, files, "2026-12-01T00:00:00Z")
     _failing(monkeypatch, command)
     with pytest.raises(changes.GitReadError, match=f"git {command}.*fatal: broken"):
-        changes.clean_fragment_path(repo, tip, "feat/a")
+        changes.fragment_path_at(repo, tip, "feat/a")
     prs = [{"number": 7, "headRefName": "feat/a", "isCrossRepository": False,
             "mergedAt": "2026-12-02T00:00:00Z", "frCommit": tip}]  # fmt: skip
     with pytest.raises(changes.GitReadError, match=f"git {command}"):

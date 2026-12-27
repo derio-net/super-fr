@@ -65,8 +65,14 @@ class Fr:
         return FragmentReader(Checkout(self.product.root).view(), lambda: PushLog(list(moves)))
 
 
-def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()
+def _digest(text: str, path: str = f"{A}/change.yaml", *more: tuple[str, str]) -> str:
+    """The digest of the fragment *text* at *path*, and of the ones the release would pick after
+    it (path, text)."""
+    said = "".join(
+        f"{at}\0{hashlib.sha256(one.encode('utf-8', 'surrogateescape')).hexdigest()}\n"
+        for at, one in ((path, text), *more)
+    )
+    return hashlib.sha256(said.encode()).hexdigest()
 
 
 def _feature(
@@ -118,9 +124,8 @@ def test_an_edit_a_removal_and_a_re_add_change_it_and_a_push_elsewhere_does_not(
 def test_two_features_of_one_head_are_both_bound(quiet: Product) -> None:
     fr = Fr(quiet)
     fr.push("2026-12-20T10:00:00Z", {**_feature(A), **_feature(B, "minor", "old")})
-    got = fr.reader().now(HEAD)
-    assert isinstance(got, str)
-    assert set(got.split(",")) == {_digest(fragment()), _digest(fragment("minor", "old"))}
+    old = (f"{B}/change.yaml", fragment("minor", "old"))
+    assert fr.reader().now(HEAD) == _digest(fragment(), f"{A}/change.yaml", old)
 
 
 def test_what_cannot_be_read_is_unread_never_none(quiet: Product) -> None:
@@ -262,14 +267,16 @@ def test_whatever_the_release_reads_the_digest_covers_or_is_unread(
     if tree in BYPASSES:  # and it names the file, for whoever must remove it
         assert next(p for p in BYPASSES[tree] if p.endswith("change.yaml")) in got.why
     if rel is not None and not isinstance(got, Unread):
-        text = git(quiet.root, "show", f"{sha}:{rel}")
-        assert _digest(text) in got.split(","), (tree, rel, got)
+        texts = {p: git(quiet.root, "show", f"{sha}:{p}")
+                 for p in changes.candidates(quiet.root, sha, "feat/a")}  # fmt: skip
+        others = sorted((p, t) for p, t in texts.items() if p != rel)
+        assert got == _digest(texts[rel], rel, *others), (tree, rel, got)
 
 
 @pytest.mark.parametrize("tree", sorted(TREES))
 @pytest.mark.parametrize("fork", [None, "alice"])
 def test_the_copy_of_the_releases_reader_finds_what_the_script_does(
-    quiet: Product, tree: str, fork: str | None, monkeypatch: pytest.MonkeyPatch
+    quiet: Product, tree: str, fork: str | None
 ) -> None:
     from fr.placement.release_reader import ReleaseReader
 
@@ -283,14 +290,31 @@ def test_the_copy_of_the_releases_reader_finds_what_the_script_does(
     sha = Fr(quiet).push("2026-12-20T10:00:00Z", files)
     changes = _changes()
     changes._CLAIMS.clear()
-    several: list[str] = []
-    monkeypatch.setattr(changes, "newest_of", lambda r, c, paths: several.extend(paths) or paths[0])
-    rel = changes.fragment_path_at(quiet.root, sha, f"{fork}:feat/a" if fork else "feat/a")
+    want = changes.candidates(quiet.root, sha, f"{fork}:feat/a" if fork else "feat/a")
     got = ReleaseReader(quiet.root).candidates(sha, "feat/a", fork)
-    if rel is not None and rel.startswith("features/feat__a") or tree == "both layouts":
-        assert rel in got  # the old path wins there; the clean one is a candidate too
-    else:
-        assert set(got) == set(several or ([rel] if rel else [])), (tree, rel)
+    assert list(got.items()) == list(want.items())
+
+
+def test_the_copy_of_the_releases_order_is_the_scripts(quiet: Product) -> None:
+    """The history decides: a chmod, one commit over several files, a merge, a file removed and
+    put back, one that never was."""
+    from fr.placement.release_reader import ReleaseReader
+
+    fr, wt = Fr(quiet), quiet.wt
+    names = ["a", "b", "c\u00e9 x", "d", "e"]
+    paths = [f"features/2026-12/{n}/change.yaml" for n in names]
+    fr.push("2026-12-20T10:00:00Z", dict.fromkeys(paths[:3], "1"))
+    fr.push("2026-12-20T10:10:00Z", {paths[3]: "1"})
+    git(wt, "checkout", "-q", "-b", "side")
+    fr.push("2026-12-20T10:20:00Z", {paths[1]: "2"})
+    git(wt, "checkout", "-q", "-")
+    _chmod(fr, paths[0])
+    git(wt, "commit", "-qam", "chmod")
+    git(wt, "merge", "-q", "--no-ff", "-m", "merge", "side")
+    sha = fr.push("2026-12-20T10:30:00Z", {"other": "x"})
+    want = [paths[1], paths[0], paths[3], paths[2], paths[4]]
+    assert _changes().pick_order(quiet.root, sha, paths) == want
+    assert ReleaseReader(quiet.root).pick_order(sha, paths) == want
 
 
 CLAIMS = [
@@ -412,8 +436,7 @@ def test_a_byte_that_is_not_utf8_never_ends_the_pass(quiet: Product) -> None:
     fr.push("2026-12-20T10:00:00Z", _feature(A))
     text = fragment("patch", "caf\udce9")
     fr.push("2026-12-20T11:00:00Z", {f"{A}/change.yaml": text})
-    exact = hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
-    verdict, written, _ = _settled(fr, [_fapproval(exact)])
+    verdict, written, _ = _settled(fr, [_fapproval(_digest(text))])
     assert isinstance(verdict, Approved) and written == []  # the exact bytes are bound
     verdict, written, _ = _settled(fr, [_fapproval(_digest(fragment()))])
     assert isinstance(verdict, Unlabelled)
@@ -438,3 +461,119 @@ def test_a_read_that_fails_in_any_way_holds(
     monkeypatch.setattr(PlacementView, "layout", deep)
     verdict, written, _ = _settled(fr, [_fapproval(_digest(fragment()))])
     assert isinstance(verdict, Held) and "too deep" in verdict.why and written == []
+
+
+# -- the pick is bound too (review p1-r27) ------------------------------------------------------
+
+
+def _chmod(fr: Fr, rel: str) -> None:
+    path = Path(fr.product.wt) / rel
+    path.chmod(path.stat().st_mode ^ 0o111)
+
+
+def _touch(fr: Fr, how: str, at: str) -> str:
+    """What a writer pushes after the approval, none of it an edit of the reviewed file alone."""
+    old, new = f"{B}/change.yaml", f"{A}/change.yaml"
+    if how == "chmod":
+        _chmod(fr, old)
+        return fr.push(at, {})
+    if how == "edit and revert":  # two commits, one push
+        text = (Path(fr.product.wt) / old).read_text()
+        fr.push("2026-12-20T11:59:00Z", {old: fragment("minor", "x")})
+        del fr.moves[0]
+        return fr.push(at, {old: text})
+    return fr.push(at, {old: fragment("patch", "PR 7 reviewed"),
+                        new: fragment("major", "PR 1 old")})  # fmt: skip
+
+
+@pytest.mark.parametrize("how", ["chmod", "edit and revert", "swap"])
+@pytest.mark.parametrize("kind", ["batch", "entry"])
+@pytest.mark.parametrize("before", ["reused branch", "planted"])
+def test_a_push_that_could_change_the_releases_pick_voids(
+    quiet: Product, how: str, kind: str, before: str
+) -> None:
+    """Two features name the head: an earlier PR's, or one a writer pushed before the reviewed
+    fragment's last edit. A touch of it makes no edit of the reviewed text."""
+    from fr.triage.approval import Approved, Unlabelled
+    from fr.triage.model import QueueEntryRef
+    from fr.triage.queue_exec import EntryInput
+    from fr.triage.queue_release import ReleaseMovedError
+    from fr.triage.release_facts import approved_fragments
+
+    from tests.unit.test_triage_approval import _batch_settle, _entry_settle, _fapproval, _fview
+
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(B, "major", "PR 1 old"))
+    sha = fr.push("2026-12-20T11:00:00Z", _feature(A, "patch", "PR 7 reviewed"))
+    earlier = ["2026-12-20T10:30:00Z"] if before == "reused branch" else []
+    assert _released(fr, sha, earlier) == ["PR 7 reviewed"]
+    digest = fr.reader().now(HEAD)
+    assert isinstance(digest, str)
+    settle = _batch_settle if kind == "batch" else _entry_settle
+    view = {**_fview(), "head_ref": "feat/a"}
+
+    def settled() -> tuple[object, list[object]]:
+        fragments: object = PassFragments(fr.reader(), lambda *a: None)
+        verdict, written, _, _ = settle([_fapproval(digest)], fragments, view)  # type: ignore[arg-type]
+        return verdict, list(written)
+
+    assert isinstance(settled()[0], Approved)
+    sha = _touch(fr, how, "2026-12-20T12:00:00Z")
+    verdict, written = settled()
+    assert isinstance(verdict, Unlabelled) and written[-1].voided_by == "fragment"  # type: ignore[attr-defined]
+    entry = EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=7, title="t", head="h1",
+                       head_ref="feat/a", fragment=digest)  # fmt: skip
+    with pytest.raises(ReleaseMovedError, match="PR #7"):
+        approved_fragments(fr.reader(), sha, [entry])
+
+
+def test_the_order_of_every_candidate_is_bound(quiet: Product) -> None:
+    """The release drops the ones that are an earlier PR's before it picks: which of the others
+    changed last must be bound though the last of all stays the same."""
+    c = "features/2026-10/a"
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(c, "major", "PR 1 old"))
+    fr.push("2026-12-20T11:00:00Z", _feature(B, "minor", "planted"))
+    fr.push("2026-12-20T12:00:00Z", _feature(A, "patch", "PR 7 reviewed"))
+    _chmod(fr, f"{c}/change.yaml")
+    sha = fr.push("2026-12-20T12:30:00Z", {})
+    earlier = ["2026-12-20T10:30:00Z"]
+    digest = fr.reader().now(HEAD)
+    assert _released(fr, sha, earlier) == ["PR 7 reviewed"]
+    for rel in (B, c):  # the old one stays the last of all
+        _chmod(fr, f"{rel}/change.yaml")
+        sha = fr.push(f"2026-12-20T13:0{int(rel == c)}:00Z", {})
+    assert _released(fr, sha, earlier) == ["planted"]
+    assert fr.reader().now(HEAD) != digest
+
+
+@pytest.mark.parametrize("how", ["chmod", "edit and revert"])
+def test_a_touch_of_a_reused_branchs_old_fragment_makes_it_no_newer(
+    quiet: Product, how: str
+) -> None:
+    """One fragment, whose text is the earlier PR's: it is left out before and after."""
+    fr = Fr(quiet)
+    sha = fr.push("2026-12-20T10:00:00Z", _feature(B, "major", "PR 1 old"))
+    earlier, digest = ["2026-12-20T10:30:00Z"], fr.reader().now(HEAD)
+    assert _released(fr, sha, earlier) == []
+    sha = _touch(fr, how, "2026-12-20T12:00:00Z")
+    assert _released(fr, sha, earlier) == [] and fr.reader().now(HEAD) == digest
+    fr.push("2026-12-20T13:00:00Z", {"features/2026-12/z/spec.md": "z"})
+    assert fr.reader().now(HEAD) == digest  # a push elsewhere voids nothing
+
+
+def _released(fr: Fr, cap: str, earlier: list[str]) -> list[str]:
+    """The summaries a release at `fr` *cap* reads for the slot's PR #7, placed as the driver
+    does after the PRs merged from its head at *earlier*."""
+    from fr.release_fragments import RepoGit, place
+
+    from tests.unit.release_fragments_support import merged
+
+    changes = _changes()
+    changes._CLAIMS.clear()
+    root = fr.product.root
+    slot = merged(7, "2026-12-20T14:00:00Z")
+    before = [merged(n, at) for n, at in enumerate(earlier, 1)]
+    placed = place([slot], {"feat/a": before}, cap, PushLog(list(fr.moves)), RepoGit(root, "main"),
+                   unlanded={7})  # fmt: skip
+    return [f.summary for f in changes.load_released(root, placed, cap).fragments]

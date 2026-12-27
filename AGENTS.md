@@ -1156,13 +1156,15 @@ is read at the `fr-commit:` of the first release commit that holds it only when 
 by that date otherwise. The driver places them in `fr.triage.release_facts` (one log,
 `RELEASE_PAGE_CAP` = 500 pages); the check before the tag reads the log in
 `release_forge.placed_prs` and runs `fr release fragments --from-json FILE` credential-free, so
-both use the same code. `changes.load_released` reads at `frCommit` and counts a fragment only
-when a commit after `frPrevious` changed it; one left out is named. Facts with no `frCommit` (a
+both use the same code. `changes.load_released` reads at `frCommit` and counts a file only when
+its content is not what its path held at `frPrevious`, then takes the one the history changed last
+(`pick`); a PR left with none is named. Facts with no `frCommit` (a
 driver one release behind) are read at `fr_sha` and the program's `why` names the upgrade. An
-approval holds the fragment's digest too (judgements schema 20: `fragment` and `voided_by:
+approval holds the fragment's digest too (the path and content of every file the release could
+read, in its pick order; judgements schema 20: `fragment` and `voided_by:
 fragment` on a batch's and the queue's `approval`; `fr.triage.approved_fragment.FragmentReader`,
-which also asks `fr.placement.release_reader`, the pinned copy of `changes.py`'s reader, for
-files only the release would take; carried as the patch-id reader's `fragments`, None under
+which asks `fr.placement.release_reader`, the pinned copy of `changes.py`'s reader and pick
+order, and holds on a file only the release would take; carried as the patch-id reader's `fragments`, None under
 `repo`): a change voids it, an unread one holds it, a first label records only the fragment that
 stood when it was added, and a slot is not built when its PR's fragment at the release's `fr`
 commit is not the approved one.

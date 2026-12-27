@@ -2,9 +2,11 @@
 2026-12-batch-release-fragment-pin R6 to R11).
 
 The fragment is on `fr`, outside the PR's diff, so an approval records its digest beside the
-patch-id, and a later change voids it. The digest is the SHA-256 of the `change.yaml` of each
-feature that names the head (several when a branch name was used again, so the one the release
-picks is always bound), `none` when none has one. Files are read through the placement's view.
+patch-id, and a later change voids it. The digest is one SHA-256 over the path and the content's
+SHA-256 of each file the release could read for the head, and `none` when there is no such file.
+Several (a branch name used again) are taken in the order the release would pick them, so a
+push that only touches one, or swaps two, voids as an edit does; with one file, no push to
+another file of `fr` changes it. Files are read through the placement's view.
 The release has a reader of its own (`scripts/changes.py`), which takes files the view passes
 over; the files that reader could take are asked too (`fr.placement.release_reader`), and one
 the digest does not cover is `Unread`, naming it. A read that cannot be made is `Unread`, never
@@ -23,7 +25,7 @@ from datetime import datetime
 from typing import Any
 
 from fr.placement.pushlog import At, PushLog
-from fr.placement.release_reader import ReleaseReader
+from fr.placement.release_reader import ReleaseReader, old_path
 from fr.settings import SettingsError
 
 NONE = "none"
@@ -110,8 +112,7 @@ class FragmentReader:
         branch, fork = head
         try:
             sha = commit or self._view.tip()
-            covered = self._covered(head, sha)
-            uncovered = self._uncovered(head, sha, covered)
+            bound, uncovered = self._bound(head, sha)
         except Exception as exc:  # R9: whatever a writer pushed holds this one approval
             why = str(exc) or type(exc).__name__
             return Unread(f"the change fragment of {branch} cannot be read: {why}")
@@ -121,8 +122,10 @@ class FragmentReader:
                 f"{branch}, and fr does not: its feature.yaml names the branch, but its directory "
                 "or its text is not a feature's; remove it from the fr branch"
             )
-        digests = sorted(hashlib.sha256(text).hexdigest() for text in covered.values())
-        return ",".join(digests) or NONE
+        said = "".join(f"{path}\0{digest}\n" for path, digest in bound)
+        return (
+            hashlib.sha256(said.encode("utf-8", "surrogateescape")).hexdigest() if bound else NONE
+        )
 
     def _covered(self, head: Head, sha: str) -> dict[str, bytes]:
         """Path -> the exact bytes of the change fragment of each feature that names *head*."""
@@ -139,17 +142,28 @@ class FragmentReader:
                 out[path] = text.encode("utf-8", "surrogateescape")
         return out
 
-    def _uncovered(self, head: Head, sha: str, covered: Mapping[str, bytes]) -> list[str]:
-        """The files the release could read for *head* that are not among *covered*. A branch
-        in the old layout is read through a conversion, whose paths are others: there the
-        content is compared."""
+    def _bound(self, head: Head, sha: str) -> tuple[list[tuple[str, str]], list[str]]:
+        """The path and content digest of each file the release could read for *head*, in the
+        order it would pick them (the old layout's file is always the first); and those of them
+        fr does not read. A branch in the old layout is read through a conversion, whose paths
+        are others: there the content is compared."""
         if self._release is None:
             self._release = ReleaseReader(self._view.repo)
         found = self._release.candidates(sha, *head)
-        if self._view.clean_commit(sha) == sha:
-            return sorted(found.keys() - covered.keys())
-        held = {_blob_id(text, len(blob)) for text in covered.values() for blob in found.values()}
-        return sorted(path for path, blob in found.items() if blob not in held)
+        covered = self._covered(head, sha)
+        lengths = {len(blob) for blob in found.values()}
+        held = {
+            _blob_id(text, length): hashlib.sha256(text).hexdigest()
+            for text in covered.values() for length in lengths
+        }  # fmt: skip
+        clean = self._view.clean_commit(sha) == sha
+        uncovered = sorted(path for path, blob in found.items()
+                           if (path not in covered if clean else blob not in held))  # fmt: skip
+        if uncovered:
+            return [], uncovered
+        old = [path for path in found if path == old_path(*head)]
+        rest = self._release.pick_order(sha, found.keys() - set(old))
+        return [(path, held[found[path]]) for path in (*old, *rest)], []
 
 
 def _blob_id(text: bytes, length: int) -> str:

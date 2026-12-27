@@ -187,13 +187,17 @@ the date of the landing commit decides: no release landed it, or one that does n
 When the log cannot say where `fr` stood, the release is not made and the check does not
 tag; both name the PR and why. When the log is cut before a merge, a final tag set by
 hand on a later commit of the default branch ends the need to read back that far. A
-reused branch's fragment counts only when a commit after the previous merge from that
-head changed it; one that does not is left out and named. The driver and the check place
+reused branch's fragment counts only when its content is not what the same path held at
+the previous merge from that head; one that does not count is left out and named. A
+commit that only touches a file, or edits it and puts it back, makes it no newer. Of
+several files that count, the one that `fr`'s history changed last is read. The driver and the check place
 every PR with the same code (`fr.release_fragments.place`); the check reads the log with
 the workflow's token, and decides with no forge credential.
 
-**The approval.** Under quiet an approval records the SHA-256 of the PR's change
-fragment beside its patch-id. A later change voids it like a changed diff: the label is
+**The approval.** Under quiet an approval records a SHA-256 of the PR's change
+fragment beside its patch-id: its path and its content. When several files name the head,
+it covers them all, in the order the release would pick them. A later change voids it
+like a changed diff, and so does a push that only touches or swaps one of several: the label is
 removed and the comment, the output and the board say the change fragment changed. A
 fragment that cannot be read holds the approval. So does a file that the release's own
 reader would take and fr's index does not, such as one in a directory whose name is no

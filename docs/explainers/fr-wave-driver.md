@@ -146,7 +146,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
    block of changes moved to another place in the file, a merge you resolved by hand, and a
    branch rewritten. If git cannot read the diff in one pass, the approval is held for that
    pass and the label stays. Under the quiet placement the change fragment is on `fr`, not
-   in the diff, so the approval also holds the fragment's digest. A later change to the
+   in the diff, so the approval also holds a digest of its path and text. A later change to the
    fragment voids the approval the same way, and the comment says the change fragment
    changed. If the fragment cannot be read, the approval is held. A label added before the
    fragment last changed is not recorded: remove it and add it again.

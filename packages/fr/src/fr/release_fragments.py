@@ -5,7 +5,7 @@ A release reads a merged PR's change fragment as `fr` stood just before the merg
 forge's push log, never by a date written in a commit. `place` puts two keys on each PR's
 record: `frCommit`, the commit to read the fragment at (None: `fr` did not exist yet), and
 `frPrevious`, where `fr` stood at the previous merge from the same head (absent when there is
-none), from which the fragment must have changed to count. `scripts/changes.py` reads them.
+none), whose text the fragment must not still have to count. `scripts/changes.py` reads them.
 
 A PR that the forge closed without marking it merged has no merge time from the forge: its
 record is dated by its landing commit, whose clock is the driver's, and says so

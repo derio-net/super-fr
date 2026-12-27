@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -221,8 +222,8 @@ def feature_claim(text: str) -> tuple[str | None, str | None]:
     nothing of fr), for the flat top-level `branch:` and `fork:` lines `fr` writes. Anything it
     cannot read as a plain or quoted scalar is None, and a top-level key written twice makes the
     file no claim at all (`(None, None)`), as fr's strict loader refuses such a file: the
-    feature is nobody's. `fr.placement.release_reader` holds a copy of this rule and of
-    `clean_fragment_path`'s, for an approval's digest; a test pins both equal."""
+    feature is nobody's. `fr.placement.release_reader` holds a copy of this rule, of
+    `candidates`' and of `pick_order`'s, for an approval's digest; a test pins each equal."""
     found: dict[str, str | None] = {}
     seen: set[str] = set()
     for line in text.splitlines():
@@ -295,66 +296,69 @@ def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str |
     return {b: _CLAIMS.get((key, b), (None, None)) for b in blobs}
 
 
-def clean_fragment_path(repo: Path, sha: str, key: str) -> str | None:
-    """The `change.yaml` of the feature that *key* (a head branch, or `<owner>:<branch>` of a
-    fork) names at *sha*, in the clean layout; None when no feature does. A branch name used
-    again makes several features: the `change.yaml` a commit changed last, in the order of the
-    history and whatever the dates, is taken (`newest_of`), and `load_released` then tells
-    whether that change is this PR's. A fork's fragment is never the branch of this
-    repository (and the reverse): `fork` must equal the owner.
+def _files_at(repo: Path, sha: str) -> dict[str, str]:
+    """Path -> blob id of every file below `features/` at *sha*."""
+    listing = _git_out(repo, "ls-tree", "-r", "-z", sha, "--", f"{FEATURES_DIR}/")
+    files: dict[str, str] = {}
+    for entry in listing.split("\0"):
+        meta, _, path = entry.partition("\t")
+        if path:
+            files[path] = meta.split()[2]
+    return files
+
+
+def candidates(repo: Path, sha: str, key: str) -> dict[str, str]:
+    """Path -> blob id of every file at *sha* that could be the fragment of *key* (a head
+    branch, or `<owner>:<branch>` of a fork): the old layout's (`fr_fragment_path`), then the
+    `change.yaml` of each feature of the clean layout whose `feature.yaml` names it. A branch
+    name used again makes several. A fork's fragment is never the branch of this repository
+    (and the reverse): `fork` must equal the owner.
 
     One `git ls-tree` of `features/` and, for the `feature.yaml` blobs not read before by an
     earlier call, one `git cat-file --batch`: the work does not grow with the features once
     they are read, and a release asks for every one of its PRs. A git failure raises
     `GitReadError`."""
-    fork, sep, branch = key.rpartition(":")
-    if not sep:
-        fork = ""
-    listing = _git_out(repo, "ls-tree", "-r", "-z", sha, "--", f"{FEATURES_DIR}/")
-    files: dict[str, str] = {}
-    for entry in listing.split("\0"):
-        meta, _, path = entry.partition("\t")
-        parts = meta.split()
-        if len(parts) == 3 and path.count("/") == 3 and path.startswith(f"{FEATURES_DIR}/"):  # noqa: PLR2004
-            files[path] = parts[2]
-    feature_files = {p: o for p, o in files.items() if p.endswith(f"/{FEATURE_FILE}")}
+    old = fr_fragment_path(key)
+    fork, _, branch = key.rpartition(":")
+    files = _files_at(repo, sha)
+    feature_files = {p: o for p, o in files.items()
+                     if p.count("/") == 3 and p.endswith(f"/{FEATURE_FILE}")}  # noqa: PLR2004  # fmt: skip
     claims = _claims_of(repo, set(feature_files.values()))
-    found = [
+    clean = [
         p.removesuffix(FEATURE_FILE) + CHANGE_FILE
         for p, blob in feature_files.items()
         if claims[blob] == (branch, fork or None)
-        and p.removesuffix(FEATURE_FILE) + CHANGE_FILE in files
     ]
-    if len(found) <= 1:
-        return found[0] if found else None
-    return newest_of(repo, sha, found)
+    return {p: files[p] for p in (old, *clean) if p in files}
 
 
-def newest_of(repo: Path, sha: str, paths: list[str]) -> str:
-    """The one of *paths* a commit changed last on *sha*'s first-parent line: its order, never
-    a date written in a commit (spec 2026-12-batch-release-fragment-pin R4). The greatest
-    name when that commit changed several, or none of them ever changed."""
-    out = _git_out(repo, "log", "-1", "-z", "--first-parent", "--format=", "--name-only", sha,
-                   "--", *paths)  # fmt: skip
-    touched = {name.strip() for name in out.split("\0")} & set(paths)
-    return max(touched or paths)
+def pick_order(repo: Path, sha: str, paths: Collection[str]) -> list[str]:
+    """*paths*, the one a commit changed last on *sha*'s first-parent line first: its order,
+    never a date written in a commit (spec 2026-12-batch-release-fragment-pin R4). The greatest
+    name first when one commit changed several, or none changed any."""
+    if len(paths) <= 1:
+        return list(paths)
+    out = _git_out(repo, "log", "-z", "--first-parent", "--format=%x01", "--name-only", sha,
+                   "--", *sorted(paths))  # fmt: skip
+    left, order = set(paths), []
+    for commit in out.split("\x01"):
+        touched = {name.strip("\n") for name in commit.split("\0")} & left
+        order += sorted(touched, reverse=True)
+        left -= touched
+    return order + sorted(left, reverse=True)
 
 
-def changed_since(repo: Path, previous: str | None, commit: str, rel: str) -> bool:
-    """Whether a commit of `fr` after *previous* (None: from the start) and up to *commit*,
-    on its first-parent line, changed *rel*. A git failure raises `GitReadError`."""
-    span = commit if previous is None else f"{previous}..{commit}"
-    return bool(_git_out(repo, "log", "-1", "--first-parent", "--format=%H", span, "--", rel)
-                .strip())  # fmt: skip
+def pick(repo: Path, sha: str, key: str, paths: Collection[str]) -> str:
+    """The one of *paths* (some of `candidates`) a release reads for *key* at *sha*: the old
+    layout's when it is there (a PR merged before the conversion), else `pick_order`'s first."""
+    old = fr_fragment_path(key)
+    return old if old in paths else pick_order(repo, sha, paths)[0]
 
 
 def fragment_path_at(repo: Path, sha: str, key: str) -> str | None:
-    """Where *key*'s fragment is on `fr` at *sha*: the old layout's path when the file is
-    there (a PR merged before the conversion), else the clean layout's by `branch` and `fork`."""
-    old = fr_fragment_path(key)
-    if _fr_show(repo, sha, old) is not None:
-        return old
-    return clean_fragment_path(repo, sha, key)
+    """Where *key*'s fragment is on `fr` at *sha*, None when it has none."""
+    found = candidates(repo, sha, key)
+    return pick(repo, sha, key, found) if found else None
 
 
 def head_key(pr: dict[str, object]) -> str | None:
@@ -414,8 +418,8 @@ def last_change(repo: Path, ref: str, rel: str) -> datetime | None:
 
 def is_fresh(changed: datetime | None, previous: datetime | None) -> bool:
     """Whether a fragment changed after the previous merge from the same head (p5-r2), by
-    dates: `check-change-fragment.py`'s hint to an author alone. A release asks
-    `changed_since`, by the push log's commits."""
+    dates: `check-change-fragment.py`'s hint to an author alone. A release compares the
+    texts at the push log's commits (`load_released`)."""
     return changed is not None and (previous is None or changed > previous)
 
 
@@ -470,7 +474,7 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 
 class Released(NamedTuple):
     """What `load_released` read: the *fragments*, the PRs with none (*missing*), and the PRs
-    left out because their fragment did not change since the previous merge from their head
+    left out because their fragment is what it was at the previous merge from their head
     (*stale*), which a release names."""
 
     fragments: list[Fragment]
@@ -489,10 +493,11 @@ def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) 
     repository, `<owner>:<branch>` from a fork (p5-r1), which a maintainer writes with `fr
     change add --branch <owner>:<branch>` (a fork contributor cannot write `fr`). When an
     earlier PR merged from the same head, the record says where `fr` stood then
-    (`frPrevious`), and the fragment counts only when a commit after that one changed it
-    (p5-r2, R3): a reused branch name does not inherit the last PR's fragment. No date
-    written in a commit decides anything. An invalid fragment raises `FragmentError`, and a
-    listing git cannot give `GitReadError`."""
+    (`frPrevious`), and a file counts only when its content is not what the same path held
+    there (p5-r2, R3; absent there: it counts): a reused branch name does not inherit the last
+    PR's fragment, and a commit that only touches it makes it no newer. Of the files that
+    count, `pick` takes one. No date written in a commit decides anything. An invalid fragment
+    raises `FragmentError`, and a listing git cannot give `GitReadError`."""
     found: list[Fragment] = []
     missing: list[str] = []
     stale: list[str] = []
@@ -514,9 +519,8 @@ def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) 
             continue
         if not isinstance(at, str) or not _SHA.fullmatch(at):
             raise FragmentError(f"{label}: frCommit {at!r} is no commit")
-        rel = fragment_path_at(repo, at, key)
-        text = None if rel is None else _fr_show(repo, at, rel)
-        if text is None or rel is None:
+        found_at = candidates(repo, at, key)
+        if not found_at:
             missing.append(label)
             continue
         if "frPrevious" in pr:
@@ -524,9 +528,16 @@ def load_released(repo: Path, merged_prs: list[dict[str, object]], fr_sha: str) 
             if previous is not None and (not isinstance(previous, str)
                                          or not _SHA.fullmatch(previous)):  # fmt: skip
                 raise FragmentError(f"{label}: frPrevious {previous!r} is no commit")
-            if not changed_since(repo, previous, at, rel):
+            was = {} if previous is None else _files_at(repo, previous)
+            found_at = {path: blob for path, blob in found_at.items() if was.get(path) != blob}
+            if not found_at:
                 stale.append(f"{label}, {STALE}")
                 continue
+        rel = pick(repo, at, key, found_at)
+        text = _fr_show(repo, at, rel)
+        if text is None:
+            missing.append(label)
+            continue
         bump, summary = parse_fr_text(text, f"{at[:12]}:{rel}")
         found.append(Fragment(Path(rel), bump, summary, literal=True))
     return Released(found, missing, stale)

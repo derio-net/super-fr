@@ -31,8 +31,8 @@ files it left and makes the release commit itself, with the `message` the answer
                   `fr` stood (`fr.release_fragments.place`, spec
                   2026-12-batch-release-fragment-pin): frCommit, the commit the fragment is
                   read at (null: `fr` did not exist), and frPrevious, where `fr` stood at the
-                  previous merge from the same head (absent: there was none), from which the
-                  fragment must have changed to count. A driver one release behind sends
+                  previous merge from the same head (absent: there was none), whose text the
+                  fragment must not still have to count. A driver one release behind sends
                   neither: each fragment is then read at fr_sha with no freshness test, and
                   `why` says so
     slot          the numbers of the PRs of the slot, front first (empty: a release made alone);

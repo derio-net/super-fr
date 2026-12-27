@@ -45,7 +45,8 @@ __all__ = ["_home", "_sandbox", "checkout_fixture", "quiet", "runner_fixture", "
 
 ROOT, HEAD = "features/2026-12/b1", "feat/batch-b1"
 FILES = {f"{ROOT}/feature.yaml": feature(HEAD), f"{ROOT}/change.yaml": fragment()}
-MINOR = {f"{ROOT}/change.yaml": fragment("minor", "edited")}
+CHANGE = f"{ROOT}/change.yaml"
+MINOR = {CHANGE: fragment("minor", "edited")}
 PLANTED = {
     p: t and t.replace("branch: feat/a", f"branch: {HEAD}")
     for p, t in BYPASSES["a directory named a--b"].items()
@@ -115,8 +116,8 @@ def test_a_quiet_drive_records_the_fragment_and_voids_when_it_changes(rig: Rig) 
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     rig.driver.run_pass()
     (recorded,) = rig.approvals()
-    assert (recorded.head, recorded.fragment) == ("sha-101", _digest(fragment()))
-    assert rig.entry("b1").fragment == _digest(fragment())  # what a slot is held to (R11)
+    assert (recorded.head, recorded.fragment) == ("sha-101", _digest(fragment(), CHANGE))
+    assert rig.entry("b1").fragment == _digest(fragment(), CHANGE)  # what a slot is held to (R11)
 
     rig.fr.push("2026-12-20T11:00:00Z", MINOR)
     rig.driver.run_pass()
@@ -147,7 +148,7 @@ def test_an_operators_entry_carries_its_approvals_digest(rig: Rig) -> None:
     rig.driver.run_pass()
     (event,) = [e for q in load_judgements(path).queues for e in q.events
                 if isinstance(e, QueueApprovalEvent)]  # fmt: skip
-    assert event.fragment == _digest(fragment("minor", "x"))
+    assert event.fragment == _digest(fragment("minor", "x"), "features/2026-12/x/change.yaml")
     assert rig.entry("operator#102").fragment == event.fragment
 
 
@@ -190,9 +191,9 @@ def test_each_pass_settles_by_a_push_log_of_its_own(
     rig.label_at = "2026-12-20T12:30:00Z"  # taken off and put on again
     rig.driver.run_pass()
     out = capsys.readouterr()
-    assert [e.fragment for e in rig.approvals()] == [_digest(edited)], out.out
+    assert [e.fragment for e in rig.approvals()] == [_digest(edited, CHANGE)], out.out
     assert "not recorded" not in out.out + out.err
-    assert rig.logs == 2 and rig.entry("b1").fragment == _digest(edited)
+    assert rig.logs == 2 and rig.entry("b1").fragment == _digest(edited, CHANGE)
 
 
 @pytest.fixture(params=[False, True], ids=["no-list", "listed"])

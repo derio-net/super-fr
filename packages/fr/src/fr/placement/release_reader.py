@@ -4,14 +4,16 @@
 The release reads `fr` with a small reader of its own, `scripts/changes.py`, for the scripts
 import nothing of fr. It takes any `features/<x>/<y>/feature.yaml` with a flat `branch:` line,
 so also a file fr's index refuses: a directory name that is no feature's, or text that is no
-valid `feature.yaml`. An approval's digest must cover every file that reader could take, so the
-rule is copied here, and `tests/unit/test_triage_approved_fragment.py` holds both equal. A
-change of either is a change of both.
+valid `feature.yaml`. An approval's digest must cover every file that reader could take, and
+which of several it takes, so both rules are copied here (`candidates`, `pick_order`), and
+`tests/unit/test_triage_approved_fragment.py` holds each equal. A change of either is a change
+of both.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from pathlib import Path
 from typing import Final
 
@@ -111,6 +113,21 @@ class ReleaseReader:
             if claim == (branch, fork)
         ]
         return {path: files[path] for path in (old, *found) if path in files}
+
+    def pick_order(self, commit: str, paths: Collection[str]) -> list[str]:
+        """*paths* in the order the release would take them at *commit*: the one its history
+        changed last first, by the script's `pick_order`."""
+        if len(paths) <= 1:
+            return list(paths)
+        argv = ["log", "-z", "--first-parent", "--format=%x01", "--name-only", commit, "--",
+                *sorted(paths)]  # fmt: skip
+        out = _git(self._repo, argv).decode("utf-8", "surrogateescape")
+        left, order = set(paths), []
+        for one in out.split("\x01"):
+            touched = {name.strip("\n") for name in one.split("\0")} & left
+            order += sorted(touched, reverse=True)
+            left -= touched
+        return order + sorted(left, reverse=True)
 
     def _tree(self, commit: str) -> tuple[dict[str, str], dict[str, Claim]]:
         """(path -> blob id of the files below the features directory, a feature's directory ->
