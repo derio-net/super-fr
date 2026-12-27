@@ -2,54 +2,66 @@ schema_version: 14
 run: 2026-12-batch-review-convergence
 step: implement-phase
 item: phase/2
-ticket: de334babd0958ad08303ed923cd4aef7681919f1f88886a0e7514c158263f047
-outcome: failed
-ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2]
+ticket: 8a3a3f37ee7e636ed2abee9ff36e7c5f41505a790303e57e9792f88875e2ecf8
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2]
 refactor:
-  P2.T1: "The new lineage module was written shared from the start; fix_check.next_ids now asks it instead of counting on its own, which was the only duplicate."
+  P2.T1: "run/review_lineage.py was written as the one shared place for ids from the start; fix_check.next_ids asks it rather than counting, which removed the only duplicate, so nothing was left to clean."
+  P2.T3: "Words, manifest comments and scenarios only; the one helper change (resolve_review takes an optional same-as) is the smallest that serves both scenarios, so nothing was left to clean."
 journal:
-  - kind: discovery
-    id: exec-p2-not-done
-    phase: 2
-    title: "Phase 2 stopped at the request budget: P2.T3.S1 is partly done and P2.T3.S2 is not started"
-    body: |
-      Done in f154cbd5f5 and 199a2b9300: fr-goal SKILL.md sections 6 and 7a (no lines added, 120), fr-debugging's review step,
-      the sync scripts, docs/reference/workflow-shapes.md (the canonical procedure), docs/review-lenses.md, both explainers,
-      docs/omp.md, a stamp file for five pages, and the open-findings refusal names the fix check. `fr docs check` passes.
-      Not done: the comments of the shipped workflow manifests (fr-goal.yaml, fr-goal-light.yaml, fr-debugging.yaml) that
-      describe a review; AGENTS.md lines for run/review_lineage.py and the versions; tests/scenarios/review-reissue-lineage.sh
-      and review-one-procedure.sh with their tests; the seven-scenario run. The plugins/super-fr/agents/* files were not edited.
   - kind: decision
-    id: exec-p2-lineage-module
+    id: exec3-p2-lineage-module
     phase: 2
-    title: "R14 to R16 live in run/review_lineage.py; the kept findings are written by the cursor save"
+    title: "R14 to R16 live in run/review_lineage.py, and the findings an abandon keeps are written by the cursor save"
     body: |
-      keep() holds journal entries in RunWrites; save_run_state_noted writes them before the cursor and restores both on any
-      failure. claim --abandoned calls keep; advance --redispatch keeps through review_limit.before_issue, and the ticket it
-      issues pins the journal text with the kept entries (tickets.Decision.issue), or its input would drift at once.
-      An earlier attempt's returns are bounded by the current attempt's dispatch, which fr stamps to the second.
+      keep() does not write the journal itself. It holds the entries in the command's RunWrites, and
+      writes.save_run_state_noted writes them just before the cursor. If either write fails, both files are restored, so an
+      abandon that is refused or crashes leaves nothing on disk. Both `claim --abandoned` and `advance --redispatch`
+      (through review_limit.before_issue) keep this way. The ticket that `advance` issues pins the journal text including the
+      kept entries (tickets.Decision.issue). An earlier attempt's returns end at the current attempt's dispatch, which fr
+      stamps to the second.
   - kind: decision
-    id: exec-p2-marks-follow-links
+    id: exec3-p2-superseded-one-reader
     phase: 2
-    title: "An operator's mark covers a finding that came back as a later one"
+    title: "journal.model.superseded is the one reader of same-as links; every reader that lists findings one by one asks it"
     body: |
-      journal.model.superseded is the one reader of links: the fold gives the older finding the newer one's state, and
-      open_finding_ids, leftover_ids, known_open_defects, target_finding_states, ends_of, unaccounted, the PR body and
-      close-out show and file only the newest. review_limit follows links from the journal and from the open review's
-      returns, so a mark on p1-r1 covers p1-r2 (same as p1-r1); five review_limit tests now return the next id with a link.
+      The fold gives an older finding the newer one's state. Each reader that lists or files findings one at a time shows
+      only the newest finding of a line: open_finding_ids, leftover_ids, known_open_defects, ends_of, closeout,
+      evidence/journals, the PR body, unaccounted, and now `fr journal check`'s deferred and out-of-scope lists and the debug
+      stub (commit 8ee23f0b08). An operator's mark on a finding also covers the finding it came back as.
+  - kind: decision
+    id: exec3-p2-rounds-limit-scenario
+    phase: 2
+    title: "review-rounds-limit's second reviewer now returns the next id with a link, as R14 requires"
+    body: |
+      Phase 1's scenario had reviewer-2 return d-r1 again after a reissue. R14 refuses that now. The reviewer returns
+      `d-r2 ... (same as d-r1)` instead, and the marked known open defect is d-r2, the newest finding of the line.
+      To make this possible, resolve_review in tests/scenarios/_sessions.sh accepts an optional `<id>:<state>:<same as>`.
   - kind: discovery
-    id: exec-p2-acceptance-levels
+    id: exec3-p2-acceptance-levels
     phase: 2
-    title: "The levels the seven acceptance rows can take (this step may not write them)"
+    title: "The levels the seven acceptance rows can take (this step may not write rows)"
     body: |
-      Phase 1's five rows: see exec2-acceptance-levels; their scenarios are unchanged.
-      R14/R15 (abandon keeps, ids never reused): unit tests/unit/test_review_lineage.py; no scenario yet.
-      R16/R17 (one finding, one procedure): unit tests/unit/test_review_lineage.py, tests/unit/test_review_limit.py;
-      scenarios tests/scenarios/review-reissue-lineage.sh and review-one-procedure.sh are not written.
+      review-fix-check-resolves: unit tests/unit/test_fix_check_answers.py, test_review_rounds.py; scenario tests/scenarios/review-fix-check.sh.
+      review-unrelated-change-voids: unit tests/unit/test_review_last_round.py, test_review_rounds.py; scenario tests/scenarios/review-fix-check-refused.sh.
+      review-rounds-end-with-the-operator: unit tests/unit/test_review_limit.py; scenario tests/scenarios/review-rounds-limit.sh.
+      review-reissue-keeps-findings: unit tests/unit/test_review_lineage.py; scenario tests/scenarios/review-reissue-lineage.sh.
+      review-who-counts-before-dispatch: unit tests/unit/test_who_counts*.py, test_review_honest_runs.py; scenario tests/scenarios/review-resumed-reviewer.sh.
+      review-upgrade-keeps-runs: unit tests/unit/test_migration_runner.py, test_review_lineage.py (the journal and record hops); scenario tests/scenarios/review-upgrade-in-flight.sh.
+      review-one-procedure-everywhere: scenario tests/scenarios/review-one-procedure.sh (the skills and their mirrors against the printed refusal, brief and question at the limit).
+      All seven scenarios pass against this branch's installed fr.
+  - kind: discovery
+    id: exec3-p2-numstat-flake
+    phase: 2
+    title: "The numstat ValueError is not explained by reading proportionality._changes; left as it is"
+    body: |
+      `git diff -z --no-renames --numstat` gives `added<TAB>deleted<TAB>path<NUL>` for every path. A record without a tab
+      appears only in rename or copy output, and --no-renames turns that off. Reading the function does not show how
+      `expected 3, got 1` could happen, so it was left unchanged, as the brief asks.
 resolves:
-  - {id: p1g-r1, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_raised_about_the_unrelated_change_does_not_cure_its_void, test_what_a_replaced_void_rounds_checker_raised_is_kept_and_names_nothing"}
-  - {id: p1g-r2, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_checked_fixed_before_may_be_named_to_cure_a_void"}
-  - {id: p1g-r3, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_fixed_without_code_after_its_code_fix_was_undone_is_checked"}
-  - {id: p1g-r4, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_findings_block_fr_cannot_parse_stands_until_a_later_answer_repeats_its_ids"}
-  - {id: p1g-r5, state: fixed, body: "808f9f7dcb; tests/unit/test_triage_planless_debug.py::test_a_reviewed_commit_the_clone_does_not_hold_sends_the_run_back_to_its_debug_step"}
+  - {id: p1g-r1, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_raised_about_the_unrelated_change_does_not_cure_its_void and ::test_what_a_replaced_void_rounds_checker_raised_is_kept_and_names_nothing, passed"}
+  - {id: p1g-r2, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_checked_fixed_before_may_be_named_to_cure_a_void, passed"}
+  - {id: p1g-r3, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_fixed_without_code_after_its_code_fix_was_undone_is_checked, passed"}
+  - {id: p1g-r4, state: fixed, body: "c1c70bb35d; tests/unit/test_review_last_round.py::test_a_findings_block_fr_cannot_parse_stands_until_a_later_answer_repeats_its_ids, passed"}
+  - {id: p1g-r5, state: fixed, body: "808f9f7dcb; tests/unit/test_triage_planless_debug.py::test_a_reviewed_commit_the_clone_does_not_hold_sends_the_run_back_to_its_debug_step, passed"}
 evidence: {}
