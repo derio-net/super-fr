@@ -367,3 +367,8 @@ run_kind: candidate
 ### s16-resolved-2 · finding [fixed] · resolves s16: _ledger_owed has no callers
 
 Deleted here: the brief asks for small findings to be fixed in this PR. It had no caller and no test.
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved-2 created=2026-12-27T00:56:49+00:00 state=fixed resolves=s15 -->
+### s15-resolved-2 · finding [fixed] · resolves s15: Configuration and the runbook are still read at their tips
+
+The finding asked for the spec to say that this stays as it is. It does, under Not in this change, with the reason: configuration and the runbook are reviewed on the branch that holds them. The behaviour itself is unchanged.
