@@ -1916,3 +1916,19 @@ The guard's files are in the `covers:` of merge-protection.md and fr-isolation.m
 ### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: One failed read of who added approved-fr makes the queue's comment on an approved PR waiting for the next train say "left the queue (it is no longer an entry of this queue)", without the reason, until a later pass reads the label
 
 An unread approval keeps the PR's last queue comment and its place in `queued`, operator entries included. A three-pass test. 341ba3b1a2
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-27T09:34:16+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · fr-triage.md and fr-wave-driver.md say a PR whose label adder was not read stays out of the Reviewer lane, is no Need and shows as waiting, but in a repo without approvers: it is in the Reviewer lane, is a Need and shows unapproved
+
+**l-docs-accuracy-r5 · low · `docs/explainers/fr-triage.md:442-445` and `docs/explainers/fr-wave-driver.md:337-339`**
+- **Page:** where a page did not read who added the label, "the PR stays out of the Reviewer lane and is no Need". The queue list then shows it as `waiting: <why>`.
+- **Code:** this holds only in a repo with an `approvers:` list. `unread_why` returns "" when `kept` is false (`packages/fr/src/fr/triage/approval.py`, `unread_why`), and without a list it always is. `lanes.py` and `views.py` then treat the PR as one to approve.
+- **Case (I ran it):** a repo with no list, a first `approved-fr` label, and HTTP 500 on the label events.
+  - The card is in `needs-reviewer`.
+  - Needs you says "PR #20 is green, but its label does not count: … HTTP 500".
+  - The queue shows `unapproved`.
+- **Effect:** the page tells the operator that nothing is owed, while the board asks him to act. Most repos have no list. Before this change the sentence was right for them.
+- **Fix:**
+  - In `fr-triage.md`, limit the last two sentences to a repo with the list. Add that without one, the label shows as not counted, in the Reviewer lane and as a Need.
+  - In `fr-wave-driver.md`, add "in a repo with an `approvers:` list" to the failed-read reason.
+- **Scope:** in, because the fix for `l-errors-r4` wrote these sentences without that condition.
