@@ -18,7 +18,12 @@ from fr.artifacts import paths
 from fr.ghclient import GhClient
 from fr.reason_text import exc_reason
 from fr.triage.approval import PatchIdOf
-from fr.triage.approved_fragment import FragmentReader, NoFragments, PassFragments
+from fr.triage.approved_fragment import (
+    FragmentReader,
+    NoFragments,
+    PageFragments,
+    PassFragments,
+)
 from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.batch import (
     BatchStage,
@@ -125,6 +130,17 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
     return None
 
 
+def _only_fragments(fragments: PageFragments) -> PatchIdOf:
+    """What a page is given of a repo whose diffs the pass did not compare."""
+
+    def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
+        return None
+
+    of.fragments = fragments  # type: ignore[attr-defined]
+    of.compared = False  # type: ignore[attr-defined]
+    return of
+
+
 class _NotedPatchIds:
     """*reader*, whose unread answers are *noted* (PR, head, why): an approval is held on
     either of them. It keeps the reader's `clean_since`: without one, an approval is judged
@@ -163,8 +179,8 @@ class _NotedPatchIds:
         return clean
 
     def answered(self) -> PatchIdOf:
-        """What this reader and its `fragments` answered so far, for a page: it asks git nothing,
-        and what the pass never asked is None, unread."""
+        """What this reader answered so far, and the answers `fragments` keeps, for a page: it
+        asks git nothing, and a diff the pass never compared is None, unread."""
 
         def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
             return self._ids.get((pr, head))
@@ -285,9 +301,13 @@ class ReadsMixin(DriverState):
                     f"needs it waits: {got.why}",
                 )
 
-            self._patch_ids[repo] = _NotedPatchIds(
-                reader, noted, None if fragments is None else PassFragments(fragments, unread)
-            )
+            asked = None
+            if fragments is None:
+                self._fragment_answers.pop(repo, None)
+            else:
+                kept = self._fragment_answers.setdefault(repo, {})
+                asked = PassFragments(fragments, unread, kept)
+            self._patch_ids[repo] = _NotedPatchIds(reader, noted, asked)
         return self._patch_ids[repo]
 
     def _fragments(self, facts: Facts, repo: str, checkout: Checkout) -> FragmentReader | None:
@@ -304,13 +324,31 @@ class ReadsMixin(DriverState):
         return FragmentReader(view, lambda: self._push_log(facts, repo, view))
 
     def _page_ids(self) -> dict[str, PatchIdOf]:
-        """The diffs this pass compared and the change fragments it read, by repo, for the pages
-        it writes (`read_board`)."""
-        return {
+        """The diffs this pass compared and the last answers about each PR's change fragment, by
+        repo, for the pages it writes (`read_board`). A repo it read nothing of has the second
+        only."""
+        kept = {repo: _only_fragments(PageFragments(a)) for repo, a in
+                self._fragment_answers.items() if a}  # fmt: skip
+        return kept | {
             repo: ids.answered()
             for repo, ids in self._patch_ids.items()
             if isinstance(ids, _NotedPatchIds)
         }
+
+    def _forget_fragments(self, facts: Facts) -> None:
+        """Drop the kept fragment answers of each PR whose head or labels are not, in this pass's
+        *facts*, what they were in the last one's: they were about another state of it."""
+
+        def state(of: Facts | None, repo: str, number: int) -> tuple[str, frozenset[str]] | None:
+            pr = of.find_pr(repo, number) if of is not None else None
+            return None if pr is None else (pr.head_oid, frozenset(pr.labels or ()))
+
+        for repo, kept in self._fragment_answers.items():
+            for number in list(kept):
+                now = state(facts, repo, number)
+                if now is None or now != state(self._fragment_facts, repo, number):
+                    del kept[number]
+        self._fragment_facts = facts
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
         """The snapshot's patch-id reader for the PR in *view*: none unless it is open (R12:

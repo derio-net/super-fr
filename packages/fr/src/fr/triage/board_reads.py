@@ -186,7 +186,7 @@ def read_board(
     forge client, *clone_for* its local clone (None: none here; raising: one that cannot be
     read). *rerun_memo* is what a driver knows of the re-runs it asked for or was refused.
     *driver_ids*, given only by the driver on the pages it writes, are the diffs its pass
-    compared and the change fragments it read, by repo. Never raises."""
+    compared and its last answers about change fragments, by repo. Never raises."""
     notes = _Notes()
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
              if e.pr.state == "OPEN"]  # fmt: skip
@@ -238,7 +238,8 @@ def _approvals(
     entry key), and only first labels elsewhere. No patch-id is read here, so a label whose head
     moved since reads as not counted, though the driver, which can tell a clean merge, may; its
     own page answers by the diffs its pass compared (*driver_ids*) in a repo with the list, and in
-    every repo by the change fragments it read. Another page reads no fragment."""
+    every repo by its last answers about the PR's change fragment. A PR it never asked about, and
+    every PR on another page, is judged without its fragment."""
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
 
@@ -249,9 +250,12 @@ def _approvals(
         approvers = facts.config_for(pr.repo).approvers
         reader = trust.setdefault(pr.repo, TrustReader(forge, pr.repo, approvers=approvers))
         answers = (driver_ids or {}).get(pr.repo)
-        ids = answers if approvers is not None else None
+        compared = approvers is not None and getattr(answers, "compared", True)
+        ids = answers if compared else None
         read = getattr(answers, "fragments", None)
-        fragment = None if read is None else PrFragment(read, pr.number, (pr.head_ref, None))
+        fragment = None
+        if read is not None and read.known(pr.number):
+            fragment = PrFragment(read, pr.number, (pr.head_ref, None))
         judged = judge_label(
             events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits,
             fragment=fragment,

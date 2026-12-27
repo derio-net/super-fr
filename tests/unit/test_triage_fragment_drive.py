@@ -4,8 +4,10 @@ log, the forge and the rest of the clone are the drive tests' fakes."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -254,20 +256,115 @@ def test_the_drivers_page_refuses_a_label_the_driver_refused_for_its_fragment(
         assert isinstance(page, First)
 
 
-def test_a_page_never_says_changed_of_what_the_pass_did_not_ask(rig: Rig, listed: bool) -> None:
-    from fr.triage.approval import Unlabelled
+def _page(rig: Rig, driver: WaveDriver | None = None) -> dict[str, Any]:
+    """The verdicts the page of *driver*'s last pass shows, which ask `fr` nothing."""
     from fr.triage.board_reads import read_board
+
+    logs = rig.logs
+    judgements = load_judgements(rig.target / "judgements.yaml")
+    ids = (driver or rig.driver)._page_ids()
+    page = read_board(rig.world.facts(), judgements, lambda repo: rig.world, lambda repo: None,
+                      driver_ids=ids)  # fmt: skip
+    assert rig.logs == logs
+    return dict(page.approvals)
+
+
+def _carry(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One paced pass that reads no repo: the driver's is carried."""
+    from fr.triage.pacing_state import PacingState
+    from fr.triage.probe import PassPlan
+
+    def recollect(scope: Any, target: Path, *, after_write: Any, **kw: Any) -> dict[str, Any]:
+        facts = rig.world.facts()
+        (target / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
+        after_write(facts, frozenset({REPO}))
+        return {}
+
+    pacer = SimpleNamespace(state=PacingState(), after_collect=lambda *a: None,
+                            record_summary=lambda *a, **k: None)  # fmt: skip
+    plan = PassPlan("partial", only=frozenset(), carried=frozenset({REPO}))
+    with monkeypatch.context() as m:
+        m.setattr(triage_batch_cmd, "recollect", recollect)
+        m.setattr(rig.driver, "_pass_plan", lambda: plan)
+        m.setattr(rig.driver, "pacer", pacer)
+        rig.driver.run_pass()
+
+
+@pytest.mark.parametrize("change", ["", "head", "labels"])
+def test_a_refused_label_stays_refused_on_the_page_of_a_pass_that_carries_its_repo(
+    rig: Rig, listed: bool, change: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r14: the last answers for a PR stand until it is judged again, or until its
+    head or its labels change."""
+    from fr.triage.approval import First, Unlabelled
+
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.fr.push("2026-12-20T11:00:00Z", MINOR)  # after the label of 10:30
+    rig.driver.run_pass()
+    for _ in range(2):
+        _carry(rig, monkeypatch)
+        page = _page(rig)["b1"]
+        assert isinstance(page, Unlabelled) and page.unread is None
+        assert "its change fragment changed after the label was added" in page.why
+    if change == "head":
+        rig.world.prs[101]["head_oid"] = "sha-new"
+    elif change == "labels":
+        rig.world.prs[101]["labels"] = ["approved-fr", "other"]
+    if change:
+        _carry(rig, monkeypatch)
+        assert rig.driver._fragment_answers.get(REPO, {}) == {}
+        if change == "labels":
+            assert isinstance(_page(rig)["b1"], First)
+        return
+    rig.label_at = "2026-12-20T11:30:00Z"  # labelled again, and read again
+    rig.driver.run_pass()
+    assert len(rig.approvals()) == 1
+    page = _page(rig)
+    assert isinstance(page["b1"], Approved) if listed else "b1" not in page  # by its record
+
+
+def test_a_recorded_approval_the_pass_did_not_judge_counts_on_its_page(
+    rig: Rig, listed: bool
+) -> None:
+    """Review p1-r14: a drive of b1 alone says nothing of b2's fragment, so its page judges b2 as
+    a page without a driver does."""
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.world.issues[2] = "open"
+    rig.world.pr(102, "feat/batch-b2", [2])
+    batches = [_batch(f"b{n}", n, events=_dispatch_event(f"b{n}")) for n in (1, 2)]
+    _state(rig.target, rig.world, *batches)
+    rig.driver.run_pass()
+    assert {k: type(v) for k, v in _page(rig).items()}.get("b2", Approved) is Approved
+    alone = make_driver(
+        triage_batch_cmd._scope(REPO, None), rig.target, named=["b1"],
+        checkouts=rig.driver.checkout_paths, max_inflight=4, yes=True,
+        scope_args=["--repo", REPO, "--dir", str(rig.target)],
+    )  # fmt: skip
+    alone.run_pass()
+    page = _page(rig, alone)
+    assert ("b2" in page) is listed  # with no list a recorded approval needs no read
+    if listed:
+        assert isinstance(page["b1"], Approved) and isinstance(page["b2"], Approved)
+
+
+def test_a_page_judges_a_pr_the_pass_did_not_ask_about_by_its_label(rig: Rig, listed: bool) -> None:
+    """A label added while the page is drawn: nothing was asked, so nothing is said of it; one
+    added again since the pass judged the PR is unread, never changed."""
+    from fr.triage.approval import First, Unlabelled
 
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     rig.world.prs[101]["labels"] = []
     rig.driver.run_pass()
     rig.driver._patch_id_of(rig.world.facts(), REPO)  # the pass has a reader, and asked nothing
-    rig.world.prs[101]["labels"] = ["approved-fr"]  # labelled while the page is drawn
-    judgements = load_judgements(rig.target / "judgements.yaml")
-    page = read_board(rig.world.facts(), judgements, lambda repo: rig.world, lambda repo: None,
-                      driver_ids=rig.driver._page_ids()).approvals["b1"]  # fmt: skip
+    rig.world.prs[101]["labels"] = ["approved-fr"]
+    assert isinstance(_page(rig)["b1"], First)
+
+    rig.fr.push("2026-12-20T11:00:00Z", MINOR)
+    rig.driver.run_pass()
+    rig.label_at = "2026-12-20T11:30:00Z"
+    page = _page(rig)["b1"]
     assert isinstance(page, Unlabelled) and page.unread is not None
-    assert "changed after" not in page.why and "did not read" in page.why
+    assert "changed after the label was added;" not in page.why and "did not read" in page.why
 
 
 def test_a_snapshot_outside_a_pass_reads_its_own_log(rig: Rig) -> None:

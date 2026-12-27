@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from fr.placement.pushlog import PushLog
     from fr.settings.remote import RepoPolicy
     from fr.triage.approval import EventWriter, PatchIdOf
+    from fr.triage.approved_fragment import FragmentAnswers
     from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
@@ -184,6 +185,8 @@ class DriverState(Protocol):
     _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
     _patch_ids: dict[str, PatchIdOf]
+    _fragment_answers: dict[str, FragmentAnswers]
+    _fragment_facts: Facts | None = None  # a mixin assigns it: see below
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
 
@@ -293,6 +296,7 @@ class DriverState(Protocol):
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
 
     def _page_ids(self) -> dict[str, PatchIdOf]: ...
+    def _forget_fragments(self, facts: Facts) -> None: ...
     def _live_patch_ids(
         self, facts: Facts, repo: str, view: dict[str, Any]
     ) -> PatchIdOf | None: ...

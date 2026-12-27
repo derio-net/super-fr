@@ -210,6 +210,7 @@ class ExecuteMixin(DriverState):
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids, self._queue_again = {}, set()
+        self._forget_fragments(facts)
         self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)

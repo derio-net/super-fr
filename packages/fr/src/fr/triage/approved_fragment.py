@@ -158,15 +158,22 @@ def _blob_id(text: bytes, length: int) -> str:
     return (hashlib.sha256 if length == 64 else hashlib.sha1)(data).hexdigest()  # noqa: PLR2004
 
 
-class PageFragments:
-    """The fragment answers a pass got, for a page: it reads nothing, and what the pass never
-    asked is unread."""
+FragmentAnswers = dict[int, dict[str | None, str | Unread]]
+"""PR -> when (None: now) -> the answer."""
 
-    def __init__(self, answers: Mapping[tuple[int, str | None], str | Unread]) -> None:
+
+class PageFragments:
+    """The last fragment answers a driver got for each PR, for a page: it reads nothing. A PR
+    nobody asked about is not `known`; of one that was, what was not asked is unread."""
+
+    def __init__(self, answers: FragmentAnswers) -> None:
         self._answers = answers
 
+    def known(self, pr: int) -> bool:
+        return pr in self._answers
+
     def _of(self, pr: int, when: str | None) -> str | Unread:
-        return self._answers.get((pr, when), Unread("this pass did not read it"))
+        return self._answers.get(pr, {}).get(when, Unread("the driver did not read it"))
 
     def now(self, pr: int, head: Head | Unread) -> str | Unread:
         return self._of(pr, None)
@@ -177,14 +184,19 @@ class PageFragments:
 
 class PassFragments:
     """*reader*, asked by PR: an unread answer is *noted* (the PR, the answer), and every answer
-    is kept for the pages the pass writes (`answered`)."""
+    is put in *kept* for the pages (`PageFragments`). The first one for a PR replaces what
+    earlier passes left there of it."""
 
-    def __init__(self, reader: FragmentReader, noted: Callable[[int, Unread], None]) -> None:
-        self.reader, self._noted = reader, noted
-        self._answers: dict[tuple[int, str | None], str | Unread] = {}
+    def __init__(self, reader: FragmentReader, noted: Callable[[int, Unread], None],
+                 kept: FragmentAnswers) -> None:  # fmt: skip
+        self.reader, self._noted, self._kept = reader, noted, kept
+        self._asked: set[int] = set()
 
     def _keep(self, pr: int, when: str | None, got: str | Unread) -> str | Unread:
-        self._answers[pr, when] = got
+        if pr not in self._asked:
+            self._asked.add(pr)
+            self._kept[pr] = {}
+        self._kept[pr][when] = got
         if isinstance(got, Unread):
             self._noted(pr, got)
         return got
@@ -196,7 +208,7 @@ class PassFragments:
         return self._keep(pr, _stamp(when), self.reader.at(head, when))
 
     def answered(self) -> PageFragments:
-        return PageFragments(self._answers)
+        return PageFragments(self._kept)
 
 
 def _stamp(when: str | datetime | None) -> str:
