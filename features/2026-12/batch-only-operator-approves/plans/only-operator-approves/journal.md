@@ -1790,3 +1790,8 @@ Held PRs already read stay beside the unread note. Tests: test_gate_pass_readers
 - **Why it is new:** the fix for phase2-round-15 dropped the association check here. The older marker readers still have that check.
 - **Fix:** call `writer(typed_login(str(c.get("author") or ""), record_is_bot(c)) or "")`, using the two helpers in `fr.triage.logins`. Add a row to `tests/unit/gate_pass_table.py` whose comment record has a bare login and `is_bot: True`.
 - **Scope, in:** this change wrote the function, and the spec holds fr and the release checker to the same answers.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-27T08:34:59+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: With the gh client, fr counts a GitHub App's fr:gate-pass comment as that of the same-named account with write access, because _passed_instances ignores is_bot; the REST client and the release checker do not count it
+
+Every marker reader takes the author from `logins.comment_login`, which tells an app from a person. A row of gate_pass_table and one test over both older readers. ca63f19c5f, 3b11c7feb6
