@@ -1955,3 +1955,19 @@ Both pages say what a repo with the list shows and what one without it shows. 77
 ### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: fr-triage.md says a recorded approval after a later push reads "label not counted" on card and lane with a Need in a repo with approvers:, but the page now says it was not read, with no lane and no Need
 
 The page says that a page which compares no diff leaves a recorded approval to the driver's next pass. 77e55f472a
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-27T10:20:32+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · fr-triage.md says a recorded approval after a later push reads as not read, in no lane and with no Need, but in a repo without approvers: the board shows it voided, in the Reviewer lane and as a Need to re-label
+
+**l-docs-accuracy-r7 · low · `docs/explainers/fr-triage.md:444-446`**
+- **Page:** "After a later push to a pull request whose approval is recorded, a page that compares no diff says that this was not read. The driver decides on its next pass, so it is in no lane and is no Need." No condition is given. The next sentence starts "In a repo with the list, the same is true when…", so this one reads as true for every repo.
+- **Code:** it holds only in a repo with an `approvers:` list.
+  - Without one, `BoardReads.counted` returns the facts' own `Void` (`packages/fr/src/fr/triage/board_reads.py:85`).
+  - `lanes.py:119` then puts the PR in the Reviewer lane, and `views.py:564` raises a Need.
+- **Case (I ran it):** no list, a recorded approval at `sha-old`, and the head now at `sha-20`.
+  - The card is in `needs-reviewer` and says "Approval voided by a push at sha-20: re-label once Ready for approval".
+  - The Need says "PR #20 changed since you approved it at sha-old: re-label to merge".
+  - The queue shows `unapproved`.
+- **Effect:** the page says nothing is owed, while the board asks the operator to label again. A repo with no list is the default.
+- **Fix:** start the paragraph with "In a repo with an `approvers:` list, after a later push to…", and change the next sentence to "The same is true there when a page did not read who added the label." Then add: "In a repo without the list, a later push to a recorded approval shows as voided, in the Reviewer lane and as a Need to label it again." Keep the existing last sentence about an unread adder.
+- **Scope:** `in`, because 77e55f472a wrote this sentence without the condition.
