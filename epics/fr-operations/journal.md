@@ -246,3 +246,19 @@ I'd keep suggested relationships visually distinct and independently toggleable.
 
 Operator answer:
 B. Let's see the Lifecycle view.
+
+<!-- fr:journal kind=decision scope=epic id=lifecycle-workstreams created=2026-12-27T23:56:33+00:00 decided_by=operator -->
+### lifecycle-workstreams · decision · Q6: Show one card per initiative with optional Expand workstreams
+
+### Q6 — How should Lifecycle represent mixed-stage initiatives?
+
+**A — One initiative, one card.** Place it in its principal delivery stage, with a breakdown of the other stages inside the card. The portfolio remains compact, but some parallel exploration is less visible.
+
+**B — One card per independently progressing workstream.** The same initiative can appear across several columns, with each card identifying its parent. More informative, but potentially much noisier.
+
+We could also support **A as the default with an optional Expand workstreams display setting**, effectively giving you both perspectives without duplicating the underlying data.
+
+Operator answer:
+A with the optional Expand workstreams. Let's see what that would look like.
+
+How many questions do we have? It seems that we are still at the UX stage
