@@ -1717,3 +1717,8 @@ A failed push, permission or git read ends, voids and writes nothing; the next p
 - **Why it is new:** before this change, a recorded approval needed no forge read.
 - **Fix:** mark the verdict as unread. While a train member's approval is unread, leave the train as it is and land nothing. The next pass already reads the repo again.
 - **Scope:** in, because the per-pass check of recorded approvals is new here.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-27T08:33:47+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: In a repo with approvers:, one failed label-event or push read takes a member out of the running train, which ends the train or rebuilds the PRs behind it and discards their CI
+
+A train with an unread member stays as it is and lands nothing; an unread PR joins none. Tests: test_wave_queue_trains, test_triage_batch_drive_cmd. ca63f19c5f
