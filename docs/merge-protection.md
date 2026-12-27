@@ -558,8 +558,8 @@ About the review rule in step 1:
   [a change to the list](#what-the-list-does-not-stop) for what to do about it.
 
 Read this if the driver must keep the owner's login and that login is on the list. A label that the
-driver adds then counts by itself, as yours does. In that case `preapproved-fr` still decides whether the
-driver approves a new head. But an approval the driver made stays when you remove
+driver adds then counts by itself, as yours does. In that case `preapproved-fr` still decides
+whether the driver approves a new head. But an approval the driver made stays when you remove
 `preapproved-fr`. To take it back, remove `approved-fr` too.
 
 An orchestrator that you trust to approve can have a login of its own. Put that login on the
@@ -577,7 +577,7 @@ that label is not on yet. Such a recorded approval counts whoever added `approve
 remove `preapproved-fr`, it ends on the next pass, unless a login on the list added `approved-fr`.
 
 After a later push, a page you draw does not show the approval as counted, because it compares no
-diff. This is also true after a clean merge of the default branch. The driver's pages use the
+diff. It says that this was not read, and asks you for nothing. This is also true after a clean merge of the default branch. The driver's pages use the
 diffs that its last pass compared. If that pass did not read the repo, they do not show it as
 counted either.
 

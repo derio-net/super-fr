@@ -432,20 +432,8 @@ The board is drawn from the collected facts, but three of the driver's decisions
 read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue list` make it
 when they render, and only where it can change what they show:
 
-- an `approved-fr` label with no recorded approval counts only when the account that added
-  it has write permission and is not a bot, and only at the head it was put on. After a
-  later push a page does not count it, because it compares no diff, even when the driver, which
-  can tell a push that kept the change, does count it. A label that does not count reads `label not counted` on the
-  card and its lane, and the Need says that its label does not count, each with the reason.
-  In a repo with an `approvers:` list this holds for every `approved-fr` label, also one whose
-  approval is recorded, and for a pull request you added to the queue. There the pages the
-  driver writes also use the diffs its last pass compared.
-
-  After a later push to a pull request whose approval is recorded, a page that compares no diff
-  says that this was not read. The driver decides on its next pass, so it is in no lane and is
-  no Need. In a repo with the list, the same is true when a page did not read who added the
-  label. The page counts no approval, and the driver reads the label again. In a repo without
-  the list, that label shows as not counted, in the Reviewer lane and as a Need;
+- whether an `approved-fr` label counts, as [the table below](#does-an-approval-count-on-the-page)
+  says;
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;
@@ -457,8 +445,8 @@ The settings, and the gate checks that `.fr/ci.yaml` names, are read from the cl
 command in. For another repo of the scope a note says that they were not read, and a pull
 request there whose CI failed only on cancelled jobs can still show red.
 
-A read that fails never makes the board more optimistic: an unread label does not count and
-unread checks stay red. When a forge gives no answer, the render stops asking it about that
+A read that fails never makes the board more optimistic: a first label that was not read does not
+count and unread checks stay red. When a forge gives no answer, the render stops asking it about that
 repo, so a dead forge costs these answers one timeout per repo. Each cause is one note per repo, naming its PRs, at the top of the
 page, or one `note:` line on stderr for `fr triage queue list`, with any secret masked. Every
 render reads these answers on the facts it draws; the pages the driver writes read them through
@@ -547,6 +535,45 @@ issue it also removes both `fr:` labels, because that issue's work is over. The
 [herdr guide](../herdr-control-sessions.md) and the [cloud guide](../cloud-setup.md) cover
 runners, restarts and the cloud driver. [The wave driver](fr-wave-driver.md) walks through
 what one pass does and where you act.
+
+### Does an approval count on the page?
+
+This is what a page shows of a green, delivered pull request with an `approved-fr` label. The
+driver records an approval when it counts the label for the first time.
+
+| Approval | The label | In a repo with an `approvers:` list | In a repo without it |
+|---|---|---|---|
+| recorded | an account that may approve added it | approved | approved |
+| recorded | another account added it | not counted | approved |
+| recorded | the page could not read who added it | not read | approved |
+| recorded | a commit was pushed later | not read | voided |
+| none | an account that may approve added it | approved | approved |
+| none | another account added it | not counted | not counted |
+| none | the page could not read who added it | not read | not counted |
+| none | a commit was pushed after the label | not counted | not counted |
+
+An account that may approve has write permission and is not a bot. In a repo with the list it is
+also on the list. When two rows fit in a repo with the list, the one about who added the label
+wins. In a repo without it, the one about a later push wins.
+
+- **Approved:** the queue shows the pull request as `ready`.
+- **Not counted:** the card is in the Reviewer lane, and the Need says that the label does not
+  count. Both give the reason. The queue shows `unapproved`.
+- **Not read:** the card and the queue's `waiting` line say what was not read. The pull request is
+  in no lane and is no Need, because the driver reads it again on its next pass.
+- **Voided:** the card is in the Reviewer lane, and the Need asks you to label the pull request
+  again. The queue shows `unapproved`.
+
+A page compares no diff, so it cannot tell a push that kept the change. The driver can, and it may
+still count the label. In a repo with the list, the pages that the driver writes use the diffs its
+last pass compared, so there the approval can still show as approved.
+
+In a repo with the list, a `preapproved-fr` label can count too
+([approve in advance](../merge-protection.md#approve-in-advance)). A recorded approval then shows
+as approved whoever added `approved-fr`, and as not read after a later push.
+
+A pull request that you added to the queue follows the table only in a repo with the list. In a
+repo without it, these pages show it as `unapproved` until it lands.
 
 ### History
 
