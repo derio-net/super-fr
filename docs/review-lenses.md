@@ -170,9 +170,9 @@ review's fix is (see [workflow shapes](reference/workflow-shapes.md#when-a-revie
 One round may name findings of several lenses, and its brief carries the text of each of
 those lenses.
 
-A reviewer numbers its findings from the next free `l-<lens>-r<k>` its rule names, counted
-over the plan journal and over what the lens's reviewers returned before. Thus no lens
-review uses an id again.
+A reviewer numbers its findings from the next free `l-<lens>-r<k>`, which its rule names. To
+find that number, fr counts two things. These are the plan journal and what the reviewers of the
+lens returned before. Thus no lens review uses an id again.
 
 A lens finding with the `in` tag that the run files as out of scope without your answer is a
 leftover. One time in each run, fr then adds a lens leftovers phase to the plan. The run goes
@@ -182,8 +182,8 @@ second lens review has leftovers, `deliver` refuses them.
 
 The step does not close when:
 
-- a lens in the set has no reviewer, or one id is named for two lenses, or an id was
-  never dispatched in any session of this review that fr can read;
+- a lens in the set has no reviewer, or one id is named for two lenses;
+- an id was never dispatched in any session of this review that fr can read;
 - a return names another lens, or a file the feature did not change;
 - a lens finding is still open;
 - a lens was added during the review, or a fix newly matched a path rule. The set is

@@ -246,12 +246,16 @@ extension blocks the call and names super-fr#420.
 fr reads who ran a phase from omp's own session files. A child is open until the parent session
 records it as finished. `task` returns at once, so the holder is named while the executor still
 works. Each child of one `task` call is seen, so reviewers that you start together count as
-well as reviewers that you start one by one. fr also reads a child that was resumed: on
-omp, as on Claude Code, a reviewer may be resumed to check a fix (`fr run fix-check`) when
-it did nothing since its last answer and, since the review opened, made only calls that fr
-knows to be read-only. A reviewer that ran a test or a script no longer counts: dispatch a
-fresh checker. A child whose session file is gone counts as one
+well as reviewers that you start one by one. A child whose session file is gone counts as one
 fr cannot read, never as one that returned nothing.
+
+fr also reads a child that was resumed. On omp, as on Claude Code, you may resume a reviewer to
+check a fix (`fr run fix-check`). Two conditions apply:
+
+- it did nothing after its last answer;
+- since the review opened, it made only calls that fr knows to be read-only.
+
+A reviewer that ran a test or a script no longer counts. Dispatch a fresh checker instead.
 
 An executor on omp runs a long command with the bash tool's `timeout`, which is in seconds
 (300 by default). For a longer run, it detaches the command and waits for a small file that
