@@ -13,6 +13,7 @@ import pytest
 from fr.run import units
 from fr.run.model import load_run_state
 
+from tests.unit.omp_flow import on_omp
 from tests.unit.review_flows import KINDS, Flow, commit, held, sessions
 
 pytestmark = pytest.mark.own_artifacts
@@ -20,8 +21,15 @@ pytestmark = pytest.mark.own_artifacts
 FIX = "src/fix.py"
 
 
+@pytest.fixture(params=["claude-code", "omp"])
+def harness(request, monkeypatch) -> str:
+    if request.param == "omp":
+        on_omp(monkeypatch)
+    return request.param
+
+
 @pytest.fixture(params=KINDS)
-def flow(request, tmp_path: Path, monkeypatch) -> Flow:
+def flow(request, harness: str, tmp_path: Path, monkeypatch) -> Flow:
     return held(request.param, tmp_path, monkeypatch)
 
 
@@ -67,6 +75,21 @@ def test_a_resumed_first_reviewer_with_a_new_answer_checks(flow: Flow) -> None:
     assert out.exit_code == 0, out.output
 
 
+def test_an_agent_that_answers_in_plain_text_reviews_and_checks(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A Claude Code agent may end its turn with a text and no handback."""
+    flow = held("phase", tmp_path, monkeypatch)
+    flow.session.dispatch("reviewer-1", "general-purpose")
+    flow.session.say("reviewer-1", flow.reviewer_return(f"{flow.first} | in | x"))
+    start, end = _round(flow)
+    flow.session.resume("reviewer-1", "check the fix")
+    checked = flow.check_return(start, end, flow.obedient(start, end))
+    flow.session.say("reviewer-1", checked)
+    out = _resolved(flow)
+    assert out.exit_code == 0, out.output
+
+
 def test_a_resumed_earlier_checker_checks_the_next_round(flow: Flow) -> None:
     flow.review()
     start, end = _round(flow)
@@ -94,7 +117,9 @@ def test_a_resumed_earlier_checker_checks_the_next_round(flow: Flow) -> None:
         "no-fixture",
     ],
 )
-def test_a_checker_that_may_not_count_is_refused(flow: Flow, who: str, monkeypatch) -> None:
+def test_a_checker_that_may_not_count_is_refused(
+    flow: Flow, harness: str, who: str, monkeypatch
+) -> None:
     flow.review()
     if who == "fixer":
         flow.session.dispatch("fixer-1", "general-purpose")
@@ -128,7 +153,7 @@ def test_a_checker_that_may_not_count_is_refused(flow: Flow, who: str, monkeypat
         monkeypatch.setattr("fr.run.observed.RESUME_READABLE", {})
         flow.session.resume("reviewer-1", "check it")
         _answer(flow, "reviewer-1", start, end)
-        expected = "fr cannot read a resumed agent's answer on claude-code"
+        expected = f"fr cannot read a resumed agent's answer on {harness}"
     cursor = flow.cursor_bytes()
     out = _resolved(flow)
     assert out.exit_code == 2, out.output
@@ -136,7 +161,7 @@ def test_a_checker_that_may_not_count_is_refused(flow: Flow, who: str, monkeypat
     assert flow.cursor_bytes() == cursor
 
 
-def test_the_phases_implementer_never_checks(tmp_path: Path, monkeypatch) -> None:
+def test_the_phases_implementer_never_checks(harness: str, tmp_path: Path, monkeypatch) -> None:
     flow = held("phase", tmp_path, monkeypatch, implementer="exec-7")
     flow.review()
     start, end = _round(flow)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.omp_flow import on_omp
 from tests.unit.review_flows import KINDS, Flow, commit, git, held
 
 pytestmark = pytest.mark.own_artifacts
@@ -106,6 +107,8 @@ def test_a_findings_block_of_a_check_that_cannot_be_parsed_is_refused(flow: Flow
 # --- who may be resumed ----------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("harness", ["claude-code", "omp"])
+@pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize(
     ("tool", "given"),
     [
@@ -115,9 +118,13 @@ def test_a_findings_block_of_a_check_that_cannot_be_parsed_is_refused(flow: Flow
     ],
 )
 def test_a_resumed_checker_that_may_have_written_the_fix_is_refused(
-    flow: Flow, tool: str, given: dict[str, str]
+    kind, harness: str, tool: str, given: dict[str, str], tmp_path: Path, monkeypatch
 ) -> None:
-    """It worked in the turn that ends in its answer, so there is no activity after that."""
+    """It worked in the turn that ends in its answer, so there is no activity after that. On omp
+    every shell command carries the exports of fr's extension."""
+    if harness == "omp":
+        on_omp(monkeypatch)
+    flow = held(kind, tmp_path, monkeypatch)
     start, end = _opened(flow)
     flow.session.dispatch("checker-1", "general-purpose")
     flow.session.call("checker-1", tool, given)
@@ -133,7 +140,11 @@ def test_a_resumed_checker_that_may_have_written_the_fix_is_refused(
         return
     said = _refused(flow, lambda: flow.resolve(findings=_fixed(flow)), "may have written the fix")
     assert "Dispatch a fresh checker" in said
-    assert (f"`{tool}` tool" if tool == "Edit" else "uv run pytest") in said
+    assert (
+        f"`{tool if harness == 'claude-code' else 'edit'}` tool"
+        if tool == "Edit"
+        else "uv run pytest"
+    ) in said
 
 
 def test_a_first_reviewer_that_wrote_a_file_is_not_resumed(flow: Flow) -> None:

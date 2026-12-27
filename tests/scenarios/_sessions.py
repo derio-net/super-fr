@@ -119,6 +119,18 @@ class Session:
         handed.update(agentId=agent, timestamp=when, sessionId=self.session, uuid=self._id("uuid"))
         self._append(self._child(agent), handback, handed)
 
+    def say(self, agent: str, text: str, *, at: str | None = None) -> None:
+        """An answer in plain text that ends the turn, without the handback tool."""
+        said = copy.deepcopy(_HANDBACK)
+        said["message"].update(content=[{"type": "text", "text": text}], stop_reason="end_turn")
+        said.update(
+            agentId=agent,
+            timestamp=at or stamp(),
+            sessionId=self.session,
+            uuid=self._id("uuid"),
+        )
+        self._append(self._child(agent), said)
+
     def call(self, agent: str, tool: str, given: dict, *, at: str | None = None) -> None:
         """A tool call of `agent` itself, in the turn it is in."""
         when = at or stamp()

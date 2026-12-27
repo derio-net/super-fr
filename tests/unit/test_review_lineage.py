@@ -11,7 +11,7 @@ import pytest
 import yaml
 from fr.run.model import load_run_state
 
-from tests.unit.review_flows import KINDS, Flow, git, held
+from tests.unit.review_flows import KINDS, Flow, commit, git, held
 from tests.unit.test_fix_check_answers import _check, _ok, _opened, _refused, _second
 from tests.unit.test_review_limit import _next_second
 
@@ -37,9 +37,18 @@ def _journal_file(flow: Flow) -> Path:
     return plan_journal_path(load_run_state(flow.repo, flow.run), flow.repo)[1]
 
 
+def _fail(flow: Flow) -> None:
+    where = (*flow.where(), "--ticket", flow.ticket()[0])
+    _ok(flow.cli("run", "resolve", flow.run, *where, "--state", "failed"))
+    _next_second()
+
+
 def _abandon(flow: Flow, way: str) -> None:
     if way == "claim":
         flow.abandon()
+    elif way == "failed":  # returned as failed; a plain advance issues the next one
+        _fail(flow)
+        _ok(flow.advance())
     else:
         _ok(flow.advance("--redispatch"))
 
@@ -79,7 +88,7 @@ def _draft(flow: Flow, *findings: tuple[str, str]) -> None:
 # --- R15: what an abandoned review found is kept ----------------------------------------
 
 
-@pytest.mark.parametrize("way", ["claim", "redispatch"])
+@pytest.mark.parametrize("way", ["claim", "redispatch", "failed"])
 def test_an_abandoned_review_keeps_its_open_and_its_checked_findings(flow: Flow, way: str) -> None:
     start, end = _opened(flow)
     second = _second(flow)
@@ -94,6 +103,18 @@ def test_an_abandoned_review_keeps_its_open_and_its_checked_findings(flow: Flow,
     sha = git(journal.parent, "log", "-1", "--format=%H", "--", journal.name).strip()
     changed = git(journal.parent, "show", "--name-only", "--format=", sha).split()
     assert any(path.endswith(f"runs/{flow.run}.yaml") for path in changed), changed
+
+
+def test_a_failed_review_issued_again_over_changed_code_is_a_round(phase: Flow) -> None:
+    from fr.run.fix_check import rounds_used
+
+    phase.review()
+    _fail(phase)
+    commit(phase.repo, {"src/z.py": "z = 1\n"})
+    _ok(phase.advance())
+    now = load_run_state(phase.repo, phase.run)
+    assert rounds_used(now, now.cursor, phase.key) == 1
+    assert {e.id: e.state for e in phase.journal() if e.kind == "finding"} == {phase.first: "open"}
 
 
 def test_a_fix_only_the_draft_claims_is_kept_open(flow: Flow) -> None:
