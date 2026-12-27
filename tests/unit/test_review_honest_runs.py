@@ -323,3 +323,42 @@ def test_the_kept_findings_are_owed_where_no_session_can_be_read(phase: Flow, mo
             state=state, warn=lambda _say: None,
         )  # fmt: skip
     assert new in str(refused.value)
+
+
+def test_a_lost_omp_child_is_unreadable_and_not_empty(tmp_path: Path) -> None:
+    import datetime as dt
+
+    from fr.run.checkers import read_returned
+    from fr.run.evidence.target import EvidenceTarget
+
+    from tests.unit.test_agent_answers import OMP_STEM, lay_out_omp
+
+    view = lay_out_omp(tmp_path)
+    (tmp_path / OMP_STEM / "SpecReview1.jsonl").unlink()
+    (child,) = view.children() or []
+    assert child.dispatch.returned is None
+    ever = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+    found = read_returned({"s": view}, None, "k", ever, (), EvidenceTarget("debug", None))
+    assert found is not None and found.unread == ("SpecReview1",)
+
+
+def test_the_first_reviewer_counts_after_the_session_changed(flow: Flow, monkeypatch) -> None:
+    flow.review()
+    start = flow.issue().product_head
+    end = commit(flow.repo, {FIX: "1\n"})
+    before = flow.move_to("second-session", monkeypatch)
+    _ok(flow.fix_check(flow.first))
+    _check(flow, "checker-1", start, end)
+    said = _refused(flow, lambda: flow.resolve(reviewer="nobody-9"), "never dispatched that agent")
+    assert "cannot read the reviewers" not in said
+    _ok(flow.resolve(findings=_fixed(flow)))
+    assert before.session != flow.session.session
+
+
+def test_a_reviewer_of_a_session_that_is_gone_does_not_count(phase: Flow, monkeypatch) -> None:
+    phase.review()
+    before = phase.move_to("second-session", monkeypatch)
+    before.stream.unlink()
+    phase.session.dispatch("helper-1", "general-purpose")
+    expected = ("never dispatched that agent", "fr cannot read the reviewers of session")
+    _refused(phase, phase.resolve, *expected)

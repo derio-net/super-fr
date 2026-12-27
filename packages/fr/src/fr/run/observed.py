@@ -929,7 +929,7 @@ class OmpSession:
             returned: str | None = None
             if dispatch.finished:
                 own = self._transcript(dispatch.child)
-                returned = (own.returned if own is not None else None) or ""
+                returned = (own.returned or "") if own is not None else None
             found.append(
                 ChildDispatch(
                     agent_id=dispatch.child,

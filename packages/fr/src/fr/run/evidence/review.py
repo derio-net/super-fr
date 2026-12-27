@@ -153,8 +153,10 @@ def verify_reviewer(
             )
         )
     # Through the session protocol (spec 2026-10-02-opencode-observe-2 §A):
-    # the dispatch named by the id, among those since the review opened.
-    dispatched = dispatches_since(opened)
+    # the dispatch named by the id, among those since the review opened, in any
+    # session of the review: it may have been held across one.
+    views = _sessions_of(state, key, target)
+    dispatched = _dispatched(views, _parse(opened))
     observed: ChildDispatch | Literal[False] | None = (
         None
         if dispatched is None
@@ -182,7 +184,9 @@ def verify_reviewer(
             )
         )
     if observed is False:
-        why = who_counts_refusal(_absent_case(agent_id, opened), agent_id, check=False)
+        why = who_counts_refusal(_absent_case(views, agent_id, opened), agent_id, check=False)
+        if lost := lost_sessions(views):
+            why += f" fr cannot read {lost} here, so none of them counts."
         raise RunRefusal(
             refusal(
                 f"[red]{key}: --evidence reviewer={agent_id} names no subagent this session "
@@ -224,19 +228,37 @@ def _parse(stamp: str | None) -> _dt.datetime | None:
     return parse_timestamp(stamp) if stamp else None
 
 
-def _absent_case(agent_id: str, opened: str | None) -> WhoCase:
-    """Why `agent_id` is no dispatch since the review opened (R13): this session never
-    dispatched it, or it was dispatched before and gave no new answer, or answered again,
+def _absent_case(views: Views, agent_id: str, opened: str | None) -> WhoCase:
+    """Why `agent_id` is no dispatch since the review opened (R13): no session of the review
+    ever dispatched it, or it was dispatched before and gave no new answer, or answered again,
     resumed (which a whole review never counts)."""
-    from fr.run.observed import observed_session
+    ever, start = _dt.datetime(1970, 1, 1, tzinfo=_dt.UTC), _parse(opened)
+    case: WhoCase = "never"
+    for view in views.values():
+        if view is None or all(d.agent_id != agent_id for d in view.dispatches(ever) or ()):
+            continue
+        if start is not None and view.answers(agent_id, start):
+            return "resumed-review"
+        case = "stale"
+    return case
 
-    view = observed_session(os.environ)
-    everyone = view.dispatches(_dt.datetime(1970, 1, 1, tzinfo=_dt.UTC)) if view else None
-    if view is None or everyone is None or all(d.agent_id != agent_id for d in everyone):
-        return "never"
-    start = _parse(opened)
-    answered = view.answers(agent_id, start) if start is not None else None
-    return "resumed-review" if answered else "stale"
+
+def _sessions_of(state: RunState, key: str, target: EvidenceTarget) -> Views:
+    """The sessions of the review `key` (`fr.run.checkers.views_of`); this one alone for a
+    spec review, which no fix check follows."""
+    from fr.run.checkers import views_of
+
+    return views_of(units.last_attempt(state, key) if target.scope != "spec" else None)
+
+
+def _dispatched(views: Views, since: _dt.datetime | None) -> list[ChildDispatch] | None:
+    """The subagents dispatched since `since` in any of `views`; None where fr can read none."""
+    if since is None:
+        return None
+    read = [view.dispatches(since) for view in views.values() if view is not None]
+    if all(found is None for found in read):
+        return None
+    return [d for found in read for d in found or ()]
 
 
 def implementers(state: RunState, key: str, target: EvidenceTarget) -> set[str]:
