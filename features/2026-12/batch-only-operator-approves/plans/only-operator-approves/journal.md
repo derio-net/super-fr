@@ -1795,3 +1795,22 @@ Held PRs already read stay beside the unread note. Tests: test_gate_pass_readers
 ### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: With the gh client, fr counts a GitHub App's fr:gate-pass comment as that of the same-named account with write access, because _passed_instances ignores is_bot; the REST client and the release checker do not count it
 
 Every marker reader takes the author from `logins.comment_login`, which tells an app from a person. A row of gate_pass_table and one test over both older readers. ca63f19c5f, 3b11c7feb6
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-27T08:35:08+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test sends a post-merge pass label through release_forge.merged_facts, so the release checker can count every hand-swapped pass, or ignore forge.comments, with all release tests green
+
+**l-tests-r1: medium. `scripts/release_forge.py:761-778`, tests in `tests/unit/test_release_forge.py`**
+- **What goes wrong:** no test proves that the release checker applies the new pass rule. The shared table calls `gate_passes_vouched` directly, and other tests call `forge_comments_off` directly. No test sends a PR with a post-merge pass label through `merged_facts`, the function that joins them and that `release_check.py` calls.
+- **Proof:** I ran the seven unit files that cover the release checker plus `tests/integration/test_owed_release.py`. All 213 tests pass on the original, and still pass with each of these changes:
+  - `off = True`, so the label alone counts whatever `forge.comments` says;
+  - `p["passesVouched"] = _post_merge_passes(p)`, so every pass label counts.
+- **Smaller run:** two more changes also pass `test_release_forge.py` and `test_release_status.py` (82 tests):
+  - `comments_off=False`, so the repo's `off` setting is ignored;
+  - the branch that raises on unread comments of a passed PR is disabled.
+- **Effect:** if this wiring breaks, a hand-swapped `gate:tester-passed` lets the checker release a final (R7, R8), and CI stays green. `gate-pass-comment.sh` does not catch it, because it runs `fr release status`, not this script.
+- **Fix:** add `merged_facts` tests for a merged PR that carries only `gate:tester-passed`:
+  - no comment gives `passesVouched == []`, and `waiting_prs` lists the PR;
+  - fr's comment gives the label;
+  - no comment with `comments: off` in the settings gives the label;
+  - a failed comment read raises `GateStateUnknownError`.
+- **Scope:** in, because this change wrote the wiring.
