@@ -1845,3 +1845,8 @@ Without bun the scenario exits 3 and its test skips; CI's bun job runs it with F
 - **Case:** someone swaps the label in by hand and every op and step is recorded. The page says stage 6 stops, but it passes the gate again. `docs/ops.md:722-723` says the opposite of this page and is right.
 - **Fix:** end with "If something still holds the gate, stage 6 stops and names it. If only the label does not count, stage 6 passes the gate again."
 - **Scope:** in, because this change added the "counts at all" condition in front of the old "otherwise".
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-27T08:35:52+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-devops-gate.md says stage 6 stops on a gate:ops-post-passed label that does not count, but stage 6 passes the gate again, as ops.md says
+
+The page says stage 6 passes the gate again when only the label does not count. c2c31fdea6
