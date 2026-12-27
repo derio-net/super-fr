@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: A release reads each PR's change fragment where the push log places fr at its merge, and an approval holds the fragment's digest so a later change voids it
