@@ -1,0 +1,57 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-release-fragment-pin
+repo: derio-net/super-fr
+rows:
+  - id: release-reads-the-reviewed-fragment
+    capability: Quiet release trust
+    acceptance: Editing, removing or backdating a merged PR's change fragment on the
+      fr branch after the merge changes neither the next release's version nor its notes
+    origin:
+    - spec:2026-12-batch-release-fragment-pin#R1
+    - spec:2026-12-batch-release-fragment-pin#R3
+    - spec:2026-12-batch-release-fragment-pin#R4
+    - spec:2026-12-batch-release-fragment-pin#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: release-refuses-an-unplaced-fragment
+    capability: Quiet release trust
+    acceptance: When the forge cannot say what the fr branch held at a PR's merge, no
+      release is made or tagged, and the operator is told which PR and why
+    origin:
+    - spec:2026-12-batch-release-fragment-pin#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: approval-binds-the-change-fragment
+    capability: Quiet release trust
+    acceptance: Changing an approved PR's change fragment ends the approval as a changed
+      diff does, and says so on the PR; a push to fr that leaves the fragment alone
+      does not
+    origin:
+    - spec:2026-12-batch-release-fragment-pin#R6
+    - spec:2026-12-batch-release-fragment-pin#R7
+    - spec:2026-12-batch-release-fragment-pin#R8
+    - spec:2026-12-batch-release-fragment-pin#R9
+    - spec:2026-12-batch-release-fragment-pin#R10
+    - spec:2026-12-batch-release-fragment-pin#R11
+    - spec:2026-12-batch-release-fragment-pin#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+amendments:
+  - row: fr-fragment-review-contract
+    op: reword
+    base: 0
+    acceptance: An operator can read which checks bind a release's change fragment to
+      its approval, and what they do not protect against
+    why: The operator decided on 2026-12-22 that the protected review record is not
+      planned; the page now says what binds a fragment
