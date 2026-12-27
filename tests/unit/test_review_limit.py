@@ -363,18 +363,35 @@ def test_an_answer_given_at_advance_holds_for_the_review_issued_after_it(
     _next_second()
     out = _advance(flow)
     assert out.exit_code == 0, out.output
-    assert flow.issue().extra_round == {"request": rid, "allowed": MARK}
+    assert flow.issue().extra_round == {"request": rid, "allowed": MARK, "marked": flow.first}
     # A reviewer lost once more, and the session of the answer with it, changes nothing.
     out = _advance(flow, "--redispatch")
     assert out.exit_code == 0, out.output
-    found = flow.first.replace("r1", "r2") if new else flow.first
-    flow.review("reviewer-2", f"{found} | in | y")
-    third = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
-    _refused(flow, lambda: flow.fix_check(found), f"the operator chose '{MARK} {rid}'")
-    git(flow.repo, "revert", "--no-edit", third)
-    out = flow.resolve(findings=((found, "in", "open"),), reviewer="reviewer-2")
-    assert out.exit_code == 0, out.output
-    assert known_open_defects(flow.journal()) == [found]
+    later = flow.first.replace("r1", "r2")
+    rows = [f"{flow.first} | in | y", *([f"{later} | in | the token is logged"] if new else [])]
+    flow.review("reviewer-2", *rows)
+    findings = tuple((row.split(" | ")[0], "in", "open") for row in rows)
+
+    def resolve():
+        return flow.resolve(findings=findings, reviewer="reviewer-2")
+
+    if not new:
+        third = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
+        _refused(flow, lambda: flow.fix_check(flow.first), f"the operator chose '{MARK} {rid}'")
+        git(flow.repo, "revert", "--no-edit", third)
+        assert (out := resolve()).exit_code == 0, out.output
+        assert known_open_defects(flow.journal()) == [flow.first]
+        return
+    # He never saw the later one: it is asked about once, alone.
+    said = _refused(flow, resolve, f"- {later}: ")
+    assert f"- {flow.first}: " not in said and request_of(said) != rid
+    assert request_of(_refused(flow, resolve)) == request_of(said)
+    second_rid = flow.answer(said, MARK)
+    assert (out := resolve()).exit_code == 0, out.output
+    decided = {e.id: e.body for e in flow.journal() if e.kind == "decision"}
+    assert f"- {flow.first}" in decided[rid] and later not in decided[rid]
+    assert f"- {later}" in decided[second_rid] and flow.first not in decided[second_rid]
+    assert known_open_defects(flow.journal()) == [flow.first, later]
 
 
 def test_one_more_round_answered_at_advance_is_kept_when_the_code_is_brought_back(
@@ -395,6 +412,46 @@ def test_one_more_round_answered_at_advance_is_kept_when_the_code_is_brought_bac
     out = flow.resolve(findings=((flow.first, "in", "open"),), reviewer="reviewer-2")
     assert out.exit_code == 0, out.output
     assert known_open_defects(flow.journal()) == [flow.first]
+
+
+def test_one_more_round_marks_what_it_raises_too_and_says_so(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    said = _refused(flow, lambda: _open(flow), "without a second question, findings it raises")
+    flow.answer(said, MORE)
+    flow.checked(2, new="p1-r2 | in | a new one")
+    out = flow.resolve(findings=((flow.first, "in", "open"), ("p1-r2", "in", "open")))
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == [flow.first, "p1-r2"]
+
+
+@pytest.mark.parametrize("chosen", [MARK, MORE])
+def test_an_answer_holds_when_the_record_closed_what_the_question_left_out(
+    tmp_path: Path, monkeypatch, one_round, chosen: str
+) -> None:
+    """The journal on disk, which `fix-check` reads, does not hold the refutation yet."""
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review("reviewer-1", "p1-r1 | in | a", "p1-r2 | in | b")
+    flow.checked(1)
+    findings = (("p1-r1", "in", "open"), ("p1-r2", "in", "refuted"))
+    said = _refused(flow, lambda: flow.resolve(findings=findings), "- p1-r1:")
+    assert "- p1-r2:" not in said
+    fixed = commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    assert request_of(_refused(flow, lambda: flow.fix_check("p1-r1"))) == request_of(said)
+    rid = flow.answer(said, chosen)
+    if chosen == MORE:
+        out = flow.fix_check("p1-r1")
+        assert out.exit_code == 0, out.output
+        assert flow.issue().pending_round.results["request"] == rid
+        return
+    _refused(flow, lambda: flow.fix_check("p1-r1"), f"the operator chose '{MARK} {rid}'")
+    git(flow.repo, "revert", "--no-edit", fixed)
+    out = flow.resolve(findings=findings)
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == ["p1-r1"]
 
 
 # --- the count belongs to the unit --------------------------------------------------------------

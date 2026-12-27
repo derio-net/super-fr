@@ -25,6 +25,7 @@ after it: the operator approved pushing what was there, not what came later.
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
@@ -76,6 +77,8 @@ class RemoteWriteRequest:
     """The journal the approval goes in (`ApprovalJournal`)."""
     binding: str | None = None
     targets: tuple[str, ...] = ()
+    known: tuple[str, ...] = ()
+    """`review-rounds`: every finding returned by then; `targets` are those it asks about."""
 
     def journal_command(self) -> str:
         what = "push" if self.kind == "push" else "PR creation"
@@ -376,6 +379,15 @@ def _verify_answer(request: RemoteWriteRequest, env: Mapping[str, str]) -> Remot
 
 def stored(git_dir: Path, kind: RequestKind, branch: str) -> RemoteWriteRequest | None:
     return _load(_store(git_dir, kind, branch))
+
+
+def stored_under(git_dir: Path, kind: RequestKind, prefix: str) -> list[RemoteWriteRequest]:
+    """Every kept request of *kind* whose key begins with *prefix*, oldest first. A key is kept
+    in a file name's spelling, so the caller checks what each one is about."""
+    found = [_load(path) for path in _store(git_dir, kind, prefix).parent.glob(
+        f"{glob.escape(f'{kind}-{_safe(prefix)}')}*.json"
+    )]  # fmt: skip
+    return sorted((r for r in found if r is not None), key=lambda r: r.at)
 
 
 def save(git_dir: Path, request: RemoteWriteRequest, key: str) -> None:
