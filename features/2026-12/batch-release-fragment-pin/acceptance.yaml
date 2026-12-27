@@ -50,9 +50,13 @@ rows:
     - spec:2026-12-batch-release-fragment-pin#R10
     - spec:2026-12-batch-release-fragment-pin#R11
     - spec:2026-12-batch-release-fragment-pin#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_fragment_drive.py#test_a_quiet_drive_records_the_fragment_and_voids_when_it_changes
+      - super-fr:tests/unit/test_triage_approved_fragment.py#test_a_push_that_could_change_the_releases_pick_voids
+      - super-fr:tests/unit/test_triage_approved_fragment.py#test_an_edit_a_removal_and_a_re_add_change_it_and_a_push_elsewhere_does_not
+    status: ci
+    notes: The driver's own settle functions over a sandbox fr branch and a fake forge.
     verify: none
 amendments:
   - row: fr-fragment-review-contract
