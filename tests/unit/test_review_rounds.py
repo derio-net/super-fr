@@ -323,7 +323,8 @@ def test_one_new_id_of_two_checkers_is_two_findings(flow: Flow) -> None:
         flow,
         lambda: flow.resolve(findings=findings),
         f"{new} is returned by both checker-1 and checker-2",
-        f"send checker-2 back to return its own again under {free}",
+        f"send checker-2 back to give its whole answer again, its own finding in the same words "
+        f"under {free}",
     )
     _refused(flow, lambda: flow.fix_check(new), "send checker-2 back")
     flow.session.resume("checker-2", "number yours again")

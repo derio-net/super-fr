@@ -365,16 +365,16 @@ def open_round(
     tree = code_tree(root, head)
     if not fixes:
         raise RunStateError(f"{key}: name the findings the fix is for (--fixes <ids>)")
-    returned = returned_findings(state, key, held, target, env)
+    from fr.run.review_lineage import lineage, reused_ids
+
+    entries = journal_of(root, state, target)
+    line = lineage(state, owner.id, key, target, entries, env)
+    returned = returned_findings(state, key, held, target, env, line.held())
     if returned is None:
         raise RunStateError(
             f"{key}: fr cannot read what this review's reviewers returned here, so no fix "
             "check is accepted: changed code needs a whole new review (abandon and reissue)."
         )
-    entries = journal_of(root, state, target)
-    from fr.run.review_lineage import lineage, reused
-
-    line = lineage(state, owner.id, key, target, entries, env)
     unknown = [f for f in fixes if f not in returned.findings]
     if unknown:
         lost = f" What {', '.join(returned.unread)} returned cannot be read."
@@ -391,9 +391,8 @@ def open_round(
                 else ""
             )
         )
-    clashes = returned.clash_lines([e.id for e in entries], fixes)
-    if clashes := clashes + reused(line, returned, entries):
-        raise RunStateError(f"{key}: " + "; ".join(clashes))
+    if twice := reused_ids(line, returned, entries, fixes):
+        raise RunStateError(f"{key}: " + "; ".join(twice))
     replaced = ""
     if (pending := ticket.pending_round) is not None:
         prior = Round.of(pending)
@@ -427,7 +426,7 @@ def open_round(
             # with the round that replaces it, so a transcript lost later loses no finding.
             replaced = ",".join(f"{fid}:{scope}" for fid, scope in standing.raised)
     start, end, findings = _wanted(key, ticket, tree, head, fixes)
-    if first := uncorrected(state, returned, [e.id for e in entries], start, end):
+    if first := uncorrected(state, returned, {*line.ids, *(e.id for e in entries)}, start, end):
         raise RunStateError(
             f"{key}: no further round over {start[:12]}..{end[:12]} while this stands, for fr "
             "would take what its agent says next for an answer to that round: " + "; ".join(first)
@@ -454,7 +453,7 @@ def open_round(
 
 
 def uncorrected(
-    state: RunState, returned: Returned, taken: list[str], start: str, end: str
+    state: RunState, returned: Returned, taken: set[str], start: str, end: str
 ) -> list[str]:
     """What an agent that checked `start..end` returned and has to return again, before another
     round over these commits opens: a findings block fr cannot parse, or an id used twice."""
@@ -525,14 +524,16 @@ def returned_findings(
     attempt: Attempt,
     target: EvidenceTarget,
     env: Mapping[str, str] | None = None,
+    earlier: Mapping[str, str] | None = None,
 ) -> Returned | None:
     """What the reviewers and checkers of `attempt` returned, over every session of the review
-    (`fr.run.checkers.views_of`); None when none of them can be read."""
+    (`fr.run.checkers.views_of`), read against the `earlier` findings (`Lineage.held`); None
+    when none of them can be read."""
     from fr.run.telemetry import parse_timestamp
 
     since = parse_timestamp(attempt.dispatched)
     views = views_of(attempt, env)
-    return read_returned(views, state, key, since, rounds_of(attempt), target)
+    return read_returned(views, state, key, since, rounds_of(attempt), target, earlier)
 
 
 # --- the brief ----------------------------------------------------------------------
@@ -552,7 +553,7 @@ def next_ids(
     and in abandoned ones (`fr.run.review_lineage`)."""
     from fr.run import review_lineage
 
-    used = {*returned.findings, *review_lineage.taken(root, state, state.cursor, key, target, env)}
+    used = {*returned.ids, *review_lineage.taken(root, state, state.cursor, key, target, env)}
     lenses = sorted({f.rsplit("-r", 1)[0][2:] for f in findings if f.startswith("l-")})
     free = review_lineage.next_free(target, used, lenses)
     if target.feature:

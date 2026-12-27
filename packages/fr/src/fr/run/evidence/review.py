@@ -438,12 +438,12 @@ def check_returned_findings(
     With `state`, the returns are read over every session of the held review, and a
     fix checker's as what it raised (`fr.run.checkers`, spec
     2026-12-batch-review-convergence R5)."""
-    from fr.run.review_lineage import Lineage, answer_problems, lineage, reused
+    from fr.run.review_lineage import Lineage, answer_problems, lineage, reused_ids
     from fr.run.review_return import owned_id_grammars, unreturned_problem
 
     phase = target.phase
-    returned, views = returned_since(key, target, since, state)
     line = lineage(state, state.cursor, key, target, entries) if state else Lineage()
+    returned, views = returned_since(key, target, since, state, line.held())
     if returned is None:
         if links := answer_problems(line, None, entries):
             return_refusal(key, links, "A link counts only as a readable return gives it.")
@@ -475,8 +475,7 @@ def check_returned_findings(
                 "that change — name the agent that reviewed the whole, or dispatch a fresh "
                 "reviewer"
             )
-    problems += returned.clash_lines([e.id for e in entries])
-    problems += reused(line, returned, entries)
+    problems += reused_ids(line, returned, entries)
     problems += answer_problems(line, returned, entries)
     own = id_grammar_for(target)[0]
     for block in returned.broken:
@@ -640,20 +639,26 @@ def foreign_block(text: str, own: re.Pattern[str]) -> bool:
 
 
 def returned_since(
-    key: str, target: EvidenceTarget, since: str | None, state: RunState | None
+    key: str,
+    target: EvidenceTarget,
+    since: str | None,
+    state: RunState | None,
+    earlier: Mapping[str, str] | None = None,
 ) -> tuple[Returned | None, Views]:
     """What the agents dispatched since `since` returned, and the sessions read: every one of
     the held review for a review a fix check may follow (`fr.run.checkers.views_of`), this
-    one alone for a spec review. None where fr can read none."""
+    one alone for a spec review; read against the `earlier` findings (`Lineage.held`). None
+    where fr can read none."""
     from fr.run.checkers import collect, grammar_of, read_returned, rounds_of, views_of
 
     attempt = units.last_attempt(state, key) if state is not None else None
     if target.scope == "spec":
         attempt = None
     views, rounds = views_of(attempt), rounds_of(attempt)
-    found = read_returned(views, state, key, _parse(since), rounds, target)
+    found = read_returned(views, state, key, _parse(since), rounds, target, earlier)
     if found is None and any(r.raised for r in rounds):
-        found = collect((), *grammar_of(target), rounds)  # what the cursor keeps is still owed
+        # What the cursor keeps is still owed.
+        found = collect((), *grammar_of(target), rounds, earlier)
     return found, views
 
 

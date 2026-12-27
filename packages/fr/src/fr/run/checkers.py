@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from fr.run.observed import AgentAnswer, ChildRecord, ObservedSession
 
     Views = Mapping[str, ObservedSession | None]
+    Rows = list[tuple[str, str, str]]
 
 _EPOCH: Final = _dt.datetime(1970, 1, 1, tzinfo=_dt.UTC)
 
@@ -374,7 +375,8 @@ class Clash:
         fid, one, two = self.first.id, self.first.agent, self.second.agent
         return (
             f"{fid} is returned by both {one} and {two}, and an id names one finding: send "
-            f"{two} back to return its own again under {free}, the next free id"
+            f"{two} back to give its whole answer again, its own finding in the same words under "
+            f"{free}, the next free id"
         )
 
 
@@ -438,6 +440,15 @@ class AgentReturn:
         )
 
     @property
+    def prior(self) -> list[str]:
+        """What may say that an earlier finding is fixed: its whole review, and what it added
+        since without a review-findings block, sent back for one line."""
+        texts, whole = [text for text, _at in self.reviews], self.review
+        if whole is None:
+            return []
+        return texts[len(texts) - 1 - texts[::-1].index(whole) :]
+
+    @property
     def checks(self) -> list[tuple[str, _dt.datetime, Round]]:
         """Its standing answer to each round it checked, the newest one, with when it first
         answered that round."""
@@ -463,14 +474,17 @@ class Returned:
     """The agents of whose return nothing can be read."""
     rounds: tuple[Round, ...] = ()
     """The rounds of the review."""
+    ids: frozenset[str] = frozenset()
+    """Every id an agent returned, also one whose finding it took back or gave a new id since."""
 
     def of(self, agent: str) -> AgentReturn | None:
         return next((a for a in self.agents if a.agent == agent), None)
 
-    def clash_lines(self, taken: Collection[str], of: Collection[str] | None = None) -> list[str]:
+    def clash_lines(self, used: set[str], of: Collection[str] | None = None) -> list[str]:
         """What is to be done about each clash (only those of the ids `of`, when given): who
-        returns its finding again, and under which id free over `taken` and all returned."""
-        used = {*taken, *self.findings}
+        returns its finding again, and under which id free over `used` and all returned. The
+        ids given are added to `used`: no other refusal of the same command names one of them."""
+        used |= self.ids
         lines: list[str] = []
         for clash in self.clashes:
             if of is not None and clash.first.id not in of:
@@ -518,10 +532,11 @@ def read_returned(
     since: _dt.datetime | None,
     rounds: tuple[Round, ...],
     target: EvidenceTarget,
+    earlier: Mapping[str, str] | None = None,
 ) -> Returned | None:
     """Every finding a reviewer or checker returned since `since`, from every child of `views`
     dispatched since; None when no session can be read. What an implementer or a phase
-    executor returned is no review's finding (R10)."""
+    executor returned is no review's finding (R10). `earlier`: as `collect` takes it."""
     from fr.run.evidence.review import implementers
 
     if since is None or all(v is None or v.children() is None for v in views.values()):
@@ -529,7 +544,7 @@ def read_returned(
     doing = implementers(state, key, target) if state is not None else set()
     # A spec review is no review of this feature: its reviewer's last answer, as ever.
     agents = _agents(views, since, rounds, doing, target.scope == "spec")
-    return collect(agents, *grammar_of(target), rounds)
+    return collect(agents, *grammar_of(target), rounds, earlier)
 
 
 def collect(
@@ -537,26 +552,38 @@ def collect(
     grammar: re.Pattern[str],
     hint: str,
     rounds: tuple[Round, ...] = (),
+    earlier: Mapping[str, str] | None = None,
 ) -> Returned:
     """The findings of `agents`, each with the agent that returned it first, whatever order
     they are listed in. Only standing answers are held against each other: an agent's newest
     whole review, and its newest answer to each round. What an older review of an agent held
     is kept while no standing answer uses its id, and so is what the cursor keeps of `rounds`:
     a checker's transcript may be gone. An id that was known when a round opened, or that the
-    round names, is a repeat in its checker's block and no new finding."""
+    round names, is a repeat in its checker's block and no new finding. `earlier`: the ids that
+    findings of earlier reviews hold, each with the newest id of its finding (`_taken_back`)."""
     from fr.run.review_return import ReviewFindingsBlockError, parse_review_findings
 
     claims: list[Finding] = []
     older: list[Finding] = []
+    asked = {fid for r in rounds for fid in r.findings}
     broken: list[Broken] = []
     for a in agents:
         first: dict[str, _dt.datetime] = {}
         standing = a.review
+        replaced: list[Rows] = []
         for text, at in a.reviews:
-            for fid, scope, summary in review_rows(text, grammar) or ():
+            held = review_rows(text, grammar) or []
+            for fid, _scope, _summary in held:
                 first.setdefault(fid, at)
-                if text != standing:
-                    older.append(Finding(fid, scope, summary, a.agent, first[fid], a.session))
+            if text != standing:
+                replaced.append(held)
+        back = _taken_back(a, replaced, review_rows(standing or "", grammar) or [], earlier or {})
+        last = {row[0]: row for older_rows in replaced for row in older_rows}
+        older += [
+            Finding(fid, scope, summary, a.agent, first[fid], a.session)
+            for fid, scope, summary in last.values()
+            if fid not in back or fid in asked
+        ]
         answers: list[tuple[str, _dt.datetime | None, Round | None]] = [*a.checks]
         if standing is not None:
             answers.insert(0, (standing, None, None))
@@ -586,6 +613,7 @@ def collect(
         for fid, scope in r.raised:
             who, said = r.checker or "a checker", f"raised in fix check round {r.number}"
             findings.setdefault(fid, Finding(fid, scope, said, who, r.opened_at, r.session, r))
+    named = {fid for a in agents for t, _at in a.texts for fid, *_ in review_rows(t, grammar) or ()}
     return Returned(
         tuple(agents),
         findings,
@@ -594,7 +622,40 @@ def collect(
         any(a.review is not None for a in agents),
         tuple(dict.fromkeys(a.agent for a in agents if a.lost and not a.texts)),
         rounds,
+        frozenset({*named, *findings}),
     )
+
+
+def _taken_back(
+    a: AgentReturn, replaced: list[Rows], now: Rows, earlier: Mapping[str, str]
+) -> set[str]:
+    """The ids of the findings in the `replaced` reviews of `a`, oldest first, that its newest
+    one, `now`, settles as fr asked when it refused them:
+
+    - the id was an `earlier` finding's, and `now` holds the finding under a new id: in the
+      same words, each row of `now` standing for one finding of one answer. A finding `now`
+      only leaves out, or puts otherwise, may be lost, so it still counts.
+    - it was an earlier finding come back, and `a` says since that this one is fixed."""
+    from fr.run.review_lineage import prior_fixed
+    from fr.run.review_return import same_as_of, words_of
+
+    fixed = {earlier.get(fid, fid) for fid in prior_fixed([a])} if replaced else set()
+    held = {fid for fid, _scope, _summary in now}
+    newest = {fid: n for n, rows in enumerate(replaced) for fid, _scope, _summary in rows}
+    back: set[str] = set()
+    for n, rows in enumerate(replaced):
+        there = {fid for fid, _scope, _summary in rows}
+        moved = [words_of(summary) for fid, _scope, summary in now if fid not in there]
+        for fid, _scope, summary in rows:
+            if newest[fid] != n or fid in held:
+                continue  # a later answer of its own says what became of it
+            link = same_as_of(summary)
+            if link is not None and earlier.get(link, link) in fixed:
+                back.add(fid)
+            elif fid in earlier and (said := words_of(summary)) in moved:
+                moved.remove(said)
+                back.add(fid)
+    return back
 
 
 def _again(later: Round, round_: Round) -> bool:

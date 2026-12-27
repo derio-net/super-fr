@@ -282,7 +282,7 @@ def check_lens_returns(
         lens_finding_ids,
         parse_review_lens,
     )
-    from fr.run.review_lineage import Lineage, answer_problems, lineage, reused
+    from fr.run.review_lineage import Lineage, answer_problems, lineage, reused_ids
     from fr.run.review_return import (
         ReviewFindingsBlockError,
         parse_review_findings,
@@ -295,8 +295,8 @@ def check_lens_returns(
         for e in entries
         if e.kind == "finding" and e.resolves is None and is_lens_finding(e.id)
     }
-    returned, views = returned_since(key, target, since, state)
     line = lineage(state, state.cursor, key, target, entries) if state else Lineage()
+    returned, views = returned_since(key, target, since, state, line.held())
     if returned is None:
         return_unobserved(
             key, "the lens reviewers", why_unobservable("subagent returns"), warn=warn
@@ -351,8 +351,9 @@ def check_lens_returns(
                     "tracked file of this checkout"
                 )
         try:
+            # Sent back for one block, it need not give the other once more.
             rows = parse_review_findings(
-                text,
+                said.review or text,
                 id_re=lens_finding_ids(lens_id),
                 id_hint=f"{LENS_ID_HINT} for lens {lens_id} (l-{lens_id}-r<k>)",
             )
@@ -388,11 +389,11 @@ def check_lens_returns(
         rest = [(f.id, f.scope, f.agent) for f in returned.findings.values() if f.id not in named]
         from_checks = [
             *(send_back(state, block) for block in returned.broken if block.check is not None),
-            *returned.clash_lines([e.id for e in entries]),
             *_journal_problems(rest, journaled),
         ]
     if returned is not None:
-        from_checks += reused(line, returned, entries)
+        clashes = None if returned.rounds else ()
+        from_checks += reused_ids(line, returned, entries, clashes)
     unanswered = answer_problems(line, returned, entries)
     from_checks += unanswered
     if unanswered and not lenses.ids and state is not None:

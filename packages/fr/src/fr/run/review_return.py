@@ -79,6 +79,13 @@ def same_as_of(summary: str) -> str | None:
     return found[1].rstrip(".") if found else None
 
 
+def words_of(summary: str) -> str:
+    """What a returned summary says of its finding, however it is spaced or ends, without the
+    link at its end: the words under which one agent returns one finding again."""
+    said = _SAME_AS.sub("", summary)
+    return " ".join((said or summary).split()).strip(" .`").casefold()
+
+
 def parse_prior_findings(text: str) -> dict[str, str] | None:
     """The last ```prior-findings block of `text` as `{id: evidence}`; None without one, and
     `ReviewFindingsBlockError` for a line that is not `<id> | fixed | <evidence>`."""

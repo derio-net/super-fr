@@ -303,7 +303,8 @@ one id gets the next free id. A finding that a reviewer returned once more under
 in the same words, after it was closed, is kept open under the next free id, linked to the old
 one. Where fr cannot read a return or a block, the findings of the
 draft step record are kept too, all open. fr says which of these it did. An id is never used twice: each brief gives the next free
-id, and a returned id that an earlier finding holds is refused. The new brief lists the
+id, and a returned id that an earlier finding holds is refused until its reviewer gives its whole
+answer again with that finding, in the same words, under the free id fr names. The new brief lists the
 earlier findings with their states. Its reviewer answers each open one, and each that was
 recorded fixed since the first review while no checker or reviewer said so: a
 `prior-findings` block line `<id> | fixed | <evidence>`, or a new id whose summary ends

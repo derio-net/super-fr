@@ -3,8 +3,9 @@
 
 - **Ids are never used twice (R14).** `taken` counts the review's journal and everything the
   reviewers and checkers of the unit returned, in this attempt and in abandoned ones;
-  `next_free` gives the next number of each series, and `reused` refuses a returned id that
-  an earlier finding of the unit already holds.
+  `next_free` gives the next number of each series, and `reused_ids` refuses a returned id that
+  an earlier finding of the unit already holds, until its agent returns the finding under a
+  free one.
 - **Abandoning keeps what was found (R15).** `keep` reads what the agents of each abandoned
   attempt returned and holds a journal entry for each finding the journal lacks: `fixed` when
   a fix check said so, else `open`. Where fr cannot read the returns, the draft step record
@@ -80,7 +81,7 @@ def taken(
     for _attempt, found in returns(
         state, key, fix_check.attempts_since_done(state, owner, key), target, env
     ):
-        ids.update(found.findings if found is not None else ())
+        ids.update(found.ids if found is not None else ())
     return ids
 
 
@@ -145,6 +146,12 @@ class Lineage:
 
         return superseded(list(self.findings))
 
+    def held(self) -> dict[str, str]:
+        """Every id an earlier finding holds, with the newest id of that finding: what
+        `fr.run.checkers.collect` reads this review's returns against."""
+        newest = self.newest()
+        return {fid: newest.get(fid, fid) for fid in self.ids}
+
 
 def lineage(
     state: RunState | None,
@@ -187,7 +194,7 @@ def lineage(
             confirmed |= prior_fixed(x for x in found.agents if x.agent not in mine)
     findings = [e for e in entries if e.kind == "finding" and e.resolves is None]
     if end is None:
-        theirs = own.findings if own is not None else {}
+        theirs = own.findings.keys() - returned if own is not None else set()
         return Lineage(
             ticket,
             bool(before),
@@ -244,26 +251,53 @@ def prior_fixed(agents: Iterable[AgentReturn]) -> set[str]:
     found: set[str] = set()
     for agent in agents:
         try:
-            found |= set(parse_prior_findings(agent.review or "") or {})
+            found |= _prior_of(agent)
         except ReviewFindingsBlockError:
             continue  # the resolve refuses it; nothing is taken from it
     return found
 
 
-def reused(line: Lineage, returned: Returned, entries: list[JournalEntry]) -> list[str]:
-    """R14's refusal: each id this review's agents returned that an earlier finding holds, with
-    the id to return it under instead. A new reviewer that numbers from 1 again is never taken
-    for the finding an earlier one returned, marked or not."""
-    used = {*line.ids, *returned.findings, *(e.id for e in entries)}
-    lines: list[str] = []
+def _prior_of(agent: AgentReturn) -> set[str]:
+    """The earlier findings `agent` answers fixed: in its whole review and in what it added
+    since (`AgentReturn.prior`). A block fr cannot read is refused until it gives another."""
+    found: set[str] = set()
+    unread: ReviewFindingsBlockError | None = None
+    for text in agent.prior:
+        try:
+            rows = parse_prior_findings(text)
+        except ReviewFindingsBlockError as e:
+            unread = e
+            continue
+        if rows is not None:
+            unread = None
+            found |= rows.keys()
+    if unread is not None:
+        raise unread
+    return found
+
+
+def reused_ids(
+    line: Lineage,
+    returned: Returned,
+    entries: list[JournalEntry],
+    clashes: Collection[str] | None = None,
+) -> list[str]:
+    """R14's refusals of an id used twice, no free id named in two of them: each that two agents
+    returned (only of the ids `clashes`, when given), and each that an earlier finding holds,
+    with the id to return it under instead. A new reviewer that numbers from 1 again is never
+    taken for the finding an earlier one returned, marked or not; its finding counts under the
+    new id once its newest answer holds it there (`fr.run.checkers.collect`)."""
+    used = {*line.ids, *(e.id for e in entries)}
+    lines = returned.clash_lines(used, clashes)
     for fid in sorted(f for f in returned.findings if f in line.ids):
         found = returned.findings[fid]
         again = free_id(fid, used)
         used.add(again)
         lines.append(
             f"{fid} is the id of an earlier finding of this review, and an id is never used "
-            f"twice: send {found.agent} back to return its finding under {again}, the next free "
-            f"id, ending its summary with `(same as {fid})` when it is that finding come back"
+            f"twice: send {found.agent} back to give its whole answer again, this finding in the "
+            f"same words ({' '.join(found.summary.split())}) under {again}, the next free id, its "
+            f"summary ending `(same as {fid})` when it is that finding come back"
         )
     return lines
 
@@ -399,7 +433,11 @@ def answer_problems(
             continue
         if link == fid or not _is_earlier(line, link, filed, findings):
             why = "itself" if link == fid else f"{link}, no earlier finding of this journal"
-            problems.append(f"{fid} ({said.agent}) says it is the same as {why}: no such link")
+            problems.append(
+                f"{fid} ({said.agent}) says it is the same as {why}: no such link: send "
+                f"{said.agent} back to give its whole answer again, {fid} with the link it means "
+                "or with none"
+            )
             continue
         came_back[link] = fid
         if fid in filed and filed[fid].same_as != link:
@@ -410,9 +448,9 @@ def answer_problems(
     prior: set[str] = set()
     for agent in returned.agents:
         try:
-            prior |= set(parse_prior_findings(agent.review or "") or {})
+            prior |= _prior_of(agent)
         except ReviewFindingsBlockError as e:
-            problems.append(f"{agent.agent}: {e}")
+            problems.append(f"{agent.agent}: {e}: send it back to give that block again")
     if not line.reissued:
         return problems
     states = effective_finding_states(entries)
@@ -425,13 +463,14 @@ def answer_problems(
         now = newest.get(fid, fid)
         if fid not in pending:
             problems.append(
-                f"the prior-findings block names {fid}, no earlier finding of this review"
+                f"the prior-findings block names {fid}, no earlier finding of this review: send "
+                "its reviewer back to give its whole answer again without that line"
             )
         elif fid in came_back or now in came_back:
             again = came_back.get(fid) or came_back[now]
             problems.append(
                 f"{fid} is answered as both fixed and come back as {again}: send the reviewer back "
-                "to say which"
+                "to give its whole answer again with the one that holds"
             )
         elif states.get(now) == "open":
             problems.append(f"{now}: a reviewer says it is fixed: record it fixed")
@@ -441,8 +480,9 @@ def answer_problems(
         if states.get(fid) == "open" and fid not in said_fixed and fid not in linked:
             problems.append(
                 f"{fid} is an earlier finding of this review and still open, and no reviewer "
-                f"answered it: a prior-findings line `{fid} | fixed | <evidence>`, or a new "
-                f"finding ending `(same as {fid})`"
+                f"answered it: send a reviewer of this review back to give its whole answer again "
+                f"with a prior-findings line `{fid} | fixed | <evidence>`, or with a new finding "
+                f"ending `(same as {fid})`"
             )
         closed_now = any(r.resolves == fid and r.state == "fixed" for r in line.made)
         claimed = fid in line.claimed and states.get(fid) == "fixed" and fid not in linked
@@ -516,7 +556,7 @@ def keep(
         scope, slug, path = where
         entries = journal(root, state, target)
         line = lineage(state, owner, key, target, entries, env, of=attempt)
-        found = fix_check.returned_findings(state, key, attempt, target, env)
+        found = fix_check.returned_findings(state, key, attempt, target, env, line.held())
         answers = fix_check.answers_of(_settled(root, state, key, attempt, env))
         rows, others, notes = _to_keep(root, state, key, target, line, entries, found, answers)
         new = {fid: row for fid, row in rows.items() if fid not in {e.id for e in entries}}
