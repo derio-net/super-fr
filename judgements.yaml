@@ -1,5 +1,5 @@
 schema: 19
-ranked_at: 2026-12-27
+ranked_at: 2026-12-28
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,34 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2286":
+    tier: 2
+    theme: quiet-closeout
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Pilot 7 P1. The merge SHA was correct, but the cached head preceded the lens fixes. `placement/merged.py:266` writes `heads[-1]`, not necessarily the landed PR head."
+    note: "Distinguish a known head from reviewed evidence. Preserve offline detection and old cache reads. An absent PR number alone is not a failure."
+  "super-fr#2287":
+    tier: 4
+    theme: quiet-closeout
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1142"]
+    detail: "Pilot 7 P2. In a fresh checkout, pickup advised repair before giving valid close-out instructions. `commands/pickup_cmd.py:135-154` prints the checkout unit before the completed-run brief. Close-out succeeded without repair."
+    note: "Distinguish a completed published delivery from inability to run a unit here. Keep actionable warnings for incomplete runs. The exact cause of the status text is not established."
+  "super-fr#2288":
+    tier: 4
+    theme: cost-measurement
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Pilot 7 P1. Tokens were recorded but the budget could not be verified. `usage/readers/claude_code.py:100-103` returns unknown cost without a cost-state. Why this run had no usable price is unknown."
+    note: "Explain missing pricing, capture timing and unreadable sources where distinguishable. Say when a later capture can help. Never turn unknown into zero, invent prices or publish transcripts."
   "super-fr#2281":
     tier: 2
     theme: review-loop
@@ -54827,6 +54855,14 @@ batches:
     harness: omp
     model: anthropic/claude-opus-5-6
 features:
+- rank: 2
+  title: "Quiet close-out evidence and fresh-session guidance"
+  ids: ["super-fr#2286", "super-fr#2287"]
+  why: "A new operator needs to distinguish which head landed from a cached head and which action is actually owed."
+- rank: 2
+  title: "Explain missing Claude Cloud prices"
+  ids: ["super-fr#2288"]
+  why: "Token counts alone cannot settle a dollar budget. Report what can be recovered and what remains unknown."
 - rank: 1
   title: "Record epic decisions while other sessions have unpublished work"
   ids: ["super-fr#2285"]
