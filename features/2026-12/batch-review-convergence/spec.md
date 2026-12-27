@@ -169,7 +169,7 @@ block: `<id> | fixed | <evidence>`.
 
 | Kind | Version | Why |
 |---|---|---|
-| `run` | 14 to 15 | the transitions `fix-check`, `fix-checked` and `fix-unread` (a round whose answer can no longer be read counts, and nothing is taken as checked), and the answered request |
+| `run` | 14 to 15 | the transitions `fix-check`, `fix-checked` and `fix-unread` (a round whose answer can no longer be read, or whose checkers differ, counts, and nothing is taken as checked), a fix taken back, and the answered request with the findings it marks |
 | `journal` | 6 to 7 | `same-as` on a finding |
 | `record` | 14 to 15 | `same_as` on a finding item |
 
