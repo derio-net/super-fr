@@ -51,7 +51,6 @@ from fr.triage.batch_drive import (
     fact_ledgers,
     finished_waves,
     is_finished,
-    queue_landed_by_repo,
 )
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.batch_preflight import _find as _find
@@ -76,7 +75,7 @@ from fr.triage.scope_config import scope_id
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_driver_ports import DriverPorts, DriverState
 from fr.triage.wave_driver_reach import ForgeReadError
-from fr.triage.wave_queue import queue_landed
+from fr.triage.wave_queue import queue_landed, queue_landed_by_repo
 
 
 def _chosen(ports: DriverPorts, batches: list[Batch], named: list[str] | None) -> list[Batch]:
@@ -384,6 +383,7 @@ class SnapshotMixin(DriverState):
             session_status=session_status,
             scope_args=tuple(self.scope_args),
             warned=frozenset(self.warned),
+            refused_builds=dict(self._told.refused_builds),
             close_sessions=closing_sessions,
             sessions=sessions,
             selected=frozenset(ids),

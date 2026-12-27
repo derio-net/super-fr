@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from fr.git_policy.writer import RemoteWriteGate
     from fr.placement.pushlog import PushLog
     from fr.settings.remote import RepoPolicy
-    from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf, Told
+    from fr.triage.approval import ApprovalVerdict, DriverVerdicts, EventWriter, PatchIdOf
     from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
@@ -184,7 +184,7 @@ class DriverState(Protocol):
     _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
     _patch_ids: dict[str, PatchIdOf]
-    _told: dict[tuple[str, str], Told]
+    _told: DriverVerdicts
     _approved_now: set[tuple[str, str]]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]

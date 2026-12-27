@@ -57,7 +57,7 @@ from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
 from fr.triage.scope_config import scope_id
 from fr.triage.views import fact_approvals
-from fr.triage.wave_queue import QueueConfig
+from fr.triage.wave_queue import QueueConfig, RefusedBuild
 
 
 def clean(text: str) -> str:
@@ -69,7 +69,8 @@ def clean(text: str) -> str:
 class BoardReads:
     """The driver's three live answers for one render: each label as judged (*approvals*, by
     batch id; *operators*, by repo and entry key, for the driver's own page or a listed repo),
-    each red PR's re-run verdict (*reruns*), each held repo's reason (*holds*), and what could
+    each red PR's re-run verdict (*reruns*), each held repo's reason (*holds*), the build
+    each repo's queue is refused (*refused_builds*, on the driver's own page), and what could
     not be read (*notes*, one line per repo and cause). Every text is clean."""
 
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
@@ -77,6 +78,7 @@ class BoardReads:
     holds: Mapping[str, str] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
     operators: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
+    refused_builds: Mapping[str, RefusedBuild] = field(default_factory=dict)
 
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
@@ -187,7 +189,8 @@ def read_board(
     """The live answers the board needs on these facts (R4): *client_for* gives a repo's
     forge client, *clone_for* its local clone (None: none here; raising: one that cannot be
     read). *rerun_memo* is what a driver knows of the re-runs it asked for or was refused.
-    *told*, given only by the driver on the pages it writes, is what it decided of each entry.
+    *told*, given only by the driver on the pages it writes, is what it decided of each entry
+    and the build each queue is refused.
     Never raises."""
     notes = _Notes()
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
@@ -206,13 +209,15 @@ def read_board(
             clones[repo] = _clone(repo, clone_for)
         return clones[repo]
 
-    approvals, operators = _approvals(facts, judgements, queue, forge_of, notes, told or {})
+    told = told if told is not None else DriverVerdicts()
+    approvals, operators = _approvals(facts, judgements, queue, forge_of, notes, told)
     selected = default_selection(judgements.batches)  # what the driver drives (review p1b-r3)
     reruns = _reruns([e for e in queue if e.batch.id in selected], forge_of, clone_of, notes,
                      ci_none, rerun_memo)  # fmt: skip
     queued = {e.pr.repo for e in queue} | set(_operator_pending(facts, judgements))
     holds = _holds(queued, facts, clone_of, notes)
-    return BoardReads(approvals, reruns, holds, notes.lines(), operators)
+    return BoardReads(approvals, reruns, holds, notes.lines(), operators,
+                      dict(told.refused_builds))  # fmt: skip
 
 
 NO_DIFF_WHY = (

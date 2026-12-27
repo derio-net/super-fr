@@ -308,6 +308,7 @@ def drive_snapshot(
         placements_read=False,  # no clone here: the driver's pass judges placement (R30)
         queue_pending=pending,
         queue_removed=removed,
+        refused_builds=reads.refused_builds if reads is not None else {},
     )
 
 

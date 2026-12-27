@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import shutil
 import tempfile
 import time
@@ -95,10 +96,12 @@ from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
+    BUILD_KINDS,
     Combo,
     QueueAction,
     QueueConfig,
     QueuePlan,
+    RefusedBuild,
     SlotCheck,
     entry_key,
     is_check_pending,
@@ -1884,6 +1887,30 @@ class QueuePorts:
     # super-fr#1816: starts a `queue-rerun`'s failed jobs again; whether any started. What it
     # keeps across passes is the driver's `RerunMemo`, as for a batch PR's re-run
     rerun: Callable[[QueueAction], bool] | None = None
+    # repo -> the build it is refused, kept by the driver across passes: it moves no decision,
+    # and asks for the operator once it lasted (`fr.triage.wave_queue.RefusedBuild`)
+    refused: dict[str, RefusedBuild] = field(default_factory=dict)
+
+
+_VARIES = re.compile(r"\b[0-9a-f]{12,40}\b|\bfr-release-[^/\s]*")
+"""What the words of one refusal change from pass to pass: a commit (`fr` moves), and the
+release's scratch directories."""
+
+
+def refusal_cause(exc: BaseException) -> str:
+    """Why a build was refused, in words that do not change from pass to pass: the stable cause an
+    error behind *exc* carries, a forge failure's kind (its message holds request ids), else
+    its text without `_VARIES`."""
+    from fr.triage.baseline import forge_cause
+
+    one: BaseException | None = exc
+    while one is not None:
+        if cause := getattr(one, "cause", ""):
+            return str(cause)
+        if isinstance(one, FORGE_ERRORS):
+            return forge_cause(one)
+        one = one.__cause__ or one.__context__
+    return _VARIES.sub("*", str(exc))
 
 
 class QueueExecutor:
@@ -1913,6 +1940,9 @@ class QueueExecutor:
         self._leases: dict[int, str | None] = {}
         self._tried: set[tuple[str, str]] = set()
         self._waits: dict[str, datetime] = {}
+        # this `execute`'s builds: whether one was tried, and why the first refused one was
+        self._build_tried = False
+        self._refusal: tuple[str, str] | None = None
 
     # ---------------------------------------------------------- resumption (R24)
 
@@ -2168,6 +2198,7 @@ class QueueExecutor:
         self.quiet = set()
         self.release_left = ""
         self.cut_short = False
+        self._build_tried, self._refusal = False, None
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -2287,7 +2318,30 @@ class QueueExecutor:
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
+        self._keep_refusal(plan)
         return lines
+
+    def _not_built(self, why: str, exc: BaseException | None = None) -> str:
+        """What a refused build says, the first of the pass kept for `_keep_refusal`."""
+        if self._refusal is None:
+            self._refusal = why, why if exc is None else refusal_cause(exc)
+        return f"not built: {why}"
+
+    def _keep_refusal(self, plan: QueuePlan) -> None:
+        """Keep why this pass's build was refused, dated by the first pass that met the cause.
+        It is gone once a build went through, or once *plan* builds nothing, unless its train
+        only waits for an approval that was not read."""
+        refused, repo = self.ports.refused, self.ports.repo
+        if self._refusal is not None:
+            why, cause = self._refusal
+            last = refused.get(repo)
+            since = last.since if last is not None and last.cause == cause else self.ports.now()
+            shown = safe_reason(why.removeprefix("not built: "), 1000)
+            refused[repo] = RefusedBuild(shown, cause, since)
+        elif self._build_tried or not (
+            plan.unread or any(a.kind in BUILD_KINDS for a in plan.actions)
+        ):
+            refused.pop(repo, None)
 
     def _trial(self, action: QueueAction) -> str:
         """R5, R8: run *action*'s trial once per (head, target) and keep its result. A trial
@@ -2319,9 +2373,10 @@ class QueueExecutor:
 
     def _build(self, action: QueueAction, queue_base: str, record: QueueRecord | None) -> str:
         p = self.ports
+        self._build_tried = True
         inputs = [p.entry_of(k) for k in action.entries]
         if any(i is None for i in inputs):
-            return "not built: an entry's PR is not readable now"
+            return self._not_built("an entry's PR is not readable now")
         ahead: list[EntryInput] = []
         release = None if action.no_release else p.release  # R53: blocked, or a retest
 
@@ -2338,7 +2393,7 @@ class QueueExecutor:
                          None) if record is not None else None  # fmt: skip
             chain = [p.entry_of(k) for k in combo.chain] if combo is not None else [None]
             if any(i is None for i in chain):
-                return "not built: the entries its base combination holds cannot be told"
+                return self._not_built("the entries its base combination holds cannot be told")
             ahead = [i for i in chain if i is not None]
         try:
             built = build(
@@ -2364,7 +2419,7 @@ class QueueExecutor:
             self._leases.update({b.slot: b.tip for b in exc.built})
             return self._slot_lost(exc.slot, exc.sha, "since the queue last pushed it")
         except (MergeStopError, GitError) as exc:
-            return f"not built: {exc}"
+            return self._not_built(str(exc), exc)
         for b in built:
             self._leases[b.slot] = b.tip
         return "built " + ", ".join(
@@ -2475,13 +2530,14 @@ class QueueExecutor:
         from fr.triage import queue_release_exec as qre
 
         p = self.ports
+        self._build_tried = True
         if p.release is None:
             return "no release: the queue makes none (`queue.release` is not `train`)"
         if not action.version:  # p10-r7: a landed release waiting for its tag is not owed
             try:
                 pending = qre.waits_for_tag(p.checkout, action.base)
             except GitError as exc:
-                return f"not built: {exc}"
+                return self._not_built(str(exc), exc)
             if pending:
                 return f"no release is owed: {pending}"
         try:
@@ -2495,9 +2551,9 @@ class QueueExecutor:
         except MergeStopError as exc:
             if action.version:  # p10-r1: a refused ask is durable, so PR trains go on
                 return self._ask_refused(action, str(exc))
-            return f"not built: {exc}"
+            return self._not_built(str(exc), exc)
         except GitError as exc:  # transient: the ask stands, the next pass tries again
-            return f"not built: {exc}"
+            return self._not_built(str(exc), exc)
         if release is None:
             if action.version:
                 return self._ask_refused(action, "the release program made no release")

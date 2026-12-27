@@ -203,6 +203,21 @@ class GatedMerged:
     gates: tuple[str, ...]
 
 
+BUILD_KINDS: frozenset[str] = frozenset({"queue-build", "queue-rebuild", "queue-release-train"})
+"""The actions that build a slot."""
+
+
+@dataclass(frozen=True)
+class RefusedBuild:
+    """A repo's build that is refused on every pass: *why*, *cause* (why in words that do not
+    change from pass to pass), and when the driver first met that cause (*since*, in its memory:
+    a restarted driver counts again)."""
+
+    why: str
+    cause: str
+    since: datetime
+
+
 @dataclass(frozen=True)
 class QueueSnapshot:
     """Everything one repo's queue decides from. Built fresh each pass, never stored."""
@@ -262,6 +277,7 @@ class QueueSnapshot:
     # p8-r4: why the environments were not read here (every instance then holds a final, and
     # a waiting line that an environment's instance decides says so); "" when read
     envs_unread: str = ""
+    refused_build: RefusedBuild | None = None  # what the driver's last builds were refused for
 
 
 @dataclass(frozen=True)
@@ -750,6 +766,15 @@ def queue_landed(records: Sequence[QueueRecord]) -> frozenset[str]:
     )
 
 
+def queue_landed_by_repo(records: Sequence[QueueRecord]) -> dict[str, frozenset[str]]:
+    """Per repo, the batches a `queue_land` record of that repo names (`queue_landed`): due for
+    close-out at once (R5, R7 of spec 2026-11-27-queue-followups)."""
+    return {
+        repo: queue_landed([r for r in records if r.repo == repo])
+        for repo in {r.repo for r in records}
+    }
+
+
 def landed_keys(records: Sequence[QueueRecord]) -> frozenset[str]:
     """Every entry key (`entry_key`: a batch id, or `<kind>#<pr>`) a queue of *records*
     landed: a non-batch PR it landed is merged, whatever the forge still reads (R32, R35)."""
@@ -964,6 +989,21 @@ def _unread_warns(
             out.append(QueueAction("queue-warn", qs.repo, f"{train} waits as it is: {told}{again}"
                                    f"{remedy}", key=warned))  # fmt: skip
     return out
+
+
+def _refused_build_need(qs: QueueSnapshot, plan: QueuePlan) -> tuple[QueueAction, ...]:
+    """The Need of a build refused for the same cause for `stall_hours`, while *plan* builds."""
+    refused = qs.refused_build
+    builds = [a for a in plan.actions if a.kind in BUILD_KINDS]
+    if refused is None or not builds:
+        return ()
+    if qs.now - refused.since < timedelta(hours=qs.config.stall_hours):
+        return ()
+    return (QueueAction(
+        "queue-need", qs.repo, f"a build of {qs.repo}'s merge queue has been refused for "
+        f"{qs.config.stall_hours} h: {refused.why}. Each pass tries it again. Clear that cause; "
+        f"where it is one PR's, take the {APPROVED_FR.name} label off that PR to let the others "
+        "go on", entries=tuple(dict.fromkeys(k for a in builds for k in a.entries))),)  # fmt: skip
 
 
 def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str) -> QueueAction:
@@ -1397,7 +1437,8 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     named = {k for a in plan.actions if a.kind == "queue-need" for k in a.entries}
     heads = tuple(a for a in _operator_head_needs(qs, known) if not set(a.entries) & named)
     said = {k for a in heads for k in a.entries}
-    needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
+    needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said),
+             *_refused_build_need(qs, plan))  # fmt: skip
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
     view = queue_view(plan, qs=qs, known=known)
     unread = frozenset(k for k, v in qs.approvals.items() if undecided_why(v))

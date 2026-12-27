@@ -108,6 +108,7 @@ if TYPE_CHECKING:  # `fr.triage.readiness` imports this module; both read at run
         QueueConfig,
         QueuePlan,
         QueueSnapshot,
+        RefusedBuild,
         SlotCheck,
     )
 
@@ -372,6 +373,8 @@ class Snapshot:
     queue_pending: Mapping[str, Mapping[str, datetime]] = field(default_factory=dict)
     queue_refused: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     queue_removed: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    # repo -> the build its queue is refused on every pass, from the driver's memory
+    refused_builds: Mapping[str, RefusedBuild] = field(default_factory=dict)
     # R29c: the batches whose `gate:ops-pre-passed` (or old `fr-queue:release`) is settled at
     # the patch-id they have now
     queue_released: frozenset[str] = frozenset()
@@ -621,18 +624,6 @@ def closeout_due(
     if released or queued:
         return True
     return merged_at is not None and now - merged_at >= CLOSEOUT_FALLBACK
-
-
-def queue_landed_by_repo(records: Sequence[QueueRecord]) -> dict[str, frozenset[str]]:
-    """Per repo, the batches a `queue_land` record of that repo names
-    (`wave_queue.queue_landed`): due for close-out at once (R5, R7 of spec
-    2026-11-27-queue-followups)."""
-    from fr.triage.wave_queue import queue_landed
-
-    return {
-        repo: queue_landed([r for r in records if r.repo == repo])
-        for repo in {r.repo for r in records}
-    }
 
 
 # ---------------------------------------------------------- close-out (§C)
@@ -984,6 +975,7 @@ def queue_snapshot(
         refused_operator=snap.queue_refused.get(repo, {}),
         gated_merged=snap.gated_merged.get(repo, ()), gated_unread=snap.gated_unread.get(repo, ""),
         final_envs=snap.final_envs.get(repo), envs_unread=snap.envs_unread.get(repo, ""),
+        refused_build=snap.refused_builds.get(repo),
     )  # fmt: skip
 
 
@@ -1035,6 +1027,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     order. A landing the queue makes frees its slots on a LATER pass (the executor runs
     after the plan), never the pass that made it."""
     from fr.triage.placement_gate import blocked_dependencies, placement_needs, refused_repos
+    from fr.triage.wave_queue import queue_landed_by_repo
 
     # R30/D27: a repo whose placement or release mode prevents work is refused once, here,
     # and everything below leaves its claims, batches, ledgers, sessions and queue alone.

@@ -1065,6 +1065,81 @@ def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
     assert "check_wait_minutes" in halt.detail and not is_check_pending(halt.detail)
 
 
+# ------------------------------------------------ a build refused again and again (l-errors-r4)
+
+
+def _placed_error(said: str, cause: str = "") -> Exception:
+    """What `queue_exec.build` raises of a PR `release_facts` could not place."""
+    from fr.release_fragments import PlaceError
+    from fr.triage.batch_merge import MergeStopError
+    from fr.triage.queue_release import ReleaseProgramError
+
+    refused = ReleaseProgramError(f"no slot is built: PR #7: {said}")
+    refused.__cause__ = PlaceError(7, said, cause)
+    exc = MergeStopError(f"not built: the release facts could not be read: {refused}")
+    exc.__context__ = refused
+    return exc
+
+
+def _forge_error(said: str) -> Exception:
+    from fr.gh import GhError
+    from fr.triage.batch_merge import MergeStopError
+
+    exc = MergeStopError(f"not built: the release facts could not be read: {said}")
+    exc.__context__ = GhError(said)
+    return exc
+
+
+@pytest.mark.parametrize(
+    ("first", "again"),
+    [
+        (_placed_error("the log is cut"), _placed_error("the log is cut")),
+        (_placed_error("HTTP 502 (id 1)", "GhError, warn"),
+         _placed_error("HTTP 502 (id 2)", "GhError, warn")),
+        (_forge_error("HTTP 502 (id 1)"), _forge_error("HTTP 502 (id 2)")),
+        (_placed_error(f"fr is at {'a' * 12}"), _placed_error(f"fr is at {'b' * 12}")),
+        (_placed_error("in /t/fr-release-program-x1/a.py"),
+         _placed_error("in /t/fr-release-program-y2/a.py")),
+    ],
+    ids=["same words", "push log", "forge", "commit", "scratch directory"],
+)  # fmt: skip
+def test_a_build_refused_for_the_same_cause_is_dated_by_its_first_time(
+    monkeypatch: pytest.MonkeyPatch, first: Exception, again: Exception
+) -> None:
+    from fr.triage import queue_exec
+    from fr.triage.queue_exec import QueueExecutor
+
+    clock = [NOW]
+    ports = _eject_ports([])
+    ports.now = lambda: clock[0]
+    ports.entry_of = lambda key: object()
+    answer: list[Any] = [first]
+
+    def build(*a: Any, **kw: Any) -> Any:
+        if isinstance(answer[0], Exception):
+            raise answer[0]
+        return answer[0]
+
+    monkeypatch.setattr(queue_exec, "build", build)
+    action = QueueAction("queue-build", REPO, "", entries=("b",), slots=(1,), base="b0")
+
+    def one_pass(hours: int, got: Any, *actions: QueueAction, unread: str = "") -> Any:
+        clock[0], answer[0] = NOW + timedelta(hours=hours), got
+        plan = QueuePlan(REPO, actions or (action,), unread=frozenset(filter(None, [unread])))
+        QueueExecutor(ports).execute(plan, None)
+        return ports.refused.get(REPO)
+
+    assert one_pass(0, first).since == NOW
+    kept = one_pass(3, again)
+    assert kept.since == NOW and not kept.why.startswith("not built")
+    said = QueueAction("queue-warn", REPO, "")
+    assert one_pass(4, [], said, unread="b").since == NOW  # the train waits on a read
+    assert one_pass(5, _placed_error("another cause")).since == NOW + timedelta(hours=5)
+    assert one_pass(6, []) is None  # built
+    one_pass(7, first)
+    assert one_pass(8, [], said) is None  # nothing to build any more
+
+
 # ---------------------------------------------- trials (2026-11-29-queue-overlap-authority R5, R8)
 
 

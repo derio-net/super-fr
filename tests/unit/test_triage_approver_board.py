@@ -9,7 +9,16 @@ from typing import Any
 import pytest
 from fr.gh import GhError
 from fr.ghclient import HeadChange
-from fr.triage.approval import Approved, First, Held, Told, Unlabelled, Void, is_approved
+from fr.triage.approval import (
+    Approved,
+    DriverVerdicts,
+    First,
+    Held,
+    Told,
+    Unlabelled,
+    Void,
+    is_approved,
+)
 from fr.triage.board_reads import BoardReads
 from fr.triage.kanban import _default_plan
 from fr.triage.lanes import lane_of
@@ -270,7 +279,9 @@ def test_the_drivers_page_shows_a_recorded_approval_as_the_driver_judged_it(
         "failed": Held("sha-20", "HTTP 502"), "voided": Void("sha-20", "fragment"),
     }  # fmt: skip
     head, labels = f.prs[0].head_oid, frozenset(f.prs[0].labels or ())
-    told = {(REPO, "x"): Told(driver[answer], head, labels)} if answer != "none" else {}
+    told = DriverVerdicts()
+    if answer != "none":
+        told[REPO, "x"] = Told(driver[answer], head, labels)
     reads = _read(f, jd, Forge(adder="alice"), told=told)[0]
     card, needs = _card(f, jd, reads), _needs(f, jd, reads)
     stands = answer in ("none", "approved")

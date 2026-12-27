@@ -47,11 +47,13 @@ WAY_OUT = (
 
 class PlaceError(Exception):
     """Where `fr` stood for a PR cannot be told: the release is not made and the check does
-    not tag. The message names the PR and why."""
+    not tag. The message names the PR and why; *cause*, when given, is why in words that do not
+    change from read to read."""
 
-    def __init__(self, number: object, why: str) -> None:
+    def __init__(self, number: object, why: str, cause: str = "") -> None:
         super().__init__(f"PR #{number}: {why}")
         self.number = number
+        self.cause = cause
 
 
 class FirstRelease(NamedTuple):
@@ -191,7 +193,7 @@ def _commit(pr: Mapping[str, Any], cap: str, log: PushLog, git: ReleaseGit) -> s
         if got.absent:
             return None
         why = f"where fr stood at its merge cannot be told: {got.why}"
-        raise PlaceError(number, f"{why}; {WAY_OUT}" if got.oldest else why)
+        raise PlaceError(number, f"{why}; {WAY_OUT}" if got.oldest else why, got.cause)
     commit = _capped(number, got, cap, "the release's", git)
     first = _first_release(pr, git)
     if first is not None:
@@ -293,7 +295,7 @@ def _previous(
         return Previous(got.oldest, cut=True)
     raise PlaceError(
         pr.get("number"), f"where fr stood at the previous merge from {key} cannot be told: "
-        f"{got.why}"
+        f"{got.why}", got.cause
     )  # fmt: skip
 
 

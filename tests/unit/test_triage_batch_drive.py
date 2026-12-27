@@ -1600,8 +1600,8 @@ def test_drive_pass_queue_landed_batch_closes_out_without_fallback() -> None:
 
 def test_queue_landed_by_repo_scopes_each_landing_to_its_repo() -> None:
     """R5: the batches a `queue_land` of a repo names are that repo's alone."""
-    from fr.triage.batch_drive import queue_landed_by_repo
     from fr.triage.model import QueueRecord
+    from fr.triage.wave_queue import queue_landed_by_repo
 
     other = QueueRecord.model_validate({
         "repo": "derio-net/other", "scope": SID, "base": "b",

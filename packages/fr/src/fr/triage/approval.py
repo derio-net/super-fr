@@ -88,7 +88,7 @@ import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.labels import APPROVED_FR, OPS_PRE_PASSED, PRE_PASS_LABELS
 from fr.triage.approved_fragment import Head, PassFragments, head_of
@@ -121,6 +121,9 @@ from fr.triage.model import (
 )
 from fr.verification.lifecycle import RELEASE_RE, Lifecycle, Source, unbound_pre
 from fr.verification.lifecycle import release_marker as lifecycle_release_marker
+
+if TYPE_CHECKING:
+    from fr.triage.wave_queue import RefusedBuild
 
 
 @dataclass(frozen=True)
@@ -236,8 +239,13 @@ class Told:
     labels: frozenset[str]
 
 
-DriverVerdicts = Mapping[tuple[str, str], Told]
-"""(repo, entry key) -> what the driver decided: what its own pages show."""
+class DriverVerdicts(dict[tuple[str, str], Told]):
+    """What the driver's own pages show of its memory: (repo, entry key) -> what it decided, and
+    in *refused_builds* repo -> the build its queue is refused."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.refused_builds: dict[str, RefusedBuild] = {}
 
 
 def undecided_why(verdict: ApprovalVerdict | None) -> str:

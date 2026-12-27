@@ -126,6 +126,7 @@ class QueueMixin(DriverState):
             rerun=lambda action: ci_rerun.rerun(
                 ctx.client, repo, action.sha, action.runs, f"{repo}'s merge queue",
                 self.ports.say, self._rerun_memo),
+            refused=self._told.refused_builds,
         )  # fmt: skip
         return QueueExecutor(ports)
 
