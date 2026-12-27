@@ -59,8 +59,11 @@ followup:
     - {id: rollout, phase: post-merge, env: prod, action: Inspect replicas, expect: Ready}
 ```
 
-The reviewer checks the fix and declaration together. If either changes,
-preview `fr run reshape <id> --reopen-debug`; reconcile an active holder
+The reviewer checks the fix and declaration together. While that review is
+open, a fix of a finding it returned goes to `fr run fix-check`
+([see below](#how-does-it-deliver-the-fix)), not to a new review. When the
+declaration changes, or the fix changes after its review is done, preview
+`fr run reshape <id> --reopen-debug`; reconcile an active holder
 first. Apply with `--yes`, then declare and review again. A delivered fix
 reopens the same way while its PR is open: a clean merge of the default
 branch keeps its proof, but a hand-resolved conflict or any other commit
@@ -159,19 +162,23 @@ closes a landed feature out, on fr's own branch.
 
 ## When does it stop and ask you?
 
-Like fr-goal, it runs to a reviewed PR with no approval gates on the way. The exceptions
-are the two checkpoints the method reserves for a human. At each one it stops, says what
-it found and tried, and asks. A wrong guess shipped in a PR costs more than a paused run.
+Like fr-goal, it runs to a reviewed PR with no approval gates on the way. There are three
+exceptions: the two checkpoints the method reserves for a human, and a review that has
+used up its rounds. At each one it stops, says what it found and tried, and asks. A wrong
+guess shipped in a PR costs more than a paused run.
 
 - **"I don't understand X."** The investigation cannot form one confident hypothesis:
   the bug does not reproduce, or the evidence is genuinely ambiguous.
 - **Three fixes have failed.** That is not a failed hypothesis. It is a signal that the
   architecture is wrong. After the third, it presents the pattern (each fix exposes a new
   coupling) and asks before it tries a fourth.
+- **The review took its 3 rounds and is not finished.** You choose: mark what is still
+  open as known defects, or allow one more round
+  ([step 4 below](#how-does-it-deliver-the-fix)).
 
 Everything else runs unattended: reading errors, reproducing, instrumenting, pattern
-analysis, testing one hypothesis at a time, writing the failing test, the fix, the
-milestone review.
+analysis, testing one hypothesis at a time, writing the failing test, the fix, and the
+review with its fix checks up to that limit.
 
 ## What goes in the debug journal?
 
@@ -232,8 +239,11 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    The agent commits the fix and runs `fr run fix-check`, which prints a brief for a
    checker. Most checkers must be fresh agents, and the one that wrote the fix never counts.
    A finding is recorded fixed only when a checker says so. A change that no finding
-   explains voids the review. After 3 rounds fr asks you once: mark what is still open as
-   known defects, filed at close-out, or allow one more round. If the review is abandoned
+   explains voids the review. On Hermes, and wherever fr cannot read the session, there is
+   no fix check: changed code needs a whole new review. After 3 rounds fr asks you once:
+   mark what is still open as known defects, or allow one more round. Close-out can file
+   those defects as issues
+   ([when it does](../reference/workflow-shapes.md#what-happens-to-a-marked-finding)). If the review is abandoned
    or issued again, its findings stay in the debug journal, and the next reviewer answers
    each open one, and each that the agent recorded fixed without a check. The [workflow shapes reference](../reference/workflow-shapes.md#when-a-review-finds-a-defect)
    has the whole procedure.
@@ -261,7 +271,8 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    proportionality report.
 8. **Hand off.** The skill ends by relaying the close-out command,
    `fr pickup --branch <branch>`, as the last line of its message. After the merge, a new
-   session runs it from the base clone.
+   session runs it from the base clone. Under `repo` it lists the out-of-scope findings of
+   the branch's run, and its `fr archive --issues` line files the ones you keep there.
 
 The PR stays a draft: review approval and the ready transition are yours.
 

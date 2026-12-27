@@ -245,8 +245,8 @@ steps:
     # Evidence, verified against the plan journal with no phase (the feature):
     # `review` a global `kind=review` entry created after the step opened;
     # `reviewer` one `<lens>=<dispatch-id>` per lens, comma-separated, each an
-    # agent this session dispatched after the step opened (neither owed when
-    # the set is empty); `findings` DERIVED, refused while a lens finding is
+    # agent dispatched after the step opened, in a session of the review fr can read
+    # (neither owed when the set is empty); `findings` DERIVED, refused while a lens finding is
     # open; `lenses` DERIVED, never passed — per lens the files examined and
     # the findings raised (`security=2:l-security-r1;tests=5:none`), `none`
     # for an empty set. The set is computed again at resolve, so a lens added

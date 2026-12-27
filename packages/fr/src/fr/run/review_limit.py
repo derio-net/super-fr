@@ -191,8 +191,8 @@ def _question(
     rid = request.id
     marks = [
         "    the findings listed here, and no other, are recorded out of scope as the "
-        "operator's decision, listed in the PR as known open defects and filed as issues at "
-        "close-out"
+        "operator's decision, as known open defects; close-out files them as issues where fr "
+        "files issues"
     ]
     if moved:
         undone = f"the change made since the checked commit {moved[:12]} must be taken back"
@@ -569,8 +569,9 @@ def marking_entries(
                 created=stamp,
                 phase=target.phase,
                 title=f"the operator marks {len(findings)} open finding(s) as follow-ups",
-                body=f"Open after {marked.rounds} rounds of review, known open defects, filed as "
-                "issues at close-out:\n\n" + "\n".join(f"- {fid}" for fid in findings),
+                body=f"Open after {marked.rounds} rounds of review, known open defects, for "
+                "close-out to file where fr files issues:\n\n"
+                + "\n".join(f"- {fid}" for fid in findings),
                 decided_by="operator",
             )
         )

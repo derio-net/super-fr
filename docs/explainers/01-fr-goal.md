@@ -811,6 +811,7 @@ of one conversation turn.
 | A valid finding this change caused | No | The agent fixes it and tests the fix. |
 | A true finding this change did not cause | No | The agent files it as out of scope and lists it in the PR for you. |
 | A leftover would grow the change past twice its estimate | Yes, one question | You choose: grow the run with one more phase, or hand the leftovers off as one issue. |
+| A review took its 3 rounds and is not finished | Yes, one question | You choose: mark what is still open as known defects, or allow one more round. |
 | A factually incorrect finding | No | The agent records a reasoned refutation. |
 | Missing access, profile, or required answer | Yes | A guess would change scope or cross a boundary. |
 | Secret, UI operation, or deployment | Yes | These become manual phases. |
@@ -1142,7 +1143,8 @@ both, in order, and backs the second with something it can actually observe.
 Naming a discipline cannot prove anyone followed it, but the tool can check
 its outcome. When someone marks the review done, the tool reads the journal itself.
 It refuses while any finding raised against that phase is still open, and it
-prints the exact command that closes each one. Nobody passes this in: anyone
+prints how to close each one: its entry in the step record, and the command that
+returns the record. Nobody passes this in: anyone
 who can type can satisfy a requirement that a typed flag satisfies. The tool
 records what it saw: the findings it found closed, or that there were none.
 
@@ -1266,11 +1268,13 @@ fix and runs `fr run fix-check`. That prints a brief for a **checker**, an agent
 reads only the change since the last checked commit and says of each finding whether it
 is fixed. Most checkers must be fresh agents; the agent that wrote the fix never counts.
 A finding counts as fixed only when a checker says so. A change that no finding explains
-voids the review, which is then issued again.
+voids the review, which is then issued again. On Hermes, and wherever fr cannot read the
+session, there is no fix check: changed code needs a whole new review.
 
 A review gets at most 3 rounds. After that, fr asks you once: mark what is still open as
-known defects, which the pull request lists and close-out files as issues, or allow one
-more round. When a review is issued again, fr keeps its findings in the journal, gives the
+known defects, or allow one more round. Whether the pull request lists those defects and
+close-out files them as issues depends on the repo's settings
+([what happens to a marked finding](../reference/workflow-shapes.md#what-happens-to-a-marked-finding)). When a review is issued again, fr keeps its findings in the journal, gives the
 new reviewer the next free numbers, and lists the earlier findings. The reviewer
 answers the open ones, and those the agent recorded fixed without a check. A
 finding that comes back gets a new number that names the old one, and fr counts the two as
@@ -1322,7 +1326,7 @@ wherever fr files issues. The agent says so before it asks you. Letting the
 finding stand does not approve a new issue: you can name one that already covers
 it, or refuse, and then the run stops at `deliver` and names the finding. One
 kind needs no issue yet: a finding you marked with `Mark follow-ups` when a
-review reached its limit. `deliver` passes it, and close-out files it.
+review reached its limit. `deliver` passes it, and close-out can file it.
 `fr journal file` files a finding, an owed action or a narrowing as an issue,
 through the same filer the archive (under quiet, the close-out) uses, and records
 where it went. A promise

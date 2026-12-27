@@ -183,7 +183,7 @@ second lens review has leftovers, `deliver` refuses them.
 The step does not close when:
 
 - a lens in the set has no reviewer, or one id is named for two lenses, or an id was
-  never dispatched in this session;
+  never dispatched in any session of this review that fr can read;
 - a return names another lens, or a file the feature did not change;
 - a lens finding is still open;
 - a lens was added during the review, or a fix newly matched a path rule. The set is
