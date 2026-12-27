@@ -5,7 +5,8 @@ train, the `fr` commit their fragments are read at, and the repo's environments.
 The driver reads; the repo's release program decides, with no forge credential. Every read
 that can fail, miss or be cut holds: a tag or fragment read that fails raises (no slot is
 built), and a label read that fails makes the gate state unknown (`ReleaseInputs.unknown`),
-which R35a turns into a candidate, never a final.
+which R35a turns into a candidate, never a final. Under quiet a PR that cannot be read at all
+builds no slot either: its change fragment is found by its head.
 
 The PRs merged since the last final are the ones the forge says brought each commit of the
 default branch's first-parent line after that tag (#2085): a squash whose message lost its
@@ -150,8 +151,9 @@ def release_inputs(
     envs_missing: str | None,
 ) -> ReleaseInputs:
     """The inputs of one train's releases. Raises `TriageError` (or a forge error) when a read
-    the release cannot do without fails; a label read that fails only makes the gate state
-    unknown."""
+    the release cannot do without fails, under quiet also one of which PR a commit is or of a
+    PR's head, whose change fragment would be left out; a label read that fails only makes the
+    gate state unknown."""
     if placement not in ("quiet", "repo"):
         raise ReleaseProgramError(
             f"the train's release reads its change fragments under `repo` or quiet only; this "
@@ -175,9 +177,10 @@ def release_inputs(
                 raise TriageError("the forge named no base branch for its PR")
             brought = [int(p["number"]) for p in merges if p["base"] == default]
         except _ERRORS as exc:
-            unknown = unknown or (
-                f"the PR of commit {commit.sha[:12]} could not be read ({safe_reason(exc)})"
-            )
+            why = f"the PR of commit {commit.sha[:12]} could not be read ({safe_reason(exc)})"
+            if commit.named is None:
+                _need_its_fragment(fr_sha, why, exc)
+            unknown = unknown or why
             brought = []
         for number in brought or ([] if commit.named is None else [commit.named]):
             dates.setdefault(number, (commit.date, commit.sha))
@@ -185,7 +188,8 @@ def release_inputs(
         try:
             view = client.pr_view(repo, number)
         except FORGE_ERRORS as exc:
-            unknown = unknown or f"PR #{number} could not be read ({exc})"
+            _need_its_fragment(fr_sha, why := f"PR #{number} could not be read ({exc})", exc)
+            unknown = unknown or why
             continue
         record = {**_record(view, number, repo), "mergedAt": date, "landing": landing}
         if record["labels"] is None:
@@ -215,7 +219,8 @@ def release_inputs(
         try:
             slot[entry.pr] = _record(client.pr_view(repo, entry.pr), entry.pr, repo)
         except FORGE_ERRORS as exc:
-            unknown = unknown or f"PR #{entry.pr} could not be read ({exc})"
+            _need_its_fragment(fr_sha, why := f"PR #{entry.pr} could not be read ({exc})", exc)
+            unknown = unknown or why
             continue
         unread = _typed_waits(client, repo, entry.pr, entry.head,
                               lambda a, b: checkout.clean_succession(a, b,
@@ -229,6 +234,15 @@ def release_inputs(
         tags=tags, last_final=last, since=since, merged=merged, fr_sha=fr_sha, envs=envs,
         envs_missing=envs_missing, unknown=unknown, slot_prs=slot,
     )  # fmt: skip
+
+
+def _need_its_fragment(fr_sha: str | None, why: str, exc: BaseException) -> None:
+    """Under quiet (*fr_sha*) a PR that was not read, because of *why*, has a change fragment no
+    release can find: refuse. Under `repo` the fragment is in the tree."""
+    if fr_sha is not None:
+        raise ReleaseProgramError(
+            f"{why}, so neither can its change fragment, and no slot is built"
+        ) from exc
 
 
 def fragment_reader(checkout: Checkout) -> FragmentReader:

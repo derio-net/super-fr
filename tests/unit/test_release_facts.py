@@ -291,6 +291,41 @@ def test_a_pr_that_cannot_be_read_makes_the_gate_state_unknown(
     assert got.merged == []
 
 
+def _entry(pr: int) -> EntryInput:
+    return EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=pr, title="t", head=B,
+                      head_ref="feat/x", fragment="d")  # fmt: skip
+
+
+@pytest.mark.parametrize("slot", [False, True], ids=["merged", "slot"])
+def test_under_quiet_a_pr_that_cannot_be_read_builds_no_slot(
+    monkeypatch: pytest.MonkeyPatch, slot: bool
+) -> None:
+    """Lens l-errors-r3: its head is unread, so a release would go on without its fragment."""
+    client = FakeClient({7: _view([]), 42: FORGE_ERRORS[0]("HTTP 502")})
+    entries = [_entry(42)] if slot else []
+    with pytest.raises(ReleaseProgramError, match=r"PR #42 .*HTTP 502"):
+        _inputs(monkeypatch, client, placement="quiet", entries=entries)
+    got = _inputs(monkeypatch, client, entries=entries)  # under `repo` only its gates are unread
+    assert got.unknown is not None and "#42" in got.unknown
+
+
+def test_under_quiet_a_commit_whose_pr_is_unknown_builds_no_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same, for a commit whose subject names no PR either; labels stay a gate's matter."""
+    client = FakeClient({7: _view(None)})
+    assert "labels of PR #7" in str(_inputs(monkeypatch, client, placement="quiet").unknown)
+    client.commit_error = FORGE_ERRORS[0]("HTTP 502")
+    assert _inputs(monkeypatch, client, placement="quiet").merged  # its subject names #7
+    unnamed = [release_facts.Landing("d" * 40, "2026-12-02T00:00:00Z", None)]
+    monkeypatch.setattr(release_facts, "landings", lambda c, since, default: unnamed)
+    with pytest.raises(ReleaseProgramError, match=f"commit {'d' * 12} .*HTTP 502"):
+        release_facts.release_inputs(
+            FakeCheckout(), client, "o/r", "main", (),  # type: ignore[arg-type]
+            placement="quiet", envs=None, envs_missing=None,
+        )  # fmt: skip
+
+
 def test_labels_that_were_not_read_are_unknown_never_no_gate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
