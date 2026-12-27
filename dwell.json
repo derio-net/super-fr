@@ -43,16 +43,6 @@
       "intervals": [],
       "truncated": false
     },
-    "landing-evidence": {
-      "column": "running",
-      "column_since": "2026-12-26T09:09:52.275182Z",
-      "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-26T09:09:52.275182Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "review-convergence": {
       "column": "running",
       "column_since": "2026-12-26T16:30:26.295905Z",
@@ -95,6 +85,24 @@
           "start": "2026-12-26T20:17:47.453446Z",
           "end": "2026-12-26T20:25:27.546843Z",
           "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "landing-evidence": {
+      "column": "pr-open",
+      "column_since": "2026-12-27T00:13:03.536118Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-26T09:09:52.275182Z",
+      "wait_first_seen": true,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-26T09:09:52.275182Z",
+          "end": "2026-12-27T00:13:03.536118Z",
+          "first_seen": true
         }
       ],
       "truncated": false
