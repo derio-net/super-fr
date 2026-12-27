@@ -111,3 +111,18 @@ Informal exploration before chart questions, not a verified decision.
 
 [The former meant continuously working through a prioritised backlog without needing the operator to start the next wave.]
 Operator: The former, but I would like to be able to set limits. And there is the issue of versions. I've been bitten in the past by the release of buggy versions that tool a lot of time to fix. We currently have the RC and stable versions scheme which would conflict with consecutive waves, as they would prevent a stable release indefinitely if not done deliberately.
+
+<!-- fr:journal kind=decision scope=epic id=stable-admission created=2026-12-27T18:23:00+00:00 decided_by=operator -->
+### stable-admission · decision · Q1: Keep fixes and non-blocking changes moving during stabilisation
+
+Keep development continuous, but give each RC a chance to become stable. The current queue separates waves while gates are open. Once the last gate clears, another gated PR can enter before the stable tag. A ready PR normally takes priority over an automatic release-only train. That can mean another RC instead of a final.
+
+In all three options, work and PR checks can continue within your limits. A failed or unreadable required gate still blocks stable. A deadline triggers investigation, never a waiver.
+
+Q1. While preparing an RC for stable release, which new changes may land before the stable tag is confirmed?
+A — Only fixes for this candidate. Recheck the affected evidence after each fix. Most predictable release contents; unrelated merges wait.
+B — Fixes and changes that add no new stable-blocking gates. More throughput, but the code being verified can still move.
+C — Keep merging on main, but stabilise a separate, pinned release line. More parallelism, with extra CI, fix propagation and release machinery.
+
+Operator answer:
+{"release":"B"}
