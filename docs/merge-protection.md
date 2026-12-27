@@ -461,7 +461,8 @@ its `check` job runs `scripts/release_check.py` and nothing else: no suite, no p
 `main`, no app key and no environment. It tags and publishes the tip of `main` only when
 these conditions are all true. The tip is a release commit that changes only the version
 values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
-recorded inputs. For a final, no gate waits that holds it. A gate's pass label counts only when two
+recorded inputs. Under quiet, the forge's push log says where `fr` stood for each merged pull
+request, and the notes hold only summaries of the fragments read there. For a final, no gate waits that holds it. A gate's pass label counts only when two
 things are true. An account with write access, and no bot, added it last. A `fr:gate-pass` comment
 for that gate by such an account is on the pull request ([what a pass label
 needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). The job reads `forge.comments` from
@@ -484,7 +485,7 @@ plant a commit there. A queue that is not set to `train` with `land: push` lands
 release commit at all.
 
 The check job needs the environment guard, reads gate facts with the workflow token,
-and passes them to `fr release status` without credentials. A failed tag or
+and passes them to `fr release status` and `fr release fragments` without credentials. A failed tag or
 publication can be retried by the next run. The old queue hold never vetoes the tag.
 A push landing needs the merge method `merge`. GitHub marks a pushed pull request as
 merged only when its commit is a merge commit. After a squash or a rebase, GitHub closes

@@ -408,7 +408,8 @@ the others (fr-wave-driver says how, and how a trial merge hands it back early).
 holds every merge and says so under Needs you now. The driver also closes out what has landed
 and dispatches what may start. Merging a batch pull request needs the operator's `approved-fr`
 label, added by an account with write permission on the repo (and, where `.fr/triage.yaml` lists
-[`approvers:`](../merge-protection.md#who-approves-a-merge), on that list), which holds while the pull request's own diff stays the same. A clean merge of the default
+[`approvers:`](../merge-protection.md#who-approves-a-merge), on that list), which holds while the pull request's own diff stays the same and,
+under quiet, its change fragment on `fr` does too. A clean merge of the default
 branch or an empty commit keeps it. A block of changes moved to another place in the file voids
 it, even when the block itself is unchanged. The driver never writes to a pull request's branch.
 It approves nothing by its own judgement: it adds the label only where you approved in advance
@@ -545,11 +546,14 @@ A page shows an `approved-fr` label in one of three ways:
 - **It does not count.** The queue shows `unapproved`. The card of a batch is in the Reviewer
   lane, and a Need says why and what to do.
 - **The page could not tell.** The card and the queue's `waiting` line say what was not read. It
-  is in no lane and is no Need, because the driver decides it on its next pass. Only a repo with an
-  `approvers:` list has this answer.
+  is in no lane and is no Need, because the driver decides it on its next pass. The
+  driver's own pages have this answer in every repo, also when the diff or the change fragment
+  could not be read. A page that you draw has it only in a repo with an `approvers:` list.
 
-The driver decides, and a page only shows. A page that you draw compares no diff. So after a later
-push it can ask you to label again although the driver still counts the approval.
+The driver decides, and a page only shows. A page that you draw compares no diff and reads no change
+fragment. So after a later push it can ask you to label again although the driver still counts the
+approval. It can also show an approval as counted although the driver refuses or holds it because
+the change fragment changed or could not be read. The driver's pages and its output say so.
 
 For a pull request that you added to the queue, only its line in the queue shows this. In a repo
 without an `approvers:` list, that line can say `unapproved` although the driver counts the label.

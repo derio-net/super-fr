@@ -158,7 +158,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     conflict is fixed, it records your approval at the new head, so you do not need to
     approve a second time. Each time the driver removes the label itself, it writes one
     comment on the pull request that says why and what to do next. It writes it once per
-    head, and not at all when the repo turns comments off.
+    head, or, when the change fragment changed, once for each approval that ends. It writes
+    none when the repo turns comments off.
 
     The queue never changes a pull request's branch. It builds each ready pull request on
     the base branch and on the ones ahead of it, tests that combination on a branch of its
@@ -199,16 +200,20 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     those pull requests and each pull request of the train from the forge, with its labels.
     From them it works out which gates still wait, and it hands the program that verdict,
     the pull request records and, under the quiet placement, the commit of the `fr` branch.
-    The program reads the change fragments from git itself: under quiet each pull request's
-    at the `fr` commit the forge's push log gives for its merge (never later than the
-    release's `fr` commit), under `repo` from the slot's own `.changes/`. A slot whose pull
-    request's fragment is not the approved one is not built. A pull request or a label the
-    driver could not read does not stop the build: it makes the gate state unknown, so the
-    program can cut a release candidate at most, never a final. The program decides a final,
+    The program reads the change fragments from git itself: under quiet, those
+    of the train's own pull requests at the release's `fr` commit, and those of the ones
+    merged before at the `fr` commit the forge's push log gives for their merge (never later
+    than the release's), under `repo` from the slot's own `.changes/`. A slot whose pull
+    request's fragment is not the approved one is not built. A label the driver could
+    not read does not stop the build: it makes the gate state unknown, so the program can cut a
+    release candidate at most, never a final. A pull request it could not read does the same
+    under `repo`; under quiet no slot is built, because its change fragment is not known. The program decides a final,
     a release candidate or none. It computes the number from the tags, never from the
-    version files. If the driver cannot read the tags or the `fr` commit, the program
-    refuses, or the program fails, no slot is built, so no slot is tested without the
-    release it should carry. A slot built on a slot of the same train counts every pull
+    version files. If the driver cannot read the tags or the `fr` commit,
+    cannot tell from the push log where `fr` stood for a merged pull request, or cannot read
+    the change fragment of one in the train, no slot is built. The same holds when the program
+    refuses or fails. So no slot is tested without the release it should carry. When the same
+    cause stops the build for `queue.stall_hours`, the board shows it as a Need. A slot built on a slot of the same train counts every pull
     request of the train up to it. A merge-ref proof never counts for a slot with a release
     commit. `release: train` needs `land: push`, and no `version:` block.
 
@@ -219,8 +224,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     requests still land, and the board says so. `fr triage queue release --retry` lets the
     next train carry a release again. Just before the landing push, the driver makes the
     release again from the same inputs. When the kind, the number or the notes changed, the
-    train is built again. It asks this of a slot with no release too: when one is owed now, or a
-    pull request's change fragment is not the approved one, the train is built again. When the commit it makes differs from the one recorded, the queue
+    train is built again. It asks this of a slot with no release too: when one is owed now
+    (unless the train carries none on purpose, after a red release), or a pull request's change
+    fragment is not the approved one, the train is built again. When the commit it makes differs from the one recorded, the queue
     halts and lands nothing, because the record could have been written by someone else. When
     the driver cannot read what the release is made from, it keeps the train, lands nothing in
     that pass and tries again later, within the same limit as the check below.
@@ -352,9 +358,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       until the driver has tried the merge);
     - `gated: <gate>`: a pre-merge gate, such as `ops-pre`, is still open;
     - `waiting: <why>`: the rule does not admit it yet, for a reason the other states do not
-      name, such as CI still running, another base branch or a held queue. In a repo with an
-      `approvers:` list, a failed read of who added the label is one too, and the next pass
-      reads it again. A gated pull request that waits for an earlier wave shows
+      name, such as CI still running, another base branch or a held queue. In any repo, a diff
+      or a change fragment that could not be read is one too. So is a failed read of who added
+      the label, in a repo with an `approvers:` list. The next pass reads it again. A gated pull request that waits for an earlier wave shows
       `waiting: gates of wave <N> (#<n>, …)` with the merged pull requests it waits on;
     - `in train <base> slot <n>`: it is in a combination under test;
     - `landed <sha>`, and `legacy` for an entry of a kind the queue no longer has.
@@ -479,7 +485,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     head and the change it approved, then records the approval at that head, and only then
     adds the label. So a push before the driver looks again does not slip in unchecked: it
     changes the diff and cancels the approval. Any later green push to the branch lands,
-    so remove the pull request to stop it. Where the repo has the list you can take
+    and under quiet so does a later change of its change fragment, so remove the pull request to stop it. Where the repo has the list you can take
     `preapproved-fr` off instead, and `approved-fr` too if a login on the list added it. While the repository's settings turn off forge
     comments or labels, the driver approves nothing: it writes no comment, label or record,
     and says so once.
