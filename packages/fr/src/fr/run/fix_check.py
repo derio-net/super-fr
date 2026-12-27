@@ -231,7 +231,7 @@ def unchecked_fixes(
     check that counted, only a checker's last answer `fixed` says so, never the record. A
     review without one is judged as before."""
     from fr.journal.model import effective_finding_states
-    from fr.run.evidence.review import created_since
+    from fr.run.review_lineage import lineage
     from fr.run.review_return import owned_id_grammars
 
     attempt = units.last_attempt(state, key)
@@ -249,9 +249,10 @@ def unchecked_fixes(
             "checker back to look once more), or record it open."
         )
     grammars = owned_id_grammars(target)
+    # An earlier finding that is fixed is answered by its reviewer, not by a check (R16).
     unread = sorted(
         e.id
-        for e in created_since(entries, attempt.dispatched)
+        for e in lineage(state, state.cursor, key, target, entries).made
         if e.kind == "finding"
         and e.resolves is None
         and states.get(e.id) == "fixed"
@@ -365,10 +366,11 @@ def open_round(
             + (lost if returned.unread else "")
         )
     entries = journal_of(root, state, target)
-    from fr.run.review_lineage import reused
+    from fr.run.review_lineage import lineage, reused
 
     clashes = returned.clash_lines([e.id for e in entries], fixes)
-    if clashes := clashes + reused(state, key, target, returned, entries, env):
+    line = lineage(state, owner.id, key, target, entries, env)
+    if clashes := clashes + reused(line, returned, entries):
         raise RunStateError(f"{key}: " + "; ".join(clashes))
     replaced = ""
     if (pending := ticket.pending_round) is not None:

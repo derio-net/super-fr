@@ -277,6 +277,7 @@ def check_lens_returns(
         lens_finding_ids,
         parse_review_lens,
     )
+    from fr.run.review_lineage import Lineage, answer_problems, lineage, reused
     from fr.run.review_return import (
         ReviewFindingsBlockError,
         parse_review_findings,
@@ -290,6 +291,7 @@ def check_lens_returns(
         if e.kind == "finding" and e.resolves is None and is_lens_finding(e.id)
     }
     returned, views = returned_since(key, target, since, state)
+    line = lineage(state, state.cursor, key, target, entries) if state else Lineage()
     if returned is None:
         return_unobserved(
             key, "the lens reviewers", why_unobservable("subagent returns"), warn=warn
@@ -360,9 +362,8 @@ def check_lens_returns(
                 )
         ids = [fid for fid, _scope, _summary in rows or ()]
         if rows is not None:
-            from fr.run.review_lineage import kept_ids
-
-            kept = kept_ids(state, key, target, entries)
+            # An abandoned review's reviewers returned the earlier ones.
+            kept = {e.id for e in line.findings}
             minted = unreturned_since(entries, mine.match, since, {*ids, *returned.findings, *kept})
             if minted and said.lost:
                 return_unobserved(
@@ -389,11 +390,9 @@ def check_lens_returns(
             *returned.clash_lines([e.id for e in entries]),
             *_journal_problems(rest, journaled),
         ]
-    from fr.run.review_lineage import answer_problems, reused
-
     if returned is not None:
-        from_checks += reused(state, key, target, returned, entries)
-    from_checks += answer_problems(state, key, target, returned, entries)
+        from_checks += reused(line, returned, entries)
+    from_checks += answer_problems(line, returned, entries)
     if from_checks or any(problems.values()):
         lines = [f"- {p}" for p in from_checks]
         for lens_id, found in problems.items():

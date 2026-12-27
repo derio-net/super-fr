@@ -893,9 +893,9 @@ def earlier_text(
     if root is None or state is None or owner is None:
         return ""
     entries = review_lineage.journal(root, state, target)
-    earlier = review_lineage.earlier_findings(state, owner, key, target, entries)
+    earlier = review_lineage.lineage(state, owner, key, target, entries).findings
     if lens is not None:
-        earlier = [e for e in earlier if e.id.startswith(f"l-{lens}-r")]
+        earlier = tuple(e for e in earlier if e.id.startswith(f"l-{lens}-r"))
     lines = review_lineage.earlier_lines(entries, earlier)
     return "\n" + "\n".join(lines) if lines else ""
 

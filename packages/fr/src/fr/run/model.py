@@ -140,6 +140,12 @@ class Ticket(BaseModel):
     `allowed` (spec 2026-12-batch-review-convergence R7). A review issued again at no cost
     carries the answer he gave before it here too, `Mark follow-ups` included, so he is asked
     once. Run version 15."""
+    journaled: int | None = None
+    """How many entries the review's own journal held when this review was issued, those kept
+    from an abandoned one included (spec 2026-12-batch-review-convergence R15, R16). A journal
+    only grows, so the entries before it are earlier than this review and the ones after it are
+    its own: `fr.run.review_lineage.lineage`. None for a unit that is no such review, and for
+    one issued before run version 15."""
 
     @property
     def pins_product(self) -> bool:
