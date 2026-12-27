@@ -14,9 +14,11 @@ from typing import Any
 
 from rich.markup import escape
 
+from fr.artifacts import paths
 from fr.ghclient import GhClient
 from fr.reason_text import exc_reason
 from fr.triage.approval import PatchIdOf
+from fr.triage.approved_fragment import FragmentReader, NoFragments
 from fr.triage.batch import (
     BatchStage,
     allowed_authors,
@@ -56,6 +58,7 @@ from fr.triage.model import (
     Facts,
     Launch,
 )
+from fr.triage.runview import view_of
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import ForgeReadError
 
@@ -124,12 +127,20 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
 class _NotedPatchIds:
     """*reader*, whose unread answers are *noted* (PR, head, why): an approval is held on
     either of them. It keeps the reader's `clean_since`: without one, an approval is judged
-    with no succession check at all."""
+    with no succession check at all. *fragments* is the pass's change-fragment reader (spec
+    2026-12-batch-release-fragment-pin R9): required, so no wrapped reader drops it; None only
+    when the placement was read and keeps the fragment in the PR's diff."""
 
-    def __init__(self, reader: PatchIdOf, noted: Callable[[int, str, str], None]) -> None:
+    def __init__(
+        self,
+        reader: PatchIdOf,
+        noted: Callable[[int, str, str], None],
+        fragments: FragmentReader | None,
+    ) -> None:
         self._reader, self._noted = reader, noted
         since = getattr(reader, "clean_since", None)
         self.clean_since = None if since is None else partial(self._since, since)
+        self.fragments = fragments
 
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
         found = self._reader(pr, head, fresh=fresh)
@@ -227,12 +238,15 @@ class ReadsMixin(DriverState):
         if repo not in self._patch_ids:
             reader: PatchIdOf = _no_patch_id
             unfetched = ""
+            fragments: FragmentReader | None
             try:
                 checkout = self._fetched_reader(repo)
             except GitError as exc:
                 unfetched = str(exc)
+                fragments = NoFragments(f"the clone of {repo} cannot be read: {exc}")
             else:
                 reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
+                fragments = self._fragments(facts, repo, checkout)
 
             def noted(pr: int, head: str, why: str) -> None:
                 self._queue_again.add(repo)
@@ -243,8 +257,21 @@ class ReadsMixin(DriverState):
                         f"approval that needs it waits: {cause}",
                     )
 
-            self._patch_ids[repo] = _NotedPatchIds(reader, noted)
+            self._patch_ids[repo] = _NotedPatchIds(reader, noted, fragments)
         return self._patch_ids[repo]
+
+    def _fragments(self, facts: Facts, repo: str, checkout: Checkout) -> FragmentReader | None:
+        """*repo*'s change-fragment reader for this pass, over its placement's view and the
+        push log `_push_log` keeps for the pass (R6, R8): None when the placement keeps the
+        fragment in the PR's diff, and one whose every answer is unread when the placement or
+        its view cannot be read (R9)."""
+        try:
+            view = view_of(checkout)
+        except TriageError as exc:
+            return NoFragments(f"the placement of {repo} cannot be read: {exc}")
+        if view.placement != paths.QUIET:
+            return None
+        return FragmentReader(view, lambda: self._push_log(facts, repo, view))
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
         """The snapshot's patch-id reader for the PR in *view*: none unless it is open (R12:

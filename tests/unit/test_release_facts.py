@@ -196,6 +196,16 @@ class FakeGit:
         return None
 
 
+class FakeFragments:
+    """The change fragments at fr: each head's is "d", "x" for `feat/moved`, unread for
+    `feat/unread`."""
+
+    def at_commit(self, head: tuple[str, str | None], commit: str | None) -> object:
+        from fr.triage.approved_fragment import Unread
+
+        return {"feat/moved": "x", "feat/unread": Unread("HTTP 502")}.get(head[0], "d")
+
+
 class FakeClient:
     def __init__(self, views: dict[int, dict[str, object] | Exception]) -> None:
         self.views = views
@@ -256,6 +266,7 @@ def _inputs(
 ) -> release_facts.ReleaseInputs:
     monkeypatch.setattr(release_facts, "read_tags", lambda c: {"v1.0.0": "c" * 40})
     monkeypatch.setattr(release_facts, "RepoGit", FakeGit)
+    monkeypatch.setattr(release_facts, "fragment_reader", lambda c: FakeFragments())
     commits = [release_facts.Landing(f"{n:040x}", "2026-12-02T00:00:00Z", n)
                for n in client.views if n not in {e.pr for e in entries}]  # fmt: skip
     monkeypatch.setattr(release_facts, "landings", lambda c, since, default: commits)
@@ -486,7 +497,7 @@ def test_a_slots_pr_is_read_at_the_fr_tip(monkeypatch: pytest.MonkeyPatch) -> No
     client = FakeClient({42: {**_view([]), "head_repo": "o/r"}})
     client.by_head = [{**_by_head(3), "isCrossRepository": False, "headRepositoryOwner": None}]
     entry = EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=42, title="t",
-                       head=B, head_ref="feat/x")  # fmt: skip
+                       head=B, head_ref="feat/x", fragment="d")  # fmt: skip
     got = _inputs(monkeypatch, client, placement="quiet", entries=[entry])
     facts = slot_facts(got, [42], datetime(2026, 12, 9, tzinfo=UTC))
     (pr,) = facts["prs"]
@@ -577,3 +588,26 @@ def test_the_driver_and_the_check_place_the_same(
     assert driver.merged[0]["frCommit"] == want[case]
     if case == "reused far back":  # the log is cut before the previous merge
         assert driver.merged[0]["frPrevious"] == box.moves[3].before
+
+
+# -- a slot is built only on the fragment its approval holds (R11) ------------------------------
+
+
+@pytest.mark.parametrize(
+    ("head_ref", "fragment", "said"),
+    [
+        ("feat/moved", "d", "is not the one approved"),
+        ("feat/unread", "d", "cannot be read, so no slot is built: HTTP 502"),
+        ("feat/x", None, "holds no digest of its change fragment yet"),
+    ],
+)
+def test_a_slot_whose_fragment_is_not_the_approved_one_is_not_built(
+    monkeypatch: pytest.MonkeyPatch, head_ref: str, fragment: str | None, said: str
+) -> None:
+    client = FakeClient({42: {**_view([]), "head_ref": head_ref}})
+    entry = EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=42, title="t",
+                       head=B, head_ref=head_ref, fragment=fragment)  # fmt: skip
+    with pytest.raises(ReleaseProgramError, match=f"PR #42.*{said}"):
+        _inputs(monkeypatch, client, placement="quiet", entries=[entry])
+    # under `repo` the fragment is in the diff: nothing is compared
+    _inputs(monkeypatch, client, placement="repo", entries=[entry])

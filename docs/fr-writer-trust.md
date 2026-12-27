@@ -3,7 +3,7 @@ title: "Protecting quiet history without blocking writers"
 tldr: |
   Audit the shared fr branch for protection against deletion and history rewrites.
   Normal writers still push directly. A fast-forward can replace a release fragment.
-  The proposed review record below is a separate decision.
+  A release and an approval are bound to the fragment the push log places.
 standalone_style: broadsheet
 covers:
   - scripts/check-fr-history.py
@@ -166,53 +166,35 @@ stop for review. Disable only the newly added ruleset. Audit against the previou
 baseline. Check normal writes. Preserve other protections and all commits. A missing
 or divergent history is an incident, not a reason to force-push a backup.
 
-## Reviewed fragments: proposed contract, not implemented (#1971)
+## Reviewed fragments: what binds them (#1971)
 
-Today `scripts/changes.py` separates a fork head (`<owner>:<branch>`) from a local branch.
-A maintainer can supply a fork fragment. Reusing the same head requires a fragment
-change since the previous merge. The reader starts from the recorded `fr` snapshot.
-It selects a first-parent commit by committer date at or before merge. The release-note
-display on the PR aids review. Rendering quiet text as inert code limits markup.
-Neither the display nor a release snapshot (`fr-commit:`) proves what a reviewer saw.
-A writer can append a backdated replacement with a different bump or summary.
+The operator decided on 2026-12-22 not to build a protected review record. Instead the
+release and the approval are bound to the fragment as the forge's push log places it.
 
-**Preferred boundary:** an independent review authority keeps a protected record outside
-ordinary writer and session credentials. A separately managed signing service could
-instead sign the same record. That requires key rotation, revocation and durable storage.
-A session signing its own input does not establish independent approval. Neither does a
-writer-supplied digest, PR text or a label.
+**The release.** A release reads each merged PR's change fragment as `fr` stood just
+before the merge. The forge's push log says where that was, never a date written in a
+commit. A push in the same second as the merge counts as after it. The release never reads
+later than its own `fr-commit:`, nor later than the `fr-commit:` of the first release commit
+that holds the PR, so a candidate and its final read the same fragment. When the log cannot
+say where `fr` stood, the release is not made and the check does not tag; both name the PR
+and why. When the log is cut before a merge, a final tag set by hand on a later commit of
+the default branch ends the need to read back that far. A reused branch's fragment counts
+only when a commit after the previous merge from that head changed it; one that does not is
+left out and named. The driver and the check place every PR with the same code
+(`fr.release_fragments.place`); the check reads the log with the workflow's token, and
+decides with no forge credential.
 
-### Bind approval to the displayed input
+**The approval.** Under quiet an approval records the SHA-256 of the PR's change fragment
+beside its patch-id. A later change voids it like a changed diff: the label is removed and
+the comment, the output and the board say the change fragment changed. A fragment that
+cannot be read holds the approval. A first label is recorded only while the fragment is the
+one that stood when the label was added. A slot is not built when its PR's fragment at the
+release's `fr` commit is not the approved one. Under `repo` the fragment is in the diff.
 
-Display the exact fragment bytes and parsed bump and summary to the reviewer.
-On approval, atomically bind that displayed input to a versioned record. Include the
-stable target repository and PR identity, source repository or fork, branch and exact
-product head. Include reviewer identity and SHA-256 of those bytes. Permit an explicit absence
-only for a PR that requires no fragment. Never fetch mutable bytes after approval to
-make a pin.
+### What stays open
 
-Retain the approved bytes and record independently through branch deletion or reuse,
-reruns and release candidates through final release. Check identities and digest before
-consuming bytes. A new head, substituted fragment or changed identity needs fresh
-approval. Read replacements and revocations from protected state. Reject replay across
-PRs or forks. A valid rerun of the same decision is not a new approval.
-
-### Where to verify each PR in the v10 release train
-
-Check every contributing PR at slot build, pre-landing recomputation and tag verification,
-including release-only trains. Bind the release to that verified set, not equality of
-global `fr` tips. Unrelated appends must not invalidate it. The v10 release train
-(#2080) checks ancestry and version before it tags a release (R51). Before landing,
-it compares recomputed output (R53a). Neither check establishes review. Equal rendered
-output can hide different inputs. Missing, stale, unavailable, conflicting, revoked or
-replayed evidence for an enforced PR must block release. Never fall back to a timestamp.
-
-### Stage enforcement separately
-
-First compare in report-only mode. Exercise backdating, replacement, deletion, fork
-collision, branch reuse, revocation, reruns and unrelated movement. Record an explicit
-cutover and PR cohort in protected state. Review open PRs before enrollment. Pin their
-approved inputs. Keep any historical exceptions explicit. On a failure stop expanding
-the cohort. Hold affected releases. Repair or reapprove the record. Do not silently
-downgrade enrolled PRs. Keep #1971 open for consumer enforcement. The audit does not
-read pins or change release or queue behavior.
+A writer who can plant an approval in the triage state can plant a digest too (#1798). A PR
+merged by hand has no recorded digest; its fragment is the one at its merge. An approver who
+does not read the text is not helped. A writer can hold approvals by pushing a feature file
+that cannot be read. The push log proves something only while `fr` cannot be rewritten,
+which its ruleset forbids.

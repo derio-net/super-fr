@@ -251,14 +251,16 @@ def _queue_conflict_at(records: Iterable[Any], key: str, head: str) -> bool:
 def _preapprove(
     driver: Any, facts: Facts, repo: str, n: int, view: dict[str, Any], *, by: str,
     conflicted: bool, checks: str,
-    record: Callable[[str, str], None],
+    record: Callable[[str, str, str | None], None],
 ) -> dict[str, Any]:  # fmt: skip
     """R13: add `approved-fr` to preapproved PR *n* at its head, with the audit comment, when
     its base is still the default branch (re-read now: `add` checked it once), the adder *by*
     is an allowed author now, its own checks are green, the forge does not
     read it as conflicting and no queue conflict is recorded at that head (*conflicted*).
     Returns *view* with the label when it was added. Nothing is written without --yes, and
-    a patch-id git cannot read holds it for this pass, never a durable record.
+    a patch-id git cannot read holds it for this pass, never a durable record; so does a change
+    fragment that cannot be read under quiet, whose digest the approval records (spec
+    2026-12-batch-release-fragment-pin R6, R9).
 
     The order is the audit comment, then the approval *record*ed at the vetted head and
     patch-id (a batch's `approval` or the queue's), then the label (review p2-r1): a label
@@ -266,7 +268,7 @@ def _preapprove(
     before the next settle voids by patch-id, and a write that fails leaves no label the
     next pass would read as a first approval at an unvetted head."""
     from fr.labels import APPROVED_FR
-    from fr.triage.approval import _labels_off, ensure_approval_label
+    from fr.triage.approval import _labels_off, ensure_approval_label, pr_fragment
     from fr.triage.label_trust import Trusted, self_trusted
 
     labels = [str(x) for x in view.get("labels") or ()]
@@ -290,11 +292,19 @@ def _preapprove(
             f"{repo}#{n} is preapproved but not approved at {head[:12]}: {why}",
         )
         return view
-    patch_id = driver._patch_id_of(facts, repo)(n, head)
+    reader = driver._patch_id_of(facts, repo)
+    patch_id = reader(n, head)
     if not patch_id:
         driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0patch-id",
                             f"{repo}#{n} is preapproved but its patch-id at {head[:12]} could "
                             "not be read: held for this pass")  # fmt: skip
+        return view
+    fragment = pr_fragment(reader, view, repo)
+    digest = None if fragment is None else fragment.now()
+    if digest is not None and not isinstance(digest, str):
+        driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0fragment\0{digest.why}",
+                            f"{repo}#{n} is preapproved but its change fragment cannot be read: "
+                            f"{digest.why}: held for this pass")  # fmt: skip
         return view
 
     if not driver.yes:
@@ -323,7 +333,7 @@ def _preapprove(
     command = " ".join(["fr", "triage", "queue", "remove", "--pr", str(n),
                         *getattr(driver, "scope_args", ())])  # fmt: skip
     client.comment_pr(repo, n, preapproval_comment(head, patch_id, by, command))
-    record(head, patch_id)
+    record(head, patch_id, digest)
     client.edit_issue_labels(repo, n, add=frozenset({APPROVED_FR.name}), remove=frozenset())
     driver.ports.say(
         f"preapproved {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]}), added by {by}"
@@ -334,22 +344,22 @@ def _preapprove(
 def _approver(
     driver: Any, facts: Facts, n: int, batch: Any,
     record: Callable[[QueueApprovalEvent], None],
-) -> Callable[[str, str], None]:  # fmt: skip
-    """How `_preapprove` records its approval of PR *n* at `(head, patch_id)` (p2-r1): a
-    batch PR's in the batch's own events, through the one batch event writer, so the
-    batch's settle on the next pass judges the vetted head; any other PR's as the queue's
+) -> Callable[[str, str, str | None], None]:  # fmt: skip
+    """How `_preapprove` records its approval of PR *n* at `(head, patch_id, fragment)`
+    (p2-r1): a batch PR's in the batch's own events, through the one batch event writer, so
+    the batch's settle on the next pass judges the vetted head; any other PR's as the queue's
     `operator` approval."""
     from fr.triage.model import ApprovalEvent
 
-    def approve(head: str, patch_id: str) -> None:
+    def approve(head: str, patch_id: str, fragment: str | None) -> None:
         if batch is not None:
             write = driver.ports.event_writer(driver.target, facts, read_errors=True)
             write(batch.id, ApprovalEvent(kind="approval", at=driver.ports.now(), pr=n, head=head,
-                                          patch_id=patch_id))  # fmt: skip
+                                          patch_id=patch_id, fragment=fragment))  # fmt: skip
             return
         record(QueueApprovalEvent(kind="approval", at=driver.ports.now(),
                                   entry=QueueEntryRef(pr=n, kind=OPERATOR_KIND), head=head,
-                                  patch_id=patch_id))  # fmt: skip
+                                  patch_id=patch_id, fragment=fragment))  # fmt: skip
 
     return approve
 

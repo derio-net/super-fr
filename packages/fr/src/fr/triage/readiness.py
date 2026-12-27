@@ -22,7 +22,8 @@ pair tests of `tests/unit/test_triage_readiness.py` pin each adjacent pair):
 3. `ci-red` / `ci-running`: Not ready: CI red: <failing checks> / Not ready: CI running
 4. `gate-held`: Not ready: held by a pre-merge gate
 5. `other-base`: Not ready: based on <branch>, not <default>
-6. `approval-voided`: Approval voided by a push at <sha>: re-label once Ready for approval
+6. `approval-voided`: Approval voided by a push at <sha> (or a change of its change fragment
+   at <sha>): re-label once Ready for approval
 7. `conflicting`: Not ready: conflicting: <paths> (approved or not: a PR whose own head
    conflicts is no entry, spec 2026-12-09-gates-and-queue R29)
 8. `ready-for-approval`: Ready for approval (no valid approval)
@@ -55,6 +56,7 @@ from fr.triage.approval import (
     Waiting,
     ended_by_label,
     is_approved,
+    voided_by_fragment,
 )
 from fr.triage.batch import QueueEntry
 from fr.triage.batch_drive import (
@@ -110,7 +112,7 @@ _LINES: dict[VerdictKind, str] = {
     "ci-running": "Not ready: CI running",
     "gate-held": "Not ready: held by a pre-merge gate",
     "other-base": "Not ready: {r}",
-    "approval-voided": "Approval voided by a push at {r}: re-label once Ready for approval",
+    "approval-voided": "Approval voided by {r}: re-label once Ready for approval",
     "conflicting": "Not ready: conflicting: {r}",
     "ready-for-approval": "Ready for approval",
     "merges-next": "Approved, merges next",
@@ -270,6 +272,16 @@ def _voided_sha(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> st
     return last[-1].voided_at if last else None
 
 
+def _voided_by(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> str:
+    """What voided the approval, as the board says it: a push, or a change of its change
+    fragment on `fr` (spec 2026-12-batch-release-fragment-pin R7), which moves no head."""
+    fragment = (
+        verdict.by == "fragment" if isinstance(verdict, Void)
+        else voided_by_fragment(batch.events, pr.number)
+    )  # fmt: skip
+    return "a change of its change fragment" if fragment else "a push"
+
+
 def _conflict_paths(
     key: str, events: Sequence[object], pr: LivePr, qs: QueueSnapshot
 ) -> tuple[str, ...]:
@@ -300,7 +312,9 @@ def _merge_fact(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> str:
     return "clean" if pr.mergeable == "MERGEABLE" else "unknown"
 
 
-def _approval_fact(verdict: ApprovalVerdict | None, voided: str | None, ended: bool) -> str:
+def _approval_fact(
+    verdict: ApprovalVerdict | None, voided: str | None, ended: bool, by: str = "a push"
+) -> str:
     if isinstance(verdict, Approved):
         return f"recorded at {_short(verdict.approved_head)}"
     if isinstance(verdict, First):
@@ -314,7 +328,7 @@ def _approval_fact(verdict: ApprovalVerdict | None, voided: str | None, ended: b
     if ended:
         return "ended: label removed"
     if voided is not None:
-        return f"voided by a push at {_short(voided)}"
+        return f"voided by {by} at {_short(voided)}"
     return "none"
 
 
@@ -385,7 +399,8 @@ def cursor_remedy(d: Delivered, repo: str) -> str:
 
 
 def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
-            approved: bool, voided: str | None) -> tuple[VerdictKind, str]:  # fmt: skip
+            approved: bool, voided: str | None,
+            by: str = "a push") -> tuple[VerdictKind, str]:  # fmt: skip
     """R5, in `R5_ORDER`: the first verdict that applies, and its reason."""
     held = queue_held_reason(qs)
     if held:
@@ -402,7 +417,7 @@ def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
     if refused:
         return "other-base", refused.removeprefix("is ")
     if voided is not None:
-        return "approval-voided", _short(voided)
+        return "approval-voided", f"{by} at {_short(voided)}"
     if conflicting(pr.mergeable, pr.merge_state):  # gates-and-queue R29: approved or not
         paths = _conflict_paths(batch.id, batch.events, pr, qs)
         return "conflicting", ", ".join(paths) or "paths unknown"
@@ -420,7 +435,8 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     d = delivered(batch, pr, qs)
     approved = verdict is not None and is_approved(verdict)
     voided = _voided_sha(batch, pr, verdict)
-    kind, reason = _decide(batch, pr, qs, d, approved, voided)
+    by = _voided_by(batch, pr, verdict)
+    kind, reason = _decide(batch, pr, qs, d, approved, voided, by)
     mover = _mover(kind, d)
     rerun = pr.rerun.kind if kind == "ci-red" and pr.rerun is not None else "red"
     if rerun != "red":
@@ -438,7 +454,7 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
         ci=_ci_fact(pr),
         merge=_merge_fact(batch, pr, qs),
         approval=_approval_fact(
-            verdict, voided, voided is None and ended_by_label(batch.events, pr.number)
+            verdict, voided, voided is None and ended_by_label(batch.events, pr.number), by
         ),
         whose_move=_whose_move(mover, batch, qs),
         next_action=action,

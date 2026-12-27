@@ -15,6 +15,8 @@ from typing import Any
 from fr.labels import PRE_PASS_LABELS
 from fr.triage import ci_rerun
 from fr.triage.approval import (
+    approved_fragment,
+    as_batch_events,
     marker_writer,
     read_lifecycle_markers,
     read_release_marker,
@@ -38,6 +40,7 @@ from fr.triage.model import (
     Facts,
     HandbackOwedEvent,
     Judgements,
+    QueueApprovalEvent,
     QueueBlock,
     QueueDrainEvent,
     QueueEntryRef,
@@ -254,9 +257,10 @@ class QueueMixin(DriverState):
             except _GATE_WRITE_FAILURES as exc:
                 self._queue_entry_failed(repo, key, live.number, "read or ready", exc)
                 return None
-            return EntryInput(key=key, ref=QueueEntryRef(pr=live.number, kind=kind),  # type: ignore[arg-type]
-                              pr=live.number, title=title, head=live.head,
-                              head_ref=live.head_ref)  # fmt: skip
+            ref = QueueEntryRef(pr=live.number, kind=kind)  # type: ignore[arg-type]
+            return EntryInput(key=key, ref=ref, pr=live.number, title=title, head=live.head,
+                              head_ref=live.head_ref,
+                              fragment=self._entry_fragment(repo, ref))  # fmt: skip
         pr = batch_pr(batch, facts)
         if pr is None:
             return None
@@ -268,7 +272,18 @@ class QueueMixin(DriverState):
                 return None
         return EntryInput(key=key, ref=QueueEntryRef(batch=key), pr=pr.number,
                           title=pr.title or batch.title, head=live.head,
-                          head_ref=live.head_ref or pr.head_ref, bump=batch.bump)  # fmt: skip
+                          head_ref=live.head_ref or pr.head_ref, bump=batch.bump,
+                          fragment=approved_fragment(batch.events, pr.number))  # fmt: skip
+
+    def _entry_fragment(self, repo: str, ref: QueueEntryRef) -> str | None:
+        """The fragment digest an operator entry's live approval holds (R11)."""
+        from fr.triage.scope_config import scope_id
+
+        judgements = load_judgements(self.target / "judgements.yaml")
+        events = [e for q in judgements.queues if q.repo == repo and q.scope == scope_id(self.scope)
+                  for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
+        assert ref.pr is not None  # an operator entry names its PR
+        return approved_fragment(as_batch_events(events, ref), ref.pr)
 
     def _queue_entry_failed(
         self, repo: str, key: str, number: int, what: str, exc: Exception

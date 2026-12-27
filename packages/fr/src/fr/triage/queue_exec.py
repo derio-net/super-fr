@@ -139,6 +139,9 @@ class EntryInput:
     bump: Bump | None = None
     # Admission requires a known same-repository head (batch.distrust).
     fork: str | None = None
+    # The change fragment digest its live approval holds (spec 2026-12-batch-release-fragment-pin
+    # R11): the release's slot is built only while the fragment at its `fr` commit is this one.
+    fragment: str | None = None
 
 
 @dataclass(frozen=True)

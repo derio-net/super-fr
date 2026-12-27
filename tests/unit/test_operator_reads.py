@@ -101,6 +101,7 @@ class Driver:
         self.warned: list[str] = []
         self.keys: set[str] = set()
         self._queue_again: set[str] = set()
+        self.fragments: Any = None  # the pass's change-fragment reader: None under `repo`
 
     def client(self, facts: Any, repo: str) -> Forge:
         return self.forge
@@ -117,6 +118,7 @@ class Driver:
         def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
             return self.patch_ids.get((pr, head), f"pid-{head[:4]}")
 
+        of.fragments = self.fragments  # type: ignore[attr-defined]
         return of
 
     def _fetched_reader(self, repo: str) -> Clone:
@@ -696,3 +698,45 @@ def test_an_operator_entry_carries_its_collected_prs_files(tmp_path: Path) -> No
 
     ((live, _),) = out["queue_operator"][REPO]
     assert live.files == ("a.py", "pkg/b.py")
+
+
+# ----------------- the change fragment (spec 2026-12-batch-release-fragment-pin R6, R9)
+
+
+class _Fragments:
+    def __init__(self, now: object) -> None:
+        self._now = now
+
+    def now(self, head: object) -> object:
+        return self._now
+
+    def at(self, head: object, when: object) -> object:
+        return self._now
+
+
+def test_a_preapproval_records_the_fragments_digest(tmp_path: Path) -> None:
+    forge = Forge()
+    forge.view(10, head_repo=REPO)
+    judgements = _state(tmp_path, _request(10, preapproved=True))
+    driver = Driver(tmp_path, forge)
+    driver.fragments = _Fragments("d" * 64)
+
+    _read(driver, _facts(_pr(10, "fix/10")), judgements)
+
+    (event,) = _approvals(tmp_path)
+    assert (event.head, event.patch_id, event.fragment) == (H1, "pid-1111", "d" * 64)
+
+
+def test_a_preapproval_whose_fragment_cannot_be_read_waits(tmp_path: Path) -> None:
+    from fr.triage.approved_fragment import Unread
+
+    forge = Forge()
+    forge.view(10, head_repo=REPO)
+    judgements = _state(tmp_path, _request(10, preapproved=True))
+    driver = Driver(tmp_path, forge)
+    driver.fragments = _Fragments(Unread("HTTP 502"))
+
+    _read(driver, _facts(_pr(10, "fix/10")), judgements)
+
+    assert forge.writes == [] and _approvals(tmp_path) == []
+    assert any("change fragment cannot be read: HTTP 502" in w for w in driver.warned)

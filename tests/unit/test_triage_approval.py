@@ -1181,3 +1181,216 @@ def test_a_refusals_second_cause_at_one_head_is_said_too(
         )  # fmt: skip
     assert said == [f"approval of PR #7 at H not recorded: {w}"
                     for w in ("the forge timed out", "x holds read")]  # fmt: skip
+
+
+# ----------------- the change fragment (spec 2026-12-batch-release-fragment-pin R6 to R12)
+
+D1, D2 = "1" * 64, "2" * 64
+
+
+class _Fragments:
+    """A pass's fragment reader: *now* at the tip, *then* just before any time; an `Unread`
+    for a read that cannot be made."""
+
+    def __init__(self, now: object, then: object = None) -> None:
+        self._now, self._then = now, now if then is None else then
+        self.asked: list[object] = []
+
+    def now(self, head: object) -> object:
+        return self._now
+
+    def at(self, head: object, when: object) -> object:
+        self.asked.append(when)
+        return self._then
+
+
+def _unread(why: str = "HTTP 502") -> object:
+    from fr.triage.approved_fragment import Unread
+
+    return Unread(why)
+
+
+def _reader(patch_id: str | None, fragments: _Fragments | None) -> Any:
+    def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
+        return patch_id
+
+    of.fragments = fragments  # type: ignore[attr-defined]
+    return of
+
+
+def _fview(head: str = "h1", labels: tuple[str, ...] = (LABEL,)) -> dict[str, Any]:
+    return {"state": "OPEN", "head_oid": head, "labels": list(labels),
+            "head_ref": "feat/batch-a", "head_repo": REPO}  # fmt: skip
+
+
+def _fapproval(fragment: str | None, head: str = "h1") -> ApprovalEvent:
+    return ApprovalEvent(kind="approval", at=datetime(2026, 11, 19, 11, tzinfo=UTC), pr=7,
+                         head=head, patch_id="p1", fragment=fragment)  # fmt: skip
+
+
+def _batch_settle(
+    events: list[BatchEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None
+) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:
+    forge = _Lifecycle(view or _fview())
+    written: list[BatchEvent] = []
+    said: list[str] = []
+    got = settle_approvals(
+        forge, lambda b, e: written.append(e), REPO, [(_batch(*events), 7)], said.append,
+        now=NOW, patch_id_of=_reader("p1", fragments),
+    )  # fmt: skip
+    return got["a"], written, forge, said
+
+
+def _entry_settle(
+    events: list[ApprovalEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None
+) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:
+    """`settle_entry_approval` over the same events as an operator entry's, its writes read
+    back as a batch's."""
+    from fr.triage.approval import as_batch_events, settle_entry_approval
+    from fr.triage.model import QueueApprovalEvent, QueueEntryRef
+
+    ref = QueueEntryRef(pr=7, kind="operator")
+    queued = [QueueApprovalEvent(kind="approval", at=e.at, entry=ref, head=e.head,
+                                 patch_id=e.patch_id, voided_at=e.voided_at,
+                                 fragment=e.fragment, voided_by=e.voided_by)
+              for e in events]  # fmt: skip
+    forge = _Lifecycle(view or _fview())
+    written: list[QueueApprovalEvent] = []
+    said: list[str] = []
+    verdict, _ = settle_entry_approval(
+        forge, written.append, REPO, ref, queued, view or _fview(), said.append, now=NOW,
+        patch_id_of=_reader("p1", fragments),
+    )  # fmt: skip
+    return verdict, as_batch_events(written, ref), forge, said
+
+
+SETTLES = pytest.mark.parametrize("settle", [_batch_settle, _entry_settle], ids=["batch", "entry"])
+
+
+@SETTLES
+def test_a_first_approval_records_the_fragments_digest(settle: Any) -> None:
+    fragments = _Fragments(D1)
+    verdict, written, _, _ = settle([], fragments)
+    assert isinstance(verdict, Approved)
+    (event,) = written
+    assert (event.head, event.patch_id, event.fragment) == ("h1", "p1", D1)
+    assert fragments.asked == ["2026-11-19T11:00:00Z"]  # as it stood when the label was added
+
+
+@SETTLES
+def test_a_changed_fragment_voids_though_the_diff_did_not_change(settle: Any) -> None:
+    verdict, written, forge, said = settle([_fapproval(D1)], _Fragments(D2))
+    assert isinstance(verdict, Unlabelled)
+    assert forge.label_edits == [(7, frozenset(), frozenset({LABEL}))]
+    (void,) = written
+    assert (void.voided_at, void.fragment, void.voided_by) == ("h1", D1, "fragment")
+    assert any("voided: its change fragment changed" in s for s in said), said
+    ((_, body),) = forge.posted
+    assert body.startswith(f"<!-- fr-queue:approval-voided head=h1 fragment={D2} -->")
+    assert "change fragment" in body and "Review the change fragment" in body
+
+
+@SETTLES
+def test_an_unread_fragment_holds_and_keeps_the_label(settle: Any) -> None:
+    verdict, written, forge, said = settle([_fapproval(D1)], _Fragments(_unread()))
+    assert verdict.__class__.__name__ == "Held" and "HTTP 502" in verdict.why
+    assert written == [] and forge.label_edits == []
+    assert any("held this pass" in s for s in said)
+
+
+@SETTLES
+def test_an_approval_with_no_digest_is_pinned_once_and_stays_approved(settle: Any) -> None:
+    verdict, written, forge, said = settle([_fapproval(None)], _Fragments(D1))
+    assert isinstance(verdict, Approved) and forge.label_edits == []
+    (pin,) = written
+    assert (pin.head, pin.patch_id, pin.fragment, pin.voided_at) == ("h1", "p1", D1, None)
+    assert any("pinned to its change fragment" in s for s in said), said
+    again, more, _, _ = settle([_fapproval(None), pin], _Fragments(D1))
+    assert isinstance(again, Approved) and more == []
+
+
+@SETTLES
+def test_an_old_approval_whose_fragment_changed_since_is_voided(settle: Any) -> None:
+    verdict, written, _, _ = settle([_fapproval(None)], _Fragments(D2, then=D1))
+    assert isinstance(verdict, Unlabelled) and written[-1].voided_by == "fragment"
+
+
+@SETTLES
+def test_an_old_approval_whose_fragment_cannot_be_told_is_held_with_the_way_out(
+    settle: Any,
+) -> None:
+    verdict, written, _, _ = settle([_fapproval(None)], _Fragments(D1, then=_unread()))
+    assert verdict.__class__.__name__ == "Held" and written == []
+    assert "remove the approved-fr label and add it again" in verdict.why
+
+
+@SETTLES
+@pytest.mark.parametrize("then", [D2, "unread"])
+def test_a_first_label_whose_fragment_changed_after_it_records_nothing(
+    settle: Any, then: str
+) -> None:
+    verdict, written, _, said = settle(
+        [], _Fragments(D1, then=_unread() if then == "unread" else then)
+    )
+    assert isinstance(verdict, Unlabelled) and written == []
+    assert "remove the approved-fr label and add it again" in verdict.why
+    assert any("not recorded" in s and "change fragment" in s for s in said), said
+
+
+@SETTLES
+def test_under_repo_no_fragment_is_read_or_recorded(settle: Any) -> None:
+    verdict, written, _, _ = settle([], None)
+    assert isinstance(verdict, Approved) and written[0].fragment is None
+    verdict, written, _, _ = settle([_fapproval(None)], None)
+    assert isinstance(verdict, Approved) and written == []
+
+
+def test_a_second_fragment_void_at_one_head_is_said_again() -> None:
+    from fr.triage.approval import ended_by_label, voided_by_fragment
+
+    _, written, forge, _ = _batch_settle([_fapproval(D1)], _Fragments(D2))
+    marker = forge.posted[0][1].split("\n", 1)[0]
+    relabelled = _fapproval(D2).model_copy(
+        update={"at": datetime(2026, 11, 19, 12, 30, tzinfo=UTC)}
+    )
+    forge = _Lifecycle(_fview(), [{"body": f"{marker}\nsaid", "author": "bot",
+                                   "association": "MEMBER"}])  # fmt: skip
+    events = [_fapproval(D1), *written, relabelled]
+    reader = _reader("p1", _Fragments("3" * 64))
+    settle_approvals(forge, lambda b, e: events.append(e), REPO, [(_batch(*events), 7)],
+                     lambda s: None, now=NOW, patch_id_of=reader)  # fmt: skip
+    assert len(forge.posted) == 1 and "fragment=" + "3" * 64 in forge.posted[0][1]
+    # the void is no label removed, and the board says what changed
+    assert not ended_by_label(events, 7) and voided_by_fragment(events, 7)
+
+
+def test_the_board_and_readiness_say_the_fragment_changed() -> None:
+    from fr.triage.readiness import _approval_fact, _voided_by
+
+    void = ApprovalEvent(kind="approval", at=NOW, pr=7, head="h1", voided_at="h1",
+                         patch_id="p1", fragment=D1, voided_by="fragment")  # fmt: skip
+    batch = _batch(_fapproval(D1), void)
+    from fr.triage.batch_drive_types import LivePr
+
+    pr = LivePr(number=7, state="OPEN", draft=False, head="h1", checks="green", failing=(),
+                head_ref="feat/batch-a", trusted=True)  # fmt: skip
+    by = _voided_by(batch, pr, Unlabelled())
+    assert by == "a change of its change fragment"
+    assert _approval_fact(Unlabelled(), "h1", False, by) == (
+        "voided by a change of its change fragment at h1"
+    )
+    assert _voided_by(batch, pr, Void("h1", "fragment")) == by
+    assert _voided_by(_batch(_fapproval(D1)), pr, Void("h1")) == "a push"
+
+
+def test_an_unread_clone_holds_through_the_drivers_wrapped_reader() -> None:
+    from fr.triage.approval import judge_approval, pr_fragment
+    from fr.triage.approved_fragment import NoFragments
+    from fr.triage.wave_driver_reads import _NotedPatchIds
+
+    noted: list[object] = []
+    wrapped = _NotedPatchIds(_reader("p1", None), lambda *a: noted.append(a),
+                             NoFragments("the clone cannot be read"))  # fmt: skip
+    got, _ = judge_approval([_fapproval(D1)], 7, "h1", [LABEL], wrapped,
+                            fragment=pr_fragment(wrapped, _fview(), REPO))  # fmt: skip
+    assert got.__class__.__name__ == "Held" and "the clone cannot be read" in got.why

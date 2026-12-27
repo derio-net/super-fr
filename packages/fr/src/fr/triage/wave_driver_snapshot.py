@@ -20,6 +20,7 @@ from fr.triage.approval import (
     first_refusal,
     is_approved,
     judge_approval,
+    pr_fragment,
     view_waits,
 )
 from fr.triage.baseline import LandingReadError, Unknown
@@ -180,12 +181,13 @@ class SnapshotMixin(DriverState):
                 )
                 head = str(view.get("head_oid") or "")
                 patches = self._live_patch_ids(facts, repo, view)
+                fragment = pr_fragment(patches, view, repo)  # release-fragment-pin R7
                 approvals[e.batch.id], patch_id = judge_approval(
                     e.batch.events, e.pr.number, head, view.get("labels"),
-                    patches, waits=view_waits(e.batch.events, view),
+                    patches, waits=view_waits(e.batch.events, view), fragment=fragment,
                 )  # fmt: skip
                 if isinstance(approvals[e.batch.id], First) and (why := first_refusal(
-                    self.trust(facts, repo), e.pr.number, head, patch_id, patches
+                    self.trust(facts, repo), e.pr.number, head, patch_id, patches, fragment
                 )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
                     approvals[e.batch.id] = Unlabelled(why)
                 live[e.batch.id] = self._cancelled_only(

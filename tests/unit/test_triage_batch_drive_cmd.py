@@ -6484,3 +6484,40 @@ def test_a_ci_rerun_action_is_routed_to_the_rerun_executor(
     )
     assert did and line == "re-ran"
     assert reruns == [(REPO, 11), (REPO, 12)]
+
+
+@pytest.mark.parametrize("fetched", [True, False])
+def test_the_drivers_reader_carries_the_fragment_reader_of_its_placement(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    fetched: bool,
+) -> None:  # fmt: skip
+    """spec 2026-12-batch-release-fragment-pin R9, R12: none under `repo`, where the fragment
+    is in the diff; one whose every answer is unread when the clone cannot be read, so an
+    approval is held, never judged without its fragment."""
+    from fr.triage.approval import judge_approval, pr_fragment
+    from fr.triage.approved_fragment import NoFragments
+    from fr.triage.gitseam import GitError
+    from fr.triage.model import ApprovalEvent
+
+    if not fetched:
+
+        def broken(*_a: Any, **_k: Any) -> Any:
+            raise GitError("fatal: bad object")
+
+        monkeypatch.setattr(DriveCheckout, "fetch", broken, raising=False)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    read = driver._patch_id_of(world.facts(), REPO)
+    fragments = getattr(read, "fragments", "missing")
+    if fetched:
+        assert fragments is None
+        return
+    assert isinstance(fragments, NoFragments)
+    approved = ApprovalEvent(kind="approval", at=NOW, pr=101, head="old", patch_id=None,
+                             fragment="d" * 64)  # fmt: skip
+    view = {"head_ref": "feat/batch-b1", "head_repo": REPO}
+    got, _ = judge_approval([approved], 101, "old", ["approved-fr"], read,
+                            fragment=pr_fragment(read, view, REPO))  # fmt: skip
+    assert type(got).__name__ == "Held" and "cannot be read" in got.why  # type: ignore[union-attr]

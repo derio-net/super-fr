@@ -34,12 +34,14 @@ from fr.hostclient import FORGE_ERRORS
 from fr.reason_text import safe_reason
 from fr.release_fragments import PlaceError, PlaceGitError, RepoGit, place
 from fr.release_status import last_final_tag
+from fr.triage.approved_fragment import FragmentReader, NoFragments, Unread
 from fr.triage.baseline import push_log
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError, git
 from fr.triage.ops_pre_pass import Follows, lifecycle_waits, ops_pre_verified, vouched_passes
 from fr.triage.queue_exec import EntryInput, ReleaseRun
 from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
+from fr.triage.runview import view_of
 from fr.triage.wave_queue import QueueConfig
 
 HEAD_LIMIT = 100
@@ -206,10 +208,43 @@ def release_inputs(
         unknown = unknown or unread
     if fr_sha is not None:
         merged, slot = _placed(checkout, client, repo, default, fr_sha, merged, slot)
+        approved_fragments(fragment_reader(checkout), fr_sha, entries)
     return ReleaseInputs(
         tags=tags, last_final=last, since=since, merged=merged, fr_sha=fr_sha, envs=envs,
         envs_missing=envs_missing, unknown=unknown, slot_prs=slot,
     )  # fmt: skip
+
+
+def fragment_reader(checkout: Checkout) -> FragmentReader:
+    """The change-fragment reader of *checkout*'s placement, for a slot's PRs (R11)."""
+    try:
+        return FragmentReader(view_of(checkout))
+    except TriageError as exc:
+        return NoFragments(f"the placement cannot be read: {exc}")
+
+
+def approved_fragments(reader: FragmentReader, fr_sha: str, entries: Sequence[EntryInput]) -> None:
+    """Raise `ReleaseProgramError`, naming the PR, when a slot's PR has another change fragment
+    at the release's `fr` commit than its approval recorded, one that cannot be read, or an
+    approval that holds no digest yet (spec 2026-12-batch-release-fragment-pin R11): the
+    release reads it there, and only the approved one may be read."""
+    for entry in entries:
+        if entry.fragment is None:
+            raise ReleaseProgramError(
+                f"PR #{entry.pr}'s approval holds no digest of its change fragment yet, so no "
+                "slot is built; the driver's next pass records it"
+            )
+        got = reader.at_commit((entry.head_ref, entry.fork), fr_sha)
+        if isinstance(got, Unread):
+            raise ReleaseProgramError(
+                f"PR #{entry.pr}'s change fragment at fr {fr_sha[:12]} cannot be read, so no "
+                f"slot is built: {got.why}"
+            )
+        if got != entry.fragment:
+            raise ReleaseProgramError(
+                f"PR #{entry.pr}'s change fragment at fr {fr_sha[:12]} is not the one approved, "
+                "so no slot is built; the driver's next pass voids its approval"
+            )
 
 
 def _placed(

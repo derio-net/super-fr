@@ -38,6 +38,7 @@ from fr.triage.approval import (
     ended_by_label,
     is_approved,
     voided_at,
+    voided_by_fragment,
 )
 from fr.triage.batch import (
     QueueEntry,
@@ -485,6 +486,14 @@ def needs_you(
             else f"PR #{pr.number}: approval ended (label removed): label it {APPROVED_FR.name} "
             "to merge"
             if was is not None and ended_by_label(entry.batch.events, pr.number)
+            else f"PR #{pr.number}: its change fragment changed since you approved it at "
+            f"{was[:12]}: review it and re-label to merge"
+            if was is not None
+            and (
+                approval.by == "fragment"
+                if isinstance(approval, Void)
+                else voided_by_fragment(entry.batch.events, pr.number)
+            )  # fmt: skip
             else f"PR #{pr.number} changed since you approved it at {was[:12]}: re-label to merge"
             if was is not None
             else f"PR #{pr.number} is green: label it {APPROVED_FR.name} to merge"
