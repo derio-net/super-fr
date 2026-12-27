@@ -324,7 +324,8 @@ def open_round(
     """`fr run fix-check`: open a round over the change since the checked commit for the
     findings `named` (comma-separated, one said twice or in another order the same), print the
     pending round again, or replace a pending round the code moved past. Every refusal is
-    a `RunStateError`, before anything is written."""
+    a `RunStateError`, or a `RunRefusal` where the lens set cannot be told, before anything
+    is written."""
     from fr.run import returns, review_limit
     from fr.run.code_tree import code_tree, dirty_code_paths, has_commit
 
@@ -438,6 +439,8 @@ def open_round(
         )
     settled = tickets.replace(state, key, held.model_copy(update={"ticket": ticket}))
     moved = tree != ticket.checked_tree
+    if target.feature:
+        _lens_texts(root, state, key, findings)  # refused before the operator is asked
     allowed = review_limit.allow(root, settled, owner.id, key, env, moved=moved)
     round_ = Round(
         number=rounds_used(settled, owner.id, key) + 1,
@@ -584,7 +587,7 @@ def brief(
     entries = journal_of(root, state, target)
     titles = {e.id: e.title for e in entries if e.kind == "finding"}
     new_ids = next_ids(root, state, key, target, returned, round_.findings, env)
-    lens_text = _lens_texts(root, state, round_.findings) if target.feature else []
+    lens_text = _lens_texts(root, state, key, round_.findings) if target.feature else []
     changed, _own = changed_between(root, round_.start, round_.end)
     prompt = [
         f"You check one fix of a held review, not the whole change. Read only the change "
@@ -629,19 +632,21 @@ def _said(returned: Returned, fid: str) -> str:
     return found.summary if found is not None else ""
 
 
-def _lens_texts(root: Path, state: RunState, findings: tuple[str, ...]) -> list[str]:
-    """The text of each lens whose findings the round names (R9)."""
-    from fr.lenses.accumulate import lens_set
-    from fr.lenses.model import LensError
+def _lens_texts(root: Path, state: RunState, key: str, findings: tuple[str, ...]) -> list[str]:
+    """The text of each lens whose findings the round names (R9), also of one that the fix
+    took out of the feature's set. A refusal when one of them cannot be read."""
+    from fr.run.evidence.lenses import lens_set_or_refuse
 
-    try:
-        lenses = lens_set(root, state)
-    except LensError:
-        return []
+    lenses = lens_set_or_refuse(key, root, state)
     lines: list[str] = []
     for lens in sorted({f.rsplit("-r", 1)[0][2:] for f in findings if f.startswith("l-")}):
-        found = lenses.definitions.get(lens)
-        if found is not None:
-            lines.append(f"Lens {lens}: {found.title}")
-            lines.extend(f"  {line}" for line in found.brief.strip().splitlines())
+        found = lenses.effective.get(lens)
+        if found is None:
+            raise RunStateError(
+                f"{key}: this repo has no text of lens {lens} any more, and the checker is given "
+                "it: define the lens again in .fr/lenses.yaml and commit that, or abandon and "
+                "reissue the review"
+            )
+        lines.append(f"Lens {lens}: {found.title}")
+        lines.extend(f"  {line}" for line in found.brief.strip().splitlines())
     return lines

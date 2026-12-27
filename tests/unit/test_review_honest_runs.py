@@ -276,7 +276,7 @@ def test_a_fix_that_empties_the_lens_set_loses_no_finding(
     row = f"{flow.first} | in | delete it"
     flow.session.answer("reviewer-1", review_lens_return("security", (token,), row))
     start, end = flow.issue().product_head, commit(flow.repo, {token: None})
-    _ok(flow.fix_check(flow.first))
+    assert "Lens security:" in _ok(flow.fix_check(flow.first))
     state = "fixed" if honest else "open"
     line = f"{flow.first} | {state} | {token}"
     _check(flow, "checker-1", start, end, line, new=f"{new} | in | app.py still leaks it")

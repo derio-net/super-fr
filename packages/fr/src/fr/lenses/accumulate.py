@@ -65,6 +65,8 @@ class LensSet:
     """The feature's changed files (fr's own artifacts exempt); None with no remote."""
     definitions: dict[str, Lens] = field(default_factory=dict)
     """Each lens of the set as its reviewer is briefed (`review_lenses`)."""
+    effective: dict[str, Lens] = field(default_factory=dict)
+    """Every lens in force, also those not in the set."""
 
     @property
     def ids(self) -> tuple[str, ...]:
@@ -197,4 +199,5 @@ def lens_set_for(
         merge_base=base,
         changed=tuple(changed) if changed is not None else None,
         definitions={e.lens: effective[e.lens] for e in out},
+        effective=dict(effective),
     )
