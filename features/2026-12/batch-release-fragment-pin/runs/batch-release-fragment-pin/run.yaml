@@ -1436,6 +1436,58 @@ steps:
           session: e0fbe637-ca51-44c1-a5fd-44bbb494f87c
           returned: '2026-12-27T22:06:16+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-27T22:06:41+00:00'
+          ticket:
+            id: 50595ea1f0eb25232b2c58fe10730957823217bd0a86c4a816f9f292ed55a105
+            number: 3
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-release-fragment-pin
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-release-fragment-pin
+              plan: plan:2026-12-batch-release-fragment-pin--fragment-pin
+            effect: agent
+            inputs:
+              spec: 21bb0809984a2b2186a9e4c1877f962f222b6e88babcc883e5552d3285a6893c
+              plan: 3078e5ef9337f6635fc74ab833765dfbfc61880fffe15c8eac4809f0defa4990
+            product_head: c919c73994759467032ceb9ef34ab0b5f0ddea43
+            code_tree: df5747231d2a045d78fd3a526fbde642e94605cfff9f4387b3585269aac78da9
+            changes: []
+            predecessor: f56b588d3fad3224da876c567184ceb7ecacdfd1e417d0e31242fffeb256c867
+            revision: 25fc5c0f0da13b8fe35bfe72eb171ee7bc79cd132ed39bb0fe32faafb4fce13b
+            transitions: []
+          harness: omp
+          session: e0fbe637-ca51-44c1-a5fd-44bbb494f87c
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
