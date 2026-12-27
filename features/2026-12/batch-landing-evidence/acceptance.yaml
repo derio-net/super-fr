@@ -133,3 +133,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_pr_gates.py#test_a_cursor_naming_another_pr_is_unreadable
     why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
       the test moved with it
+  - row: loose-gated-pr-no-pass-without-evidence
+    op: drop-level
+    base: 11
+    level: unit
+    ref: super-fr:tests/unit/test_triage_pr_gates.py#test_a_cursor_naming_this_number_in_another_repo_is_unreadable
+    why: The run of a merged PR is now told by landed_run (fr.triage.baseline), and
+      the test moved with it
