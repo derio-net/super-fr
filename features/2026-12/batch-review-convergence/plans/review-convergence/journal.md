@@ -170,3 +170,8 @@ Written shared from the start: one implementers() and one who_counts_refusal() s
 ### session-change-reviewer · finding [open] (reviewer: out of scope) · After a change of session the held review's first reviewer is refused as never dispatched (phase 1)
 
 Raised by reviewer P1ReviewE in the third review round as out of scope, with a probe on the phase, lens and debug reviews: verify_reviewer reads the dispatches of the current session only, so a review begun in one session and resolved in another needs a whole new reviewer. main does the same. It matters more now, because a review stays open longer.
+
+<!-- fr:journal kind=finding scope=plan id=session-change-reviewer-resolved created=2026-12-27T02:02:00+00:00 state=open resolves=session-change-reviewer out_of_scope=true -->
+### session-change-reviewer-resolved · finding [out-of-scope] · resolves session-change-reviewer: After a change of session the held review's first reviewer is refused as never dispatched
+
+Not caused by this change; put to the operator whether to fix it here.
