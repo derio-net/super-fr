@@ -3,7 +3,7 @@ run: 2026-12-batch-release-fragment-pin
 workflow: fr-goal-light@2
 branch: feat/batch-release-fragment-pin
 started: '2026-12-27T07:50:52+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -247,8 +247,8 @@ steps:
           returned: '2026-12-27T08:19:14+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-27T10:12:21+00:00'
+    state: done
+    at: '2026-12-27T18:12:54+00:00'
     members:
     - implement-phase
     - review-phase
@@ -318,7 +318,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-27T10:12:21+00:00'
           ticket:
@@ -929,8 +929,19 @@ steps:
             predecessor: 02a832da0e7348c8449bf0d0e322df852447a0f2cd994282298edd43c21c154b
             revision: ec7a53578822eb368eb7b7f6d81fc2102fff19d87c0929bcfef378f901d4b13e
             transitions: []
+            receipt: d8418b6d8f4df08b3c4228cece6f066b1f9a3ac7e63e621f608b2a3c94f416c8
+            results:
+              journal:plan: d8fbbbdad83d072563b16f0a1ace613067551657e63f85997ca94f371348e9e2
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: e0fbe637-ca51-44c1-a5fd-44bbb494f87c
+          returned: '2026-12-27T18:12:34+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: PhaseOneRemakeReviewer
+          visual: none
+          findings: phase1-f1,phase1-f2,phase1-f3,phase1-f4,phase1-f5,phase1-f6,phase1-f7,phase1-f8,phase1-f9,phase1-f10,phase1-f11,phase1-f12,phase1-f13,phase1-f14,phase1-f15,phase1-f16,phase1-f17,phase1-f18,phase1-f19,phase1-f20,phase1-f21,phase1-f22,phase1-f23,phase1-f24,phase1-f25,phase1-f26,phase1-f27,phase1-f28,phase1-f29,phase1-f30,phase1-f31,phase1-f32,phase1-f33,phase1-f34,phase1-f35,phase1-f36
   journal-check:
     state: pending
   lens-review:
