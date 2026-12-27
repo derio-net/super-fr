@@ -632,6 +632,8 @@ steps:
             transitions: []
           harness: omp
           session: 862cf75c-824b-47da-b547-90cc9c9e469e
+          returned: '2026-12-27T02:01:31+00:00'
+          outcome: abandoned
   journal-check:
     state: pending
   lens-review:
