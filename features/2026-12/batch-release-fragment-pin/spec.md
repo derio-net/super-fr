@@ -165,3 +165,9 @@ merged PR   ──▶ push log: fr just before the merge, at most fr_sha ──�
 gate: developer
 
 Nothing here needs a step after the merge, so there is no Test Plan.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-release-fragment-pin--fragment-pin | `derio-net/super-fr` | `2026-12-batch-release-fragment-pin--fragment-pin` | — |

@@ -1,0 +1,172 @@
+schema_version: 2
+phase:
+  number: 1
+  title: 'A release and an approval are bound to the reviewed change fragment (#1971:
+    R1-R13)'
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - release-reads-the-reviewed-fragment
+  - release-refuses-an-unplaced-fragment
+  - approval-binds-the-change-fragment
+  tier: hard
+  files:
+  - scripts/*.py
+  - packages/fr/src/fr/placement/pushlog.py
+  - packages/fr/src/fr/release_fragments.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/triage/*.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*.sh
+  - docs/**
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: The push log answers for the moment before a merge (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: in tests/unit/test_pushlog.py, `PushLog(moves).before(when)`. It answers `At(commit)` for the newest move strictly older than *when*; a move at that very second counts as later, several of them too. `At.newest` is true only when no later move is in the log. It needs no fetched tip. `Untold` says `absent` when the branch was created at or after *when*, and names `oldest`, the oldest commit the log knows, when the log is cut before *when*. A gap between two moves, an unreadable time, a deleted branch and a failed read are untold with their own sentences. `at()` answers exactly as before: its existing tests stay unchanged.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: `before` in `fr/placement/pushlog.py`, sharing the walk and the join check with `at`. New fields have defaults, so `fr.triage.baseline` is untouched. Commit.
+- number: 2
+  title: Where fr stood for each PR, once for the driver and the check (R1, R2, R3,
+    R5)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: new tests/unit/test_release_fragments.py for `fr.release_fragments.place`, over a sandbox repository with an `fr` branch and a recorded list of moves. `frCommit` is the commit before the merge, or the cap when the cap is its ancestor; null when `fr` did not exist. Refused, each naming the PR and the cause: a read that fails, a log that is cut, two moves that do not join, the log's newest move with the cap ahead of it, a commit on neither side of the cap, a merge time that cannot be read. `frPrevious` is absent with no earlier merge from the same head (a fork's `<owner>:<branch>` is another head than the branch), exact when the log reaches the earlier merge, and the oldest known commit with `exact: false` when it does not. The log is read no further back than the PRs need. A commit pushed after the merge with an earlier committer date changes nothing.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: `fr/release_fragments.py`; it imports no command module, no `typer` and no console. Commit.
+  - id: P1.T2.S3
+    text: |-
+      RED: `fr release fragments --from-json FILE` in tests/unit beside test_release_status.py: it replays the raw activity pages through `ghclient.branch_moves_of` and prints the placed PRs as JSON; it exits 1 with the refusal and 2 on a malformed file; pages that end before the oldest merge are a refusal, never "fr did not exist". It reaches no forge. In tests/unit/test_release_forge.py: the script reads `repos/<slug>/activity` page by page by the Link cursor with `gh_read`, stops once it is past the oldest merge it needs or at the page cap, and hands the file to fr with no credential in the environment; a failed read or a failed command is a `ReleaseError`.
+  - id: P1.T2.S4
+    text: |-
+      GREEN: the command in `commands/release_cmd.py` and the reader in `scripts/release_forge.py`, its fr call shared with `_run_release_decide` rather than copied. Regenerate docs/reference/cli.md and README.md with `scripts/sync-readme.py`. Commit.
+- number: 3
+  title: The release reads the fragment there (R1 to R4)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in tests/unit/test_changes_clean_layout.py, test_release_program.py and test_release_check.py. After the merge, on `fr`: the fragment is edited, removed, or edited in a commit dated before the merge; the release's version and notes, and the check's number, are those of the fragment at the merge. A reused branch: the old fragment does not count, a new one does, with misleading dates both times; an inexact previous merge refuses an unchanged fragment and takes a changed one. Two features name one head: the one a commit changed last in the history's order is read, whatever the dates. A PR with `frCommit: null` contributes none. Facts with no `frCommit` are read at `fr_sha`. The old layout's path is still found. Tests that pin `_commit_before`, committer-date freshness or the `earlier` refusal go, or say the new rule.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: `changes.load_released` and `clean_fragment_path` read by commits; `_commit_before` and the `earlier` reader go from `changes.py` and `release_program.py`; `last_change` and `is_fresh` stay for `check-change-fragment.py` only and say so. `release_check.expected_version` places the PRs with task 2's reader. A PR that cannot be placed gives "its recorded inputs cannot be read" with the PR and the cause, and no tag. Module docstrings and the facts' description say the new keys. Commit.
+  - id: P1.T3.S3
+    text: |-
+      RED: in tests/unit/test_release_facts.py: `release_inputs` refreshes `fr` after the default branch, puts `frCommit` and `frPrevious` on each merged PR's record, reads one push log, and raises `ReleaseProgramError` naming the PR when one cannot be placed; under `repo` it reads no log. `slot_facts` passes both keys on and gives a slot's PR the `fr` tip. For one sandbox history, the driver's records and the ones the check gets are equal.
+  - id: P1.T3.S4
+    text: |-
+      GREEN: `triage/release_facts.py` and `triage/queue_release.py`. test_release_train_drive.py and the queue's integration tests green, their fake forges given a push log. Commit.
+- number: 4
+  title: The approval holds the fragment's digest (R6 to R12)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: judgements schema 20, in a new test file after test_triage_judgements_schema19.py: `fragment` on `ApprovalEvent` and `QueueApprovalEvent` needs schema 20, 1 to 19 still load, a file is stamped 20 on write. The test that pins the current number says 20.
+  - id: P1.T4.S2
+    text: |-
+      RED: new tests/unit/test_triage_approved_fragment.py for `FragmentReader` over a quiet sandbox repository: the digest now and just before a time; `none` for no feature and for a feature with no fragment; an edit, a removal and a re-add change it, a push elsewhere on `fr` does not; two features of one head are both bound; an unreadable feature file, an unfetched `fr` and a log that cannot say are an unread reason, never `none`.
+  - id: P1.T4.S3
+    text: |-
+      RED: in tests/unit/test_triage_approval.py, for `settle_approvals` and `settle_entry_approval` alike: a first approval records the digest; a changed fragment voids (label removed, void recorded with the digest it pinned, comment and output say the change fragment changed) while the diff did not change; an unread one is `Held`, label kept; an approval with no digest is pinned once and stays approved; a first label whose fragment changed after it, or whose order cannot be told, records nothing and names the remedy; under `repo` nothing is read or recorded. A preapproval records the digest, and waits when it cannot be read. `EntryInput.fragment` and a slot whose fragment at `fr_sha` differs: not built, naming the PR.
+  - id: P1.T4.S4
+    text: |-
+      GREEN: `triage/model.py` (schema 20 with its comment), `triage/approved_fragment.py`, `triage/approval.py`, `triage/operator_entries.py`, `triage/wave_driver_reads.py`, `triage/wave_driver_queue.py`, `triage/queue_exec.py`, `triage/release_facts.py`; the reader reaches the callers on the patch-id reader, as `clean_since` does, and the push log is the one `_push_log` keeps for the pass. The board's and the views' words for a void are true for both causes. `triage_batch_cmd.py`, `batch_drive.py` and the other held modules stay inside their line budgets. test_triage_driver_layering.py, test_tripwire_module_budget.py and the merge-train tests green. Commit.
+  - id: P1.T4.S5
+    text: |-
+      REFACTOR: `settle_approvals` and `settle_entry_approval` now decide the same void, pin and first-record cases twice. Where one helper removes a copy without hiding which store is written, make it. Same tests green. Commit.
+- number: 5
+  title: Pages and the change fragment (R13)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      docs/fr-writer-trust.md: replace the "Reviewed fragments: proposed contract, not implemented" section and the line in its opening list with what binds a fragment now, what does not (the spec's "What stays open"), and that the operator decided on 2026-12-22 not to build the protected record. The other pages that describe an approval or the release train (docs/explainers/fr-triage.md, fr-wave-driver.md, fr-exit-gates.md, docs/merge-protection.md) and the fr-triage skill's schema number say the new rule where they state the old one; run both mirror syncs. AGENTS.md: the judgements schema paragraph, `fr/triage` and the release paragraph. Write the change fragment with `uv run fr change add --bump patch --summary "<one line>"` and check it with `uv run --no-project python scripts/check-change-fragment.py origin/main`. Stamp a covered page that is still true in `.docs-reviews/feat-batch-release-fragment-pin.yaml`. `uv run fr docs check --base origin/main` is clean. Commit.
+  - id: P1.T5.S2
+    text: |-
+      Quality gate: `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, the repo's mypy command, `scripts/sync-opencode.py --check`, `scripts/sync-hermes.py --check`, `scripts/sync-readme.py --check`, then the brief's fast tier last. All green. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
