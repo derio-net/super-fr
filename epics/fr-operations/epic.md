@@ -55,6 +55,7 @@ progress across a scope unless repositories have an explicit dependency.
 | D2 | Target a stable release for each wave. As slots free up, later waves may build and run PR checks, but their PRs introducing new stable blockers stay outside the queue until the prior wave clears and its stable release is published. | wave-release-goal |
 | D3 | Use one prioritised Roadmap from exploration through delivery. An initiative can be ranked before its wayfinding chart is published or split into issues. Show its lifecycle stage separately from its priority. | unified-roadmap |
 | D4 | A newly created wayfinding chart appears automatically on the local Roadmap as an unranked initiative. Visibility does not publish an issue, commit to delivery or authorise execution. | automatic-roadmap-discovery |
+| D5 | The Product Owner, Architect or Orchestrator can suggest dependencies during regular work. Show suggestions separately with reasons and provenance. Only confirmed, applicable prerequisites may constrain execution. | proposed-dependencies |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -63,7 +64,7 @@ progress across a scope unless repositories have an explicit dependency.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q5 | Should Roadmap show only declared dependencies or also offer possible links for review, separately from confirmed blockers? | |
+| Q6 | When an initiative spans several stages, should Lifecycle show one card with a breakdown or separate cards for its work in each stage? | |
 
 ## Non-goals
 
