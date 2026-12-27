@@ -259,3 +259,82 @@ queue, and found none. One test failed once for the fixer and not in 24 further 
 ### session-change-reviewer-resolved-2 · finding [fixed] · resolves session-change-reviewer: After a change of session the held review's first reviewer is refused as never dispatched (phase 1)
 
 The operator chose to fix it in this PR. The first reviewer is looked up over all sessions of the review: 5a5c4240f9, test_review_honest_runs.py test_the_first_reviewer_counts_after_the_session_changed.
+
+<!-- fr:journal kind=decision scope=plan id=exec3-p2-lineage-module created=2026-12-27T08:22:05+00:00 phase=2 -->
+### exec3-p2-lineage-module · decision · R14 to R16 live in run/review_lineage.py, and the findings an abandon keeps are written by the cursor save (phase 2)
+
+keep() does not write the journal itself. It holds the entries in the command's RunWrites, and
+writes.save_run_state_noted writes them just before the cursor. If either write fails, both files are restored, so an
+abandon that is refused or crashes leaves nothing on disk. Both `claim --abandoned` and `advance --redispatch`
+(through review_limit.before_issue) keep this way. The ticket that `advance` issues pins the journal text including the
+kept entries (tickets.Decision.issue). An earlier attempt's returns end at the current attempt's dispatch, which fr
+stamps to the second.
+
+<!-- fr:journal kind=decision scope=plan id=exec3-p2-superseded-one-reader created=2026-12-27T08:22:05+00:00 phase=2 -->
+### exec3-p2-superseded-one-reader · decision · journal.model.superseded is the one reader of same-as links; every reader that lists findings one by one asks it (phase 2)
+
+The fold gives an older finding the newer one's state. Each reader that lists or files findings one at a time shows
+only the newest finding of a line: open_finding_ids, leftover_ids, known_open_defects, ends_of, closeout,
+evidence/journals, the PR body, unaccounted, and now `fr journal check`'s deferred and out-of-scope lists and the debug
+stub (commit 8ee23f0b08). An operator's mark on a finding also covers the finding it came back as.
+
+<!-- fr:journal kind=decision scope=plan id=exec3-p2-rounds-limit-scenario created=2026-12-27T08:22:05+00:00 phase=2 -->
+### exec3-p2-rounds-limit-scenario · decision · review-rounds-limit's second reviewer now returns the next id with a link, as R14 requires (phase 2)
+
+Phase 1's scenario had reviewer-2 return d-r1 again after a reissue. R14 refuses that now. The reviewer returns
+`d-r2 ... (same as d-r1)` instead, and the marked known open defect is d-r2, the newest finding of the line.
+To make this possible, resolve_review in tests/scenarios/_sessions.sh accepts an optional `<id>:<state>:<same as>`.
+
+<!-- fr:journal kind=discovery scope=plan id=exec3-p2-acceptance-levels created=2026-12-27T08:22:05+00:00 phase=2 -->
+### exec3-p2-acceptance-levels · discovery · The levels the seven acceptance rows can take (this step may not write rows) (phase 2)
+
+review-fix-check-resolves: unit tests/unit/test_fix_check_answers.py, test_review_rounds.py; scenario tests/scenarios/review-fix-check.sh.
+review-unrelated-change-voids: unit tests/unit/test_review_last_round.py, test_review_rounds.py; scenario tests/scenarios/review-fix-check-refused.sh.
+review-rounds-end-with-the-operator: unit tests/unit/test_review_limit.py; scenario tests/scenarios/review-rounds-limit.sh.
+review-reissue-keeps-findings: unit tests/unit/test_review_lineage.py; scenario tests/scenarios/review-reissue-lineage.sh.
+review-who-counts-before-dispatch: unit tests/unit/test_who_counts*.py, test_review_honest_runs.py; scenario tests/scenarios/review-resumed-reviewer.sh.
+review-upgrade-keeps-runs: unit tests/unit/test_migration_runner.py, test_review_lineage.py (the journal and record hops); scenario tests/scenarios/review-upgrade-in-flight.sh.
+review-one-procedure-everywhere: scenario tests/scenarios/review-one-procedure.sh (the skills and their mirrors against the printed refusal, brief and question at the limit).
+All seven scenarios pass against this branch's installed fr.
+
+<!-- fr:journal kind=discovery scope=plan id=exec3-p2-numstat-flake created=2026-12-27T08:22:05+00:00 phase=2 -->
+### exec3-p2-numstat-flake · discovery · The numstat ValueError is not explained by reading proportionality._changes; left as it is (phase 2)
+
+`git diff -z --no-renames --numstat` gives `added<TAB>deleted<TAB>path<NUL>` for every path. A record without a tab
+appears only in rename or copy output, and --no-renames turns that off. Reading the function does not show how
+`expected 3, got 1` could happen, so it was left unchanged, as the brief asks.
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r1-resolved created=2026-12-27T08:22:05+00:00 phase=2 state=fixed resolves=p1g-r1 -->
+### p1g-r1-resolved · finding [fixed] · resolves p1g-r1: A void round can be replaced by naming a finding its own checker raised about the unrelated change, so that change passes without a whole review, and fr prints the command (phase 2)
+
+c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_raised_about_the_unrelated_change_does_not_cure_its_void and ::test_what_a_replaced_void_rounds_checker_raised_is_kept_and_names_nothing, passed
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r2-resolved created=2026-12-27T08:22:05+00:00 phase=2 state=fixed resolves=p1g-r2 -->
+### p1g-r2-resolved · finding [fixed] · resolves p1g-r2: A void round still cannot be cured by naming a forgotten finding that an earlier round had already answered fixed (phase 2)
+
+c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_checked_fixed_before_may_be_named_to_cure_a_void, passed
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r3-resolved created=2026-12-27T08:22:05+00:00 phase=2 state=fixed resolves=p1g-r3 -->
+### p1g-r3-resolved · finding [fixed] · resolves p1g-r3: A finding whose code fix was undone and which was then fixed without code can be neither checked nor recorded fixed, and the two refusals point at each other (phase 2)
+
+c1c70bb35d; tests/unit/test_review_last_round.py::test_a_finding_fixed_without_code_after_its_code_fix_was_undone_is_checked, passed
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r4-resolved created=2026-12-27T08:22:05+00:00 phase=2 state=fixed resolves=p1g-r4 -->
+### p1g-r4-resolved · finding [fixed] · resolves p1g-r4: A finding in a findings block fr cannot parse is lost silently when the same checker answers a later round over the same commits (phase 2)
+
+c1c70bb35d; tests/unit/test_review_last_round.py::test_a_findings_block_fr_cannot_parse_stands_until_a_later_answer_repeats_its_ids, passed
+
+<!-- fr:journal kind=finding scope=plan id=p1g-r5-resolved created=2026-12-27T08:22:05+00:00 phase=2 state=fixed resolves=p1g-r5 -->
+### p1g-r5-resolved · finding [fixed] · resolves p1g-r5: When the reviewed commit is missing from the queue's clone, a debug run is held as read again later for good instead of being told to reopen the debug step (phase 2)
+
+808f9f7dcb; tests/unit/test_triage_planless_debug.py::test_a_reviewed_commit_the_clone_does_not_hold_sends_the_run_back_to_its_debug_step, passed
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-27T08:22:05+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+run/review_lineage.py was written as the one shared place for ids from the start; fix_check.next_ids asks it rather than counting, which removed the only duplicate, so nothing was left to clean.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-27T08:22:05+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+Words, manifest comments and scenarios only; the one helper change (resolve_review takes an optional same-as) is the smallest that serves both scenarios, so nothing was left to clean.

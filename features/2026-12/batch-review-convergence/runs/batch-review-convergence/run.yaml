@@ -699,7 +699,7 @@ steps:
           visual: none
           findings: exec2-omp-restart,session-change-reviewer
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-27T06:07:00+00:00'
           ticket:
@@ -803,12 +803,20 @@ steps:
             - predecessor: c9f7e87514619dd0902b05f428c3e61da6e9f2866ea5b3f79f84c9cc23f8ca07
               event: claim
               results: {}
+            receipt: dc6caea9ead6745038b9a8b663a5252d34ea78f390d9a6562d7e2fc2a59b2de7
+            results:
+              plan: 3128607c6ebd9b86a0026ff615084da8fb06c12c1b395ae9d0d0fcff5a9bb27d
           agent: Phase2Finisher
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 862cf75c-824b-47da-b547-90cc9c9e469e
+          returned: '2026-12-27T08:22:27+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
