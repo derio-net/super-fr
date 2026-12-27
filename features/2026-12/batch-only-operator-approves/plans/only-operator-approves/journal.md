@@ -1911,3 +1911,8 @@ The guard's files are in the `covers:` of merge-protection.md and fr-isolation.m
 - **Effect:** the author reads on the PR that it left the queue. The approval still stands, nothing is owed, and the comment does not name the failed read. It stays wrong until a later pass reads the label, and each bad spell costs two extra edits per PR. A member of the running train is not affected, because its state stays `in train`.
 - **Fix:** when a PR's approval is unread, leave its last comment as it is. Keep its key in `queued` and add nothing to `left`. The unread keys must include operator entries, which have no verdict in `plan.readiness`. A test with these three passes would hold it.
 - **Scope:** in, because recorded approvals needed no forge read before this change, and the new unread state maps to `waiting`.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-27T09:34:03+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: One failed read of who added approved-fr makes the queue's comment on an approved PR waiting for the next train say "left the queue (it is no longer an entry of this queue)", without the reason, until a later pass reads the label
+
+An unread approval keeps the PR's last queue comment and its place in `queued`, operator entries included. A three-pass test. 341ba3b1a2
