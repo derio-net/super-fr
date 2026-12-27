@@ -24,7 +24,7 @@ three_rounds() {
     fix_check "$FID"
     require_exit 0 "$out"
     expect_grep "round $n of 3" "$out" "round $n"
-    checked "checker-$n" "$FID | open | src/fix.py"
+    obeyed "checker-$n" open
   done
 }
 still_open() { resolve_review "${REVIEWER:-reviewer-1}" "$FID:open"; }

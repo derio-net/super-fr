@@ -6,6 +6,7 @@
 # debug_review <world>: a fr-debugging run `fix` whose fix is committed, its review issued.
 # lens_review <world>:  a run `r1` whose lens review (lens `tests`) is issued.
 # phase_review <world>: a run `r1` whose phase 1 is implemented, its review issued.
+# quiet_debug_review <world>: debug_review under the quiet placement.
 # Each leaves RUN, STEP, ITEM (or ""), KEY, FID (the first finding's id) and NEXT (the second's).
 
 SESSION=scenario-review-session
@@ -46,32 +47,82 @@ steps:
 YAML
   mkdir -p src && printf 'app = 1\n' > src/app.py
   git add .fr src && git_ci commit -qm 'fix(app): the retry' || fail 'commit the fix'
-  RUN=fix STEP=review ITEM="" KEY=step/review FID=d-r1 NEXT=d-r2
-  JOURNAL="$ART/journals/debug/fix.md"
-  _record_version
   use_session
   run_fr out run start fr-debugging --branch feat/walk --run-id fix
   require_exit 0 "$out"
-  run_fr out run advance fix
+  RUN=fix JOURNAL="$ART/journals/debug/fix.md"
+  _debug_returned fix "$JOURNAL"
+}
+
+# quiet_debug_review <world>: the same, on the shipped shape, with fr's files on the `fr` branch.
+quiet_debug_review() {
+  git symbolic-ref HEAD refs/heads/main || fail "HEAD to main"
+  git init -q --bare -b main "$1/origin.git" || fail "bare origin"
+  git remote add origin "$1/origin.git"
+  mkdir -p src && printf 'seed = 1\n' > src/seed.py
+  git add -A && git_ci commit -qm base && git push -q origin main || fail "push"
+  git fetch -q origin && git remote set-head origin main >/dev/null || fail "set-head"
+  quiet_clone
+  export FR_ISOLATION_TARGET=worktree
+  run_fr out isolation up --branch feat/walk
   require_exit 0 "$out"
-  local record="$ART/runs/fix.records/debug.yaml" ticket
+  cd "$HOME/.cache/fr/worktrees/base/feat__walk" || fail "no workspace: $out"
+  printf 'app = 1\n' > src/app.py
+  git add src && git_ci commit -qm 'fix(app): the retry' || fail 'commit the fix'
+  use_session
+  run_fr out run start fr-debugging --branch feat/walk
+  require_exit 0 "$out"
+  RUN="$(printf '%s\n' "$out" | sed -n 's/^started run \([^ ]*\) .*/\1/p')"
+  JOURNAL="$("$(candidate_python)" -c '
+import sys
+from pathlib import Path
+from fr.journal.model import journal_path
+print(journal_path(Path("."), "debug", sys.argv[1]))' "$RUN--fix")" || fail "where the journal is"
+  _debug_returned "$RUN--fix" "$JOURNAL"
+}
+
+# _debug_returned <journal slug> <journal>: the run's debug step returned, its review issued.
+_debug_returned() {
+  STEP=review ITEM="" KEY=step/review FID=d-r1 NEXT=d-r2
+  _record_version
+  run_fr out run advance "$RUN"
+  require_exit 0 "$out"
+  local record ticket
+  record="$(record_file debug)" || exit 1
   ticket="$(brief_ticket "$out")" || exit 1
-  run_fr out journal add --scope debug --slug fix --kind root-cause --id cause --title 'No retry' --body 'Lost'
+  run_fr out journal add --scope debug --slug "$1" --kind root-cause --id cause --title 'No retry' --body 'Lost'
   require_exit 0 "$out"
   mkdir -p "$(dirname "$record")"
   cat > "$record" <<YAML
 schema_version: $RECORD_VERSION
-run: fix
+run: $RUN
 step: debug
 ticket: $ticket
 outcome: done
-emitted: {debug: $JOURNAL}
+emitted: {debug: $2}
 followup: {schema_version: 1, none: Nothing to follow up}
 YAML
-  run_fr out run resolve fix --step debug --record "$record" --no-advance
+  run_fr out run resolve "$RUN" --step debug --record "$record" --no-advance
   require_exit 0 "$out"
-  run_fr out run advance fix
+  run_fr out run advance "$RUN"
   require_exit 0 "$out"
+}
+
+# record_file <step> [<item>] and cursor_file: where fr keeps them, under any placement.
+record_file() {
+  "$(candidate_python)" -c '
+import sys
+from pathlib import Path
+from fr.record.model import record_path
+print(record_path(Path("."), sys.argv[1], sys.argv[2], sys.argv[3] or None))' "$RUN" "$1" "${2:-}" \
+    || fail "where the record is"
+}
+cursor_file() {
+  "$(candidate_python)" -c '
+import sys
+from pathlib import Path
+from fr.run.model import run_path
+print(run_path(Path("."), sys.argv[1]))' "$RUN" || fail "where the cursor is"
 }
 
 lens_review() {
@@ -164,7 +215,7 @@ $rows
 fix() {
   local path="${2:-src/fix.py}"
   mkdir -p "$(dirname "$path")" && printf '%s\n' "$1" > "$path"
-  git add -- "$path" && git_ci commit -qm "fix: $1" || fail "commit $1"
+  git add -- "$path" && git_ci commit -qm "fix(app): $1" || fail "commit $1"
   END="$(git rev-parse HEAD)"
 }
 
@@ -175,6 +226,7 @@ fix_check() {
   local code="$RC"
   FROM="$(held from)" || exit 1
   RC="$code"
+  [ "$RC" -ne 0 ] || BRIEF="$out"
 }
 
 # check_return <from> <to> <line> [<unrelated>] [<new finding row>]: what a checker returns.
@@ -183,19 +235,39 @@ check_return() {
     "$1" "$2" "$3" "${4:-none}" "${5:-none}"
 }
 
-# checked <agent> <line> [<unrelated>] [<new finding row>]: a fresh checker answers the round.
-checked() {
+# brief_lines <fixed|open>: what the brief fr printed last asks a checker for: a line per finding,
+# each file it lists given to the first one. It reads the brief alone.
+brief_lines() {
+  printf '%s\n' "$BRIEF" | awk -v state="$1" '
+    { sub(/^  /, "") }
+    /^Changed files:$/ { listing = 1; next }
+    listing && /^- / { files = files (files == "" ? "" : ", ") substr($0, 3); next }
+    { listing = 0 }
+    / \| <files>$/ { split($0, part, " | "); sub(/ \|.*/, "", part[1])
+                     print part[1] " | " state " | " (n++ ? "none" : files) }'
+}
+
+# obeyed <agent> <fixed|open> [<new finding row>]: a fresh checker that does what the brief says.
+# It looks at the diff, and every file it sees there is one the brief lists or one of fr's own.
+obeyed() {
+  local from to path lines
+  from="$(printf '%s\n' "$BRIEF" | sed -n 's/^  from: //p')" to="$(printf '%s\n' "$BRIEF" | sed -n 's/^  to: //p')"
+  while IFS= read -r path; do
+    printf '%s\n' "$BRIEF" | grep -qxF "  - $path" && continue
+    case "$path" in "$ART"/* | docs/acceptance/*) ;; *) fail "the brief does not list $path: $BRIEF" ;; esac
+  done < <(git diff --no-renames --name-only "$from" "$to")
+  lines="$(brief_lines "$2")"
+  [ -n "$lines" ] || fail "the brief asks for no line: $BRIEF"
   session dispatch "$1" general-purpose
-  session answer "$1" "$(check_return "$FROM" "$END" "$2" "${3:-}" "${4:-}")"
+  session answer "$1" "$(check_return "$from" "$to" "$lines" none "${3:-none}")"
 }
 
 # resolve_review <reviewer> [<id>:<state>...]: the review's record, its findings tagged `in`.
 resolve_review() {
-  local reviewer="$1" place="" name="$STEP" one fid state resolves=""; shift
+  local reviewer="$1" place="" one fid state resolves="" record; shift
   [ "$STEP" = lens-review ] && reviewer="tests=$reviewer" place=", global: true"
   [ "$STEP" = review-phase ] && place=", phase: 1"
-  [ -n "$ITEM" ] && name="${STEP}__${ITEM/\//-}"
-  local record="$ART/runs/$RUN.records/$name.yaml"
+  record="$(record_file "$STEP" "$ITEM")" || exit 1
   mkdir -p "$(dirname "$record")"
   {
     printf 'schema_version: %s\nrun: %s\nstep: %s\n' "$RECORD_VERSION" "$RUN" "$STEP"
@@ -216,7 +288,8 @@ resolve_review() {
 # refused <pattern> <what> <command...>: the command exits 2, says <pattern>, and leaves the
 # cursor byte for byte as it was.
 refused() {
-  local pattern="$1" what="$2" cursor="$ART/runs/$RUN.yaml" before; shift 2
+  local pattern="$1" what="$2" cursor before; shift 2
+  cursor="$(cursor_file)" || exit 1
   before="$(git hash-object "$cursor")"
   "$@"
   require_exit 2 "$what: $out"

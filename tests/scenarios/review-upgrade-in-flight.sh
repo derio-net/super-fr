@@ -41,7 +41,7 @@ for kind in phase_review debug_review; do
   fix one
   fix_check "$FID"
   require_exit 0 "$out"
-  checked checker-1 "$FID | fixed | src/fix.py"
+  obeyed checker-1 fixed
   resolve_review reviewer-1 "$FID:fixed"
   require_exit 0 "$out"
 done
