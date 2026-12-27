@@ -128,8 +128,11 @@ rows:
       way to finish a review after a fix as fr's briefs and refusals do.
     origin:
     - spec:2026-12-batch-review-convergence#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_one_procedure
+    status: ci
+    notes: The installed skills are compared with the printed brief and refusals; walked
+      on the installed build
     verify: candidate
     scenario: tests/scenarios/review-one-procedure.sh
