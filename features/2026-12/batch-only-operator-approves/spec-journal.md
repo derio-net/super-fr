@@ -371,3 +371,8 @@ run_kind: candidate
 ### leftovers-feat-batch-only-operator-approves-bb46486894d9-6aa6afd6 · decision · Hand off leftovers-feat-batch-only-operator-approves-bb46486894d9-6aa6afd6
 
 The operator: one follow-up issue for the GitLab and Gitea label reads (phase2-round-10); this change moves on.
+
+<!-- fr:journal kind=decision scope=spec id=leftovers-feat-batch-only-operator-approves-bb46486894d9-6aa6afd6-2 created=2026-12-27T06:41:27+00:00 decided_by=operator -->
+### leftovers-feat-batch-only-operator-approves-bb46486894d9-6aa6afd6-2 · decision · Hand off
+
+One follow-up issue for the GitLab and Gitea label reads (phase2-round-10). The operator was asked twice, because leftovers-feat-batch-only-operator-approves-bb46486894d9-6aa6afd6 was recorded under a title fr does not read.
