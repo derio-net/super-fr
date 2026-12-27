@@ -1257,6 +1257,24 @@ with new reviewers. A second lens review's leftovers are not sent back: delivery
 refuses them. Lens finding numbers carry on from the last one, so the second
 review never reuses an id.
 
+#### What happens when a review finds a defect?
+
+Phase reviews, lens reviews and fr-debugging's review work the same way. The review stays
+open while its findings are fixed, and only the fix is read again. The agent commits the
+fix and runs `fr run fix-check`. That prints a brief for a **checker**, an agent that
+reads only the change since the last checked commit and says of each finding whether it
+is fixed. Most checkers must be fresh agents; the agent that wrote the fix never counts.
+A finding counts as fixed only when a checker says so. A change that no finding explains
+voids the review, which is then issued again.
+
+A review gets at most 3 rounds. After that, fr asks you once: mark what is still open as
+known defects, which the pull request lists and close-out files as issues, or allow one
+more round. When a review is issued again, fr keeps its findings in the journal, gives the
+new reviewer the next free numbers, and lists the earlier findings for it to answer. A
+finding that comes back gets a new number that names the old one, and fr counts the two as
+one. The [workflow shapes reference](../reference/workflow-shapes.md#when-a-review-finds-a-defect)
+has the details.
+
 ### 8. Why does delivery stay a draft? (`deliver`)
 
 The agent opens one **draft pull request**, a visible change that GitHub marks as

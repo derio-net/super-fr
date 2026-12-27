@@ -295,7 +295,14 @@ def closed_findings_witness(
         Say(
             "  A review is received, not just requested "
             "(`superpowers:receiving-code-review`): verify each finding, then fix it with "
-            "a test or refute it with reasoning — never drop it. Close each one:",
+            "a test or refute it with reasoning — never drop it."
+            + (
+                ""
+                if target.scope == "spec"
+                else " A fix is checked before it is closed fixed: commit it and run `fr run "
+                "fix-check` with its id, one of at most 3 rounds."
+            )
+            + " Close each one:",
             soft_wrap=True,
         ),
     ]

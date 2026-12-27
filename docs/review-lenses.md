@@ -165,8 +165,14 @@ files it examined. Its findings carry the lens in their id (`l-security-r1`).
 Findings are handled as a phase review's findings are. They are fixed with a test, refuted
 with reasons, or filed as out of scope.
 
-A reviewer numbers its findings after the highest `l-<lens>-r<k>` in the plan journal. Thus
-a second lens review does not use an id again.
+A fix is not reviewed again by a lens reviewer. It is checked in a fix check, as a phase
+review's fix is (see [workflow shapes](reference/workflow-shapes.md#when-a-review-finds-a-defect)).
+One round may name findings of several lenses, and its brief carries the text of each of
+those lenses.
+
+A reviewer numbers its findings from the next free `l-<lens>-r<k>` its rule names, counted
+over the plan journal and over what the lens's reviewers returned before. Thus no lens
+review uses an id again.
 
 A lens finding with the `in` tag that the run files as out of scope without your answer is a
 leftover. One time in each run, fr then adds a lens leftovers phase to the plan. The run goes

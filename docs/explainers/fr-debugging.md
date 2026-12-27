@@ -226,6 +226,16 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    can stay. A fix has no phase loop, so no extra phase is added for it. The agent's own
    notes use ids that do not look like a reviewer's, and fr refuses a `d-r<k>` that the
    reviewer did not return.
+
+   When the agent fixes a finding, the review stays open and only the fix is read again.
+   The agent commits the fix and runs `fr run fix-check`, which prints a brief for a
+   checker. Most checkers must be fresh agents, and the one that wrote the fix never counts.
+   A finding is recorded fixed only when a checker says so. A change that no finding
+   explains voids the review. After 3 rounds fr asks you once: mark what is still open as
+   known defects, filed at close-out, or allow one more round. If the review is abandoned
+   or issued again, its findings stay in the debug journal, and the next reviewer answers
+   each open one. The [workflow shapes reference](../reference/workflow-shapes.md#when-a-review-finds-a-defect)
+   has the whole procedure.
 5. **Push on the host**, and confirm that `git rev-list --count @{u}..HEAD` prints `0`.
    Every journal entry is a local commit that nothing pushes. Under `repo` those commits
    are on the branch, and left unpushed, the PR merges without its review record. Under

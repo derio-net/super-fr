@@ -1,0 +1,5 @@
+reviewed: 2026-12-27
+pages:
+  docs/explainers/fr-devops-gate.md: "batch review convergence: the reviewed head is now the last checked commit of a review; the page's words about the reviewed head still hold"
+  docs/explainers/fr-triage.md: "batch review convergence: a planless debug fix is covered by its checked code; the page does not describe that comparison"
+  docs/reference/dispatch-lifecycle.md: "batch review convergence: a review waiting for its fix check is one more reason a ticket waits; the page lists no reasons"
