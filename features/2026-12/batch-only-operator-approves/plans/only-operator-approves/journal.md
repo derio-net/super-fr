@@ -1737,3 +1737,15 @@ A train with an unread member stays as it is and lands nothing; an unread PR joi
 ### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: The release checker reads any failed permission read whose text contains "404" (such as a rate limit naming a user ID) as no write access, so a passed gate is held as a fact instead of unknown
 
 The checker matches `http 404` or `not found`, as fr's client does. The rate-limit text is a row of gate_pass_table. ca63f19c5f
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-27T08:34:14+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · When who added the label was not read, the board moves a validly recorded approval to Needs you as "its label does not count", the operator's move, though nothing is owed
+
+**l-errors-r4: low. `packages/fr/src/fr/triage/views.py:558`, `readiness.py:436` and `:566`**
+- **What goes wrong:** when the read of who added the label fails, the board asks the operator to act on an approval that is already recorded and valid.
+- **Case (I ran it):** a recorded approval and HTTP 500 on the label events.
+  - The card moves from "Approved, merges next" (the driver's move) to "Ready for approval" (the operator's move).
+  - "Needs you" says "PR #20 is green, but its label does not count: … could not read the label events".
+- **Effect:** one bad spell of the forge lists every approved green PR this way, although nothing is owed. By reading, `merge_refusal` also opens with "not approved" for such a PR.
+- **Fix:** use the same unread mark as in r2. Say "whether its label counts was not read; the next pass reads it again", make it the driver's move, and add no `approve-pr` need. `phase2-round-21` fixed the same fault for gates.
+- **Scope:** in, because recorded approvals did not depend on a forge read before.
