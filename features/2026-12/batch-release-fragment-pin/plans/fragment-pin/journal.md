@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=6 -->
+<!-- fr:journal-schema=7 -->
 # Journal: 2026-12-batch-release-fragment-pin--fragment-pin
 
 <!-- fr:journal kind=decision scope=plan id=fragment-reader-takes-the-head-per-call created=2026-12-27T10:11:26+00:00 phase=1 -->

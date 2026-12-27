@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=6 -->
+<!-- fr:journal-schema=7 -->
 # Journal: 2026-12-batch-release-fragment-pin
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-12-27T07:57:50+00:00 input=true -->

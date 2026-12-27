@@ -1,4 +1,4 @@
-schema_version: 14
+schema_version: 15
 run: 2026-12-batch-release-fragment-pin
 workflow: fr-goal-light@2
 branch: feat/batch-release-fragment-pin
