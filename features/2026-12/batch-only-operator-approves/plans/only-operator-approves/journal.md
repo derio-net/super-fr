@@ -1835,3 +1835,13 @@ Four cases go through `merged_facts` and `waiting_prs`; each named mutation fail
 ### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: approval-shell-guard.sh prints ok and exits 0 without bun, so CI's test shards pass the four-harness scenario without running its OpenCode and omp part, where the other omp scenarios exit 3 and report a skip
 
 Without bun the scenario exits 3 and its test skips; CI's bun job runs it with FR_REQUIRE_BUN=1. c0828ba388
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-27T08:35:43+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-devops-gate.md says stage 6 stops on a gate:ops-post-passed label that does not count, but stage 6 passes the gate again, as ops.md says
+
+**l-docs-accuracy-r1 · low · `docs/explainers/fr-devops-gate.md:160-162`**
+- **Page:** an unrecorded `gate:ops-post-passed` label counts only when it counts at all and nothing holds the gate; "otherwise stage 6 stops and names what holds it".
+- **Code:** a label that does not count is read as its hold (`Gate.labels`, `packages/fr/src/fr/ops/gate.py:802-825`). `_pass_labelled` is then false, and `stage_6` (`ops/gate.py:2412`) goes on to run `fr gate pass`. It stops only when something is still owed.
+- **Case:** someone swaps the label in by hand and every op and step is recorded. The page says stage 6 stops, but it passes the gate again. `docs/ops.md:722-723` says the opposite of this page and is right.
+- **Fix:** end with "If something still holds the gate, stage 6 stops and names it. If only the label does not count, stage 6 passes the gate again."
+- **Scope:** in, because this change added the "counts at all" condition in front of the old "otherwise".
