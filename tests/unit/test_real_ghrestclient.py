@@ -1698,6 +1698,30 @@ def test_branch_moves_reads_a_page_only_when_the_caller_goes_past_the_last(
     _assert_rest_only(fake)
 
 
+@pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
+def test_branch_moves_reads_as_many_pages_as_it_is_asked_to(
+    which: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-batch-release-fragment-pin R2a (review p1-r29): 31 pages are one more than the
+    default limit, and a release asks for 500."""
+    from fr.ghclient import RELEASE_PAGE_CAP
+    from fr.placement.pushlog import PushLogCutError
+
+    client = _both(FixtureGh(), monkeypatch)[which]
+
+    def page(self: Any, repo: str, branch: str, cursor: str | None) -> tuple[list[Any], str | None]:
+        n = int(cursor or 0)
+        entry = {"id": n, "activity_type": "push" if n < 30 else "branch_creation",
+                 "before": f"{31 - n - 1:040d}", "after": f"{31 - n:040d}",
+                 "timestamp": f"2026-12-20T10:{59 - n}:00Z"}  # fmt: skip
+        return [entry], str(n + 1) if n < 30 else None
+
+    monkeypatch.setattr(type(client), "_activity_page", page)
+    assert len(list(client.branch_moves(REPO, "fr", RELEASE_PAGE_CAP))) == 31
+    with pytest.raises(PushLogCutError):
+        list(client.branch_moves(REPO, "fr"))
+
+
 def test_branch_moves_end_after_the_creation() -> None:
     from fr.ghclient import branch_moves_of
 

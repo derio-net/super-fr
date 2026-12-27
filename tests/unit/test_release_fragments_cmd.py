@@ -77,6 +77,18 @@ def test_pages_that_end_before_the_oldest_merge_are_a_refusal(box: Sandbox) -> N
     assert "did not exist" not in result.output
 
 
+def test_a_log_of_more_pages_than_an_approval_reads_is_read_whole(box: Sandbox) -> None:
+    """Review p1-r29: the release's own page limit, not the 30 of the other readers."""
+    first = box.fr("2026-12-20T10:00:00Z")
+    last = [box.fr(f"2026-12-20T11:{n:02d}:00Z") for n in range(31)][-1]
+    pages = box.pages(per_page=1)
+    assert len(pages) == 32
+    prs = [merged(5, "2026-12-20T10:30:00Z")]
+    result = _run(box, _doc(box, prs, last, pages=pages))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["prs"][0]["frCommit"] == first
+
+
 @pytest.mark.parametrize(
     "doc",
     [

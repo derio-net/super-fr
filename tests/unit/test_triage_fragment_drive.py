@@ -589,6 +589,30 @@ def test_a_failed_read_becomes_a_need_only_once_it_lasted_for_stall_hours(
     assert cause is not None and cause.since == NOW + timedelta(hours=5)
 
 
+def test_a_placement_that_cannot_be_read_holds_the_approval(
+    rig: Rig, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R9 (review p1-r29): whether the fragment is on `fr` is then unknown, so the approval is
+    judged by it, never without it."""
+    from fr.settings import SettingsError
+    from fr.triage.approval import undecided
+
+    rig.fr.push("2026-12-20T10:00:00Z", FILES)
+    rig.driver.run_pass()
+    assert len(rig.approvals()) == 1
+
+    def broken() -> Any:
+        raise SettingsError("fr-config:.fr/settings.yaml is not valid YAML")
+
+    monkeypatch.setattr(checkout, "view", broken, raising=False)
+    rig.driver.run_pass()
+    verdict = rig.driver._told[REPO, "b1"].verdict
+    cause = undecided(verdict)
+    assert isinstance(verdict, Held) and cause is not None
+    assert "the placement of" in cause.why and "is not valid YAML" in cause.why
+    assert len(rig.approvals()) == 1  # held, not voided
+
+
 def test_a_snapshot_outside_a_pass_reads_its_own_log(rig: Rig) -> None:
     rig.fr.push("2026-12-20T10:00:00Z", FILES)
     facts = rig.world.facts()
