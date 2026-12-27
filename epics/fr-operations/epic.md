@@ -12,11 +12,26 @@ and scope, visible ranking reasons and freshness, and readable history. Separate
 observed progress from a session merely being present, and from an agent's assessment.
 Show who can act next, what changed, and when information was last available.
 
+The local design explored so far puts Roadmap in the main navigation, alongside
+Overview, Issues, Operations, Origins, Architecture and History. Roadmap explains
+the priority and progress of features and epics; Issues keeps its own compact filters
+and separate pull request view. Use OR within a filter, AND across filters, and show
+total and matching counts. Keep completed work out of the default view without
+treating missing evidence as completion.
+
+Operations replaces Batches. Its default Flow combines batch rows and workflow
+progress with separate PR and queue checks. Keep Kanban available. Follow an item
+across stages; inspect it in a shared resizable drawer without losing the list.
+History opens on an execution timeline. Replay from a selected point preserves
+the selection and distinguishes recorded events from reconstruction and gaps.
+
 Explore continuous work from a prioritised backlog within operator limits. Keep release
 safety visible even if planning no longer happens one wave at a time. Distinguish code
 landing, release eligibility, a published stable version and completion of outstanding
 verification. Consider event delivery and remote access separately from the local view,
 including cost, privacy and authority. The delivery boundaries are still open.
+Explore per-repository limits within shared host capacity and independent release
+progress across a scope unless repositories have an explicit dependency.
 
 
 ## Vocabulary
@@ -37,6 +52,7 @@ including cost, privacy and authority. The delivery boundaries are still open.
 | ID | Decision | Journal |
 |----|----------|---------|
 | D1 | During stabilisation and until the stable tag is confirmed, admit candidate fixes and changes that add no new stable-blocking gates. Hold unrelated changes that introduce such gates. Development and PR checks can continue within operator limits. A failed or unreadable required gate blocks stable; a deadline prompts investigation, not a waiver. | stable-admission |
+| D2 | Target a stable release for each wave. As slots free up, later waves may build and run PR checks, but their PRs introducing new stable blockers stay outside the queue until the prior wave clears and its stable release is published. | wave-release-goal |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -45,7 +61,7 @@ including cost, privacy and authority. The delivery boundaries are still open.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q2 | What triggers stabilisation so a continuous stream of gated changes cannot postpone it indefinitely? | |
+| Q3 | Should Roadmap include unpublished wayfinding charts, and if so should they compete for rank with tracked work or appear separately? | |
 
 ## Non-goals
 
