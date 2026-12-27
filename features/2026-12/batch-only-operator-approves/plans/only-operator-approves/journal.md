@@ -1932,3 +1932,8 @@ An unread approval keeps the PR's last queue comment and its place in `queued`, 
   - In `fr-triage.md`, limit the last two sentences to a repo with the list. Add that without one, the label shows as not counted, in the Reviewer lane and as a Need.
   - In `fr-wave-driver.md`, add "in a repo with an `approvers:` list" to the failed-read reason.
 - **Scope:** in, because the fix for `l-errors-r4` wrote these sentences without that condition.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-27T09:34:27+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: fr-triage.md and fr-wave-driver.md say a PR whose label adder was not read stays out of the Reviewer lane, is no Need and shows as waiting, but in a repo without approvers: it is in the Reviewer lane, is a Need and shows unapproved
+
+Both pages say what a repo with the list shows and what one without it shows. 77e55f472a
