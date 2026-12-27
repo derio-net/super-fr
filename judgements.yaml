@@ -36407,6 +36407,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-27T11:37:00.339990Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -50653,6 +50660,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-27T11:37:07.419987Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -53400,6 +53414,16 @@ batches:
     pr: 2267
     head: 067c5584dde7e56cf1dba72d2dc44c8474cab821
     patch_id: 9990d8b98210b5f0b4f4d7120625122f4c5ae9a3
+  - kind: closeout
+    at: '2026-12-27T11:37:35.336618Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-only-operator-approves
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-27T11:37:49.627381Z'
+    keys:
+    - super-fr#1798
+    - super-fr#2006
 - id: release-fragment-pin
   title: A release uses the fragment that was reviewed
   ids:
@@ -58495,6 +58519,9 @@ queues:
   - kind: train_end
     at: '2026-12-27T11:31:01.596898Z'
     detail: 'the train ends: landed only-operator-approves'
+  - kind: queue_merged
+    at: '2026-12-27T11:36:36.936154Z'
+    main: 9f569c384bb3c805f918607e8cd75474be69be07
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
