@@ -2022,3 +2022,21 @@ I ran one throwaway probe of four cases, which passed. I did not run the repo's 
 ### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: fr-triage.md's table and fr-wave-driver.md say a recorded approval after a later push reads "not read" with nothing owed in a repo with approvers:, but after a force-push without preapproved-fr the board shows it not counted, in the Reviewer lane, with a Need to label again
 
 The table is gone. The page gives the three answers a page shows, says that the driver decides, and that a page can ask for a label the driver still counts.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-27T10:24:55+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · fr-triage.md says the row about who added the label wins over a later push in a repo with approvers:, which reads as approved for a listed login's label after a push, but the board shows it as not read (recorded) or not counted (none)
+
+**l-docs-accuracy-r9 · low · `docs/explainers/fr-triage.md:555-557`**
+- **Page:** "When two rows fit in a repo with the list, the one about who added the label wins."
+- **Problem:** every label has an adder, so one of the three adder rows always fits. By this rule the two "a commit was pushed" rows never apply in a repo with the list.
+- **Case (I ran it):** a listed login added `approved-fr`, and a commit was pushed later. The rule gives "approved" both times, but the board shows:
+
+| Approval | Board shows | Lane and Need |
+|---|---|---|
+| recorded | not read (`approval-unread`) | none |
+| none | not counted | Reviewer lane, and a Need |
+
+- **Code:** `judge_label` refuses for the adder only when the adder does not count or was not read (`packages/fr/src/fr/triage/approval.py:409`). For an approver's label, the push decides. `packages/fr/src/fr/triage/board_reads.py:254` then turns a recorded one into "not read".
+- **Effect:** a listed login's label followed by a push is an ordinary case, and the page's own rule gives the wrong answer for it.
+- **Fix:** "In a repo with the list, a row about another account, or about an adder that was not read, wins over a later push. When an account that may approve added the label, the later push wins." The next sentence, about a repo without the list, can stay.
+- **Scope:** `in`, because 7a104458db wrote this sentence.
