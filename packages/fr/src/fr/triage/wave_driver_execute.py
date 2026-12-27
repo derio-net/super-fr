@@ -292,7 +292,7 @@ class ExecuteMixin(DriverState):
         # the plan's own count: the executor and the planner read one cap rule (R1, R2)
         self._plan_occupants = plan.occupants
         in_flight = len(plan.occupants)
-        tried: set[str] = set()  # the repos whose executor tried to build a slot
+        tried: set[str] = set()  # the repos that keep a refused build: one was tried, or waits
         left: dict[str, str] = {}  # #2181: repo -> what its executor left of a release train
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
@@ -318,7 +318,7 @@ class ExecuteMixin(DriverState):
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
                                 acted = acted or line not in executor.quiet  # p2-r3
-                            if executor.build_tried:
+                            if executor.build_tried or qplan.unread:  # or its train waits
                                 tried.add(qplan.repo)
                             if executor.release_left:
                                 left[qplan.repo] = executor.release_left

@@ -144,6 +144,22 @@ def test_an_asked_number_the_program_does_not_make_builds_nothing(tmp_path: Path
     assert seen == [] and w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
 
 
+def test_an_asked_number_the_program_answers_none_to_ends_the_ask(tmp_path: Path) -> None:
+    """Lens l-tests-r13: an ask that never ends would hold every train of pull requests."""
+    from fr.triage.queue_exec import ReleaseAnswerError
+    from fr.triage.queue_release_exec import build_release_train
+
+    from tests.integration.test_queue_build import _run
+
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": 'print(\'{"schema": 1, "release": "none"}\')\n'})
+    w.fetch()
+    with pytest.raises(ReleaseAnswerError, match="made no release 9.9.9"):
+        build_release_train(w.checkout, w.main(), scope=SCOPE, scratch=w.scratch, run=_run(),
+                            slot=1, lease=None, now=_now, record=lambda e: None,
+                            version="9.9.9")  # fmt: skip
+
+
 def test_the_landing_slots_release_is_computed_again_before_the_push(tmp_path: Path) -> None:
     """R53a: the same inputs give the same release; changed ones are said, and land nothing."""
     from fr.triage.queue_release import ReleaseInputs

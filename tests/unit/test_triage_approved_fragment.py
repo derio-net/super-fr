@@ -546,7 +546,15 @@ def test_a_file_planted_after_the_approval_holds_it_and_builds_no_slot(quiet: Pr
 
 @pytest.mark.parametrize(
     ("odd", "shown"),
-    [("\x01", "\\x01"), ("\u2066", "\\u2066"), ("\u200b", "\\u200b"), ("\udce9", "\\udce9")],
+    [
+        ("\x01", "\\x01"),
+        ("\u2066", "\\u2066"),
+        ("\u200b", "\\u200b"),
+        ("\udce9", "\\udce9"),
+        ("\ufe0f", "\\ufe0f"),
+        ("\u3164", "\\u3164"),
+        ("\u0430", "\\u0430"),
+    ],
 )
 def test_a_planted_name_is_never_shown_as_the_approved_one(
     quiet: Product, odd: str, shown: str

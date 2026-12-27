@@ -279,10 +279,9 @@ def _cat_file(repo: Path, mode: str, blobs: list[str]) -> bytes:
 
 
 def _named(sha: str, rel: str) -> str:
-    """`<commit>:<path>` for a message: any writer of `fr` names the path, so a control
-    character or a byte that is not UTF-8 is shown as its escape."""
-    path = "".join(c if c.isprintable() else ascii(c)[1:-1] for c in rel)
-    return f"{sha[:12]}:{path}"
+    """`<commit>:<path>` for a message: any writer of `fr` names the path, so a character
+    that is not ASCII, or does not print, is shown as its escape."""
+    return f"{sha[:12]}:{ascii(rel)[1:-1]}"
 
 
 def _claims_of(

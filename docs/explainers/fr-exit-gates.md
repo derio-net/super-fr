@@ -294,9 +294,10 @@ closed without merging, the checker uses the landing date from Git and reads
 the pull request's labels from the forge.
 
 To request a particular number, use `fr triage queue release --version <X>`.
-It does not bypass a gate: while a gate holds the final, or its state cannot be read,
-an asked final is refused and the ask is dropped, shown as a Need. Ask again once the
-gate has passed.
+It does not bypass a gate: while a gate holds the final, an asked final is refused
+and the ask is dropped, shown as a Need. Ask again once the gate has passed. When a gate's state
+or a pull request cannot be read, nothing is made, but the ask stands and a later pass tries
+again.
 Neither the release workflow nor `fr release status` reads an old queue hold.
 
 ## How do you see what a run still owes?

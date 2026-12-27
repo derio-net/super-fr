@@ -529,7 +529,8 @@ class ReleaseUnreadError(MergeStopError):
 
 class ReleaseAnswerError(MergeStopError):
     """The release program's own answer: it does not make the release. It ends an ask for a
-    number (R52); any other failure says nothing of that number, so the ask stands."""
+    number (R52); any other failure says nothing of that number, so the ask stands. So does a
+    refusal while a gate could not be read (`ReleaseInputs.unknown`)."""
 
 
 _FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
@@ -598,6 +599,8 @@ def _release_commit(
                     raise
                 raise ReleaseProgramError(f"{exc} (exit {code}): {tail}") from None
         except ReleaseRefusedError as exc:
+            if inputs.unknown:  # a gate that was not read: the next pass may read it
+                raise MergeStopError(f"not built: {exc}; {inputs.unknown}") from None
             raise ReleaseAnswerError(f"not built: {exc}") from None
         except (GitError, OSError, ReleaseProgramError) as exc:
             raise MergeStopError(f"not built: {exc}") from None

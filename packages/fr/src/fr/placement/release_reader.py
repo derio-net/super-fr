@@ -20,7 +20,7 @@ from typing import Final
 from fr.artifacts import paths
 from fr.artifacts.layout import FEATURE_FILE, repo_rel
 from fr.artifacts.view import _git, _objects, _sizes
-from fr.placement.forms import plain
+from fr.placement.forms import plain_path
 from fr.settings import SettingsError
 
 CHANGE_FILE: Final = "change.yaml"
@@ -160,7 +160,9 @@ class ReleaseReader:
         sizes = _sizes(self._repo, todo) if todo else {}
         read: dict[str, Claim] = dict.fromkeys(todo, (None, None))
         if missing := [paths_of[blob] for blob in todo if blob not in sizes]:
-            raise SettingsError(f"git lists {commit[:12]}:{plain(missing[0])} and cannot read it")
+            raise SettingsError(
+                f"git lists {commit[:12]}:{plain_path(missing[0])} and cannot read it"
+            )
         small = [blob for blob in todo if sizes[blob] <= MAX_FEATURE_FILE]
         for blob, got in zip(small, _objects(self._repo, small), strict=True):
             if got is not None:

@@ -1614,8 +1614,32 @@ def test_a_release_program_that_answers_no_json_names_its_stderr(
         queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, inputs, [], "s" * 40,  # type: ignore[arg-type]
                                    set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
     assert ("ImportError" in str(raised.value)) is tail_said, raised.value
-    # only its own answer ends an ask (l-errors-r8)
+    # only its own answer ends an ask (l-errors-r8), and none while a gate was not read (r10)
     assert isinstance(raised.value, queue_exec.ReleaseAnswerError) is ("refused for" in out)
+    unread = replace(inputs, unknown="the labels of PR #7 were not read")
+    with pytest.raises(queue_exec.MergeStopError) as again:
+        queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, unread, [], "s" * 40,  # type: ignore[arg-type]
+                                   set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
+    assert not isinstance(again.value, queue_exec.ReleaseAnswerError)
+    if "refused for" in out:
+        assert "the labels of PR #7 were not read" in str(again.value)
+
+
+def test_a_refusal_nobody_asked_for_is_no_refused_ask(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lens l-tests-r14: an invalid fragment refuses a release-only train with no number."""
+    from fr.triage import queue_release_exec
+    from fr.triage.queue_exec import ReleaseAnswerError
+
+    def refuse(*a: Any, **k: Any) -> Any:
+        raise ReleaseAnswerError("not built: the release program refused: invalid fragment")
+
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=object())
+    monkeypatch.setattr(queue_release_exec, "waits_for_tag", lambda c, b: "")
+    monkeypatch.setattr(queue_release_exec, "build_release_train", refuse)
+    act = QueueAction("queue-release-train", REPO, "release what is owed", base="b0")
+    ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert events == [] and "invalid fragment" in ex.ports.refused[REPO].why
 
 
 @pytest.mark.parametrize("required", [["test"], []])
