@@ -502,7 +502,7 @@ def _to_keep(
     )
     filed = {e.id: e for e in entries if e.kind == "finding" and e.resolves is None}
     returned = found.findings if found is not None else {}
-    broken = _broken(found, target)
+    broken = standing_blocks(found, target)
 
     def row(f: Finding, *, renamed: bool = False) -> _Found:
         link = same_as_of(f.summary)
@@ -555,7 +555,7 @@ def _to_keep(
     return rows, others, notes
 
 
-def _broken(found: Returned | None, target: EvidenceTarget) -> list[Broken]:
+def standing_blocks(found: Returned | None, target: EvidenceTarget) -> list[Broken]:
     """The blocks fr cannot parse, less those of an agent that reviewed something else."""
     from fr.run.checkers import grammar_of
     from fr.run.evidence.review import foreign_block

@@ -394,13 +394,16 @@ def test_a_prior_finding_is_read_as_a_reviewer_spells_it(phase: Flow, line: str)
     ],
 )
 def test_a_broken_block_stands_unless_every_finding_of_it_is_repeated(
-    phase: Flow, broken: str
+    phase: Flow, broken: str, monkeypatch
 ) -> None:
+    """In a round over the same commits, which fr opened before it refused that."""
     start, end = _opened(phase)
     late, third = _second(phase), _third(phase)
     phase.review("reviewer-2", f"{late} | in | the same defect")
     _check(phase, "checker-1", start, end, new=broken.format(c=third))
-    _ok(phase.fix_check(late))
+    with monkeypatch.context() as older:
+        older.setattr("fr.run.fix_check.uncorrected", lambda *a, **k: [])
+        _ok(phase.fix_check(late))
     phase.session.resume("checker-1", "round 2")
     again = f"{third} | in | one" if "{c}" in broken else "none"
     _answer(phase, "checker-1", start, end, new=again)

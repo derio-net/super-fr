@@ -231,7 +231,8 @@ def unchecked_fixes(
     check that counted, only a checker's last answer `fixed` says so, never the record. A
     review without one is judged as before."""
     from fr.journal.model import effective_finding_states
-    from fr.run.review_lineage import lineage
+    from fr.run.evidence.review import send_back
+    from fr.run.review_lineage import lineage, standing_blocks
     from fr.run.review_return import owned_id_grammars
 
     attempt = units.last_attempt(state, key)
@@ -240,13 +241,24 @@ def unchecked_fixes(
         return None
     states = effective_finding_states(entries)
     answers = answers_of(ticket)
+
+    def then(way: str) -> str:
+        """`way`, after what a findings block fr cannot parse needs first (R3): nothing else
+        helps once it can no longer be corrected."""
+        blocks = standing_blocks(returned_findings(state, key, attempt, target), target)
+        if not blocks:
+            return way
+        first = f"First: {'; '.join(send_back(state, b) for b in blocks)}."
+        return first if any(b.final for b in blocks) else f"{first} Then: {way}"
+
     left_open = sorted(f for f, a in answers.items() if a == "open" and states.get(f) == "fixed")
     if left_open:
         return (
             f"{key}: refused — {', '.join(left_open)} recorded fixed, but the fix check's last "
-            "answer says open, or its fix was taken back since. Fix it and open a fix check for "
-            "it (where fr prints the same round again, its fix changed no code: send the "
-            "checker back to look once more), or record it open."
+            "answer says open, or its fix was taken back since. "
+        ) + then(
+            "Fix it and open a fix check for it (where fr prints the same round again, its fix "
+            "changed no code: send the checker back to look once more), or record it open."
         )
     grammars = owned_id_grammars(target)
     # An earlier finding that is fixed is answered by its reviewer, not by a check (R16).
@@ -262,9 +274,11 @@ def unchecked_fixes(
     if unread:
         return (
             f"{key}: refused — {', '.join(unread)} recorded fixed, but no fix check of this "
-            "review says so. Name it in the next one (`fr run fix-check ... --fixes`; when no "
-            "code changed since the checked commit, that round reads the whole checked change "
-            "again), or record it open."
+            "review says so. "
+        ) + then(
+            "Name it in the next one (`fr run fix-check ... --fixes`; when no code changed since "
+            "the checked commit, that round reads the whole checked change again), or record it "
+            "open."
         )
     return None
 
@@ -413,6 +427,11 @@ def open_round(
             # with the round that replaces it, so a transcript lost later loses no finding.
             replaced = ",".join(f"{fid}:{scope}" for fid, scope in standing.raised)
     start, end, findings = _wanted(key, ticket, tree, head, fixes)
+    if first := uncorrected(state, returned, [e.id for e in entries], start, end):
+        raise RunStateError(
+            f"{key}: no further round over {start[:12]}..{end[:12]} while this stands, for fr "
+            "would take what its agent says next for an answer to that round: " + "; ".join(first)
+        )
     if not has_commit(root, start):
         raise RunStateError(
             f"{key}: this repository no longer holds the checked commit {start[:12]}, so there is "
@@ -432,6 +451,22 @@ def open_round(
     )
     results = {**round_.results(), **allowed, **({"replaced": replaced} if replaced else {})}
     return _written(root, state, key, held, ticket, results, target, returned, env)
+
+
+def uncorrected(
+    state: RunState, returned: Returned, taken: list[str], start: str, end: str
+) -> list[str]:
+    """What an agent that checked `start..end` returned and has to return again, before another
+    round over these commits opens: a findings block fr cannot parse, or an id used twice."""
+    from fr.run.evidence.review import send_back
+
+    twice = {
+        clash.first.id
+        for clash in returned.clashes
+        if (r := clash.second.check) is not None and (r.start, r.end) == (start, end)
+    }
+    blocks = [send_back(state, b) for b in returned.broken if b.about(start, end)]
+    return [*blocks, *(returned.clash_lines(taken, twice) if twice else ())]
 
 
 def _wanted(

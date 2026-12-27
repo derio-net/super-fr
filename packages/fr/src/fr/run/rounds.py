@@ -125,6 +125,9 @@ class Standing:
     round over the same code that names more of them, and none but them, may take its place.
     A finding a check of this very code raised is never one: it may be about the change that
     voids the round, which only a whole review reads."""
+    blocks: tuple[str, ...] = ()
+    """What to do about each findings block over its commits that fr cannot parse
+    (`fr.run.evidence.review.send_back`): before another round over them opens."""
     gone: bool = False
     """The repository no longer holds its commits: nobody can check it again."""
 
@@ -140,7 +143,8 @@ class Standing:
             return [
                 f"{self.agents[0]} answered it: {self.answers.replace(',', ', ')}{raised}. "
                 "Resolve the review; or fix what is open, commit, and check that "
-                f"(`{commands.check()}`)."
+                f"(`{commands.check()}`).",
+                *self._first(),
             ]
         said = {
             "agents": ", ".join(self.agents),
@@ -156,15 +160,19 @@ class Standing:
         if self.gone:
             then = "Abandon and reissue the review (`{abandon}`, then `{advance}`)."
         head = self.rule.says.format(**said)
-        more = []
+        more = self._first()
         if here and self.unnamed:
             whole = commands.check((*self.round.findings, *self.unnamed))
-            more = [
-                f"Or, when the change also fixes {' or '.join(self.unnamed)}, which the round did "
-                f"not name: name that too, and a fresh checker judges every file anew (`{whole}`, "
+            more += [
+                f"{'Then' if more else 'Or'}, when the change also fixes "
+                f"{' or '.join(self.unnamed)}, which the round did not name: name "
+                f"that too, and a fresh checker judges every file anew (`{whole}`, "
                 "less what it does not fix)."
             ]
         return [head, *(f"- {why}" for why in self.why), then.format(**said), *more]
+
+    def _first(self) -> list[str]:
+        return [f"But first: {block}." for block in self.blocks]
 
     def refusal(self, commands: Commands, *, here: bool = True) -> RunStateError:
         head, *more = self.lines(commands, here=here)
@@ -196,6 +204,7 @@ def classify(
     each other; and an answer that may have been given and cannot be read is said to be so
     before one that is there and wrong."""
     from fr.run.code_tree import changed_between, has_commit, merges_between
+    from fr.run.evidence.review import send_back
     from fr.run.telemetry import parse_timestamp
 
     ticket = attempt.ticket
@@ -225,6 +234,8 @@ def classify(
         views, state, key, parse_timestamp(attempt.dispatched), rounds_of(attempt), target
     )
     findings = returned.findings.values() if returned else ()
+    broken = returned.broken if returned else ()
+    blocks = tuple(send_back(state, b) for b in broken if b.about(round_.start, round_.end))
     judged = [(c, *return_problems(c.block, round_, changed)) for c in read.claims]
     void = [(c.agent, f"{c.agent}: {why}") for c, whys, _m in judged for why in whys]
     if merges:
@@ -240,20 +251,22 @@ def classify(
         ]
         return Standing(
             "void", round_, _once(w for _a, w in void), _once(a for a, _w in void),
-            raised=raised, unnamed=() if merges else tuple(sorted(unnamed)),
+            raised=raised, unnamed=() if merges else tuple(sorted(unnamed)), blocks=blocks,
         )  # fmt: skip
     whole = [c for c, _void, malformed in judged if not malformed]
     if len({c.block.said(changed) for c in whole}) > 1:
-        return Standing("differing", round_, agents=tuple(c.agent for c in whole), raised=raised)
+        agents = tuple(c.agent for c in whole)
+        return Standing("differing", round_, agents=agents, raised=raised, blocks=blocks)
     if whole:
         checker = whole[0]
-        return Standing("answered", round_, (), (checker.agent,), checker.block.answers(), raised)
+        said = checker.block.answers()
+        return Standing("answered", round_, (), (checker.agent,), said, raised, blocks=blocks)
     wrong = [(c.agent, f"{c.agent}: {why}") for c, _v, whys in judged for why in whys]
     wrong += [(agent, f"{agent}: {why}") for agent, why in read.broken]
     whys = _once(w for _a, w in wrong)
     if read.unread:
-        return Standing("unreadable", round_, whys, read.unread)
-    return Standing("malformed", round_, whys, _once(a for a, _w in wrong))
+        return Standing("unreadable", round_, whys, read.unread, blocks=blocks)
+    return Standing("malformed", round_, whys, _once(a for a, _w in wrong), blocks=blocks)
 
 
 def _once(items: Iterable[str]) -> tuple[str, ...]:

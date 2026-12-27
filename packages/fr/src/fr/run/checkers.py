@@ -389,8 +389,12 @@ class Broken:
     check: Round | None = None
     """The round it was given in; None in a whole review."""
     final: bool = False
-    """It can no longer be corrected: the agent answered a later round over the same commits, so
-    what it says now is an answer to that one, and a line here gave no id to hold it against."""
+    """It can no longer be corrected: a later round over the same commits is open, so what the
+    agent says now is an answer to that one, and a line here gave no id to hold it against."""
+
+    def about(self, start: str, end: str) -> bool:
+        """Whether it was given in a round over `start..end`."""
+        return self.check is not None and (self.check.start, self.check.end) == (start, end)
 
     @property
     def block(self) -> str:
@@ -560,10 +564,10 @@ def collect(
             try:
                 rows = parse_review_findings(answer, id_re=grammar, id_hint=hint)
             except ReviewFindingsBlockError as e:
-                later = _later_answers(a, round_) if round_ is not None else []
                 ids = _ids_of(answer, grammar)
+                later = _later_answers(a, round_) if round_ is not None else []
                 if ids is None or not any(_repeats_all(ids, text, grammar) for text in later):
-                    final = bool(later) and ids is None
+                    final = ids is None and round_ is not None and _asked_again(rounds, round_)
                     broken.append(Broken(a.agent, str(e), answer, round_, final))
                 continue
             claims += [
@@ -593,13 +597,19 @@ def collect(
     )
 
 
+def _again(later: Round, round_: Round) -> bool:
+    """Whether `later` was opened after `round_`, over the same commits."""
+    same = (later.start, later.end) == (round_.start, round_.end)
+    return same and later.opened_at > round_.opened_at
+
+
+def _asked_again(rounds: tuple[Round, ...], round_: Round) -> bool:
+    return any(_again(r, round_) for r in rounds)
+
+
 def _later_answers(a: AgentReturn, round_: Round) -> list[str]:
     """What `a` answered to a later round over the commits of `round_`."""
-    return [
-        text
-        for text, _at, r in a.checks
-        if r.opened_at > round_.opened_at and (r.start, r.end) == (round_.start, round_.end)
-    ]
+    return [text for text, _at, r in a.checks if _again(r, round_)]
 
 
 def _ids_of(broken: str, grammar: re.Pattern[str]) -> list[str] | None:
