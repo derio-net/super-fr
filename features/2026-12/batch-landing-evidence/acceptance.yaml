@@ -34,9 +34,11 @@ rows:
     - spec:2026-12-batch-landing-evidence#R4
     - spec:2026-12-batch-landing-evidence#R6
     - spec:2026-12-batch-landing-evidence#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_landing_drive.py#test_an_unknown_landing_labels_nothing_passes_nothing_and_says_so_once
+    status: ci
+    notes: Unit tests in CI on sandbox repositories, under quiet, stealth and repo.
     verify: none
   - id: the-landing-is-kept
     capability: Wave driver gates
