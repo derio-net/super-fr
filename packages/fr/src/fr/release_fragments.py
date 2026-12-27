@@ -244,7 +244,8 @@ def _previous(
     not exist yet, the oldest commit the log knows when it does not reach back that far, and
     `_NONE` when there was no such merge. A log whose newest move is before *cap* may miss a
     later push, and is refused as `_capped` refuses it. *limited*: only merges before *pr*'s
-    count (a slot's PR has not merged, so every earlier one does)."""
+    count (a slot's PR has not merged, so every earlier one does). Which of two merges is the
+    earlier is `_merged_before`'s."""
     key = head_key(pr)
     if key is None:
         return _NONE
@@ -254,12 +255,16 @@ def _previous(
     limit = parse_aware(str(pr.get("mergedAt") or "")) if limited else None
     if limited and limit is None:
         raise PlaceError(pr.get("number"), f"its merge time {pr.get('mergedAt')!r} cannot be read")
+    # a PR that both name is taken from *prs*, whose record holds its landing commit
+    merges = {other.get("number"): (when, other)
+              for when, other in _merges(key, [*earlier[head], *prs])}  # fmt: skip
+    merges.pop(pr.get("number"), None)  # a commit whose subject names an open PR lists it too
     newest: tuple[datetime, Mapping[str, Any]] | None = None
-    for when, other in _merges(key, [*prs, *earlier[head]]):
-        if other.get("number") == pr.get("number"):
-            continue  # a commit whose subject names an open PR lists it as merged too
-        if (limit is None or when < limit) and (newest is None or when > newest[0]):
-            newest = (when, other)
+    for merge in sorted(merges.values(), key=lambda m: (m[0], str(m[1].get("number")))):
+        if limit is not None and not _merged_before(merge, (limit, pr), git):
+            continue
+        if newest is None or not _merged_before(merge, newest, git):
+            newest = merge
     if newest is None:
         return _NONE
     read = _read_by_its_release(newest[1], git)
@@ -282,6 +287,20 @@ def _previous(
         pr.get("number"), f"where fr stood at the previous merge from {key} cannot be told: "
         f"{got.why}"
     )  # fmt: skip
+
+
+def _merged_before(
+    one: tuple[datetime, Mapping[str, Any]],
+    other: tuple[datetime, Mapping[str, Any]],
+    git: ReleaseGit,
+) -> bool:
+    """Whether *one* (its merge time, its record) merged before *other*: by the order of their
+    landing commits on the default branch when both are known, for the forge dates one PR and
+    the driver's clock another; else by the times."""
+    first, second = one[1].get("landing"), other[1].get("landing")
+    if isinstance(first, str) and isinstance(second, str) and first and second != first and second:
+        return git.is_ancestor(first, second)
+    return one[0] < other[0]
 
 
 def _merges(

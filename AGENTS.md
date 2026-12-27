@@ -1149,7 +1149,7 @@ name the predicted one: the base version plus this PR's highest fragment bump.
 date: `fr.release_fragments.place` puts `frCommit` (the commit just before the merge, no later
 than the release's `fr` commit nor the `fr-commit:` of the first release commit that holds the
 PR; null when `fr` did not exist) and `frPrevious` (where `fr` stood at the previous merge from
-the same head) on each record, through `PushLog.before` (a push in the merge's second is after
+the same head, in the order of the landing commits when both are known) on each record, through `PushLog.before` (a push in the merge's second is after
 it). A PR the forge closed unmerged is dated by its landing commit and marked `landingDated`: it
 is read at the `fr-commit:` of the first release commit that holds it only when that commit's
 `landed: #12 #13` trailer names it (`release_program.make_commit` writes the facts' `slot`), and

@@ -590,6 +590,13 @@ def _history(tmp_path: Path, case: str) -> History:
         box.fr("2026-12-20T11:30:00Z")
         got.slot = [2]
         got.land = lambda: slot_lands("2026-12-20T10:59:58Z")
+    elif case == "a slow clock dates a later landing first":  # #1 by the forge, #2 by the driver
+        merged(1, "2026-12-20T11:00:05Z")
+        got.landings[1] = box.main("feat: x (#1)", when="2026-12-20T10:54:00Z")
+        box.release("1.0.1-rc.1", first, [1], when="2026-12-20T10:54:01Z")
+        box.fr("2026-12-20T11:20:00Z", edited)
+        got.slot = [2]
+        got.land = lambda: slot_lands("2026-12-20T10:55:00Z")
     elif case == "closed unmerged, then another PR's release":  # #1 landed with no release
         got.landings[1] = box.main("feat: x (#1)", when="2026-12-20T10:00:00Z")
         box.fr("2026-12-20T11:00:00Z", edited)  # what nobody reviewed
@@ -649,7 +656,8 @@ def _checked(history: History) -> list[dict[str, Any]]:
 @pytest.mark.parametrize(
     "case",
     ["edited after", "reused far back", "train", "the previous PR closed unmerged",
-     "a clock two seconds slow", "closed unmerged, then released alone",
+     "a clock two seconds slow", "a slow clock dates a later landing first",
+     "closed unmerged, then released alone",
      "closed unmerged, then another PR's release"],
 )  # fmt: skip
 def test_the_driver_and_the_check_place_the_same(
@@ -708,11 +716,12 @@ def test_the_driver_and_the_check_place_the_same(
             "train": (first, "-"),
             "the previous PR closed unmerged": (tip, first),
             "a clock two seconds slow": (tip, "-"),
+            "a slow clock dates a later landing first": (tip, first),
             "closed unmerged, then released alone": (first, "-"),
             "closed unmerged, then another PR's release": (tip, "-"),
         }
         assert built[-1] == (2, *want[case])
-    if history.heads:
+    if history.heads or case == "a slow clock dates a later landing first":
         assert built[0] == (1, first, "-")
 
 
