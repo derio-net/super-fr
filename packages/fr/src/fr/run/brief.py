@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ from fr.bindings.wording import proposal_text
 from fr.harness.detect import detect_harness
 from fr.harness.long_commands import long_command_rule
 from fr.harness.model import HarnessError
+from fr.journal.model import JournalEntry
 from fr.models import default_models_path, load_models, load_repo_models
 from fr.run import units
 from fr.run.evidence.lenses import lens_set_or_refuse
@@ -872,30 +873,33 @@ def review_findings_brief(
         return {"review_findings": review_findings_rule_for(target)}
     key = f"{item}/{step.id}" if item else f"step/{step.id}"
     free = next_free_ids(repo_root, state, owner, key, target)
-    earlier = earlier_text(repo_root, state, owner, key, target)
+    earlier = earlier_text(*earlier_findings(repo_root, state, owner, key, target))
     rule = {"review_findings": review_findings_rule_for(target, free) + earlier}
     return {**rule, "who_counts": who_counts_here()}
 
 
-def earlier_text(
+def earlier_findings(
     root: Path | None,
     state: RunState | None,
     owner: str | None,
     key: str,
     target: EvidenceTarget,
-    lens: str | None = None,
-) -> str:
-    """For a review issued again: its earlier findings with their states, and how its
-    reviewer answers each open one (spec 2026-12-batch-review-convergence R16), as lines to
-    add to the return rule; "" for a review issued the first time."""
+) -> tuple[list[JournalEntry], tuple[JournalEntry, ...]]:
+    """The review's journal and, for a review issued again, its earlier findings
+    (`fr.run.review_lineage.lineage`); nothing without a run."""
     from fr.run import review_lineage
 
     if root is None or state is None or owner is None:
-        return ""
+        return [], ()
     entries = review_lineage.journal(root, state, target)
-    earlier = review_lineage.lineage(state, owner, key, target, entries).findings
-    if lens is not None:
-        earlier = tuple(e for e in earlier if e.id.startswith(f"l-{lens}-r"))
+    return entries, review_lineage.lineage(state, owner, key, target, entries).findings
+
+
+def earlier_text(entries: list[JournalEntry], earlier: Sequence[JournalEntry]) -> str:
+    """The `earlier` findings with their states, and how the reviewer answers each open one (spec
+    2026-12-batch-review-convergence R16), as lines to add to the return rule; "" for none."""
+    from fr.run import review_lineage
+
     lines = review_lineage.earlier_lines(entries, earlier)
     return "\n" + "\n".join(lines) if lines else ""
 
@@ -938,7 +942,7 @@ def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[s
     return rule — else nothing, so every other brief is unchanged. A set fr cannot
     compute refuses the brief (exit 2) before anything is written: an empty set
     read off an error would dispatch no reviewer for a lens a rule requires."""
-    from fr.lenses.review import LENS_EVIDENCE
+    from fr.lenses.review import LENS_EVIDENCE, lens_of
     from fr.lenses.review import lens_review_brief as lens_set_brief
     from fr.shape import shape_path
 
@@ -949,8 +953,18 @@ def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[s
     key = f"step/{step.id}"
     free = next_free_ids(repo_root, state, step.id, key, target, lenses.ids)
     brief = lens_set_brief(repo_root, lenses, shape_path(repo_root, state.run), free)
-    for entry in brief["set"]:
-        entry["return_rule"] += earlier_text(repo_root, state, step.id, key, target, entry["lens"])
+    entries, earlier = earlier_findings(repo_root, state, step.id, key, target)
+    # A finding whose lens left the set is given to one remaining lens's reviewer; with none
+    # left, the resolve says what to do (`fr.run.evidence.lenses`).
+    for n, entry in enumerate(brief["set"]):
+        entry["return_rule"] += earlier_text(
+            entries,
+            [
+                e
+                for e in earlier
+                if (lens := lens_of(e.id)) == entry["lens"] or (n == 0 and lens not in lenses.ids)
+            ],
+        )
     return {"lens_review": brief}
 
 

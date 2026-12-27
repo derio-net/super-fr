@@ -48,6 +48,11 @@ def lens_finding_ids(lens: str) -> re.Pattern[str]:
     return re.compile(rf"^l-{re.escape(lens)}-r[1-9][0-9]*$")
 
 
+def lens_of(fid: str) -> str:
+    """The lens a finding id `l-<lens>-r<k>` belongs to."""
+    return fid.removeprefix("l-").rpartition("-r")[0]
+
+
 def parse_review_lens(text: str) -> tuple[str, tuple[str, ...]] | None:
     """`(lens, examined files)` from the LAST ```review-lens block in `text`, or
     None when it carries none. Raises `ReviewLensBlockError` on a block with a

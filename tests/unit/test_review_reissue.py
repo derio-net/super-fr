@@ -5,6 +5,8 @@ way on a refusal names works when it is run next."""
 
 from __future__ import annotations
 
+import re
+import shlex
 import shutil
 from pathlib import Path
 
@@ -457,6 +459,97 @@ def test_a_reviewer_that_answers_an_earlier_finding_twice_is_refused(phase: Flow
         phase,
         lambda: resolve(findings=findings, reviewer="reviewer-2", same_as={second: first}),
         "both fixed and come back",
+    )
+
+
+def _with_security(tmp_path: Path, monkeypatch, lenses: tuple[str, ...]) -> Flow:
+    """A lens review in which security raised `l-security-r1`, reissued after a fix removed the
+    file that brought the lens in."""
+    from tests.unit.lens_review_support import review_lens_return
+    from tests.unit.test_lenses_accumulate import AUTH_RULE
+
+    flow = held("lens", tmp_path, monkeypatch, lenses=lenses, lens_config=AUTH_RULE)
+    flow.session.dispatch("rs", "general-purpose")
+    row = "l-security-r1 | in | delete it"
+    flow.session.answer("rs", review_lens_return("security", (TOKEN,), row))
+    commit(flow.repo, {TOKEN: None})
+    return flow
+
+
+def test_a_finding_whose_lens_left_goes_to_one_remaining_lens(tmp_path: Path, monkeypatch) -> None:
+    from tests.unit.lens_review_support import review_lens_return
+
+    flow = _with_security(tmp_path, monkeypatch, ("tests", "errors"))
+    brief = _brief(_reissue(flow))
+    rules = {s["lens"]: s["return_rule"] for s in brief["lens_review"]["set"]}
+    assert len(rules) == 2
+    told = [lens for lens, rule in rules.items() if "- l-security-r1 [open]" in rule]
+    assert len(told) == 1
+    prior = "```prior-findings\nl-security-r1 | fixed | deleted\n```\n"
+    for lens in rules:
+        flow.session.dispatch(f"r-{lens}", "general-purpose")
+        said = review_lens_return(lens, ("src/app.py",))
+        flow.session.answer(f"r-{lens}", said + (prior if lens in told else ""))
+    named = ",".join(f"{lens}=r-{lens}" for lens in rules).removeprefix("tests=")
+    if not named.startswith("r-"):  # `Flow.resolve` names the tests lens itself
+        named = "r-tests," + ",".join(f"{x}=r-{x}" for x in rules if x != "tests")
+    _ok(flow.resolve(reviewer=named, fixed=("l-security-r1",)))
+
+
+def _empty_record(flow: Flow, state: str | None) -> Path:
+    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
+
+    resolves = [{"id": "l-security-r1", "state": state, "body": "x"}] if state else []
+    path = record_path(flow.repo, flow.run, flow.step, None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump({
+        "schema_version": RECORD_SCHEMA_VERSION, "run": flow.run, "step": flow.step,
+        "ticket": flow.ticket()[0], "outcome": "done", "evidence": {}, "journal": [],
+        "resolves": resolves,
+    }))  # fmt: skip
+    return path
+
+
+@pytest.mark.parametrize("state", [None, "fixed"])
+def test_with_no_lens_left_the_refusal_names_a_way_that_works(
+    tmp_path: Path, monkeypatch, state: str | None
+) -> None:
+    from tests.unit.lens_review_support import review_lens_return
+
+    flow = _with_security(tmp_path, monkeypatch, ())
+    _reissue(flow)
+
+    def resolve():
+        record = _empty_record(flow, state)
+        return flow.cli(
+            "run", "resolve", flow.run, *flow.where(), "--record", str(record), "--no-advance"
+        )
+
+    said = _refused(flow, resolve, "l-security-r1", "no lens is left")
+    commands = re.findall(r"`fr ([^`]+)`", said)
+    ways = [c for c in commands if c.startswith(("journal add", "run advance"))]
+    assert len(ways) == 2, said
+    _ok(flow.cli(*shlex.split(ways[0])))
+    _next_second()
+    out = flow.cli(*shlex.split(ways[1]))
+    _ok(out)
+    (entry,) = _brief(out)["lens_review"]["set"]
+    assert entry["lens"] == "security" and "- l-security-r1 [open]" in entry["return_rule"]
+    _next_second()
+    flow.session.dispatch("rs-2", "general-purpose")
+    prior = "```prior-findings\nl-security-r1 | fixed | deleted\n```\n"
+    flow.session.answer("rs-2", review_lens_return("security", ("src/app.py",)) + prior)
+    from fr.record.model import record_path
+
+    record = record_path(flow.repo, flow.run, flow.step, None)
+    fields = yaml.safe_load(_empty_record(flow, "fixed").read_text())
+    fields["journal"] = [
+        {"kind": "review", "id": "rev", "title": "review", "body": "x", "global": True}
+    ]
+    fields["evidence"] = {"review": "rev", "reviewer": "security=rs-2"}
+    record.write_text(yaml.safe_dump(fields))
+    _ok(
+        flow.cli("run", "resolve", flow.run, *flow.where(), "--record", str(record), "--no-advance")
     )
 
 

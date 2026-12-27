@@ -12,17 +12,17 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 from __future__ import annotations
 
 import functools
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rich.markup import escape
 
-from fr.journal.model import JournalEntry
+from fr.journal.model import JournalEntry, effective_finding_states
 from fr.run import units
 from fr.run.checkers import rounds_of
 from fr.run.evidence.derived import derived_refusal_lines
-from fr.run.evidence.journals import is_lens_finding
+from fr.run.evidence.journals import is_lens_finding, plan_journal_path
 from fr.run.evidence.review import (
     lost_sessions,
     return_refusal,
@@ -204,7 +204,12 @@ def lenses_witness(
     was returned before it is still the review's (spec 2026-12-batch-review-convergence R5)."""
     attempt = units.last_attempt(state, key) if state is not None else None
     if not lenses.lenses and not rounds_of(attempt):
-        return Verdict("none")
+        from fr.run.review_lineage import lineage
+
+        target = EvidenceTarget("plan", None, feature=True)
+        # The findings of a review issued again are answered also when no lens is left (R16).
+        if state is None or not lineage(state, state.cursor, key, target, entries).findings:
+            return Verdict("none")
     assert reviewers is not None or not lenses.lenses  # owed while the set is non-empty
     warnings: list[Say] = []
     try:
@@ -382,17 +387,16 @@ def check_lens_returns(
         named = {fid for _count, ids in seen.values() for fid in ids}
         rest = [(f.id, f.scope, f.agent) for f in returned.findings.values() if f.id not in named]
         from_checks = [
-            *(
-                send_back(state, block)
-                for block in returned.broken
-                if block.check is not None
-            ),
+            *(send_back(state, block) for block in returned.broken if block.check is not None),
             *returned.clash_lines([e.id for e in entries]),
             *_journal_problems(rest, journaled),
         ]
     if returned is not None:
         from_checks += reused(line, returned, entries)
-    from_checks += answer_problems(line, returned, entries)
+    unanswered = answer_problems(line, returned, entries)
+    from_checks += unanswered
+    if unanswered and not lenses.ids and state is not None:
+        from_checks.append(_no_lens_left(repo_root, state, line.findings, entries))
     if from_checks or any(problems.values()):
         lines = [f"- {p}" for p in from_checks]
         for lens_id, found in problems.items():
@@ -409,6 +413,34 @@ def check_lens_returns(
             bulleted=True,
         )
     return seen
+
+
+def _no_lens_left(
+    repo_root: Path,
+    state: RunState,
+    earlier: Sequence[JournalEntry],
+    entries: list[JournalEntry],
+) -> str:
+    """What leads on when the feature's lens set is empty and an earlier finding still needs a
+    reviewer's answer: the lens that raised it is added again (another effective one when the
+    repo has it no more), and its reviewer's brief lists the finding."""
+    import shlex
+
+    from fr.lenses.resolve import effective_lenses
+    from fr.lenses.review import lens_of
+
+    states = effective_finding_states(entries)
+    left = [e.id for e in earlier if states.get(e.id) in ("open", "fixed")] or [earlier[0].id]
+    effective = effective_lenses(repo_root)
+    lens = next((x for x in map(lens_of, left) if x in effective), min(effective, default=""))
+    slug, _path = plan_journal_path(state, repo_root)
+    title = shlex.quote(f"{', '.join(left)}: an earlier finding that needs a reviewer's answer")
+    return (
+        "no lens is left in this feature's set, so no reviewer reads the earlier findings. Add "
+        f"one (`fr journal add --scope plan --slug {slug} --global --kind lens --lens {lens} "
+        f"--title {title}`), then print its reviewer's brief (`fr run advance {state.run} "
+        "--redispatch`). Or resolve each finding `refuted`, with the reasoning, when it is wrong"
+    )
 
 
 @functools.cache
