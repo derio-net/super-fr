@@ -38,7 +38,9 @@ LIB = HOOKS / "lib" / "fr-isolation-decision.sh"
 GUARD = HERMES / "fr-isolation-guard.sh"
 EDIT_GATE = HERMES / "fr-isolation-required.sh"
 PUSH_GUARD = HERMES / "fr-merged-pr-push-guard.sh"
-ALL_HERMES_HOOKS = (GUARD, EDIT_GATE, PUSH_GUARD)
+APPROVAL_GUARD = HERMES / "fr-approval-guard.sh"
+APPROVAL_LIB = HOOKS / "lib" / "fr-approval-command.sh"
+ALL_HERMES_HOOKS = (GUARD, EDIT_GATE, PUSH_GUARD, APPROVAL_GUARD)
 
 pytestmark = [
     pytest.mark.skipif(
@@ -130,7 +132,7 @@ NO_GIT = {"FR_GIT_CANDIDATES": "/nonexistent/git"}
 # --- 1. the source must not call a bare `jq` -------------------------------
 
 
-@pytest.mark.parametrize("script", [*ALL_HERMES_HOOKS, LIB], ids=lambda p: p.name)
+@pytest.mark.parametrize("script", [*ALL_HERMES_HOOKS, LIB, APPROVAL_LIB], ids=lambda p: p.name)
 def test_no_bare_jq_invocation(script: Path) -> None:
     """A bare `jq` word is a PATH lookup — exactly the exit-127 failure."""
     offenders = [
@@ -154,7 +156,7 @@ def test_isolation_hooks_do_not_invoke_gh() -> None:
     create`), but they must never shell out to it — a network binary in the
     edit/bash path is both slow and another way to break.
     """
-    for script in (GUARD, EDIT_GATE):
+    for script in (GUARD, EDIT_GATE, APPROVAL_GUARD):
         body = "\n".join(
             line for line in script.read_text().splitlines() if not line.lstrip().startswith("#")
         )

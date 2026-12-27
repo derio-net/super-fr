@@ -19,6 +19,7 @@ from fr.triage.approval import (
     settle_approvals,
 )
 from fr.triage.approval import _comments_off as _real_comments_off
+from fr.triage.label_trust import TrustReader
 from fr.triage.labelled_head import RELABEL
 from fr.triage.model import ApprovalEvent, Batch, BatchEvent, UpdateEvent
 
@@ -51,7 +52,7 @@ def _batch(*events: BatchEvent) -> Batch:
     )  # fmt: skip
 
 
-TRUST_LABELS = (LABEL, "fr-queue:release", "gate:ops-pre-passed")
+TRUST_LABELS = (LABEL, "preapproved-fr", "fr-queue:release", "gate:ops-pre-passed")
 
 
 class _Trusting:
@@ -903,7 +904,6 @@ def _release_marker_comment(author: str, association: str = "COLLABORATOR") -> d
 
 def test_a_release_by_a_read_adder_is_not_recorded_even_with_a_valid_marker() -> None:
     from fr.triage.approval import settle_release
-    from fr.triage.label_trust import TrustReader
     from fr.triage.model import QueueEntryRef
 
     forge = _first_label_forge()
@@ -927,7 +927,6 @@ def test_a_release_by_a_read_adder_is_not_recorded_even_with_a_valid_marker() ->
 def test_the_new_pass_label_by_a_read_adder_is_not_recorded() -> None:
     """R29c: `gate:ops-pre-passed` counts only from a write-access adder, as the old label."""
     from fr.triage.approval import settle_release
-    from fr.triage.label_trust import TrustReader
     from fr.triage.model import QueueEntryRef
 
     forge = _first_label_forge()
@@ -1030,7 +1029,7 @@ def test_a_head_that_changed_the_diff_after_the_label_is_unapproved() -> None:
     assert got == {
         "a": Unlabelled(
             "head moved after the approval: the diff changed; "
-            "remove the approval label and add it again at the current head"
+            "an approver removes the approval label and adds it again at the current head"
         )
     }
     assert any("head moved after the approval" in line for line in said)
@@ -1155,21 +1154,22 @@ def test_a_queue_entry_is_recorded_at_the_labelled_head_too() -> None:
     assert recorded == [] and isinstance(verdict, Unlabelled) and at is None
 
 
-@pytest.mark.parametrize("refused_by", ["untrusted_label", "labelled_first"])
+@pytest.mark.parametrize("refused_by", ["approval_adder", "labelled_first"])
 def test_a_refusals_second_cause_at_one_head_is_said_too(
     monkeypatch: pytest.MonkeyPatch, refused_by: str
 ) -> None:
     """super-fr#2254: a failed read, then the real refusal, at the same head: each once."""
     from fr.triage import approval
     from fr.triage.approval import Refused
+    from fr.triage.label_trust import Trusted, Uncounted
 
     causes = iter(["the forge timed out", "the forge timed out", "x holds read", "x holds read"])
 
     def refuse(*_a: Any, **_k: Any) -> Any:
         why = next(causes)
-        return why if refused_by == "untrusted_label" else Refused(why)
+        return Uncounted(why) if refused_by == "approval_adder" else Refused(why)
 
-    monkeypatch.setattr(approval, "untrusted_label", lambda *a, **k: None)
+    monkeypatch.setattr(approval, "approval_adder", lambda *a, **k: Trusted("operator"))
     monkeypatch.setattr(approval, refused_by, refuse)
     forge = _Lifecycle({"state": "OPEN", "head_oid": "H", "labels": [LABEL]})
     said: list[str] = []
@@ -1231,13 +1231,16 @@ def _fapproval(fragment: str | None, head: str = "h1") -> ApprovalEvent:
 def _batch_settle(
     events: list[BatchEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None,
     comments: list[dict[str, Any]] | None = None, patch_id: str = "p1",
+    approvers: list[str] | None = None, adder: str = "operator",
 ) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:  # fmt: skip
     forge = _Lifecycle(view or _fview(), comments or [])
+    forge.adder = adder
+    trust = TrustReader(forge, REPO, approvers=approvers)
     written: list[BatchEvent] = []
     said: list[str] = []
     got = settle_approvals(
         forge, lambda b, e: written.append(e), REPO, [(_batch(*events), 7)], said.append,
-        now=NOW, patch_id_of=_reader(patch_id, fragments),
+        now=NOW, patch_id_of=_reader(patch_id, fragments), trust=trust,
     )  # fmt: skip
     return got["a"], written, forge, said
 
@@ -1245,10 +1248,11 @@ def _batch_settle(
 def _entry_settle(
     events: list[ApprovalEvent], fragments: _Fragments | None, view: dict[str, Any] | None = None,
     comments: list[dict[str, Any]] | None = None, patch_id: str = "p1",
+    approvers: list[str] | None = None, adder: str = "operator",
 ) -> tuple[Any, list[BatchEvent], _Lifecycle, list[str]]:  # fmt: skip
     """`settle_entry_approval` over the same events as an operator entry's, its writes read
     back as a batch's."""
-    from fr.triage.approval import as_batch_events, settle_entry_approval
+    from fr.triage.approval import entry_approvals, settle_entry_approval
     from fr.triage.model import QueueApprovalEvent, QueueEntryRef
 
     ref = QueueEntryRef(pr=7, kind="operator")
@@ -1257,13 +1261,15 @@ def _entry_settle(
                                  fragment=e.fragment, voided_by=e.voided_by)
               for e in events]  # fmt: skip
     forge = _Lifecycle(view or _fview(), comments or [])
+    forge.adder = adder
+    trust = TrustReader(forge, REPO, approvers=approvers)
     written: list[QueueApprovalEvent] = []
     said: list[str] = []
     verdict, _ = settle_entry_approval(
         forge, written.append, REPO, ref, queued, view or _fview(), said.append, now=NOW,
-        patch_id_of=_reader(patch_id, fragments),
+        patch_id_of=_reader(patch_id, fragments), trust=trust,
     )  # fmt: skip
-    return verdict, as_batch_events(written, ref), forge, said
+    return verdict, entry_approvals(ref, written), forge, said
 
 
 SETTLES = pytest.mark.parametrize("settle", [_batch_settle, _entry_settle], ids=["batch", "entry"])
@@ -1338,6 +1344,75 @@ def test_a_first_label_whose_fragment_changed_after_it_records_nothing(
     assert isinstance(verdict, Unlabelled) and written == []
     assert "remove the approved-fr label and add it again" in verdict.why
     assert any("not recorded" in s and "change fragment" in s for s in said), said
+
+
+# ----------------- the fragment in a repo with an `approvers:` list (spec
+# 2026-12/batch-only-operator-approves R2-R5): both rules hold, neither stands in for the other
+
+LISTED = ["operator"]
+
+
+@SETTLES
+def test_a_listed_logins_first_label_records_the_digest_and_another_logins_does_not(
+    settle: Any,
+) -> None:
+    verdict, written, _, _ = settle([], _Fragments(D1), approvers=LISTED)
+    assert isinstance(verdict, Approved) and written[0].fragment == D1
+    verdict, written, _, _ = settle([], _Fragments(D1), approvers=LISTED, adder="sam")
+    assert isinstance(verdict, Unlabelled) and written == []
+
+
+@SETTLES
+def test_another_logins_label_never_approves_a_changed_fragment(settle: Any) -> None:
+    """The live record is ended for its label, and nothing is recorded for the new fragment."""
+    verdict, written, forge, _ = settle(
+        [_fapproval(D1)], _Fragments(D2), approvers=LISTED, adder="sam"
+    )
+    assert isinstance(verdict, Unlabelled) and forge.label_edits == []
+    (end,) = written
+    assert (end.voided_at, end.fragment, end.voided_by) == ("h1", D1, None)
+
+
+@SETTLES
+def test_a_listed_logins_label_from_before_the_change_is_voided(settle: Any) -> None:
+    verdict, written, forge, _ = settle([_fapproval(D1)], _Fragments(D2, then=D1), approvers=LISTED)
+    assert isinstance(verdict, Unlabelled)
+    assert forge.label_edits == [(7, frozenset(), frozenset({LABEL}))]
+    assert written[-1].voided_by == "fragment" and "change fragment" in forge.posted[0][1]
+
+
+@SETTLES
+def test_a_listed_login_who_labels_again_approves_the_new_fragment(settle: Any) -> None:
+    verdict, written, forge, _ = settle([_fapproval(D1)], _Fragments(D2), approvers=LISTED)
+    assert isinstance(verdict, Approved) and forge.label_edits == []
+    (event,) = written
+    assert (event.fragment, event.voided_at) == (D2, None)
+
+
+@SETTLES
+def test_a_record_that_holds_asks_the_push_log_nothing(settle: Any) -> None:
+    fragments = _Fragments(D1, then=_unread())
+    verdict, written, _, _ = settle([_fapproval(D1)], fragments, approvers=LISTED)
+    assert isinstance(verdict, Approved) and written == [] and fragments.asked == []
+
+
+@SETTLES
+def test_with_a_list_an_unread_fragment_ends_and_voids_nothing(settle: Any) -> None:
+    from fr.triage.approval import unread_why
+
+    verdict, written, forge, _ = settle([_fapproval(D1)], _Fragments(_unread()), approvers=LISTED)
+    assert "HTTP 502" in unread_why(verdict)
+    assert written == [] and forge.label_edits == []
+
+
+@SETTLES
+def test_under_a_preapproval_a_changed_fragment_voids_the_record(settle: Any) -> None:
+    """`preapproved-fr` keeps the driver's record whoever added the label; not a new fragment."""
+    view = _fview(labels=(LABEL, "preapproved-fr"))
+    verdict, written, _, _ = settle(
+        [_fapproval(D1)], _Fragments(D2, then=D1), view, approvers=LISTED
+    )
+    assert isinstance(verdict, Unlabelled) and written[-1].voided_by == "fragment"
 
 
 @SETTLES

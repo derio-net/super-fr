@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.code_identity import CodeIdentity, IdentityUnread
     from fr.triage.driver import Driver
-    from fr.triage.gated_merged import Typed, Vouch
+    from fr.triage.gated_merged import Typed
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
     from fr.triage.ledger import LedgerRead
@@ -292,6 +292,7 @@ class DriverState(Protocol):
 
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
 
+    def _page_ids(self) -> dict[str, PatchIdOf]: ...
     def _live_patch_ids(
         self, facts: Facts, repo: str, view: dict[str, Any]
     ) -> PatchIdOf | None: ...
@@ -311,8 +312,6 @@ class DriverState(Protocol):
     def _final_since(
         self, repos: set[str], skip: Mapping[str, str] | None = None
     ) -> tuple[dict[str, str | None], dict[str, str]]: ...
-
-    def _gate_vouch(self, facts: Facts) -> Vouch: ...
 
     def _gate_typed(self, facts: Facts) -> Typed: ...
 
@@ -373,6 +372,8 @@ class DriverState(Protocol):
     ) -> str: ...
 
     def _once(self, key: str, line: str, *, again: str = "") -> str: ...
+
+    def _drift(self, facts: Facts, snap: Snapshot) -> None: ...
 
     def _archive_conflict(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str

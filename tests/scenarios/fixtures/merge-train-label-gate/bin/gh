@@ -26,6 +26,15 @@ Who added a label (spec 2026-11-29-release-app-hardening-2 R1): the PR's events 
 PR 1797's captured `labeled` event once per label the world holds, renamed, its actor the
 captured operator (`user.json`'s login, the login fr acts as); every permission read
 answers the operator's captured `admin`.
+
+Two logins (spec 2026-12/batch-only-operator-approves): `viewer` is the login fr acts as, and
+the PR's `adders` and `added_at` name who added a label last and when, each written over the
+captured record. A label fr adds is `viewer`'s. `labels_made` lists the labels the repo has
+beside `approved-fr`; with it the PR's own comments and label writes are served too.
+
+Two more for gate-pass-comment.sh: `merged_listed` lists the merged PR among the closed ones
+(`fr release status` reads merged PRs), and `settings` is served as `.fr/settings.yaml`
+in place of the captured 404.
 """
 
 from __future__ import annotations
@@ -34,6 +43,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -107,11 +117,48 @@ def check_runs(world: dict, sha: str) -> dict:
 def label_events(world: dict) -> list:
     raw = cap("repo_issues_1797_events-per_page-100-page-1.json")
     template = next(e for e in raw if e["event"] == "labeled")
-    at = world["pr"].get("labeled_at") or template["created_at"]
+    pr = world["pr"]
+    at = pr.get("labeled_at") or template["created_at"]
+    actor = template["actor"]
     return [
-        {**template, "label": {**template["label"], "name": n}, "created_at": at}
-        for n in world["pr"]["labels"]
+        {**template, "label": {**template["label"], "name": n},
+         "created_at": pr.get("added_at", {}).get(n, at),
+         "actor": {**actor, "login": pr.get("adders", {}).get(n, actor["login"])}}
+        for n in pr["labels"]
     ]  # fmt: skip
+
+
+def two_logins(world: dict, method: str, path: str, fields: dict) -> object:
+    """The routes only a world with `labels_made` serves; None for any other."""
+    if "labels_made" not in world:
+        return None
+    pr, made = world["pr"], world["labels_made"]
+    name = path.rsplit("/", 1)[-1]
+    if method == "GET" and path == f"{REPO}/labels/{name}" and name != "approved-fr":
+        if name in made:
+            return label(name)
+        err = cap("repo_labels_approved-fr.error.json")
+        sys.stdout.write(err["stdout"])
+        sys.stderr.write(err["stderr"])
+        sys.exit(err["exit"])
+    if method == "POST" and path == f"{REPO}/labels" and fields["name"] != "approved-fr":
+        made.append(fields["name"])
+        return label(fields["name"])
+    if path == f"{REPO}/issues/1080/comments":
+        if method == "GET":
+            return pr.setdefault("comments", [])
+        posted = {**cap("repo_issues_1074_comments-per_page-100-page-1.json")[0]}
+        posted.update(id=800000 + len(pr.setdefault("comments", [])), body=fields["body"],
+                      user={**cap("user.json"), "login": world["viewer"]})  # fmt: skip
+        pr["comments"].append(posted)
+        return posted
+    if method == "POST" and path == f"{REPO}/issues/1080/labels":
+        for name in fields["labels[]"]:
+            pr["labels"] = sorted({*pr["labels"], name})
+            pr.setdefault("adders", {})[name] = world["viewer"]
+            pr.setdefault("added_at", {})[name] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return [label(n) for n in pr["labels"]]
+    return None
 
 
 def activity(world: dict) -> list:
@@ -131,6 +178,10 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
     path, query = unquote(parts.path), parse_qs(parts.query)
     page = int(query.get("page", ["1"])[0])
     open_pr = not world["pr"]["merged"]
+    if page == 1 and (own := two_logins(world, method, path, fields)) is not None:
+        return own
+    if method == "GET" and path == f"{REPO}/contents/.fr/settings.yaml" and "settings" in world:
+        return world["settings"]
     if method == "GET" and path == f"{REPO}/contents/.fr/settings.yaml":
         # No `.fr/settings.yaml` on the default branch: the contents API's captured 404
         # for a missing path (R9: absent means the defaults).
@@ -140,7 +191,8 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
         sys.exit(err["exit"])
     if method == "GET":
         if path == "user":
-            return cap("user.json")
+            user = cap("user.json")
+            return {**user, "login": world.get("viewer", user["login"])}
         if path == REPO:
             return cap("repo.json")
         if path == f"{REPO}/contents/.fr/triage.yaml":
@@ -155,7 +207,8 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
             return world["comments"]
         if path == f"{REPO}/pulls":
             state = query.get("state", ["open"])[0]
-            return [pull(world)] if page == 1 and (state == "all" or open_pr) else []
+            merged = state == "closed" and not open_pr and world.get("merged_listed")
+            return [pull(world)] if page == 1 and (state == "all" or open_pr or merged) else []
         if path == f"{REPO}/pulls/1080":
             return pull(world)
         if path == f"{REPO}/pulls/1080/files":

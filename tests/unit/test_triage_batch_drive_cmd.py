@@ -4238,6 +4238,47 @@ def test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval(
     assert fact.startswith("label not counted: the approved-fr label: tri holds read permission")
 
 
+@pytest.mark.parametrize("adder", ["op", "sam"])
+def test_with_approvers_a_recorded_approval_is_checked_on_every_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, adder: str,
+) -> None:  # fmt: skip
+    """batch-only-operator-approves R3: a record under another login's label is ended by the
+    pass, and the preview's snapshot already counts it for nothing."""
+    from fr.triage.approval import Approved, Unlabelled
+
+    snaps: list[Any] = []
+    real = WaveDriver.snapshot
+
+    def recorded(self: Any, *a: Any, **kw: Any) -> Any:
+        snaps.append(real(self, *a, **kw))
+        return snaps[-1]
+
+    monkeypatch.setattr(WaveDriver, "snapshot", recorded)
+    monkeypatch.setattr(world, "viewer_login", lambda: "robot")
+    world.config = {"approvers": ["Op"], "queue": {"ci": "push"}}
+    world.trust_adder = adder
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    planted = "      - {kind: approval, at: 2026-11-29T01:00:00Z, pr: 101, head: sha-101}\n"
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + planted))
+    state = tmp_path / "judgements.yaml"
+    state.write_text(state.read_text("utf-8").replace("schema: 3", "schema: 13"), "utf-8")
+    checkout.patch_ids = {"sha-101": "p1"}
+
+    for flags in (("--once",), ("--once", "--yes")):
+        _, out = _drive(tmp_path, *flags)
+        assert snaps, out
+        verdict = next(x for x in reversed(snaps) if "b1" in x.approvals).approvals["b1"]
+        if adder == "op":
+            assert verdict == Approved("sha-101"), out
+        else:
+            assert isinstance(verdict, Unlabelled) and "sam" in verdict.why, out
+    last = _approvals(tmp_path, "b1")[-1]
+    assert (last.voided_at is None) is (adder == "op")
+    assert world.prs[101]["labels"] == ["approved-fr"]
+
+
 def test_an_approval_whose_pushes_were_not_read_keeps_its_batch_out_of_the_queue(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: Any,
@@ -4263,6 +4304,46 @@ def test_an_approval_whose_pushes_were_not_read_keeps_its_batch_out_of_the_queue
     assert _approvals(tmp_path, "b1") == [] and not _opened(world), out
     verdict = snaps[-1].approvals["b1"]
     assert isinstance(verdict, Unlabelled) and verdict.why, verdict
+
+
+@pytest.mark.parametrize("unread", [True, False])
+def test_with_approvers_a_running_train_waits_for_an_approval_the_pass_could_not_read(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, unread: bool,
+) -> None:  # fmt: skip
+    """batch-only-operator-approves: a failed read of who added the label ends no train; a read
+    that says another login did, does."""
+    from fr.gh import GhError
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import scope_id
+
+    def events(repo: str, number: int) -> Any:
+        raise GhError("HTTP 502")
+
+    world.config = {"approvers": ["op"], "queue": {"ci": "push"}}
+    world.trust_adder = "sam"
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    approved = "      - {kind: approval, at: 2026-11-29T01:00:00Z, pr: 101, head: sha-101}\n"
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + approved))
+    at, base, entry = "2026-11-29T02:00:00Z", "origin/main@sha", {"batch": "b1"}
+    record = {"repo": REPO, "scope": scope_id(Scope(kind="repo", target=REPO)), "base": base,
+              "events": [{"kind": "train_open", "at": at, "base": base, "members": [entry]},
+                         {"kind": "queue_built", "at": at, "slot": 1, "sha": "s1", "base": base,
+                          "parent": base, "entry": entry, "head": "sha-101",
+                          "patch_id": "p1"}]}  # fmt: skip
+    state = tmp_path / "judgements.yaml"
+    text = state.read_text("utf-8").replace("schema: 3", "schema: 17")
+    state.write_text(text + yaml.safe_dump({"queues": [record]}), "utf-8")
+    checkout.patch_ids = {"sha-101": "p1"}
+    if unread:
+        monkeypatch.setattr(world, "label_events", events)
+    _, out = _drive(tmp_path, "--once", "--yes")
+    ended = [a for a in world.queue_plans if a.kind == "queue-train-end"]
+    assert (not ended) is unread, out
+    assert ("b1 in train" in out) is unread, out
+    assert (_approvals(tmp_path, "b1")[-1].voided_at is None) is unread
+    assert world.prs[101]["labels"] == ["approved-fr"] and world.merged == []
 
 
 def test_a_head_force_pushed_after_the_first_label_is_not_queued(
@@ -4313,6 +4394,34 @@ def test_a_preview_plans_a_pr_whose_later_push_kept_the_change(
     monkeypatch.setattr(type(world), "head_changes", lambda self, repo, number: pushes)
     _, out = _drive(tmp_path, "--once")
     assert "b1 ready" in out and "queue-train" in out, out
+
+
+@pytest.mark.parametrize("compared", [True, False])
+def test_the_board_a_pass_writes_counts_an_approval_kept_by_a_clean_merge(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, compared: bool,
+) -> None:  # fmt: skip
+    """batch-only-operator-approves: the pass hands its pages the diffs it compared; without
+    them the same board does not count the label."""
+    from fr.commands import triage_kanban_cmd
+    from fr.ghclient import HeadChange
+    from fr.triage.board_reads import read_board
+
+    monkeypatch.setattr(triage_kanban_cmd, "read_board", read_board)  # conftest reads none
+    monkeypatch.setattr(triage_kanban_cmd, "make_client", lambda url: world)
+    if not compared:
+        monkeypatch.setattr(WaveDriver, "_page_ids", lambda self: {})
+    world.config = {"approvers": ["operator"], "queue": {"ci": "push"}}
+    _pr_open(world, tmp_path)
+    checkout.patch_ids = {"sha-labelled": "p1", "sha-101": "p1"}
+    pushes = [HeadChange("2026-11-28T00:00:00Z", "", "sha-labelled", False),
+              HeadChange("2026-11-30T00:00:00Z", "sha-labelled", "sha-101", False)]  # fmt: skip
+    monkeypatch.setattr(type(world), "head_changes", lambda self, repo, number: pushes)
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert "approval of PR #101 recorded at sha-labelled" in out, out
+    page = (tmp_path / "batches.html").read_text("utf-8")
+    assert ("This page compares no diff" not in page) is compared
+    assert ("recorded at sha-labelled" in page) is compared
 
 
 def test_a_session_push_after_labelling_voids_the_approval(
@@ -6246,6 +6355,24 @@ def test_a_preapproved_pr_is_labelled_and_commented_by_the_driver(
     approvals = [e for q in load_judgements(tmp_path / "judgements.yaml").queues
                  for e in q.events if e.kind == "approval"]  # fmt: skip
     assert [(a.head, a.patch_id) for a in approvals] == [("sha-300", "p300")]
+
+
+def test_a_list_added_while_the_driver_runs_creates_the_label_an_approver_needs(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+) -> None:  # fmt: skip
+    _operator_added(tmp_path, world, {"kind": "queue_add", "preapproved": True}, labels=[])
+    checkout.patch_ids = {"sha-300": "p300"}
+    driver = make_driver(
+        triage_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=1, yes=True,
+    )  # fmt: skip
+    driver.run_pass()
+    assert "label 300" in world.calls and "label_exists preapproved-fr" not in world.calls
+
+    assert world.config is not None
+    world.config = {**world.config, "approvers": ["op"]}
+    driver.run_pass()
+    assert "label_exists preapproved-fr" in world.calls
 
 
 def test_an_unreadable_patch_id_holds_a_preapproval_and_writes_nothing(

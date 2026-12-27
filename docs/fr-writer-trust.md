@@ -86,7 +86,11 @@ ruleset so writer exceptions cannot bypass history protection. The proposal adds
 no update restriction, PR, check or signature requirement.
 
 A hand-added `gate:…-passed` label is forge state, not a push. No branch rule prevents
-it. Keep this risk visible on #2006.
+it, but alone it passes nothing. A pass label counts only with fr's `fr:gate-pass` comment by a login
+with write access ([what a pass label needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)).
+This stops a careless swap. It does not stop a login with write access that also writes that
+comment by hand, and under `forge.comments: off` the label alone still counts. Keep this risk
+visible on #2006.
 
 Issue #1798 concerns who can authorize a merge, not enforcement of those labels.
 
@@ -199,7 +203,8 @@ the approved one. Under `repo` the fragment is in the diff.
 
 ### What stays open
 
-A writer who can plant an approval in the triage state can plant a digest too (#1798). A
+A writer who can plant an approval in the triage state can plant a digest too. In a repo
+with an `approvers:` list, the planted approval still needs a listed login's label. A
 PR merged by hand has no recorded digest; its fragment is the one at its merge. An
 approver who does not read the text is not helped. A writer can hold approvals by
 pushing a feature file that cannot be read, or one that only the release's reader takes.

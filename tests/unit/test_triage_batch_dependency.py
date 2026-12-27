@@ -69,7 +69,16 @@ def test_a_merged_pr_never_read_is_told_by_the_gated_prs_read(
     monkeypatch.setattr(batch_mod, "batch_pr", lambda _b, _f: pr)
 
     def facts(**kw: object) -> object:
-        return SimpleNamespace(**{"gated_prs": [], "gated_unread": [], "warnings": [], **kw})
+        return SimpleNamespace(
+            **{
+                "gated_prs": [],
+                "passed_prs": [],
+                "passed_cut": {},
+                "gated_unread": [],
+                "warnings": [],
+                **kw,
+            }
+        )
 
     assert batch_mod.dependency_labels(None, facts()) == []  # type: ignore[arg-type]
     gated = pr.model_copy(update={"labels": ["gate:ops-post"]})
@@ -94,9 +103,11 @@ def test_a_gated_read_at_its_limit_leaves_a_merged_dependency_unknown(
                      url="u", head_ref="feat/batch-b", head_oid="h")  # fmt: skip
     monkeypatch.setattr(batch_mod, "batch_pr", lambda _b, _f: pr)
     cut = Truncation(source="gated-prs", target=repo, limit=200)
-    facts = SimpleNamespace(gated_prs=[], gated_unread=[], warnings=[cut])
+    facts = SimpleNamespace(
+        gated_prs=[], passed_prs=[], passed_cut={}, gated_unread=[], warnings=[cut]
+    )
     assert batch_mod.dependency_labels(None, facts) is None  # type: ignore[arg-type]
     assert not batch_mod.meets_dependency("merged", labels=None)
-    other = SimpleNamespace(gated_prs=[], gated_unread=[], warnings=[
+    other = SimpleNamespace(gated_prs=[], passed_prs=[], passed_cut={}, gated_unread=[], warnings=[
         Truncation(source="gated-prs", target="o/other", limit=200)])  # fmt: skip
     assert batch_mod.dependency_labels(None, other) == []  # type: ignore[arg-type]

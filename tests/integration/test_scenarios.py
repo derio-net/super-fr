@@ -333,6 +333,9 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "cloud-triage-repo-agents",
         "cloud-triage-cloud-remedy",
         "merge-train-label-gate",
+        "approver-list",
+        "gate-pass-comment",
+        "approval-shell-guard",
         "triage-board-truth",
         "triage-issue-ref",
         "merge-train-red-recovery",
@@ -784,6 +787,32 @@ def test_cloud_triage_cloud_remedy(installed: Path, tmp_path: Path) -> None:
 
 def test_merge_train_label_gate(installed: Path, tmp_path: Path) -> None:
     _scenario("merge-train-label-gate", installed, tmp_path)
+
+
+def test_approver_list(installed: Path, tmp_path: Path) -> None:
+    _scenario("approver-list", installed, tmp_path)
+
+
+def test_gate_pass_comment(installed: Path, tmp_path: Path) -> None:
+    _scenario("gate-pass-comment", installed, tmp_path)
+
+
+def test_approval_shell_guard(installed: Path, tmp_path: Path) -> None:
+    """Its OpenCode and omp part needs `bun`: without it the script exits 3 once the Claude Code
+    and Hermes parts passed, a skip, or a failure where FR_REQUIRE_BUN is set (CI's bun job)."""
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    env = _env(installed)
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
+    done = subprocess.run(
+        [str(SCENARIOS / "approval-shell-guard.sh")],
+        cwd=fixture, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if done.returncode == 3 and not os.environ.get("FR_REQUIRE_BUN"):
+        pytest.skip(done.stdout.strip())
+    said = f"approval-shell-guard:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
+    assert done.returncode == 0, said
+    assert "ok: approval-shell-guard" in done.stdout
 
 
 def test_triage_board_truth(installed: Path, tmp_path: Path) -> None:

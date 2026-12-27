@@ -70,10 +70,7 @@ session_id=$(printf '%s' "$input" | fr_jq -r '
 case "$session_id" in ''|*/*|.|..) exit 0 ;; esac
 
 sessions_dir="${FR_SESSIONS_DIR:-${HOME:-}/.cache/fr/sessions}"
-binding="$sessions_dir/$session_id.json"
-[ -f "$binding" ] || exit 0
-worktree=$(fr_jq -r 'if type == "object" then (.worktree | strings) else empty end' <"$binding")
-[ -n "$worktree" ] && [ -d "$worktree" ] || exit 0
+worktree=$(fr_bound_worktree "$session_id") || exit 0
 
 # fr costs ~2s of interpreter start and may block on something this hook cannot
 # see. Bounded here rather than left to the harness's hook timeout; `timeout(1)`

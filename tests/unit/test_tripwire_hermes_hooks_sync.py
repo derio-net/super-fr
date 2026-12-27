@@ -43,6 +43,7 @@ def test_expected_registrations_present() -> None:
         ("pre_tool_call", "write_file|patch", "hermes/fr-isolation-required.sh"),
         ("pre_tool_call", "terminal|execute_code", "hermes/fr-isolation-guard.sh"),
         ("pre_tool_call", "terminal|execute_code", "hermes/fr-merged-pr-push-guard.sh"),
+        ("pre_tool_call", "terminal|execute_code", "hermes/fr-approval-guard.sh"),
         ("pre_llm_call", None, "fr-acceptance-nag.sh"),
     }
     assert expected <= triples, f"missing registrations: {expected - triples}"

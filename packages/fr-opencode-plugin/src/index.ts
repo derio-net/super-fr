@@ -49,6 +49,8 @@
 //     contract with the bash script is the captured verdict table
 //     tests/fixtures/hooks/guard-verdicts.yaml;
 //   - push — the merged-PR push guard on the same hook (fr-merged-pr-push-guard.sh);
+//   - approval — on the same hook, a session working on a run (or a child of one) is refused a
+//     `gh` merge, ready or approval-label command (fr-approval-guard.sh);
 //   - ./nag — the acceptance nag, one system part at a top-level session's
 //     first model request (fr-acceptance-nag.sh);
 //   - ./bind — attach on `fr isolation up|exec` / `fr run start`
@@ -62,6 +64,7 @@
 // super-fr-parity: fr-pipeline-sentinel.sh
 // super-fr-parity: fr-isolation-guard.sh
 // super-fr-parity: fr-merged-pr-push-guard.sh
+// super-fr-parity: fr-approval-guard.sh
 // ./nag and ./bind carry their own marker, on the handler it credits; parity.yaml
 // declares every OpenCode cell.
 //
@@ -81,7 +84,7 @@
 //
 // EXPORT DISCIPLINE: this module's only export is the default definition.
 // Helpers live in ./idle, ./claim, ./pin, ./nag, ./bind, ./rules, ./release and
-// ./session, and in the core's marker, sentinel, guard, push, git, fr and spawn.
+// ./session, and in the core's marker, sentinel, guard, push, approval, git, fr and spawn.
 import type { Plugin } from "@opencode/plugin";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -89,6 +92,7 @@ import { resolveGit } from "@derio-net/fr-harness-core/src/git";
 import { decideShell } from "@derio-net/fr-harness-core/src/guard";
 import { decideEditPath, decideUnresolvableTarget } from "@derio-net/fr-harness-core/src/edit";
 import { warnIfFrUnresolved } from "@derio-net/fr-harness-core/src/marker";
+import { decideApproval } from "@derio-net/fr-harness-core/src/approval";
 import { decidePush } from "@derio-net/fr-harness-core/src/push";
 import { announceWalkStop, gatingSession } from "@derio-net/fr-harness-core/src/sentinel";
 import { HARNESS_LABEL, isPipelineSkillCall, writeSkillSentinel } from "./sentinel";
@@ -290,6 +294,13 @@ const plugin: Plugin.Plugin = {
         if (refusal) throw new Error(refusal);
         const pushRefusal = await decidePush(command, cwd, gateID);
         if (pushRefusal) throw new Error(pushRefusal);
+        // A child works on its root's run: its own and its ancestors' bindings and sentinels. The
+        // session's own directory counts too, not the call's `workdir`.
+        const approvalRefusal = await decideApproval(command, here, async () => [
+          event.sessionID,
+          ...(await ancestry(event.sessionID)).ancestors,
+        ]);
+        if (approvalRefusal) throw new Error(approvalRefusal);
       }
       await gate(here, event);
     });

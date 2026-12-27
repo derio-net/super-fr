@@ -22,9 +22,7 @@ tool_name=$(printf '%s' "$input" | fr_jq -r '.tool_name // empty')
 session_id=$(printf '%s' "$input" | fr_jq -r '.session_id // empty')
 [ -n "$session_id" ] || exit 0
 
-dir="${FR_SENTINEL_DIR:-$HOME/.cache/fr/sentinels}"
-sentinel="$dir/$session_id.json"
-[ -f "$sentinel" ] || exit 0   # no active pipeline for this session
+fr_sentinel_of "$session_id" >/dev/null || exit 0   # no active pipeline for this session
 
 command=$(printf '%s' "$input" | fr_jq -r '.tool_input.command // empty')
 

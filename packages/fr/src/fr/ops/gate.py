@@ -279,11 +279,14 @@ class GateForge(Protocol):
 
     def viewer_login(self) -> str: ...
 
+    # the repo's settings: whether a pass label needs a comment (`fr.triage.ops_pre_pass`)
+    def read_file(self, repo: str, path: str) -> str: ...
+
     # the landing order's reads (`fr.ops.order.OrderForge`)
     def list_label_names(self, repo: str, prefix: str) -> list[str]: ...
 
     def list_merged_prs_by_label(
-        self, repo: str, label: str, limit: int
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
     ) -> list[dict[str, Any]]: ...
 
 
@@ -786,6 +789,7 @@ class Gate:
     # asks nothing (the one-unit runs refuse before the engine starts).
     serves: Callable[[str, bool], str | None] | None = field(default=None, repr=False)
     _view: dict[str, Any] | None = field(default=None, repr=False)
+    _counted: tuple[dict[str, Any], list[str]] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
     # -- reads ----------------------------------------------------------------
@@ -796,15 +800,29 @@ class Gate:
         return self._view
 
     def labels(self, *, fresh: bool = False) -> list[str]:
-        """The PR's label names. A label set the forge did not return is unread, never
-        "no labels": a refusal (exit 2), so no held instance reads as passed or released
+        """The PR's label names as every reader of its gates sees them: a pass label that does
+        not count read as its hold (`fr.triage.ops_pre_pass.counted_labels`, spec
+        2026-12-batch-only-operator-approves R8), so the walker walks that gate again. A label
+        set the forge did not return, or a pass label whose count cannot be read, is unread,
+        never "no labels": a refusal (exit 2), so no held instance reads as passed or released
         (l-errors-r1)."""
-        raw = self.view(fresh=fresh).get("labels")
+        from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
+
+        view = self.view(fresh=fresh)
+        raw = view.get("labels")
         if raw is None:
             raise StageFailed(
                 f"PR #{self.target.pr}'s labels could not be read; nothing done", code=2
             )
-        return [str(n) for n in raw]
+        if self._counted is None or self._counted[0] is not view:
+            try:
+                counted = counted_labels(
+                    self.forge, self.target.repo, self.target.pr, [str(n) for n in raw]
+                )
+            except OpsPreUnreadError as exc:
+                raise StageFailed(f"{exc}; nothing done", code=2) from exc
+            self._counted = (view, counted)
+        return list(self._counted[1])
 
     def refreshed(self) -> Gate:
         """This gate with the PR re-read from the forge on its next `view`."""
@@ -1612,8 +1630,8 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
         off = str(exc)
     if off is not None:
         raise StageFailed(
-            f"the queue is told by the label {label.name} on PR #{t.pr}, and {off}: add it by "
-            "hand if the queue is to act on this PR"
+            f"the queue is told by the label {label.name} on PR #{t.pr}, and {off}: the "
+            "operator adds it by hand if the queue is to act on this PR"
         )
     try:
         gate.forge.ensure_labels(t.repo, [label])
@@ -1627,8 +1645,8 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
             except Exception as exc:  # noqa: BLE001 — l-errors-r2a: the removal stood
                 raise StageFailed(
                     f"the stage removed the label {label.name} from PR #{t.pr} and the forge "
-                    f"refused to add it again ({exc}): run `gh pr edit {t.pr} --repo {t.repo} "
-                    f"--add-label {label.name}`, or run the stage again"
+                    f"refused to add it again ({exc}): run the stage again, or the operator "
+                    f"adds {label.name} to the PR"
                 ) from exc
             return
         gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset({label.name}), remove=frozenset())
@@ -1636,7 +1654,7 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
         raise
     except UnsupportedForgeOperation as exc:
         raise StageFailed(
-            f"{exc}: add the label {label.name} to PR #{t.pr} by hand in the forge"
+            f"{exc}: the operator adds the label {label.name} to PR #{t.pr} by hand in the forge"
         ) from exc
     except Exception as exc:  # noqa: BLE001 — the forge's refusal is the operator's to read
         raise StageFailed(f"the forge refused the label {label.name} on PR #{t.pr}: {exc}") from exc
@@ -1809,7 +1827,8 @@ def _release_marker_now(
 
 NO_QUEUE = (
     "the wave merge queue does not serve {repo} (no `queue:` in .fr/triage.yaml on "
-    "{default}): merge PR #{pr} by hand; stage 2 is done once the forge reads it merged"
+    "{default}): the operator merges PR #{pr} by hand; stage 2 is done once the forge reads it "
+    "merged"
 )
 
 
@@ -2878,9 +2897,10 @@ PRE_UNIT: tuple[Stage, ...] = (
     Stage(1, "pre-merge ops", "bring up or reuse the ops workspace from the PR head; "
           "trust; pre-merge status and apply", _cut, stage_1),
     Stage(2, "pass ops-pre", "after a terminal confirmation naming the PR, its head and the "
-          "pre-merge state (no open pre-merge op, required checks green), write the marker "
-          "and add gate:ops-pre-passed; the queue lands the PR (a repo with no queue merges "
-          "by hand) and the stage is done when the forge reads the PR merged", _merged,
+          "pre-merge state (no open pre-merge op, required checks green), the stage writes the "
+          "marker and adds gate:ops-pre-passed; the queue lands the PR (in a repo with no queue "
+          "the operator merges it by hand) and the stage is done when the forge reads the PR "
+          "merged", _merged,
           stage_2),
 )  # fmt: skip
 """The pre-merge unit (gates-and-queue R29c, R29f): `fr ops gate --gate ops-pre`."""
@@ -3104,8 +3124,8 @@ def _run_units(
                 # landed it
                 if s.number == 2 and not s.done(gate.refreshed(), gate.recorded()):
                     gate.say(
-                        "stage 2 waits for the PR to be merged (by the merge queue, or by hand "
-                        "where no queue serves the repo); re-run once it has"
+                        "stage 2 waits for the PR to be merged (by the merge queue, or by the "
+                        "operator where no queue serves the repo); re-run once it has"
                     )
                     return GateResult(False, tuple(progress.ran), waiting=True)
             # R7: a held tester instance before the next ops-post instance is the tester

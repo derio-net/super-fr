@@ -16,7 +16,7 @@ from fr.labels import PRE_PASS_LABELS
 from fr.triage import ci_rerun
 from fr.triage.approval import (
     approved_fragment,
-    as_batch_events,
+    entry_approvals,
     marker_writer,
     read_lifecycle_markers,
     read_release_marker,
@@ -283,7 +283,7 @@ class QueueMixin(DriverState):
         events = [e for q in judgements.queues if q.repo == repo and q.scope == scope_id(self.scope)
                   for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
         assert ref.pr is not None  # an operator entry names its PR
-        return approved_fragment(as_batch_events(events, ref), ref.pr)
+        return approved_fragment(entry_approvals(ref, events), ref.pr)
 
     def _queue_entry_failed(
         self, repo: str, key: str, number: int, what: str, exc: Exception

@@ -119,8 +119,8 @@ def test_the_requester_reports_what_the_request_did(
 
 MISMATCH = (
     "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not declare: "
-    "add `ci:run` to the PR by hand and run `fr pr request-ci`, mark the PR ready, or merge the "
-    "default branch if it renamed the label"
+    "add `ci:run` to the PR by hand and run `fr pr request-ci`, ask the operator to mark the PR "
+    "ready, or merge the default branch if it renamed the label"
 )
 
 

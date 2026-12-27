@@ -13,7 +13,7 @@ import pytest
 from fr.cli import app
 from fr.ghclient import UnsupportedForgeOperation
 from fr.labels import APPROVED_FR
-from fr.triage.approval import ensure_approval_label
+from fr.triage.approval_labels import ensure_approval_label
 from fr.triage.batch_dispatch import NO_APPROVAL_LINE, conflict_brief, render_brief
 from fr.triage.kanban import build_board
 from fr.triage.model import Batch, Facts, Judgements
@@ -102,6 +102,13 @@ def test_an_existing_label_is_silent() -> None:
     client, said = Labels(exists=True), []  # type: ignore[var-annotated]
     ensure_approval_label(client, "o/r", said.append, seen=set())
     assert client.calls == ["exists o/r approved-fr", "exists o/r ready-fr"] and said == []
+
+
+def test_preapproved_fr_is_created_only_for_a_repo_with_an_approvers_list() -> None:
+    client, said = Labels(), []  # type: ignore[var-annotated]
+    ensure_approval_label(client, "o/r", said.append, seen=set(), listed=True)
+    assert client.created == {"approved-fr", "ready-fr", "preapproved-fr"}
+    assert "created label preapproved-fr on o/r" in said
 
 
 def test_a_forge_that_cannot_check_labels_warns_and_never_fails() -> None:
@@ -227,6 +234,19 @@ def test_init_scaffold_creates_the_label_on_a_github_origin(
     assert labels.calls[-1] == "create o/r ['ready-fr']"
 
 
+@pytest.mark.parametrize("listed", [True, False])
+def test_init_scaffold_creates_preapproved_fr_where_the_repo_lists_approvers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed: bool
+) -> None:
+    from fr.commands import init_cmd
+
+    labels = Labels()
+    labels.files[".fr/triage.yaml"] = "approvers: [op]\n" if listed else "pr_authors: [op]\n"
+    monkeypatch.setattr(init_cmd, "approval_label_target", lambda root: (labels, "o/r"))
+    init_cmd._ensure_approval_label(tmp_path)
+    assert ("preapproved-fr" in labels.created) is listed
+
+
 @pytest.mark.parametrize(
     ("origin", "slug"),
     [
@@ -335,7 +355,7 @@ def test_the_dispatch_brief_says_never_to_add_the_label() -> None:
     text = render_brief(b, jd, f, repo="example-org/widgets", closing_refs=["Closes #1"],
                         reserved_version=None)  # fmt: skip
     assert NO_APPROVAL_LINE in text
-    assert "Never add the `approved-fr` label" in NO_APPROVAL_LINE
+    assert NO_APPROVAL_LINE.startswith("Never merge a PR") and "`approved-fr`" in NO_APPROVAL_LINE
 
 
 def test_the_conflict_brief_says_never_to_add_the_label() -> None:

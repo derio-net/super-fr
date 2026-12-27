@@ -39,7 +39,7 @@ is derived from what the renderer observes on the Issue plus its linked PRs:
 
 `fr apply` at the end of the phase pushes whichever transitions the renderer
 projects from current GitHub state. Assign yourself to the Issue (or open a
-draft PR) for `fr:in-progress`; take the PR out of draft for `fr:pr-ready`.
+draft PR) for `fr:in-progress`; the operator takes the PR out of draft, which gives `fr:pr-ready`.
 
 ## Procedure
 

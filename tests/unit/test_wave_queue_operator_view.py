@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from fr.triage.approval import First
 from fr.triage.batch_drive import LivePr
 from fr.triage.kanban import build_board
@@ -418,6 +419,54 @@ def test_a_pr_that_leaves_the_queue_is_told_so_once() -> None:
     cs = book.comments(plan, rec, [rec], {"a": 100}, {"a": "deferred by the operator"})
     assert sync(forge, REPO, cs, allowed=True, trusted=TRUSTED, seen=book.seen) == []
     assert forge.calls == before  # said once: no read, no write
+
+
+@pytest.mark.parametrize("kind", ["batch", "operator"])
+def test_a_failed_read_of_the_label_leaves_the_queued_comment_as_it_is(kind: str) -> None:
+    """batch-only-operator-approves l-errors-r6: *b* waits behind the running train of *a*. One
+    failed read of its label is no word that it left the queue; an unapproved one is."""
+    from dataclasses import replace
+
+    from fr.triage.approval import Unlabelled
+    from fr.triage.label_trust import Unread
+    from fr.triage.queue_comment import CommentBook, sync
+    from fr.triage.wave_queue import OtherEntry
+
+    from tests.unit.test_wave_queue_planner import _abc
+    from tests.unit.test_wave_queue_trains import _open
+
+    snap = _abc(_open("a"), _built(1, "s1", "a"), slots={"s1": SlotCheck("pending")})
+    live = {k: snap.live[k] for k in ("a", "b")}
+    snap = replace(snap, batches=tuple(b for b in snap.batches if b.id != "c"), live=live)
+    key = "b"
+    if kind == "operator":  # the driver admits it only while its approval was read
+        key = "operator#101"
+        snap = replace(
+            snap, batches=tuple(b for b in snap.batches if b.id == "a"),
+            live={"a": live["a"], key: live["b"]}, pending_operator={key: NOW},
+            others=(OtherEntry(key, 101, NOW),),
+        )  # fmt: skip
+
+    def judged(verdict: Unlabelled) -> Any:
+        gone = {} if kind == "batch" else {"others": (), "live": {"a": live["a"]}}
+        return replace(snap, approvals={**snap.approvals, key: verdict}, **gone)
+
+    forge, book = _FakeForge(), CommentBook(REPO)
+
+    def comment_after(qs: Any) -> str:
+        numbers = {k: pr.number for k, pr in qs.live.items()}
+        cs = book.comments(plan_queue(qs), qs.records[-1], qs.records, numbers, {})
+        sync(forge, REPO, cs, allowed=True, trusted=TRUSTED, seen=book.seen)
+        return str(forge.comments[101][0]["body"])
+
+    unread = judged(Unlabelled("HTTP 502", kept=True, unread=Unread("HTTP 502")))
+    queued = comment_after(snap)
+    assert "queued at position 2" in queued
+    writes = list(forge.calls)
+    assert comment_after(unread) == comment_after(snap) == queued
+    assert forge.calls == writes  # neither pass touched the PR
+    comment_after(unread)
+    assert comment_after(judged(Unlabelled("by sam", kept=True))) != queued  # read: told so
 
 
 def test_a_landed_comment_that_failed_to_write_is_retried_until_it_lands() -> None:

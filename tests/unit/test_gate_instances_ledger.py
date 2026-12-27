@@ -389,8 +389,10 @@ def test_collect_finds_a_pr_held_only_by_an_env_instance_label() -> None:
     forge = _gated_forge(gated={repo: [only_env, passed]})
     facts = collect_facts(forge, GATED_SCOPE, now=COLLECT_NOW)
     assert [p.number for p in facts.gated_prs] == [3]
+    assert [p.number for p in facts.passed_prs] == [4]
     read = [kw["label"] for name, kw in forge.calls if name == "list_merged_prs_by_label"]
-    assert PROD in read and f"{STAGING}-passed" not in read
+    # the pass label is read too (only-operator-approves R8): a swapped hold is found by it
+    assert PROD in read and f"{STAGING}-passed" in read
 
 
 def test_rest_client_lists_label_names_by_prefix() -> None:

@@ -54,14 +54,29 @@ def final_since(checkout: Checkout) -> str | None:
     """The commit time of origin's last final tag (`last_final_tag`, as `fr release status`
     names it), fetched now; None when there is none (review t8-b1: the waiting list's
     window). Raises `GitError` when git cannot say."""
-    tags = read_tags(checkout)
+    return _final_of(checkout, read_tags(checkout))
+
+
+def final_since_held(checkout: Checkout) -> tuple[str | None, str | None]:
+    """`final_since`, else, when origin's tags cannot be fetched, the commit time of the last
+    final tag the clone already holds, with why the fetch failed (review p2-r1). An older final
+    only makes a reader judge more. Raises `GitError` when git cannot read the clone's tags."""
+    try:
+        return final_since(checkout), None
+    except GitError as exc:
+        return _final_of(checkout, read_tags(checkout, fetch=False)), safe_reason(exc)
+
+
+def _final_of(checkout: Checkout, tags: Mapping[str, str]) -> str | None:
     last = last_final_tag(tags)
     return checkout.committed_at(tags[last]) if last else None
 
 
-def read_tags(checkout: Checkout) -> dict[str, str]:
-    """Every `v*` tag of origin, fetched now, by the commit it names (peeled)."""
-    git(["fetch", "--quiet", "--force", "--tags", "origin"], checkout.path)
+def read_tags(checkout: Checkout, *, fetch: bool = True) -> dict[str, str]:
+    """Every `v*` tag of origin by the commit it names (peeled): fetched now, or with *fetch*
+    false the ones the clone holds."""
+    if fetch:
+        git(["fetch", "--quiet", "--force", "--tags", "origin"], checkout.path)
     out = git(
         ["for-each-ref", "--format=%(refname:strip=2)%09%(objectname)%09%(*objectname)",
          "refs/tags/v*"],
@@ -186,7 +201,7 @@ def release_inputs(
                 unknown = unknown or (
                     f"PR #{number}'s ops-pre pass could not be verified ({safe_reason(exc)})"
                 )
-            try:  # t8-a2: a post-merge pass counts only from a write-access, non-bot adder
+            try:  # R7: a post-merge pass counts only with its adder and fr's comment
                 record["passesVouched"] = list(vouched_passes(client, repo, number,
                                                               record["labels"]))  # fmt: skip
             except _ERRORS as exc:

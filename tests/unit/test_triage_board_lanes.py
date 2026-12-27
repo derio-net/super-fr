@@ -341,7 +341,8 @@ def test_p3_r9_a_pass_label_alone_is_not_ready_on_the_board() -> None:
 
 def _gated(number: int, labels: list[str] | None) -> dict[str, Any]:
     return pr(number, f"feat/x{number}", state="MERGED", merged_at="2026-10-01T09:00:00Z",
-              labels=labels)  # fmt: skip
+              labels=labels,
+              passes_counted=[x for x in labels or [] if x.endswith("-passed")])  # fmt: skip
 
 
 def _with_gated(f: Any, *prs: dict[str, Any], unread: list[dict[str, str]] | None = None) -> Any:

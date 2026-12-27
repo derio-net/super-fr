@@ -5,6 +5,7 @@ in `judgements.yaml` with `--yes`."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +18,8 @@ from fr.triage.baseline import Baseline, Unknown
 from fr.triage.batch_drive_types import GatedRow
 from fr.triage.ledger import LedgerRead
 from fr.triage.model import BaselineRecord, load_judgements
-from fr.triage.wave_driver_landing import LandingMixin
+from fr.triage.wave_driver_landing import LandingMixin, _merged_at
+from fr.verification.labels import parse_gate_pass
 
 from tests.unit.landing_support import facts_of
 from tests.unit.placement_product import Product, _home, stealthy
@@ -163,18 +165,23 @@ def _record(pr: int, repo: str = REPO) -> BaselineRecord:
     return landed_at().record.model_copy(update={"pr": pr, "repo": repo})
 
 
-def _gated_pr(pr: int, labels: list[str], repo: str = REPO) -> Any:
+def _gated_pr(
+    pr: int, labels: list[str], repo: str = REPO, counted: list[str] | None = None
+) -> Any:
     from tests.unit.landing_support import merged_pr
 
-    return merged_pr(pr, f"feat/{pr}", "2026-12-20T10:00:00Z", repo=repo, labels=labels)
+    got = merged_pr(pr, f"feat/{pr}", "2026-12-20T10:00:00Z", repo=repo, labels=labels)
+    return got.model_copy(update={"passes_counted": counted})
 
 
 def test_a_record_goes_once_its_pr_holds_no_gate_and_stays_while_its_repo_was_not_read() -> None:
     driver = _Driver()
     other = "example-org/other"
     facts = facts_of(
-        _gated_pr(1, ["gate:tester"]), _gated_pr(2, ["gate:tester-passed"]), unread=(other,),
-    )  # fmt: skip
+        _gated_pr(1, ["gate:tester"]),
+        _gated_pr(2, ["gate:tester-passed"], counted=["gate:tester-passed"]),
+        unread=(other,),
+    )
     kept = [_record(1), _record(2), _record(3, other)]
     driver._found_baselines[REPO, 4] = _record(4)  # a PR the facts no longer hold gated
 
@@ -182,6 +189,21 @@ def test_a_record_goes_once_its_pr_holds_no_gate_and_stays_while_its_repo_was_no
 
     (saved,) = driver.saved
     assert [(r.repo, r.pr) for r in saved] == [(REPO, 1), (other, 3)]
+
+
+@pytest.mark.parametrize("counted", [[], None], ids=["swapped-by-hand", "not-counted-yet"])
+def test_a_pr_whose_pass_label_does_not_count_keeps_its_landing(counted: list[str] | None) -> None:
+    """only-operator-approves R8: its gate still holds, so the driver judges it by the same
+    landing on every pass, with the merge time its pass-labelled copy holds."""
+    driver = _Driver()
+    swapped = _gated_pr(2, ["gate:tester-passed"], counted=counted)
+    facts = facts_of().model_copy(update={"passed_prs": [swapped]})
+    driver._found_baselines[REPO, 2] = _record(2)
+
+    driver._keep_baselines(facts, SimpleNamespace(baselines=[]))  # type: ignore[arg-type]
+
+    assert [[r.pr for r in saved] for saved in driver.saved] == [[2]]
+    assert _merged_at(facts, swapped.model_copy(update={"merged_at": None})) == swapped.merged_at
 
 
 def test_nothing_is_written_when_nothing_changed() -> None:
@@ -245,6 +267,10 @@ def test_under_stealth_the_walker_alone_is_named() -> None:
     # l-docs-accuracy-r8: the walker records the walk; only a person can change the label
     assert "walk it with" in line and "walk and pass" not in line
     assert "write access to the target changes `gate:tester` to `gate:tester-passed`" in line
+    # only-operator-approves R7: the label alone would pass nothing, so the comment is named too
+    (marker,) = re.findall(r"comments `([^`]+)` on the PR", line)
+    read = parse_gate_pass(marker)
+    assert read is not None and read.gate == "tester"
 
 
 @pytest.mark.parametrize("by_hand", [True, False], ids=["quiet", "stealth"])

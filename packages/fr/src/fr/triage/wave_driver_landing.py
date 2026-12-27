@@ -16,7 +16,6 @@ from fr._hosts import redact_url
 from fr.artifacts import paths
 from fr.artifacts.view import ArtifactView
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import gate_held
 from fr.placement.pushlog import PushLog, PushLogReadError
 from fr.settings import SettingsError
 from fr.triage.baseline import (
@@ -116,8 +115,8 @@ class LandingMixin(DriverState):
         unread = {s.repo for s in facts.skipped} | {u.repo for u in facts.gated_unread}
         unread |= {w.target for w in facts.warnings if w.source == "gated-prs"}
         unread |= set(self._unread)
-        # the gate-labelled merged set itself: another copy of a PR (an issue's) has no labels
-        held = {(p.repo, p.number) for p in facts.gated_prs if gate_held(p.labels)}
+        # by the counted labels: a pass label that does not count, or was not counted, holds too
+        held = {(p.repo, p.number) for p in facts.gated_counted(unread=True)}
         kept = [b for b in judgements.baselines if (b.repo, b.pr) in held or b.repo in unread]
         new = [r for k, r in sorted(self._found_baselines.items()) if k in held or k[0] in unread]
         if kept + new == list(judgements.baselines):
@@ -134,7 +133,8 @@ def _merged_at(facts: Facts, pr: PullRequest) -> str | None:
     """*pr*'s merge time as the gate-labelled merged set holds it, else *pr*'s own: the first copy
     collect filed of a PR (an issue's, a judgement's) may lack it."""
     key = (pr.repo.lower(), pr.number)
-    gated = next((p for p in facts.gated_prs if (p.repo.lower(), p.number) == key), None)
+    listed = [*facts.gated_prs, *facts.passed_prs]  # held, or held only by a pass that counts not
+    gated = next((p for p in listed if (p.repo.lower(), p.number) == key), None)
     return (gated.merged_at if gated is not None else None) or pr.merged_at
 
 

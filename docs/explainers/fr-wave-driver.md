@@ -39,7 +39,7 @@ You close out each finished run.
 That bookkeeping is mechanical and easy to get wrong when done by hand late in the evening.
 `fr triage batch drive` is the loop that does it. It does not judge anything, and no approval
 is its own decision. When you approve a pull request in advance (`fr triage queue add
---preapproved`), it adds your label for you once the checks are green. Every decision that needs a person stays with you; the driver does
+--preapproved`), it adds the label for you once the checks are green. Every decision that needs a person stays with you; the driver does
 the rest, in the same order, every time.
 
 The driver serves only a repo whose placement is quiet or stealth (see "Only a repo off the
@@ -119,7 +119,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
    request enters the queue only when it is open, its checks are green, it carries
    **your** `approved-fr` label (fr counts it only when the account that last added it
    holds write, maintain or admin permission on the repo, never a bot account; otherwise it
-   says so, and someone with write permission removes the label and adds it again), and its
+   says so, and someone with write permission removes the label and adds it again; where
+   `.fr/triage.yaml` lists `approvers:`, that account must also be on the list, and fr checks it
+   on every pass, as [Who approves a merge](../merge-protection.md#who-approves-a-merge) says),
+   and its
    run has delivered: every run cursor at the pull
    request's head that names its branch records `deliver` done. In a repo that keeps its
    run files on the `fr` branch (placement quiet or stealth), the driver reads the cursors
@@ -338,9 +341,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       until the driver has tried the merge);
     - `gated: <gate>`: a pre-merge gate, such as `ops-pre`, is still open;
     - `waiting: <why>`: the rule does not admit it yet, for a reason the other states do not
-      name, such as CI still running, another base branch, or a held queue; a gated pull
-      request that waits for an earlier wave shows `waiting: gates of wave <N> (#<n>, …)`
-      with the merged pull requests it waits on;
+      name, such as CI still running, another base branch or a held queue. In a repo with an
+      `approvers:` list, a failed read of who added the label is one too, and the next pass
+      reads it again. A gated pull request that waits for an earlier wave shows
+      `waiting: gates of wave <N> (#<n>, …)` with the merged pull requests it waits on;
     - `in train <base> slot <n>`: it is in a combination under test;
     - `landed <sha>`, and `legacy` for an entry of a kind the queue no longer has.
 
@@ -348,7 +352,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     same lines, and `fr triage queue list` prints them at a terminal. It changes nothing. It
     reads the state that `fr triage collect` wrote and, where they can change a line, the live
     answers that [the board reads too](fr-triage.md); what it could not read is a `note:` line
-    on stderr. It does not read the last final release or who added a pass label, so there a gated
+    on stderr. It does not read the last final release, so there a gated
     pull request can still show `waiting` when the page shows it ready. A pull
     request you added that the driver has not yet built is on the list too. Each queued pull
     request also carries one comment that starts with `<!-- fr-queue -->`. The driver edits it
@@ -410,9 +414,15 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     on such a gate is of its own wave. A gate on a pull request merged before that release
     holds no final, so it parks no wave. When fr cannot read the last final release, no gated
     pull request joins, and the line says why. A pass label counts only when an account with
-    write permission that is not a bot added it, as for a release. If anyone else added it,
-    the gate still holds. When fr cannot check who added it, no gated pull request joins, and
-    the line says why. The board reads the same release and pass labels for the repo of the
+    write permission that is not a bot added it and a `fr:gate-pass` comment for the same gate
+    by such an account is on the pull request, as for a release
+    ([what a pass label needs](fr-exit-gates.md#what-a-pass-label-needs)). Otherwise the gate
+    still holds, also when its `gate:<g>` label is gone. So `collect` also lists the merged pull
+    requests that carry a pass label, the last updated first. A pull request merged after the
+    last final release was updated after it too. When that list returns its limit before it
+    reaches the last final release, or fr cannot check a pass, no gated pull request joins, and
+    the line says why. A batch whose pass label does not count is not closed out, and a batch
+    that waits for it keeps waiting. The board reads the same release and pass labels for the repo of the
     clone it runs in. For another repo, it shows the gated pull requests as waiting and says
     that it did not read them. A merged pull request also waits when it merged before `gate:ops-pre` passed, or
     when it carries a gate label fr cannot read, as `fr release status` counts it. When none waits, the lowest wave with a gated pull request ready goes first. A pull
@@ -444,13 +454,22 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     no longer allowed, goes there at once. This works in a repo with no batch too. The driver does not stop
     while a pull request you added is open and has not landed: it keeps running until it
     lands, you remove it, or it shows in **Needs you now**.
+    In a repo with an `approvers:` list, `--preapproved` only records your request. The driver
+    acts on it while the pull request carries a `preapproved-fr` label that a login on the list
+    added last. Until then it approves nothing and says why. When that label goes, the approval
+    ends on the next pass, unless a login on the list added `approved-fr`; then remove that label
+    too. An `approved-fr` label that does not count does not stop the driver: it
+    makes its own checks and records its approval, and leaves the label as it is. The login the
+    driver runs as must [not be on the list](../merge-protection.md#set-up-two-logins). If it has
+    to be, the labels it adds [count by themselves](../merge-protection.md#set-up-two-logins).
     With `--preapproved`, the driver adds `approved-fr` itself at each head whose checks are
     green and that does not conflict, while you are an allowed author, the login fr acts as
     holds write permission, and the pull request is still based on the default branch. It first comments the
     head and the change it approved, then records the approval at that head, and only then
     adds the label. So a push before the driver looks again does not slip in unchecked: it
     changes the diff and cancels the approval. Any later green push to the branch lands,
-    so remove the pull request to stop it. While the repository's settings turn off forge
+    so remove the pull request to stop it. Where the repo has the list you can take
+    `preapproved-fr` off instead, and `approved-fr` too if a login on the list added it. While the repository's settings turn off forge
     comments or labels, the driver approves nothing: it writes no comment, label or record,
     and says so once.
 
@@ -746,7 +765,8 @@ is on the configuration branch. The driver ignores keys that run commands or dec
 (`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`)
 unless the forge enforces a pull-request rule there or, under quiet only, a
 [current owner grant](../merge-protection.md#trust-one-quiet-configuration-commit)
-covers the exact commit collected this pass. Neither authority brings back the retired
+covers the exact commit collected this pass. It obeys `approvers:` without such a rule, because
+ignoring that list would let every login with write access approve. Neither authority brings back the retired
 `export` key. Where a repo allows several and fr
 reaches the forge through REST only, the driver refuses every merge until you name one.
 
@@ -832,7 +852,8 @@ leaves the rest of the wave undone. `--single-pass` says the one pass is deliber
 
 We built the driver around the few moments that are yours:
 
-- **Approve.** Label a green batch pull request `approved-fr`.
+- **Approve.** Label a green batch pull request `approved-fr`. In a repo with an `approvers:`
+  list, only the logins on it can.
 - **Pass a gate.** A merged pull request holding `gate:tester` or `gate:ops-post` (or an
   environment instance of either) waits for you to walk it or pass it ([exit gates](fr-exit-gates.md)).
   The driver passes it alone only when its rows are walked and its recorded Test Plan steps
@@ -850,7 +871,8 @@ We built the driver around the few moments that are yours:
   reports `gate-held` with the reason. Under quiet the report also names
   `fr gate pass --pr <n> --gate <gate>`. Under stealth `fr gate pass` and the walkers' pass are
   refused in a stealth workspace: the walker records the walk, and a person with write access to
-  the target changes the gate's label to its `-passed` one. Where fr may write no label (a
+  the target changes the gate's label to its `-passed` one and writes
+  [the comment it needs](fr-exit-gates.md#what-a-pass-label-needs). Where fr may write no label (a
   stealth workspace, or `forge.labels: off`), the driver's own pass is refused too, and it says
   so once. The driver also passes no gate that a run's [obligations marker](fr-exit-gates.md)
   says is owed: its walker passes it, or `fr gate pass --run <id>`.
@@ -878,7 +900,8 @@ driver or you) and the next action, with a link. The page and the driver read on
 the page never says "merge ready" for a pull request the driver would hold. The page works
 from the facts it collected and from live answers it reads when it is drawn: whether an approval
 label counts, whether CI failed only on cancelled jobs, whether the repo's git settings ask, and,
-for gated pull requests, the last final release and who added a pass label. It shows when the facts were collected, because the checks, an approval's diff
+for gated pull requests, the last final release. Whether a pass label counts is what `fr triage
+collect` stored. It shows when the facts were collected, because the checks, an approval's diff
 and the base branch can have moved since. A close-out or archive pull request gets the
 same lines, with its trust rule where a batch has "delivered": the rule admitted it, or this is
 why it did not.

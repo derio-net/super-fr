@@ -19,6 +19,9 @@ hooks:
     - matcher: "terminal|execute_code"
       command: "hermes/fr-merged-pr-push-guard.sh"
       timeout: 30
+    - matcher: "terminal|execute_code"
+      command: "hermes/fr-approval-guard.sh"
+      timeout: 30
   pre_llm_call:
     - command: "fr-acceptance-nag.sh"
       timeout: 30

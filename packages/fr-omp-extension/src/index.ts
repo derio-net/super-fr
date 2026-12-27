@@ -19,6 +19,7 @@
 // instance learns each agent's session id from the events it sees and walks a subagent up to
 // its root: a subagent is gated with its root's sentinel, and a pipeline skill it loads arms
 // its root, as on Claude Code and OpenCode.
+import { decideApproval } from "@derio-net/fr-harness-core/src/approval";
 import { bindArgs, bindRunner, unbindArgs, type FrRunner } from "@derio-net/fr-harness-core/src/bind";
 import { boundWorktree } from "@derio-net/fr-harness-core/src/binding";
 import { decideEditPath } from "@derio-net/fr-harness-core/src/edit";
@@ -511,6 +512,10 @@ export function createExtension(options: ExtensionOptions = {}) {
           // super-fr-parity: fr-merged-pr-push-guard.sh
           const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
           if (pushRefusal) return block(pushRefusal);
+          // super-fr-parity: fr-approval-guard.sh
+          // Judged on the command as written; a subagent works on its main session's run.
+          const approvalRefusal = await decideApproval(command, here, async () => (sid ? [sid, ...(await ancestry(sid)).ancestors] : []));
+          if (approvalRefusal) return block(approvalRefusal);
           // omp's own resolve / reject / propose reach it exactly as written (#2041): a pinned
           // line never finalizes a pending preview, and these commands start no `fr`.
           const written = stripPinPrefix(command);

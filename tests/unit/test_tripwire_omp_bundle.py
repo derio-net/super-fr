@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = REPO_ROOT / "plugins" / "super-fr" / "hooks" / "pre" / "fr-omp.js"
 HOOKS_JSON = REPO_ROOT / "plugins" / "super-fr" / "hooks" / "hooks.json"
 
-HOOKS_JSON_SHA256 = "ee52d0576ad7bdfba371aa6dc9a1bd0c1d1db94b98d51fbb9f41d9cddf52a40d"
+HOOKS_JSON_SHA256 = "e71a2578e314dce100972093d3239710c7ea0b05b92a5809fb50beec6a7c834d"
 """Claude Code's hooks.json as the omp work found it (l-tests-r4): pinned here, not read from a
 git ref, so the check runs on every checkout (no skip when `origin/main` is unreadable). The pin
 moves only with a DELIBERATE hooks.json change, in the PR that makes it: the omp bundle must

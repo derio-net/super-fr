@@ -26,7 +26,8 @@ pair tests of `tests/unit/test_triage_readiness.py` pin each adjacent pair):
    at <sha>): re-label once Ready for approval
 7. `conflicting`: Not ready: conflicting: <paths> (approved or not: a PR whose own head
    conflicts is no entry, spec 2026-12-09-gates-and-queue R29)
-8. `ready-for-approval`: Ready for approval (no valid approval)
+8. `approval-unread`: Not ready: whether its `approved-fr` label counts was not read (the driver
+   reads it again) / `ready-for-approval`: Ready for approval (no valid approval)
 9. `merges-next` / `queued-behind`: Approved, merges next / Approved, queued behind <entry>
    (`in_queue_order`, from the plan's own entry order); `not-queued` when the plan did not
    place it: ejected at its live head (it re-enters once the head moves), or not placed
@@ -56,6 +57,7 @@ from fr.triage.approval import (
     Waiting,
     ended_by_label,
     is_approved,
+    unread_why,
     voided_by_fragment,
 )
 from fr.triage.batch import QueueEntry
@@ -98,6 +100,7 @@ VerdictKind = Literal[
     "other-base",
     "approval-voided",
     "conflicting",
+    "approval-unread",
     "ready-for-approval",
     "merges-next",
     "queued-behind",
@@ -114,6 +117,7 @@ _LINES: dict[VerdictKind, str] = {
     "other-base": "Not ready: {r}",
     "approval-voided": "Approval voided by {r}: re-label once Ready for approval",
     "conflicting": "Not ready: conflicting: {r}",
+    "approval-unread": "Not ready: {r}",
     "ready-for-approval": "Ready for approval",
     "merges-next": "Approved, merges next",
     "queued-behind": "Approved, queued behind {r}",
@@ -123,6 +127,8 @@ _LINES: dict[VerdictKind, str] = {
 
 NO_CURSOR_ACTION = "merge it by hand after review, or deliver it through a run"
 """R12: the next action of a batch PR whose head carries no run cursor naming its branch."""
+
+UNREAD_ACTION = "none: the driver reads the label again"
 
 Mover = Literal["session", "driver", "operator"]
 
@@ -169,6 +175,8 @@ class Readiness:
     delivered: Delivered
     approved: bool = False
     entry: OtherEntry | None = None  # R8: the non-batch queue entry this verdict is about
+    uncounted: str = ""  # why the label on it does not count, in a repo with `approvers:`
+    unread: str = ""  # that whether it counts was not read, and why (`approval.unread_why`)
 
 
 def _short(sha: str) -> str:
@@ -261,9 +269,11 @@ def _voided_sha(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> st
     `approval.voided_at()`, which returns the approved head). A `Held` verdict (the label
     is on, its patch-id unreadable) is no void: an older event's push does not speak for it,
     and neither does a `Waiting` one or an approval its removed label ended (queue-followups
-    R1, R2)."""
+    R1, R2), nor one a label that does not count ended while it stays on."""
     if isinstance(verdict, Void):
         return pr.head
+    if isinstance(verdict, Unlabelled) and verdict.kept:
+        return None
     if isinstance(verdict, Held | Waiting) or (verdict is not None and is_approved(verdict)):
         return None
     if ended_by_label(batch.events, pr.number):
@@ -323,6 +333,8 @@ def _approval_fact(
         return f"held unreadable: {verdict.why}"
     if isinstance(verdict, Waiting):
         return f"approved, {verdict.why}"
+    if unread := unread_why(verdict):
+        return unread
     if isinstance(verdict, Unlabelled) and verdict.why:
         return f"label not counted: {verdict.why}"
     if ended:
@@ -344,7 +356,8 @@ def _mover(kind: VerdictKind, d: Delivered) -> Mover:
         return "driver" if d.state in ("unread", "stale-head") and not known else "operator"
     if kind in ("ci-red", "conflicting"):
         return "session"
-    return "driver" if kind in ("ci-running", "merges-next", "queued-behind") else "operator"
+    drivers = ("ci-running", "approval-unread", "merges-next", "queued-behind")
+    return "driver" if kind in drivers else "operator"
 
 
 def _whose_move(mover: Mover, batch: Batch, qs: QueueSnapshot) -> str:
@@ -379,6 +392,7 @@ def _next(kind: VerdictKind, d: Delivered, mover: Mover, batch: Batch, pr: LiveP
         return "let the session finish, or focus it", pr.url, focus
     actions: dict[str, str] = {
         "approval-voided": "re-label `approved-fr` once the PR reads Ready for approval",
+        "approval-unread": UNREAD_ACTION,
         "ready-for-approval": "review the PR and label it `approved-fr`",
         "merges-next": "none: the queue merges it",
         "queued-behind": "none: the queue merges it",
@@ -400,7 +414,7 @@ def cursor_remedy(d: Delivered, repo: str) -> str:
 
 def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
             approved: bool, voided: str | None,
-            by: str = "a push") -> tuple[VerdictKind, str]:  # fmt: skip
+            unread: str, by: str) -> tuple[VerdictKind, str]:  # fmt: skip
     """R5, in `R5_ORDER`: the first verdict that applies, and its reason."""
     held = queue_held_reason(qs)
     if held:
@@ -421,6 +435,8 @@ def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
     if conflicting(pr.mergeable, pr.merge_state):  # gates-and-queue R29: approved or not
         paths = _conflict_paths(batch.id, batch.events, pr, qs)
         return "conflicting", ", ".join(paths) or "paths unknown"
+    if unread:
+        return "approval-unread", unread
     return ("merges-next", "") if approved else ("ready-for-approval", "")
 
 
@@ -435,8 +451,8 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     d = delivered(batch, pr, qs)
     approved = verdict is not None and is_approved(verdict)
     voided = _voided_sha(batch, pr, verdict)
-    by = _voided_by(batch, pr, verdict)
-    kind, reason = _decide(batch, pr, qs, d, approved, voided, by)
+    unread, by = unread_why(verdict), _voided_by(batch, pr, verdict)
+    kind, reason = _decide(batch, pr, qs, d, approved, voided, unread, by)
     mover = _mover(kind, d)
     rerun = pr.rerun.kind if kind == "ci-red" and pr.rerun is not None else "red"
     if rerun != "red":
@@ -462,7 +478,10 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
         command=command,
     )
     admits = d.ok and _admission(batch, pr, qs, approved)
-    return Readiness(kind, _LINES[kind].format(r=reason), reason, facts, admits, d, approved)
+    kept = isinstance(verdict, Unlabelled) and verdict.kept and not unread
+    uncounted = verdict.why if kept and isinstance(verdict, Unlabelled) else ""
+    return Readiness(kind, _LINES[kind].format(r=reason), reason, facts, admits, d, approved,
+                     uncounted=uncounted, unread=unread)  # fmt: skip
 
 
 def snapshot_readiness(snap: Snapshot, batch: Batch) -> Readiness:
@@ -522,15 +541,20 @@ def in_queue_order(
 def merge_refusal(names: Sequence[str], plan: Pass) -> str:
     """Why `fr triage batch merge` refuses its named batches after *plan*'s pass, "" when it
     does not: the pass holds them (`awaiting`), and the readiness verdict says why. Only a
-    batch with no valid approval is "not approved"; an approved one the pass holds names its
-    hold (not delivered, R1; awaiting DevOps, fr-ops R14), never the label."""
+    batch with no valid approval is "not approved", with the reason when a label is on it that
+    does not count in a repo with an `approvers:` list; an approved one the pass holds names its
+    hold (not delivered, R1; awaiting DevOps, fr-ops R14), never the label, and one whose label was
+    not read says that."""
     verdicts = {k: r for q in plan.queues for k, r in q.readiness.items()}
     why = {a.batch: a.detail for a in plan.actions if a.kind == "held"}  # approved holds only
     held = [n for n in names if n in plan.awaiting]
-    unapproved = [n for n in held if n not in why and not (n in verdicts and verdicts[n].approved)]
+    known = {k for k, r in verdicts.items() if r.approved or r.unread}
+    unapproved = [n for n in held if n not in why and n not in known]
     if unapproved:
+        said = "".join(f"; {n}: {verdicts[n].uncounted}" for n in unapproved
+                       if n in verdicts and verdicts[n].uncounted)  # fmt: skip
         return (f"not approved: {', '.join(unapproved)}: fr merges a batch PR only with the "
-                f"operator's `{APPROVED_FR.name}` label on it")  # fmt: skip
+                f"operator's `{APPROVED_FR.name}` label on it{said}")  # fmt: skip
     lines = [f"{n}: {why.get(n) or verdicts[n].verdict}" for n in held]
     return f"not ready: {'; '.join(lines)}" if lines else ""
 
@@ -562,15 +586,31 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
     """The verdict of an operator entry (spec 2026-12-09-gates-and-queue R29): the one rule a
     batch's PR meets too, less delivered, which only a batch's run can be. It is listed (its
     `approved-fr` was recorded at its head), open, its own head green, not conflicting, on the
-    default branch and not held by `gate:ops-pre`. A key that is no entry is `not-open`."""
+    default branch and not held by `gate:ops-pre`. A key that is no entry is `not-open`, or, when
+    its label does not count (`qs.approvals`), `ready-for-approval` with why, or `approval-unread`
+    when that was not read."""
     entry = next((o for o in qs.others if o.key == key), None)
     pr = qs.live.get(key)
+    verdict = qs.approvals.get(key)
+    kind: VerdictKind
+    if entry is None and isinstance(verdict, Unlabelled) and verdict.why:
+        unread = unread_why(verdict)
+        kind = "approval-unread" if unread else "ready-for-approval"
+        facts = ReadinessFacts(
+            delivered="not a batch: the operator added it", ci="unknown", merge="unknown",
+            approval=_approval_fact(verdict, None, False),
+            whose_move="the driver" if unread else "the operator",
+            next_action=UNREAD_ACTION if unread else f"the label does not count: {verdict.why}",
+            link="",
+        )  # fmt: skip
+        return Readiness(kind, _LINES[kind].format(r=unread), unread or verdict.why, facts, False,
+                         Delivered("delivered", ""), uncounted="" if unread else verdict.why,
+                         unread=unread)  # fmt: skip
     if entry is None or pr is None or pr.state != "OPEN":
         facts = ReadinessFacts("unknown", "unknown", "unknown", "none", "the driver", "", "")
         return Readiness("not-open", _LINES["not-open"], "", facts, False,
                          Delivered("unread", "no open PR"), entry=entry)  # fmt: skip
     refused = base_refusal(pr, qs)
-    kind: VerdictKind
     if held := queue_held_reason(qs):
         kind, reason = "queue-held", held
     elif pr.checks == "failing":

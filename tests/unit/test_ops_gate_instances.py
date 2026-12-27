@@ -412,6 +412,19 @@ def test_a_passed_label_does_not_hide_owed_or_forgotten_tester_work(ops_root: Pa
     assert not gate.tester_held("tester@staging")
 
 
+def test_a_hand_swapped_tester_pass_leaves_the_instance_held(ops_root: Path) -> None:
+    """only-operator-approves R8: a `gate:tester@<env>-passed` label with no `fr:gate-pass`
+    comment is no pass, so the walker holds the instance, also with its hold label gone."""
+    _env_root(ops_root)
+    gate, *_ = _env_gate(ops_root, labels=[*ENV_LABELS, "gate:tester@staging-passed"])
+    gate.tree().fr(["closeout", "outcome", "--run", "run-1", "--step", "2", "--ran"])
+    assert not gate.tester_held("tester@staging")  # fr's own pass, with its comment
+    gate.forge.swapped = frozenset({"gate:tester@staging-passed"})  # type: ignore[attr-defined]
+    gate.forge.pr["labels"].remove("gate:tester@staging")  # type: ignore[attr-defined]
+    assert gate.tester_held("tester@staging")
+    assert "gate:tester@staging" in gate.labels(fresh=True)
+
+
 def test_the_preview_says_when_the_instances_cannot_be_read(
     ops_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

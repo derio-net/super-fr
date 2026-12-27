@@ -34,11 +34,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "prs",
     ): "asks whether this issue's own linked PRs show progress",
     ("render.py", "_sections", "prs"): "the board's PR section lists top-level unanchored PRs",
-    ("lanes.py", "unlisted_gated_prs", "gated_prs"): "means the gate-labelled merged set",
-    ("pr_gates.py", "loose_prs", "gated_prs"): "means the gate-labelled merged set",
-    ("wave_driver_landing.py", "LandingMixin._keep_baselines", "gated_prs"): (
-        "means the gate-labelled merged set: another copy of a PR has no labels"
-    ),
     ("wave_driver_landing.py", "_merged_at", "gated_prs"): (
         "the gate-labelled copy carries the forge's merge time an issue's or a judgement's may lack"
     ),
@@ -46,7 +41,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     # gates-and-queue R36a: the merge queue's waiting list is the gate-labelled merged set
     ("gated_merged.py", "gated_reads", "gated_prs"): "means the gate-labelled merged set",
     ("collect.py", "*", "*"): "collect writes each list",
-    ("approval.py", "*", "*"): "the label drop rewrites each list",
+    ("approval_labels.py", "facts_without_label", "*"): "the label drop rewrites each list",
     ("origins.py", "*", "*"): "OriginsFacts, another model",
     ("components.py", "Linker.from_origins.held", "prs"): "OriginsFacts, another model",
 }

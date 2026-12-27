@@ -81,6 +81,27 @@ def test_each_refusal_names_its_reason(got: Any, why: str) -> None:
     assert why in verdict.why
 
 
+def test_a_refusal_says_whether_the_diff_changed_or_cannot_be_told() -> None:
+    ids = Reader({A: "p"})
+    changed = [
+        _first(reader=Reader({A: "other"})),
+        _first([BEFORE, MOVED._replace(forced=True)], reader=ids),
+        _first(reader=Reader({A: "p"}, clean=False)),
+    ]
+    untold = [
+        first_head(EVENTS, None, LABEL, A, "p", None, 7),
+        _first([_push(AT, "", A)], live=A),
+        _first([MOVED]),
+        _first([BEFORE], live=B),
+        _first(reader=None),
+        _first(reader=Reader({A: None})),
+        _first(live_id=None, reader=ids),
+        _first(reader=Reader({A: "p"}, clean=None)),
+    ]
+    assert [r.moved for r in changed if isinstance(r, Refused)] == [True] * 3
+    assert [r.moved for r in untold if isinstance(r, Refused)] == [False] * 8
+
+
 def test_the_labelled_head_is_recorded_when_the_order_is_told() -> None:
     assert _first([BEFORE], live=A) == Labelled(A, "p")
     assert _first(reader=Reader({A: "p"})) == Labelled(A, "p")  # a clean move since

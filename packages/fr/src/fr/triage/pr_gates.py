@@ -16,7 +16,7 @@ from fr.labels import held_gates, malformed_holds, pass_spelling
 from fr.triage.batch import batch_pr
 from fr.triage.batch_drive_types import Action, GateLedger, LooseLedger
 from fr.triage.model import Batch, CloseoutEvent, Facts
-from fr.verification.labels import walker_command
+from fr.verification.labels import GATE_PASS_MARKER, walker_command
 
 
 def gate_actions(
@@ -136,7 +136,8 @@ def _by_hand(ledger: GateLedger, gate: str) -> str:
     as commands that run as printed once the placeholders are filled: its walker, then `fr gate
     pass` with the notes it needs and the run when the branch has more than one. Under stealth
     `fr gate pass` and the walkers' pass are refused in the workspace (R24), so the walker
-    records the walk and a person changes the label (review l-errors-r9). An unknown landing
+    records the walk and a person changes the label (review l-errors-r9), with the marker comment
+    a pass label needs to count (`ops_pre_pass.vouched_passes`). An unknown landing
     does not tell whether the run has a plan, so a walker that refuses a run without one is
     named for a run with a plan only (review l-security-r9)."""
     runs = ledger.unknown_runs
@@ -156,7 +157,8 @@ def _by_hand(ledger: GateLedger, gate: str) -> str:
             swap = "passes it there by hand"
         return (
             f"{walk}; fr gate pass and the walker's pass are refused in a "
-            f"stealth workspace, so a person with write access to the target {swap}"
+            f"stealth workspace, so a person with write access to the target {swap} and comments "
+            f"`{GATE_PASS_MARKER}{gate} -->` on the PR: a pass label counts only with that comment"
         )
     choose = f" --run {run}" if len(runs) > 1 and run else ""
     return (
@@ -182,8 +184,8 @@ def _closed_out(batch: Batch) -> bool:
 
 
 def loose_prs(facts: Facts, batches: Sequence[Batch]) -> list[LooseLedger]:
-    """R1, R8: each merged PR of `facts.gated_prs` that is not the PR of a batch with no
-    close-out event (such a batch's own route covers it). A closed-out batch's PR is loose:
+    """R1, R8: each merged PR a gate holds (`Facts.gated_counted`) that is not the PR of a
+    batch with no close-out event (that batch's own route covers it). A closed-out one is loose:
     the batch route skips it. A PR from a fork, or one whose origin was never read
     (`cross_repo` not False), is never loose: its head branch is the fork's, so a cursor of
     the same name proves nothing about it. The rows are not read here (None)."""
@@ -194,6 +196,6 @@ def loose_prs(facts: Facts, batches: Sequence[Batch]) -> list[LooseLedger]:
     }
     return [
         LooseLedger(p.repo, p.number, p.head_ref, GateLedger(p.number, frozenset(p.labels or ())))
-        for p in facts.gated_prs
+        for p in facts.gated_counted(unread=False)  # R8: counted, and only once read
         if (p.repo, p.number) not in covered and p.labels is not None and p.cross_repo is False
     ]

@@ -103,7 +103,8 @@ GATED: dict[str, str] = {
         "_labels_off: client_policy(labels) (a dry run writes nothing)",
     "fr/src/fr/triage/approval.py::settle_release":
         "_labels_off: client_policy(labels) (a dry run writes nothing)",
-    "fr/src/fr/triage/approval.py::ensure_approval_label": "_labels_off: client_policy(labels)",
+    "fr/src/fr/triage/approval_labels.py::ensure_approval_label":
+        "_labels_off: client_policy(labels)",
     "fr/src/fr/triage/approval.py::void_comment":
         "_comments_off: client_policy(comments) first; unreadable posts nothing",
     "fr/src/fr/ci_request.py::request_ci":
