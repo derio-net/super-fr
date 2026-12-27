@@ -85,8 +85,10 @@ class Transition(BaseModel):
     tree at `to`), `findings`, `opened`, `session`, and beyond the limit the operator's
     `request` and what it `allowed` (R7). The same round printed again from another session
     is another `fix-check` with that `session`. `fix-checked` records the answer fr read for
-    it: `round`, `checker`, `answers`. `fix-unread` closes a round whose answer fr can no
-    longer read (`round`, `tree`): it counts, and it checks nothing. Run version 15
+    it: `round`, `checker`, `answers`, and `taken_back` when the change it covered was undone
+    since: it counts and its answers stand, but the checked commit is the earlier one.
+    `fix-unread` closes a round that counts and has no one answer (`round`, `tree`, `why`):
+    fr can no longer read it, or its checkers differ. It checks nothing. Run version 15
     (`fr.artifacts.run_fix_check`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -191,20 +193,25 @@ class Ticket(BaseModel):
 
     @property
     def unread_trees(self) -> tuple[str, ...]:
-        """The code tree of each round that was counted without its answer being read."""
+        """The code tree of each round that was counted without an answer (`fix-unread`)."""
         return tuple(c.results["tree"] for c in self.transitions if c.event == "fix-unread")
 
     @property
+    def standing_rounds(self) -> tuple[tuple[Transition, Transition], ...]:
+        """The answered fix checks whose change is still there."""
+        return tuple(r for r in self.answered_rounds if "taken_back" not in r[1].results)
+
+    @property
     def checked_head(self) -> str:
-        """The commit the last answered fix check ended at, else the issued one."""
-        answered = self.answered_rounds
-        return answered[-1][0].results["to"] if answered else self.product_head
+        """The commit the last answered fix check that stands ended at, else the issued one."""
+        checked = self.standing_rounds
+        return checked[-1][0].results["to"] if checked else self.product_head
 
     @property
     def checked_tree(self) -> str:
         """The code tree of `checked_head`: what the review and its checks covered."""
-        answered = self.answered_rounds
-        return answered[-1][0].results["tree"] if answered else self.code_tree
+        checked = self.standing_rounds
+        return checked[-1][0].results["tree"] if checked else self.code_tree
 
     @property
     def expected_inputs(self) -> dict[str, str]:

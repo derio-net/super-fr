@@ -3831,10 +3831,9 @@ def fix_check_cmd(
     try:
         state = _load_or_exit(repo_root, run_id)
         manifest = _resolve_manifest_for_state(repo_root, state)
-        ids = [f.strip() for f in fixes.split(",") if f.strip()]
         with _refusals():
             opened = _fix_check.open_round(
-                repo_root, state, manifest, step_id, item, ticket, revision, ids
+                repo_root, state, manifest, step_id, item, ticket, revision, fixes
             )
     except (RunStateError, WorkflowError, AdoptError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)

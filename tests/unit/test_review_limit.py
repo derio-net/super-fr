@@ -437,6 +437,76 @@ def test_a_reshape_that_keeps_the_steps_counts_a_round_once(tmp_path: Path, monk
     assert rounds_used(kept, "implement", flow.key) == 1
 
 
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_checked_fix_that_is_taken_back_still_counts(
+    kind, tmp_path: Path, monkeypatch, one_round
+) -> None:
+    """Also when the review is abandoned right after, and at the resolve."""
+    flow = _held(kind, tmp_path, monkeypatch)
+    flow.review()
+    issued = flow.issue().product_head
+    git(flow.repo, "revert", "--no-edit", flow.checked(1))
+    cursor = load_run_state(flow.repo, flow.run).cursor
+    _refused(flow, lambda: _open(flow), "took its 1 rounds", flow.first)
+    commit(flow.repo, {"src/fix.py": "fix = 99\n"})
+    _refused(flow, lambda: flow.fix_check(flow.first), "took its 1 rounds")
+    git(flow.repo, "revert", "--no-edit", "HEAD")
+    if kind == "phase":
+        flow.abandon()
+        out = _advance(flow)
+        assert out.exit_code == 0, out.output
+        assert rounds_used(load_run_state(flow.repo, flow.run), cursor, flow.key) == 1
+        return
+    flow.answer(_refused(flow, lambda: _open(flow)), MARK)
+    out = _open(flow)
+    assert out.exit_code == 0, out.output
+    ticket = flow.issue()
+    assert ticket.checked_head == issued and len(ticket.answered_rounds) == 1
+
+
+CUSTOM = """
+workflow: custom
+schema: 2
+unit: run
+continuation: delivery
+steps:
+  - {id: build, station: developer, kind: agent, skill: a}
+  - {id: look, station: reviewer, kind: agent, skill: b}
+  - {id: end, station: developer, kind: agent, skill: c}
+"""
+
+
+def test_a_reviewer_step_that_is_no_review_of_the_change_has_no_limit(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    from tests.unit.review_flows import _claude, _cli
+    from tests.unit.test_run_cli import _brief_of, _repo, _write_shape
+
+    _claude(monkeypatch)
+    repo, shipped = _repo(tmp_path), tmp_path / "shipped"
+    _write_shape(shipped, "custom", CUSTOM)
+    cli = _cli(repo, shipped)
+    assert cli("run", "start", "custom", "--branch", "b", "--run-id", "r1").exit_code == 0
+    ticket = _brief_of(str(cli("run", "advance", "r1").output))["unit"]["ticket"]
+    out = cli("run", "resolve", "r1", "--step", "build", "--state", "done", "--ticket", ticket)
+    assert out.exit_code == 0, out.output
+    assert cli("run", "advance", "r1").exit_code == 0
+    for n in range(3):
+        commit(repo, {"src/x.py": f"{n}\n"})
+        out = cli("run", "advance", "r1")
+        assert out.exit_code == 2 and "restore or abandon" in _said(out), out.output
+        out = cli("run", "advance", "r1", "--redispatch")
+        assert out.exit_code == 0, out.output
+    from fr.run.rounds import review_of
+
+    held_now = units.last_attempt(load_run_state(repo, "r1"), "step/look").ticket
+    assert review_of("step/look", held_now) is None
+    terms = {**held_now.terms, "evidence": ["review", "reviewer", "findings"]}
+    spec = held_now.model_copy(update={"terms": {**terms, "emits": ["journal:spec"]}})
+    debug = held_now.model_copy(update={"terms": {**terms, "emits": ["journal:debug"]}})
+    assert review_of("step/look", spec) is None and review_of("step/look", debug) is not None
+
+
 # --- unreadable is not empty --------------------------------------------------------------------
 
 

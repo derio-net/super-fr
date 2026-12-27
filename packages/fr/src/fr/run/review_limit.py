@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Final
 
 from fr.run import fix_check, units
 from fr.run.model import RunState, RunStateError, Ticket
+from fr.run.rounds import classify, closed, review_of, taken_back
 
 if TYPE_CHECKING:
     from fr.journal.model import JournalEntry
@@ -102,7 +103,7 @@ def open_findings(
         if read is None:
             unread.append(f"the reviewers of attempt {attempt.ticket.number}")
             continue
-        returned = {**read.findings, **returned}
+        returned = {**{f: (x.scope, x.summary) for f, x in read.findings.items()}, **returned}
         unread += read.unread
         if read.reviewed:
             break  # no reviewer returned anything before: the review before it stands
@@ -233,7 +234,8 @@ def allow(
         f"Bring the code back to the checked commit {last.checked_head[:12]} (`git revert`) and "
         "resolve the review; one that was abandoned is issued again over that code at no cost"
     )
-    target = fix_check.target_of(root, state, key)
+    target = review_of(key, last)
+    assert target is not None
     still = open_findings(state, owner, key, target, fix_check.journal_of(root, state, target), env)
     chosen = next((r for r, answer in given.items() if answer == MARK), None)
     if chosen is not None:
@@ -286,30 +288,18 @@ def before_issue(
     """The limit before `ticket`, a review, is issued: `(state, what `allow` returned)`. A
     review over code whose round was counted is no round: its reviewer was lost, or the operator
     was asked and the code brought back; it carries his answer, so that he is asked once. A
-    checked round the abandoned attempt never settled is read here, so abandoning right after
-    a check does not lose its count, not even where its answer can no longer be read; `state`
-    comes back with it."""
-    if not fix_check.is_review(ticket):
+    pending round of an abandoned attempt is closed here as its state's rule says, so that
+    abandoning right after a check does not lose its count; `state` comes back with it."""
+    if review_of(key, ticket) is None:
         return state, {}
     for attempt in fix_check.attempts_since_done(state, owner, key):
         held = attempt.ticket
-        if (
-            held is None
-            or held.pending_round is None
-            or fix_check.dropped(root, held, ticket.code_tree, ticket.product_head)
-        ):
+        if held is None or held.pending_round is None or review_of(key, held) is None:
             continue
-        try:
-            held = fix_check.settled_round(root, state, key, attempt, held, env)
-        except fix_check.UnreadableRoundError:
-            held = fix_check.as_unread(held)
-        except (
-            fix_check.UnansweredRoundError,
-            fix_check.UnparsedAnswerError,
-            fix_check.ReviewVoidedError,
-        ):
-            continue  # no valid answer: the round counts for nothing
-        state = fix_check.with_ticket(state, owner, key, held)
+        back = taken_back(root, held, ticket.code_tree, ticket.product_head)
+        after = closed(held, classify(root, state, key, attempt, env), back=back)
+        if after is not held:
+            state = fix_check.with_ticket(state, owner, key, after)
     before = fix_check.attempts_since_done(state, owner, key)
     if not before or before[-1].ticket is None:
         return state, {}
@@ -396,12 +386,12 @@ def marking_entries(
 
     ticket = permit.settled or permit.ticket
     attempt = units.open_attempt(state.steps[permit.owner], permit.key)
-    if not fix_check.is_review(ticket) or attempt is None:
+    target = review_of(permit.key, ticket)
+    if target is None or attempt is None:
         return []
     from fr.run.tickets import replace
 
     state = replace(state, permit.key, attempt.model_copy(update={"ticket": ticket}))
-    target = fix_check.target_of(root, state, permit.key)
     if why := fix_check.unchecked_fixes(permit.key, entries, state, target):
         raise RunStateError(why)
     marked = to_mark(root, state, permit.key, target, entries, os.environ)
@@ -454,7 +444,7 @@ def refuse_unmarked(
     from fr.run.verdict import RunRefusal
 
     attempt = units.open_attempt(state.steps[state.cursor], key)
-    if attempt is None or attempt.ticket is None or not fix_check.is_review(attempt.ticket):
+    if attempt is None or attempt.ticket is None or review_of(key, attempt.ticket) is None:
         return
     try:
         marked = to_mark(root, state, key, target, entries, os.environ)

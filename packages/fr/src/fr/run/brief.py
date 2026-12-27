@@ -857,7 +857,10 @@ def review_findings_brief(step: Step, target: EvidenceTarget | None) -> dict[str
         return {}
     if target is None or target.feature:
         return {}
-    return {"review_findings": review_findings_rule_for(target), "who_counts": who_counts_here()}
+    rule = {"review_findings": review_findings_rule_for(target)}
+    if target.scope == "spec":  # no fix check follows it
+        return rule
+    return {**rule, "who_counts": who_counts_here()}
 
 
 def who_counts_here() -> str:

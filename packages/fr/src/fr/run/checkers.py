@@ -1,6 +1,6 @@
-"""What the reviewers and checkers of a held review answered, read from the sessions they ran
-in (spec 2026-12-batch-review-convergence R3, R10 to R13): who answered a fix check, and the
-findings the review's agents returned.
+"""What the reviewers and checkers of a held review answered, read from every session of the
+review (spec 2026-12-batch-review-convergence R3, R5, R10 to R13): who answered a fix check,
+and the findings the review's agents returned.
 
 An answer fr cannot read is never taken for one that was not given: every reading here names
 the agents whose transcript is gone (`unread`).
@@ -11,8 +11,9 @@ Engine code: no `typer`, no `rich`, no `fr.commands` (`tests/unit/test_run_write
 from __future__ import annotations
 
 import datetime as _dt
+import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -31,7 +32,62 @@ if TYPE_CHECKING:
     from fr.run.evidence.target import EvidenceTarget
     from fr.run.observed import AgentAnswer, ChildRecord, ObservedSession
 
+    Views = Mapping[str, ObservedSession | None]
+
 _EPOCH: Final = _dt.datetime(1970, 1, 1, tzinfo=_dt.UTC)
+
+
+def views_of(attempt: Attempt | None, env: Mapping[str, str] | None = None) -> Views:
+    """THE sessions of a review, by id, each None where fr cannot read it: this one, the one
+    the review was issued in, and those its rounds were printed in. Every reader of its
+    answers reads these."""
+    from fr.run.observed import observed_session
+    from fr.run.telemetry import current_session
+
+    env = os.environ if env is None else env
+    views = {current_session(env) or "": observed_session(env)}
+    if attempt is not None:
+        rounds = attempt.ticket.transitions if attempt.ticket else ()
+        for session in (attempt.session, *(c.results.get("session") for c in rounds)):
+            if session and session not in views:
+                views[session] = observed_session(env, session)
+    return views
+
+
+def rounds_of(attempt: Attempt | None) -> tuple[Round, ...]:
+    """Every round of the review, in the order they were opened, replaced ones included."""
+    changes = attempt.ticket.transitions if attempt is not None and attempt.ticket else ()
+    return tuple(Round.of(c) for c in changes if c.event == "fix-check")
+
+
+def grammar_of(target: EvidenceTarget) -> tuple[re.Pattern[str], str]:
+    """The ids the review's agents return, and how a refusal names them."""
+    from fr.run.review_return import id_grammar_for
+
+    if target.feature:
+        from fr.lenses.review import LENS_FINDING_ID_RE, LENS_ID_HINT
+
+        return LENS_FINDING_ID_RE, LENS_ID_HINT
+    return id_grammar_for(target)
+
+
+def review_rows(text: str, grammar: re.Pattern[str]) -> list[tuple[str, str, str]] | None:
+    from fr.run.review_return import ReviewFindingsBlockError, parse_review_findings
+
+    try:
+        return parse_review_findings(text, id_re=grammar, id_hint="this review's ids")
+    except ReviewFindingsBlockError:
+        return None
+
+
+def _executor(child: ChildRecord) -> bool:
+    from fr.run.brief import PHASE_EXECUTOR_AGENT
+    from fr.run.evidence.review import same_agent
+
+    return same_agent(child.dispatch.agent_type, PHASE_EXECUTOR_AGENT)
+
+
+# --- who checked ------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -48,67 +104,10 @@ class RoundRead:
     """The answers of the agents that may check it."""
     refused: tuple[str, ...]
     """The refusals of the agents that answered and may not count."""
-    broken: tuple[str, ...]
-    """`<agent>: <why>` for each agent that may count and whose newest block fr cannot parse."""
+    broken: tuple[tuple[str, str], ...]
+    """`(agent, why)` for each agent that may count and whose newest block fr cannot parse."""
     unread: tuple[str, ...]
-    """What could not be read: a session, or an agent's transcript."""
-
-
-@dataclass(frozen=True)
-class Returned:
-    """What the reviewers and checkers of an attempt returned."""
-
-    findings: dict[str, tuple[str, str]]
-    """`id -> (scope, summary)`."""
-    at: dict[str, _dt.datetime]
-    """When each was first returned; absent where no record says."""
-    reviewed: bool
-    """A reviewer returned a review-findings block, `none` included."""
-    unread: tuple[str, ...]
-    """The agents whose transcript cannot be read."""
-
-
-def grammar_of(target: EvidenceTarget) -> re.Pattern[str]:
-    from fr.run.review_return import id_grammar_for
-
-    if target.feature:
-        from fr.lenses.review import LENS_FINDING_ID_RE
-
-        return LENS_FINDING_ID_RE
-    return id_grammar_for(target)[0]
-
-
-def review_rows(text: str, grammar: re.Pattern[str]) -> list[tuple[str, str, str]] | None:
-    from fr.run.review_return import ReviewFindingsBlockError, parse_review_findings
-
-    try:
-        return parse_review_findings(text, id_re=grammar, id_hint="this review's ids")
-    except ReviewFindingsBlockError:
-        return None
-
-
-def _has_review(text: str) -> bool:
-    from fr.run.review_return import FENCE, last_block
-
-    return not has_check(text) and last_block(text, FENCE) is not None
-
-
-def _names(text: str, round_: Round) -> bool:
-    try:
-        block = parse_fix_check(text)
-    except FixCheckBlockError:
-        return False
-    return block is not None and block.names(round_.start, round_.end)
-
-
-def _executor(child: ChildRecord) -> bool:
-    from fr.run.brief import PHASE_EXECUTOR_AGENT
-    from fr.run.evidence.review import same_agent
-
-    return same_agent(child.dispatch.agent_type, PHASE_EXECUTOR_AGENT)
-
-
-# --- who checked ------------------------------------------------------------------
+    """What could not be read and may hold an answer: a session, or an agent's transcript."""
 
 
 @dataclass(frozen=True)
@@ -159,7 +158,7 @@ def _last_answer(
             at = (
                 i
                 for i, a in enumerate(answers)
-                if a.at >= checked.opened_at and _names(a.text, checked)
+                if a.at >= checked.opened_at and checked.answered_by(a.text)
             )
             return next(((i, True) for i in at), None)
     issued = parse_timestamp(attempt.dispatched) or _EPOCH
@@ -221,109 +220,314 @@ def _why_not(
     return None
 
 
+def _may_have_answered(
+    child: ChildRecord, harness: str, issued: _dt.datetime, opened: _dt.datetime
+) -> bool:
+    """Whether `child`, whose transcript is gone, could have answered the round opened at
+    `opened`: sent after that, or an agent of this review that fr could have seen resumed."""
+    from fr.run.observed import RESUME_READABLE
+
+    first = child.first_started
+    return first is None or first >= opened or (first >= issued and harness in RESUME_READABLE)
+
+
 def read_round(
-    views: Mapping[str, ObservedSession | None],
-    state: RunState,
-    key: str,
-    attempt: Attempt,
-    round_: Round,
-    target: EvidenceTarget,
+    views: Views, state: RunState, key: str, attempt: Attempt, round_: Round, target: EvidenceTarget
 ) -> RoundRead:
-    """Who answered `round_`, over every session it was printed in (`views`, by id). Of each
-    agent the newest answer since the round opened that carries a fix-check fence decides."""
+    """Who answered `round_`, over every session of the review. Of each agent the newest
+    answer to this round since it opened decides, one fr cannot parse included."""
     from fr.run.evidence.review import implementers, who_counts_refusal
     from fr.run.telemetry import parse_timestamp
 
+    assert attempt.ticket is not None
     claims: list[Claim] = []
     refused: list[str] = []
-    broken: list[str] = []
-    unread: list[str] = []
-    grammar = grammar_of(target)
+    broken: list[tuple[str, str]] = []
+    grammar, _hint = grammar_of(target)
     doing = implementers(state, key, target)
     opened = round_.opened_at
+    rounds = rounds_of(attempt)
     issued = parse_timestamp(attempt.dispatched) or _EPOCH
+    children = {s: v.children() if v is not None else None for s, v in views.items()}
+    unread = [
+        f"session {session}" if session else "the session it was opened in"
+        for session in attempt.ticket.round_sessions
+        if children.get(session) is None
+    ]
     for session, view in views.items():
-        children = view.children() if view is not None else None
-        if view is None or children is None:
-            unread.append(f"session {session}" if session else "the session it was opened in")
+        found_here = children[session]
+        if view is None or found_here is None:
             continue
-        others = [c for c in children if not _executor(c) and c.agent_id not in doing]
-        unread += [f"the transcript of {c.agent_id}" for c in others if c.answers is None]
+        others = [c for c in found_here if not _executor(c) and c.agent_id not in doing]
+        unread += [
+            f"the transcript of {c.agent_id}"
+            for c in others
+            if c.answers is None and _may_have_answered(c, view.harness, issued, opened)
+        ]
         found = _Found.of(others, issued, grammar)
-        for child in children:
+        for child in found_here:
             agent, answers = child.agent_id, child.answers or []
-            newest = next(
-                (a for a in reversed(answers) if a.at >= opened and has_check(a.text)), None
-            )
-            if newest is None:
-                if any(a.at < opened and _names(a.text, round_) for a in answers):
+            since = [a for a in reversed(answers) if a.at >= opened and has_check(a.text)]
+            # A later answer to another round of this review, or a fence that is only quoted,
+            # takes nothing back; one about any other commit does.
+            newest = next((a for a in since if not _aside(a.text, round_, rounds)), None)
+            if newest is None or not round_.answered_by(newest.text):
+                if since:
+                    why = _elsewhere((newest or since[0]).text, round_)
+                    refused.append(
+                        who_counts_refusal("other-commit", agent, check=True, detail=why)
+                    )
+                elif any(a.at < opened and round_.answered_by(a.text) for a in answers):
                     refused.append(who_counts_refusal("stale", agent, check=True))
-                continue
-            block, problem = None, ""
-            try:
-                block = parse_fix_check(newest.text)
-            except FixCheckBlockError as e:
-                problem = str(e)
-            if block is not None and not block.names(round_.start, round_.end):
-                detail = f"{block.start[:12]}..{block.end[:12]}, not {round_.commits()}"
-                refused.append(who_counts_refusal("other-commit", agent, check=True, detail=detail))
                 continue
             if child not in others:
                 refused.append(who_counts_refusal("implementer", agent, check=True))
                 continue
-            why = _why_not(child, answers, view.harness, attempt, round_, grammar, found)
-            if why is not None:
-                refused.append(who_counts_refusal(why[0], agent, check=True, detail=why[1]))
-            elif block is None:
-                broken.append(f"{agent}: {problem}")
+            case = _why_not(child, answers, view.harness, attempt, round_, grammar, found)
+            if case is not None:
+                refused.append(who_counts_refusal(case[0], agent, check=True, detail=case[1]))
+                continue
+            try:
+                block = parse_fix_check(newest.text)
+            except FixCheckBlockError as e:
+                broken.append((agent, str(e)))
             else:
+                assert block is not None
                 claims.append(Claim(agent, block))
     return RoundRead(tuple(claims), tuple(refused), tuple(broken), tuple(unread))
+
+
+def _aside(text: str, round_: Round, rounds: tuple[Round, ...]) -> bool:
+    if round_.answered_by(text):
+        return False
+    try:
+        parse_fix_check(text)
+    except FixCheckBlockError:
+        return True
+    return any(r.answered_by(text) for r in rounds)
+
+
+def _elsewhere(text: str, round_: Round) -> str:
+    """What the last block of `text`, which is not about `round_`, says it is about."""
+    try:
+        block = parse_fix_check(text)
+    except FixCheckBlockError as e:
+        return f"its block names none of {round_.commits()}, and {e}"
+    assert block is not None
+    return f"{block.start[:12]}..{block.end[:12]}, not {round_.commits()}"
 
 
 # --- what they returned -------------------------------------------------------------
 
 
-def read_returned(
-    views: Sequence[ObservedSession | None],
-    state: RunState,
-    key: str,
-    attempt: Attempt,
-    target: EvidenceTarget,
-) -> Returned | None:
-    """Every finding a reviewer or checker of `attempt` returned, from every answer of every
-    child dispatched since the review opened; None when no session can be read. What an
-    implementer or a phase executor returned is no review's finding (R10)."""
-    from fr.run.evidence.review import implementers
-    from fr.run.telemetry import parse_timestamp
+@dataclass(frozen=True)
+class Finding:
+    """One finding an agent returned: `at` is when that agent first returned it."""
 
-    since = parse_timestamp(attempt.dispatched)
-    if since is None:
-        return None
-    grammar = grammar_of(target)
-    doing = implementers(state, key, target)
-    findings: dict[str, tuple[str, str]] = {}
-    at: dict[str, _dt.datetime] = {}
-    unread: list[str] = []
-    readable = reviewed = False
-    for view in views:
-        children = view.children() if view is not None else None
-        if children is None:
-            continue
-        readable = True
-        for child in children:
+    id: str
+    scope: str
+    summary: str
+    agent: str
+    at: _dt.datetime
+    session: str
+    check: Round | None = None
+    """The round it was raised in; None in a whole review."""
+
+
+@dataclass(frozen=True)
+class Clash:
+    """One id two agents returned for findings of their own."""
+
+    first: Finding
+    second: Finding
+
+    def says(self, free: str) -> str:
+        fid, one, two = self.first.id, self.first.agent, self.second.agent
+        return (
+            f"{fid} is returned by both {one} and {two}, and an id names one finding: send "
+            f"{two} back to return its own again under {free}, the next free id"
+        )
+
+
+@dataclass(frozen=True)
+class AgentReturn:
+    """What one agent said since the review was issued, oldest first."""
+
+    agent: str
+    session: str
+    texts: tuple[tuple[str, _dt.datetime], ...]
+    lost: bool
+    """Its own transcript cannot be read: `texts` is at most what its dispatcher received."""
+    rounds: tuple[Round, ...]
+
+    def _round(self, text: str) -> Round | None:
+        if not self.rounds or not has_check(text):
+            return None
+        return next((r for r in reversed(self.rounds) if r.answered_by(text)), None)
+
+    @property
+    def reviews(self) -> list[tuple[str, _dt.datetime]]:
+        """Its answers that check no round of this review: also one that quotes a fix-check
+        fence, which nobody asked it for."""
+        return [(text, at) for text, at in self.texts if self._round(text) is None]
+
+    @property
+    def review(self) -> str | None:
+        """Its whole review: the newest such answer that holds a review-findings block."""
+        from fr.run.review_return import FENCE, last_block
+
+        return next(
+            (t for t, _at in reversed(self.reviews) if last_block(t, FENCE) is not None), None
+        )
+
+    @property
+    def checks(self) -> list[tuple[str, _dt.datetime, Round]]:
+        """Its standing answer to each round it checked, the newest one, with when it first
+        answered that round."""
+        standing: dict[tuple[str, str], tuple[str, _dt.datetime, Round]] = {}
+        for text, at in self.texts:
+            if (round_ := self._round(text)) is not None:
+                key = (round_.start, round_.end)
+                standing[key] = (text, standing[key][1] if key in standing else at, round_)
+        return list(standing.values())
+
+
+@dataclass(frozen=True)
+class Returned:
+    """What the reviewers and checkers of a review returned."""
+
+    agents: tuple[AgentReturn, ...]
+    findings: dict[str, Finding]
+    clashes: tuple[Clash, ...]
+    broken: tuple[tuple[str, str, bool], ...]
+    """`(agent, why, in a check)`: a standing review-findings block fr cannot parse."""
+    reviewed: bool
+    """A reviewer returned a review-findings block, `none` included."""
+    unread: tuple[str, ...]
+    """The agents of whose return nothing can be read."""
+
+    def of(self, agent: str) -> AgentReturn | None:
+        return next((a for a in self.agents if a.agent == agent), None)
+
+    def clash_lines(self, taken: Collection[str], of: Collection[str] | None = None) -> list[str]:
+        """What is to be done about each clash (only those of the ids `of`, when given): who
+        returns its finding again, and under which id free over `taken` and all returned."""
+        used = {*taken, *self.findings}
+        lines: list[str] = []
+        for clash in self.clashes:
+            if of is not None and clash.first.id not in of:
+                continue
+            free = free_id(clash.first.id, used)
+            used.add(free)
+            lines.append(clash.says(free))
+        return lines
+
+
+def free_id(fid: str, taken: Collection[str]) -> str:
+    """The next id of `fid`'s own series (`p1a-r`, `l-tests-r`, `d-r`, `s`) after the highest."""
+    series = fid.rstrip("0123456789")
+    numbered = re.compile(rf"^{re.escape(series)}([1-9][0-9]*)$")
+    return f"{series}{max(int(m[1]) for t in (*taken, fid) if (m := numbered.match(t))) + 1}"
+
+
+def _agents(
+    views: Views,
+    since: _dt.datetime,
+    rounds: tuple[Round, ...],
+    doing: Collection[str],
+    last_only: bool,
+) -> list[AgentReturn]:
+    found: list[AgentReturn] = []
+    for session, view in views.items():
+        for child in (view.children() if view is not None else None) or ():
             started = child.dispatch.started
             if started is None or started < since or _executor(child) or child.agent_id in doing:
                 continue
-            answers = [a for a in child.answers or () if a.at >= since]
-            texts: list[tuple[str, _dt.datetime | None]] = [(a.text, a.at) for a in answers]
-            texts = texts or [(child.dispatch.returned or "", None)]
-            if child.answers is None and not child.dispatch.returned:
-                unread.append(child.agent_id)
-            for text, when in texts:
-                reviewed = reviewed or _has_review(text)
-                for fid, scope, summary in review_rows(text, grammar) or ():
-                    findings.setdefault(fid, (scope, summary))
-                    if when is not None:
-                        at[fid] = min(at.get(fid, when), when)
-    return Returned(findings, at, reviewed, tuple(dict.fromkeys(unread))) if readable else None
+            returned = child.dispatch.returned
+            texts = tuple((a.text, a.at) for a in child.answers or () if a.at >= since)
+            if last_only:
+                texts = ()
+            if returned is not None and all(returned.strip() != t.strip() for t, _at in texts):
+                texts += ((returned, texts[-1][1] if texts else started),)
+            found.append(AgentReturn(child.agent_id, session, texts, child.answers is None, rounds))
+    return found
+
+
+def read_returned(
+    views: Views,
+    state: RunState | None,
+    key: str,
+    since: _dt.datetime | None,
+    rounds: tuple[Round, ...],
+    target: EvidenceTarget,
+) -> Returned | None:
+    """Every finding a reviewer or checker returned since `since`, from every child of `views`
+    dispatched since; None when no session can be read. What an implementer or a phase
+    executor returned is no review's finding (R10)."""
+    from fr.run.evidence.review import implementers
+
+    if since is None or all(v is None or v.children() is None for v in views.values()):
+        return None
+    doing = implementers(state, key, target) if state is not None else set()
+    # A spec review is no review of this feature: its reviewer's last answer, as ever.
+    agents = _agents(views, since, rounds, doing, target.scope == "spec")
+    return collect(agents, *grammar_of(target))
+
+
+def collect(agents: Sequence[AgentReturn], grammar: re.Pattern[str], hint: str) -> Returned:
+    """The findings of `agents`, each with the agent that returned it first, whatever order
+    they are listed in. Only standing answers are held against each other: an agent's newest
+    whole review, and its newest answer to each round. What an older review of an agent held
+    is kept while no standing answer uses its id. An id that was known when a round opened, or
+    that the round names, is a repeat in its checker's block and no new finding."""
+    from fr.run.review_return import ReviewFindingsBlockError, parse_review_findings
+
+    claims: list[Finding] = []
+    older: list[Finding] = []
+    broken: list[tuple[str, str, bool]] = []
+    for a in agents:
+        first: dict[str, _dt.datetime] = {}
+        standing = a.review
+        for text, at in a.reviews:
+            for fid, scope, summary in review_rows(text, grammar) or ():
+                first.setdefault(fid, at)
+                if text != standing:
+                    older.append(Finding(fid, scope, summary, a.agent, first[fid], a.session))
+        answers: list[tuple[str, _dt.datetime | None, Round | None]] = [*a.checks]
+        if standing is not None:
+            answers.insert(0, (standing, None, None))
+        for answer, when, round_ in answers:
+            try:
+                rows = parse_review_findings(answer, id_re=grammar, id_hint=hint)
+            except ReviewFindingsBlockError as e:
+                broken.append((a.agent, str(e), round_ is not None))
+                continue
+            claims += [
+                Finding(fid, scope, summary, a.agent, when or first[fid], a.session, round_)
+                for fid, scope, summary in rows or ()
+            ]
+    findings: dict[str, Finding] = {}
+    clashes: dict[tuple[str, str], Clash] = {}
+    for new in sorted(claims, key=lambda c: c.at):
+        owner = findings.setdefault(new.id, new)
+        if not (owner.agent == new.agent or _repeats(owner, new)):
+            clashes.setdefault((new.id, new.agent), Clash(owner, new))
+    for old in older:
+        findings.setdefault(old.id, old)
+    return Returned(
+        tuple(agents),
+        findings,
+        tuple(clashes.values()),
+        tuple(broken),
+        any(a.review is not None for a in agents),
+        tuple(dict.fromkeys(a.agent for a in agents if a.lost and not a.texts)),
+    )
+
+
+def _repeats(owner: Finding, new: Finding) -> bool:
+    """Whether `new` is `owner`'s finding said once more and no second one."""
+    if new.check is not None:
+        return new.id in new.check.findings or owner.at < new.check.opened_at
+    # A reviewer in another session never saw the first one's ids; the same words under the
+    # same id are the same finding.
+    return owner.session != new.session and (owner.scope, owner.summary) == (new.scope, new.summary)

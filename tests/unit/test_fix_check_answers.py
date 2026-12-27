@@ -151,7 +151,7 @@ def test_an_agent_dispatched_after_an_unreadable_one_is_no_first_reviewer(flow: 
     flow.review("reviewer-0")
     flow.session.dispatch("fixer-1", "general-purpose")
     flow.session.answer("fixer-1", flow.reviewer_return("none"))
-    flow.review("reviewer-1")
+    flow.review("reviewer-1", f"{_second(flow)} | in | y")
     end = commit(flow.repo, {FIX: "1\n"})
     _ok(flow.fix_check(flow.first))
     flow.session.lose("reviewer-0")
@@ -201,11 +201,10 @@ def test_the_newest_block_decides_and_one_fr_cannot_parse_is_refused(flow: Flow)
     _answer(flow, "checker-1", start, end, f"{flow.first} | still open | {FIX}")
     expected = ("checker-1:", "still open", "is not `<finding> | fixed|open | <files>`")
     _refused(flow, lambda: flow.resolve(findings=_fixed(flow)), *expected)
-    # Neither another checker nor newer code stands in for it.
+    # Its own older answer does not stand in for it; a fresh checker's does.
     _check(flow, "checker-2", start, end)
-    _refused(flow, lambda: flow.resolve(findings=_fixed(flow)), *expected)
-    commit(flow.repo, {FIX: "2\n"})
-    _refused(flow, lambda: flow.fix_check(flow.first), *expected)
+    _ok(flow.resolve(findings=_fixed(flow)))
+    assert flow.issue().answered_rounds[0][1].results["checker"] == "checker-2"
 
 
 def test_a_block_without_its_unrelated_line_says_so(phase: Flow) -> None:

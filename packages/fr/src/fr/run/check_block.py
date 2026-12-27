@@ -18,6 +18,7 @@ from fr.run.model import Transition
 FENCE: Final = "fix-check"
 _OPENING: Final = re.compile(rf"^[ \t]*```{FENCE}(?![\w-])", re.MULTILINE)
 _COMMIT_PREFIX: Final = 7
+_NAMED_COMMIT: Final = re.compile(rf"(?<![0-9a-f])[0-9a-f]{{{_COMMIT_PREFIX},}}(?![0-9a-f])")
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,17 @@ class Round:
 
     def commits(self) -> str:
         return f"{self.start[:12]}..{self.end[:12]}"
+
+    def answered_by(self, text: str) -> bool:
+        """Whether the last ```fix-check block of `text` is about this round: it names both
+        commits, or fr cannot read it and it holds the round's last commit. A fence quoted
+        by an agent nobody asked to check this round names neither."""
+        try:
+            block = parse_fix_check(text)
+        except FixCheckBlockError:
+            quoted = text[list(_OPENING.finditer(text))[-1].start() :]
+            return any(_same_commit(c, self.end) for c in _NAMED_COMMIT.findall(quoted))
+        return block is not None and block.names(self.start, self.end)
 
 
 class FixCheckBlockError(ValueError):
@@ -216,12 +228,12 @@ def parse_fix_check(text: str) -> CheckBlock | None:
 
 
 def return_problems(
-    block: CheckBlock, round_: Round, changed: list[str], merges: list[str]
+    block: CheckBlock, round_: Round, changed: list[str]
 ) -> tuple[list[str], list[str]]:
-    """`(void, malformed)`: what in a checker's block voids the review (R4: a change no
-    finding names) and what makes it no answer to this round (a line missing or extra, a
-    file that did not change)."""
-    void: list[str] = []
+    """`(void, malformed)`: what in a checker's block voids the review (R4) and what makes it
+    no answer to this round. Only two things void: a path that changed and that the checker
+    calls unrelated, and, in a block that is whole and names nothing fr does not know, a
+    changed path given to no finding. Anything else is a slip the checker can correct."""
     malformed: list[str] = []
     named = {fid for fid, _s, _f in block.lines}
     missing = [f for f in round_.findings if f not in named]
@@ -231,17 +243,15 @@ def return_problems(
     if extra:
         malformed.append(f"lines for {', '.join(extra)}, which the round did not name")
     given = {path for _fid, _s, files in block.lines for path in paths_in(files, changed)}
-    unchanged = sorted(given - set(changed))
+    apart = set(paths_in(block.unrelated, changed))
+    unchanged = sorted((given | apart) - set(changed))
     if unchanged:
         malformed.append(f"files that did not change in {round_.commits()}: {', '.join(unchanged)}")
-    nobody = sorted(set(changed) - given)
-    if nobody:
-        void.append(f"changed paths given to no finding: {', '.join(nobody)}")
-    if unrelated := paths_in(block.unrelated, changed):
-        void.append(f"the checker calls changes unrelated: {', '.join(unrelated)}")
-    if merges:
-        void.append(
-            f"{round_.commits()} holds merge commit(s) {', '.join(m[:12] for m in merges)}: "
-            "a merge brings in code no finding names"
-        )
-    return void, malformed
+    if stray := sorted(apart & set(changed)):
+        return [f"the checker calls changes unrelated: {', '.join(stray)}"], malformed
+    if nobody := sorted(set(changed) - given):
+        why = f"changed paths given to no finding: {', '.join(nobody)}"
+        if not malformed:
+            return [why], []
+        malformed.append(why)
+    return [], malformed
