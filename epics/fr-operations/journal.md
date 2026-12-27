@@ -146,3 +146,58 @@ By the way, the "continuous development, with deliberate stabilisation periods" 
 
 Operator clarification:
 "Subsequent waves must not introduce blockers": They may, and they may be built, but their PRs are just not queued until the previous Wave clears and a release is cut.
+
+<!-- fr:journal kind=discovery scope=epic id=local-views-exploration created=2026-12-27T23:30:17+00:00 -->
+### local-views-exploration · discovery · Operating limits, cross-repository waves, Operations, Timeline, filters and Roadmap
+
+Informal exploration before chart questions, not a verified decision.
+
+[The discussion covered concurrency, resource consumption, financial limits, unmerged work, lookahead, scope and unattended execution time.]
+Operator: All of the above, but I think most of these should be configurable per repo. For example, for super-fr, I don't care about stopping unattended execution at some time nor the financial aspect. But a wave that runs in a certain host has to fit. There is already either an issue or an implementation about this, and a new repo about secure unattended development that allows deploying agents in remote hosts ([private related repository])
+
+Informal exploration before chart questions, not a verified decision.
+
+Operator: currently we can create a triage per repo, per org or per set or repos (verify this). An Orchestrator can then take the results and run waves on any of those levels
+
+[The former meant a repository that has published its stable release can admit release-blocking changes from the next wave while another repository in the scope is still stabilising.]
+Operator: The former, unless there is an explicit dependency between the repos.
+
+Informal exploration before chart questions, not a verified journal decision.
+
+Would you prefer to rename Batches to Operations, or retain Batches as the familiar entry point and introduce Operations as a view within it?
+
+Operator: The former. Let's rename Batches to Operations.
+
+Informal exploration before chart questions, not a verified journal decision.
+
+Should Flow become the default view, replacing Kanban as the landing experience? I'd also remember your last selected view per scope.
+
+Operator: Yes. Can you show me what Flow would look like?
+
+Informal exploration before chart questions, not a verified journal decision.
+
+[The hybrid combines compact batch rows, workflow progress strips, separate PR and queue CI status, and a contextual inspector. Follow would pin a batch or issue as it moves through delivery.]
+Operator: I like the hybrid. Follow sounds nice, as well. Can you show me what the right-hand drawer would look like?
+
+Exploration before chart questions, not a verified journal decision.
+
+[The proposal was to use the hybrid Flow view, a non-modal resizable persistent inspector shared by Issues, Operations and History, contextual Summary, Session, CI, Timeline and Artifacts tabs, a full-width option, keyboard navigation, deep links, stable refreshes and a full-screen small-screen inspector with Back. Follow persists independently of the drawer and notifications.]
+
+What do you think? Should we adopt the drawer as the primary detail mechanism throughout the triage pages, keeping inline expansion for sections and groups only?
+
+Operator: Yes, let's go with the drawer. I agree with your recommendations
+
+Informal exploration before chart questions, not a verified journal decision.
+
+[The proposal made the execution timeline History's default, with Replay available from a selected point in time and preserving scope, wave, batch and timestamp. The alternative placed the historical board underneath the timeline.]
+Operator: Timeline primary, Replay complementary. Nice work 🙂
+
+Informal exploration before chart questions, not a verified journal decision.
+
+[The latter was the compact Issues toolbar with saved views, search, Add filter, editable filter chips, OR within a dimension, AND across dimensions and display options.]
+Operator: The latter. Let's see the Features view.
+
+Informal exploration before chart questions, not a verified journal decision.
+
+[Asked whether to call the feature and epic view Features or Roadmap, and whether Roadmap should be top-level rather than under Issues.]
+Operator: Roadmap, and yes, let's make it a top-level entry.
