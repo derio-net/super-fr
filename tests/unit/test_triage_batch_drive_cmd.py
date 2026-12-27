@@ -4330,7 +4330,8 @@ def test_with_approvers_a_running_train_waits_for_an_approval_the_pass_could_not
     record = {"repo": REPO, "scope": scope_id(Scope(kind="repo", target=REPO)), "base": base,
               "events": [{"kind": "train_open", "at": at, "base": base, "members": [entry]},
                          {"kind": "queue_built", "at": at, "slot": 1, "sha": "s1", "base": base,
-                          "parent": base, "entry": entry, "head": "sha-101", "patch_id": "p1"}]}  # fmt: skip
+                          "parent": base, "entry": entry, "head": "sha-101",
+                          "patch_id": "p1"}]}  # fmt: skip
     state = tmp_path / "judgements.yaml"
     text = state.read_text("utf-8").replace("schema: 3", "schema: 17")
     state.write_text(text + yaml.safe_dump({"queues": [record]}), "utf-8")
