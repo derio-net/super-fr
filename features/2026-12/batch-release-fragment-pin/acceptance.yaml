@@ -16,9 +16,13 @@ rows:
     - spec:2026-12-batch-release-fragment-pin#R3
     - spec:2026-12-batch-release-fragment-pin#R4
     - spec:2026-12-batch-release-fragment-pin#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_release_facts.py#test_the_driver_and_the_check_place_the_same
+      - super-fr:tests/unit/test_release_fragments.py#test_a_commit_pushed_after_the_merge_with_an_earlier_date_changes_nothing
+      - super-fr:tests/unit/test_release_check.py#test_notes_nobody_reviewed_are_not_tagged
+    status: ci
+    notes: Sandbox repositories with recorded push logs, for the program and the check.
     verify: none
   - id: release-refuses-an-unplaced-fragment
     capability: Quiet release trust
