@@ -1976,3 +1976,16 @@ The page says that a page which compares no diff leaves a recorded approval to t
 ### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: fr-triage.md says a recorded approval after a later push reads as not read, in no lane and with no Need, but in a repo without approvers: the board shows it voided, in the Reviewer lane and as a Need to re-label
 
 The page has a table of what the board shows, with and without the list, written from the board's own output. 7a104458db
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-27T10:20:53+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · In a repo with approvers:, a recorded approval on a PR with a counting preapproved-fr label shows after a later push as plain unapproved, and a batch PR gets a Need to add approved-fr that is already on, not "not read" as fr-triage.md says
+
+**l-docs-accuracy-r8 · low · `docs/explainers/fr-triage.md:444-446` against `packages/fr/src/fr/triage/board_reads.py:249`**
+- **Page:** the same sentence, now in a repo with the list.
+- **Code:** when a listed login's `preapproved-fr` is on the PR, `judge_label` returns `Held` with no cause (`approval.py:395`). `_approvals` returns that verdict as it is, so it never becomes "not read".
+- **Cases (I ran them):** a listed repo, `preapproved-fr` by the approver, a recorded approval, then a later push.
+  - **PR added with `queue add`:** the queue shows a bare `unapproved`. It does not say that anything was not read.
+  - **Batch PR with both labels:** the card is in `needs-reviewer`, and the Need says "PR #20 is green: label it approved-fr to merge". The label is already on.
+- **Effect:** the batch case asks the approver for a label that is already there, although the driver may still count the approval.
+- **Fix:** in `_approvals`' `judge`, when `ids is None` and the verdict is `Held` in a listed repo, return the same `Unlabelled(…, kept=True, unread=Unread(…))` as the `kept` branch, with the "This page compares no diff" reason. Add both cases to `tests/unit/test_triage_approver_board.py`. The page is then true with the r7 fix alone.
+- **Scope:** `in`, because this feature added the `preapproved-fr` branch, and the new sentence promises otherwise.
