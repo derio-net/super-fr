@@ -104,9 +104,15 @@ rows:
       gate's label from its shell, while a session that works on no run can.
     origin:
     - spec:2026-12-batch-only-operator-approves#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hooks_approval_guard.py#test_the_shell_matcher_answers_the_shared_table
+      - super-fr:tests/unit/test_hooks_approval_guard.py#test_a_session_on_no_run_may_merge
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_approval_shell_guard
+    status: ci
+    notes: The delivered hooks and bundles on four harnesses; one shared table of commands
+      for both matchers
     verify: candidate
     scenario: tests/scenarios/approval-shell-guard.sh
   - id: approval-prose-check
