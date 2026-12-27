@@ -220,12 +220,12 @@ class NoFragments(FragmentReader):
     could not be read): every answer is *why*, so an approval is held, never judged without
     its fragment (R9)."""
 
-    def __init__(self, why: str) -> None:
+    def __init__(self, why: str, cause: str = "") -> None:
         super().__init__(None)
-        self._why = why
+        self._why, self._cause = why, cause
 
     def at_commit(self, head: Head, commit: str | None) -> str | Unread:
-        return Unread(self._why)
+        return Unread(self._why, cause=self._cause)
 
     def at(self, head: Head | Unread, when: str | datetime | None) -> str | Unread:
-        return Unread(self._why)
+        return Unread(self._why, cause=self._cause)

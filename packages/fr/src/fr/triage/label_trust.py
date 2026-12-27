@@ -96,12 +96,19 @@ class Untrusted:
 class Unread:
     """fr could not tell who added the label or what they hold (*why*): nothing counts. *lasting*:
     no later read can tell it. *page_only*: a page did not read it, which says nothing of what
-    the driver reads. *since*: when the driver first saw this cause."""
+    the driver reads. *since*: when the driver first saw this cause. *cause*: words
+    for it that do not change from read to read, "" when *why* does not."""
 
     why: str
     lasting: bool = False
     page_only: bool = False
     since: datetime | None = None
+    cause: str = ""
+
+    @property
+    def key(self) -> str:
+        """What tells this cause from another one."""
+        return self.cause or self.why
 
     def line(self) -> str:
         return _line(None, f"not counted: {self.why}")
@@ -143,9 +150,11 @@ class TrustReader:
         self._changes: dict[int, list[HeadChange] | None | Unread] = {}
 
     def unread(self, what: str, exc: Exception) -> Unread:
+        from fr.triage.baseline import forge_cause
+
         if self._failed is not None and not isinstance(exc, UnsupportedForgeOperation):
             self._failed()
-        return Unread(f"could not read {what}: {exc}")
+        return Unread(f"could not read {what}: {exc}", cause=f"{what}: {forge_cause(exc)}")
 
     def events(self, number: int) -> list[dict[str, Any]] | Unread:
         if number not in self._events:

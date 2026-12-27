@@ -380,7 +380,8 @@ def _preapprove(
     fragment = pr_fragment(reader, n, view, repo)
     digest = None if fragment is None else fragment.now()
     if digest is not None and not isinstance(digest, str):
-        driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0fragment\0{digest.why}",
+        cause = digest.cause or digest.why
+        driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0fragment\0{cause}",
                             f"{repo}#{n} is preapproved but its change fragment cannot be read: "
                             f"{digest.why}: held for this pass")  # fmt: skip
         return view

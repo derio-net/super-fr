@@ -388,11 +388,12 @@ def test_a_page_judges_a_pr_the_pass_did_not_ask_about_by_its_label(rig: Rig, li
     assert "changed after the label was added;" not in page.why and "did not read" in page.why
 
 
-@pytest.mark.parametrize("read", ["fetch", "push log"])
+@pytest.mark.parametrize("read", ["fetch", "push log", "label events"])
 def test_a_failed_read_becomes_a_need_only_once_it_lasted_for_stall_hours(
     rig: Rig, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch, read: str
 ) -> None:
-    """Review p1-r19: the train is old, and a read fails. One failure is no word to take a valid
+    """Review p1-r19, p1-r20: the train is old, and a read fails, each time in other words (a
+    request id, a time). One failure is no word to take a valid
     label off, and its warning does not stop a `batch merge` that has b2 to land; the same one
     for `stall_hours` is. (A failed fetch holds the whole queue for the pass besides, which stops
     `batch merge` itself.)"""
@@ -407,6 +408,8 @@ def test_a_failed_read_becomes_a_need_only_once_it_lasted_for_stall_hours(
     monkeypatch.setattr(protection, "refusal_at", lambda *a: None)
     monkeypatch.setattr(wave_driver_reach, "_config_fresh", lambda *a, **kw: None)
     rig.world.config = {"queue": {"ci": "push"}}
+    if read == "label events":
+        rig.world.config |= {"approvers": ["operator"]}
     rig.world.issues[2] = "open"
     rig.world.pr(102, "feat/batch-b2", [2])
     batches = [_batch(f"b{n}", n, events=_dispatch_event(f"b{n}")) for n in (1, 2)]
@@ -418,22 +421,27 @@ def test_a_failed_read_becomes_a_need_only_once_it_lasted_for_stall_hours(
     at = (NOW - timedelta(days=2)).isoformat()
     (b1,) = [b for b in doc["batches"] if b["id"] == "b1"]
     (record,) = [e for e in b1["events"] if e["kind"] == "approval"]
-    del record["fragment"]  # recorded before the digest: judged by the push log
-    record["at"] = "2026-12-20T10:30:00Z"
+    if read == "push log":  # recorded before the digest: judged by the log
+        del record["fragment"]
+        record["at"] = "2026-12-20T10:30:00Z"
     doc["queues"] = [{"repo": REPO, "scope": scope_id(rig.driver.scope), "base": base, "events": [
         {"kind": "train_open", "at": at, "base": base, "members": [entry]},
         {"kind": "queue_built", "at": at, "slot": 1, "sha": "s1", "base": base, "parent": base,
          "entry": entry, "head": "sha-101", "patch_id": "p1"}]}]  # fmt: skip
     path.write_text(yaml.safe_dump(doc), "utf-8")
-    at_, name = (checkout, "fetch") if read == "fetch" else (rig.world, "branch_moves")
+    at_: Any = checkout if read == "fetch" else rig.world
+    name = {"fetch": "fetch", "push log": "branch_moves", "label events": "label_events"}[read]
     works = getattr(at_, name)
 
     def after(hours: int, failure: str) -> tuple[list[tuple[str, str]], bool]:
         """What a pass *hours* later says of the train while *read* fails with *failure*, and
         whether `batch merge` stops on it."""
 
-        def fails(*args: Any, **kw: Any) -> None:
-            raise GitError(failure) if read == "fetch" else GhError(failure)
+        def fails(*args: Any, **kw: Any) -> Any:
+            if read == "label events" and args[1] != 101:
+                return works(*args, **kw)
+            said = f"{failure} (request ID {hours}, after {hours * 7} ms)"
+            raise GitError(said) if read == "fetch" else GhError(said)
 
         monkeypatch.setattr(triage_batch_cmd, "_now", lambda: NOW + timedelta(hours=hours))
         monkeypatch.setattr(at_, name, fails if failure else works)
@@ -452,13 +460,15 @@ def test_a_failed_read_becomes_a_need_only_once_it_lasted_for_stall_hours(
     if held:
         assert after(4, "") == ([], False)  # read: the next failure is a new one
         assert after(5, "HTTP 502") == ([], held)
-    assert after(8, "HTTP 503")[0][0][0] == "warn"  # another cause
-    assert after(11, "HTTP 503") == ([], held)
-    ((kind, need),), stops = after(12, "HTTP 503")
+    else:
+        assert after(5, "HTTP 403: forbidden")[0][0][0] == "warn"  # another cause
+    assert after(8, "HTTP 502" if held else "HTTP 403: forbidden") == ([], held)
+    ((kind, need),), stops = after(9, "HTTP 502" if held else "HTTP 403: forbidden")
     assert (kind, stops) == ("blocked", True)
     assert "has not moved for 4 h" in need and "take the approved-fr label off b1" in need
-    cause = undecided(_page(rig)["b1"])  # the page's own plan says the same Need
-    assert cause is not None and cause.since == NOW + timedelta(hours=8)
+    if read != "label events":
+        cause = undecided(_page(rig)["b1"])  # the page's own plan says the same Need
+        assert cause is not None and cause.since == NOW + timedelta(hours=5)
 
 
 def test_a_snapshot_outside_a_pass_reads_its_own_log(rig: Rig) -> None:

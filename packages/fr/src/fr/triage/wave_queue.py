@@ -960,7 +960,7 @@ def _unread_warns(
                 "queue-need", qs.repo, f"{train} has not moved for {qs.config.stall_hours} h: "
                 f"{told}{remedy}", entries=(key,),
                 batch=key if key in batches else ""))  # fmt: skip
-        elif (warned := f"queue-unread\0{qs.repo}\0{key}\0{cause.why}") not in qs.warned:
+        elif (warned := f"queue-unread\0{qs.repo}\0{key}\0{cause.key}") not in qs.warned:
             again = "" if cause.lasting else "The next pass reads it again. "
             out.append(QueueAction("queue-warn", qs.repo, f"{train} waits as it is: {told}{again}"
                                    f"{remedy}", key=warned))  # fmt: skip

@@ -165,12 +165,13 @@ class Void:
 class Held:
     """The label is on and an approval is live, but git could not say whether the head is
     still the approved diff (*why*), and `reaches` does not prove it: neither approved nor
-    voided this pass (l-errors-r4). *lasting* and *since* are `Unread`'s."""
+    voided this pass (l-errors-r4). *lasting*, *since* and *cause* are `Unread`'s."""
 
     approved_head: str
     why: str
     lasting: bool = False
     since: datetime | None = None
+    cause: str = ""
 
 
 @dataclass(frozen=True)
@@ -215,7 +216,7 @@ def unread_why(verdict: ApprovalVerdict | None) -> str:
 def undecided(verdict: ApprovalVerdict | None) -> Unread | None:
     """The cause behind `undecided_why`, None when *verdict* says one or the other."""
     if isinstance(verdict, Held):
-        return Unread(verdict.why, lasting=verdict.lasting, since=verdict.since)
+        return Unread(verdict.why, verdict.lasting, since=verdict.since, cause=verdict.cause)
     return verdict.unread if isinstance(verdict, Unlabelled) and verdict.kept else None
 
 
@@ -389,13 +390,13 @@ def fragment_judged(
     now = fragment.now()
     if isinstance(now, FragmentUnread):
         return Held(verdict.approved_head, f"its change fragment cannot be read: {now.why}",
-                    lasting=now.lasting)  # fmt: skip
+                    lasting=now.lasting, cause=now.cause)  # fmt: skip
     if live.fragment is None:  # recorded before the digest: judged by the one that stood then
         then = fragment.at(live.at)
         if isinstance(then, FragmentUnread):
             return Held(verdict.approved_head, "whether its change fragment changed since the "
                         f"approval cannot be told ({then.why}); {FRAGMENT_RELABEL}",
-                        lasting=then.lasting)  # fmt: skip
+                        lasting=then.lasting, cause=then.cause)  # fmt: skip
         return replace(verdict, pin=now) if then == now else Void(verdict.approved_head, "fragment")
     if live.fragment != now:
         return Void(verdict.approved_head, "fragment")
@@ -536,7 +537,9 @@ def _uncounted(
     """Settle a label that does not count: end the live record it contradicts, else say why it
     records nothing or does not count, once per head and cause (every time without *said*)."""
     assert isinstance(judged.verdict, Unlabelled)
-    key = (repo, number, f"{judged.cause}:{head}\0{judged.reason}")
+    unread = judged.verdict.unread
+    reason = judged.reason if unread is None else unread.cause or judged.reason
+    key = (repo, number, f"{judged.cause}:{head}\0{reason}")
     if judged.ends and live is not None:
         _end(write, number, live, head, say, now=now, dry_run=dry_run, why=judged.verdict.why)
     elif said is None or key not in said:
@@ -755,17 +758,18 @@ def first_fragment(
     now = fragment.now()
     if isinstance(now, FragmentUnread):
         return Refused(why := f"its change fragment cannot be read: {now.why}",
-                       unread=Unread(why, lasting=now.lasting))  # fmt: skip
+                       unread=Unread(why, lasting=now.lasting, cause=now.cause))  # fmt: skip
     events = trust.events(number)
     added = None if isinstance(events, Unread) else label_added_at(events, APPROVED_FR.name)
     then = (
         fragment.at(added) if added is not None
-        else FragmentUnread(events.why if isinstance(events, Unread) else "no label event")
+        else FragmentUnread(events.why, events.cause) if isinstance(events, Unread)
+        else FragmentUnread("no label event")
     )  # fmt: skip
     if isinstance(then, FragmentUnread):
         why = ("whether its change fragment changed after the label was added cannot be told "
                f"({then.why}); {FRAGMENT_RELABEL}")  # fmt: skip
-        return Refused(why, unread=Unread(why, lasting=then.lasting))
+        return Refused(why, unread=Unread(why, lasting=then.lasting, cause=then.cause))
     if then != now:
         return Refused("its change fragment changed after the label was added; "
                        f"{FRAGMENT_RELABEL}", moved=True)  # fmt: skip

@@ -278,7 +278,9 @@ class ReadsMixin(DriverState):
                 checkout = self._fetched_reader(repo)
             except GitError as exc:
                 unfetched = str(exc)
-                fragments = NoFragments(f"the clone of {repo} cannot be read: {exc}")
+                fragments = NoFragments(
+                    f"the clone of {repo} cannot be read: {exc}", cause="the clone cannot be read"
+                )
             else:
                 reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
                 fragments = self._fragments(facts, repo, checkout)
@@ -350,8 +352,8 @@ class ReadsMixin(DriverState):
         out = dict(judged)
         for key, verdict in judged.items():
             if (cause := undecided(verdict)) is not None:
-                why, since = self._undecided.get(key, ("", now))
-                seen[key] = (cause.why, since if why == cause.why else now)
+                was, since = self._undecided.get(key, ("", now))
+                seen[key] = (cause.key, since if was == cause.key else now)
                 out[key] = dated(verdict, seen[key][1])
         self._undecided.clear()
         self._undecided.update(seen)
