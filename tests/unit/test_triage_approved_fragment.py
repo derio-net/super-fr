@@ -41,7 +41,7 @@ class Fr:
                 (wt / rel).unlink()
             else:
                 (wt / rel).parent.mkdir(parents=True, exist_ok=True)
-                (wt / rel).write_text(text)
+                (wt / rel).write_bytes(text.encode("utf-8", "surrogateescape"))
         git(wt, "add", "-A")
         git(wt, "commit", "-q", "--allow-empty", "-m", "fr")
         git(wt, "push", "-q", "origin", "HEAD:fr")
@@ -163,7 +163,28 @@ TREES = {
     "a feature file only the script reads": {
         f"{A}/feature.yaml": "branch: feat/a\nfr_schema: one\n", f"{A}/change.yaml": fragment()},
     "both layouts": {**_feature(A), OLD: fragment("major", "old layout")},
+    "the old layout alone": {OLD: fragment("major", "old layout"),
+                             "features/feat__a/OWNER": "feat/a\n"},
 }  # fmt: skip
+PLANTED = "features/2026-12/other"  # a name `feat/a` does not give
+"""Files the release's reader takes and fr's index does not: each once let a writer change the
+release after the approval (review p1-r1)."""
+BYPASSES: dict[str, dict[str, str | None]] = {
+    "a directory named a--b": _feature("features/2026-12/a--b", "major", "evil"),
+    "a directory named a b": _feature("features/2026-12/a b", "major", "evil"),
+    "a directory named @x": _feature("features/2026-12/@x", "major", "evil"),
+    **{
+        name: {f"{PLANTED}/feature.yaml": text, f"{PLANTED}/change.yaml": fragment("major")}
+        for name, text in {
+            "broken YAML after the branch": "fr_schema: 1\nbranch: feat/a\nheads: [\n",
+            "a byte that is not UTF-8": "fr_schema: 1\nbranch: feat/a\n# caf\udce9\n",
+            "a NUL": "fr_schema: 1\nbranch: feat/a\n# \0\n",
+            "a quoted branch key": 'fr_schema: 1\n"branch": feat/b\nbranch: feat/a\n',
+            "a form feed": "fr_schema: 1\n# x\x0cbranch: feat/a\n",
+        }.items()
+    },
+}
+TREES |= {name: {**_feature(A), **files} for name, files in BYPASSES.items()}
 
 
 @pytest.mark.parametrize("tree", sorted(TREES))
@@ -176,10 +197,186 @@ def test_whatever_the_release_reads_the_digest_covers_or_is_unread(
     changes._CLAIMS.clear()
     rel = changes.fragment_path_at(quiet.root, sha, "feat/a")
     got = fr.reader().now(HEAD)
-    if tree in ("one feature", "two features"):
+    if tree in ("one feature", "two features", "the old layout alone"):
         assert rel is not None and not isinstance(got, Unread), (rel, got)
-    if tree in ("both layouts", "an invalid feature file"):
+    if tree in ("both layouts", "an invalid feature file", *BYPASSES):
         assert isinstance(got, Unread), got
+    if tree in BYPASSES:  # and it names the file, for whoever must remove it
+        assert next(p for p in BYPASSES[tree] if p.endswith("change.yaml")) in got.why
     if rel is not None and not isinstance(got, Unread):
         text = git(quiet.root, "show", f"{sha}:{rel}")
         assert _digest(text) in got.split(","), (tree, rel, got)
+
+
+@pytest.mark.parametrize("tree", sorted(TREES))
+@pytest.mark.parametrize("fork", [None, "alice"])
+def test_the_copy_of_the_releases_reader_finds_what_the_script_does(
+    quiet: Product, tree: str, fork: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement.release_reader import ReleaseReader
+
+    files = dict(TREES[tree])
+    if fork is not None:  # the same tree, of a fork's head
+        files = {
+            p.replace("feat__a", f"{fork}..feat__a"):
+            t.replace("branch: feat/a", f"branch: feat/a\nfork: {fork}", 1) if t else t
+            for p, t in files.items()
+        }  # fmt: skip
+    sha = Fr(quiet).push("2026-12-20T10:00:00Z", files)
+    changes = _changes()
+    changes._CLAIMS.clear()
+    several: list[str] = []
+    monkeypatch.setattr(changes, "newest_of", lambda r, c, paths: several.extend(paths) or paths[0])
+    rel = changes.fragment_path_at(quiet.root, sha, f"{fork}:feat/a" if fork else "feat/a")
+    got = ReleaseReader(quiet.root).candidates(sha, "feat/a", fork)
+    if rel is not None and rel.startswith("features/feat__a") or tree == "both layouts":
+        assert rel in got  # the old path wins there; the clean one is a candidate too
+    else:
+        assert set(got) == set(several or ([rel] if rel else [])), (tree, rel)
+
+
+CLAIMS = [
+    "branch: feat/a\n", "branch: 'feat/a'\n", 'branch: "feat/a" # x\n', "branch: feat/a # x\n",
+    'branch: "feat/a" x\n', 'branch: "feat/a\n', "branch: 'it''s'\n", 'branch: "a\\"b"\n',
+    "branch:\n", "branch: #x\n", " branch: feat/a\n", "branch : feat/a\n", "branch:feat/a\n",
+    "branch: a\nbranch: b\n", "branch: a\nheads: 1\nheads: 2\n", "x\x0cbranch: feat/a\n",
+    "x\u2028branch: feat/a\nfork: alice\n", "branch: feat/a\nfork: ''\n", "", "[\n",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("text", CLAIMS)
+def test_the_copy_of_the_line_reader_is_the_scripts(text: str) -> None:
+    from fr.placement import release_reader
+
+    assert release_reader.feature_claim(text) == _changes().feature_claim(text)
+
+
+@pytest.mark.parametrize("branch", ["feat/a", "feat/it's-#1", "a..b", ".."])
+@pytest.mark.parametrize("fork", [None, "alice", "-bad"])
+def test_a_head_the_script_reads_nothing_for_has_no_candidate(
+    branch: str, fork: str | None
+) -> None:
+    from fr.placement import release_reader
+
+    changes = _changes()
+    try:
+        want = changes.fr_fragment_path(f"{fork}:{branch}" if fork else branch)
+    except changes.FragmentError:
+        want = None
+    assert release_reader.old_path(branch, fork) == want
+
+
+def test_the_copys_names_are_the_scripts() -> None:
+    from fr.placement import release_reader
+
+    changes = _changes()
+    assert (release_reader.CHANGE_FILE, release_reader.MAX_FEATURE_FILE) == (
+        changes.CHANGE_FILE, changes._MAX_FEATURE_FILE,
+    )  # fmt: skip
+
+
+def test_the_releases_files_are_read_once_a_commit(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement import release_reader
+
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", {**_feature(A), **_feature(B, branch="feat/b")})
+    calls: list[str] = []
+    git_, objects = release_reader._git, release_reader._objects
+    monkeypatch.setattr(
+        release_reader, "_git", lambda r, a, *k, **kw: calls.append(a[0]) or git_(r, a, *k, **kw)
+    )
+    monkeypatch.setattr(
+        release_reader, "_objects", lambda r, n: calls.append("batch") or objects(r, n)
+    )
+    reader = fr.reader()
+    for branch in ("feat/a", "feat/b", "feat/c"):
+        assert isinstance(reader.now((branch, None)), str)
+    assert calls == ["ls-tree", "batch"]
+
+
+# -- through the settle: what a writer pushes after the approval (review p1-r1, p1-r2) ----------
+
+
+def _settled(fr: Fr, events: list[object]) -> tuple[object, list[object], list[str]]:
+    from fr.triage.approval import settle_approvals
+
+    from tests.unit.test_triage_approval import NOW, REPO, _batch, _fview, _Lifecycle
+
+    def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
+        return "p1"
+
+    of.fragments = fr.reader()  # type: ignore[attr-defined]
+    forge = _Lifecycle({**_fview(), "head_ref": "feat/a"})
+    written: list[object] = []
+    said: list[str] = []
+    got = settle_approvals(
+        forge, lambda b, e: written.append(e), REPO, [(_batch(*events), 7)],  # type: ignore[arg-type]
+        said.append, now=NOW, patch_id_of=of,
+    )  # fmt: skip
+    return got["a"], written, said
+
+
+def test_a_file_planted_after_the_approval_holds_it_and_builds_no_slot(quiet: Product) -> None:
+    from fr.triage.approval import Held
+    from fr.triage.model import QueueEntryRef
+    from fr.triage.queue_exec import EntryInput
+    from fr.triage.queue_release import ReleaseProgramError
+    from fr.triage.release_facts import approved_fragments
+
+    from tests.unit.test_triage_approval import _fapproval
+
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+    approved = _digest(fragment())
+    sha = fr.push("2026-12-20T11:00:00Z", BYPASSES["a directory named a--b"])
+    changes = _changes()
+    changes._CLAIMS.clear()
+    pr = {"number": 7, "headRefName": "feat/a", "isCrossRepository": False, "frCommit": sha}
+    assert [f.bump for f in changes.load_released(quiet.root, [pr], sha).fragments] == ["major"]
+
+    verdict, written, said = _settled(fr, [_fapproval(approved)])
+    assert isinstance(verdict, Held) and "a--b/change.yaml" in verdict.why
+    assert written == [] and any("held this pass" in s for s in said)
+    entry = EntryInput(key="k", ref=QueueEntryRef(batch="k"), pr=7, title="t", head="h1",
+                       head_ref="feat/a", fragment=approved)  # fmt: skip
+    with pytest.raises(ReleaseProgramError, match="PR #7.*a--b/change.yaml"):
+        approved_fragments(fr.reader(), sha, [entry])
+
+
+def test_a_byte_that_is_not_utf8_never_ends_the_pass(quiet: Product) -> None:
+    from fr.triage.approval import Approved, Unlabelled
+
+    from tests.unit.test_triage_approval import _fapproval
+
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+    text = fragment("patch", "caf\udce9")
+    fr.push("2026-12-20T11:00:00Z", {f"{A}/change.yaml": text})
+    exact = hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
+    verdict, written, _ = _settled(fr, [_fapproval(exact)])
+    assert isinstance(verdict, Approved) and written == []  # the exact bytes are bound
+    verdict, written, _ = _settled(fr, [_fapproval(_digest(fragment()))])
+    assert isinstance(verdict, Unlabelled)
+    assert written[-1].voided_by == "fragment"  # type: ignore[attr-defined]
+
+
+def test_a_read_that_fails_in_any_way_holds(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R9: what a writer pushed is read here, so no failure of it may end the pass."""
+    from fr.placement.view import PlacementView
+    from fr.triage.approval import Held
+
+    from tests.unit.test_triage_approval import _fapproval
+
+    fr = Fr(quiet)
+    fr.push("2026-12-20T10:00:00Z", _feature(A))
+
+    def deep(*_a: object, **_k: object) -> object:
+        raise RecursionError("too deep")
+
+    monkeypatch.setattr(PlacementView, "layout", deep)
+    verdict, written, _ = _settled(fr, [_fapproval(_digest(fragment()))])
+    assert isinstance(verdict, Held) and "too deep" in verdict.why and written == []

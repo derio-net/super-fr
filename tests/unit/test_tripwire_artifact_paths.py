@@ -1110,6 +1110,7 @@ _LAYOUT_HOMES = (
     "fr/placement/forms.py",
     "fr/placement/unconverted.py",
     "fr/placement/old_layout.py",
+    "fr/placement/release_reader.py",
     "fr/placement/view.py",
     RESOLVER,
 )
@@ -1121,8 +1122,10 @@ for it and writes the clean one's (phase 4), the move, which hands that join the
 such a tree (`move_tree`, `move_branch`), takes a feature's names back to the product's
 (`move_back`) and reads both sides by a way of its own to check them
 (`move_check`), what tells a branch in the old layout from one in the clean one by the names in its
-tree (`forms.forms_of`), the reader of the old layout (`old_layout`, frozen), the view, which asks
-the history of a ref for both layouts' names, and the placement's spaces."""
+tree (`forms.forms_of`), the reader of the old layout (`old_layout`, frozen), the copy of
+the release script's own reader (`release_reader`), which must take the files that script takes
+and no layout's, the view, which asks the history of a ref for both layouts' names, and the
+placement's spaces."""
 _PATH_BUILDERS = frozenset(
     {"feature_root", "ledger_root", "below", "kind_dir", "records_dir", "feature_id",
      "checked_feature_id", "feature_roots"}

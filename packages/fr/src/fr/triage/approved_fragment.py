@@ -4,10 +4,11 @@
 The fragment is on `fr`, outside the PR's diff, so an approval records its digest beside the
 patch-id, and a later change voids it. The digest is the SHA-256 of the `change.yaml` of each
 feature that names the head (several when a branch name was used again, so the one the release
-picks is always bound), `none` when none has one. Files are read through the placement's view,
-which refuses what the release's own reader (`scripts/changes.py`) could read otherwise: a tree
-that holds both layouts, and a `feature.yaml` that is not valid and may name the head. A read
-that cannot be made is `Unread`, never `none`.
+picks is always bound), `none` when none has one. Files are read through the placement's view.
+The release has a reader of its own (`scripts/changes.py`), which takes files the view passes
+over; the files that reader could take are asked too (`fr.placement.release_reader`), and one
+the digest does not cover is `Unread`, naming it. A read that cannot be made is `Unread`, never
+`none`: `fr` holds what any writer pushed, so no failure here may end the driver's pass.
 
 `FragmentReader.now` reads at the fetched tip of `fr`, and `at` just before a time, where the
 forge's push log says `fr` stood (`fr.placement.pushlog`).
@@ -21,9 +22,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from fr.artifacts import paths
 from fr.placement.pushlog import At, PushLog
-from fr.settings import SettingsError
+from fr.placement.release_reader import ReleaseReader
 
 NONE = "none"
 """The digest of no fragment."""
@@ -60,6 +60,7 @@ class FragmentReader:
         self._view = view
         self._log = log
         self._seen: dict[tuple[Head, str | None], str | Unread] = {}
+        self._release: ReleaseReader | None = None
 
     def now(self, head: Head | Unread) -> str | Unread:
         """The digest at the fetched tip of `fr`."""
@@ -90,22 +91,53 @@ class FragmentReader:
     def _digest(self, head: Head, commit: str | None) -> str | Unread:
         branch, fork = head
         try:
-            layout = self._view.layout(commit)
-            layout.refuse_doubtful(branch, fork)
-            fids = sorted(
-                e.id for e in layout.index.entries.values()
-                if e.file is not None and e.claims == (branch, fork)
-            )  # fmt: skip
-            digests = [
-                hashlib.sha256(text.encode()).hexdigest()
-                for fid in fids
-                for text in self._view.of_feature(fid)
-                .files("change", branch=branch, commit=commit)
-                .values()
-            ]
-        except (SettingsError, paths.AmbiguousArtifactError) as exc:
-            return Unread(f"the change fragment of {branch} cannot be read: {exc}")
-        return ",".join(sorted(digests)) or NONE
+            sha = commit or self._view.tip()
+            covered = self._covered(head, sha)
+            uncovered = self._uncovered(head, sha, covered)
+        except Exception as exc:  # R9: whatever a writer pushed holds this one approval
+            why = str(exc) or type(exc).__name__
+            return Unread(f"the change fragment of {branch} cannot be read: {why}")
+        if uncovered:
+            return Unread(
+                f"a release would read {', '.join(uncovered)} at fr {sha[:12]} as the change "
+                f"fragment of {branch}, and fr does not: its feature.yaml names the branch, but "
+                "its directory or its text is not a feature's"
+            )
+        digests = sorted(hashlib.sha256(text).hexdigest() for text in covered.values())
+        return ",".join(digests) or NONE
+
+    def _covered(self, head: Head, sha: str) -> dict[str, bytes]:
+        """Path -> the exact bytes of the change fragment of each feature that names *head*."""
+        layout = self._view.layout(sha)
+        layout.refuse_doubtful(*head)
+        out: dict[str, bytes] = {}
+        for entry in layout.index.entries.values():
+            if entry.file is None or entry.claims != head:
+                continue
+            view = self._view.of_feature(entry.id)
+            for name, text in view.files("change", branch=head[0], commit=sha).items():
+                path = view.place("change", name.removesuffix(".yaml"), feature=entry.id,
+                                  commit=sha)  # fmt: skip
+                out[path] = text.encode("utf-8", "surrogateescape")
+        return out
+
+    def _uncovered(self, head: Head, sha: str, covered: Mapping[str, bytes]) -> list[str]:
+        """The files the release could read for *head* that are not among *covered*. A branch
+        in the old layout is read through a conversion, whose paths are others: there the
+        content is compared."""
+        if self._release is None:
+            self._release = ReleaseReader(self._view.repo)
+        found = self._release.candidates(sha, *head)
+        if self._view.clean_commit(sha) == sha:
+            return sorted(found.keys() - covered.keys())
+        held = {_blob_id(text, len(blob)) for text in covered.values() for blob in found.values()}
+        return sorted(path for path, blob in found.items() if blob not in held)
+
+
+def _blob_id(text: bytes, length: int) -> str:
+    """git's id of a blob that holds *text*, in a repository whose ids have *length* digits."""
+    data = b"blob %d\0" % len(text) + text
+    return (hashlib.sha256 if length == 64 else hashlib.sha1)(data).hexdigest()  # noqa: PLR2004
 
 
 class NoFragments(FragmentReader):
