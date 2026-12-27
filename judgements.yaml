@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2281":
+    tier: 2
+    theme: review-loop
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "A second checker can pass a change the first called unrelated in an unexpected format. On main, `run/check_block.py:217` recognises only some forms, and `run/rounds.py:284` drops malformed answers when judging agreement."
+    note: "First priority for wave 39 at the operator's request. Keep this fix independent of the other review follow-ups so it need not wait for them."
   "super-fr#2285":
     tier: 3
     theme: epic-placement
@@ -54594,6 +54603,19 @@ batches:
     keys:
     - super-fr#2261
     - super-fr#2262
+- id: review-unrelated
+  title: Keep unrelated changes out of a fix check
+  ids:
+  - super-fr#2281
+  rationale: 'First priority in wave 39. Preserve a checker’s warning about an unrelated change even if
+    the answer is malformed and another checker later accepts the change. Cover the reported forms and
+    valid corrections. Keep this PR focused on #2281. Leave it draft; do not approve or merge.'
+  order: 1
+  wave: 39
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Record epic decisions while other sessions have unpublished work"
