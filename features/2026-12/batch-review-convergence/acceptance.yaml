@@ -95,9 +95,14 @@ rows:
     - spec:2026-12-batch-review-convergence#R11
     - spec:2026-12-batch-review-convergence#R12
     - spec:2026-12-batch-review-convergence#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_who_counts.py#test_each_review_brief_and_the_fix_check_brief_say_who_counts
+      - super-fr:tests/unit/test_who_counts.py#test_the_four_refusals_differ_and_each_names_its_next_step
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_resumed_reviewer
+    status: ci
+    notes: Built and reviewed on Claude Code and omp; walked on the installed build
     verify: candidate
     scenario: tests/scenarios/review-resumed-reviewer.sh
   - id: review-upgrade-keeps-runs
