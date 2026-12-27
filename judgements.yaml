@@ -54854,6 +54854,33 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: quiet-closeout-handoff
+  title: Identify the landed head and give fresh sessions the right close-out action
+  ids:
+  - super-fr#2286
+  - super-fr#2287
+  rationale: Keep merge evidence distinct from the reviewed PR head. Preserve offline reads and historical
+    records. A fresh checkout of a published, delivered run must not tell the operator to repair it before
+    close-out. Keep genuine warnings and read-only pickup. Leave the PR draft; do not approve or merge.
+  order: 3
+  wave: 39
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
+- id: cloud-cost-diagnostics
+  title: Explain unavailable Claude Cloud costs
+  ids:
+  - super-fr#2288
+  rationale: Show why tokens have no dollar amount and whether a later capture can help. Keep unknown
+    prices unknown, separate sessions, and keep transcripts private. Leave the PR draft; do not approve
+    or merge.
+  order: 4
+  wave: 39
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "Quiet close-out evidence and fresh-session guidance"
