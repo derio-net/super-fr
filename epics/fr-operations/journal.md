@@ -41,3 +41,73 @@ I think that we should decide how we cut the work once we've "found our way". Or
 
 [One exploration, without predetermining the number of epics or children.]
 Agreed. Let's start fr-wayfinding.
+
+<!-- fr:journal kind=discovery scope=epic id=operations-exploration created=2026-12-27T18:18:55+00:00 -->
+### operations-exploration · discovery · Monitoring, role boundaries and release safety: informal exploration
+
+Informal discovery before chart questions, not a verified decision.
+
+Operator: I keep switching between the sessions, GitHub Actions tab, the driver logging terminal and the Orchestrator to see what they're doing and whether they're actually working or stuck.
+
+[The discussion covered three levels of session visibility: health and phase, concrete work and subagent activity, then a read-only view of the visible session conversation.]
+Operator: All three, with progressive disclosure.
+
+Informal exploration before chart questions, not a verified decision.
+
+Operator: hmm, I was just thinking, won't progressive disclosure massively increase the data flowing through the cloudflare deployments, making a free version unlikely? If it's so, I think we need to scale back, at least for now and revisit later.
+To your question: I ask the Orchestrator mostly.
+
+Question: When you ask the orchestrator to investigate something, would you prefer to continue initiating that yourself, or would you like the system to do it proactively?
+
+A — Manual. Flag suspected stalls and let you decide when to ask.
+B — Automatic investigation. Ask the orchestrator to investigate suspected stalls and report its findings, without taking corrective action.
+C — Automatic investigation and bounded recovery. Let the orchestrator resolve certain predefined problems autonomously, escalating the rest.
+
+Operator: B for now, C later.
+
+Informal exploration before chart questions, not a verified decision.
+
+[B referred to a separate, higher-level agent overseeing the entire wave, the driver and all the batch sessions, not an individual batch's fr-goal orchestrator.]
+Operator: B. This will become an independent Station down the road (not sure whether it's called Orchestrator there, too, but now it's adhoc)
+
+Informal exploration before chart questions, not a verified decision.
+
+[The first option was responsibility for an entire wave and continuous monitoring.]
+Operator: the first. The Orchestrator is responsible for triage, starting and stopping the waves and even merging, if authorised.
+
+Informal exploration before chart questions, not a verified decision.
+
+Question: How do you currently authorise the Orchestrator to merge?
+[A was blanket authorisation for the duration of a wave.]
+Operator: A. Conversationally for now.
+
+Informal exploration before chart questions, not a verified decision.
+
+[The latter referred to “handle everything within your authority and only come back when you genuinely cannot proceed”.]
+Operator: The latter. And let me know when the wave is complete.
+
+Informal exploration before chart questions, not a verified decision.
+
+[Option C was notification when all code has landed with any outstanding obligations, and another when fully closed out, with one notification if the two milestones coincide.]
+Operator: C. But the continuous queue can start the next wave even though previous still have work pending. The future Stations should take over after merge (DevOps and Tester Stations)
+
+Informal exploration before chart questions, not a verified decision.
+
+[C referred to delegated post-merge responsibility with oversight. Specialist Stations own execution and routine investigation. The Orchestrator receives exceptions, overdue work and failed handoffs, intervening before escalating to the operator.]
+Operator: C. But these have to be congruent with the Stations epic
+
+Informal exploration before chart questions, not a verified decision.
+
+Operator: there are two levels here and I'm not sure I'm using the correct term. Across issues, we need an Orchestrator to be responsible for the waves & driver. And inside an issue, we need another agent (both in Solo and in Stations mode) that pushes the issue along. Now that is just an adhoc role, the agent that happens to be active when `/fr-goal` or `/fr-debugging` etc are invoked. In Solo it works fine right now, as fr drives the workflow, but in Stations mode it needs to be a Station, too, I think? I don't remember exactly.
+
+Regarding the Product Owner, yes, I think the Orchestrator should defer to her for prioritisation & wave composition. But that has not been decided yet I think (can you check?)
+
+Informal exploration before chart questions, not a verified decision.
+
+[C was continuous planning: the Product Owner maintains backlog priorities and constraints; the Orchestrator assembles eligible work and consults her on trade-offs.]
+Operator: posed like that, I would say C. But then do we even need waves anymore? Also, the Product Owner was mentioned alongside with (fr-)brainstorming before. There is also (fr-)wayfinding that someone needs to do. But that is yet another responsibility. And fr-a-la-carte means that any number of workflows are coming. Will we need more Stations in the future? Possibly and maybe it makes sense to do that, but still, we should be careful to not overengineer.
+
+Informal exploration before chart questions, not a verified decision.
+
+[The former meant continuously working through a prioritised backlog without needing the operator to start the next wave.]
+Operator: The former, but I would like to be able to set limits. And there is the issue of versions. I've been bitten in the past by the release of buggy versions that tool a lot of time to fix. We currently have the RC and stable versions scheme which would conflict with consecutive waves, as they would prevent a stable release indefinitely if not done deliberately.
