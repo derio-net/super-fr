@@ -275,11 +275,12 @@ def test_a_page_of_a_repo_the_pass_did_not_read_names_the_unread_fragment() -> N
 
 
 @pytest.mark.parametrize("approvers", [None, ["alice"]], ids=["no-list", "listed"])
-@pytest.mark.parametrize("answer", ["none", "same", "unread", "changed"])
+@pytest.mark.parametrize("answer", ["none", "same", "unread", "failed", "changed"])
 def test_the_drivers_page_shows_a_recorded_approval_as_the_driver_judged_it(
     approvers: list[str] | None, answer: str
 ) -> None:
-    """Review p1-r18: the card and Needs You say what the driver does, which holds the train."""
+    """Review p1-r18: the card and Needs You say what the driver does, which holds the train. A
+    read that failed just now is a warning of the queue: nothing for the operator to do yet."""
     from fr.triage.approved_fragment import PageFragments
     from fr.triage.approved_fragment import Unread as FragmentUnread
     from fr.triage.wave_driver_reads import _only_fragments
@@ -293,7 +294,8 @@ def test_the_drivers_page_shows_a_recorded_approval_as_the_driver_judged_it(
         {"kind": "train_open", "at": "2026-01-01T12:00:00Z", "base": "m" * 40,
          "members": [{"batch": "x"}]}]}]  # fmt: skip
     jd = Judgements.model_validate(raw)
-    now = {"same": "1" * 64, "changed": "2" * 64, "unread": FragmentUnread("cut", lasting=True)}
+    now = {"same": "1" * 64, "changed": "2" * 64, "unread": FragmentUnread("cut", lasting=True),
+           "failed": FragmentUnread("HTTP 502")}  # fmt: skip
     kept = {f.prs[0].number: {None: now[answer]}} if answer != "none" else {}
     ids = _only_fragments(PageFragments(kept))
     reads = _read(f, jd, Forge(adder="alice"), driver_ids={REPO: ids})[0]
@@ -304,6 +306,8 @@ def test_the_drivers_page_shows_a_recorded_approval_as_the_driver_judged_it(
     if answer == "unread":
         (need,) = needs
         assert need.kind == "queue-need" and "cannot be read: cut" in need.text
+    if answer == "failed":
+        assert needs == []
     if approvers is None and answer == "none":
         assert reads.approvals == {}  # as every other page: nothing is judged
 

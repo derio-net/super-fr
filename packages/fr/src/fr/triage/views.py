@@ -583,6 +583,8 @@ def needs_you(
         if action.kind == "warn":
             if action.detail.startswith(ARCHIVE_WAIT):
                 continue  # an archive PR's waiting line (merge-truth R9), never a Need
+            if action.batch not in by_id:
+                continue  # the merge queue's own warning, of its repo: nothing to do yet
             if run_owns_red(action.head) or drivers_rerun(action):
                 continue  # batch-driver-truth R5, triage-board-fixes R2: the run's, the driver's
             failing_pr = batch_pr(by_id[action.batch], facts)
