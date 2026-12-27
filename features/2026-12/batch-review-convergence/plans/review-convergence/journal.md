@@ -165,3 +165,8 @@ Ticket.checked_head and checked_tree replace one-line reads of product_head and 
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 Written shared from the start: one implementers() and one who_counts_refusal() serve the whole-review check and the fix-check check.
+
+<!-- fr:journal kind=finding scope=plan id=session-change-reviewer created=2026-12-27T02:01:52+00:00 phase=1 state=open review_scope=out -->
+### session-change-reviewer · finding [open] (reviewer: out of scope) · After a change of session the held review's first reviewer is refused as never dispatched (phase 1)
+
+Raised by reviewer P1ReviewE in the third review round as out of scope, with a probe on the phase, lens and debug reviews: verify_reviewer reads the dispatches of the current session only, so a review begun in one session and resolved in another needs a whole new reviewer. main does the same. It matters more now, because a review stays open longer.
