@@ -1769,3 +1769,24 @@ A verdict of its own, `approval-unread`: the driver's move, no need for the oper
 ### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: A failed pass-label list in collect discards the held PRs already read, so their tester and DevOps cards and the driver's pass of loose walked gates disappear until the next good collect
 
 Held PRs already read stay beside the unread note. Tests: test_gate_pass_readers, test_gate_pass_collect. ca63f19c5f
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-27T08:34:50+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · With the gh client, fr counts a GitHub App's fr:gate-pass comment as that of the same-named account with write access, because _passed_instances ignores is_bot; the REST client and the release checker do not count it
+
+**l-security-r1 · low · `packages/fr/src/fr/triage/ops_pre_pass.py`, `_passed_instances` (from line 149)**
+
+- **What goes wrong:** fr can count a GitHub App's `fr:gate-pass` comment as one written by a person with write access.
+- **Cause:** the `gh` client reads comments through GraphQL. That gives an App's login without `[bot]` and marks it only with `is_bot: True`. `_passed_instances` passes the bare `author` on and never reads `is_bot`. The permission check then looks up the person with that name.
+- **Case (I ran it on offline fakes):** the App `acme` comments on a merged PR, and the account `acme` has admin rights and last added `gate:tester-passed`.
+
+| Reader | Passes that count |
+|---|---|
+| fr with the `gh` client | `gate:tester-passed` |
+| fr with the REST client | none |
+| `scripts/release_forge.py` | none |
+
+- **When it happens:** only when an App has the same name as an account with write access. As far as I know, GitHub allows that only for the owner's own App; I did not check this.
+- **Effect:** the waiting list, close-out, board and walkers can read the gate as passed while the release checker holds it. The docs and spec say a bot never counts.
+- **Why it is new:** the fix for phase2-round-15 dropped the association check here. The older marker readers still have that check.
+- **Fix:** call `writer(typed_login(str(c.get("author") or ""), record_is_bot(c)) or "")`, using the two helpers in `fr.triage.logins`. Add a row to `tests/unit/gate_pass_table.py` whose comment record has a bare login and `is_bot: True`.
+- **Scope, in:** this change wrote the function, and the spec holds fr and the release checker to the same answers.
