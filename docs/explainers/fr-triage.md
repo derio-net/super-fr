@@ -438,10 +438,14 @@ when they render, and only where it can change what they show:
   can tell a push that kept the change, does count it. A label that does not count reads `label not counted` on the
   card and its lane, and the Need says that its label does not count, each with the reason.
   In a repo with an `approvers:` list this holds for every `approved-fr` label, also one whose
-  approval is recorded, and for a pull request you added to the queue.
-  There the pages the driver writes also use the diffs its last pass compared. Where a page did not read
-  who added the label, it counts no approval and says that this was not read. The driver reads it
-  again on its next pass, so the PR stays out of the Reviewer lane and is no Need;
+  approval is recorded, and for a pull request you added to the queue. There the pages the
+  driver writes also use the diffs its last pass compared.
+
+  After a later push to a pull request whose approval is recorded, a page that compares no diff
+  says that this was not read. The driver decides on its next pass, so it is in no lane and is
+  no Need. In a repo with the list, the same is true when a page did not read who added the
+  label. The page counts no approval, and the driver reads the label again. In a repo without
+  the list, that label shows as not counted, in the Reviewer lane and as a Need;
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;

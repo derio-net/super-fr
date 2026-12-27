@@ -335,10 +335,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       until the driver has tried the merge);
     - `gated: <gate>`: a pre-merge gate, such as `ops-pre`, is still open;
     - `waiting: <why>`: the rule does not admit it yet, for a reason the other states do not
-      name, such as CI still running, another base branch, a held queue, or a read of who added
-      the label that failed, which the next pass makes again; a gated pull
-      request that waits for an earlier wave shows `waiting: gates of wave <N> (#<n>, …)`
-      with the merged pull requests it waits on;
+      name, such as CI still running, another base branch or a held queue. In a repo with an
+      `approvers:` list, a failed read of who added the label is one too, and the next pass
+      reads it again. A gated pull request that waits for an earlier wave shows
+      `waiting: gates of wave <N> (#<n>, …)` with the merged pull requests it waits on;
     - `in train <base> slot <n>`: it is in a combination under test;
     - `landed <sha>`, and `legacy` for an entry of a kind the queue no longer has.
 
