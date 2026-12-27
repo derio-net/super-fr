@@ -23,6 +23,8 @@ from fr.triage.queue_release import ReleaseProgramError
 from fr.triage.wave_queue import QueueConfig
 from fr.verification.lifecycle import Owed, owed_marker, release_marker
 
+pytestmark = pytest.mark.own_artifacts
+
 
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,

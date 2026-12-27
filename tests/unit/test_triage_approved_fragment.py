@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import HeadChange
 from fr.placement.pushlog import PushLog, PushLogCutError
 from fr.triage.approved_fragment import NONE, FragmentReader, NoFragments, Unread, head_of
@@ -20,6 +21,8 @@ from tests.unit.release_fragments_support import feature, fragment
 from tests.unit.settings_repo import git
 
 __all__ = ["_home", "quiet"]
+
+pytestmark = pytest.mark.own_artifacts
 
 A, B = "features/2026-12/a", "features/2026-11/a"
 HEAD = ("feat/a", None)
@@ -166,7 +169,7 @@ def _changes():  # type: ignore[no-untyped-def]
     return mod
 
 
-OLD = "features/feat__a/docs/fr/changes/feat__a.yaml"
+OLD = f"features/feat__a/{ARTIFACT_ROOT}/changes/feat__a.yaml"
 TREES = {
     "one feature": _feature(A),
     "two features": {**_feature(A), **_feature(B, "minor", "old")},

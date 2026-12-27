@@ -17,6 +17,8 @@ from fr.release_fragments import PlaceError, head_key, place
 from tests.unit.release_fragments_support import Sandbox, run_git
 from tests.unit.release_fragments_support import merged as _pr
 
+pytestmark = pytest.mark.own_artifacts
+
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 _git = run_git
 
