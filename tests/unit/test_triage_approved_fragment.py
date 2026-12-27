@@ -9,6 +9,7 @@ import importlib.util
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -343,6 +344,7 @@ CLAIMS = [
     "branch:\n", "branch: #x\n", " branch: feat/a\n", "branch : feat/a\n", "branch:feat/a\n",
     "branch: a\nbranch: b\n", "branch: a\nheads: 1\nheads: 2\n", "x\x0cbranch: feat/a\n",
     "x\u2028branch: feat/a\nfork: alice\n", "branch: feat/a\nfork: ''\n", "", "[\n",
+    "branch: a \t # x\n", "branch: a#b\t#c #d\n", "branch: a# b\n", "branch: a  b\n",
 ]  # fmt: skip
 
 
@@ -351,6 +353,56 @@ def test_the_copy_of_the_line_reader_is_the_scripts(text: str) -> None:
     from fr.placement import release_reader
 
     assert release_reader.feature_claim(text) == _changes().feature_claim(text)
+
+
+@pytest.mark.parametrize("copy", ["fr", "script"])
+def test_a_long_line_is_read_in_no_time(copy: str) -> None:
+    """Lens l-security-r2: any writer of `fr` pushes such a file, and the driver's pass reads it."""
+    from fr.placement import release_reader
+
+    reader = release_reader if copy == "fr" else _changes()
+    text = "branch: a" + " " * (release_reader.MAX_FEATURE_FILE - 10) + "b"
+    start = time.monotonic()
+    branch, _ = reader.feature_claim(text)
+    assert time.monotonic() - start < 2  # 85 s when it grows with the square of the length
+    assert branch is not None and branch.startswith("a ")
+
+
+@pytest.mark.parametrize("copy", ["fr", "script"])
+def test_a_feature_file_over_the_limit_is_never_loaded(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch, copy: str
+) -> None:
+    """Lens l-security-r2: its size is asked first."""
+    from fr.placement import release_reader
+
+    big = feature("feat/a") + "#" * release_reader.MAX_FEATURE_FILE
+    sha = Fr(quiet).push("2026-12-20T10:00:00Z", {
+        **_feature(B), f"{A}/feature.yaml": big, f"{A}/change.yaml": fragment()})  # fmt: skip
+    changes = _changes()
+    changes._CLAIMS.clear()
+    small, large = (
+        git(quiet.root, "rev-parse", f"{sha}:{root}/feature.yaml").strip() for root in (B, A)
+    )
+    loaded: list[str] = []
+    real, objects = subprocess.run, release_reader._objects
+
+    def run(argv: list[str], *a: object, **kw: object) -> object:
+        if argv[-2:] == ["cat-file", "--batch"]:
+            asked = kw["input"]
+            assert isinstance(asked, bytes)
+            loaded.extend(asked.decode().split())
+        return real(argv, *a, **kw)  # type: ignore[call-overload]
+
+    if copy == "fr":
+        monkeypatch.setattr(
+            release_reader, "_objects", lambda r, names: loaded.extend(names) or objects(r, names)
+        )
+        found = release_reader.ReleaseReader(quiet.root).candidates(sha, "feat/a", None)
+    else:
+        monkeypatch.setattr(subprocess, "run", run)
+        found = changes.candidates(quiet.root, sha, "feat/a")
+    assert list(found) == [f"{B}/change.yaml"]
+    assert small in loaded and large not in loaded
 
 
 @pytest.mark.parametrize("branch", ["feat/a", "feat/it's-#1", "a..b", ".."])

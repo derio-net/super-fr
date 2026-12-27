@@ -19,11 +19,11 @@ from typing import Final
 
 from fr.artifacts import paths
 from fr.artifacts.layout import FEATURE_FILE, repo_rel
-from fr.artifacts.view import _git, _objects
+from fr.artifacts.view import _git, _objects, _sizes
 
 CHANGE_FILE: Final = "change.yaml"
 MAX_FEATURE_FILE: Final = 256 * 1024
-"""A longer `feature.yaml` names no branch."""
+"""A longer `feature.yaml` names no branch, and is not loaded."""
 _LINE: Final = re.compile(r"^([A-Za-z_][\w-]*)\s*:(.*)$")
 _SAFE_ID: Final = re.compile(r"[A-Za-z0-9._-]+")
 _OWNER: Final = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
@@ -59,7 +59,8 @@ def _scalar(raw: str) -> str | None:
         return _quoted(raw)
     if raw.startswith("#"):
         return ""
-    return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+    comment = re.search(r"\s#", raw)  # never `\s+#`: a long run of spaces takes that minutes
+    return (raw[: comment.start()] if comment else raw).strip()
 
 
 def feature_claim(text: str) -> Claim:
@@ -151,8 +152,10 @@ class ReleaseReader:
 
     def _read(self, blobs: set[str]) -> None:
         todo = sorted(blobs - self._claims.keys())
-        for blob, got in zip(todo, _objects(self._repo, todo), strict=True):
-            claim: Claim = (None, None)
-            if got is not None and got[1] == b"blob" and len(got[2]) <= MAX_FEATURE_FILE:
-                claim = feature_claim(got[2].decode("utf-8", "replace"))
-            self._claims[blob] = claim
+        sizes = _sizes(self._repo, todo) if todo else {}
+        read: dict[str, Claim] = dict.fromkeys(todo, (None, None))
+        small = [blob for blob in todo if sizes.get(blob, 0) <= MAX_FEATURE_FILE]
+        for blob, got in zip(small, _objects(self._repo, small), strict=True):
+            if got is not None and got[1] == b"blob":
+                read[blob] = feature_claim(got[2].decode("utf-8", "replace"))
+        self._claims.update(read)  # only once every one was read: a failed read is no claim

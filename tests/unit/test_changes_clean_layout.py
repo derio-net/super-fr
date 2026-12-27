@@ -226,7 +226,7 @@ def test_the_git_work_per_pr_does_not_grow_with_the_features(
     ]  # fmt: skip
     found, missing, _ = changes.load_released(repo, prs, tip)
     assert len(found) == 4 and not missing
-    reads = [c for c in calls if "cat-file" in c]
+    reads = [c for c in calls if c[-2:] == ["cat-file", "--batch"]]
     assert len(reads) == 1, "every feature.yaml is read once, not once for each PR"
     # a fixed number of git processes for each PR, whatever the number of features
     assert len(calls) <= 4 * 6 + 1, [c[:3] for c in calls]

@@ -99,7 +99,8 @@ def _scalar(raw: str) -> str:
         return _quoted(raw)
     if raw.startswith("#"):
         return ""
-    return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+    comment = re.search(r"\s#", raw)  # never `\s+#`: a long run of spaces takes that minutes
+    return (raw[: comment.start()] if comment else raw).strip()
 
 
 def parse_text(text: str, name: str) -> tuple[str, str]:
@@ -261,39 +262,47 @@ commits of a release's PRs read each feature file once."""
 _MAX_FEATURE_FILE = 256 * 1024
 
 
-def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str | None]]:
-    """The claim of each blob, one `git cat-file --batch` for those not read before."""
+def _cat_file(repo: Path, mode: str, blobs: list[str]) -> bytes:
+    """What `git cat-file` answers in *mode* (`--batch`, `--batch-check`) for *blobs*."""
     import subprocess
 
+    done = subprocess.run(
+        ["git", "cat-file", mode], cwd=repo, input="".join(f"{b}\n" for b in blobs).encode(),
+        capture_output=True, check=False, env=credential_free_env(),
+    )  # fmt: skip
+    if done.returncode != 0:
+        said = done.stderr.decode("utf-8", "replace").strip()
+        raise GitReadError(f"`git cat-file {mode}` failed: {said}")
+    return done.stdout
+
+
+def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str | None]]:
+    """The claim of each blob, one `git cat-file --batch` for those not read before. Their sizes
+    are asked first, so one over the limit, which names no branch, is never loaded."""
     key = str(repo)
     todo = sorted(b for b in blobs if (key, b) not in _CLAIMS)
     if todo:
-        done = subprocess.run(
-            ["git", "cat-file", "--batch"],
-            cwd=repo,
-            input="".join(f"{b}\n" for b in todo).encode(),
-            capture_output=True,
-            check=False,
-            env=credential_free_env(),
-        )
-        if done.returncode != 0:
-            said = done.stderr.decode("utf-8", "replace").strip()
-            raise GitReadError(f"`git cat-file --batch` failed: {said}")
-        data, pos = done.stdout, 0
-        for blob in todo:
-            end = data.find(b"\n", pos)
-            if end < 0:
+        headers = _cat_file(repo, "--batch-check", todo).splitlines()
+        if len(headers) != len(todo):
+            raise GitReadError(f"`git cat-file --batch-check` gave {len(headers)} answers for "
+                               f"{len(todo)} files")  # fmt: skip
+        read: dict[str, tuple[str | None, str | None]] = dict.fromkeys(todo, (None, None))
+        small: list[tuple[str, int]] = []
+        for blob, line in zip(todo, headers, strict=True):
+            head = line.split()
+            if len(head) == 3 and head[1] == b"blob" and int(head[2]) <= _MAX_FEATURE_FILE:
+                small.append((blob, int(head[2])))
+        data, pos = _cat_file(repo, "--batch", [b for b, _ in small]) if small else b"", 0
+        for blob, size in small:
+            pos = data.find(b"\n", pos) + 1
+            if not pos or len(data) < pos + size:
                 raise GitReadError(f"`git cat-file --batch` gave no answer for {blob}")
-            head = data[pos:end].split()
-            pos = end + 1
-            claim: tuple[str | None, str | None] = (None, None)
-            if len(head) == 3 and head[1] == b"blob":
-                size = int(head[2])
-                if size <= _MAX_FEATURE_FILE:
-                    claim = feature_claim(data[pos : pos + size].decode("utf-8", "replace"))
-                pos += size + 1
-            _CLAIMS[(key, blob)] = claim
-    return {b: _CLAIMS.get((key, b), (None, None)) for b in blobs}
+            text = data[pos : pos + size].decode("utf-8", "replace")
+            read[blob] = feature_claim(text)
+            pos += size + 1
+        # only once every one was read: a failed read is no claim
+        _CLAIMS.update({(key, blob): claim for blob, claim in read.items()})
+    return {b: _CLAIMS[(key, b)] for b in blobs}
 
 
 def _files_at(repo: Path, sha: str) -> dict[str, str]:
