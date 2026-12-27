@@ -19,7 +19,7 @@ import json
 import re
 import subprocess
 import urllib.parse
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, Concatenate, Literal, cast
 
@@ -30,6 +30,8 @@ from fr.ghclient import (
     CommandRunner,
     HeadChange,
     PublicationProject,
+    activity_route,
+    branch_moves_of,
     head_changes_of,
     label_event_records,
     next_cursor,
@@ -53,10 +55,6 @@ _CHECKS_PENDING_EXIT = 8
 # all yet, as every head does for a moment after a push; gh#952, gh#947).
 _NO_CHECKS = ("no required checks reported", "no checks reported")
 _PR_URL = re.compile(r"/pull/(\d+)\s*$", re.MULTILINE)
-
-
-def _activity_route(repo: str, quoted_branch: str) -> str:
-    return f"repos/{repo}/activity?ref=refs/heads/{quoted_branch}"
 
 
 def workflow_run_args(repo: str, workflow: str, inputs: dict[str, str]) -> list[str]:
@@ -717,18 +715,22 @@ class RealGhClient:
         # REST on purpose, as the REST client reads it: the activity log has no GraphQL twin.
         raw = _gh._run_gh(["api", f"repos/{repo}/pulls/{number}"])
         pull = json.loads(raw) if raw.strip() else {}
-        branch = urllib.parse.quote(str((pull.get("head") or {}).get("ref") or ""), safe="/")
+        branch = str((pull.get("head") or {}).get("ref") or "")
+        return head_changes_of(pull, lambda cursor: self._activity_page(repo, branch, cursor))
 
-        base = f"{_activity_route(repo, branch)}&per_page={self.PER_PAGE}"
+    def branch_moves(self, repo: str, branch: str) -> Iterator[HeadChange]:
+        # Each page is read under the host on its own: the moves are read on demand, after
+        # this method has returned.
+        return branch_moves_of(lambda cursor: self._activity_page(repo, branch, cursor))
 
-        def page(cursor: str | None) -> tuple[list[Any], str | None]:
-            route = (
-                base if cursor is None else f"{base}&after={urllib.parse.quote(cursor, safe='')}"
-            )
-            headers, body = split_response(_gh._run_gh(["api", "-i", route]))
-            return (json.loads(body) if body.strip() else []), next_cursor(headers)
-
-        return head_changes_of(pull, page)
+    @_hosted
+    def _activity_page(
+        self, repo: str, branch: str, cursor: str | None
+    ) -> tuple[list[Any], str | None]:
+        """One page of *branch*'s activity log and the cursor of the next (None on the last)."""
+        route = activity_route(repo, branch, self.PER_PAGE, cursor)
+        headers, body = split_response(_gh._run_gh(["api", "-i", route]))
+        return (json.loads(body) if body.strip() else []), next_cursor(headers)
 
     @_hosted
     def repo_permission(self, repo: str, login: str) -> str:

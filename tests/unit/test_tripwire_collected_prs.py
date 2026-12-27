@@ -34,6 +34,9 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "prs",
     ): "asks whether this issue's own linked PRs show progress",
     ("render.py", "_sections", "prs"): "the board's PR section lists top-level unanchored PRs",
+    ("wave_driver_landing.py", "_merged_at", "gated_prs"): (
+        "the gate-labelled copy carries the forge's merge time an issue's or a judgement's may lack"
+    ),
     ("batch.py", "dependency_labels", "gated_prs"): "means the gate-labelled merged set",
     # gates-and-queue R36a: the merge queue's waiting list is the gate-labelled merged set
     ("gated_merged.py", "gated_reads", "gated_prs"): "means the gate-labelled merged set",

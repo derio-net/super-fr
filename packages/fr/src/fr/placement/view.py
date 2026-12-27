@@ -194,6 +194,36 @@ class PlacementView(ArtifactView):
     def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
         return self._feature(branch, commit)
 
+    def clean_commit(self, commit: str) -> str:
+        """The commit that holds in the clean layout what *commit* holds: itself, or its
+        conversion when it is in the old layout."""
+        return self._clean(commit)
+
+    def feature_at_tip(self, fid: str, commit: str) -> str:
+        """The id at the tip of the feature that is *fid* at *commit*: *fid* itself when that
+        commit is in the clean layout; else the one feature at the tip whose `formerly` names
+        an old directory that *fid* was converted from (spec 2026-12-batch-landing-evidence),
+        and its old spec too when one old directory held more than one. None of them, or more
+        than one, is `ViewUnreachable`."""
+        if self._clean(commit) == self._commit(commit):
+            return fid
+        entry = self.layout(commit).index.entries.get(fid)
+        formerly = entry.file.formerly if entry is not None and entry.file is not None else None
+        index = self.layout().index
+        found = {
+            now for old in (formerly.features if formerly is not None else ())
+            for now, _ in index.old("features", old)
+        }  # fmt: skip
+        if len(found) > 1 and formerly is not None and formerly.spec is not None:
+            found &= {now for now, _ in index.old("spec", formerly.spec)}
+        if len(found) != 1:
+            named = ", ".join(sorted(found)) or "none"
+            raise ViewUnreachable(
+                f"the feature {fid} of {commit[:12]} is in the old layout, and which feature it "
+                f"is at the tip cannot be told ({named})"
+            )
+        return found.pop()
+
     def _artifact(self, fid: str, kind: str, name: str, commit: str | None) -> str | None:
         """The id of the artifact that *name* names among those *fid* has of *kind*: an id, a
         folder's own name, or an id from before; None when it has none of that name."""
@@ -364,8 +394,9 @@ class PlacementView(ArtifactView):
         self, kind: str, name: str, *, feature: str, commit: str | None = None
     ) -> tuple[str, str] | None:
         fid = self._fid(feature, commit)
-        asked = name.removesuffix(PurePosixPath(name).suffix) if is_one_file(kind) else name
-        artifact = self._artifact(fid, kind, asked, commit)
+        # only the kind's own suffix: a bare name may have a dot in it (review l-errors-r10)
+        suffix = PurePosixPath(repo_rel(kind, "x")).suffix if is_one_file(kind) else ""
+        artifact = self._artifact(fid, kind, name.removesuffix(suffix), commit)
         if artifact is None:
             return None
         found = self._texts(kind, fid, commit, after=True, artifact=artifact)

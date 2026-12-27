@@ -17,6 +17,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
+from fr.placement.forge_guard import StealthForgeWriteError
 from fr.triage import ci_rerun
 from fr.triage.approval import settle_approvals
 from fr.triage.approval_labels import ensure_approval_label, facts_without_label
@@ -30,7 +31,7 @@ from fr.triage.batch_drive import (
     summary_line,
     unfinished_waves,
 )
-from fr.triage.batch_drive_types import Action
+from fr.triage.batch_drive_types import SAYS_NOTHING_TWICE, Action
 from fr.triage.batch_merge import MergeStopError
 from fr.triage.claim_sync import ClaimOp, SyncResult, execute, record_releases
 from fr.triage.claims import held_line
@@ -74,12 +75,6 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again later, never fatal to the pass."""
 
-_SAYS_NOTHING_TWICE = frozenset({
-    "close", "claim", "refresh", "release", "settle", "conflict-probe",
-    "gate-held", "gate-pass", "eject-handback",
-})  # fmt: skip
-"""The actions whose empty outcome is "nothing new to say", an earlier pass having said it: no
-line then, where any other kind's empty outcome prints the action's detail."""
 
 _LIVE_READ_ACTIONS = frozenset({"closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"})
 
@@ -240,6 +235,8 @@ class ExecuteMixin(DriverState):
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
             _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         snap = self.snapshot(facts, judgements, self.ports.now(), carried)
+        if self.yes:  # batch-landing-evidence R5: kept before the pass acts
+            self._keep_baselines(facts, judgements)
         if paced is not None and paced.dispatch_held is not None:
             snap = replace(snap, dispatch_held=paced.dispatch_held)
         for repo, why in sorted(self._unread.items()):
@@ -339,7 +336,7 @@ class ExecuteMixin(DriverState):
                 self._cap_refused = False
                 if (
                     outcome
-                    or action.kind not in _SAYS_NOTHING_TWICE
+                    or action.kind not in SAYS_NOTHING_TWICE
                     and not (action.kind == "warn" and action.red)
                 ):
                     # and a red PR the recovery has nothing new to say about stays quiet too
@@ -652,7 +649,8 @@ class ExecuteMixin(DriverState):
             return action.detail, False, in_flight
         if action.kind == "gate-held":  # gate-blockers-shared R3: a report, once per cause
             where = action.repo or action.batch
-            key = f"gate-held\0{where}\0{action.pr}\0{action.gate}\0{action.detail}"
+            cause = action.key or action.detail  # a stable cause, when the text changes
+            key = f"gate-held\0{where}\0{action.pr}\0{action.gate}\0{cause}"
             if key in self.warned:
                 return "", False, in_flight
             self.warned.add(key)
@@ -757,17 +755,25 @@ class ExecuteMixin(DriverState):
         repo, _, number = action.key.rpartition("#")
         off = self.forge_off(facts, repo, "labels")
         if off is not None:
-            return f"not labelled {action.key}: {off}", True
+            return self._refused(repo, f"not labelled {action.key}: {off}")
         try:
             client = self.client(facts, repo)
             client.ensure_labels(repo, [FR_AWAITING_LIVE])
             client.edit_issue_labels(
                 repo, int(number), add=frozenset({FR_AWAITING_LIVE.name}), remove=frozenset()
             )
+        except StealthForgeWriteError as exc:  # a stealth workspace's guard (l-errors-r12)
+            return self._refused(repo, f"not labelled {action.key}: {exc}")
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"label failed, retried later: {exc}", False
         return f"labelled {action.key} {FR_AWAITING_LIVE.name}", True
+
+    def _refused(self, repo: str, line: str) -> tuple[str, bool]:
+        """A gate-ledger write that may not be made did nothing, so it is no progress, and it
+        is the operator's to settle: *line*, which names the PR or issue, the gate and the
+        reason, is said once, not on every pass (reviews p2-r2, l-errors-r2, l-security-r8)."""
+        return self._once(f"refused\0{repo}\0{line}", line), False
 
     def _pass_gate(self, action: Action, facts: Facts, repo: str) -> tuple[str, bool]:
         """R14's rows-walked route: swap the merged PR's gate label and comment why."""
@@ -775,7 +781,7 @@ class ExecuteMixin(DriverState):
         why = action.detail.partition(": ")[2] or action.detail
         off = self.ledger_off(facts, repo, "labels")  # the PR's gate ledger
         if off is not None:
-            return f"PR #{action.pr}: gate:{action.gate} not passed: {off}", True
+            return self._refused(repo, f"PR #{action.pr}: gate:{action.gate} not passed: {off}")
         comments_off = self.ledger_off(facts, repo, "comments")
         client = self.client(facts, repo)
         try:  # §D: a typed instance passes only through its walker, bound to its run
@@ -791,21 +797,10 @@ class ExecuteMixin(DriverState):
         except OpsPreUnreadError as exc:  # whether a pass on the PR counts: nothing written
             self.failed_write = True
             return f"gate pass not tried, retried later: {exc}", False
-        except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
-            # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once
-            # per PR, instance and reason, not on every pass.
-            line = f"PR #{action.pr}: gate:{action.gate} not passed: {exc}"
-            key = f"gate-order\0{repo}\0{action.pr}\0{action.gate}\0{exc}"
-            if key in self.warned:
-                return "", False
-            self.warned.add(key)
-            return line, False
-        except ValueError as exc:  # l-errors-r2: no label fr may write; the operator's, once
-            key = f"gate-spelling\0{repo}\0{action.pr}\0{action.gate}"
-            if key in self.warned:
-                return "", False
-            self.warned.add(key)
-            return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", False
+        except (GateOrderRefused, ValueError, StealthForgeWriteError) as exc:
+            # R6: an earlier instance still holds; or no label fr may write (l-errors-r2, a
+            # stealth workspace's guard: l-docs-accuracy-r11). Nothing was written.
+            return self._refused(repo, f"PR #{action.pr}: gate:{action.gate} not passed: {exc}")
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried later: {exc}", False

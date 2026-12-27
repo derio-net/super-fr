@@ -12,10 +12,14 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.acceptance.model import Matrix, Row, Walk
 from fr.artifacts.layout import repo_rel
 from fr.labels import FR_AWAITING_LIVE
+
+if TYPE_CHECKING:
+    from fr.placement.view import PlacementView
 
 __all__ = [
     "AWAITING_LIVE_LABEL",
@@ -26,6 +30,7 @@ __all__ = [
     "head_free_walks",
     "owed_harnesses",
     "row_walked",
+    "view_walks",
     "walk_verified",
 ]
 
@@ -102,6 +107,27 @@ def fragment_walks(texts: Iterable[tuple[str, str]]) -> dict[str, set[Walk]]:
             if isinstance(a, SetStatus) and a.walk is not None:
                 out.setdefault(a.row, set()).add(a.walk)
     return out
+
+
+def view_walks(view: PlacementView) -> dict[str, set[Walk]]:
+    """Row id -> the walks every feature's acceptance fragments carry at *view*'s ref, in its
+    own root and in its `after-merge/` directory: a row citing a spec may live in another
+    feature's fragment, and a walk recorded after a merge lives in an `after-merge/` fragment.
+    One of those that does not parse is left out, as the fold leaves it out
+    (`fr.acceptance.ledger_fold.read_ledgers`): no walk in it counts. Any other fragment that
+    does not parse raises `AcceptanceError` naming its path."""
+    from fr.acceptance.fragment import parse_fragment
+    from fr.acceptance.model import AcceptanceError
+
+    texts: list[tuple[str, str]] = []
+    for path, text, after in view.fragments():
+        if after:
+            try:
+                parse_fragment(text, source=path)
+            except AcceptanceError:
+                continue
+        texts.append((path, text))
+    return fragment_walks(texts)
 
 
 def _spec_of(row: Row, repo_root: Path) -> str | None:

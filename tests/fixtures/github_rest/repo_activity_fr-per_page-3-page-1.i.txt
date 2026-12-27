@@ -1,0 +1,30 @@
+HTTP/2.0 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Expose-Headers: ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning
+Cache-Control: private, max-age=60, s-maxage=60
+Content-Security-Policy: default-src 'none'
+Content-Type: application/json; charset=utf-8
+Date: Sat, 26 Dec 2026 09:37:09 GMT
+Etag: W/"6b0c427c8f05c56c7a1acd80ff492cfe8229970dff29b90267bb3a8fa02f1ce1"
+Link: <https://api.github.com/repositories/1206909271/activity?ref=refs%2Fheads%2Ffr&per_page=3&after=Y3Vyc29yOnYyOpK7MjAyNi0xMi0yNlQwOTozMjoyOC4wMDAwMDBazwAAAA0274M7>; rel="next"
+Referrer-Policy: origin-when-cross-origin, strict-origin-when-cross-origin
+Server: github.com
+Strict-Transport-Security: max-age=31536000; includeSubdomains; preload
+Vary: Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With
+X-Accepted-Oauth-Scopes: 
+X-Content-Type-Options: nosniff
+X-Frame-Options: deny
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Edge-Region: switzerlandnorth
+X-Github-Media-Type: github.v3; format=json
+X-Github-Request-Id: F001:787E:9EAA3:1161B8:6B2F8AC5
+X-Oauth-Client-Id: 178c6fc778ccc68e1d6a
+X-Oauth-Scopes: gist, read:org, repo, write:packages
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4981
+X-Ratelimit-Reset: 1798280864
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 19
+X-Xss-Protection: 0
+
+[{"id":56756435283,"node_id":"PSH_kwLOR-_5V88AAAANNvJ5Uw","before":"2960f9940da66382a2d50e36e81c522c29db399f","after":"185a25ef5236eb2b7f0e1adb3b8f2644bbd7adb9","ref":"refs/heads/fr","timestamp":"2026-12-26T09:34:07Z","activity_type":"push","actor":{"login":"clawdia-ai-assistant","id":262664187,"node_id":"U_kgDOD6fv-w","avatar_url":"https://avatars.githubusercontent.com/u/262664187?v=4","gravatar_id":"","url":"https://api.github.com/users/clawdia-ai-assistant","html_url":"https://github.com/clawdia-ai-assistant","followers_url":"https://api.github.com/users/clawdia-ai-assistant/followers","following_url":"https://api.github.com/users/clawdia-ai-assistant/following{/other_user}","gists_url":"https://api.github.com/users/clawdia-ai-assistant/gists{/gist_id}","starred_url":"https://api.github.com/users/clawdia-ai-assistant/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/clawdia-ai-assistant/subscriptions","organizations_url":"https://api.github.com/users/clawdia-ai-assistant/orgs","repos_url":"https://api.github.com/users/clawdia-ai-assistant/repos","events_url":"https://api.github.com/users/clawdia-ai-assistant/events{/privacy}","received_events_url":"https://api.github.com/users/clawdia-ai-assistant/received_events","type":"User","user_view_type":"public","site_admin":false}},{"id":56756385250,"node_id":"PSH_kwLOR-_5V88AAAANNvG14g","before":"4f4b4f2c84d7fa8c762a00550c34948390ee22b7","after":"2960f9940da66382a2d50e36e81c522c29db399f","ref":"refs/heads/fr","timestamp":"2026-12-26T09:33:41Z","activity_type":"push","actor":{"login":"clawdia-ai-assistant","id":262664187,"node_id":"U_kgDOD6fv-w","avatar_url":"https://avatars.githubusercontent.com/u/262664187?v=4","gravatar_id":"","url":"https://api.github.com/users/clawdia-ai-assistant","html_url":"https://github.com/clawdia-ai-assistant","followers_url":"https://api.github.com/users/clawdia-ai-assistant/followers","following_url":"https://api.github.com/users/clawdia-ai-assistant/following{/other_user}","gists_url":"https://api.github.com/users/clawdia-ai-assistant/gists{/gist_id}","starred_url":"https://api.github.com/users/clawdia-ai-assistant/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/clawdia-ai-assistant/subscriptions","organizations_url":"https://api.github.com/users/clawdia-ai-assistant/orgs","repos_url":"https://api.github.com/users/clawdia-ai-assistant/repos","events_url":"https://api.github.com/users/clawdia-ai-assistant/events{/privacy}","received_events_url":"https://api.github.com/users/clawdia-ai-assistant/received_events","type":"User","user_view_type":"public","site_admin":false}},{"id":56756241211,"node_id":"PSH_kwLOR-_5V88AAAANNu-DOw","before":"52d05f5915af0efc6ff3d4e68b34a9db7879e168","after":"4f4b4f2c84d7fa8c762a00550c34948390ee22b7","ref":"refs/heads/fr","timestamp":"2026-12-26T09:32:28Z","activity_type":"push","actor":{"login":"clawdia-ai-assistant","id":262664187,"node_id":"U_kgDOD6fv-w","avatar_url":"https://avatars.githubusercontent.com/u/262664187?v=4","gravatar_id":"","url":"https://api.github.com/users/clawdia-ai-assistant","html_url":"https://github.com/clawdia-ai-assistant","followers_url":"https://api.github.com/users/clawdia-ai-assistant/followers","following_url":"https://api.github.com/users/clawdia-ai-assistant/following{/other_user}","gists_url":"https://api.github.com/users/clawdia-ai-assistant/gists{/gist_id}","starred_url":"https://api.github.com/users/clawdia-ai-assistant/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/clawdia-ai-assistant/subscriptions","organizations_url":"https://api.github.com/users/clawdia-ai-assistant/orgs","repos_url":"https://api.github.com/users/clawdia-ai-assistant/repos","events_url":"https://api.github.com/users/clawdia-ai-assistant/events{/privacy}","received_events_url":"https://api.github.com/users/clawdia-ai-assistant/received_events","type":"User","user_view_type":"public","site_admin":false}}]

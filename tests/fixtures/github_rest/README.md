@@ -92,6 +92,18 @@ pages by cursor and ignores `page=` (the answer of `page=2` is page 1 again): th
 route at `per_page=2`, the second and third read with the `after` cursor of the previous
 answer's `Link: <...>; rel="next"` header (the third holds the branch's creation).
 
+Captured 2026-12-26 from a host session with `gh api -i` against `derio-net/super-fr`,
+byte for byte (spec `2026-12-batch-landing-evidence` R3, the push log of a placement
+branch): the activity log of this repository's `fr` branch at `per_page=3`. The
+`repo_activity_fr-per_page-3-page-<n>.i.txt` files are the first page and the second,
+read with the `after` cursor of the first answer's `Link`; `-last-but-one` and `-last`
+are the two oldest pages, read with the `after` cursors a walk of the same log at
+`per_page=100` and then `per_page=3` handed out. The log reaches back to the branch's
+creation: followed with `per_page=100`, it held 1422 entries on 15 pages, 1421 `push`
+and, as the very last entry, one `branch_creation` (2026-12-11T14:34:30Z, `before`
+forty zeros), with every entry's `before` the `after` of the one below it and no two
+entries at the same second. The last page has no `rel="next"` link, only `rel="prev"`.
+
 **Native sub-issues (#2082).** Captured 2026-12-17 on a host, read-only against
 public `derio-net/super-fr`. The three pages of issue 1189's children at
 `per_page=2` and issue 1191's parent are unmodified anonymous HTTPS response

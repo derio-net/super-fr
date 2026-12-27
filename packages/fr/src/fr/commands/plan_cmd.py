@@ -260,6 +260,8 @@ def create_cmd(
             warn=lambda msg: err_console.print(f"[yellow]warning:[/yellow] {msg}"),
         )
         console.print(f"created plan: {plan.dir}")
+        # gh#2265: the id its decisions carry, which under quiet is neither the slug nor a path.
+        console.print(f"plan id: {plan.meta.plan}", markup=False, soft_wrap=True)
     except PlanEditError as e:
         err_console.print(f"[red]error:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e

@@ -130,7 +130,7 @@ Merging is not the end of the work, and one goal is not a backlog. These two sec
 
 - The gate comes from the run's spec, or DevOps is added when the plan has manual operations, and the merged pull request carries it as a label.
 - While a gate holds the final, a release train can make a release candidate. The workflow checks and tags the landed release.
-- You pass a gate, or the driver does once every row the Tester gate holds reads walked and its recorded steps and operations are closed. When the rows are walked and something else is still open, the driver reports `gate-held` and names the walker.
+- You pass a gate, or the driver does once every row the Tester gate holds reads walked and its recorded steps and operations are closed, by evidence recorded after the merge. A pre-merge operation's evidence and a declared `Nothing to walk` step's n/a also count. When the rows are walked and something else is still open, the driver reports `gate-held` and names the walker.
 
 <!-- site:figure gate-ledger -->
 
