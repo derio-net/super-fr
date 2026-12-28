@@ -66,3 +66,10 @@ amendments:
     ref: super-fr:tests/unit/test_migration_usage_split_v2.py#test_a_v1_file_is_restamped_and_its_body_is_untouched
     why: super-fr#2288 moves the usage kind to version 3, so a version-1 file is now
       stamped with the current version and the test was renamed to say so
+  - row: cost-evidence-usage-v2-migration
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_migration_usage_split_v2.py#test_a_v1_file_is_stamped_two_and_its_body_is_untouched
+    why: super-fr#2288 moves the usage kind to version 3, so a version-1 file is now
+      stamped with the current version and the test was renamed to say so
