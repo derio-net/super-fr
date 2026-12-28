@@ -189,8 +189,8 @@ steps:
           returned: '2026-12-28T00:53:03+00:00'
           outcome: done
   plan-review:
-    state: failed
-    at: '2026-12-28T00:53:23+00:00'
+    state: running
+    at: '2026-12-28T00:55:53+00:00'
     exit: 2
     stdout: ''
     units:
@@ -243,6 +243,47 @@ steps:
             reason: command exited 2
           returned: '2026-12-28T00:53:23+00:00'
           outcome: failed
+        - dispatched: '2026-12-28T00:55:53+00:00'
+          ticket:
+            id: 6ce0004f2f16cdc9f2632af46dad0ec071d585cd4df64f40a1f9e1a4d973d3ea
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-worker-adoption
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-cloud-worker-adoption
+              plan: plan:2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption
+            effect: command
+            inputs:
+              spec: 8602b4067ca0f669bacb468c6192c71007e9d4ac27171bf46f36b383ccc5e2f0
+              plan: fdfe28c1eabdd0233f654043d2b154773e9ba472e68677fc677910a045e53595
+            product_head: 7f94aefe2f0cafd13518730b0772748c96baed89
+            code_tree: 097822f3cf1c914ca0b3ed26a34b3869bf75d479f72eb11eb1513b53722b4514
+            changes: []
+            predecessor: c5b76ad4f6d82262951299c7b5c4c5a3746c6ec98d19e6e3de33cab481ee973f
+            revision: 23a65efe8a0643a09804083c4c341deaf61250d1372f9259ad1dfef0cff6a8b3
+            transitions: []
   implement:
     state: pending
     members:
