@@ -55884,6 +55884,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-28T17:42:41.596478Z'
+    runner: herdr-core
+    handle: t1pj
+    branch: feat/batch-epic-write-isolation
 features:
 - rank: 2
   title: "Trusted in-place adoption for a disposable Cloud worker"

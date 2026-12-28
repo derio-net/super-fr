@@ -97,6 +97,16 @@
       ],
       "truncated": false
     },
+    "epic-write-isolation": {
+      "column": "running",
+      "column_since": "2026-12-28T17:43:19.369889Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-28T17:43:19.369889Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "quiet-closeout-handoff": {
       "column": "running",
       "column_since": "2026-12-28T00:29:56.505734Z",
