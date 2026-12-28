@@ -1,5 +1,5 @@
-"""`fr.epic.root.commit_epic`, the one writer of the epic root (spec 2026-12-09-epics-off-repo
-R3; plan phase 1, task 3).
+"""`fr.epic.root.commit_epic`, the one writer of the epic root (specs 2026-12-09-epics-off-repo
+R3 and 2026-12-batch-epic-write-isolation R1-R3, R5-R7, R11).
 
 Real quiet and stealth fixtures: the placement branch lives in a LOCAL bare repo, a second
 writer is a second clone of it, and an unwritable remote is a pre-receive hook that
@@ -8,14 +8,31 @@ declines. git is never mocked.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import os
+import subprocess
+import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from fr import scratch
 from fr.artifacts import paths
-from fr.epic.root import EpicRootRefused, commit_epic
+from fr.cli import app
+from fr.epic.root import SCRATCH_PREFIX, EpicRootRefused, commit_epic
+from fr.git_policy.boundaries import Receipt
+from fr.placement import quiet, stealth
+from typer.testing import CliRunner
 
-from tests.unit.epic_root_repos import Placed, placed, push_from, second_clone
+from tests.unit.epic_root_repos import (
+    OTHERS,
+    Placed,
+    commit_placement,
+    placed,
+    push_from,
+    second_clone,
+    shared_work,
+    unpublished_commit,
+)
 from tests.unit.settings_repo import git
 from tests.unit.stealth_repo import stealth_home
 
@@ -203,21 +220,6 @@ def test_a_refusing_build_leaves_the_epic_root_as_it_was(kind: str, tmp_path: Pa
     assert git(_worktree(fixture), "status", "--porcelain").strip() == ""
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_a_dirty_epic_root_or_unpushed_commit_refuses(kind: str, tmp_path: Path) -> None:
-    fixture = placed(kind, tmp_path)
-    commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
-    note = paths.epic_write_root(fixture.root) / NOTE
-    note.write_text("hand edit\n")
-    with pytest.raises(EpicRootRefused, match="uncommitted"):
-        commit_epic(fixture.root, _writer("two\n"), "chore(epic): a note", retry=True)
-    assert note.read_text() == "hand edit\n"
-    wt = _worktree(fixture)
-    git(wt, "commit", "-qam", "local only")
-    with pytest.raises(EpicRootRefused, match="not on the remote"):
-        commit_epic(fixture.root, _writer("two\n"), "chore(epic): a note", retry=True)
-
-
 def test_the_repo_placement_has_no_epic_root_writer(tmp_path: Path) -> None:
     from tests.unit.settings_repo import make_repo
 
@@ -229,8 +231,8 @@ def test_the_repo_placement_has_no_epic_root_writer(tmp_path: Path) -> None:
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_failed_first_commit_leaves_nothing_staged(kind: str, tmp_path: Path) -> None:
     """Review p1-r2: the epic root does not exist at the base yet and the commit itself
-    fails (signing is forced on with a signer that always fails). The take-back unstages and
-    removes the files the attempt added: no file is left staged or on disk."""
+    fails (signing is forced on with a signer that always fails). No file is left staged or on
+    disk in the shared worktree."""
     fixture = placed(kind, tmp_path)
     wt = _worktree(fixture)
     assert not paths.epic_write_root(fixture.root).exists()
@@ -244,26 +246,281 @@ def test_a_failed_first_commit_leaves_nothing_staged(kind: str, tmp_path: Path) 
     assert fixture.tip() == before
 
 
+# --- beside other sessions' unpublished work (spec 2026-12-batch-epic-write-isolation) --------
+
+
+def _changed(fixture: Placed, commit: str) -> list[str]:
+    return git(fixture.remote, "show", "--name-only", "--format=", commit).split()
+
+
+def _decline(fixture: Placed) -> None:
+    hook = fixture.remote / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho 'declined by policy' >&2\nexit 1\n")
+    hook.chmod(0o755)
+
+
+def _leftovers(fixture: Placed) -> list[str]:
+    """The private checkouts still registered or on disk."""
+    listed = git(_worktree(fixture), "worktree", "list", "--porcelain")
+    here = [str(p) for p in scratch.scratch_root().glob(f"{SCRATCH_PREFIX}{os.getpid()}-*")]
+    return [line for line in listed.splitlines() if SCRATCH_PREFIX in line] + here
+
+
 @pytest.mark.parametrize("kind", KINDS)
-def test_a_take_back_that_fails_says_so(
-    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_it_lands_one_commit_beside_unpublished_work_and_leaves_that_alone(
+    kind: str, tmp_path: Path
 ) -> None:
-    """Review l-errors-r1: when a take-back step fails, the refusal names git's words and the
-    base to reset to, instead of claiming nothing was written."""
-    import fr.epic.root as root
-
     fixture = placed(kind, tmp_path)
-    real = root._git
+    work = shared_work(fixture)
+    before, tip = work.state(), fixture.tip()
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert sha == fixture.tip()
+    assert git(fixture.remote, "rev-list", f"{tip}..{fixture.branch}").split() == [sha]
+    assert git(fixture.remote, "rev-parse", f"{sha}^").strip() == tip
+    assert _changed(fixture, sha) == [fixture.rel(NOTE)]
+    assert work.state() == before
+    assert _leftovers(fixture) == []
 
-    def failing_clean(cwd, *args):  # type: ignore[no-untyped-def]
-        if args[:1] == ("clean",):
-            return real(cwd, "clean", "--no-such-flag")
-        return real(cwd, *args)
 
-    monkeypatch.setattr(root, "_git", failing_clean)
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("why", ["build", "interrupt", "declined", "moved"])
+def test_a_write_that_does_not_land_leaves_no_trace(why: str, kind: str, tmp_path: Path) -> None:
+    fixture = placed(kind, tmp_path)
+    work = shared_work(fixture)
+    other = second_clone(fixture, tmp_path)
+    before = work.state()
+    raised: type[BaseException] = KeyboardInterrupt if why == "interrupt" else EpicRootRefused
+    if why == "declined":
+        _decline(fixture)
 
-    def refusing(epic_root: Path) -> list[Path]:
-        raise EpicRootRefused("the build refused")
+    def build(epic_root: Path) -> list[Path]:
+        written = _writer("half\n")(epic_root)
+        if why == "build":
+            raise EpicRootRefused(f"{written[0]} is refused; so is {epic_root}")
+        if why == "interrupt":
+            raise KeyboardInterrupt
+        if why == "moved":
+            push_from(other, fixture, {"notes/theirs.md": "x\n"})
+        return written
 
-    with pytest.raises(EpicRootRefused, match="could not take this attempt back"):
-        commit_epic(fixture.root, refusing, "chore(epic): never", retry=False)
+    with pytest.raises(raised) as caught:
+        commit_epic(fixture.root, build, "chore(epic): a note", retry=False)
+    assert work.state() == before
+    assert fixture.rel(NOTE) not in fixture.files()
+    assert _leftovers(fixture) == []
+    assert SCRATCH_PREFIX not in str(caught.value)
+    if why == "build":
+        assert str(caught.value) == f"{paths.EPIC_ROOT_DIR}/{NOTE} is refused; so is epics"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_unfinished_rebase_does_not_stop_it(kind: str, tmp_path: Path) -> None:
+    """HEAD of the shared worktree is then on no branch, between the commits being moved."""
+    fixture = placed(kind, tmp_path)
+    here = paths.space_for(fixture.root).root / OTHERS / "evidence/a.md"
+    commit_placement(fixture, {here: "published\n"})
+    unpublished_commit(fixture, {here: "mine\n"})
+    push_from(second_clone(fixture, tmp_path), fixture, {f"../{OTHERS}/evidence/a.md": "theirs\n"})
+    wt = _worktree(fixture)
+    git(wt, "fetch", "-q", "origin")
+    with pytest.raises(subprocess.CalledProcessError):
+        git(wt, "rebase", f"origin/{fixture.branch}")
+    before = git(wt, "status", "--porcelain=v2", "--branch"), git(wt, "rev-parse", "HEAD")
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert sha == fixture.tip()
+    assert (git(wt, "status", "--porcelain=v2", "--branch"), git(wt, "rev-parse", "HEAD")) == before
+
+
+def test_a_runs_unpublished_boundary_at_the_tip_does_not_stop_it(tmp_path: Path) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    paths.space_for(fixture.root)
+    wt = _worktree(fixture)
+    receipt = Receipt("key", "payload", "owner", "product", "tree", "destination")
+    git(wt, "commit", "--allow-empty", "-qm", "chore(fr): result" + receipt.trailers())
+    boundary = git(wt, "rev-parse", "HEAD")
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert sha == fixture.tip()
+    assert git(wt, "rev-parse", "HEAD") == boundary
+
+
+@pytest.fixture
+def busy() -> Iterator[Callable[[Path], None]]:
+    """Another process that holds the shared worktree's lock until the test ends."""
+    held: list[subprocess.Popen[str]] = []
+
+    def hold(worktree: Path) -> None:
+        git_dir = git(worktree, "rev-parse", "--absolute-git-dir").strip()
+        code = (
+            "import fcntl, sys\n"
+            "f = open(sys.argv[1], 'a')\n"
+            "fcntl.flock(f, fcntl.LOCK_EX)\n"
+            "print('held', flush=True)\n"
+            "sys.stdin.read()\n"
+        )
+        held.append(
+            subprocess.Popen(
+                [sys.executable, "-c", code, f"{git_dir}/{quiet.LOCK_NAME}"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+        )
+        assert held[-1].stdout is not None and held[-1].stdout.readline() == "held\n"
+
+    yield hold
+    for process in held:
+        process.communicate("")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_busy_shared_worktree_is_neither_waited_for_nor_moved(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, busy: Callable[[Path], None]
+) -> None:
+    monkeypatch.setattr(quiet, "LOCK_WAIT_SECONDS", 0.2)
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    wt = _worktree(fixture)
+    head = git(wt, "rev-parse", "HEAD")
+    busy(wt)
+    assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert git(wt, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("state", ["busy", "rebasing"])
+def test_no_epic_command_needs_the_shared_worktree(
+    state: str,
+    kind: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    busy: Callable[[Path], None],
+) -> None:
+    """What the commands ask before and after the write needs neither its lock nor its branch."""
+    monkeypatch.setattr(quiet, "LOCK_WAIT_SECONDS", 0.2)
+    fixture = placed(kind, tmp_path)
+    work = shared_work(fixture)
+    wt = _worktree(fixture)
+    if state == "busy":
+        busy(wt)
+    else:
+        git(wt, "checkout", "-q", "--detach")
+        git_dir = git(wt, "rev-parse", "--absolute-git-dir").strip()
+        (Path(git_dir) / "rebase-merge").mkdir()
+    before = work.state()
+    monkeypatch.chdir(fixture.root)
+    for argv in (
+        ("epic", "create", "demo"),
+        ("journal", "add", "--scope", "epic", "--slug", "demo", "--kind", "discovery",
+         "--id", "a1", "--title", "a finding", "--body", "b"),
+        ("journal", "render", "--scope", "epic", "--slug", "demo"),
+        ("epic", "edit", "demo"),
+        ("epic", "save", "demo"),
+        ("epic", "check", "demo", "--offline"),
+        ("migrate", "artifacts", "--yes"),
+    ):  # fmt: skip
+        stealth.reset_caches()  # as a process of its own
+        result = CliRunner().invoke(
+            app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(fixture.root)}
+        )
+        assert result.exit_code == 0, (argv, result.output, result.exception)
+        if "render" in argv:
+            assert "a finding" in result.output
+    assert "a finding" in fixture.show(fixture.rel("demo/journal.md"))
+    assert work.state() == before
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_unpublished_work_on_another_epic_does_not_stop_it(kind: str, tmp_path: Path) -> None:
+    fixture = placed(kind, tmp_path)
+    epics = paths.epic_write_root(fixture.root)
+    head = unpublished_commit(fixture, {epics / "other/epic.md": "x\n"})
+    (epics / "third").mkdir()
+    (epics / "third/epic.md").write_text("not committed\n")
+    assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert git(_worktree(fixture), "rev-parse", "HEAD").strip() == head
+    assert fixture.rel("other/epic.md") not in fixture.files()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("how", ["commit", "changed", "staged", "new"])
+def test_unpublished_work_on_the_same_epic_refuses_by_name(
+    how: str, kind: str, tmp_path: Path
+) -> None:
+    fixture = placed(kind, tmp_path)
+    commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    wt = _worktree(fixture)
+    git(wt, "merge", "-q", "--ff-only", f"origin/{fixture.branch}")
+    note = paths.epic_write_root(fixture.root) / NOTE
+    named = f"epics/{NOTE}"
+    if how == "commit":
+        named = unpublished_commit(fixture, {note: "mine\n"})[:7]
+    elif how == "new":
+        note.with_name("b.md").write_text("mine\n")
+        named = "epics/notes/b.md"
+    else:
+        note.write_text("mine\n")
+        if how == "staged":
+            git(wt, "add", str(note))
+    before, tip = git(wt, "status", "--porcelain=v2", "--branch"), fixture.tip()
+    with pytest.raises(EpicRootRefused, match="epic notes has an unpublished change") as caught:
+        commit_epic(fixture.root, _writer("two\n"), "chore(epic): a note", retry=True)
+    assert named in str(caught.value) and SCRATCH_PREFIX not in str(caught.value)
+    assert fixture.tip() == tip
+    assert git(wt, "status", "--porcelain=v2", "--branch") == before
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_with_nothing_unpublished_the_shared_worktree_moves_to_the_new_tip(
+    kind: str, tmp_path: Path
+) -> None:
+    fixture = placed(kind, tmp_path)
+    here = paths.space_for(fixture.root).root / OTHERS / "evidence/a.md"
+    commit_placement(fixture, {here: "published\n"})
+    here.write_text("changed, not committed\n")
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    wt = _worktree(fixture)
+    assert git(wt, "rev-parse", "HEAD").strip() == sha
+    assert (paths.epic_write_root(fixture.root) / NOTE).read_text() == "one\n"
+    assert here.read_text() == "changed, not committed\n"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_it_runs_no_hook_of_the_repository(kind: str, tmp_path: Path) -> None:
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    common = git(_worktree(fixture), "rev-parse", "--path-format=absolute", "--git-common-dir")
+    hooks = Path(common.strip()) / "hooks"
+    hooks.mkdir(exist_ok=True)
+    for name in ("post-checkout", "pre-commit", "commit-msg", "post-commit", "post-merge"):
+        (hooks / name).write_text(f"#!/bin/sh\necho {name} >> {tmp_path}/hooks-ran\n")
+        (hooks / name).chmod(0o755)
+    commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert not (tmp_path / "hooks-ran").exists()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_checkout_a_killed_write_left_is_removed_by_the_next(kind: str, tmp_path: Path) -> None:
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    dead = subprocess.Popen([sys.executable, "-c", ""])
+    dead.wait()
+    left = scratch.scratch_root() / f"{SCRATCH_PREFIX}{dead.pid}-left"
+    git(_worktree(fixture), "worktree", "add", "-q", "--detach", str(left), "HEAD")
+    commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert not left.exists() and _leftovers(fixture) == []
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_link_for_the_epic_root_is_refused_by_its_name(kind: str, tmp_path: Path) -> None:
+    fixture = placed(kind, tmp_path)
+    other = second_clone(fixture, tmp_path)
+    link = other / fixture.rel("x")
+    link.parent.parent.mkdir(exist_ok=True)
+    link.parent.symlink_to(tmp_path)
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "a link")
+    git(other, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+    with pytest.raises(EpicRootRefused, match="is a link") as caught:
+        commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert SCRATCH_PREFIX not in str(caught.value)
+    assert not (tmp_path / "notes").exists()

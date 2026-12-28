@@ -1,41 +1,60 @@
-"""The epic root under the quiet and stealth placements (spec 2026-12-09-epics-off-repo R2-R6,
-R8).
+"""The epic root under the quiet and stealth placements (specs 2026-12-09-epics-off-repo R2-R6,
+R8 and 2026-12-batch-epic-write-isolation).
 
 Every epic and its journal live in one shared directory, `epics/` at the top of the
 placement branch (`fr` under quiet, `<target-dir>/epics/` on the tracking branch under
 stealth). Many branches write it over an epic's life, so it never freezes, and two hosts
-can write it at once. `commit_epic` is its one writer (R3):
+can write it at once. The sessions of one host share one worktree of that branch, which holds
+their unpublished work most of the time. `commit_epic` is the epic root's one writer, and
+needs only the published tip, so it never builds in that worktree:
 
-- under the placement's lock, fetch the placement branch and bring its worktree to the
-  fetched tip (a worktree holding commits the remote does not, or uncommitted changes in
-  the epic root, refuses: nothing is ever left "push pending" in a shared root);
-- run *build* on that tip; it writes the change and returns the files it wrote;
+- in a private detached checkout, one epic writer of the host at a time, fetch the placement
+  branch and stand on the fetched tip;
+- run *build* there; it writes the change and returns the files it wrote. What it reads of the
+  product checkout's artifacts is read there too (`paths.moved_space`);
+- refuse when the shared worktree holds an unpublished change of the same epic: two versions
+  of one epic would meet when that one is published;
 - commit exactly those files and push the commit compare-and-swap against the tip it was
   built on, never replaying it on another tip (a replay would land a change whose checks
-  ran against a state that no longer holds);
-- on a refused push take the commit back, so the local branch is as it was; when the
-  remote moved and *retry* is set, build again on the new tip, at most three attempts.
-  Any other refusal, or a third, raises `EpicRootRefused` with nothing written.
+  ran against a state that no longer holds). When the remote moved and *retry* is set, build
+  again on the new tip, at most three attempts. Any other refusal, or a third, raises
+  `EpicRootRefused` with nothing written;
+- once it has landed, bring the shared worktree up to it when that only lacks commits and
+  nobody is using it. Otherwise it stays, and its sessions publish their work on top of the
+  new tip as they do after any other push.
 
 Pure of the CLI: no `typer`, no console, no `fr.commands`. A refusal is a `SettingsError`.
 """
 
 from __future__ import annotations
 
+import re
 import reprlib
 import subprocess
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+from fr import scratch
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_for, layout_of, layout_over
+from fr.artifacts.layout import layout_for, layout_over
+from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclusive_file_lock
 from fr.settings import SettingsError
 
 ATTEMPTS = 3
 """At most this many attempts for a write fr builds itself (R3)."""
+FETCH_TRIES = 5
+_LOST_REF = ("cannot lock ref", "fetching ref")
+"""git's words, old and new, when another process moved or holds the ref a fetch writes."""
+LOCK_NAME = "epic-writers.lock"
+LOCK_WAIT_SECONDS: float = 60.0
+"""How long an epic writer waits for its turn: a write is some seconds of git and network."""
+POLL_SECONDS = 0.1
+SCRATCH_PREFIX = "fr-epic-write-"
 
 Build = Callable[[Path], Sequence[Path]]
 """Writes the change below the epic root it is given; returns every file it wrote."""
@@ -58,24 +77,41 @@ class Home:
     def tracking(self) -> str:
         return f"refs/remotes/origin/{self.branch}"
 
+    @property
+    def prefix(self) -> str:
+        """The placement's root in the branch's tree: empty under quiet."""
+        rel = self.epic_root.parent.relative_to(self.worktree).as_posix()
+        return "" if rel == "." else rel
+
+    @property
+    def top(self) -> str:
+        """The epic root in the branch's tree."""
+        return self.epic_root.relative_to(self.worktree).as_posix()
+
 
 def home(repo_root: Path) -> Home:
-    """The epic root's writer home for the checkout at *repo_root*. `EpicRootRefused`
+    """Where the epics of the checkout at *repo_root* are written for every session of this
+    host: the shared worktree, asked for by its placement even where the space is moved
+    (`paths.moved_space`). One that is there is neither moved nor synced. `EpicRootRefused`
     under `repo`, which has no epic root of its own: an epic there is a file on the branch."""
-    space = paths.space_for(Path(repo_root))
+    root = Path(repo_root)
+    placement = paths.outside_repo(root)
+    there = placement is not None and paths.placement_home(root, placement) is not None
+    space = paths.placement_space(root, create=not there)
+    epic_root = space.root / paths.EPIC_ROOT_DIR
     if space.placement == paths.QUIET:
-        from fr.placement.quiet import QUIET_BRANCH
+        from fr.placement.quiet import QUIET_BRANCH, check_repo
 
-        return Home(space.root, layout_of(space).epic_root, QUIET_BRANCH)
+        check_repo(root, space.root)
+        return Home(space.root, epic_root, QUIET_BRANCH)
     if space.placement == paths.STEALTH:
         from fr.placement import stealth
 
-        found = stealth.marker_tracking(Path(repo_root))
+        found = stealth.marker_tracking(root)
         if found is None:
             raise EpicRootRefused("placement stealth: no tracking ref is recorded")
-        stealth.check_privacy(found[0], stealth.origin_url(repo_root), target_root=repo_root)
-        wt = stealth.tracking_root(space)
-        return Home(wt, layout_of(space).epic_root, found[0].branch)
+        stealth.check_privacy(found[0], stealth.origin_url(root), target_root=root)
+        return Home(stealth.tracking_root(space), epic_root, found[0].branch)
     raise EpicRootRefused(
         "the repo placement has no epic root: an epic there is a file on the branch, "
         "edited and committed like any other"
@@ -105,122 +141,204 @@ def _file(epic_root: Path, kind: str, slug: str) -> Path:
     return layout_over(epic_root.parent, paths.QUIET).path(kind, slug)
 
 
-def _rel(h: Home) -> str:
-    return h.epic_root.relative_to(h.worktree).as_posix()
+def branch_name(epic_root: Path, path: Path) -> Path:
+    """The name that *path*, below *epic_root*, has on the placement branch: what a message
+    says, for no checkout this host keeps has to hold the file yet."""
+    return Path(path).resolve().relative_to(epic_root.resolve().parent)
 
 
 def fetch(h: Home) -> str:
-    """Fetch the placement branch into its tracking ref; the fetched tip."""
+    """Fetch the placement branch into its tracking ref; the fetched tip. Every session of the
+    host fetches into that one ref, so a fetch that lost it to another is made again."""
     spec = f"+refs/heads/{h.branch}:{h.tracking}"
-    done = _git(h.worktree, "fetch", "--quiet", "--no-tags", "origin", spec)
-    if done.returncode != 0:
-        raise EpicRootRefused(
-            f"cannot fetch the placement branch `{h.branch}` into {h.worktree}: {_words(done)}; "
-            "nothing was written"
-        )
+    for left in reversed(range(FETCH_TRIES)):
+        done = _git(h.worktree, "fetch", "--quiet", "--no-tags", "origin", spec)
+        if done.returncode == 0:
+            break
+        if left == 0 or not any(words in done.stderr for words in _LOST_REF):
+            raise EpicRootRefused(
+                f"cannot fetch the placement branch `{h.branch}` into {h.worktree}: "
+                f"{_words(done)}; nothing was written"
+            )
+        time.sleep(POLL_SECONDS)
     tip = _sha(h.worktree, h.tracking)
     if tip is None:
         raise EpicRootRefused(f"origin has no branch `{h.branch}`; nothing was written")
     return tip
 
 
-def _to_tip(h: Home) -> str:
-    """Fetch, and bring the worktree to the fetched tip; the tip. Refuses a worktree that
-    is mid-rebase, that holds commits the remote does not, or whose epic root holds
-    changes git has not committed."""
-    from fr.placement.quiet import fr_worktree_problem
+# --- the private checkout ----------------------------------------------------------
 
-    problem = fr_worktree_problem(h.worktree, dirty=False)
-    if problem is not None:
-        raise EpicRootRefused(f"{problem}; nothing was written")
-    dirty = _git(h.worktree, "status", "--porcelain", "--untracked-files=all", "--", _rel(h))
-    if dirty.returncode != 0 or dirty.stdout.strip():
-        first = dirty.stdout.strip().splitlines()[0][3:] if dirty.stdout.strip() else _words(dirty)
-        raise EpicRootRefused(
-            f"the epic root in {h.worktree} has uncommitted changes ({first}): fr writes it "
-            "only from the branch's tip. Discard them there (an epic is hand-edited with "
-            "`fr epic edit` and `fr epic save`) and retry; nothing was written"
-        )
-    tip = fetch(h)
-    head = _sha(h.worktree, "HEAD")
-    if head == tip:
-        return tip
-    if (
-        head is not None
-        and _git(h.worktree, "merge-base", "--is-ancestor", head, tip).returncode == 0
-    ):
-        done = _git(h.worktree, "merge", "--ff-only", "--quiet", tip)
-        if done.returncode != 0:
-            raise EpicRootRefused(
-                f"cannot bring {h.worktree} to the tip of `{h.branch}`: {_words(done)}; "
-                "nothing was written"
-            )
-        return tip
-    raise EpicRootRefused(
-        f"the `{h.branch}` branch in {h.worktree} holds commits that are not on the remote: "
-        "the epic root is shared, so fr writes it only on the remote's tip. Push them first "
-        "(`fr push`), or drop them there, and retry; nothing was written"
+
+@contextmanager
+def _private(h: Home) -> Iterator[Path]:
+    """A detached checkout of the placement repository in the temporary directory, for this
+    write alone. It is gone when the block ends, so a path in it says nothing to a reader:
+    an exception that leaves the block names the file as the branch does (R11)."""
+    start = h.tracking if _sha(h.worktree, h.tracking) is not None else fetch(h)
+    try:
+        with scratch.detached_worktree(h.worktree, start, SCRATCH_PREFIX) as checkout:
+            yield checkout
+    except scratch.ScratchError as e:
+        raise EpicRootRefused(_public(f"{e}; nothing was written", h)) from e
+    except BaseException as e:
+        e.args = tuple(_public(a, h) if isinstance(a, str | Path) else a for a in e.args)
+        if isinstance(e, OSError) and isinstance(e.filename, str | Path):
+            e.filename = _public(e.filename, h)
+        raise
+
+
+def _public(text: str | Path, h: Home) -> str:
+    """*text* with each path in a private checkout replaced by the file's name on the branch."""
+    here = re.escape(str(scratch.scratch_root() / SCRATCH_PREFIX)) + r"[\w-]+"
+    if h.prefix:
+        here += f"(?:/{re.escape(h.prefix)}(?![^/\\s'\"`:,;)]))?"
+    named = re.sub(rf"{here}/(?=[\w.])", "", str(text))
+    return re.sub(here, "the placement branch", named)
+
+
+def _to(checkout: Path, tip: str) -> None:
+    """Bring the private *checkout* to *tip*, with nothing in it that *tip* does not hold."""
+    scratch.run_git(checkout, "reset", "--quiet", "--hard", tip)
+    scratch.run_git(checkout, "clean", "-ffdxq")
+
+
+@contextmanager
+def _as_space(repo_root: Path, h: Home, checkout: Path) -> Iterator[Path]:
+    """A block in which the artifacts of *repo_root* are those of the private *checkout*
+    (`paths.moved_space`); the epic root in it."""
+    from fr.artifacts.clean_layout import unlinked
+    from fr.placement.own import refusal
+
+    root = unlinked(checkout, checkout / h.prefix) if h.prefix else checkout
+    placement = paths.outside_repo(Path(repo_root))
+    assert placement is not None  # `home` refuses it
+    space = paths.ArtifactSpace(placement, root, None)
+    with paths.moved_space(repo_root, space, checkout, h.tracking):
+        why = refusal(placement, root, Path(repo_root), move=False)
+        if why is not None:
+            raise EpicRootRefused(why)
+        yield root / paths.EPIC_ROOT_DIR
+
+
+@contextmanager
+def at_tip(repo_root: Path) -> Iterator[None]:
+    """A block in which the artifacts of *repo_root* are those of the fetched tip of the
+    placement branch: for who must judge the tip and writes nothing (the preview of `fr epic
+    close`). The shared worktree is left alone. `EpicRootRefused` as `commit_epic` refuses."""
+    h = home(repo_root)
+    with _private(h) as checkout:
+        _to(checkout, fetch(h))
+        with _as_space(repo_root, h, checkout):
+            yield
+
+
+# --- the shared worktree -------------------------------------------------------------
+
+
+def pending_on(repo_root: Path, slug: str) -> str | None:
+    """Why epic *slug* cannot be written now: the shared worktree holds a change of it that is
+    not on the remote, uncommitted or in a commit (R5). None when it holds none."""
+    return _pending(home(repo_root), slug)
+
+
+def _pending(h: Home, slug: str) -> str | None:
+    from fr.placement.published_epics import unpublished
+    from fr.placement.quiet import worktree_held
+
+    if slug not in unpublished(h.worktree, h.top, h.tracking, slug):
+        return None
+    # A command that moves the files there can make them look changed for a moment.
+    with worktree_held(h.worktree, wait=True):
+        what = unpublished(h.worktree, h.top, h.tracking, slug).get(slug)
+    if what is None:
+        return None
+    return (
+        f"epic {slug} has an unpublished change in {h.worktree} ({what}): publish or discard "
+        "that change first"
     )
 
 
-def _put_back(h: Home, base: str) -> None:
-    """Take this attempt back: the branch to *base* (a commit made on it dropped), and the
-    epic root to *base*'s bytes, files the attempt added removed. The epic root was clean
-    at *base* (`_to_tip`), so nothing of anyone else's is lost. `EpicRootRefused` naming
-    git's words when a step fails, so the cause is reported here and not as a dirty or
-    ahead branch on the next write (review l-errors-r1)."""
+def _move_forward(h: Home, tip: str) -> None:
+    """Bring the shared worktree to *tip* when it only lacks commits, keeping what is not
+    committed there. Where it cannot be, or another command is using it, it stays: the write
+    has landed, and the worktree's next own command takes it up (R7). git is called here and
+    not through `fr.placement.quiet.fast_forward`, which takes the same lock."""
+    from fr.git_policy.boundaries import marker
+    from fr.placement.quiet import PLACEMENT_COMMIT, fr_worktree_problem, head_branch, worktree_held
 
-    def step(*args: str) -> None:
-        done = _git(h.worktree, *args)
-        if done.returncode != 0:
-            head = _sha(h.worktree, "HEAD") or "?"
-            raise EpicRootRefused(
-                f"could not take this attempt back in {h.worktree} (`git {' '.join(args[:2])}`: "
-                f"{_words(done)}); the `{h.branch}` branch is at {head[:12]}, the attempt's base "
-                f"was {base[:12]}. Reset it there (`git reset --keep {base[:12]}`, then "
-                f"`git clean -fd -- {_rel(h)}`) before the next write"
-            )
-
-    if _sha(h.worktree, "HEAD") != base:
-        step("reset", "--quiet", "--keep", base)
-    rel = _rel(h)
-    # Unstage first, files the attempt added included: a `restore` of a pathspec *base*
-    # does not hold fails, and `clean` never removes a staged file (review p1-r2).
-    step("reset", "--quiet", "--", rel)
-    if _git(h.worktree, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:
-        step("restore", "--quiet", "--source=HEAD", "--worktree", "--", rel)
-    step("clean", "-fdq", "--", rel)
+    no_hooks = PLACEMENT_COMMIT[:-1]
+    with suppress(SettingsError, OSError), worktree_held(h.worktree, wait=False) as held:
+        if (
+            held
+            and fr_worktree_problem(h.worktree, dirty=False) is None
+            and not marker(h.worktree).exists()
+            and head_branch(h.worktree) == h.branch
+            and _git(h.worktree, "merge-base", "--is-ancestor", "HEAD", tip).returncode == 0
+        ):
+            _git(h.worktree, *no_hooks, "-c", "merge.autoStash=false", "merge", "--ff-only",
+                 "--quiet", tip)  # fmt: skip
 
 
-def _commit(h: Home, files: Sequence[Path], message: str) -> str | None:
-    """Commit exactly *files* (each below the epic root); the commit, or None when they
-    change nothing."""
-    top = h.epic_root.resolve()
+# --- the write ---------------------------------------------------------------------
+
+
+@contextmanager
+def _writers_turn(h: Home) -> Iterator[None]:
+    """Epic writers of this host take turns (R6), by a lock of their own: the shared worktree's
+    is held by a run's step for longer than a write can wait, and guards nothing that a write
+    touches before it has landed."""
+    git_dir = _git(h.worktree, "rev-parse", "--absolute-git-dir")
+    if git_dir.returncode != 0:
+        raise EpicRootRefused(f"git cannot name the git dir of {h.worktree}: {_words(git_dir)}")
+    lock = Path(git_dir.stdout.strip()) / "fr" / LOCK_NAME
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    with ExitStack() as turn:
+        while True:
+            try:
+                turn.enter_context(exclusive_file_lock(lock))
+                break
+            except (FileLockHeld, FileLockUnconfirmed) as e:
+                if time.monotonic() >= deadline:
+                    raise EpicRootRefused(
+                        f"another epic write is running on this host ({lock}: {e}); nothing "
+                        "was written. Run the command again when it is done"
+                    ) from None
+                time.sleep(POLL_SECONDS)
+            except (FileLockError, OSError) as e:
+                raise EpicRootRefused(f"cannot lock the epic root: {e}; nothing was written") from e
+        yield
+
+
+def _stage(checkout: Path, epic_root: Path, files: Sequence[Path]) -> list[str]:
+    """Stage exactly *files* (each below the epic root); those that change something, as
+    paths of the tree."""
+    top = epic_root.resolve()
     rels = []
     for f in files:
         path = Path(f).resolve()
         if not path.is_relative_to(top):
-            raise EpicRootRefused(f"{f} is not below the epic root {h.epic_root}")
-        rels.append(path.relative_to(h.worktree.resolve()).as_posix())
+            raise EpicRootRefused(f"{f} is not below the epic root {epic_root}")
+        rels.append(path.relative_to(checkout.resolve()).as_posix())
     if not rels:
-        return None
-    added = _git(h.worktree, "add", "--all", "--", *rels)
+        return []
+    added = _git(checkout, "--literal-pathspecs", "add", "--all", "--", *rels)
     if added.returncode != 0:
         raise EpicRootRefused(f"cannot stage the epic root's change: {_words(added)}")
-    if not _git(h.worktree, "diff", "--cached", "--name-only", "--", *rels).stdout.strip():
-        return None
-    from fr.git_policy.vouch import fr_head, made_since
-    from fr.placement.quiet import PLACEMENT_COMMIT, placement_checkout
+    staged = _git(checkout, "diff", "--cached", "--name-only", "--no-renames", "-z")
+    return [name for name in staged.stdout.split("\0") if name]
 
-    fr_tip = fr_head(h.worktree)
-    command = (
-        PLACEMENT_COMMIT if placement_checkout(h.worktree, h.branch) else ("commit", "--no-verify")
-    )
-    done = _git(h.worktree, *command, "--quiet", "-m", message, "--", *rels)
-    if done.returncode != 0:
+
+def _commit(checkout: Path, message: str) -> str:
+    """Commit what is staged in the private *checkout*, by fr itself (no hook runs) and signed
+    as the repository says; the commit."""
+    from fr.placement.quiet import PLACEMENT_COMMIT
+
+    done = _git(checkout, *PLACEMENT_COMMIT, "--quiet", "-m", message)
+    head = _sha(checkout, "HEAD") if done.returncode == 0 else None
+    if head is None:
         raise EpicRootRefused(f"cannot commit the epic root's change: {_words(done)}")
-    made_since(h.worktree, fr_tip)  # on `fr`, the push vouches for fr's own commit (gh#2057)
-    return _sha(h.worktree, "HEAD")
+    return head
 
 
 def _push(h: Home, head: str, base: str) -> bool:
@@ -237,57 +355,45 @@ def _push(h: Home, head: str, base: str) -> bool:
             f"origin {push_verb(e)} the push of the epic root's change to `{h.branch}` "
             f"({str(e).strip()}); nothing was written here"
         ) from e
-    if landed:
-        _git(h.worktree, "update-ref", h.tracking, head)
+    if landed:  # unless another session has fetched it, or something newer, already
+        _git(h.worktree, "update-ref", h.tracking, head, base)
     return landed
-
-
-def to_tip(repo_root: Path) -> str:
-    """Under the placement's lock, fetch and bring the placement worktree to the fetched
-    tip; the tip. A reader that must judge the tip (the `fr epic close` preview) calls it
-    first. `EpicRootRefused` as `commit_epic` refuses."""
-    from fr.placement.quiet import fr_worktree_lock
-
-    h = home(repo_root)
-    with fr_worktree_lock(h.worktree):
-        return _to_tip(h)
 
 
 def commit_epic(repo_root: Path, build: Build, message: str, *, retry: bool) -> str | None:
     """Write the epic root through *build* and land it in one pushed commit (R3); the
-    commit, or None when *build* changed nothing. *retry*: build again on the new tip
-    when the remote moved, at most `ATTEMPTS` attempts in all. `EpicRootRefused` (or the
-    refusal *build* raised) with nothing written otherwise."""
-    from fr.placement.quiet import fr_worktree_lock
-
+    commit, or None when *build* changed nothing. *build* is given the epic root of a private
+    checkout, and whatever it asks about *repo_root*'s artifacts is answered there. *retry*:
+    build again on the new tip when the remote moved, at most `ATTEMPTS` attempts in all.
+    `EpicRootRefused` (or the refusal *build* raised) with nothing written otherwise."""
     h = home(repo_root)
     attempts = ATTEMPTS if retry else 1
-    for _ in range(attempts):
-        with fr_worktree_lock(h.worktree):
-            base = _to_tip(h)
-            if h.epic_root.is_symlink():  # others push that branch, and a write follows it
-                raise EpicRootRefused(f"{h.epic_root} is a link; nothing was written")
-            try:
-                written = list(build(h.epic_root))
-                head = _commit(h, written, message)
-            except BaseException:
-                _put_back(h, base)
-                raise
-            if head is None:
-                _put_back(h, base)
-                return None
-            try:
-                if _push(h, head, base):
-                    return head
-            except BaseException:
-                _put_back(h, base)
-                raise
-            _put_back(h, base)
-            if fetch(h) == base:
+    with _private(h) as checkout, _writers_turn(h):
+        base = fetch(h)
+        for _ in range(attempts):
+            _to(checkout, base)
+            with _as_space(repo_root, h, checkout) as epic_root:
+                if epic_root.is_symlink():  # others push that branch, and a write follows it
+                    raise EpicRootRefused(f"{epic_root} is a link; nothing was written")
+                changed = _stage(checkout, epic_root, list(build(epic_root)))
+                if not changed:
+                    return None
+                for slug in dict.fromkeys(
+                    n.removeprefix(f"{h.top}/").split("/")[0] for n in changed
+                ):
+                    if (pending := _pending(h, slug)) is not None:
+                        raise EpicRootRefused(f"{pending}; nothing was written")
+                head = _commit(checkout, message)
+            if _push(h, head, base):
+                _move_forward(h, head)
+                return head
+            moved = fetch(h)
+            if moved == base:
                 raise EpicRootRefused(
                     f"origin did not take the push to `{h.branch}`, and its tip did not "
                     "move; nothing was written"
                 )
+            base = moved
     tries = f"{attempts} attempts" if attempts > 1 else "1 attempt"
     raise EpicRootRefused(
         f"the `{h.branch}` branch moved under this write ({tries}: another writer pushed "
@@ -386,33 +492,14 @@ def _append_closed(epic_root: Path, slug: str, when: str) -> Path:
     return path
 
 
-def pending_change(repo_root: Path, path: Path) -> str | None:
-    """Why the epic root file at *path* holds a change that is not on the remote yet
-    (uncommitted, or in a local commit), or None. What `close` refuses (R8)."""
-    h = home(repo_root)
-    try:
-        rel = Path(path).resolve().relative_to(h.worktree.resolve()).as_posix()
-    except ValueError:
-        return None  # read from a snapshot of the ref: on the remote by construction
-    dirty = _git(h.worktree, "status", "--porcelain", "--", rel)
-    if dirty.stdout.strip():
-        return f"{rel} has uncommitted changes in {h.worktree}: save or discard them first"
-    ahead = _git(h.worktree, "log", "--format=%h", f"{h.tracking}..HEAD", "--", rel)
-    if ahead.stdout.strip():
-        return (
-            f"{rel} has a change in a local commit that is not on the remote "
-            f"({ahead.stdout.split()[0]}): push it (`fr push`) first"
-        )
-    return None
-
-
 # --- the verbs' builders (R4, R8) ------------------------------------------------
 
 
 def create(repo_root: Path, slug: str, title: str) -> tuple[Path, Path]:
     """Write the empty epic *slug* and its journal header into the epic root in one pushed
-    commit (R4); `(epic, journal)`. The slug is checked against the fetched tip: a live or
-    archived epic, an epic journal, or a closed record refuses (`EpicError`)."""
+    commit (R4); the names of `(epic, journal)` on the placement branch. The slug is checked
+    against the fetched tip: a live or archived epic, an epic journal, or a closed record
+    refuses (`EpicError`)."""
     from fr.artifacts.registry import artifact_kind
     from fr.epic.check import epic_files
     from fr.epic.create import new_epic_text
@@ -439,8 +526,8 @@ def create(repo_root: Path, slug: str, title: str) -> tuple[Path, Path]:
         ):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
-        written[:] = [epic, journal]
-        return written
+        written[:] = [branch_name(epic_root, p) for p in (epic, journal)]
+        return [epic, journal]
 
     commit_epic(repo_root, build, f"chore(epic): create {slug}", retry=True)
     return written[0], written[1]
@@ -500,8 +587,8 @@ def _epic_rel(h: Home, slug: str) -> str:
     return _file(h.epic_root, "epic", slug).relative_to(h.worktree).as_posix()
 
 
-def _blob(h: Home, commit: str, rel: str) -> str | None:
-    done = _git(h.worktree, "rev-parse", "--verify", "--quiet", f"{commit}:{rel}")
+def _blob(cwd: Path, commit: str, rel: str) -> str | None:
+    done = _git(cwd, "rev-parse", "--verify", "--quiet", f"{commit}:{rel}")
     return done.stdout.strip() or None if done.returncode == 0 else None
 
 
@@ -557,7 +644,8 @@ def save(repo_root: Path, slug: str) -> str | None:
     base = base_file.read_text().strip()
     h = home(repo_root)
     rel = _epic_rel(h, slug)
-    fetch(h)
+    if _sha(h.worktree, base) is None:
+        fetch(h)
     if _sha(h.worktree, base) is None:
         raise EpicError(
             f"the commit your copy of epic {slug} was taken from ({base[:12]}, in {base_file}) "
@@ -566,10 +654,13 @@ def save(repo_root: Path, slug: str) -> str | None:
         )
 
     def build(epic_root: Path) -> list[Path]:
-        if _blob(h, base, rel) is None:
+        moved = paths.moved_of(repo_root)
+        assert moved is not None  # `commit_epic` runs this in one
+        taken = _blob(h.worktree, base, rel)
+        if taken is None:
             raise EpicError(f"epic {slug} is not at {rel} in the commit your copy came from")
-        if _blob(h, base, rel) != _blob(h, "HEAD", rel):
-            tip = _sha(h.worktree, "HEAD") or "?"
+        if taken != _blob(moved.checkout, "HEAD", rel):
+            tip = _sha(moved.checkout, "HEAD") or "?"
             raise EpicError(
                 f"epic {slug} changed on the tip of `{h.branch}` ({tip[:12]}) since your copy "
                 f"was taken from {base[:12]}: run `fr epic edit {slug}` again after setting "
@@ -596,6 +687,8 @@ __all__ = [
     "Build",
     "EpicRootRefused",
     "Home",
+    "at_tip",
+    "branch_name",
     "close",
     "closed",
     "closed_record",
@@ -605,7 +698,6 @@ __all__ = [
     "fetch",
     "home",
     "parse_closed",
-    "pending_change",
+    "pending_on",
     "save",
-    "to_tip",
 ]

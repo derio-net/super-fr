@@ -31,7 +31,7 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import IO, TYPE_CHECKING, Any, Final
 
 from fr.artifacts import paths
 from fr.artifacts.layout import FEATURE_FILE, tree_of
@@ -814,13 +814,27 @@ _OWNED: set[tuple[str, str]] = set()
 
 
 def _check_owner(root: Path, path: Path, branch: str = QUIET_BRANCH) -> None:
-    """The worktree at *path* must be THIS repo's, on `fr`. The path is keyed by the
-    repo's directory name only, so two repos of the same name share it: reusing another
-    repo's worktree would commit this repo's artifacts to that repo's `fr` branch and
-    push them to its origin."""
+    """The worktree at *path* must be THIS repo's (`check_repo`), on `fr`."""
     mine = paths._common_dir(Path(root))
     if mine is not None and (str(mine), str(path)) in _OWNED and head_branch(path) == branch:
         return
+    check_repo(root, path, branch)
+    head = _git(path, "symbolic-ref", "--quiet", "HEAD")
+    if head.returncode != 0 or head.stdout.strip() != f"refs/heads/{branch}":
+        raise SettingsError(
+            f"placement quiet: {path} is a worktree of {Path(root).resolve()} but its HEAD is "
+            f"{head.stdout.strip() or 'detached'}, not refs/heads/{branch}; fr writes there "
+            f"only on `{branch}`. Switch it back (`git -C {path} switch {branch}`)"
+        )
+    _OWNED.add((str(mine), str(path)))
+
+
+def check_repo(root: Path, path: Path, branch: str = QUIET_BRANCH) -> None:
+    """The worktree at *path* must be THIS repo's, whatever it has checked out. The path is
+    keyed by the repo's directory name only, so two repos of the same name share it: reusing
+    another repo's worktree would commit this repo's artifacts to that repo's `fr` branch and
+    push them to its origin."""
+    mine = paths._common_dir(Path(root))
     theirs = _git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
     owner = Path(theirs.stdout.strip()).resolve() if theirs.returncode == 0 else None
     if mine is None or owner is None or owner != mine.resolve():
@@ -831,14 +845,6 @@ def _check_owner(root: Path, path: Path, branch: str = QUIET_BRANCH) -> None:
             "same directory name share that path. Move one of them (or that worktree) "
             "away and retry"
         )
-    head = _git(path, "symbolic-ref", "--quiet", "HEAD")
-    if head.returncode != 0 or head.stdout.strip() != f"refs/heads/{branch}":
-        raise SettingsError(
-            f"placement quiet: {path} is a worktree of {Path(root).resolve()} but its HEAD is "
-            f"{head.stdout.strip() or 'detached'}, not refs/heads/{branch}; fr writes there "
-            f"only on `{branch}`. Switch it back (`git -C {path} switch {branch}`)"
-        )
-    _OWNED.add((str(mine), str(path)))
 
 
 def _refuse_unrelated_local(
@@ -1363,28 +1369,48 @@ def run_lock(root: Path, *, writing: bool = False) -> Iterator[None]:
 def _exclusive(fr_root: Path) -> Iterator[Path]:
     """Hold the worktree lock, including across a run's receipt reconciliation."""
     git_dir = _fr_git_dir(fr_root)
-    if _RUN_LOCK.get() == (os.getpid(), git_dir):
+    with _locked(git_dir, LOCK_WAIT_SECONDS) as held:
+        if not held:
+            raise SettingsError(
+                f"placement quiet: another fr command holds {git_dir / LOCK_NAME} (it is "
+                f"committing or pushing on the shared `{QUIET_BRANCH}` worktree); retry when it "
+                "is done"
+            )
         yield git_dir
+
+
+@contextmanager
+def worktree_held(fr_root: Path, *, wait: bool) -> Iterator[bool]:
+    """Whether this block holds the worktree lock: tried once, or with *wait* for as long as a
+    writer waits. For a command that can do without it (an epic write, spec
+    2026-12-batch-epic-write-isolation) and appends nothing to the branch, so an unpublished
+    boundary at the tip (`fr_worktree_lock`) is no reason to refuse it."""
+    with _locked(_fr_git_dir(fr_root), LOCK_WAIT_SECONDS if wait else 0.0) as held:
+        yield held
+
+
+@contextmanager
+def _locked(git_dir: Path, seconds: float) -> Iterator[bool]:
+    """Whether the lock in *git_dir* was free within *seconds*, and is held in this block."""
+    if _RUN_LOCK.get() == (os.getpid(), git_dir):
+        yield True
         return
-    path = git_dir / LOCK_NAME
-    with path.open("a") as handle:
-        deadline = time.monotonic() + LOCK_WAIT_SECONDS
-        while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise SettingsError(
-                        f"placement quiet: another fr command holds {path} (it is committing "
-                        f"or pushing on the shared `{QUIET_BRANCH}` worktree); retry when it "
-                        "is done"
-                    ) from None
-                time.sleep(_LOCK_POLL_S)
+    with (git_dir / LOCK_NAME).open("a") as handle:
+        deadline = time.monotonic() + seconds
+        while not (held := _try_lock(handle)) and time.monotonic() < deadline:
+            time.sleep(_LOCK_POLL_S)
         try:
-            yield git_dir
+            yield held
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _try_lock(handle: IO[str]) -> bool:
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
 
 
 @contextmanager

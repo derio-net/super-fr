@@ -873,13 +873,13 @@ def _existing(
     try:
         space = compute()
     except SettingsError:
-        if _placement_home(root, placement) is None:
+        if placement_home(root, placement) is None:
             return None
         raise
     return space if space.root.is_dir() else None
 
 
-def _placement_home(root: Path, placement: str) -> Path | None:
+def placement_home(root: Path, placement: str) -> Path | None:
     """The placement's worktree for the checkout at *root* when it exists on disk: the
     quiet `fr` worktree, or the stealth tracking worktree. None when it does not."""
     if placement == QUIET:

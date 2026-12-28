@@ -32,6 +32,7 @@ from tests.unit.epic_root_repos import (
     placed,
     push_from,
     second_clone,
+    shared_work,
 )
 from tests.unit.fakes import FakeGhClient, FakeGhError
 from tests.unit.settings_repo import git, land_on_main, make_repo
@@ -712,8 +713,10 @@ def test_complete_quiet_chart_cannot_overwrite_a_newer_publication(
     push_from(second_clone(fixture, tmp_path), fixture, {EPIC_REL: new})
     parent = forge.issues[REPO, 1]
     parent.body = parent.body.replace("The brief.", "Newer brief.")
-    invoke("check", "demo")
     assert "stale" in invoke(*PUBLISH, code=2)
+    invoke("check", "demo")
+    # That fetched the newer chart, and it is the one read from then on.
+    assert "nothing to change" in invoke(*PUBLISH)
     assert "Newer brief." in parent.body and forge.attempted_mutations == count
 
 
@@ -1215,3 +1218,24 @@ def test_real_publish_and_other_verbs_still_migrate_stale_artifacts(
     invoke(*args)
     assert path.read_bytes() != before
     assert bool(forge.attempted_mutations) == (args[0] == "publish")
+
+
+def test_publication_lands_beside_another_sessions_unpublished_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> None:
+    """Spec 2026-12-batch-epic-write-isolation R1, R9: each number is its own commit, checked on
+    the tip the one before it made, which the shared worktree never holds."""
+    fixture = placed(paths.QUIET, tmp_path)
+    path = paths.epic_write_root(fixture.root) / EPIC_REL
+    commit_placement(fixture, {path: SIMPLE})
+    work = shared_work(fixture)
+    before, base = work.state(), fixture.tip()
+    enter(fixture.root, monkeypatch)
+    invoke("publish", "demo")
+    assert not forge.attempted_mutations
+    invoke(*PUBLISH)
+    assert git(fixture.remote, "rev-list", "--count", f"{base}..fr").strip() == "3"
+    assert "issue: org/demo#1" in fixture.show(fixture.rel(EPIC_REL))
+    assert "nothing to change" in invoke(*PUBLISH)
+    invoke("check", "demo")
+    assert work.state() == before

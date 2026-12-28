@@ -27,6 +27,10 @@ _OWNED_NAME = re.compile(r"(\d+)(?:-\w+)?")
 apart."""
 
 
+class ScratchError(RuntimeError):
+    """A git call that builds or changes a scratch failed, in git's own words."""
+
+
 def scratch_root() -> Path:
     return Path(tempfile.gettempdir()).resolve()
 
@@ -37,7 +41,7 @@ def _env() -> dict[str, str]:
 
 
 def run_git(root: Path, *argv: str, stdin: bytes | None = None) -> bytes:
-    """git in *root* as a scratch is built: no hook, no smudge. `RuntimeError` with git's
+    """git in *root* as a scratch is built: no hook, no smudge. `ScratchError` with git's
     words when it fails."""
     proc = subprocess.run(
         ["git", *SCRATCH_GIT_CONFIG, "-C", str(root), *argv],
@@ -47,7 +51,7 @@ def run_git(root: Path, *argv: str, stdin: bytes | None = None) -> bytes:
         env=_env(),
     )
     if proc.returncode != 0:
-        raise RuntimeError(
+        raise ScratchError(
             f"git {' '.join(argv)} failed: {proc.stderr.decode(errors='replace').strip()}"
         )
     return proc.stdout

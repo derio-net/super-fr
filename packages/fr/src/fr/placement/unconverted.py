@@ -34,7 +34,7 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from contextvars import ContextVar
 from pathlib import Path
@@ -342,7 +342,7 @@ def _clean_part(repo: Path, base: str, files: str, pushed: str) -> str:
 # --- the layout ---------------------------------------------------------------------------------
 
 _LAYOUTS: dict[tuple[str, ...], Path] = {}
-"""(repository, commit, directory, pushed commit) -> the copy made of it in this process."""
+"""What a copy was made of -> the copy, in this process."""
 
 Heads = tuple[tuple[str, str | None], ...]
 _READ: dict[tuple[Path, Path, Heads], CleanLayout] = {}
@@ -364,6 +364,9 @@ def clear() -> None:
     _BUILT.clear()
     _SAID.clear()
     _LAYOUTS.clear()
+    from fr.placement import published_epics
+
+    published_epics.clear()
 
 
 _COPIES: set[Path] = set()
@@ -394,22 +397,53 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     history is that of *pushed* (`paths.snapshot_source`). A link is a link here too, one
     that leads nowhere: so it is refused and named as in a checkout, never read as an artifact
     nor as "there is none" (gh#2027)."""
-    key = (str(repo), commit, base, pushed)
+
+    def fill(tmp: Path) -> None:
+        if base and base in links_at(repo, commit, base):
+            raise ViewUnreachable(
+                f"{base} at {commit[:12]} in {repo} is a link: nothing is read there"
+            )
+        lay_files(tmp, repo, commit, base, f"{base}/" if base else "")
+        paths.register_source(paths.SnapshotSource(tmp, repo, pushed, base, commit))
+
+    return kept_copy((str(repo), commit, base, pushed), fill)
+
+
+def kept_copy(key: tuple[str, ...], fill: Callable[[Path], None]) -> Path:
+    """The directory of this process that *fill* filled for *key*, made at the first question
+    and removed at the exit (or by whoever collects them, `MADE`)."""
     if key in _LAYOUTS and _LAYOUTS[key].is_dir():
         return _LAYOUTS[key]
-    prefix = f"{base}/" if base else ""
-    links = links_at(repo, commit, base)
-    if base in links:
-        raise ViewUnreachable(f"{base} at {commit[:12]} in {repo} is a link: nothing is read there")
-    names = [n for n in _ls(repo, commit, base) if n not in links]
+    tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-")).resolve()
+    _COPIES.add(tmp)
+    try:
+        fill(tmp)
+    except BaseException:
+        forget_copy(tmp)
+        raise
+    if (made := MADE.get()) is not None:
+        made.append(tmp)
+    _LAYOUTS[key] = tmp
+    return tmp
+
+
+def lay_files(
+    tmp: Path,
+    repo: Path,
+    commit: str,
+    below: str,
+    prefix: str,
+    *,
+    keep: Callable[[str], bool] = lambda _name: True,
+) -> None:
+    """Write below *tmp* every file at *commit* below the directory *below* that *keep* takes,
+    named without *prefix*; a link as a link that leads nowhere."""
+    links = {n for n in links_at(repo, commit, below) if keep(n)}
+    names = [n for n in _ls(repo, commit, below) if n not in links and keep(n)]
     texts = _cat(repo, commit, names)
     absent = next((n for n in names if n not in texts), None)
     if absent is not None:
         raise ViewUnreachable(f"{absent!r} at {commit[:12]} cannot be read in {repo}")
-    tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-")).resolve()
-    _COPIES.add(tmp)
-    if (made := MADE.get()) is not None:
-        made.append(tmp)
     for name, text in texts.items():
         target = tmp / name.removeprefix(prefix)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -418,9 +452,6 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
         target = tmp / name.removeprefix(prefix)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.symlink_to("a-link-fr-does-not-follow")
-    paths.register_source(paths.SnapshotSource(tmp, repo, pushed, base, commit))
-    _LAYOUTS[key] = tmp
-    return tmp
 
 
 def _of_directory(layout: CleanLayout, name: str) -> str | None:
@@ -487,7 +518,10 @@ def _reader_layout(product: Path, placement: str, root: Path | None) -> CleanLay
     elif event is None:
         space = paths.live_space(product)
     if space is not None and space.refused is None and _is_clean(space.root, placement):
-        return clean_over(space.root, placement, space.feature, product=product)
+        layout = clean_over(space.root, placement, space.feature, product=product)
+        if root is None:
+            layout.epics_top = _epics_beside(product, placement, space.root)
+        return layout
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1] if ref else None
     if space is None:
         view = view_for(product)
@@ -541,6 +575,22 @@ def _reader_layout(product: Path, placement: str, root: Path | None) -> CleanLay
                 layout.candidates = tuple(groups)
         _READ[key] = layout
     return _READ[key]
+
+
+def _epics_beside(product: Path, placement: str, root: Path) -> Path | None:
+    """Where a reader of *product* finds the epics when the shared checkout, whose root is
+    *root*, does not hold the version last fetched (`fr.placement.published_epics`)."""
+    from fr.placement import published_epics
+
+    if placement == paths.QUIET:
+        return published_epics.beside(root, "", paths.MEMORY_REF)
+    from fr.placement.stealth import _remote_ref, marker_tracking
+
+    # the marker's branch, not HEAD's: somebody's rebase there may be unfinished
+    found = marker_tracking(product)
+    if found is None:
+        return None
+    return published_epics.beside(root.parent, root.name, _remote_ref(found[0]))
 
 
 def _ci_heads(product: Path, default: str | None) -> Heads | None:

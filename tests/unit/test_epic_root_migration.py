@@ -25,6 +25,7 @@ from tests.unit.epic_root_repos import (
     commit_placement,
     placed,
     placement_worktree,
+    shared_work,
 )
 from tests.unit.settings_repo import git
 from tests.unit.stealth_repo import stealth_home
@@ -106,3 +107,25 @@ def test_migrate_yes_refuses_the_epic_root_from_a_detached_quiet_checkout(
     assert result.exit_code == 2, result.output
     assert "detached" in result.output
     assert fixture.tip() == before
+
+
+@pytest.mark.parametrize("kind", [paths.QUIET, paths.STEALTH])
+def test_the_epic_root_is_migrated_beside_another_sessions_unpublished_work(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-batch-epic-write-isolation R1, R3, R11: the report names the file as the
+    branch does, for the shared worktree does not hold the version it wrote."""
+    import fr.artifacts.runner as runner
+
+    fixture = placed(kind, tmp_path)
+    _stale_epic(fixture)
+    work = shared_work(fixture)
+    before = work.state()
+    monkeypatch.setattr(runner, "MIGRATIONS", _registry())
+    monkeypatch.chdir(fixture.root)
+    env = {**os.environ, "FR_REPO_ROOT": str(fixture.root)}
+    result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
+    assert result.exit_code == 0, result.output
+    assert f"migrated (epic root): epics/{EPIC_REL} ·" in result.output
+    assert fixture.show(fixture.rel(EPIC_REL)).endswith(MARK)
+    assert work.state() == before

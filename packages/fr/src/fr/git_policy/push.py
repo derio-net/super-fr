@@ -442,11 +442,13 @@ def replay(fr_root: Path, remote: str, tip: str | None = None) -> str:
     worktree's lock. Built
     as git objects first (`fr.git_policy.vouch.rebuild`), so nothing moves when a commit does
     not apply; a commit fr made stays vouched for. Features write disjoint paths, so the replay
-    is clean; a conflict means the same path, which is refused naming it. The new tip."""
+    is clean; a conflict means the same path, which is refused naming it. An uncommitted change
+    of another session stays as it is: `vouch.move` refuses, by name, only a file it would
+    overwrite. The new tip."""
     from fr.git_policy import vouch
     from fr.placement.quiet import fr_worktree_problem
 
-    problem = fr_worktree_problem(fr_root)
+    problem = fr_worktree_problem(fr_root, dirty=False)
     if problem is not None:  # p3-r8: say what is wrong, never "the same path"
         raise PushRefusedError(f"cannot replay this feature's `{QUIET_BRANCH}` commits: {problem}")
     tracking = f"refs/remotes/{remote}/{QUIET_BRANCH}"
