@@ -5,9 +5,11 @@ stealth fixtures; git is never mocked."""
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.acceptance.logical import resolve_logical_at
@@ -222,3 +224,45 @@ def test_a_leftover_of_the_old_layout_does_not_make_the_epics_old(
     assert "demo, side ok" in checked.output, checked.output
     status = _fr(fixture, monkeypatch, "epic", "status", "demo", "--offline")
     assert "2026-12-others" in status.output, "a spec that is not published is still read"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_file_that_cannot_be_copied_is_named_and_no_traceback(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r5. A pipe, for a root user can read a file of any mode."""
+    fixture, _ = _behind(kind, tmp_path)
+    here = paths.epic_write_root(fixture.root) / "demo"
+    (here / "epic.md").write_text(EPIC.replace("The brief.", "Begun here."))
+    os.mkfifo(here / "pipe")
+    for argv in (
+        ("epic", "check", "--offline"),
+        ("epic", "status", "demo", "--offline"),
+        ("journal", "render", "--scope", "epic", "--slug", "demo"),
+    ):
+        result = _fr(fixture, monkeypatch, *argv)
+        assert not isinstance(result.exception, OSError), (argv, result.exception)
+        assert result.exit_code == 2 and "epics/demo/pipe" in result.output, (argv, result.output)
+        assert "fr-artifacts-" not in result.output, argv
+
+
+def test_a_file_that_goes_while_it_is_copied_is_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture, _ = _behind(paths.QUIET, tmp_path)
+    here = paths.epic_write_root(fixture.root) / "demo"
+    (here / "epic.md").write_text(EPIC.replace("The brief.", "Begun here."))
+    going = here / "going.md"
+    going.write_text("x\n")
+    copytree = shutil.copytree
+
+    def another_session_removes_it(src: Path, dst: Path, **kwargs: Any) -> Any:
+        def copy(a: str, b: str) -> Any:
+            going.unlink(missing_ok=True)
+            return shutil.copy2(a, b)
+
+        return copytree(src, dst, copy_function=copy, **kwargs)
+
+    monkeypatch.setattr(shutil, "copytree", another_session_removes_it)
+    epic = layout_for(fixture.root, read_only=True).path("epic", "demo")
+    assert "Begun here." in epic.read_text() and not epic.with_name("going.md").exists()

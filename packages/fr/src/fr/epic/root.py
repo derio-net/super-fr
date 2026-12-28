@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 import reprlib
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager, suppress
@@ -43,6 +44,7 @@ from fr import scratch
 from fr.artifacts import paths
 from fr.artifacts.layout import layout_for, layout_over
 from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclusive_file_lock
+from fr.git import NO_ORDER_FILE
 from fr.settings import SettingsError
 
 ATTEMPTS = 3
@@ -179,28 +181,32 @@ def fetch(h: Home) -> str:
 def _private(h: Home) -> Iterator[Path]:
     """A detached checkout of the placement repository in the temporary directory, for this
     write alone. It is gone when the block ends, so a path in it says nothing to a reader:
-    an exception that leaves the block names the file as the branch does (R11)."""
+    an exception that leaves the block names the file as the branch does (R11). One of the
+    system (a full disk, a file that cannot be read) is a refusal: nothing has landed then."""
     start = h.tracking if _sha(h.worktree, h.tracking) is not None else fetch(h)
+    made: list[Path] = []
+
+    def public(said: object) -> str:
+        return _public(str(said), made[0], h) if made else str(said)
+
     try:
         with scratch.detached_worktree(h.worktree, start, SCRATCH_PREFIX) as checkout:
+            made.append(checkout)
             yield checkout
-    except scratch.ScratchError as e:
-        raise EpicRootRefused(_public(f"{e}; nothing was written", h)) from e
+    except (scratch.ScratchError, OSError) as e:
+        raise EpicRootRefused(public(f"{e}; nothing was written")) from e
     except BaseException as e:
-        e.args = tuple(_public(a, h) if isinstance(a, str | Path) else a for a in e.args)
-        if isinstance(e, OSError):  # a failed rename has two
-            for name in ("filename", "filename2"):
-                if isinstance(path := getattr(e, name), str | Path):
-                    setattr(e, name, _public(path, h))
+        e.args = tuple(public(a) if isinstance(a, str | Path) else a for a in e.args)
         raise
 
 
-def _public(text: str | Path, h: Home) -> str:
-    """*text* with each path in a private checkout replaced by the file's name on the branch."""
-    here = re.escape(str(scratch.scratch_root() / SCRATCH_PREFIX)) + r"[\w-]+"
+def _public(text: str, checkout: Path, h: Home) -> str:
+    """*text* with each path in the private *checkout* replaced by the file's name on the
+    branch."""
+    here = re.escape(str(checkout))
     if h.prefix:
         here += f"(?:/{re.escape(h.prefix)}(?![^/\\s'\"`:,;)]))?"
-    named = re.sub(rf"{here}/(?=[\w.])", "", str(text))
+    named = re.sub(rf"{here}/(?=[\w.])", "", text)
     return re.sub(here, "the placement branch", named)
 
 
@@ -269,12 +275,14 @@ def _pending(h: Home, slug: str) -> str | None:
 def _move_forward(h: Home, tip: str) -> None:
     """Bring the shared worktree to *tip* when it only lacks commits, keeping what is not
     committed there. Where it cannot be, or another command is using it, it stays: the write
-    has landed, and the worktree's next own command takes it up (R7). git is called here and
-    not through `fr.placement.quiet.fast_forward`, which takes the same lock."""
+    has landed, and the worktree's next own command takes it up (R7). A move that broke off is
+    said, for it may leave the worktree half moved. git is called here and not through
+    `fr.placement.quiet.fast_forward`, which takes the same lock."""
     from fr.git_policy.boundaries import marker
     from fr.placement.quiet import PLACEMENT_COMMIT, fr_worktree_problem, head_branch, worktree_held
 
-    no_hooks = PLACEMENT_COMMIT[:-1]
+    merge = (*PLACEMENT_COMMIT[:-1], *NO_ORDER_FILE, "-c", "merge.autoStash=false", "merge",
+             "--ff-only", "--quiet", tip)  # fmt: skip
     with suppress(SettingsError, OSError), worktree_held(h.worktree, wait=False) as held:
         if (
             held
@@ -283,8 +291,62 @@ def _move_forward(h: Home, tip: str) -> None:
             and head_branch(h.worktree) == h.branch
             and _git(h.worktree, "merge-base", "--is-ancestor", "HEAD", tip).returncode == 0
         ):
-            _git(h.worktree, *no_hooks, "-c", "merge.autoStash=false", "merge", "--ff-only",
-                 "--quiet", tip)  # fmt: skip
+            interrupted: KeyboardInterrupt | None = None
+            try:
+                broke_off, interrupted = _uncut(h.worktree, *merge)
+            except OSError as e:
+                broke_off = f"could not run git: {e}"
+            if broke_off and not any(words in broke_off for words in _IN_THE_WAY):
+                print(_half_moved(h, tip, broke_off), file=sys.stderr)
+            if interrupted is not None:
+                print(f"fr: the epic's change has landed as {tip[:12]}", file=sys.stderr)
+                raise interrupted
+
+
+_IN_THE_WAY = ("would be overwritten by merge", "would lose untracked files")
+"""git's words when it moves nothing, for a file that nobody committed: that one's session
+goes on with it, and nothing is wrong."""
+
+
+def _uncut(cwd: Path, *args: str) -> tuple[str, KeyboardInterrupt | None]:
+    """Run a git call that must not be cut in two: with no limit of time, and in a session of its
+    own, so that Ctrl-C reaches fr alone. What git said when it failed, else nothing; and the
+    Ctrl-C that came meanwhile, for the caller to raise. A second one is not waited for."""
+    from fr.git import _GIT_ENV, git_argv, git_env
+
+    done = subprocess.Popen(
+        git_argv(cwd, *args), cwd=cwd, env=git_env(_GIT_ENV), start_new_session=True,
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, errors="replace",
+    )  # fmt: skip
+    interrupted: KeyboardInterrupt | None = None
+    while True:
+        try:
+            said = done.communicate()[0].strip()
+            break
+        except KeyboardInterrupt as e:
+            if interrupted is not None:
+                raise
+            interrupted = e
+    if done.returncode == 0:
+        return "", interrupted
+    return said or f"git ended with {done.returncode}", interrupted
+
+
+def _half_moved(h: Home, tip: str, why: str) -> str:
+    """What to say of a move forward that broke off."""
+    at = f"git -C {h.worktree}"
+    text = (
+        f"fr: warning: the epic's change has landed as {tip[:12]}, but the shared worktree "
+        f"{h.worktree} was not moved to it ({why}). Files that `{at} diff --name-only HEAD "
+        f"{tip[:12]}` lists and `{at} status` shows as changed were left by this, not by a "
+        "session: put them back as they are at HEAD"
+    )
+    git_dir = _git(h.worktree, "rev-parse", "--absolute-git-dir").stdout.strip()
+    lock = Path(git_dir) / "index.lock"
+    if git_dir and lock.exists():
+        text += f". First remove {lock} when no git runs there: every write there waits for it"
+    return text
 
 
 # --- the write ---------------------------------------------------------------------
@@ -305,15 +367,18 @@ def _writers_turn(h: Home) -> Iterator[None]:
             try:
                 turn.enter_context(exclusive_file_lock(lock))
                 break
-            except (FileLockHeld, FileLockUnconfirmed) as e:
-                if time.monotonic() >= deadline:
-                    raise EpicRootRefused(
-                        f"another epic write is running on this host ({lock}: {e}); nothing "
-                        "was written. Run the command again when it is done"
-                    ) from None
-                time.sleep(POLL_SECONDS)
             except (FileLockError, OSError) as e:
-                raise EpicRootRefused(f"cannot lock the epic root: {e}; nothing was written") from e
+                held = isinstance(e, FileLockHeld)
+                if (held or isinstance(e, FileLockUnconfirmed)) and time.monotonic() < deadline:
+                    time.sleep(POLL_SECONDS)
+                    continue
+                why = (
+                    f"another epic write is running on this host ({lock}: {e}); nothing was "
+                    "written. Run the command again when it is done"
+                    if held
+                    else f"cannot lock the epic root: {e}; nothing was written"
+                )
+                raise EpicRootRefused(why) from e
         yield
 
 
@@ -333,7 +398,12 @@ def _stage(checkout: Path, epic_root: Path, files: Sequence[Path]) -> list[str]:
     added = _git(checkout, *scratch.SCRATCH_GIT_CONFIG, *add)
     if added.returncode != 0:
         raise EpicRootRefused(f"cannot stage the epic root's change: {_words(added)}")
-    staged = _git(checkout, "diff", "--cached", "--name-only", "--no-renames", "-z")
+    # plumbing: no `diff.*` setting changes the answer, and a failure is never "nothing changed"
+    staged = _git(checkout, "diff-index", "--cached", "--name-only", "--no-renames", "-z", "HEAD")
+    if staged.returncode != 0:
+        raise EpicRootRefused(
+            f"git cannot say what the epic root's change is: {_words(staged)}; nothing was written"
+        )
     return [name for name in staged.stdout.split("\0") if name]
 
 
@@ -342,7 +412,7 @@ def _commit(checkout: Path, message: str) -> str:
     as the repository says; the commit."""
     from fr.placement.quiet import PLACEMENT_COMMIT
 
-    done = _git(checkout, *PLACEMENT_COMMIT, "--quiet", "-m", message)
+    done = _git(checkout, *NO_ORDER_FILE, *PLACEMENT_COMMIT, "--quiet", "-m", message)
     head = _sha(checkout, "HEAD") if done.returncode == 0 else None
     if head is None:
         raise EpicRootRefused(f"cannot commit the epic root's change: {_words(done)}")

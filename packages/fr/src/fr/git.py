@@ -143,6 +143,12 @@ _GIT_ENV: dict[str, str] = {
 }
 
 
+NO_ORDER_FILE: tuple[str, ...] = ("-c", f"diff.orderFile={os.devnull}")
+"""For a `status`, `log`, `commit` or `merge` that has to work whatever the person configured:
+git looks a relative order file up in each checkout, and fails where it is not. (An empty value
+is a file name to git too.)"""
+
+
 class GitUnavailableError(Exception):
     """git could not answer — NOT "there is no repository here"."""
 

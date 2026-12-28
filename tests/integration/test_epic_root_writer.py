@@ -8,9 +8,12 @@ declines. git is never mocked.
 
 from __future__ import annotations
 
+import errno
 import os
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -535,17 +538,18 @@ def test_a_link_for_the_epic_root_is_refused_by_its_name(kind: str, tmp_path: Pa
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_no_path_of_an_os_error_names_the_private_checkout(kind: str, tmp_path: Path) -> None:
-    """Review p1-r6: a failed rename prints two."""
+def test_an_os_error_refuses_and_names_no_private_path(kind: str, tmp_path: Path) -> None:
+    """Review p1-r6: a failed rename prints two paths. Lens l-errors-r4: a full disk ends a
+    command with a refusal, not with a traceback."""
     fixture = placed(kind, tmp_path)
 
     def build(epic_root: Path) -> list[Path]:
         os.replace(epic_root / "no.md", epic_root / "yes.md")
         return []
 
-    with pytest.raises(FileNotFoundError) as caught:
+    with pytest.raises(EpicRootRefused) as caught:
         commit_epic(fixture.root, build, "chore(epic): a note", retry=True)
-    assert str(caught.value).endswith("'epics/no.md' -> 'epics/yes.md'")
+    assert "'epics/no.md' -> 'epics/yes.md'; nothing was written" in str(caught.value)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -655,3 +659,129 @@ def test_a_tip_in_the_old_layout_is_refused(kind: str, tmp_path: Path) -> None:
     with pytest.raises(EpicRootRefused, match="old layout"):
         commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
     assert fixture.tip() == tip
+
+
+@pytest.mark.parametrize("broken", ["mkdtemp", "gettempdir"])
+def test_no_usable_temporary_directory_is_a_refusal(
+    broken: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r4: with what to do about it, and no traceback."""
+    fixture = placed(paths.QUIET, tmp_path)
+    paths.space_for(fixture.root)
+    monkeypatch.chdir(fixture.root)
+
+    def unusable(*_args: object, **_kwargs: object) -> str:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(scratch.tempfile, broken, unusable)
+    for argv in (("epic", "create", "demo"), ("epic", "close", "demo", "--offline")):
+        result = CliRunner().invoke(
+            app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(fixture.root)}
+        )
+        assert result.exit_code == 2, (argv, result.exception)
+        assert "No space left on device" in result.output and "TMPDIR" in result.output
+
+
+# --- a move forward that something cuts (lens l-errors-r2) --------------------------------------
+
+
+def _with_a_filter(fixture: Placed, tmp_path: Path, script: str) -> None:
+    """The remote holds a file that the shared worktree does not, and that git writes there
+    through *script* (`$git` is the git that runs it). Other checkouts get it as it is."""
+    paths.space_for(fixture.root)
+    wt = _worktree(fixture)
+    code = tmp_path / "smudge.sh"
+    code.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$(pwd -P)" = "{wt.resolve()}" ]; then\n'
+        "git=$PPID\n"
+        'while ! ps -o comm= -p "$git" | grep -q git; do\n'
+        "git=$(ps -o ppid= -p \"$git\" | tr -d ' '); done\n"
+        f"{script}\nfi\nexec cat\n"
+    )
+    common = git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    (Path(common) / "info").mkdir(exist_ok=True)
+    (Path(common) / "info/attributes").write_text("*.slow filter=slow\n")
+    git(wt, "config", "filter.slow.smudge", f"sh {code}")
+    push_from(
+        second_clone(fixture, tmp_path), fixture, {"notes/a-first.md": "a\n", "notes/x.slow": "x\n"}
+    )
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_killed_move_forward_is_said_and_the_write_counts(
+    kind: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = placed(kind, tmp_path)
+    _with_a_filter(fixture, tmp_path, 'kill -9 "$git"')
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert sha == fixture.tip()
+    said = capsys.readouterr().err
+    wt = _worktree(fixture)
+    assert sha is not None and sha[:12] in said and "landed" in said
+    assert str(wt) in said and "was not moved" in said
+    lock = Path(git(wt, "rev-parse", "--absolute-git-dir").strip()) / "index.lock"
+    assert lock.exists() and str(lock) in said
+
+
+def test_a_slow_move_forward_is_not_cut(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The limit that every other git call has would leave the worktree half moved."""
+    import fr.git
+
+    fixture = placed(paths.QUIET, tmp_path)
+    _with_a_filter(fixture, tmp_path, "sleep 2")
+    answer = fr.git.git_answer
+
+    def limited(root: Path, *args: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return answer(root, *args, **({**kwargs, "timeout": 0.5} if "merge" in args else kwargs))
+
+    monkeypatch.setattr(fr.git, "git_answer", limited)
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    wt = _worktree(fixture)
+    assert git(wt, "rev-parse", "HEAD").strip() == sha
+    assert git(wt, "status", "--porcelain").strip() == ""
+
+
+def test_ctrl_c_during_the_move_forward_waits_for_it_and_says_what_landed(tmp_path: Path) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    moving = tmp_path / "moving"
+    _with_a_filter(fixture, tmp_path, f"touch {moving}; sleep 1")
+    code = (
+        "import signal, sys\nfrom pathlib import Path\nfrom fr.epic.root import commit_epic\n"
+        # a test runner in the background of a shell ignores it, and so would this process
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        "def build(top):\n"
+        "    p = top / 'notes/a.md'; p.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    p.write_text('one'); return [p]\n"
+        "commit_epic(Path(sys.argv[1]), build, 'chore(epic): a note', retry=True)\n"
+        "print('went on')\n"
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", code, str(fixture.root)], cwd=fixture.root, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+    )  # fmt: skip
+    while not moving.exists() and process.poll() is None:
+        time.sleep(0.02)
+    os.killpg(process.pid, signal.SIGINT)  # to all of its group, as a terminal sends it
+    out, said = process.communicate(timeout=60)
+    assert "KeyboardInterrupt" in said and "went on" not in out, said
+    wt, tip = _worktree(fixture), fixture.tip()
+    assert git(wt, "rev-parse", "HEAD").strip() == tip
+    assert git(wt, "status", "--porcelain").strip() == ""
+    assert "landed" in said and tip[:12] in said
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_file_in_the_way_leaves_the_shared_worktree_as_it_is_without_a_word(
+    kind: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = placed(kind, tmp_path)
+    there = paths.epic_write_root(fixture.root) / "other/epic.md"
+    push_from(second_clone(fixture, tmp_path), fixture, {"other/epic.md": "theirs\n"})
+    there.parent.mkdir(parents=True)
+    there.write_text("begun here\n")
+    wt = _worktree(fixture)
+    head = git(wt, "rev-parse", "HEAD")
+    assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert git(wt, "rev-parse", "HEAD") == head and there.read_text() == "begun here\n"
+    assert "was not moved" not in capsys.readouterr().err

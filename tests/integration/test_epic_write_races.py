@@ -14,6 +14,7 @@ import pytest
 from fr.artifacts import paths
 from fr.epic import root as epic_root
 from fr.epic.model import EpicError
+from fr.file_lock import FileLockUnconfirmed
 from fr.journal.model import JournalEntry, appended_journal_text, parse_journal
 
 from tests.unit.epic_helpers import EPIC, decision
@@ -188,3 +189,20 @@ def test_a_fetch_that_loses_the_tracking_ref_is_made_again(
     monkeypatch.setattr(epic_root, "time", SimpleNamespace(sleep=released))
     assert epic_root.fetch(h) == tip
     assert len(lost) == 1
+
+
+def test_a_lock_that_cannot_be_confirmed_is_not_called_another_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r6: nobody else is writing, so there is nothing to wait for."""
+    fixture, _ = _seeded(paths.QUIET, tmp_path)
+    monkeypatch.setattr(epic_root, "LOCK_WAIT_SECONDS", 0.2)
+
+    def unconfirmed(path: Path) -> None:
+        raise FileLockUnconfirmed("cannot confirm the lock: its probe failed (no python)")
+
+    monkeypatch.setattr(epic_root, "exclusive_file_lock", unconfirmed)
+    with pytest.raises(epic_root.EpicRootRefused, match="its probe failed") as caught:
+        epic_root.commit_epic(fixture.root, lambda _: [], "never", retry=True)
+    assert str(caught.value).startswith("cannot lock the epic root")
+    assert "another epic write" not in str(caught.value)

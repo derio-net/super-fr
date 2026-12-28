@@ -102,3 +102,23 @@ def test_one_whose_directory_is_not_here_is_left_registered(repo: Path) -> None:
     scratch.prune_stale(repo, PREFIX)
     assert str(theirs) in _registered(repo)
     assert git(away, "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
+
+
+def test_one_killed_while_git_was_making_it_is_forgotten_too(repo: Path) -> None:
+    """Lens l-errors-r3: git holds the entry locked until the checkout is complete, and neither
+    prunes a locked one itself nor removes it for a single `--force`."""
+    left = scratch.scratch_root() / f"{PREFIX}{_dead_pid()}-half"
+    git(repo, "worktree", "add", "-q", "--detach", str(left), "HEAD")
+    (repo / ".git" / "worktrees" / left.name / "locked").write_text("initializing\n")
+    scratch.prune_stale(repo, PREFIX)
+    assert not left.exists()
+    assert _registered(repo) == [str(repo.resolve())]
+
+
+def test_what_a_link_of_that_name_leads_to_is_never_removed(repo: Path, tmp_path: Path) -> None:
+    left = scratch.scratch_root() / f"{PREFIX}{_dead_pid()}-link"
+    git(repo, "worktree", "add", "-q", "--detach", str(left), "HEAD")
+    theirs = left.rename(tmp_path / "somebodys")
+    left.symlink_to(theirs)
+    scratch.prune_stale(repo, PREFIX)
+    assert (theirs / "kept.txt").read_text() == "committed\n"

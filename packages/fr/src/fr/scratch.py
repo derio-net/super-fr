@@ -71,8 +71,8 @@ def _scratch_pid(path: Path, prefix: str) -> int | None:
     """The pid a scratch worktree's name carries, or None when *path* is no scratch of
     *prefix*."""
     owned = _OWNED_NAME.fullmatch(path.name.removeprefix(prefix))
-    if not path.name.startswith(prefix) or owned is None:
-        return None
+    if not path.name.startswith(prefix) or owned is None or path.is_symlink():
+        return None  # fr makes no link: what one leads to is somebody else's
     try:
         if path.parent.resolve() != scratch_root():
             return None
@@ -81,17 +81,21 @@ def _scratch_pid(path: Path, prefix: str) -> int | None:
     return int(owned[1])
 
 
-def _remove(repo_root: Path, path: Path) -> None:
-    """Remove the scratch worktree at *path* and its registration, and nothing else.
+def _remove(repo_root: Path, path: Path, prefix: str) -> None:
+    """Remove the scratch worktree of *prefix* at *path* and its registration, and nothing else:
+    a path that is no scratch of *prefix* is left alone. `--force` is given twice, for git keeps
+    one locked until its checkout is complete, and one killed before that stays so.
 
     Never a global `git worktree prune` (review p3-r2, pr1431-n1): in a devcontainer the
     host's other worktrees are not mounted, so a prune would deregister every one of
     them. The registration is cleared by its own path, as the quiet `fr` worktree's is."""
     from fr.isolation.registrations import forget_stale_entry
 
+    if _scratch_pid(path, prefix) is None:
+        return
+    remove = ("worktree", "remove", "--force", "--force", str(path))
     subprocess.run(
-        ["git", *SCRATCH_GIT_CONFIG, "-C", str(repo_root), "worktree", "remove", "--force"]
-        + [str(path)],
+        ["git", *SCRATCH_GIT_CONFIG, "-C", str(repo_root), *remove],
         capture_output=True,
         check=False,
         env=_env(),
@@ -119,18 +123,25 @@ def prune_stale(repo_root: Path, prefix: str) -> None:
         pid = _scratch_pid(wt, prefix)
         if pid is None or _alive(pid) or not wt.is_dir():
             continue
-        _remove(repo_root, wt)
+        _remove(repo_root, wt, prefix)
 
 
 @contextmanager
 def detached_worktree(repo_root: Path, commit: str, prefix: str) -> Iterator[Path]:
     """A detached worktree of *repo_root* at *commit* in the temporary directory, removed when
-    the block ends, an exception included. The stale ones of *prefix* are removed first."""
+    the block ends, an exception included. The stale ones of *prefix* are removed first.
+    `ScratchError` when it cannot be made, also for want of a temporary directory."""
     repo_root = Path(repo_root).resolve()
     prune_stale(repo_root, prefix)
-    path = Path(tempfile.mkdtemp(prefix=f"{prefix}{os.getpid()}-", dir=scratch_root()))
+    try:
+        path = Path(tempfile.mkdtemp(prefix=f"{prefix}{os.getpid()}-", dir=scratch_root()))
+    except OSError as e:
+        raise ScratchError(
+            f"cannot make a checkout in the temporary directory ({e}): free space there, or set "
+            "TMPDIR to a directory that can be written"
+        ) from e
     try:
         run_git(repo_root, "worktree", "add", "-q", "--detach", str(path), commit)
         yield path
     finally:
-        _remove(repo_root, path)
+        _remove(repo_root, path, prefix)

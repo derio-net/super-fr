@@ -20,7 +20,8 @@ from pathlib import Path
 
 from fr.artifacts import paths
 from fr.artifacts.layout import tree_of
-from fr.artifacts.view import _git
+from fr.artifacts.view import ViewUnreachable, _git
+from fr.git import NO_ORDER_FILE
 from fr.placement import unconverted
 
 Stamp = tuple[tuple[str, int, int, int, int], ...]
@@ -37,7 +38,7 @@ def unpublished(checkout: Path, top: str, tracking: str, slug: str | None = None
     is under way HEAD holds only some of its commits."""
     below = f"{top}/{slug}" if slug is not None else top
     prefix = top.rpartition("/")[0]
-    literal = ["--literal-pathspecs", "-c", "core.quotePath=false"]
+    literal = ["--literal-pathspecs", "-c", "core.quotePath=false", *NO_ORDER_FILE]
     found: dict[str, str] = {}
 
     def note(name: str, what: str) -> None:
@@ -51,7 +52,8 @@ def unpublished(checkout: Path, top: str, tracking: str, slug: str | None = None
             note(name, f"{name.removeprefix(f'{prefix}/')} is uncommitted")
     branch = f"refs/heads/{tracking.removeprefix('refs/remotes/origin/')}"
     tips = ["HEAD", *([branch] if unconverted.commit_of(checkout, branch) else [])]
-    log = ["log", "-z", "--format=commit:%h", "--name-only", "--no-renames", *tips]
+    log = ["log", "-z", "--format=commit:%h", "--name-only", "--no-renames", "--no-show-signature",
+           *tips]  # fmt: skip
     commit = ""
     for raw in _git(checkout, [*literal, *log, "--not", tracking, "--", below]).split(b"\0"):
         name = raw.decode("utf-8", "surrogateescape").lstrip("\n")
@@ -136,12 +138,32 @@ def _lay(tmp: Path, checkout: Path, base: str, top: str, published: str, own: li
     unconverted.lay_files(tmp, checkout, published, top, prefix, keep=theirs)
     for slug in own:  # as it is here, a link still a link; gone when it was taken out here
         name = f"{top}/{slug}"
-        src, dst = checkout / name, tmp / name.removeprefix(prefix)
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        if src.is_dir() and not src.is_symlink():
-            shutil.copytree(src, dst, symlinks=True)
-        elif src.is_symlink() or src.exists():
-            shutil.copy2(src, dst, follow_symlinks=False)
+        _copy_here(checkout / name, tmp / name.removeprefix(prefix), slug)
+
+
+def _copy_here(src: Path, dst: Path, slug: str) -> None:
+    """Copy the epic *slug* as it is in the shared checkout. Another session may take a file
+    away meanwhile: then once more. `ViewUnreachable` naming the file that cannot be copied."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    for left in (1, 0):
+        try:
+            if src.is_dir() and not src.is_symlink():
+                shutil.copytree(src, dst, symlinks=True)
+            elif src.is_symlink() or src.exists():
+                shutil.copy2(src, dst, follow_symlinks=False)
+            return
+        except OSError as e:
+            # copytree goes on after a failure, and gives (file, copy, why) for each
+            each = e.args[0] if isinstance(e, shutil.Error) else [(e.filename or src, "", e)]
+            stuck = [(Path(f), why) for f, _, why in each if os.path.lexists(f)]
+            if left and not stuck:
+                shutil.rmtree(dst, ignore_errors=True)
+                continue
+            path, why = stuck[0] if stuck else (src, e)
+            raise ViewUnreachable(
+                f"epic {slug} has an unpublished change here, and {path} cannot be read ({why}): "
+                "remove that file or make it readable"
+            ) from e
 
 
 def clear() -> None:
