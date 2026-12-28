@@ -28,20 +28,20 @@ from pathlib import Path
 from typing import Any
 
 from fr.isolation.branchrefs import fetch_placement, run_network
+from fr.isolation.marker import MARKER as _MARKER
 from fr.isolation.preserve import TeardownReport
 from fr.isolation.reap import GcAction
 from fr.isolation.runner import Runner, subprocess_runner
 from fr.isolation.types import (
     IsolationError,
     IsolationState,
-    _git_common_dir,
     carried_state,
     delete_state,
+    exclude_marker,
     require_acts_for_placement,
     save_state,
 )
 
-_MARKER = ".fr-isolation"
 _EXTERNAL = "externally managed — restart/inspect the container via its owner, not fr"
 # gc's verdict detail for an adopted checkout — shared with the worktree gc,
 # which classifies but never reaps a workspace recorded as external (gh#569).
@@ -160,18 +160,6 @@ class ExternalTarget:
             data.pop("acts_for", None)  # never a key left from another branch's `up`
         p.write_text(json.dumps(data, indent=2) + "\n")
 
-    def _exclude_marker(self) -> None:
-        """Git-exclude the adopted marker so an in-container agent can't commit
-        it in a repo that lacks a `.gitignore` entry (mirrors the local target's
-        `_write_isolation_marker` info/exclude append). The marker is the
-        preparer's file — fr never stages it."""
-        exclude = _git_common_dir(self.repo_root) / "info" / "exclude"
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        existing = exclude.read_text().splitlines() if exclude.is_file() else []
-        if _MARKER not in existing:
-            with exclude.open("a") as fh:
-                fh.write(f"{_MARKER}\n")
-
     # ---------- lifecycle ----------
 
     def up(
@@ -217,7 +205,7 @@ class ExternalTarget:
 
             tracking = marker_entry(parse_ref(state.tracking), target_dir(self.repo_root))
         self._set_marker_branch(branch, state.placement, tracking, acts_for=state.acts_for)
-        self._exclude_marker()
+        exclude_marker(self.repo_root)  # the preparer's file: fr never stages it
         return state
 
     def _ensure_branch(self, branch: str) -> None:

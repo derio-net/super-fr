@@ -27,6 +27,7 @@ from typing import Any, Final
 
 from fr.isolation import grant
 from fr.isolation.branchrefs import _main_worktree_root, fetch_placement, run_network
+from fr.isolation.marker import MARKER as _MARKER
 from fr.isolation.preserve import TeardownReport
 from fr.isolation.reap import GcAction
 from fr.isolation.runner import Runner, subprocess_runner
@@ -40,7 +41,6 @@ from fr.isolation.types import (
 )
 
 MODE: Final = "granted"
-_MARKER = ".fr-isolation"
 GC_GRANTED_DETAIL = (
     "adopted with a worker grant — the checkout is the Cloud worker's; fr never removes it"
 )

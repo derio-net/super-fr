@@ -27,9 +27,8 @@ from pathlib import Path
 from typing import Any
 
 from fr.git import git_env
+from fr.isolation.types import MARKER_NAME as MARKER
 from fr.isolation.where import container_evidence
-
-MARKER = ".fr-isolation"
 
 __all__ = [
     "MARKER",
