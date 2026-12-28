@@ -471,7 +471,7 @@ def decide(
     if remote and finished(state, shape) and inputs.misplaced and blockers == [*inputs.problems]:
         # Another checkout than the run's: its inputs too were looked for in the wrong feature.
         theirs = inputs.delivered(source, state)
-        read = collect(theirs, state, taken) if theirs else inputs
+        read = collect(theirs, state, taken, delivered=True) if theirs else inputs
         if delivered := not read.problems:
             inputs, blockers, drift = read, [], Drift((), False, False, ())
     checking = code if waits else None

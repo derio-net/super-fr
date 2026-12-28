@@ -12,23 +12,27 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import fr
 import pytest
+import yaml
 from fr.artifacts.layout import Home, layout_for
 from fr.artifacts.paths import read_space
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.journal.model import append_journal_entry
 from fr.placement import stealth
+from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.run import tickets
 from fr.run.model import StepRecord, load_run_state, save_run_state
 from fr.run.ticket_source import checkout
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import feature_id_of, git, make_repo
 from tests.unit.shipped_env import defaults_root
 from tests.unit.stealth_repo import stealth_home
 from tests.unit.test_closeout_quiet import _entry
 from tests.unit.test_placement_merged_archive import _complete_plan
+from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 from tests.unit.test_quiet_reads_write_nothing import state
-from tests.unit.test_run_cli import _invoke
+from tests.unit.test_run_cli import _brief_of, _invoke, _write_shape
 from tests.unit.test_solo_publication import workspace
 
 __all__ = ["stealth_home"]
@@ -285,3 +289,125 @@ def test_a_finished_run_with_another_blocker_waits(planned: World) -> None:
 def test_the_runs_own_workspace_on_another_branch_waits_while_unfinished(planned: World) -> None:
     git(planned.wt, "switch", "-q", "-c", "elsewhere")
     _waits(planned.unit(planned.wt), "wrong product branch")
+
+
+# --- the shipped debug shape, whose `deliver` also takes the reviewed declaration -------------
+
+
+def _debug_shape() -> str:
+    """The shipped `fr-debugging`, whose `deliver` opens no PR and owes no evidence here."""
+    shape = yaml.safe_load(
+        (Path(fr.__file__).parent / "defaults" / "workflows" / "fr-debugging.yaml").read_text()
+    )
+    shape.pop("continuation")
+    deliver = shape["steps"][-1]
+    assert (deliver["id"], deliver["needs"]) == ("deliver", ["debug", "followup"])
+    del deliver["emits"], deliver["evidence"]
+    return yaml.safe_dump(shape, sort_keys=False)
+
+
+@pytest.fixture
+def debugged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    """A debug run reviewed over its own code and at `deliver`; another commit is on `main`."""
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+    root = make_repo(tmp_path)
+    push_quiet_switch(root, QUIET)
+    wt = HostWorktreeTarget(root).up(profile=None, branch="fix/book").worktree
+    _write_shape(tmp_path / "shipped", "fr-debugging", _debug_shape())
+    shipped = defaults_root(tmp_path / "shipped", "workflows")
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(shipped))
+    world = World(tmp_path, wt, root, feature_id_of("book"), "debug")
+
+    def ok(*argv: str) -> str:
+        done = world.cli(wt, *argv)
+        assert done.exit_code == 0, (argv, done.output, done.exception)
+        return done.output
+
+    ok("run", "start", "fr-debugging", "--branch", "fix/book")
+    (wt / "code.txt").write_text("fixed\n")
+    git(wt, "add", "code.txt")
+    git(wt, "commit", "-qm", "fix(book): code")
+    layout = layout_for(wt)
+    name = layout.new_name("journal-debug", "bug")
+    journal = layout.path("journal-debug", name)
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    cause = _entry("root-cause", "cause").model_copy(update={"scope": "debug"})
+    append_journal_entry(journal, name, cause)
+    review = {"kind": "review", "id": "d-review", "title": "review", "body": "no findings"}
+    returns: tuple[tuple[str, dict[str, Any]], ...] = (
+        ("debug", {"emitted": {"debug": str(journal)},
+                   "followup": {"schema_version": 1, "none": "Copy only"}}),
+        ("review", {"journal": [review],
+                    "evidence": {"review": "d-review", "reviewer": "independent"}}),
+    )  # fmt: skip
+    for step, fields in returns:
+        brief = _brief_of(ok("run", "advance", "$run"))
+        record = wt / brief["record"]["path"]
+        record.parent.mkdir(parents=True, exist_ok=True)
+        head = {"schema_version": RECORD_SCHEMA_VERSION, "run": world.rid, "step": step}
+        ticket = {"ticket": brief["unit"]["ticket"], "outcome": "done"}
+        record.write_text(yaml.safe_dump({**head, **ticket, **fields}))
+        ok("run", "resolve", "$run", "--step", step, "--record", str(record), "--no-advance")
+    _land(root, "main moves on")
+    return world
+
+
+def _land(root: Path, text: str) -> None:
+    (root / "other.txt").write_text(text)
+    git(root, "add", "other.txt")
+    git(root, "commit", "-qm", text)
+    git(root, "push", "-q", "origin", "main")
+
+
+def _deliver(world: World) -> None:
+    ticket = _brief_of(world.cli(world.wt, "run", "advance", "$run").output)["unit"]["ticket"]
+    done = world.cli(
+        world.wt, "run", "resolve", "$run", "--step", "deliver", "--ticket", ticket,
+        "--state", "done",
+    )  # fmt: skip
+    assert done.exit_code == 0, (done.output, done.exception)
+    world.publish()
+
+
+STALE = "missing or stale independent review"
+
+
+def test_a_delivered_debug_run_is_not_judged_by_the_code_of_another_checkout(
+    debugged: World,
+) -> None:
+    _deliver(debugged)
+    _complete(debugged.unit(debugged.work))
+    git(debugged.origin, "update-ref", "-d", "refs/heads/fix/book")
+    fresh = debugged.fresh()  # it never had the reviewed commit
+    _complete(debugged.unit(fresh))
+    shown = debugged.cli(fresh, "pickup", "--run", "$run")
+    assert shown.exit_code == 0 and STALE not in shown.output, shown.output
+
+
+def test_an_unfinished_debug_run_is_still_judged_by_the_code_read_from(debugged: World) -> None:
+    debugged.publish()
+    unit = debugged.unit(debugged.work)
+    _waits(unit, *ELSEWHERE)
+    assert any(b.startswith("unreadable followup") for b in unit["blockers"]), unit
+
+
+def test_a_finished_debug_run_with_moved_code_keeps_its_answer_in_its_own_workspace(
+    debugged: World,
+) -> None:
+    _deliver(debugged)
+    (debugged.wt / "code.txt").write_text("moved\n")
+    git(debugged.wt, "commit", "-qam", "fix(book): moved")
+    unit = debugged.unit(debugged.wt)
+    assert unit["action"] == "wait" and any(STALE in b for b in unit["blockers"]), unit
+
+
+@pytest.mark.parametrize("text", ["schema_version: 1\nnone: Edited after review\n", None])
+def test_a_declaration_changed_or_gone_since_its_review_still_blocks(
+    debugged: World, text: str | None
+) -> None:
+    _deliver(debugged)
+    path = layout_for(debugged.wt).path("followup", debugged.rid)
+    path.unlink() if text is None else path.write_text(text)
+    debugged.publish()
+    for at in (debugged.work, debugged.fresh()):
+        _waits(debugged.unit(at), *ELSEWHERE)

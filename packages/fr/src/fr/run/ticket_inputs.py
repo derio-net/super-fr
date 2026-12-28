@@ -377,7 +377,11 @@ class Inputs:
         return result
 
 
-def collect(source: TicketSource, state: RunState, needs: tuple[str, ...]) -> Inputs:
+def collect(
+    source: TicketSource, state: RunState, needs: tuple[str, ...], *, delivered: bool = False
+) -> Inputs:
+    """What the unit takes, read from *source*. *delivered*: *source* is what `Inputs.delivered`
+    gave, whose product code is another checkout's and says nothing of the run's review."""
     root, layout, head = source.root, source.layout, source.head
     problems: list[str] = []
     if not layout.archives:
@@ -417,7 +421,7 @@ def collect(source: TicketSource, state: RunState, needs: tuple[str, ...]) -> In
                     state,
                     layout=layout,
                     reviewed=review is not None and review.state == "done",
-                    tree=tree,
+                    tree=None if delivered else tree,
                 )
                 if owed.source is None or owed.digest is None:
                     raise ValueError(f"{state.run}: no recorded followup declaration")
