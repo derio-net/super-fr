@@ -294,3 +294,13 @@ The page said "two tables" before this change, and the by-model table is older s
 ### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: two command-table rows were already incomplete.
 
 Both table rows were incomplete before this change, which edits neither row.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved-2 created=2026-12-28T20:41:11+00:00 state=open resolves=l-docs-accuracy-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2294 -->
+### l-docs-accuracy-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2294] · resolves l-docs-accuracy-r5: fr run cost prints more than two tables.
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2294.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved-2 created=2026-12-28T20:41:11+00:00 state=open resolves=l-docs-accuracy-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2295 -->
+### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2295] · resolves l-docs-accuracy-r6: two command-table rows were already incomplete.
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2295.
