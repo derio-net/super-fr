@@ -381,6 +381,11 @@ WARNINGS = {
     "a reason after a bar": [
         "{first} | fixed | src/fix.py", "unrelated:", "- src/other.py | a new flag",
     ],
+    "a bold path and a bar": [
+        "{first} | fixed | src/fix.py", "unrelated:", "- **src/other.py** | a new flag",
+    ],
+    "a number": ["{first} | fixed | src/fix.py", "unrelated: src/other.py sets it to 1000000"],
+    "a date": ["{first} | fixed | src/fix.py", "unrelated files: src/other.py (dated 20261228)"],
     "a bar without a dash": [
         "{first} | fixed | src/fix.py", "unrelated: none", "src/other.py | open | a new flag",
     ],
@@ -394,6 +399,9 @@ WARNINGS = {
 }  # fmt: skip
 
 
+BADLY = ("no to:", "to: HEAD", "six")
+
+
 def _commits(start: str, end: str, form: str) -> list[str]:
     to = {"no to:": [], "to: HEAD": ["to: HEAD"], "six": [f"to: {end[:6]}"]}
     return [f"from: {start}", *to.get(form, [f"to: {end}"])]
@@ -401,9 +409,8 @@ def _commits(start: str, end: str, form: str) -> list[str]:
 
 @pytest.mark.parametrize(
     ("form", "commits"),
-    [*((w, "") for w in WARNINGS if w != "a dated path"), ("a dash", "no to:"),
-     ("a field", "to: HEAD"), ("a field", "six"),
-     ("a dated path", "to: HEAD"), ("a dated path", "no to:")],
+    [*((w, "") for w in WARNINGS if w not in ("a dated path", "a number")),
+     *((w, c) for w in ("a field", "a dated path", "a number", "a date") for c in BADLY)],
 )  # fmt: skip
 def test_a_warning_in_any_form_holds_the_round(phase: Flow, form: str, commits: str) -> None:
     start, end = _opened(phase, {FIX: "1\n", OTHER: "retry = 1\n", ACCEPTANCE: "x: 1\n"})
@@ -445,8 +452,10 @@ def test_a_forgotten_file_does_not_take_a_warning_back(phase: Flow) -> None:
     "commits",
     [
         ["from: {start}", "to: {other}"],
-        ["commits: {other}..{other}"],
-        ["commits: {start}..{other}"],
+        ["from: {start}", "to: origin/{other}"],
+        ["from: {start}", "to: main..{other}"],
+        *(["commits: " + given] for given in ("{other}", "{start}^..{other}", "main..{other}")),
+        ["checked {start}..{other}"],
     ],
 )
 def test_a_warning_about_another_commit_is_about_that_one(phase: Flow, commits: list[str]) -> None:

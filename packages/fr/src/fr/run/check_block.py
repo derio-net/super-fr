@@ -22,10 +22,13 @@ _OPENING: Final = re.compile(rf"^[ \t]*```{FENCE}(?![\w-])", re.MULTILINE)
 _FENCE_LINE: Final = re.compile(r"^[ \t]*```([^`\n]*)$", re.MULTILINE)
 _COMMIT_PREFIX: Final = 7
 _NAMED_COMMIT: Final = re.compile(rf"(?<![0-9a-f])[0-9a-f]{{{_COMMIT_PREFIX},}}(?![0-9a-f])")
-_WHOLE_COMMIT: Final = re.compile(
-    rf"(?<![\w/.-])([0-9a-f]{{{_COMMIT_PREFIX},}})(?:\.{{2,3}}([0-9a-f]{{{_COMMIT_PREFIX},}}))?(?![\w/-]|\.\w)"
+_RANGE_END: Final = re.compile(
+    rf"(?<![\w/])[0-9a-f]{{{_COMMIT_PREFIX},}}(?=[~^\d]*\.{{2,3}}\w)"
+    rf"|(?<=\.\.)[0-9a-f]{{{_COMMIT_PREFIX},}}(?![\w/-])"
 )
-"""A commit, or two with dots between them, that stands alone and is no part of a path."""
+"""A commit at either end of a range (`a..b`, `main...b`)."""
+_COMMIT_KEY: Final = re.compile(r"\W*(?:from|to|commits?|range)\W*:", re.IGNORECASE)
+"""How a line begins whose value is commits."""
 WORD: Final = "unrelated"
 _WORD: Final = re.compile(WORD, re.IGNORECASE)
 _MARKS: Final = " \t`*_-"
@@ -178,12 +181,15 @@ class Answer:
 
     def alone(self, round_: Round) -> bool:
         """Whether it names no commit, in seven or more hex characters, but those of `round_`:
-        it may be about that round though it names it badly (R2)."""
-        return all(
-            _same_commit(c, round_.start) or _same_commit(c, round_.end)
-            for named in _WHOLE_COMMIT.findall(self.text)
-            for c in filter(None, named)
+        it may be about that round though it names it badly (R2). A commit counts where it is
+        given as one: on a `from:`, `to:` or `commits:` line, or in a range. A number, a date
+        or a path elsewhere is none, or a warning that holds one would be lost."""
+        named = (
+            commit
+            for line in self.text.split("\n")
+            for commit in (_NAMED_COMMIT if _COMMIT_KEY.match(line) else _RANGE_END).findall(line)
         )
+        return all(_same_commit(c, round_.start) or _same_commit(c, round_.end) for c in named)
 
     def elsewhere(self, round_: Round) -> str:
         """What it says it is about, when that is not `round_`."""
@@ -358,7 +364,7 @@ def called_unrelated(text: str, changed: Changed) -> list[str]:
         line = entry.line
         if over is not None and "|" in line:
             first = line.removeprefix("- ").removeprefix("* ").strip("| \t").partition("|")[0]
-            if changed.stray(first):
+            if changed.stray(first) or changed.stray(first.replace("*", "").strip(" \t_")):
                 found.append(f"{over.line} {line}")
                 continue
         for path in hiding:
