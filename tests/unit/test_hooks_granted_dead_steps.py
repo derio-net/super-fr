@@ -80,9 +80,10 @@ if [ -n "${FR_STUB_END:-}" ]; then
   case " $* " in *" $FR_STUB_MATCH ") hit=1 ;; *) hit=0 ;; esac
 fi
 if [ "$hit" = 1 ] && [ "$FR_STUB_TOOL" = "{tool}" ]; then
-  echo "$*" >> "$FR_STUB_MARK"
+  echo call >> "$FR_STUB_MARK"  # one line per call: the count is the call's number
   n=$(wc -l < "$FR_STUB_MARK")
   if [ -z "${FR_STUB_NTH:-}" ] || [ "$n" -eq "$FR_STUB_NTH" ]; then
+    echo fired > "$FR_STUB_MARK.fired"
     if [ "$FR_STUB_WHO" = parent ]; then kill -"$FR_STUB_SIG" "$PPID"; exit 1; fi
     kill -"$FR_STUB_SIG" $$
   fi
@@ -213,7 +214,7 @@ def _killed(
         "FR_STUB_MARK": str(mark),
     }
     dead = _decide(bash, hook, built, where, kill)
-    assert mark.exists(), f"the step {step[0]} never ran"
+    assert Path(f"{mark}.fired").exists(), f"the kill of {step[0]} never fired"
     assert dead == alive, f"{step[0]} killed by SIG{sig} ({who}): {hook} said {dead}"
     leftovers = list((where / "tmp").iterdir())
     assert not [p for p in leftovers if p.name.startswith("fr-grant.")], leftovers
@@ -269,6 +270,16 @@ def test_a_repo_placement_with_a_dead_quiet_step_is_refused(
     )
 
 
+# How many mode reads and toplevel lookups the edit guard makes in a drifted granted
+# checkout, with nothing killed (the guard's answer is computed once, p2-r11).
+GATE_CALLS = {
+    ("mode", "other-branch"): 1,
+    ("mode", "head-not-descended"): 1,
+    ("toplevel", "other-branch"): 1,
+    ("toplevel", "head-not-descended"): 1,
+}
+
+
 @pytest.mark.parametrize("bash", BASHES)
 @pytest.mark.parametrize("sig", ["KILL", "TERM"])
 @pytest.mark.parametrize("nth", [1, 2])
@@ -305,6 +316,36 @@ def test_a_dead_read_around_the_check_never_allows_a_drifted_edit(
         **({"FR_STUB_END": "1"} if read[0] == "mode" else {}),
     }
     reason = _answer(bash, "edit", built, tmp_path, kill)
-    assert mark.exists(), f"no {read[0]} read ran"
+    calls = len(mark.read_text().splitlines()) if mark.exists() else 0
+    fired = Path(f"{mark}.fired").exists()
     assert reason, f"{read[0]} read {nth} killed by SIG{sig}: the drifted edit was allowed"
+    # p2-r12: the kill fires, or the code makes fewer such calls than `nth`, exactly as many
+    # as it makes with nothing killed.
+    expected = GATE_CALLS[(read[0], case)]
+    if nth <= expected:
+        assert fired, f"{read[0]} call {nth} of {expected} was never killed"
+    else:
+        assert not fired and calls == expected, (calls, expected)
     assert any(w in reason for w in ("branch drift", "does not descend", "cannot be told")), reason
+
+
+@pytest.mark.parametrize("bash", BASHES)
+@pytest.mark.parametrize("sig", ["KILL", "TERM"])
+def test_a_dead_later_lookup_never_allows_an_edit_without_authority(
+    tmp_path: Path, keys: granted_world.Keys, sig: str, bash: str
+) -> None:
+    """p2-r13: a granted checkout whose grant gives no authority falls through to the
+    not-fr-enabled and allowlist rules; a lookup there that dies still refuses."""
+    built, stubs = _setup("expired", keys, tmp_path)
+    mark = tmp_path / "killed"
+    kill = {
+        **stubs,
+        "FR_STUB_TOOL": "git",
+        "FR_STUB_MATCH": "rev-parse --show-toplevel",
+        "FR_STUB_SIG": sig,
+        "FR_STUB_WHO": "self",
+        "FR_STUB_NTH": "2",
+        "FR_STUB_MARK": str(mark),
+    }
+    assert _decide(bash, "edit", built, tmp_path, kill) == "deny"
+    assert Path(f"{mark}.fired").exists(), "the second toplevel lookup was never killed"
