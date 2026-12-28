@@ -506,3 +506,161 @@ def test_opencode_1x_only_session_is_unavailable_naming_1x_and_the_upgrade() -> 
         assert "upgrade opencode; super-fr supports 2.0 only" in record.unavailable
         assert record.cost.usd is None
         assert record.messages == ()
+
+
+# --- why a Claude Code session has no price (super-fr#2288, R1, R2) ---------
+
+
+def _staged(tmp_path: Path, edit) -> Path:
+    """The fixture session copied to `tmp_path`, its main transcript edited in place."""
+    root = tmp_path / "claude-code"
+    shutil.copytree(FIXTURES / "claude-code", root)
+    main = root / CC_MAIN.name
+    records = _records(main)
+    edit(records)
+    main.write_text("".join(json.dumps(r) + "\n" for r in records))
+    return main
+
+
+def _last_state_index(records: list[dict]) -> int:
+    return max(i for i, r in enumerate(records) if r.get("type") == "cost-state")
+
+
+def _assistant(message_id: str, model: str = "claude-fable-5-1") -> dict:
+    usage = {"input_tokens": 3, "output_tokens": 7, "cache_read_input_tokens": 11}
+    return {
+        "type": "assistant",
+        "isSidechain": False,
+        "message": {"id": message_id, "model": model, "usage": usage, "content": []},
+    }
+
+
+def _drop_states(records: list[dict]) -> None:
+    records[:] = [r for r in records if r.get("type") != "cost-state"]
+
+
+def _set_total(value: object):
+    def edit(records: list[dict]) -> None:
+        state = records[_last_state_index(records)]
+        if value is _ABSENT:
+            del state["totalCostUSD"]
+        else:
+            state["totalCostUSD"] = value
+
+    return edit
+
+
+_ABSENT = object()
+
+
+def _flag_unknown_model(records: list[dict]) -> None:
+    records[_last_state_index(records)]["hasUnknownModelCost"] = True
+
+
+def _work_after(records: list[dict]) -> None:
+    records.append(_assistant("msg_new_after_the_price"))
+
+
+def _flag_and_work(records: list[dict]) -> None:
+    _flag_unknown_model(records)
+    _work_after(records)
+
+
+def _tokens(record) -> list[tuple]:
+    return sorted(
+        (m.model, m.agent, tuple(m.tokens.model_dump().values())) for m in record.messages
+    )
+
+
+@pytest.mark.parametrize(
+    ("edit", "reason", "adds_message"),
+    [
+        (_drop_states, "no-price-record", False),
+        (_set_total(_ABSENT), "price-unusable", False),
+        (_set_total("5.55"), "price-unusable", False),
+        (_set_total(True), "price-unusable", False),
+        (_work_after, "price-incomplete", True),
+        (_flag_unknown_model, "model-unpriced", False),
+        (_flag_and_work, "price-incomplete", True),
+    ],
+)
+def test_an_unpriced_claude_code_session_names_its_one_reason(
+    tmp_path: Path, edit, reason: str, adds_message: bool
+) -> None:
+    record = claude_code.read(_staged(tmp_path, edit))
+    plain = claude_code.read(CC_MAIN)
+
+    assert record.unavailable is None
+    assert record.cost.missing == reason
+    assert record.cost.usd is None and record.cost.source == "none"
+    assert record.cost.by_model == {}
+    if adds_message:
+        assert len(record.messages) == len(plain.messages) + 1
+    else:  # the tokens stay whole whatever happened to the price
+        assert _tokens(record) == _tokens(plain)
+
+
+def _repeat_earlier_message(records: list[dict]) -> None:
+    earlier = next(r for r in records[: _last_state_index(records)] if r.get("type") == "assistant")
+    records.append(json.loads(json.dumps(earlier)))
+
+
+def _synthetic_after(records: list[dict]) -> None:
+    records.append(_assistant("msg_synthetic_filler", model="<synthetic>"))
+
+
+def _work_then_new_price(records: list[dict]) -> None:
+    state = json.loads(json.dumps(records[_last_state_index(records)]))
+    state["totalCostUSD"] = 6.25
+    records.append(_assistant("msg_work_before_the_new_price"))
+    records.append(state)
+
+
+@pytest.mark.parametrize("edit", [_repeat_earlier_message, _synthetic_after])
+def test_a_copy_or_a_filler_after_the_price_is_not_work(tmp_path: Path, edit) -> None:
+    record = claude_code.read(_staged(tmp_path, edit))
+    plain = claude_code.read(CC_MAIN)
+
+    assert record.cost.missing is None
+    assert record.cost.source == "exact"
+    assert record.cost.usd == pytest.approx(_last_cost_state()["totalCostUSD"])
+    assert _tokens(record) == _tokens(plain)
+
+
+def test_a_new_price_after_the_work_prices_the_session(tmp_path: Path) -> None:
+    record = claude_code.read(_staged(tmp_path, _work_then_new_price))
+
+    assert record.cost.missing is None
+    assert record.cost.source == "exact" and record.cost.usd == pytest.approx(6.25)
+
+
+def test_the_fixture_as_it_is_is_priced_with_no_reason() -> None:
+    record = claude_code.read(CC_MAIN)
+    assert record.cost.source == "exact" and record.cost.missing is None
+
+
+def test_other_harnesses_unpriced_sessions_carry_no_reason(tmp_path: Path) -> None:
+    from fr.usage.readers import hermes, omp, opencode
+
+    from tests.unit.omp_fixture import MAIN_ID, lay_out
+
+    def strip(records: list[dict]) -> None:
+        for r in records:
+            usage = (r.get("message") or {}).get("usage") or r.get("usage")
+            if isinstance(usage, dict):
+                usage.pop("cost", None)
+
+    db = _db_copy(
+        HERMES_DB,
+        tmp_path,
+        "UPDATE sessions SET actual_cost_usd = NULL, estimated_cost_usd = NULL "
+        "WHERE id = 'h_actual_child'",
+    )
+    layout = lay_out(tmp_path / "omp", edit_main=strip, edit_sub=strip)
+    for record in (
+        opencode.read(OC_DB, "ses_free"),
+        hermes.read(db, "h_actual"),
+        omp.read(layout.main, MAIN_ID),
+    ):
+        assert record.cost.usd is None
+        assert record.cost.missing is None

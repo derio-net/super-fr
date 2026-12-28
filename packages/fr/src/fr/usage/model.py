@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 WEIGHTS: dict[str, float] = {
     "input": 1.0,
@@ -67,6 +67,13 @@ class Message(BaseModel):
     own thread. The id a run cursor records as `Attempt.agent`."""
 
 
+MissingPrice = Literal["no-price-record", "price-unusable", "price-incomplete", "model-unpriced"]
+"""Why a session fr read tokens for has no dollars (super-fr#2288). Only the
+Claude Code reader names one: its transcript holds no price record; its last
+price record has no usable total; work follows that record; or the harness
+flagged a model it could not price."""
+
+
 class Cost(BaseModel):
     """The harness's dollar figure. `none` means no figure — rendered `—`, never 0."""
 
@@ -77,6 +84,14 @@ class Cost(BaseModel):
     by_model: dict[str, float] = {}
     """Per-model harness dollars, when the harness splits them — what `rollup`
     divides by price-weighted tokens. Empty means only the total is known."""
+    missing: MissingPrice | None = None
+    """Why there are no dollars, when the reader can tell. Never set beside a figure."""
+
+    @model_validator(mode="after")
+    def _missing_only_without_dollars(self) -> Cost:
+        if self.missing is not None and (self.usd is not None or self.source != "none"):
+            raise ValueError("a missing-price reason goes only with a cost that has no figure")
+        return self
 
 
 class UsageRecord(BaseModel):
