@@ -1861,16 +1861,19 @@ directory there, named `<host>--<owner>--<repo>` from the target's remote
 (`local--<name>` for a local path). Below it the layout is quiet's, with the same
 directory for each feature and the same rules.
 
-fr commits every state write in that clone. It pushes each one to the tracking
+fr commits every state write of a feature in that clone. It pushes each one to the tracking
 branch with a compare-and-swap push, and only as a fast-forward: fr never
 forces a commit over one another host pushed. Another target or host may have
 pushed in between. Then fr fetches, replays its own commit on the new tip and
 tries again, at most three times.
 
-Each command's first look at the clone
+The first look at the clone by a command that writes a feature's state
 fetches it under the clone's lock and brings it to the tip. fr refuses a clone
 that cannot fast-forward. It also refuses one that holds unpushed commits that
-will not replay. It does not read such a clone as the state.
+will not replay. It does not read such a clone as the state. An epic write works
+differently: it does not need the clone to be at the tip, and leaves its unpushed
+commits alone. See [Epics under quiet and
+stealth](../epics.md#epics-under-quiet-and-stealth).
 
 A push the tracking repository refuses is fatal. So is a commit the clone
 refuses, because a change fr did not write, outside any feature's path, is in

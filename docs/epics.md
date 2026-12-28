@@ -404,35 +404,49 @@ there. Each write to the epic root takes these steps:
    unpublished change of the same epic.
 5. It commits only the files of the epic, and pushes that one commit. The remote takes it only if
    the branch is still at the fetched tip.
-6. It removes the private checkout. If the placement worktree holds no unpublished commit and no
-   other command uses it, fr moves it to the new tip. If not, fr leaves it as it is.
+6. It moves the placement worktree to the new tip, if no other command uses that worktree and
+   nothing in it is in the way. An unpublished commit is in the way. So is a rebase or a merge that
+   is not finished, or an uncommitted file that the new tip changes. Then the worktree stays as it
+   is, and the write still counts.
+7. It removes the private checkout.
 
 If another writer pushed first, `create`, `close`, `publish` and
 `fr journal add|resolve --scope epic` retry on the new tip. Each command makes at most three
 attempts. `publish` retries only the file commit, never issue creation. If another writer
 changed the epic, `publish` stops. Any other refusal stops the command at once.
 
-When the command stops, the remote has the whole change, or it has none of it. The placement
-worktree never holds a part of it.
+Each write is on the remote as a whole, or not at all. A write that does not land leaves nothing in
+the placement worktree. If git is stopped during step 6, that worktree can have only a part of the
+new files. fr then prints a warning that says which commit landed and what to put back.
+
+`publish --yes` makes one write for each issue number. If it stops, the numbers that it saved
+before stay on the remote.
 
 **Work of other sessions.** You do not have to push or discard the commits of another session
 before you write an epic. An epic write does not publish or change them. It does not change
 staged files, changed files or new files either. It also works while a rebase or a merge is not
 finished there, and while another fr command uses the worktree. The other session later
-publishes its work with its usual command, for example `fr push`. fr then puts its commits on top
-of the new tip. Under quiet, uncommitted files can stay in the placement worktree during that
-push. If the new tip changes one of them, the push stops and names the file.
+publishes its work as usual, and fr then puts its commits on top of the new tip. Under quiet it
+uses `fr push`, or the next step of its run does it. Uncommitted files can stay in the placement
+worktree during that push. If the new tip changes one of them, the push stops and names the file.
+Under stealth the next command that records feature work publishes the commits. `fr push` does not:
+there it pushes only the code.
 
 **What refuses a write.** fr refuses to write an epic while the placement worktree holds an
 unpublished change below `epics/<slug>/`. That is a file that is not committed, or a commit that
 is not on the remote. The message names the epic, and the file or the commit. Publish or discard
 that change, then run the command again. An unpublished change of a different epic refuses nothing.
 
-**What a read shows.** `check`, `status`, `render`, `publish`, the preview of `close`, and
-`fr journal render` and `check` with `--scope epic` show an epic as last fetched from the placement
-branch. So you see a decision immediately after you record it, also when the placement worktree is
-behind. An epic with an unpublished change in the placement worktree is shown with that change.
-Specs and runs are read from the placement worktree, with the ones that are not published yet.
+**What a read shows.** `check`, `status`, `render`, and `fr journal render` and `check` with
+`--scope epic` show an epic as last fetched from the placement branch. So you see a decision
+immediately after you record it, also when the placement worktree is behind. An epic with an
+unpublished change in the placement worktree is shown with that change. These commands read specs
+and runs from the placement worktree, with the ones that are not published yet.
+
+`publish` and `close` are stricter, also when they only preview. They refuse an epic with an
+unpublished change. `close` fetches first, and reads the epic, the specs and the close-out records
+at the fetched tip. So a spec or a close-out that is not published yet does not count there, although
+`status` shows it.
 `FR_EPICS_DIR` names the epic root in the placement worktree, so its files can be older than what
 the commands show.
 
