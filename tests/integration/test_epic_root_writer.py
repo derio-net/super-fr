@@ -736,9 +736,9 @@ def test_a_killed_move_forward_is_said_and_the_write_counts(
     assert str(wt) in said and "was not moved" in said
     lock = Path(git(wt, "rev-parse", "--absolute-git-dir").strip()) / "index.lock"
     assert lock.exists() and str(lock) in said
-    # what to put back is what this changed, and nothing of a session's
-    assert fixture.rel("notes/a-first.md") in said
-    assert "evidence/a.md" not in said and "new.md" not in said
+    # what a session wrote cannot be told from what the move left, so no file is named
+    assert f"git -C {wt} status" in said and "sk the sessions" in said and " put " not in said
+    assert not any(name in said for name in ("a-first.md", "evidence/a.md", "new.md"))
 
 
 def test_a_slow_move_forward_is_not_cut(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -873,7 +873,8 @@ def test_a_move_that_changed_nothing_gives_no_advice_about_a_file(
     said = capsys.readouterr().err
     assert sha is not None and f"landed as {sha[:12]}" in said and "was not moved" in said
     assert ("index.lock" if why == "lock" else "signature") in said, "git's words"
-    assert "put" not in said and "a.md" not in said and "no git runs there" not in said
+    assert "put" not in said and "a.md" not in said and "no git runs in" not in said
+    assert "sk the sessions" in said
     assert here.read_text() == "mine\n"
 
 
@@ -895,3 +896,100 @@ def test_a_private_checkout_that_cannot_be_made_is_not_named_by_its_path(
     with pytest.raises(EpicRootRefused, match="worktree add") as caught:
         commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
     assert SCRATCH_PREFIX not in str(caught.value) and "x.broken" in str(caught.value)
+
+
+# --- nothing after the push fails the write (lens l-errors-r10) ----------------------------------
+
+
+LATIN = os.fsdecode(b"caf\xe9.txt")
+"""A name that is not UTF-8. No macOS file system takes it, but the index does."""
+
+
+def _stage(wt: Path, name: str) -> None:
+    blob = git(wt, "rev-parse", "HEAD^{tree}").strip()  # any object: nothing reads it
+    git(wt, "update-index", "--add", "--cacheinfo", f"160000,{blob},{name}")
+
+
+@pytest.mark.parametrize("state", ["staged", "changed", "untracked"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_name_that_is_not_utf8_there_does_not_fail_the_write(
+    kind: str, state: str, tmp_path: Path
+) -> None:
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    wt = _worktree(fixture)
+    name = fixture.rel(f"theirs/{LATIN}")
+    if state == "staged":
+        _stage(wt, name)
+    else:
+        try:
+            (wt / name).parent.mkdir(parents=True)
+            (wt / name).write_text("theirs\n")
+        except OSError:
+            pytest.skip("this file system takes no such name")
+        if state == "changed":
+            git(wt, "add", "--", name)
+            git(wt, "commit", "-q", "-m", "theirs")
+            git(wt, "push", "-q", "origin", f"HEAD:refs/heads/{fixture.branch}")
+            (wt / name).write_text("changed\n")
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert sha == fixture.tip() == git(wt, "rev-parse", "HEAD").strip()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_name_that_is_not_utf8_in_the_same_epic_refuses_in_words_that_can_be_printed(
+    kind: str, tmp_path: Path
+) -> None:
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    before = fixture.tip()
+    _stage(_worktree(fixture), fixture.rel(f"notes/{LATIN}"))
+    with pytest.raises(EpicRootRefused) as caught:
+        commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert r"caf\xe9.txt" in str(caught.value).encode().decode()
+    assert fixture.tip() == before
+
+
+def test_words_of_the_remote_that_are_not_utf8_do_not_fail_the_write(tmp_path: Path) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    paths.space_for(fixture.root)
+    url = Path(git(_worktree(fixture), "remote", "get-url", "origin").strip())
+    hook = url / "hooks/post-receive"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nprintf 'caf\\351\\n' >&2\n")
+    hook.chmod(0o755)
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert sha == fixture.tip()
+
+
+@pytest.mark.parametrize("step", ["its own ref", "the shared worktree", "the cleanup"])
+def test_a_step_that_fails_after_the_push_is_said_and_the_write_counts(
+    step: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import fr.git
+    from fr.git_policy import boundaries
+
+    fixture = placed(paths.QUIET, tmp_path)
+    paths.space_for(fixture.root)
+
+    def fails(*_args: object, **_kwargs: object) -> Any:
+        raise OSError(errno.EIO, "the disk is broken")
+
+    if step == "its own ref":
+        answer = fr.git.git_answer
+
+        def slow(root: Path, *args: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if args[0] == "update-ref":
+                raise fr.git.GitUnavailableError("the disk is broken")
+            return answer(root, *args, **kwargs)
+
+        monkeypatch.setattr(fr.git, "git_answer", slow)
+    elif step == "the shared worktree":
+        monkeypatch.setattr(boundaries, "marker", fails)
+    else:
+        monkeypatch.setattr(scratch, "_remove", fails)
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    said = capsys.readouterr().err
+    assert sha is not None and sha == fixture.tip()
+    assert f"landed as {sha[:12]}" in said and "the disk is broken" in said
+    assert "nothing was written" not in said

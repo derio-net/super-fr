@@ -417,9 +417,9 @@ changed the epic, `publish` stops. Any other refusal stops the command at once.
 
 Each write is on the remote as a whole, or not at all. A write that does not land leaves nothing in
 the placement worktree. If git is stopped during step 6, that worktree can have only a part of the
-new files. fr then prints a warning that says which commit landed. If step 6 changed files, the
-warning names them, so that you can put them back. It does not name a file that a session had
-changed before.
+new files. fr then prints a warning that says which commit landed. Look at `git status` in that
+worktree: it can show changed files that no session made. Before you undo a change there, ask the
+sessions that use the worktree. If a step after the push fails, the write counts all the same.
 
 `publish --yes` makes one write for each issue number. If it stops, the numbers that it saved
 before stay on the remote.

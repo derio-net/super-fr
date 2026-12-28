@@ -283,24 +283,26 @@ def _move_forward(h: Home, tip: str) -> None:
 
     merge = (*PLACEMENT_COMMIT[:-1], *NO_ORDER_FILE, "-c", "merge.autoStash=false", "merge",
              "--ff-only", "--quiet", tip)  # fmt: skip
-    with suppress(SettingsError, OSError), worktree_held(h.worktree, wait=False) as held:
+    with worktree_held(h.worktree, wait=False) as held:
         if (
             held
             and fr_worktree_problem(h.worktree, dirty=False) is None
-            and not marker(h.worktree).exists()
+            and not (publishing := marker(h.worktree)).exists()
             and head_branch(h.worktree) == h.branch
             and _git(h.worktree, "merge-base", "--is-ancestor", "HEAD", tip).returncode == 0
         ):
             interrupted: KeyboardInterrupt | None = None
-            before = _changed_there(h)
+            lock = publishing.parents[1] / "index.lock"
+            locked = lock.exists()
             try:
                 broke_off, interrupted = _uncut(h.worktree, *merge)
             except OSError as e:
                 broke_off = f"could not run git: {e}"
             if broke_off and not any(words in broke_off for words in _IN_THE_WAY):
-                print(_not_moved(h, tip, broke_off, before), file=sys.stderr)
+                left = None if locked or not lock.exists() else lock
+                _say(_not_moved(h, tip, broke_off, left))
             if interrupted is not None:
-                print(f"fr: the epic's change has landed as {tip[:12]}", file=sys.stderr)
+                _say(f"fr: the epic's change has landed as {tip[:12]}")
                 raise interrupted
 
 
@@ -334,53 +336,25 @@ def _uncut(cwd: Path, *args: str) -> tuple[str, KeyboardInterrupt | None]:
     return said or f"git ended with {done.returncode}", interrupted
 
 
-@dataclass(frozen=True)
-class _There:
-    """What is changed in the shared worktree against its HEAD."""
-
-    files: frozenset[str]
-    lock: Path
-    """The lock file of its index."""
-    locked: bool
+def _say(text: str) -> None:
+    """Print to stderr after a push that landed: a stderr that takes nothing fails nothing."""
+    with suppress(OSError, ValueError):
+        print(text, file=sys.stderr)
 
 
-def _changed_there(h: Home) -> _There | None:
-    """None when git cannot say it: then nothing is known of what a move forward did there."""
-    status = ("--no-renames", "--untracked-files=all")
-    try:
-        git_dir = _git(h.worktree, "rev-parse", "--absolute-git-dir")
-        said = _git(h.worktree, *NO_ORDER_FILE, "status", "--porcelain", "-z", *status)
-    except EpicRootRefused:
-        return None
-    if git_dir.returncode or said.returncode:
-        return None
-    lock = Path(git_dir.stdout.strip()) / "index.lock"
-    return _There(frozenset(e[3:] for e in said.stdout.split("\0") if e), lock, lock.exists())
-
-
-def _not_moved(h: Home, tip: str, why: str, before: _There | None) -> str:
-    """What to say of a move forward that broke off. A file is named, with what to do about it,
-    only when the new tip changes it and nobody had changed it before (*before*): the others are
-    a session's, and may be all there is of its work."""
+def _not_moved(h: Home, tip: str, why: str, lock: Path | None) -> str:
+    """What to say of a move forward that broke off, and left the index locked by *lock*. No
+    file is named: one that the move changed cannot be told from one that a session changed
+    meanwhile, and that may be all there is of the session's work."""
     text = (
         f"fr: warning: the epic's change has landed as {tip[:12]}, but the shared worktree "
-        f"{h.worktree} was not moved to it ({why})"
+        f"{h.worktree} was not moved to it ({why}). Look at `git -C {h.worktree} status`: a move "
+        "that was cut short can leave changed files that no session made. Ask the sessions that "
+        "work there before you undo any"
     )
-    after = _changed_there(h)
-    if before is None or after is None:
-        return text
-    listed = ("diff-tree", "-r", "--name-only", "--no-renames", "-z", "HEAD", tip)
-    try:
-        moved = _git(h.worktree, *listed)
-    except EpicRootRefused:  # the rest is still to be said
-        return text
-    mine = sorted((after.files - before.files) & set(moved.stdout.split("\0")))
-    if after.locked and not before.locked:
-        text += f". It left {after.lock}, which stops every git write there: remove that file"
-        text += " when no git runs in the worktree"
-    if mine:
-        text += f". It left these files half moved; put them back as they are at HEAD: {mine[0]}"
-        text += "".join(f", {name}" for name in mine[1:])
+    if lock is not None:
+        text += f". There is a new {lock}, which stops every git write there: remove it when no "
+        text += "git runs in that worktree"
     return text
 
 
@@ -456,21 +430,17 @@ def _commit(checkout: Path, message: str) -> str:
 
 def _push(h: Home, head: str, base: str) -> bool:
     """Push *head* to the placement branch only while the remote still holds *base*;
-    whether it landed (False: the remote moved). A refusal or a failed connection raises."""
+    whether it landed (False: the remote moved). A refusal or a failed connection raises, and
+    nothing does once it landed."""
     from fr.triage.gitseam import GitError, push_ref_cas, push_verb
 
     try:
-        landed = push_ref_cas(
-            h.worktree, "origin", head, f"refs/heads/{h.branch}", expected_old=base
-        )
+        return push_ref_cas(h.worktree, "origin", head, f"refs/heads/{h.branch}", expected_old=base)
     except GitError as e:
         raise EpicRootRefused(
             f"origin {push_verb(e)} the push of the epic root's change to `{h.branch}` "
             f"({str(e).strip()}); nothing was written here"
         ) from e
-    if landed:  # unless another session has fetched it, or something newer, already
-        _git(h.worktree, "update-ref", h.tracking, head, base)
-    return landed
 
 
 def commit_epic(repo_root: Path, build: Build, message: str, *, retry: bool) -> str | None:
@@ -478,7 +448,28 @@ def commit_epic(repo_root: Path, build: Build, message: str, *, retry: bool) -> 
     commit, or None when *build* changed nothing. *build* is given the epic root of a private
     checkout, and whatever it asks about *repo_root*'s artifacts is answered there. *retry*:
     build again on the new tip when the remote moved, at most `ATTEMPTS` attempts in all.
-    `EpicRootRefused` (or the refusal *build* raised) with nothing written otherwise."""
+    `EpicRootRefused` (or the refusal *build* raised) with nothing written otherwise.
+
+    Once the push has landed the write counts, and its commit is returned whatever fails after
+    it: a caller that saw an error would run the command again and write twice."""
+    landed: list[str] = []
+    try:
+        return _land(repo_root, build, message, retry, landed)
+    except Exception as e:
+        if not landed:
+            raise
+        why = e.__cause__ or e  # a refusal around it says that nothing was written
+        _say(
+            f"fr: warning: the epic's change has landed as {landed[0][:12]}, but fr could not "
+            f"finish what it does after that ({why})"
+        )
+        return landed[0]
+
+
+def _land(
+    repo_root: Path, build: Build, message: str, retry: bool, landed: list[str]
+) -> str | None:
+    """`commit_epic`, which puts the commit into *landed* as soon as the remote has it."""
     h = home(repo_root)
     attempts = ATTEMPTS if retry else 1
     with _private(h) as checkout, _writers_turn(h):
@@ -498,6 +489,9 @@ def commit_epic(repo_root: Path, build: Build, message: str, *, retry: bool) -> 
                         raise EpicRootRefused(f"{pending}; nothing was written")
                 head = _commit(checkout, message)
             if _push(h, head, base):
+                landed.append(head)
+                # unless another session has fetched it, or something newer, already
+                _git(h.worktree, "update-ref", h.tracking, head, base)
                 _move_forward(h, head)
                 return head
             moved = fetch(h)

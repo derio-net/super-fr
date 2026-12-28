@@ -50,7 +50,8 @@ def unpublished(checkout: Path, top: str, tracking: str, slug: str | None = None
     for raw in _git(checkout, [*literal, *dirty]).split(b"\0"):
         if raw:
             name = raw[3:].decode("utf-8", "surrogateescape")
-            note(name, f"{name.removeprefix(f'{prefix}/')} is uncommitted")
+            shown = raw[3:].decode("utf-8", "backslashreplace")  # a surrogate cannot be printed
+            note(name, f"{shown.removeprefix(f'{prefix}/')} is uncommitted")
     branch = f"refs/heads/{tracking.removeprefix('refs/remotes/origin/')}"
     tips = ["HEAD", *([branch] if unconverted.commit_of(checkout, branch) else [])]
     log = ["log", "-z", "--format=commit:%h", "--name-only", "--no-renames", "--no-show-signature",
