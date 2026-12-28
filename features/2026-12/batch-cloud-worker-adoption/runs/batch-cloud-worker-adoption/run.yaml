@@ -413,7 +413,7 @@ steps:
             code_tree: 934ffc101e7f0cbd71abe48010f143e3259f7bd717f67d345023e65106890876
             changes: []
             predecessor: ea35fc2034e57fc6211969fee2abf57ff36dd338450d1af714c423e3ea3d8a74
-            revision: ffe60d67341fde665217c3e48dbb65798b5a111dd7a45fe4ada8a0e7415331fc
+            revision: 7505cf241263ed0c042dd8116f43fbeb7a142ac618b43a6619350a3d4380e515
             transitions:
             - predecessor: cf54d9dbc58dea6846175f08364ba4208b60b91a97ea67c30571bea38214419b
               event: claim
@@ -427,6 +427,23 @@ steps:
                 tree: dbc8eaa835eb8dc251228628cabfe1594ac881ce05108bff9c4c8e0a9c72532c
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17
                 opened: '2026-12-28T02:09:53.504181+00:00'
+                session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+            - predecessor: ffe60d67341fde665217c3e48dbb65798b5a111dd7a45fe4ada8a0e7415331fc
+              event: fix-checked
+              results:
+                round: '1'
+                checker: Phase1FixCheckA
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=open,p1-r6=fixed,p1-r7=fixed,p1-r8=fixed,p1-r9=fixed,p1-r10=fixed,p1-r11=fixed,p1-r12=fixed,p1-r13=fixed,p1-r14=fixed,p1-r15=fixed,p1-r16=fixed,p1-r17=fixed
+                raised: p1-r18:in,p1-r19:in,p1-r20:in,p1-r21:in
+            - predecessor: ffe60d67341fde665217c3e48dbb65798b5a111dd7a45fe4ada8a0e7415331fc
+              event: fix-check
+              results:
+                round: '2'
+                from: 930bec3dee3f572829a94b3c62fa42947efcf72d
+                to: 9ba6ad5857f002e9b895108b684e89225f7acf5c
+                tree: 8756eee9a1f6abe2d6fc1b9fbc119fac51b5f8c4c1d7ffae7686cfd0bbafcbca
+                findings: p1-r4,p1-r5,p1-r18,p1-r19,p1-r20,p1-r21
+                opened: '2026-12-28T02:24:55.403288+00:00'
                 session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
             journaled: 13
           agent: Phase1Reviewer2289
