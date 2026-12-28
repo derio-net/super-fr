@@ -593,7 +593,7 @@ steps:
           fix_checks: 1:FixCheck2:a224bc089f9a..a29b44b755bd
   deliver:
     state: running
-    at: '2026-12-28T20:13:40+00:00'
+    at: '2026-12-28T20:53:32+00:00'
     units:
       step/deliver:
         attempts:
@@ -646,6 +646,60 @@ steps:
             changes: []
             predecessor: 6e03f30cdececb9bf169c83bf875dea7d5bfcf9530914c7f2adfdeae059d89a0
             revision: fa10c8c6f78c7abbdda24babc09a8f186eb88768116f2b20dfcd1e150cb561cb
+            transitions: []
+          harness: omp
+          session: c01ec32e-1156-48a5-998f-992b07e84f46
+          returned: '2026-12-28T20:53:32+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-28T20:53:32+00:00'
+          ticket:
+            id: 09e22a55883048189fc546311f26250a673b3e62e2fc12d76db125d083042cd6
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-cost-diagnostics
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-cloud-cost-diagnostics
+              plan: plan:2026-12-batch-cloud-cost-diagnostics--cloud-cost-diagnostics
+            effect: agent
+            inputs:
+              spec: 2159b83fd2e28e48a83ec32d305b635376c24e800d154054194fcbd9a8331057
+              plan: f583adccbb0ecd037f77af42e4160fdf2ba010b771b001205ea281ae575ef5e2
+            product_head: 51255807124c53dae5e655d58587534360be04f1
+            code_tree: af3ca09f8d925d8489016064c70e69eb1910a9f25177398fde5a1570cb2d2f93
+            changes: []
+            predecessor: 22e0c3e14cf5d4f4b976a06457825f9334b8addfb950d5ca72ac1a3cf285ad7e
+            revision: 4f0f52f4169947c9cb41c1a6143a97f523854a8484e9005fc1b94e4b83c82914
             transitions: []
           harness: omp
           session: c01ec32e-1156-48a5-998f-992b07e84f46
