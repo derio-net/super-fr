@@ -60,7 +60,55 @@ steps:
           returned: '2026-12-28T18:01:03+00:00'
           outcome: done
   plan:
-    state: pending
+    state: running
+    at: '2026-12-28T18:01:44+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-28T18:01:44+00:00'
+          ticket:
+            id: a2939ef44e29cf3a3df9d662f8ca40aa244d268a59a1fee0cdc7def08fc60e75
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-cost-diagnostics
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence:
+              - single-phase
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-cloud-cost-diagnostics
+            effect: agent
+            inputs:
+              spec: 1266af41fed4be9e3fbfca4f1f306970821c31e3cdb21b370b3d09f1e161af1b
+            product_head: 7f94aefe2f0cafd13518730b0772748c96baed89
+            code_tree: 097822f3cf1c914ca0b3ed26a34b3869bf75d479f72eb11eb1513b53722b4514
+            changes: []
+            predecessor: ffffc5cb52f1285d58149e2541393e6a146bbe032562e1a7090331b4de9859ed
+            revision: d8123dcbb283e95e25437f76a9d793b81cae2fea0ceae5a120582d41eee72566
+            transitions: []
+          harness: omp
+          session: c01ec32e-1156-48a5-998f-992b07e84f46
   spec-plan-review:
     state: pending
   plan-review:
