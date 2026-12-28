@@ -631,7 +631,8 @@ On **Claude Code, OpenCode and omp**, a session is on a run in three cases:
   `fr isolation attach` and `fr run start` bind the session that runs them. This is so even when
   `exec` runs a single read. A subagent's `fr isolation up` on Claude Code binds the session that
   started it. By contrast, `fr isolation status` binds nothing.
-- **Its own directory is inside an fr workspace.**
+- **Its own directory is inside an fr workspace.** On Claude Code that includes a Cloud
+  worker's own checkout adopted with a worker grant, while the grant holds.
 
 A subagent counts as the session that started it. When none of the three can be read, the command
 passes.
