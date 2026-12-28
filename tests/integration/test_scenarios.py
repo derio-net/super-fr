@@ -265,6 +265,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "session-evidence",
         "review-fix-check",
         "review-fix-check-refused",
+        "review-unusual-unrelated",
         "review-rounds-limit",
         "review-resumed-reviewer",
         "review-upgrade-in-flight",
