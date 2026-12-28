@@ -240,7 +240,52 @@ steps:
           returned: '2026-12-28T18:31:14+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-28T18:31:29+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-28T18:31:29+00:00'
+          ticket:
+            id: dc3c06f68aae6deb70ee544d43dbd4f25e6e60e35512204f4dd84ef8b34aa2c0
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-write-isolation
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-epic-write-isolation
+              plan: plan:2026-12-batch-epic-write-isolation--epic-write-isolation
+            effect: command
+            inputs:
+              spec: 2fac8f48b791dd6af69d0df73a322e46d5668ba1538149ecb5f7e105fc112d27
+              plan: bd1ac22a8bee66d640bd147a00ddc2977cb6f32ff5741b3dbe7e1fdfbc17989c
+            product_head: 3e9b6cf3836efd9fb30e2cfecf6a477cd77f26d8
+            code_tree: 06eb67c72c8c5cbb4dfa0f6421804fe7c1bb84bda32e3b545bb444719012245c
+            changes: []
+            predecessor: 5270056de470c655fd4878dd41ac83565b8f9755cf47abe639fddd0a80e99264
+            revision: 8da5a2778558b5c6ba3b92c88e5411d0b0d063a46ee432ac16df2775f7c77789
+            transitions: []
   implement:
     state: pending
     members:
