@@ -3,7 +3,7 @@ run: 2026-12-batch-review-unrelated
 workflow: fr-goal-light@2
 branch: feat/batch-review-unrelated
 started: '2026-12-28T00:27:05+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-28T17:56:47+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-28T17:57:29+00:00'
+    state: done
+    at: '2026-12-28T18:05:29+00:00'
+    emitted:
+      plan: plans/review-unrelated
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 7789f72b6b5a4a89c7842a6fb54692f88214ea510f14419f8a04d3f613e51714
+            receipt: a2cab44b0fb388deaac7a64a54daeb836a170d3a87ded1d8815659e079adf11b
+            results:
+              spec: 7789f72b6b5a4a89c7842a6fb54692f88214ea510f14419f8a04d3f613e51714
           harness: omp
           session: c3a22ece-62bc-47fe-bde1-de7f990511af
+          returned: '2026-12-28T18:05:29+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
