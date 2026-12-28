@@ -234,6 +234,42 @@ def test_a_fast_forward_to_the_branchs_own_merge_commit_names_no_landed_head(
     assert a.sha == tip and side in a.heads and a.landed_head is None
 
 
+@pytest.mark.parametrize("recorded", [True, False], ids=["recorded tip", "live tip"])
+def test_a_fast_forward_over_a_merge_nobody_pushed_names_no_landed_head(
+    quiet: CleanProduct, recorded: bool
+) -> None:
+    """`git pull` merged the pushed head into local work, and one more commit went on top: the
+    head that landed is that one, not the pulled head which the inner merge brought in."""
+    quiet.feature("a")
+    pulled = git(quiet.root, "rev-parse", "feat/a").strip()
+    git(quiet.root, "checkout", "-q", "-B", "feat/a", "main")
+    _commit(quiet.root, "local")
+    git(quiet.root, "merge", "-q", "--no-ff", "-m", "pull", pulled)
+    inner = git(quiet.root, "rev-parse", "HEAD").strip()
+    git(quiet.root, "checkout", "-q", quiet.home)
+    tip = quiet.push_more("a", "on top", record=recorded)
+    quiet.merge("a", ff=True)
+    if recorded:
+        quiet.delete_branch("a")
+    (a,) = quiet.view().features
+    assert a.sha == inner and {pulled, tip} == set(a.heads) and a.landed_head is None
+
+
+def test_a_branch_brought_up_to_main_after_its_merge_names_no_landed_head(
+    quiet: CleanProduct,
+) -> None:
+    """Its tip on the default branch's own line reads as a fast-forward while the ref is there."""
+    *_, third = quiet.three_heads("a")
+    sha = quiet.merge("a")
+    quiet.main_commit("main moves on\n")
+    git(quiet.root, "branch", "-q", "-f", "feat/a", "main")
+    git(quiet.root, "push", "-q", "origin", "feat/a")
+    (a,) = quiet.view().features
+    assert a.sha == sha and a.landed_head is None
+    quiet.delete_branch("a")
+    assert _landed(quiet) == third
+
+
 def test_an_octopus_merge_names_no_landed_head(quiet: CleanProduct) -> None:
     quiet.feature("a")
     git(quiet.root, "checkout", "-q", "-b", "other", "main")

@@ -125,8 +125,10 @@ class MergedFeature:
     """The head the merge landed at, set only from proof; None when it cannot be told. A forge's
     merge has its PR's, a corroborated record the one it names. A git merge has the second
     parent of the two-parent commit that introduced the feature, when that parent entered there
-    and was recorded before any merge record, and that commit is itself no known head (then a
-    fast-forward landed a merge the branch made)."""
+    and was recorded before any merge record, and no known head of the feature, recorded or
+    live, is on the default ref's own line there or later: one that is may have landed by a
+    fast-forward, over a merge the branch made. So a branch brought up to the default ref after
+    its merge has none while that ref is there."""
     evidence: tuple[str, ...] = ()
     """Those of `heads` that show this merge, in no promised order: the ones recorded before any
     merge record, or all of them when none is. A live ref or a later record may be of another
@@ -507,9 +509,8 @@ class _Line:
     ) -> str | None:
         """The head of *recorded* that the commit at *pos* merged, by the rule of
         `MergedFeature.landed_head`; *known* is every head of the feature."""
-        at = self.history[pos]
-        parents = self.graph.parents[at]
-        if at in known or len(parents) != 2:  # noqa: PLR2004
+        parents = self.graph.parents[self.history[pos]]
+        if len(parents) != 2 or any(self.index.get(h, -1) >= pos for h in known):  # noqa: PLR2004
             return None
         head = parents[1]
         return head if head in recorded and self.graph.entered[head] == pos else None
