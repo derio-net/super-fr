@@ -454,7 +454,11 @@ def _is_clean(root: Path, placement: str) -> bool:
 
 
 def reader_layout(product: Path, placement: str, root: Path | None = None) -> CleanLayout:
-    """`_reader_layout`, asked once in a `paths.one_reader_layout`."""
+    """The layout over the space *product* was moved to (`paths.moved_space`), whatever a CI
+    event, the checkout's HEAD or an earlier answer says; else `_reader_layout`, asked once in
+    a `paths.one_reader_layout`."""
+    if root is None and (moved := paths.moved_of(product)) is not None:
+        return clean_over(moved.space.usable().root, placement, product=Path(product))
     held = paths.held_reader_layouts()
     if held is None:
         return _reader_layout(product, placement, root)

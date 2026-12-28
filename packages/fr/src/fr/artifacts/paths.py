@@ -647,8 +647,60 @@ def sticky_refusal(recorded: str, current: str, source: str) -> SettingsError:
     )
 
 
+@dataclass(frozen=True)
+class MovedSpace:
+    """What an open `moved_space` answers for one product checkout."""
+
+    product: Path
+    space: ArtifactSpace
+    checkout: Path
+    """The checkout of the placement branch that the space is in; it is on no branch."""
+    ref: str
+    """The ref that the placement's pushed branch is known by, which *checkout* cannot say."""
+
+
+_MOVED: ContextVar[MovedSpace | None] = ContextVar("fr_moved_space", default=None)
+
+
+@contextmanager
+def moved_space(product: Path, space: ArtifactSpace, checkout: Path, ref: str) -> Iterator[None]:
+    """In this block, in this process, the artifacts of the product checkout *product* are in
+    *space*, for readers and for writers: a private checkout of the placement branch, where an
+    epic write is built and checked while other sessions use the shared one (spec
+    2026-12-batch-epic-write-isolation). What finds an artifact starts from the product
+    checkout, so nothing below has to be told of the move."""
+    moved = MovedSpace(Path(product).resolve(), space, Path(checkout).resolve(), ref)
+    token = _MOVED.set(moved)
+    try:
+        yield
+    finally:
+        _MOVED.reset(token)
+
+
+def moved_of(product: Path) -> MovedSpace | None:
+    """The open `moved_space` of the checkout *product*, or None."""
+    moved = _MOVED.get()
+    return moved if moved is not None and Path(product).resolve() == moved.product else None
+
+
+def moved_holding(path: Path) -> MovedSpace | None:
+    """The open `moved_space` whose checkout *path* is in, or None."""
+    moved = _MOVED.get()
+    if moved is None or not Path(path).resolve().is_relative_to(moved.checkout):
+        return None
+    return moved
+
+
 def space_for(repo_root: Path, *, create: bool = True) -> ArtifactSpace:
-    """The artifact space of the checkout at *repo_root*.
+    """The artifact space of the checkout at *repo_root*: the one it was moved to
+    (`moved_space`), else its placement's own (`placement_space`)."""
+    moved = moved_of(repo_root)
+    return moved.space if moved is not None else placement_space(repo_root, create=create)
+
+
+def placement_space(repo_root: Path, *, create: bool = True) -> ArtifactSpace:
+    """The space that the placement of the checkout at *repo_root* names, a `moved_space` or
+    not: for whoever asks about the shared checkout itself.
 
     Precedence: a stealth marker (R24: stealth is chosen per run and recorded in the
     workspace, so no command run there falls back to `repo`), then a valid `origin/fr`
