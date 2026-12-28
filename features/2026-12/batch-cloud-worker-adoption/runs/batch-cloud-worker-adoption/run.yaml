@@ -129,7 +129,54 @@ steps:
           reviewer: SpecReviewer2289
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
   plan:
-    state: pending
+    state: running
+    at: '2026-12-28T00:51:13+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-28T00:51:13+00:00'
+          ticket:
+            id: ab27b0423717fee5cd2d2186f8958e6e9f220d0371dd7f41955d3bc3bda1e4a5
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-worker-adoption
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-cloud-worker-adoption
+            effect: agent
+            inputs:
+              spec: e83e512823b1a7d7602a15f8689047c08c0dfb8941711e25cfbf44d0bb85d368
+            product_head: 7f94aefe2f0cafd13518730b0772748c96baed89
+            code_tree: 097822f3cf1c914ca0b3ed26a34b3869bf75d479f72eb11eb1513b53722b4514
+            changes: []
+            predecessor: 9330cb493139c59e466f325bcef2cc3c80ba451a1a1bebada2728ad035a34e54
+            revision: a55e974d631a9ed691b99e8b92ca098fa2689bc55e398fe9ea1a121a96ccf492
+            transitions: []
+          harness: omp
+          session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
   plan-review:
     state: pending
   implement:
