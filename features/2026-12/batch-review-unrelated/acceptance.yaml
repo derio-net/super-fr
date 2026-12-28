@@ -48,3 +48,12 @@ rows:
       way, still holds the round (p1-r18).'
     verify: candidate
     scenario: tests/scenarios/review-unusual-unrelated.sh
+amendments:
+  - row: review-unrelated-change-voids
+    op: set-status
+    base: 0
+    status: ci
+    notes: Built and reviewed; walked on the installed build. An unusual form of unrelated
+      holds the round since super-fr#2281 (row review-unusual-unrelated-holds).
+    why: Built and reviewed; walked on the installed build. An unusual form of unrelated
+      holds the round since super-fr#2281 (row review-unusual-unrelated-holds).
