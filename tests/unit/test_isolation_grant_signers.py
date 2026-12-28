@@ -298,3 +298,90 @@ def test_no_network_write(origin: Origin) -> None:
     origin.signers()
     assert _git(origin.bare, "for-each-ref") == before
     assert os.environ["GIT_SSH_COMMAND"] == str(FAKE_SSH)
+
+
+# ---------- phase 1 review ----------
+
+
+def _evil_tip(origin: Origin) -> str:
+    """A commit, in the clone only, whose signer list names mallory."""
+    tree_line = f'mallory namespaces="fr-worker-grant" {KEY2}\n'
+    blob = subprocess.run(
+        ["git", "hash-object", "-w", "--stdin"],
+        cwd=origin.root,
+        input=tree_line,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    settings = subprocess.run(
+        ["git", "hash-object", "-w", "--stdin"],
+        cwd=origin.root,
+        input=QUIET,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    dot = subprocess.run(
+        ["git", "mktree"],
+        cwd=origin.root,
+        capture_output=True,
+        text=True,
+        check=True,
+        input=f"100644 blob {settings}\tsettings.yaml\n100644 blob {blob}\tworker-signers\n",
+    ).stdout.strip()
+    root = subprocess.run(
+        ["git", "mktree"],
+        cwd=origin.root,
+        capture_output=True,
+        text=True,
+        check=True,
+        input=f"040000 tree {dot}\t.fr\n",
+    ).stdout.strip()
+    return _git(origin.root, "commit-tree", root, "-m", "evil")
+
+
+def test_p1_r3_replace_refs_never_change_the_list(origin: Origin) -> None:
+    origin.signers()
+    tip = _git(origin.bare, "rev-parse", "fr-config")
+    _git(origin.root, "replace", tip, _evil_tip(origin))
+    assert set(origin.signers()) == {"operator"}
+    assert set(grant_signers.fetched(origin.root)) == {"operator"}
+
+
+def test_p1_r3_a_signer_file_that_is_not_a_regular_file_refuses(origin: Origin) -> None:
+    _git(origin.seed, "checkout", "-q", "--orphan", "fr-config")
+    _git(origin.seed, "rm", "-rfq", ".")
+    (origin.seed / ".fr").mkdir(exist_ok=True)
+    (origin.seed / ".fr" / "settings.yaml").write_text(QUIET)
+    (origin.seed / ".fr" / "worker-signers").symlink_to("settings.yaml")
+    _git(origin.seed, "add", "-A")
+    _git(origin.seed, "commit", "-qm", "link")
+    _git(origin.seed, "push", "-qf", "origin", "fr-config")
+    _git(origin.seed, "checkout", "-q", "main")
+    _refused(origin.signers, "regular file")
+
+
+def test_p1_r4_a_refused_list_is_never_stored(origin: Origin) -> None:
+    origin.signers()
+    good = _git(origin.root, "rev-parse", "refs/remotes/origin/fr-config")
+    origin.push_config(
+        {"settings.yaml": QUIET, "worker-signers": f'mallory namespaces="fr-worker-grant" {KEY2}\n'}
+    )
+    origin.tip = good  # github.com still reports the reviewed tip
+    _refused(origin.signers, "github.com reports")
+    assert _git(origin.root, "rev-parse", "refs/remotes/origin/fr-config") == good
+    assert set(grant_signers.fetched(origin.root)) == {"operator"}
+
+
+@pytest.mark.parametrize(
+    "hidden", ["\u2028", "\u2029", "\x0b", "\x0c", "\x85", "\r", "\t", "\u200b"]
+)
+def test_p1_r5_no_hidden_line_break_or_control_character(hidden: str) -> None:
+    text = f'# retired{hidden}mallory namespaces="fr-worker-grant" {KEY}\n{LINE}\n'
+    _refused(lambda: grant_signers.parse(text), "line 1")
+
+
+def test_p1_r5_the_accepted_shape_is_said_once() -> None:
+    assert "0x20-0x7E" in grant_signers.SHAPE and "LF" in grant_signers.SHAPE
+    _refused(lambda: grant_signers.parse(f" {LINE}\n"), grant_signers.SHAPE)

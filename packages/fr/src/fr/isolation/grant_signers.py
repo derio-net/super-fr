@@ -5,16 +5,20 @@ in OpenSSH's allowed-signers format, limited to the grant namespace:
 
     operator namespaces="fr-worker-grant" ssh-ed25519 AAAA...
 
-A line of any other shape, a wildcard name or a name used twice refuses the whole file.
-Adding a signer (the S4 Router, say) is one reviewed line on `fr-config`.
+The accepted shape is `SHAPE`, the one statement of it (the shell guard must accept exactly
+the same files). A line of any other shape, a character outside it anywhere, a wildcard
+name or a name used twice refuses the whole file. Adding a signer (the S4 Router, say) is
+one reviewed line on `fr-config`.
 
 `verified` is what adopting a checkout reads: the repo from the origin (a github.com URL,
 or in a Cloud session a loopback proxy URL ending in `owner/name`), its own fetch of
 `fr-config`, the branch's rules and tip read from github.com alone (`trust.GithubRules`,
 never a service declaration or an owner snapshot), and the fetched commit must be that tip.
 `fr.config.protection.fetch_tip` is not used: it keys on the whole URL path, which behind a
-proxy names the wrong repo. `fetched` is the offline read of the last fetched tip, for
-checks that make no network call. Grants work under the quiet placement only.
+proxy names the wrong repo. The fetch lands in a private ref, and the tracking ref moves only
+to the verified tip, so a refused list is never stored. `fetched` is the offline read of the
+last fetched tip, for checks that make no network call. Every read ignores replace refs and
+takes only a regular file. Grants work under the quiet placement only.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from __future__ import annotations
 import base64
 import binascii
 import re
+import secrets
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
@@ -34,6 +39,7 @@ from fr.isolation.runner import Runner, subprocess_runner
 from fr.isolation.types import IsolationError
 
 FILE: Final = rel("worker-signers")
+_NO_REPLACE: Final = "--no-replace-objects"
 TRACKING_REF: Final = f"refs/remotes/origin/{CONFIG_BRANCH}"
 _TIMEOUT_S: Final = 30
 _KEY_TYPES: Final = (
@@ -45,6 +51,12 @@ _KEY_TYPES: Final = (
     "sk-ecdsa-sha2-nistp256@openssh.com",
     "ssh-rsa",
 )
+SHAPE: Final = (
+    "only printable ASCII (0x20-0x7E) and LF; split on LF, each line is empty, a comment "
+    f'starting with `#`, or exactly `<name> namespaces="{NAMESPACE}" <key type> <base64 key>` '
+    "with single spaces"
+)
+"""The accepted shape of the signer file, stated once."""
 _LINE = re.compile(
     rf'(?P<name>\S+) namespaces="{re.escape(NAMESPACE)}" '
     rf"(?P<type>{'|'.join(map(re.escape, _KEY_TYPES))}) (?P<blob>[A-Za-z0-9+/]+={{0,2}})"
@@ -65,17 +77,21 @@ def _key_holds(kind: str, blob: str) -> bool:
 
 
 def parse(text: str) -> dict[str, str]:
-    """name -> its whole line; blank lines and `#` comments are skipped."""
+    """name -> its whole line, for a file of exactly `SHAPE`."""
+    for at, char in enumerate(text):
+        if char != "\n" and not " " <= char <= "~":
+            raise IsolationError(
+                f"{FILE} line {text.count(chr(10), 0, at) + 1} holds {char!r}, and the file "
+                f"must be {SHAPE}; fr reads no signer from it"
+            )
     found: dict[str, str] = {}
-    for number, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
+    for number, line in enumerate(text.split("\n"), 1):
         if not line or line.startswith("#"):
             continue
         m = _LINE.fullmatch(line)
         if m is None or not _key_holds(m["type"], m["blob"]):
             raise IsolationError(
-                f'{FILE} line {number} is not `<name> namespaces="{NAMESPACE}" <key type> '
-                "<key>`; fr reads no signer from it"
+                f"{FILE} line {number} is not of the shape {SHAPE}; fr reads no signer from it"
             )
         name = m["name"]
         if _WILDCARD.search(name):
@@ -150,50 +166,82 @@ def _require_quiet(root: Path) -> None:
         )
 
 
-def _list_at(run: Runner, root: Path, rev: str) -> dict[str, str]:
-    text = _out(run, root, "show", f"{rev}:{FILE}")
-    if text is None:
+def unavailable(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -> str | None:
+    """Why no grant can adopt *root* at all (R2: a GitHub origin under quiet), or None."""
+    if origin_repo(root, env, run) is None:
+        return (
+            "worker grants work for a GitHub repository only, and this origin is neither a "
+            "github.com URL nor a Cloud session's loopback proxy"
+        )
+    try:
+        _require_quiet(root)
+    except IsolationError as exc:
+        return str(exc)
+    return None
+
+
+def _list_at(run: Runner, root: Path, sha: str) -> dict[str, str]:
+    """The list in commit *sha*: a regular file, read without replace refs."""
+    entry = _out(run, root, _NO_REPLACE, "ls-tree", sha, "--", f":(literal){FILE}")
+    if entry is None:
+        raise IsolationError(f"cannot read {FILE} at {CONFIG_BRANCH} {sha}")
+    if not entry.strip():
         raise IsolationError(
-            f"{CONFIG_BRANCH} holds no {FILE} at {rev}, so nobody may sign a worker grant; "
+            f"{CONFIG_BRANCH} holds no {FILE} at {sha}, so nobody may sign a worker grant; "
             "list a signer there through a reviewed change"
         )
+    if not entry.startswith(("100644 blob ", "100755 blob ")):
+        raise IsolationError(f"{FILE} at {CONFIG_BRANCH} {sha} is not a regular file")
+    blob = entry.partition("\t")[0].split()[2]
+    try:
+        text = _out(run, root, _NO_REPLACE, "cat-file", "blob", blob)
+    except ValueError as exc:  # not UTF-8: outside the shape anyway
+        raise IsolationError(f"{FILE} at {sha} is not text of the shape {SHAPE}") from exc
+    if text is None:
+        raise IsolationError(f"cannot read {FILE} at {CONFIG_BRANCH} {sha}")
     return parse(text)
 
 
 def fetched(root: Path, run: Runner = subprocess_runner) -> dict[str, str]:
     """The signers at the last fetched `fr-config`, read offline."""
     _require_quiet(root)
-    return _list_at(run, root, TRACKING_REF)
+    sha = (_out(run, root, "rev-parse", "--verify", "--quiet", TRACKING_REF) or "").strip()
+    if not sha:
+        raise IsolationError(f"{CONFIG_BRANCH} was never fetched here, so no signer is known")
+    return _list_at(run, root, sha)
 
 
 def verified(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -> dict[str, str]:
     """The signers at `fr-config`'s fresh tip, only while github.com enforces the rule on it
     and reports that very tip (R2)."""
-    from fr.config import protection, trust
-
     repo = origin_repo(root, env, run)
     if repo is None:
         raise IsolationError(
             "the origin is not a GitHub repository fr can name (a github.com URL, or a Cloud "
             "session's loopback proxy), so no signer list can be checked"
         )
+    # A private ref, and no opportunistic update (`--refmap=`): nothing a check may still
+    # refuse reaches the tracking ref that offline checks read.
+    scratch = f"refs/fr-grant/fetch-{secrets.token_hex(6)}"
+    try:
+        return _verified_at(run, root, repo, scratch)
+    finally:
+        run(["git", "update-ref", "-d", scratch], cwd=root, timeout=_TIMEOUT_S)
+
+
+def _verified_at(run: Runner, root: Path, repo: str, scratch: str) -> dict[str, str]:
+    from fr.config import protection, trust
+
     done = run_network(
         run,
         root,
-        [
-            "git",
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "origin",
-            f"+refs/heads/{CONFIG_BRANCH}:{TRACKING_REF}",
-        ],
+        ["git", "fetch", "--quiet", "--no-tags", "--refmap=", "origin"]
+        + [f"+refs/heads/{CONFIG_BRANCH}:{scratch}"],
     )
     if done.returncode != 0:
         raise IsolationError(
             f"cannot fetch {CONFIG_BRANCH} from origin, so no signer list was read"
         )
-    _require_quiet(root)
     try:
         answer = protection.branch_protection(trust.GithubRules(), repo, CONFIG_BRANCH)
         tip = trust._branch(repo, CONFIG_BRANCH)["commit"]["sha"]
@@ -206,10 +254,13 @@ def verified(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner
             f"{CONFIG_BRANCH} on github.com/{repo} is not protected ({answer.reason}), so its "
             f"{FILE} proves nothing; {protection.fix_text(CONFIG_BRANCH)}"
         )
-    have = (_out(run, root, "rev-parse", "--verify", "--quiet", TRACKING_REF) or "").strip()
+    have = (_out(run, root, "rev-parse", "--verify", "--quiet", scratch) or "").strip()
     if have != tip:
         raise IsolationError(
             f"the fetched {CONFIG_BRANCH} is {have or 'missing'}, not {tip}, the commit "
             "github.com reports: the origin serves something else"
         )
+    if _out(run, root, "update-ref", TRACKING_REF, tip) is None:
+        raise IsolationError(f"cannot record the verified {CONFIG_BRANCH} tip {tip}")
+    _require_quiet(root)
     return _list_at(run, root, tip)
