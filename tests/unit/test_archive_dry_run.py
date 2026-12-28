@@ -15,12 +15,14 @@ from typing import Any
 import pytest
 from fr import archive_followups as af
 from fr import archive_preview as ap
+from fr import scratch
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import archive_cmd
 from fr.ghclient import GhClient
 from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.placement.forge_guard import StealthForgeGuard, StealthForgeWriteError
+from fr.scratch import scratch_root
 from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
@@ -157,7 +159,7 @@ def test_a_stale_scratch_worktree_is_pruned_first(tmp_path: Path) -> None:
     repo = _world(tmp_path)
     dead = subprocess.Popen(["true"])
     dead.wait()
-    stale = Path(ap.scratch_root()) / f"fr-archive-dry-run-{dead.pid}"
+    stale = Path(scratch_root()) / f"fr-archive-dry-run-{dead.pid}"
     _git(repo, "worktree", "add", "-q", "--detach", str(stale), "HEAD")
     assert stale.exists()
     with ap.scratch_checkout(repo):
@@ -469,7 +471,7 @@ def test_a_stale_scratch_whose_directory_is_gone_is_forgotten_by_its_own_path(
     repo = _world(tmp_path)
     dead = subprocess.Popen(["true"])
     dead.wait()
-    stale = Path(ap.scratch_root()) / f"fr-archive-dry-run-{dead.pid}"
+    stale = Path(scratch_root()) / f"fr-archive-dry-run-{dead.pid}"
     _git(repo, "worktree", "add", "-q", "--detach", str(stale), "HEAD")
     import shutil
 
@@ -559,7 +561,7 @@ def test_scratch_runs_no_hook_and_no_lfs_smudge(
             seen.append((list(argv), dict(k.get("env") or {})))
         return real_run(argv, *a, **k)
 
-    monkeypatch.setattr(ap.subprocess, "run", spy)
+    monkeypatch.setattr(scratch.subprocess, "run", spy)
     with ap.scratch_checkout(repo):
         pass
     assert not marker.exists()
