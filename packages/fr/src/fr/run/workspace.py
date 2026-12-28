@@ -87,7 +87,15 @@ def ensure_run_workspace(
     except IsolationError as e:
         raise RunWorkspaceError(str(e)) from e
     if adopted is not None:
-        # A granted record is never trusted alone: its marker and grant must hold (R7).
+        # A granted record is never trusted alone: a `granted` marker and its grant must
+        # hold (R7); a marker of any other mode satisfies nothing here.
+        held = marker_at(adopted.repo_root)
+        mode = held.get("mode") if held is not None else None
+        if held is not None and mode != "granted":
+            raise RunWorkspaceError(
+                f"{adopted.repo_root} is recorded as adopted with a worker grant but carries a "
+                f"`mode: {mode}` marker; fr will not start a run there"
+            )
         verdict = valid_workspace(adopted.repo_root, branch)
         if not verdict.ok:
             raise RunWorkspaceError(
@@ -121,7 +129,7 @@ def ensure_run_workspace(
         return Path(state.worktree)
 
     try:
-        require_grant(repo_root, branch, subprocess_runner, os.environ)  # R14
+        require_grant(repo_root, branch, subprocess_runner, os.environ, fetch=not no_fetch)  # R14
         extra = {"stealth": stealth} if stealth is not None else {}
         new_state = _select_target(repo_root).up(
             profile=None, branch=branch, no_fetch=no_fetch, **extra

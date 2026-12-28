@@ -30,6 +30,7 @@ from typing import Any, Final
 from fr.artifacts.atomic import write_text_atomic
 from fr.isolation import grant
 from fr.isolation.branchrefs import _main_worktree_root, fetch_placement, run_network
+from fr.isolation.grant_signers import TRACKING_REF
 from fr.isolation.marker import MARKER as _MARKER
 from fr.isolation.preserve import TeardownReport
 from fr.isolation.reap import GcAction
@@ -119,7 +120,9 @@ def held_problem(
     return grant.problem(signed, facts, signers, _now())
 
 
-def require_grant(root: Path, branch: str, run: Runner, env: Mapping[str, str]) -> None:
+def require_grant(
+    root: Path, branch: str, run: Runner, env: Mapping[str, str], *, fetch: bool = True
+) -> None:
     """R14: in a Cloud session whose primary checkout is on *branch*, a second checkout of
     it is impossible, so `up` needs a grant. Refuse before git is asked, with the request.
     A preparer's external marker adopts the checkout instead, as it does today."""
@@ -133,7 +136,7 @@ def require_grant(root: Path, branch: str, run: Runner, env: Mapping[str, str]) 
     primary = _main_worktree_root(Path(root))
     if grant.branch_of(run, primary) != branch:
         return
-    why = unavailable(primary, env, run)
+    why = unavailable(primary, env, run, fetch=fetch)
     if why is not None:
         raise IsolationError(
             f"{branch} is checked out in this Cloud session's primary checkout {primary}, so git "
@@ -157,7 +160,7 @@ class Adoption:
 
     primary: Path
     branch: str | None
-    """The adopted branch; None when the marker and records name more than one."""
+    """The adopted branch; None when the marker and records name none, or more than one."""
     problem: str | None
     """Why fr cannot use it as it is (an unreadable marker, several branches), with the way out."""
 
@@ -182,6 +185,8 @@ def adoption(root: Path, run: Runner) -> Adoption | None:
     recorded = marker.get("branch") if marked and marker is not None else None
     if isinstance(recorded, str) and recorded:
         branches.add(recorded)
+    # No branch at all (a marker without one, no record) is unknown, not several: a valid
+    # grant given to `up` names it and replaces the marker.
     branch = next(iter(branches)) if len(branches) == 1 else None
     again = (
         f"`fr isolation up --branch {shlex.quote(branch)} --grant <grant>`"
@@ -194,7 +199,7 @@ def adoption(root: Path, run: Runner) -> Adoption | None:
             f"{unreadable}, and {primary} is adopted with a worker grant: fr will use it for no "
             f"mode; remove {primary / _MARKER} and run {again} with the operator's grant"
         )
-    elif branch is None:
+    elif len(branches) > 1:
         problem = (
             f"{primary} is recorded as adopted for several branches "
             f"({', '.join(sorted(branches))}); `fr isolation down --branch <b>` each, then "
@@ -219,7 +224,7 @@ def claim(
         return GrantedTarget(top, run, grant_word)
     if found.problem is not None:
         raise IsolationError(found.problem)
-    if found.branch != branch:
+    if found.branch is not None and found.branch != branch:
         raise IsolationError(
             f"{found.primary} is adopted with a worker grant for {found.branch!r}; fr will not "
             f"use it for {branch!r}, and it stays on its branch"
@@ -359,12 +364,21 @@ class GrantedTarget:
         if named != branch:
             raise IsolationError(f"the grant is for branch {named!r}, not {branch!r}")
         g = self._require(signed, verified(self.repo_root, self.env, self.run))
+        tip = self._config_tip()  # `verified` just set it to the tip github.com reported
         placement = fetch_placement(
             self.repo_root,
             branch,
             no_fetch,
             lambda argv: run_network(self.run, self.repo_root, argv),
         )
+        if self._config_tip() != tip:
+            # The switch fetch moved fr-config past the checked tip: put the checked one back
+            # for the offline checks, and adopt nothing.
+            self.run(["git", "update-ref", TRACKING_REF, tip], cwd=self.repo_root, timeout=30)
+            raise IsolationError(
+                f"origin's {TRACKING_REF.rsplit('/', 1)[-1]} changed while the grant was being "
+                "checked; nothing was adopted — run `up` again"
+            )
         if profile is not None:
             print(f"[fr] note: --profile {profile!r} ignored in granted mode.", file=sys.stderr)
         state = carried_state(
@@ -377,6 +391,14 @@ class GrantedTarget:
             file=sys.stderr,
         )
         return state
+
+    def _config_tip(self) -> str:
+        done = self.run(
+            ["git", "rev-parse", "--verify", "--quiet", TRACKING_REF],
+            cwd=self.repo_root,
+            timeout=30,
+        )
+        return (done.stdout or "").strip() if done.returncode == 0 else ""
 
     def _record(self, state: IsolationState, placement: str, signed: grant.SignedGrant) -> None:
         """The marker, written whole, then the record; a failure restores the marker that was

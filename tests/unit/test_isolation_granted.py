@@ -26,6 +26,7 @@ from fr.run.workspace import RunWorkspaceError, ensure_run_workspace
 from typer.testing import CliRunner
 
 from tests.unit.test_isolation_external import RecordingRunner
+from tests.unit.test_isolation_grant_signers import QUIET as QUIET_TEXT
 from tests.unit.test_isolation_grant_signers import SLUG, Origin
 
 SESSION = "cse_worker1"
@@ -498,3 +499,87 @@ def test_p1_r17_a_slug_held_by_another_branch_refuses(world: World) -> None:
     assert code == 2 and "slug" in out, out
     assert load_state(world.root, "feat__x") == other
     assert not (world.root / ".fr-isolation").exists()
+
+
+def test_p1_r18_a_clone_without_fr_config_still_gets_the_request(world: World) -> None:
+    _git(world.root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+    code, out = world.fr("up", "--branch", BRANCH, "--no-fetch")
+    assert code == 2 and g.REQUEST_PREFIX in out, out
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 2 and g.REQUEST_PREFIX in out, out
+    with pytest.raises(RunWorkspaceError, match=g.REQUEST_PREFIX):
+        ensure_run_workspace(world.root, BRANCH, no_fetch=True)
+
+
+def test_p1_r18_the_offline_reader_says_it_cannot_tell(world: World) -> None:
+    from fr.isolation.grant_signers import fetched
+    from fr.isolation.types import IsolationError
+
+    _git(world.root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+    with pytest.raises(IsolationError, match="never fetched"):
+        fetched(world.root)
+
+
+def test_p1_r19_an_undecodable_record_is_skipped_and_named(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.isolation.types import list_states, state_dir
+
+    assert _up(world, "--grant", world.word())[0] == 0
+    capsys.readouterr()
+    bad = state_dir(world.root) / "feat__broken.json"
+    bad.write_bytes(b'{"target": "granted", "branch": "\xff"}')
+    assert [s.branch for s in list_states(world.root)] == [BRANCH]
+    err = capsys.readouterr().err
+    assert str(bad) in err and "worker grant" in err
+    assert granted.adoption(world.root, world.runner) is not None
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 0, out
+
+
+def test_p1_r20_only_a_granted_marker_satisfies_a_granted_record(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    world.now += 25 * 3600
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "1")
+    marker = {"toplevel": str(world.root), "branch": "feat/zzz", "mode": "external"}
+    (world.root / ".fr-isolation").write_text(json.dumps(marker))
+    with pytest.raises(RunWorkspaceError, match="granted"):
+        ensure_run_workspace(world.root, BRANCH)
+
+
+def test_p1_r21_a_marker_with_no_branch_is_repaired_by_a_valid_grant(world: World) -> None:
+    from fr.isolation.types import delete_state
+
+    word = world.word()
+    assert _up(world, "--grant", word)[0] == 0
+    delete_state(world.root, BRANCH)
+    data = world.marker()
+    data["branch"] = ""
+    (world.root / ".fr-isolation").write_text(json.dumps(data))
+    with pytest.raises(RunWorkspaceError):
+        ensure_run_workspace(world.root, BRANCH)
+    code, out = _up(world, "--grant", word)
+    assert code == 0, out
+    assert world.marker()["branch"] == BRANCH
+
+
+def test_p1_r4_a_list_changed_after_verification_is_not_kept(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`up`'s own switch fetch, after the signer check, must not leave an unverified
+    `fr-config` where the offline checks read it."""
+    real = granted.fetch_placement
+
+    def origin_changes(*args: object, **kw: object) -> str:
+        world.origin.push_config({"settings.yaml": QUIET_TEXT, "worker-signers": "# swapped\n"})
+        return real(*args, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(granted, "fetch_placement", origin_changes)
+    before = _git(world.origin.bare, "rev-parse", "fr-config")
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "changed" in out, out
+    assert _git(world.root, "rev-parse", "refs/remotes/origin/fr-config") == before
+    assert not (world.root / ".fr-isolation").exists()
+    assert load_state(world.root, BRANCH) is None

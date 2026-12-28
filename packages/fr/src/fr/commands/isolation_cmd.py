@@ -179,7 +179,7 @@ def _target_or_exit(repo: Path) -> Target:
         raise typer.Exit(2) from err
 
 
-def _up_target(repo: Path, branch: str, grant: str | None = None) -> Target:
+def _up_target(repo: Path, branch: str, grant: str | None = None, no_fetch: bool = False) -> Target:
     """The backend `up` runs. A worker grant given, or an adopted primary checkout
     (`granted.claim`, which refuses any other branch, R10), is `GrantedTarget` (a given
     grant may replace an expired one). A workspace
@@ -199,7 +199,7 @@ def _up_target(repo: Path, branch: str, grant: str | None = None) -> Target:
         existing = None
     if existing is not None:
         return _target_for(repo, existing)
-    require_grant(root, branch, _runner, os.environ)
+    require_grant(root, branch, _runner, os.environ, fetch=not no_fetch)
     return _target(repo)
 
 
@@ -449,7 +449,7 @@ def up(
 
             _acts_for.check(repo, branch, acts_for, extra.get("stealth"))
             extra["acts_for"] = acts_for  # written with the state and the marker (p3-r1)
-        state = _up_target(repo, branch, grant).up(
+        state = _up_target(repo, branch, grant, no_fetch).up(
             profile=profile, branch=branch, path=path, base=base, no_fetch=no_fetch, **extra
         )
         if resumed is not None and resume is not None:
