@@ -33,6 +33,10 @@ including cost, privacy and authority. The delivery boundaries are still open.
 Explore per-repository limits within shared host capacity and independent release
 progress across a scope unless repositories have an explicit dependency.
 
+Keep the local pages useful without event-driven execution, a webhook relay,
+remote identity infrastructure or a hosted deployment. Separate observation
+from remote delivery and from authority to act.
+
 
 ## Vocabulary
 
@@ -65,6 +69,7 @@ progress across a scope unless repositories have an explicit dependency.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
+| Q7 | Should local observation rely on generated reports, require a running local service, or use reports with an optional live reader for fresh details? | |
 
 ## Non-goals
 
