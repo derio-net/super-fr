@@ -201,3 +201,24 @@ def test_one_state_is_copied_once_and_the_copy_goes_at_the_exit(kind: str, tmp_p
     )  # fmt: skip
     assert done.returncode == 0, done.stdout + done.stderr
     assert not list(temporary.glob("fr-artifacts-*"))
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("leftover", ["docs/x.md", "closed.yaml", "committed"])
+def test_a_leftover_of_the_old_layout_does_not_make_the_epics_old(
+    leftover: str, kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r3: what else is read there goes through a conversion, the epics do not."""
+    fixture, _ = _behind(kind, tmp_path)
+    epics = paths.epic_write_root(fixture.root)
+    if leftover == "committed":
+        unpublished_commit(fixture, {epics / "closed.yaml": "[]\n"}, "old")
+    else:
+        (epics / leftover).parent.mkdir(exist_ok=True)
+        (epics / leftover).write_text("[]\n")
+    shown = _fr(fixture, monkeypatch, "journal", "render", "--scope", "epic", "--slug", "demo")
+    assert shown.exit_code == 0 and "d3" in shown.output, shown.output
+    checked = _fr(fixture, monkeypatch, "epic", "check", "--offline")
+    assert "demo, side ok" in checked.output, checked.output
+    status = _fr(fixture, monkeypatch, "epic", "status", "demo", "--offline")
+    assert "2026-12-others" in status.output, "a spec that is not published is still read"

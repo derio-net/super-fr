@@ -26,6 +26,7 @@ Pure of the CLI: no `typer`, no console, no `fr.commands`.
 from __future__ import annotations
 
 import atexit
+import copy
 import functools
 import hashlib
 import json
@@ -517,10 +518,12 @@ def _reader_layout(product: Path, placement: str, root: Path | None) -> CleanLay
         space = paths.ArtifactSpace(placement, root, None)
     elif event is None:
         space = paths.live_space(product)
+    # Where the epics are read from does not depend on what else the checkout holds: one name
+    # of the old layout there sends the rest through a conversion.
+    epics = _epics_beside(product, placement, space.root) if space and root is None else None
     if space is not None and space.refused is None and _is_clean(space.root, placement):
         layout = clean_over(space.root, placement, space.feature, product=product)
-        if root is None:
-            layout.epics_top = _epics_beside(product, placement, space.root)
+        layout.epics_top = epics
         return layout
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1] if ref else None
     if space is None:
@@ -554,7 +557,9 @@ def _reader_layout(product: Path, placement: str, root: Path | None) -> CleanLay
     branch = _branch_for(product) if space is not None and root is None else None
     heads = ((branch, None),) if branch else event or ()
     if space is not None and here == files == disk and history == pushed:
-        return _layout(space.root, placement, product, branch, converted=False)
+        layout = _layout(space.root, placement, product, branch, converted=False)
+        layout.epics_top = epics
+        return layout
     top = _copy(repo, here, base, history)
     key = (top, product, heads)
     if key not in _READ:
@@ -574,23 +579,33 @@ def _reader_layout(product: Path, placement: str, root: Path | None) -> CleanLay
                 layout.own_id = groups[0][0]
                 layout.candidates = tuple(groups)
         _READ[key] = layout
-    return _READ[key]
+    if epics is None:
+        return _READ[key]
+    read = copy.copy(_READ[key])  # the epics move on without the copy it is of
+    read.epics_top = epics
+    return read
 
 
 def _epics_beside(product: Path, placement: str, root: Path) -> Path | None:
     """Where a reader of *product* finds the epics when the shared checkout, whose root is
-    *root*, does not hold the version last fetched (`fr.placement.published_epics`)."""
+    *root*, does not hold the version last fetched (`fr.placement.published_epics`). None too
+    while the published branch is not in the clean layout, whose epics it is that are laid."""
     from fr.placement import published_epics
 
     if placement == paths.QUIET:
-        return published_epics.beside(root, "", paths.MEMORY_REF)
-    from fr.placement.stealth import _remote_ref, marker_tracking
+        checkout, base, ref = root, "", paths.MEMORY_REF
+    else:
+        from fr.placement.stealth import _remote_ref, marker_tracking
 
-    # the marker's branch, not HEAD's: somebody's rebase there may be unfinished
-    found = marker_tracking(product)
-    if found is None:
+        # the marker's branch, not HEAD's: somebody's rebase there may be unfinished
+        found = marker_tracking(product)
+        if found is None:
+            return None
+        checkout, base, ref = root.parent, root.name, _remote_ref(found[0])
+    published = commit_of(checkout, ref)
+    if not published or forms_at(checkout, published, base).form not in (CLEAN, EMPTY):
         return None
-    return published_epics.beside(root.parent, root.name, _remote_ref(found[0]))
+    return published_epics.beside(checkout, base, ref)
 
 
 def _ci_heads(product: Path, default: str | None) -> Heads | None:
