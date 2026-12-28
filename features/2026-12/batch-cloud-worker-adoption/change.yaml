@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: a Claude Code Cloud worker whose only checkout is on its branch adopts it in place with a grant the operator signs (fr isolation grant request and sign, fr isolation up --grant)
