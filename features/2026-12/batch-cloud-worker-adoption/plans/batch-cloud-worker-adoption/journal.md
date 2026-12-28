@@ -348,3 +348,89 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### p1-r24-resolved · finding [out-of-scope] · resolves p1-r24: When origin has no fr-config and the new fetch of fr fails, _placement ignores the failure and reports an old-location quiet repo as 'repo' (phase 1)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-cloud-worker-adoption-0ad27bfc2b08.
+
+<!-- fr:journal kind=decision scope=plan id=p2-shell-python-helper created=2026-12-28T17:01:03+00:00 phase=2 -->
+### p2-shell-python-helper · decision · The shell guard checks a grant with git and ssh-keygen in the shell and the rest in the resolved python3 (phase 2)
+
+`_fr_grant_check` (plugins/super-fr/hooks/lib/fr-isolation-decision.sh) runs git (refs looked
+up with `show-ref --verify --hash`, lists read by commit id with `--no-replace-objects`, a
+regular file only, bytes into a private `mktemp -d` directory removed by an EXIT trap) and
+`ssh-keygen -Y verify` through the library's resolvers (`FR_SSH_KEYGEN_CANDIDATES` is new).
+The checks git cannot answer (the grant's canonical text and fields, SHAPE read as bytes,
+the two-list intersection, the namespace, life, session, origin rule, checkout, linked,
+branch drift) run in the resolved python3 with `-I`, ported from grant.py and
+grant_signers.py with the same messages. With only jq resolvable the case refuses, named:
+a Cloud worker always has python3, and one engine keeps the table's answers equal.
+
+<!-- fr:journal kind=decision scope=plan id=p2-held-split created=2026-12-28T17:01:03+00:00 phase=2 -->
+### p2-held-split · decision · granted.held answers (authority, drift); held_problem composes it unchanged (phase 2)
+
+Phase 1 code changed without a behaviour change: `granted.held_problem` became
+`held(...) -> (authority, drift)` plus a two-line `held_problem`, so the shared table's
+Python engine reads the same split the shell guard makes (drift judged only once the grant
+gives authority). All phase 1 test files pass unedited.
+
+<!-- fr:journal kind=decision scope=plan id=p2-switch-off-on-load created=2026-12-28T17:01:03+00:00 phase=2 -->
+### p2-switch-off-on-load · decision · The library unsets FR_GRANTS_ACCEPTED and sets it to 0 when it loads; only the two Claude Code entry scripts set it to 1 (phase 2)
+
+`unset` drops an exported value, so no environment can turn grants on: the table runs every
+case through the library as Hermes loads it with `FR_GRANTS_ACCEPTED=1` in its environment,
+and the Hermes entry scripts refuse end to end (tests/unit/test_hooks_granted.py). OpenCode
+and omp go through marker.ts, which refuses the mode, held by the table in
+decision-cases.test.ts. The refusal names the reason via the new
+`fr_isolation_grant_reason`, which both Claude Code guards add to their deny.
+
+<!-- fr:journal kind=decision scope=plan id=p2-preflight-tmp created=2026-12-28T17:01:03+00:00 phase=2 -->
+### p2-preflight-tmp · decision · Every command of the Cloud preflight leads with `cd /tmp` or is an fr command the guard allows (phase 2)
+
+The skill arms the shell guard before the preflight runs, so `~/.local/bin/fr --version`,
+the `export PATH`, the doctor (`cd /tmp && fr cloud doctor --repo <checkout>`) and the
+setup script (saved to /tmp/fr-cloud-setup.sh, run with `cd /tmp && bash
+fr-cloud-setup.sh`) all lead with `cd /tmp`; `<checkout>` is the session's working
+directory, which the worker fills in. A test feeds each command span of the preflight to
+the real guard with a live sentinel. needs_action sentences sit on their own lines so the
+commands are never inside one.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-run-start-other-origin created=2026-12-28T17:01:03+00:00 phase=2 -->
+### p2-run-start-other-origin · discovery · fr run start fetches the switch before it judges a grant, so an origin naming another repo fails at the fetch first (phase 2)
+
+In cloud-grant-refuse.sh a checkout whose origin is set to another repo refuses `fr run
+start` with "origin is unreachable" (the fixture serves no such repo) before the grant is
+read; the scenario runs that case with `--no-fetch`, where the refusal names "for repo".
+Both refuse; only the reason differs with the network.
+
+<!-- fr:journal kind=finding scope=plan id=p2-guard-cost created=2026-12-28T17:01:03+00:00 phase=2 state=open review_scope=in -->
+### p2-guard-cost · finding [open] (reviewer: in scope) · Every guarded call in a granted checkout repeats the whole offline grant check (phase 2)
+
+The edit guard checks the grant twice per allowed edit (drift, then validity) and the shell
+guard once per Bash call during a pipeline: about ten git calls, one python3 and one
+ssh-keygen each. Its cost was not measured, here or in a Cloud container; a cache
+keyed on the marker, both ref tips and HEAD would cut it, at the price of a second place
+that decides.
+
+<!-- fr:journal kind=lens scope=plan id=lens-security-1 created=2026-12-28T17:01:03+00:00 phase=2 lens=security step=implement-phase -->
+### lens-security-1 · lens · the shell guard gains a write-authority path (signature, signer lists, origin rule) that must match Python exactly (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p1-docs-stale-resolved created=2026-12-28T17:01:03+00:00 phase=2 state=fixed resolves=p1-docs-stale -->
+### p1-docs-stale-resolved · finding [fixed] · resolves p1-docs-stale: fr docs check reports three pages stale for this branch (phase 2)
+
+docs/explainers/fr-isolation.md is edited (the granted mode, its checks and drift);
+docs/explainers/fr-audit.md and docs/reference/workflow-shapes.md still hold and are stamped
+in .docs-reviews/feat-batch-cloud-worker-adoption.yaml, with fr-triage, fr-wave-driver,
+herdr-control-sessions, omp and the explainer index that phase 2 reached too.
+`fr docs check --base origin/main` passes (39 pages current).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-28T17:01:03+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+The granted case is one subshell check in the library plus a python3 helper for the checks git does not answer; the only Python change is granted.held, the (authority, drift) split held_problem now composes, so the table drives the split the shell makes. The shell's copy of the grant and SHAPE rules is deliberate: a hook cannot import fr, and the shared table holds the two together.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-28T17:01:03+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+doctor --repo reuses cloud.repo_root_of, the brief's new lines sit in the existing preflight list, the setup script gained one line: nothing duplicated to fold.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-28T17:01:03+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+cloud-grant-refuse.sh reuses phase 1's _grant_fixture.sh, cloud-grant-live.sh follows herdr-opencode-live.sh's contract, and the rest is prose and mirrors regenerated by the sync scripts.
