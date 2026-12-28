@@ -331,7 +331,6 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     branch's tip and lands it in one pushed commit through `fr.epic.root.commit_epic`.
     How many artifacts it migrated (or would)."""
     from fr.artifacts.layout import layout_for
-    from fr.artifacts.paths import EPIC_ROOT_DIR
     from fr.artifacts.registry import placement_links
     from fr.artifacts.runner import run_migrations
     from fr.epic.root import at_tip, branch_name, commit_epic
@@ -360,18 +359,19 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     try:  # with --yes a link is judged as the remote has it, where it may be gone
         with at_tip(repo_root) if yes else nullcontext():
             layout = layout_for(repo_root, read_only=True)
-            links = [layout.name_of(link) for link in placement_links(repo_root)]
+            top = layout.epic_root
+            links = [p for p in placement_links(repo_root) if p.is_relative_to(top)]
+            named = [layout.name_of(link) for link in links]
     except SettingsError as e:
         raise refused(e) from e
-    for link in links:  # anyone can push one: named, and nobody's failure
-        if link.split("/")[0] == EPIC_ROOT_DIR:
-            typer.echo(f"  not migrated (epic root): {link} is a link; remove it")
-            if link == EPIC_ROOT_DIR:
-                return 0  # what is behind it is no epic
+    for name in named:  # anyone can push one: named, and nobody's failure
+        typer.echo(f"  not migrated (epic root): {name} is a link; remove it")
+    if top in links:
+        return 0  # what is behind it is no epic
     if not yes:
-        top = _epic_root(repo_root)
-        assert top is not None
-        report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))
+        shared = _epic_root(repo_root)
+        assert shared is not None
+        report = run_migrations(repo_root, dry_run=True, owned=owned_below(shared))
         for action in report.applied:
             typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
         return len(report.applied)

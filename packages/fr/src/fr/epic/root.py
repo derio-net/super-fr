@@ -98,12 +98,11 @@ def home(repo_root: Path) -> Home:
     placement = paths.outside_repo(root)
     there = placement is not None and paths.placement_home(root, placement) is not None
     space = paths.placement_space(root, create=not there)
-    epic_root = space.root / paths.EPIC_ROOT_DIR
     if space.placement == paths.QUIET:
         from fr.placement.quiet import QUIET_BRANCH, check_repo
 
         check_repo(root, space.root)
-        return Home(space.root, epic_root, QUIET_BRANCH)
+        return Home(space.root, _epics_of(space), QUIET_BRANCH)
     if space.placement == paths.STEALTH:
         from fr.placement import stealth
 
@@ -111,11 +110,17 @@ def home(repo_root: Path) -> Home:
         if found is None:
             raise EpicRootRefused("placement stealth: no tracking ref is recorded")
         stealth.check_privacy(found[0], stealth.origin_url(root), target_root=root)
-        return Home(stealth.tracking_root(space), epic_root, found[0].branch)
+        return Home(stealth.tracking_root(space), _epics_of(space), found[0].branch)
     raise EpicRootRefused(
         "the repo placement has no epic root: an epic there is a file on the branch, "
         "edited and committed like any other"
     )
+
+
+def _epics_of(space: paths.ArtifactSpace) -> Path:
+    """The epic root of *space*, also of one whose branch fr does not write as it stands
+    (`ArtifactSpace.refused`): the published tip is what a write is judged on."""
+    return layout_over(space.root, space.placement).epic_root
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -218,7 +223,7 @@ def _as_space(repo_root: Path, h: Home, checkout: Path) -> Iterator[Path]:
         why = refusal(placement, root, Path(repo_root), move=False)
         if why is not None:
             raise EpicRootRefused(why)
-        yield root / paths.EPIC_ROOT_DIR
+        yield _epics_of(space)
 
 
 @contextmanager

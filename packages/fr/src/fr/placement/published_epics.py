@@ -19,6 +19,7 @@ import shutil
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import tree_of
 from fr.artifacts.view import _git
 from fr.placement import unconverted
 
@@ -35,6 +36,7 @@ def unpublished(checkout: Path, top: str, tracking: str, slug: str | None = None
     the tree. With *slug*, that epic alone. The branch is asked as well as HEAD: while a rebase
     is under way HEAD holds only some of its commits."""
     below = f"{top}/{slug}" if slug is not None else top
+    prefix = top.rpartition("/")[0]
     literal = ["--literal-pathspecs", "-c", "core.quotePath=false"]
     found: dict[str, str] = {}
 
@@ -46,7 +48,7 @@ def unpublished(checkout: Path, top: str, tracking: str, slug: str | None = None
     for raw in _git(checkout, [*literal, *dirty]).split(b"\0"):
         if raw:
             name = raw[3:].decode("utf-8", "surrogateescape")
-            note(name, f"{paths.EPIC_ROOT_DIR}/{name.removeprefix(f'{top}/')} is uncommitted")
+            note(name, f"{name.removeprefix(f'{prefix}/')} is uncommitted")
     branch = f"refs/heads/{tracking.removeprefix('refs/remotes/origin/')}"
     tips = ["HEAD", *([branch] if unconverted.commit_of(checkout, branch) else [])]
     log = ["log", "-z", "--format=commit:%h", "--name-only", "--no-renames", *tips]
@@ -108,7 +110,7 @@ def beside(checkout: Path, base: str, tracking: str) -> Path | None:
     published = unconverted.commit_of(checkout, tracking)
     if not here or not published or here == published:
         return None
-    top = f"{base}/{paths.EPIC_ROOT_DIR}" if base else paths.EPIC_ROOT_DIR
+    top = tree_of(paths.QUIET, base).epics  # the clean layout's, under stealth too
     if _same_epics(checkout, top, here, published):
         return None
     files = _stamp(checkout / top)
@@ -133,7 +135,8 @@ def _lay(tmp: Path, checkout: Path, base: str, top: str, published: str, own: li
 
     unconverted.lay_files(tmp, checkout, published, top, prefix, keep=theirs)
     for slug in own:  # as it is here, a link still a link; gone when it was taken out here
-        src, dst = checkout / top / slug, tmp / paths.EPIC_ROOT_DIR / slug
+        name = f"{top}/{slug}"
+        src, dst = checkout / name, tmp / name.removeprefix(prefix)
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.is_dir() and not src.is_symlink():
             shutil.copytree(src, dst, symlinks=True)
