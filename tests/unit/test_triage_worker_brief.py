@@ -17,6 +17,9 @@ from fr.triage.model import Judgements
 
 from tests.unit.test_triage_batch_dispatch import JUDGEMENTS, MEMBERS, REPO, _facts
 
+# The guard test runs this checkout's own hook (through test_hooks_guard's helpers).
+pytestmark = pytest.mark.own_artifacts
+
 
 def _brief(runner: str | None, *, remedy: str | None = None) -> str:
     j = Judgements.model_validate(yaml.safe_load(JUDGEMENTS))
@@ -207,7 +210,7 @@ def test_each_preflight_command_passes_the_guard_and_runs_in_a_new_shell(tmp_pat
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     write_sentinel(tmp_path / "sentinels", repo)
-    from fr.triage.batch_dispatch import _cloud_preflight
+    from fr.triage.batch_cloud_brief import _cloud_preflight
 
     commands = _commands("\n".join(_cloud_preflight("feat/batch-lifecycle", None, repo=REPO)))
     brief = _brief("claude-cloud")
