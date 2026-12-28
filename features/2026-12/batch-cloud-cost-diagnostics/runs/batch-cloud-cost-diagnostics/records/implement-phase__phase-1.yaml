@@ -1,0 +1,85 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2026-12-batch-cloud-cost-diagnostics --step implement-phase --item phase/1 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2026-12/batch-cloud-cost-diagnostics/runs/batch-cloud-cost-diagnostics/records/implement-phase__phase-1.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 15
+run: 2026-12-batch-cloud-cost-diagnostics
+step: implement-phase
+item: phase/1
+ticket: b76902c5f2bf8e6572edaf2194daca3099643db37d224e6c5d75e6d1ce5579f3
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2]
+refactor:
+  P1.T1: "_cost gained one helper, _work_after, that reuses telemetry.message_groups and _is_real_model; nothing else in the reader changed shape, so there was nothing to clean"
+  P1.T2: "the field, its validator, the stamp and the migration each sit beside the code they extend (usage_unpriced_v3.py mirrors usage_split_v2.py); no duplication was left to remove"
+  P1.T4: "the scenario reuses _common.sh helpers and the pages only add prose; no code to clean"
+journal:
+  - kind: decision
+    id: p1-transcript-lookup-all-readers
+    phase: 1
+    title: "The recovery answer looks a session up in every reader by its exact id"
+    body: |
+      A usage entry does not record its own harness, and a capture's `harness` is the
+      capturing process's, not the session's. So `fr.usage.unpriced.transcript_here` asks
+      every reader in turn, by exact session id (`fr.usage.sources.source_of`). A Claude
+      Code or omp file counts when it is found. An OpenCode or Hermes database counts only
+      when its reader finds the session in it. An empty id (the no-session placeholder) is
+      never looked up, because the Claude Code lookup would fall back to the calling session.
+  - kind: decision
+    id: p1-run-cmd-budget
+    phase: 1
+    title: "fr run cost's new lines come from fr.run.cost.price_notice; run_cmd.py shrank by 2 lines"
+    body: |
+      run_cmd.py was at its 4170-line budget. `price_notice(file, recomputed, total, run_id,
+      env)` returns the total cell (marked `(partial)`) and every line printed after the
+      tables, including the unread `unavailable:` lines it already printed. run_cmd keeps
+      one call and a two-line loop; it is now 4168 lines.
+  - kind: decision
+    id: p1-pr-cost-markdown-signature
+    phase: 1
+    title: "cost_markdown takes the run's live readings instead of the run id"
+    body: |
+      The run id fed only the old "`fr run cost` reads it afterwards" sentence, which is
+      gone. `cost_markdown(summary, phases, sessions)` gets the live readings
+      (`live_readings`, migrated captures left out) and appends `fr.usage.unpriced.pr_note`:
+      counts per reason, no session id.
+  - kind: decision
+    id: p1-report-cache-rule
+    phase: 1
+    title: "fr usage report keeps a cached copy only when it is priced or the session can no longer be read"
+    body: |
+      `_load` returns the cache when it has dollars. Otherwise it reads the session live and
+      uses that reading, priced or not, unless the live read is `unavailable`, in which case
+      the cache stays (R7).
+  - kind: decision
+    id: p1-archive-note
+    phase: 1
+    title: "fr archive's note names each unpriced session with its reason and keeps its next-archive promise"
+    body: |
+      `fr.usage.unpriced.archive_note` lists `session (reason)` and says the next
+      `fr archive` here, or `fr usage backfill`, prices it once the harness has written a
+      complete price. Its test now writes a real usage file: patching
+      `fr.usage.file.load_usage` before `fr.usage.capture` was first imported left the
+      patched function bound in capture and broke later tests in the same worker.
+  - kind: discovery
+    id: p1-migrate-preview
+    phase: 1
+    title: "The migrate preview named no file of this feature; nothing was applied"
+    body: |
+      `uv run fr migrate artifacts` (preview, after the 2 -> 3 bump) listed 194 other
+      features' after-merge usage files as "stale, another feature's, not migrated here" and
+      three epic journals (event-driven-a-la-carte, fr-operations,
+      metadata-off-product-branch) as "would migrate ... journal 6 -> 7". It did not name
+      this feature's usage file, which is already stamped `schema_version: 3` (a capture by
+      this branch's fr stamped it). Per the plan, `--yes` was not run. The first preview
+      attempt was refused with "another fr process is migrating this repository right now".
+  - kind: discovery
+    id: p1-t3-red-partial
+    phase: 1
+    title: "The pure tests of fr.usage.unpriced were first run after the module existed"
+    body: |
+      In T3 the module was written before its own unit tests were run, so
+      tests/unit/test_usage_unpriced.py was never observed red. The command-level tests
+      (test_run_cost_cmd, test_pr_body_cost, test_usage_report) were observed red (11
+      failures) before the wiring landed.
+resolves: []
+evidence: {}
