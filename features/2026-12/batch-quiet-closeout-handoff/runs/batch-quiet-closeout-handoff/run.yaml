@@ -569,8 +569,18 @@ steps:
             code_tree: 76df1474bd722f3dffc6efdcd68cc599607e31057cabe7ae7d8a60f0384206d1
             changes: []
             predecessor: db126c86be9f085dec97b3beb286baa60e18a78ac7ea8c54ac839f43425d415f
-            revision: 18cd46fc6c70a905b12ce14cce29d0a9550b2d2c0b21b0bd1ff778e3569df90a
-            transitions: []
+            revision: 388592f8ae2cfc6810eca9e32abee8bde1e2ddd2c438216f75f8c9e46baaf603
+            transitions:
+            - predecessor: 18cd46fc6c70a905b12ce14cce29d0a9550b2d2c0b21b0bd1ff778e3569df90a
+              event: fix-check
+              results:
+                round: '1'
+                from: fc4a5bff96926ecd0748f2b858e1e6ee01d5bd87
+                to: fce6aef057e312f74d5eebe68d5331786bbbba5a
+                tree: 5b2b8936b866bb1c6614111bcd8897910016623a81359443f214a26bb08add6b
+                findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
+                opened: '2026-12-28T22:14:37.780574+00:00'
+                session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
             journaled: 15
           harness: omp
           session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
