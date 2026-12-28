@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-write-isolation
 workflow: fr-goal@2
 branch: feat/batch-epic-write-isolation
 started: '2026-12-28T17:44:54+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -180,8 +180,10 @@ steps:
           reviewer: SpecReviewerTwo
           findings: s9,s10,s11,s12,s13,s14
   plan:
-    state: running
-    at: '2026-12-28T18:29:22+00:00'
+    state: done
+    at: '2026-12-28T18:31:14+00:00'
+    emitted:
+      plan: plans/epic-write-isolation
     units:
       step/plan:
         attempts:
@@ -230,8 +232,13 @@ steps:
               event: plan-table
               results:
                 spec: 2fac8f48b791dd6af69d0df73a322e46d5668ba1538149ecb5f7e105fc112d27
+            receipt: ece41dead5b8d539b089cb83f6e39858b88c6553332305352b2965652b74da3e
+            results:
+              spec: 2fac8f48b791dd6af69d0df73a322e46d5668ba1538149ecb5f7e105fc112d27
           harness: omp
           session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
+          returned: '2026-12-28T18:31:14+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
