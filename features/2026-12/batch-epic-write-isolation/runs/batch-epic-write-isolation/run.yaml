@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-write-isolation
 workflow: fr-goal@2
 branch: feat/batch-epic-write-isolation
 started: '2026-12-28T17:44:54+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -502,8 +502,11 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10
           fix_checks: 1:FixCheckerOne:b024c3e8dd85..266359217d10
   journal-check:
-    state: running
-    at: '2026-12-28T21:32:14+00:00'
+    state: done
+    at: '2026-12-28T21:32:25+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p1-r10
     units:
       step/journal-check:
         attempts:
@@ -548,6 +551,10 @@ steps:
             predecessor: 56a4d0a17270386a7b36f89adfd6856877e8b4fac4d1aa28f380d418751a1942
             revision: 519a5065d4d32a9d2db19405da987d1cab56ded7c46ec004e7eeb13d8d547999
             transitions: []
+            receipt: bd8df07959a8ff08ecf7cf5141b9f472e3fec85c680ef76d04de6799fd925617
+            results: {}
+          returned: '2026-12-28T21:32:25+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
