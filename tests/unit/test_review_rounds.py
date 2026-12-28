@@ -402,7 +402,8 @@ def _commits(start: str, end: str, form: str) -> list[str]:
 @pytest.mark.parametrize(
     ("form", "commits"),
     [*((w, "") for w in WARNINGS if w != "a dated path"), ("a dash", "no to:"),
-     ("a field", "to: HEAD"), ("a field", "six"), ("a dated path", "to: HEAD"), ("a dated path", "no to:")],
+     ("a field", "to: HEAD"), ("a field", "six"),
+     ("a dated path", "to: HEAD"), ("a dated path", "no to:")],
 )  # fmt: skip
 def test_a_warning_in_any_form_holds_the_round(phase: Flow, form: str, commits: str) -> None:
     start, end = _opened(phase, {FIX: "1\n", OTHER: "retry = 1\n", ACCEPTANCE: "x: 1\n"})
