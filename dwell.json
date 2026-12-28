@@ -37,8 +37,8 @@
       "column": "running",
       "column_since": "2026-12-28T00:29:56.505734Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-28T00:29:56.505734Z",
+      "wait": "you",
+      "wait_since": "2026-12-28T00:35:06.731575Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -47,6 +47,13 @@
           "start": "2026-12-27T23:27:00.719421Z",
           "end": "2026-12-28T00:29:56.505734Z",
           "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-28T00:29:56.505734Z",
+          "end": "2026-12-28T00:35:06.731575Z",
+          "first_seen": false
         }
       ],
       "truncated": false
@@ -55,18 +62,26 @@
       "column": "running",
       "column_since": "2026-12-28T00:29:56.505734Z",
       "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-28T00:29:56.505734Z",
-      "wait_first_seen": true,
-      "intervals": [],
+      "wait": "you",
+      "wait_since": "2026-12-28T00:35:06.731575Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-28T00:29:56.505734Z",
+          "end": "2026-12-28T00:35:06.731575Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "quiet-closeout-handoff": {
       "column": "running",
       "column_since": "2026-12-28T00:29:56.505734Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-28T00:29:56.505734Z",
+      "wait": "you",
+      "wait_since": "2026-12-28T00:35:06.731575Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -75,6 +90,13 @@
           "start": "2026-12-27T23:27:00.719421Z",
           "end": "2026-12-28T00:29:56.505734Z",
           "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-28T00:29:56.505734Z",
+          "end": "2026-12-28T00:35:06.731575Z",
+          "first_seen": false
         }
       ],
       "truncated": false
