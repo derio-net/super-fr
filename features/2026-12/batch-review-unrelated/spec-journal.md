@@ -49,3 +49,6 @@ Taken from the issue's proposal and stated to the operator above the questions. 
 
 <!-- fr:journal kind=lens scope=spec id=lens-security-1 created=2026-12-28T17:55:56+00:00 lens=security step=brainstorm -->
 ### lens-security-1 · lens · the change closes a way around an independent review gate
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-review-unrelated--review-unrelated-p1 created=2026-12-28T18:02:45+00:00 -->
+### tier-2026-12-batch-review-unrelated--review-unrelated-p1 · decision · tier: the phase changes the gate every held review resolves through, where one missed case lets a change pass unreviewed
