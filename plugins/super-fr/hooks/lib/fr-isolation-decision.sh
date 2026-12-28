@@ -593,6 +593,461 @@ _fr_branch_drift() {
   [ -n "$_fr_head_branch" ] && [ "$_fr_head_branch" != "$_fr_marker_branch" ]
 }
 
+# --- worker grants (spec 2026-12-batch-cloud-worker-adoption R7-R9, R11) --------------
+#
+# A Cloud worker's primary checkout, adopted with a signed grant (`mode: granted`). Only the
+# two Claude Code guards accept it: this library resets the switch whenever it loads, and
+# an entry script turns it on AFTER sourcing, so no environment variable can (Hermes loads
+# the same library and refuses). The check is offline and is `fr.isolation.granted.held`:
+#   - the signers that count are the lines byte-equal in the list fr verified
+#     (`refs/fr/worker-signers`) AND in the last fetched one (`refs/remotes/origin/
+#     fr-config`; plan-journal p1-two-lists). Both refs are looked up exactly
+#     (`show-ref --verify`, never `rev-parse`, which falls back to a tag of that name),
+#     read by commit id without replace refs, a regular file of exactly
+#     `grant_signers.SHAPE`, read as bytes;
+#   - the grant: its canonical text, the marker's branch, the signature over the text as
+#     received (`ssh-keygen -Y verify`, namespace fr-worker-grant), its life, the Cloud
+#     session, the origin (`trust.origin`, or a loopback proxy in a Cloud session), the
+#     checkout's path, a primary checkout.
+# Drift (another branch, HEAD not descending from the revision) is a separate answer: it
+# refuses edits (`fr_isolation_drift_reason`) and leaves the shell open. Anything that cannot
+# be checked refuses, with its reason. git, ssh-keygen and python3 are the resolved ones.
+# tests/fixtures/isolation-decision-cases.json (`granted`) holds this, Python and marker.ts
+# (which refuses the mode) to one answer.
+unset FR_GRANTS_ACCEPTED
+FR_GRANTS_ACCEPTED=0
+
+FR_SSH_KEYGEN_BIN=""
+: "${FR_SSH_KEYGEN_CANDIDATES:=ssh-keygen /usr/bin/ssh-keygen /usr/local/bin/ssh-keygen /opt/homebrew/bin/ssh-keygen}"
+
+# returns 0 -> FR_SSH_KEYGEN_BIN set; 1 -> no ssh-keygen
+fr_ssh_keygen_resolve() {
+  [ -n "$FR_SSH_KEYGEN_BIN" ] && return 0
+  FR_SSH_KEYGEN_BIN=$(_fr_first_candidate "$FR_SSH_KEYGEN_CANDIDATES") || { FR_SSH_KEYGEN_BIN=""; return 1; }
+}
+
+_FR_GRANT_AGAIN='`fr isolation up --branch <branch> --grant <grant>` verifies the list again'
+
+# The checks that need no git, in `fr.isolation.grant` and `grant_signers` order (argv:
+# marker, why the lists cannot be read or "", private dir, toplevel, `remote get-url --all
+# origin`, `config --get-all remote.origin.url`, HEAD's branch or "", linked 0/1, verified
+# sha, fetched sha). Exit 3 with the reason; else writes text, sig and allowed into the dir
+# and prints: signer, the reason if the signature fails, the first later reason (life,
+# session, repo, checkout, linked) or "", branch drift or "", the revision. No single quote
+# may appear in it.
+_FR_GRANT_PY='
+import base64, binascii, json, os, posixpath, re, shlex, sys, time
+from urllib.parse import urlsplit
+
+marker_path, list_why, tmp, top, url, raw, head_branch, linked, own_sha, fetched_sha = sys.argv[1:11]
+NS = "fr-worker-grant"
+FILE = ".fr/worker-signers"
+AGAIN = "`fr isolation up --branch <branch> --grant <grant>` verifies the list again"
+PRE = top + " carries a `mode: granted` marker whose grant does not hold: "
+SHAPE = ("only printable ASCII (0x20-0x7E) and LF; split on LF, each line is empty, a comment "
+         "starting with `#`, or exactly `<name> namespaces=\"" + NS + "\" <key type> <base64 key>` "
+         "with single spaces")
+TYPES = ("ssh-ed25519", "sk-ssh-ed25519@openssh.com", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384",
+         "ecdsa-sha2-nistp521", "sk-ecdsa-sha2-nistp256@openssh.com", "ssh-rsa")
+LINE = re.compile("(?P<name>\\S+) namespaces=\"" + re.escape(NS) + "\" (?P<type>"
+                  + "|".join(map(re.escape, TYPES)) + ") (?P<blob>[A-Za-z0-9+/]+={0,2})")
+NAME = re.compile("[A-Za-z0-9][A-Za-z0-9._@+-]*")
+WILDCARD = re.compile("[*?,!]")
+SHA = re.compile("[0-9a-f]{40}|[0-9a-f]{64}")
+REPO = re.compile("[a-z0-9][a-z0-9._-]*/[a-z0-9._-]+")
+CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+SCP = re.compile("[^@/:]+@[^:/]+:(?P<path>.+)")
+ORIGIN = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)([^\s]+?)(?:\.git)?/?",
+                    re.ASCII | re.I)
+SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+")
+FIELDS = ("session", "repo", "checkout", "revision", "branch", "id", "issued", "expires", "v", "role")
+
+
+class No(Exception):
+    pass
+
+
+def no(why):
+    sys.stdout.write(why + "\n")
+    sys.exit(3)
+
+
+def text_field(name, value):
+    if not isinstance(value, str) or not value:
+        raise No("field %r must be a non-empty string" % name)
+    if CONTROL.search(value) or not value.isprintable():
+        raise No("field %r holds a control or invisible character" % name)
+    if name == "repo" and not REPO.fullmatch(value):
+        raise No("field \x27repo\x27 must be a lower-case owner/name, not %r" % value)
+    if name == "revision" and not SHA.fullmatch(value):
+        raise No("field \x27revision\x27 must be a full commit id, not %r" % value)
+    if name == "checkout" and (not value.startswith("/") or value.startswith("//") or "  " in value
+                               or posixpath.normpath(value) != value):
+        raise No("field \x27checkout\x27 must be a normalized absolute path, not %r" % value)
+    if name == "branch" and (value.startswith("-") or " " in value or ".." in value):
+        raise No("field \x27branch\x27 is not a branch name: %r" % value)
+
+
+def parse_grant(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise No("the grant text is not JSON")
+    if not isinstance(data, dict):
+        raise No("the grant text is not a JSON object")
+    missing = sorted(set(FIELDS) - set(data))
+    unknown = sorted(set(data) - set(FIELDS))
+    if missing:
+        raise No("the grant has no field " + ", ".join(map(repr, missing)))
+    if unknown:
+        raise No("the grant has an unknown field " + ", ".join(map(repr, unknown)))
+    for name in ("session", "repo", "checkout", "revision", "branch", "id", "role"):
+        text_field(name, data[name])
+    for name in ("issued", "expires", "v"):
+        if type(data[name]) is not int:
+            raise No("field %r must be an integer" % name)
+    if data["v"] != 1:
+        raise No("field \x27v\x27 is %s, and fr reads version 1" % data["v"])
+    if data["role"] != "worker":
+        raise No("field \x27role\x27 is %r, not \x27worker\x27" % data["role"])
+    if text != json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False):
+        raise No("the grant text is not in canonical form (sorted keys, no spaces)")
+    return data
+
+
+def key_holds(kind, blob):
+    try:
+        raw_key = base64.b64decode(blob, validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    size = int.from_bytes(raw_key[:4], "big")
+    return raw_key[4:4 + size] == kind.encode()
+
+
+def parse_list(path, sha):
+    with open(path, "rb") as fh:
+        data = fh.read()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise No("%s at %s is not text of the shape %s" % (FILE, sha, SHAPE))
+    for at, char in enumerate(text):
+        if char != "\n" and not " " <= char <= "~":
+            raise No("%s line %d holds %r, and the file must be %s; fr reads no signer from it"
+                     % (FILE, text.count("\n", 0, at) + 1, char, SHAPE))
+    found = {}
+    for number, line in enumerate(text.split("\n"), 1):
+        if not line or line.startswith("#"):
+            continue
+        m = LINE.fullmatch(line)
+        if m is None or not key_holds(m.group("type"), m.group("blob")):
+            raise No("%s line %d is not of the shape %s; fr reads no signer from it" % (FILE, number, SHAPE))
+        name = m.group("name")
+        if WILDCARD.search(name):
+            raise No("%s line %d names a wildcard signer (%r)" % (FILE, number, name))
+        if not NAME.fullmatch(name):
+            raise No("%s line %d: %r is not a signer name" % (FILE, number, name))
+        if name in found:
+            raise No("%s names the signer %r twice" % (FILE, name))
+        found[name] = line
+    if not found:
+        raise No("%s lists no signer" % FILE)
+    return found
+
+
+def namespace(signature):
+    body = "".join(x.strip() for x in signature.strip().splitlines() if not x.startswith("-----"))
+    try:
+        blob = base64.b64decode(body, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if not blob.startswith(b"SSHSIG"):
+        return None
+    at = 10
+    value = b""
+    for _ in range(2):
+        size = int.from_bytes(blob[at:at + 4], "big")
+        value = blob[at + 4:at + 4 + size]
+        if len(value) != size:
+            return None
+        at += 4 + size
+    try:
+        return value.decode()
+    except UnicodeDecodeError:
+        return None
+
+
+def bare(session):
+    for prefix in ("cse_", "session_"):
+        if session.startswith(prefix):
+            return session[len(prefix):]
+    return session
+
+
+def repo_of(value):
+    value = value.strip()
+    if "://" in value:
+        try:
+            path = urlsplit(value).path
+        except ValueError:
+            return None
+        if value.startswith("file:"):
+            return None
+    else:
+        m = SCP.fullmatch(value)
+        if m is None:
+            return None
+        path = m.group("path")
+    path = path.strip("/")
+    if path.endswith(".git"):
+        path = path[:-4]
+    parts = path.split("/")
+    return "/".join(parts[-2:]).lower() if len(parts) >= 2 and all(parts[-2:]) else None
+
+
+def origin_repo(cloud):
+    found = ORIGIN.fullmatch(url)
+    if found and SLUG.fullmatch(found.group(1)) and found.group(1).split("/")[1] not in (".", ".."):
+        if raw == url:
+            return found.group(1).lower()
+    if not cloud or not url or url != raw or "\n" in url:
+        return None
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or host not in ("127.0.0.1", "localhost", "::1"):
+        return None
+    return repo_of(url)
+
+
+try:
+    with open(marker_path, encoding="utf-8") as fh:
+        marker = json.load(fh)
+except (OSError, ValueError):
+    no(PRE + "the marker is unreadable")
+held = marker.get("grant") if isinstance(marker, dict) else None
+if not isinstance(held, dict) or set(held) != {"text", "signer", "signature"}:
+    no(PRE + "a signed grant holds exactly text, signer and signature")
+if not all(isinstance(held[n], str) and held[n] for n in ("text", "signer", "signature")):
+    no(PRE + "a signed grant\x27s text, signer and signature are strings")
+text, signer, signature = held["text"], held["signer"], held["signature"]
+try:
+    grant = parse_grant(text)
+    if list_why:
+        raise No(list_why)
+    try:
+        own = parse_list(os.path.join(tmp, "own"), own_sha)
+        current = parse_list(os.path.join(tmp, "fetched"), fetched_sha)
+    except No as exc:
+        raise No("%s; %s" % (exc, AGAIN))
+except No as exc:
+    no(PRE + str(exc))
+if marker.get("branch") != grant["branch"]:
+    no("%s\x27s marker names branch %r, but its grant is for %r" % (top, marker.get("branch"), grant["branch"]))
+signers = dict((n, x) for n, x in own.items() if current.get(n) == x)
+if signer not in signers:
+    no("the signer %r is not listed in .fr/worker-signers" % signer)
+found = namespace(signature)
+if found is None:
+    no("the grant\x27s signature is not an SSH signature")
+if found != NS:
+    no("the grant was signed for the namespace %r, not %r" % (found, NS))
+for name, body in (("allowed", signers[signer] + "\n"), ("sig", signature), ("text", text)):
+    fd = os.open(os.path.join(tmp, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(body.encode("utf-8"))
+
+now = int(time.time())
+cloud = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+session = (bare(os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID") or "") or None) if cloud else None
+repo = origin_repo(cloud)
+issued, expires = grant["issued"], grant["expires"]
+if expires <= issued or expires - issued > 72 * 3600:
+    after = "the grant\x27s life is not between 1 second and 72 hours"
+elif issued > now + 300:
+    after = "the grant was issued in the future (more than 5 minutes ahead of this clock)"
+elif now >= expires:
+    after = "the grant has expired; ask the operator for a new one"
+elif session is None:
+    after = "this is not a Claude Code Cloud session with a session id, and a grant names one"
+elif bare(grant["session"]) != session:
+    after = "the grant is for session %r, not this session %r" % (grant["session"], session)
+elif repo is None:
+    after = "the origin\x27s repo cannot be read, and a grant names one"
+elif grant["repo"] != repo:
+    after = "the grant is for repo %r, not the origin\x27s %r" % (grant["repo"], repo)
+elif grant["checkout"] != top:
+    after = "the grant is for the checkout %s, not %s" % (grant["checkout"], top)
+elif linked != "0":
+    after = "%s is a linked worktree; a grant adopts only a primary checkout" % top
+else:
+    after = ""
+drift = ""
+if head_branch and head_branch != grant["branch"]:
+    drift = "branch drift: the grant is for %r but HEAD is %r (`git switch %s` to return)" % (
+        grant["branch"], head_branch, shlex.quote(grant["branch"]))
+bad = ("the grant\x27s signature does not verify for signer %r (the text was changed, or it was "
+       "signed with another key)" % signer)
+sys.stdout.write("\n".join((signer, bad, after, drift, grant["revision"])) + "\n")
+'
+
+# _fr_grant_sha <toplevel> <full ref> — the commit id the ref names, looked up exactly.
+_fr_grant_sha() {
+  _fr_gs=$("$FR_GIT_BIN" -C "$1" show-ref --verify --hash "$2" 2>/dev/null) || return 1
+  case "$_fr_gs" in "" | *[!0-9a-f]*) return 1 ;; esac
+  case ${#_fr_gs} in 40 | 64) printf '%s\n' "$_fr_gs" ;; *) return 1 ;; esac
+}
+
+# _fr_grant_list <toplevel> <commit> <out> — the signer file at <commit> into <out>, a
+# regular file read without replace refs; prints why not and returns 1.
+_fr_grant_list() {
+  _fr_ge=$("$FR_GIT_BIN" --no-replace-objects -C "$1" ls-tree "$2" -- ':(literal).fr/worker-signers' 2>/dev/null) || {
+    printf '%s' "cannot read .fr/worker-signers at fr-config $2"
+    return 1
+  }
+  if [ -z "$_fr_ge" ]; then
+    printf '%s' "fr-config holds no .fr/worker-signers at $2, so nobody may sign a worker grant; list a signer there through a reviewed change"
+    return 1
+  fi
+  case "$_fr_ge" in
+    "100644 blob "* | "100755 blob "*) ;;
+    *)
+      printf '%s' ".fr/worker-signers at fr-config $2 is not a regular file"
+      return 1
+      ;;
+  esac
+  _fr_gb=${_fr_ge#* blob }
+  _fr_gb=${_fr_gb%%[[:space:]]*}
+  "$FR_GIT_BIN" --no-replace-objects -C "$1" cat-file blob "$_fr_gb" >"$3" 2>/dev/null || {
+    printf '%s' "cannot read .fr/worker-signers at fr-config $2"
+    return 1
+  }
+}
+
+# _fr_grant_quiet <toplevel> — 0 under the quiet placement; else sets _fr_gq to why.
+_fr_grant_quiet() {
+  _fr_gpl=$(fr_json_file_field "$1/.fr-isolation" placement) || _fr_gpl=""
+  if [ "$_fr_gpl" = stealth ]; then
+    _fr_gq="worker grants work under the quiet placement only, and this repo is under 'stealth': no signer list can be read"
+    return 1
+  fi
+  if _fr_read_switch "$1" && _fr_switch_enabled "$_fr_switch"; then
+    [ "$_fr_live" -eq 1 ] && [ "$_fr_canon" = "placement: quiet" ] && return 0
+    _fr_gq="cannot read this repo's placement: its quiet switch is not the one line \`placement: quiet\`"
+    return 1
+  fi
+  _fr_gq="worker grants work under the quiet placement only, and this repo is under 'repo': no signer list can be read"
+  return 1
+}
+
+# _fr_grant_check <resolved toplevel> [drift]
+#   Prints why the `mode: granted` marker there gives no authority and returns 1; with
+#   `drift`, prints why the checkout drifted and returns 2; else returns 0, printing nothing.
+#   A subshell, so its private directory is removed on every way out.
+_fr_grant_check() (
+  _fr_gt=$1
+  _fr_gpre="$_fr_gt carries a \`mode: granted\` marker whose grant does not hold"
+  if [ "$FR_GRANTS_ACCEPTED" != 1 ]; then
+    printf '%s\n' "$_fr_gpre: a granted checkout is used only by the Claude Code guards, and this harness refuses it"
+    exit 1
+  fi
+  if ! fr_git_resolve; then
+    printf '%s\n' "$_fr_gpre: git cannot be resolved, so the grant cannot be checked"
+    exit 1
+  fi
+  if ! fr_json_resolve || [ "$FR_JSON_KIND" != python3 ]; then
+    printf '%s\n' "$_fr_gpre: python3 cannot be resolved, so the grant cannot be checked"
+    exit 1
+  fi
+  _fr_gdir=$(mktemp -d "${TMPDIR:-/tmp}/fr-grant.XXXXXX" 2>/dev/null) || {
+    printf '%s\n' "$_fr_gpre: no private temporary directory could be made, so the grant cannot be checked"
+    exit 1
+  }
+  trap 'rm -rf "$_fr_gdir"' EXIT
+  trap 'exit 1' HUP INT TERM
+
+  _fr_gwhy="" _fr_gown="" _fr_gfetched=""
+  if ! _fr_gfetched=$(_fr_grant_sha "$_fr_gt" refs/remotes/origin/fr-config); then
+    _fr_gwhy="fr-config was never fetched here, so no signer is known"
+  elif ! _fr_grant_quiet "$_fr_gt"; then
+    _fr_gwhy=$_fr_gq
+  elif ! _fr_gown=$(_fr_grant_sha "$_fr_gt" refs/fr/worker-signers); then
+    _fr_gwhy="no signer list was verified in this clone; $_FR_GRANT_AGAIN"
+  elif ! _fr_gwhy=$(_fr_grant_list "$_fr_gt" "$_fr_gown" "$_fr_gdir/own") ||
+    ! _fr_gwhy=$(_fr_grant_list "$_fr_gt" "$_fr_gfetched" "$_fr_gdir/fetched"); then
+    _fr_gwhy="$_fr_gwhy; $_FR_GRANT_AGAIN"
+  fi
+
+  _fr_gurl=$("$FR_GIT_BIN" -C "$_fr_gt" remote get-url --all origin 2>/dev/null) || _fr_gurl=""
+  _fr_graw=$("$FR_GIT_BIN" -C "$_fr_gt" config --get-all remote.origin.url 2>/dev/null) || _fr_graw=""
+  _fr_ghb=$("$FR_GIT_BIN" -C "$_fr_gt" symbolic-ref --quiet HEAD 2>/dev/null) || _fr_ghb=""
+  case "$_fr_ghb" in refs/heads/?*) _fr_ghb=${_fr_ghb#refs/heads/} ;; *) _fr_ghb="" ;; esac
+  _fr_glinked=1
+  if _fr_gc=$("$FR_GIT_BIN" -C "$_fr_gt" rev-parse --git-common-dir 2>/dev/null) &&
+    _fr_gg=$("$FR_GIT_BIN" -C "$_fr_gt" rev-parse --git-dir 2>/dev/null) &&
+    _fr_gc=$(cd "$_fr_gt" && cd "$_fr_gc" 2>/dev/null && pwd -P) &&
+    _fr_gg=$(cd "$_fr_gt" && cd "$_fr_gg" 2>/dev/null && pwd -P) &&
+    [ "$_fr_gc" = "$_fr_gg" ]; then
+    _fr_glinked=0
+  fi
+
+  _fr_grc=0
+  "$FR_JSON_BIN" -I -c "$_FR_GRANT_PY" "$_fr_gt/.fr-isolation" "$_fr_gwhy" "$_fr_gdir" "$_fr_gt" \
+    "$_fr_gurl" "$_fr_graw" "$_fr_ghb" "$_fr_glinked" "$_fr_gown" "$_fr_gfetched" \
+    >"$_fr_gdir/answer" 2>/dev/null || _fr_grc=$?
+  if [ "$_fr_grc" -eq 3 ]; then
+    cat "$_fr_gdir/answer"
+    exit 1
+  fi
+  if [ "$_fr_grc" -ne 0 ]; then
+    printf '%s\n' "$_fr_gpre: python3 failed while checking it"
+    exit 1
+  fi
+  {
+    IFS= read -r _fr_gsigner
+    IFS= read -r _fr_gbad
+    IFS= read -r _fr_gafter
+    IFS= read -r _fr_gdrift
+    IFS= read -r _fr_grev
+  } <"$_fr_gdir/answer"
+
+  if ! fr_ssh_keygen_resolve; then
+    printf '%s\n' "ssh-keygen is not installed here, so no grant can be checked (install openssh-client)"
+    exit 1
+  fi
+  if ! "$FR_SSH_KEYGEN_BIN" -Y verify -f "$_fr_gdir/allowed" -I "$_fr_gsigner" -n fr-worker-grant \
+    -s "$_fr_gdir/sig" <"$_fr_gdir/text" >/dev/null 2>&1; then
+    printf '%s\n' "$_fr_gbad"
+    exit 1
+  fi
+  if [ -n "$_fr_gafter" ]; then
+    printf '%s\n' "$_fr_gafter"
+    exit 1
+  fi
+  [ "${2:-}" = drift ] || exit 0
+
+  if [ -n "$_fr_gdrift" ]; then
+    printf '%s\n' "$_fr_gdrift"
+    exit 2
+  fi
+  _fr_ghead=$("$FR_GIT_BIN" -C "$_fr_gt" rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null) || _fr_ghead=""
+  _fr_ganc=2
+  if [ -n "$_fr_ghead" ] &&
+    "$FR_GIT_BIN" --no-replace-objects -C "$_fr_gt" cat-file -e "$_fr_grev^{commit}" 2>/dev/null; then
+    _fr_ganc=0
+    "$FR_GIT_BIN" --no-replace-objects -C "$_fr_gt" merge-base --is-ancestor "$_fr_grev" "$_fr_ghead" \
+      2>/dev/null || _fr_ganc=$?
+  fi
+  case "$_fr_ganc" in
+    0) exit 0 ;;
+    1) printf '%s\n' "HEAD does not descend from the assigned revision $_fr_grev" ;;
+    *) printf '%s\n' "fr cannot tell whether HEAD descends from the assigned revision $_fr_grev" ;;
+  esac
+  exit 2
+)
+
 _fr_marker_valid() {
   _fr_rtop=$1
   _fr_marker="$_fr_rtop/.fr-isolation"
@@ -616,6 +1071,10 @@ _fr_marker_valid() {
       ;;
     external)
       [ -f /.dockerenv ] || [ -f /run/.containerenv ] || [ -n "${KUBERNETES_SERVICE_HOST:-}" ]
+      ;;
+    granted)
+      # Authority only: drift keeps the shell open (fr_isolation_drift_reason judges it).
+      _fr_grant_check "$_fr_rtop" >/dev/null
       ;;
     *)
       return 1
@@ -807,9 +1266,42 @@ fr_isolation_drift_reason() {
   _fr_rtop=$(_fr_toplevel_of "$_fr_dir") || return 0
   [ -f "$_fr_rtop/.fr-isolation" ] || return 0
   _fr_mode=$(fr_json_file_field "$_fr_rtop/.fr-isolation" mode) || return 0
-  case "$_fr_mode" in worktree | "") ;; *) return 0 ;; esac
+  case "$_fr_mode" in
+    worktree | "") ;;
+    granted)
+      # Drift of a grant that gives authority (one that gives none is refused elsewhere).
+      _fr_grc=0
+      _fr_gdr=$(_fr_grant_check "$_fr_rtop" drift) || _fr_grc=$?
+      if [ "$_fr_grc" -eq 2 ]; then printf '%s\n' "$_fr_gdr"; fi
+      return 0
+      ;;
+    *) return 0 ;;
+  esac
   _fr_branch_drift "$_fr_rtop" || return 0
   printf '%s\n' "this workspace was registered for $_fr_marker_branch but has $_fr_head_branch checked out, so fr's state no longer describes it. Switch back with \`git switch $_fr_marker_branch\`; to keep working on $_fr_head_branch, then give it its own workspace with \`fr isolation up --branch $_fr_head_branch\`."
+}
+
+# fr_isolation_grant_reason <abs-path>
+#   Prints why the `mode: granted` marker of <abs-path>'s checkout gives no authority (a
+#   copied marker, a grant that does not hold, or a harness that refuses grants); prints
+#   nothing when there is no such marker or it holds. For the guards' deny messages.
+fr_isolation_grant_reason() {
+  _fr_dir=$(dirname "$1")
+  while [ ! -d "$_fr_dir" ] && [ "$_fr_dir" != "/" ] && [ "$_fr_dir" != "." ]; do
+    _fr_dir=$(dirname "$_fr_dir")
+  done
+  _fr_rtop=$(_fr_toplevel_of "$_fr_dir") || return 0
+  [ -f "$_fr_rtop/.fr-isolation" ] || return 0
+  _fr_mode=$(fr_json_file_field "$_fr_rtop/.fr-isolation" mode) || return 0
+  [ "$_fr_mode" = granted ] || return 0
+  _fr_recorded=$(fr_json_file_field "$_fr_rtop/.fr-isolation" toplevel) || _fr_recorded=""
+  _fr_rrecorded=$(cd "$_fr_recorded" 2>/dev/null && pwd -P) || _fr_rrecorded=$_fr_recorded
+  if [ "$_fr_rrecorded" != "$_fr_rtop" ]; then
+    printf '%s\n' "$_fr_rtop carries a \`mode: granted\` marker recorded for $_fr_recorded: it was copied here and gives no authority"
+    return 0
+  fi
+  _fr_gr=$(_fr_grant_check "$_fr_rtop") && return 0
+  printf '%s\n' "$_fr_gr"
 }
 
 # FR_SWITCH_DIFFER_NOTE — the sentence a deny appends when the two quiet switches differ

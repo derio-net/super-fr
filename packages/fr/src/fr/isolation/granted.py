@@ -95,28 +95,43 @@ def _marker_mode(root: Path) -> str | None:
     return str(data.get("mode") or "worktree") if data is not None else None
 
 
+def held(
+    root: Path,
+    marker: Mapping[str, Any],
+    env: Mapping[str, str] | None = None,
+    run: Runner = subprocess_runner,
+) -> tuple[str | None, str | None]:
+    """R7 for a `granted` marker at *root*, offline, split as the shell guard reads it:
+    (why it gives no authority, why the checkout drifted). Drift is judged only once the
+    grant gives authority; the signers are those of `grant_signers.fetched`."""
+    from fr.isolation.grant_signers import fetched
+
+    try:
+        signed = grant.SignedGrant.from_marker(marker.get("grant"))
+        parsed = grant.Grant.parse(signed.text)
+        signers = fetched(root, run)
+    except (grant.GrantError, IsolationError) as exc:
+        return f"{root} carries a `mode: granted` marker whose grant does not hold: {exc}", None
+    if marker.get("branch") != parsed.branch:
+        return (
+            f"{root}'s marker names branch {marker.get('branch')!r}, but its grant is for "
+            f"{parsed.branch!r}"
+        ), None
+    facts = grant.facts(root, os.environ if env is None else env, run)
+    why = grant.authority(signed, facts, signers, _now())
+    return (why, None) if why is not None else (None, grant.drift(parsed, facts))
+
+
 def held_problem(
     root: Path,
     marker: Mapping[str, Any],
     env: Mapping[str, str] | None = None,
     run: Runner = subprocess_runner,
 ) -> str | None:
-    """R7 for a `granted` marker at *root*, offline: its grant against the signers of the
-    last fetched `fr-config`. None when it holds, else why (authority first, then drift)."""
-    from fr.isolation.grant_signers import fetched
-
-    try:
-        signed = grant.SignedGrant.from_marker(marker.get("grant"))
-        named = grant.Grant.parse(signed.text).branch
-        signers = fetched(root, run)
-    except (grant.GrantError, IsolationError) as exc:
-        return f"{root} carries a `mode: granted` marker whose grant does not hold: {exc}"
-    if marker.get("branch") != named:
-        return (
-            f"{root}'s marker names branch {marker.get('branch')!r}, but its grant is for {named!r}"
-        )
-    facts = grant.facts(root, os.environ if env is None else env, run)
-    return grant.problem(signed, facts, signers, _now())
+    """R7 for a `granted` marker at *root*: None when it holds, else why (authority first,
+    then drift)."""
+    authority, drifted = held(root, marker, env, run)
+    return authority or drifted
 
 
 def require_grant(

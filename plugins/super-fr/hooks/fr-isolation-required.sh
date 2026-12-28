@@ -20,6 +20,9 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/fr-isolation-decision.sh
 . "$SCRIPT_DIR/lib/fr-isolation-decision.sh"
+# A Cloud worker's checkout adopted with a worker grant is a workspace here (the library
+# resets this on load, so only an entry script can turn it on; Hermes does not).
+FR_GRANTS_ACCEPTED=1
 
 # The deny is written by the resolved JSON parser (python3 or jq), never a bare
 # `jq`: under `set -eu` a missing jq used to abort the hook before it printed a
@@ -86,6 +89,11 @@ fi
 drift=$(fr_isolation_drift_reason "$file")
 if [ -n "$drift" ]; then
   deny "fr-isolation: edit to \`$file\` blocked — $drift (#553)"
+  exit 0
+fi
+grant=$(fr_isolation_grant_reason "$file")
+if [ -n "$grant" ]; then
+  deny "fr-isolation: edit to \`$file\` blocked — $grant. Ask the operator for a new grant and run \`fr isolation up --branch <branch> --grant <grant>\`. See ~/.claude/rules/fr-isolation-required.md."
   exit 0
 fi
 note=$(fr_switch_differ_note "$file")
