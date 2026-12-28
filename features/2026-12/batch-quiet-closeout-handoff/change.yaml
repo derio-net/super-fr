@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: A quiet close-out records the PR head that landed, and pickup reports a delivered run as complete from any checkout that can read its cursor
