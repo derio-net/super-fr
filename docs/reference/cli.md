@@ -142,6 +142,9 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr isolation detach`: Unbind a session (idempotent; exit 0 when nothing was bound).
   - `fr isolation verify-merge`: Verify a merged branch's changes actually reached the base branch.
   - `fr isolation gc`: Reconcile isolation workspaces host-wide.
+  - `fr isolation grant`: Worker grants: a signed statement that one Cloud session may use its checkout.
+    - `fr isolation grant request`: Print what a grant for this checkout would name; it gives no authority.
+    - `fr isolation grant sign`: Sign a worker's request at your terminal and print the one line to paste back.
 - `fr init`: Repo initialization: devcontainer profile scaffolding (driven by fr-init).
   - `fr init scaffold`: Write `.devcontainer/<profile>/`, its profile declaration entry and host secrets placeholders.
   - `fr init agents`: Render fr's two dispatched agents into .claude/agents/.

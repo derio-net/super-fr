@@ -16,6 +16,7 @@ from typing import Any, Protocol, cast
 import typer
 
 from fr.artifacts.paths import KIND_DIRS
+from fr.commands.isolation_grant_cmd import grant_app
 from fr.isolation import sessions as _sessions
 from fr.isolation.branchrefs import _main_worktree_root, current_default
 from fr.isolation.external import ExternalTarget
@@ -42,6 +43,7 @@ isolation_app = typer.Typer(
     help="Isolated workspaces: git worktree + devcontainer.",
     no_args_is_help=True,
 )
+isolation_app.add_typer(grant_app, name="grant")
 
 # Module-level runner seam so tests can monkeypatch every external call.
 _runner = subprocess_runner

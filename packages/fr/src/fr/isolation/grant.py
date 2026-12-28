@@ -323,6 +323,37 @@ def facts(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -
     )
 
 
+def request_for(f: Facts) -> Request:
+    """What a grant for the checkout *f* describes would name (R4); a checkout no grant can
+    name refuses (`GrantError`, the reason named)."""
+    if f.session is None:
+        raise GrantError(
+            "this is not a Claude Code Cloud session with a session id "
+            f"(CLAUDE_CODE_REMOTE=true and {SESSION_ENV}), and a grant names one"
+        )
+    if f.linked:
+        raise GrantError(f"{f.checkout} is a linked worktree; a grant adopts a primary checkout")
+    if f.branch is None:
+        raise GrantError("HEAD is detached; a grant names the branch the checkout is on")
+    if f.repo is None:
+        raise GrantError("the origin's repo cannot be read, and a grant names one")
+    if f.head is None:
+        raise GrantError("HEAD names no commit, and a grant names one")
+    return Request(f.session, f.repo, str(f.checkout), f.head, f.branch)
+
+
+def request_text(req: Request) -> str:
+    """The request as one word to paste plus a readable form, and what the operator runs."""
+    return (
+        f"{req.word()}\n{req.readable()}\n"
+        "The operator signs it on their own machine, from a clone of the repo:\n"
+        f"  fr isolation grant sign --request <the word above> --key <private key> "
+        f"--session {req.session} --branch {req.branch}\n"
+        "and pastes the line it prints back: "
+        f"fr isolation up --branch {req.branch} --grant <that line>"
+    )
+
+
 # ---------- ssh-keygen ----------
 
 
