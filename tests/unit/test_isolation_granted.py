@@ -791,7 +791,6 @@ def test_a_renewal_whose_write_fails_restores_the_old_marker(
     [
         (("--base", "HEAD"), "--base"),
         (("--stealth", "derio-net/track@main"), "--stealth"),
-        (("--acts-for", "feat/other"), "--acts-for"),
     ],
 )
 def test_a_grant_refuses_the_options_of_other_modes(
@@ -799,6 +798,17 @@ def test_a_grant_refuses_the_options_of_other_modes(
 ) -> None:
     code, out = _up(world, "--grant", world.word(), *extra)
     assert code == 2 and named in out, out
+    assert not (world.root / ".fr-isolation").exists()
+
+
+def test_a_grant_refuses_to_act_for_another_feature(world: World) -> None:
+    """The CLI's own --acts-for check refuses first for a feature branch; the target refuses
+    on its own for whatever reaches it."""
+    from fr.isolation.types import IsolationError
+
+    target = GrantedTarget(world.root, grant_word=world.word())
+    with pytest.raises(IsolationError, match="--acts-for"):
+        target.up(None, BRANCH, acts_for="feat/other")
     assert not (world.root / ".fr-isolation").exists()
 
 
