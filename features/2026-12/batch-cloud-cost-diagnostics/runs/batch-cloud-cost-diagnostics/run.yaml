@@ -246,7 +246,52 @@ steps:
           reviewer: SpecPlanReview2
           findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,first-review-s8,first-review-s9,s10
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-28T18:19:26+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-28T18:19:26+00:00'
+          ticket:
+            id: e618d74a9f50ece6410aa98c9d2caf4f0d9afe9105bd2ab05647f978cc001d78
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-cost-diagnostics
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-cloud-cost-diagnostics
+              plan: plan:2026-12-batch-cloud-cost-diagnostics--cloud-cost-diagnostics
+            effect: command
+            inputs:
+              spec: 2159b83fd2e28e48a83ec32d305b635376c24e800d154054194fcbd9a8331057
+              plan: 4c5622bea13d8e1aeb628a4c661aa638c6106ccab06794ecdc075261e6ef6c48
+            product_head: 3fe95659e18429aa7bdf21783131faaa5de1a4f5
+            code_tree: 097822f3cf1c914ca0b3ed26a34b3869bf75d479f72eb11eb1513b53722b4514
+            changes: []
+            predecessor: 4fcc67352b017ace9848e52cee6e43cd1328e0aea9c4ea5b94526dec1b3bf9d1
+            revision: 8c0d349e0d68504b8eecd068ce48b3fb12de0836ef64b6ee3dbe37c5ac4a72cb
+            transitions: []
   implement:
     state: pending
     members:
