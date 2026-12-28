@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-epic-write-isolation
+captures:
+- host: h-e51f28db
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-28T17:58:56+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
+    unavailable: reader failed

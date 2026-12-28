@@ -3,11 +3,14 @@ run: 2026-12-batch-epic-write-isolation
 workflow: fr-goal@2
 branch: feat/batch-epic-write-isolation
 started: '2026-12-28T17:44:54+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-28T17:45:18+00:00'
+    state: done
+    at: '2026-12-28T17:58:55+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 96ea8c7aac238129aa3a63a48226e47e55f72cac5d406b589d71863ac77785cb
             revision: a845477d226effdaf2ca9d0edce4274dad423931018a8f8368a6554e7f41c380
             transitions: []
+            receipt: a983f91c768ce71dc4bf97ae4f1499d5ea03341c1953aa79d47526e87ac754d7
+            results: {}
           harness: omp
           session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
+          returned: '2026-12-28T17:58:55+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:

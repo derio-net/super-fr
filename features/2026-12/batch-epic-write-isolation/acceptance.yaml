@@ -1,0 +1,61 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-epic-write-isolation
+repo: derio-net/super-fr
+rows:
+  - id: epic-write-beside-pending
+    capability: epics under quiet and stealth
+    acceptance: While another session's work is still unpublished on the shared placement
+      branch, an operator can record an epic decision, save an epic and create one;
+      only the epic change is published, the other session's commits, staged changes
+      and files stay as they were, and that session then publishes normally.
+    origin:
+    - spec:2026-12-batch-epic-write-isolation#R1
+    - spec:2026-12-batch-epic-write-isolation#R2
+    - spec:2026-12-batch-epic-write-isolation#R3
+    - spec:2026-12-batch-epic-write-isolation#R4
+    - spec:2026-12-batch-epic-write-isolation#R5
+    - spec:2026-12-batch-epic-write-isolation#R7
+    - spec:2026-12-batch-epic-write-isolation#R10
+    - spec:2026-12-batch-epic-write-isolation#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epics-pending.sh
+    issues:
+    - derio-net/super-fr#2285
+  - id: epic-write-races
+    capability: epics under quiet and stealth
+    acceptance: Beside unpublished work, two writers on one host, a remote that moves
+      and a rejected push never lose or double a journal entry, never overwrite a newer
+      edit of the same epic, and leave no half-made epic change behind.
+    origin:
+    - spec:2026-12-batch-epic-write-isolation#R3
+    - spec:2026-12-batch-epic-write-isolation#R6
+    - spec:2026-12-batch-epic-write-isolation#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    issues:
+    - derio-net/super-fr#2285
+  - id: epic-read-published
+    capability: epics under quiet and stealth
+    acceptance: An operator who records an epic decision while other work is unpublished
+      sees it at once in the epic's journal, checks and status, and can preview the
+      close or publish the epic.
+    origin:
+    - spec:2026-12-batch-epic-write-isolation#R8
+    - spec:2026-12-batch-epic-write-isolation#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epics-pending.sh
+    issues:
+    - derio-net/super-fr#2285
