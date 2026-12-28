@@ -1,0 +1,76 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-cloud-worker-adoption
+repo: derio-net/super-fr
+rows:
+  - id: cloud-grant-adopts-checkout
+    capability: Cloud workers
+    acceptance: A Cloud worker whose only checkout is already on its branch starts its
+      run there with a valid grant, fresh or resumed, and no second product worktree
+      or branch change is made.
+    origin:
+    - spec:2026-12-batch-cloud-worker-adoption#R6
+    - spec:2026-12-batch-cloud-worker-adoption#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/cloud-grant-adopt.sh
+  - id: cloud-grant-refuses-unproven
+    capability: Cloud workers
+    acceptance: A checkout with no grant, or with one that is copied, expired, from
+      an unlisted signer, or for another session, repo, checkout or branch, stays closed
+      to edits and to a run, and the refusal names what does not match.
+    origin:
+    - spec:2026-12-batch-cloud-worker-adoption#R7
+    - spec:2026-12-batch-cloud-worker-adoption#R8
+    - spec:2026-12-batch-cloud-worker-adoption#R9
+    - spec:2026-12-batch-cloud-worker-adoption#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/cloud-grant-refuse.sh
+  - id: cloud-grant-operator-signs
+    capability: Cloud workers
+    acceptance: Only a person at a terminal, with a key the repo lists through a reviewed
+      change, can authorize a worker, and only for the session and branch they launched.
+    origin:
+    - spec:2026-12-batch-cloud-worker-adoption#R2
+    - spec:2026-12-batch-cloud-worker-adoption#R3
+    - spec:2026-12-batch-cloud-worker-adoption#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/cloud-grant-sign.sh
+  - id: cloud-grant-teardown-ownership
+    capability: Cloud workers
+    acceptance: Ending or sweeping an adopted workspace never removes the checkout,
+      its branch or its files, and operations fr cannot do there are refused with the
+      reason.
+    origin:
+    - spec:2026-12-batch-cloud-worker-adoption#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/cloud-grant-adopt.sh
+  - id: cloud-grant-live-walk
+    capability: Cloud workers
+    acceptance: In a real disposable Cloud session, a worker asks for a grant, gets
+      it from the operator, delivers a draft pull request from its own checkout, and
+      continues after it is resumed.
+    origin:
+    - spec:2026-12-batch-cloud-worker-adoption#R6
+    - spec:2026-12-batch-cloud-worker-adoption#R12
+    - spec:2026-12-batch-cloud-worker-adoption#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: prerelease
+    scenario: tests/scenarios/cloud-grant-live.sh

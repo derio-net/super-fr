@@ -3,11 +3,14 @@ run: 2026-12-batch-cloud-worker-adoption
 workflow: fr-goal@2
 branch: feat/batch-cloud-worker-adoption
 started: '2026-12-28T00:31:23+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-28T00:31:40+00:00'
+    state: done
+    at: '2026-12-28T00:41:46+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 942d89661eb966b750a2c4ca3f636af1860f946b26743628d92b409377e54b69
             revision: eac087c0f69ff18787826f02b6a4903ac89b0cf8460773a93b6e91276876cd25
             transitions: []
+            receipt: 6a10bc1723f0f7ac98e3d673589593c9f8f436bf78e470ff0fdadfd89937c5d6
+            results: {}
           harness: omp
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+          returned: '2026-12-28T00:41:46+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
