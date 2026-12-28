@@ -259,3 +259,8 @@ run_kind: candidate
 owed_key: row:cloud-grant-live-walk
 
 The operator walks tests/scenarios/cloud-grant-live.sh with a pre-release of the branch feat/batch-cloud-worker-adoption, before the merge. It covers a fresh worker, a resumed worker and a rebuilt machine, up to a draft pull request on a disposable repository. The operator's public key must first be in that repository's .fr/worker-signers. Only a real session shows the origin the Cloud proxy gives, the session id the hooks see, and whether a rebuilt machine keeps the same path. The script starts nothing and removes nothing itself. The pull request stays a draft until the walk passes. Discharge: record the walk on the row cloud-grant-live-walk, then resolve this entry fixed.
+
+<!-- fr:journal kind=finding scope=spec id=cloud-grant-live-walk-owed-resolved created=2026-12-28T22:47:52+00:00 state=open resolves=cloud-grant-live-walk-owed filed_as=derio-net/super-fr#2299 -->
+### cloud-grant-live-walk-owed-resolved · finding [filed → derio-net/super-fr#2299] · resolves cloud-grant-live-walk-owed: Walk the worker grant in a real disposable Cloud session before PR 2296 merges
+
+Filed at deliver as derio-net/super-fr#2299; still owed until discharged.
