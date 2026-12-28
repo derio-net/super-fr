@@ -1,0 +1,191 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Epic writes from a private checkout, epic reads from the published tip
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - epic-write-beside-pending
+  - epic-write-races
+  - epic-read-published
+  tier: hard
+  files:
+  - packages/fr/src/fr/epic/*.py
+  - packages/fr/src/fr/artifacts/paths.py
+  - packages/fr/src/fr/artifacts/clean_layout.py
+  - packages/fr/src/fr/artifacts/registry.py
+  - packages/fr/src/fr/placement/*.py
+  - packages/fr/src/fr/git_policy/push.py
+  - packages/fr/src/fr/scratch.py
+  - packages/fr/src/fr/archive_preview.py
+  - packages/fr/src/fr/journal/model.py
+  - packages/fr/src/fr/record/apply.py
+  - packages/fr/src/fr/commands/epic_cmd.py
+  - packages/fr/src/fr/commands/journal_cmd.py
+  - packages/fr/src/fr/commands/migrate_cmd.py
+  - tests/**
+  - docs/**
+  - .docs-reviews/*.yaml
+  - .changes/feat-batch-epic-write-isolation.yaml
+  - AGENTS.md
+  estimate_lines: 1300
+tasks:
+- number: 1
+  title: 'scratch.py: a detached temporary worktree (spec R11)'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_scratch.py on a real git repo with a post-checkout hook that writes a file: `scratch.detached_worktree(repo, commit, prefix)` yields a detached worktree at the commit, runs no hook, is gone with its registration after the block, after an exception and after KeyboardInterrupt; `scratch.prune_stale(repo, prefix)` removes a registered one whose pid is dead and leaves one whose pid lives and every other worktree. Run `uv run pytest tests/unit/test_scratch.py -q --no-cov`; expect import errors.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: move scratch_root, SCRATCH_GIT_CONFIG, _env, _git, _alive, _scratch_pid, _remove and prune_stale out of fr/archive_preview.py into fr/scratch.py with the name prefix as a parameter (each caller its own prefix; two in one process must not collide: add a counter or random part the pid parser still reads). archive_preview uses them; no alias stays behind. Expect the new tests and `tests/unit -k archive_preview` green.
+  - id: P1.T1.S3
+    text: |-
+      REFACTOR: one implementation of the stale rule; patch targets in existing archive preview tests moved to fr.scratch.
+- number: 2
+  title: The moved space (spec 'Where build reads', R6, R10)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_moved_space.py, quiet and stealth (tests/unit/epic_root_repos.py): inside `paths.moved_space(product, space, checkout, ref)` `space_for`, `read_space`, `layout_for` (reader and writer) of the product answer below the private root; the same inside an open `one_reader_layout`, with GITHUB_ACTIONS event variables set as fr.queue_slot.ci_heads reads them, and from a product checkout with a detached HEAD; `own.pushed_name`/`pushed_ref` and `merged.pushed_ref`/`pushed_refs` name the tracking ref for a path in the private checkout; another product checkout is unaffected; after the block (exception too) everything answers as before. Expect failures.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: a ContextVar in fr/artifacts/paths.py holding the product's resolved root, the ArtifactSpace, the private checkout and the tracking ref; space_for and unconverted.reader_layout consult it first; own.pushed_name and merged.pushed_ref take the ref from it. Expect green.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: one accessor for 'is this path in the moved checkout'; no second copy of the containment test.
+- number: 3
+  title: commit_epic builds, commits and pushes from the private checkout (spec R1,
+    R2, R3, R5, R6, R7, R10, R11)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: extend tests/integration/test_epic_root_writer.py, each for quiet and stealth. Fixture `pending`: another feature's unpublished commit made through fr's own committer in the shared worktree, one staged file, one modified tracked file, one untracked file. After a landed write, after a refused build, after a declined push and after a moved remote with retry=False: HEAD, `git rev-list tracking..HEAD` ids, `git diff --cached`, `git diff` and the untracked file are byte-identical; the remote gained exactly one commit whose parent is the former tip and whose changed paths are the epic's (or nothing). Also: a rebase in progress in the shared worktree; a run's unpublished step boundary at the tip under quiet (build it as tests/unit/test_run_boundary*.py or the nearest existing boundary test does); the shared worktree's lock held by another process for the whole write; an unpublished commit and an uncommitted file of ANOTHER epic pass; the same epic's refuse naming the commit or the file, nothing pushed; with nothing pending the shared worktree is at the new tip afterwards and an unrelated uncommitted file is kept. Replace test_a_dirty_epic_root_or_unpushed_commit_refuses, and retire test_a_take_back_that_fails_says_so with the code it tested. Expect failures with 'holds commits that are not on the remote'.
+  - id: P1.T3.S2
+    text: |-
+      RED: tests/integration/test_epic_write_races.py: two processes append different journal entries to one epic beside pending work (both land, once each); two processes append the SAME id (one refuses, one entry); a remote move between build and push rebuilds and leaves one entry; three moves refuse with nothing written; a stale `fr epic save` whose newer version is only on the remote refuses and keeps the copy; a save whose epic is unchanged on the tip lands although the shared HEAD is behind. Assert no refusal text contains the temporary directory.
+  - id: P1.T3.S3
+    text: |-
+      GREEN: in fr/epic/root.py rewrite commit_epic as the spec's six steps: `home` (create=False when the shared place exists, unaffected by the moved space, privacy check kept), prune_stale plus detached_worktree, the epic writers' lock beside the shared worktree's lock (a bounded wait, a refusal that says another epic write is running), per attempt fetch (again on a lost race for the tracking ref) → `git reset --hard`/checkout of the private worktree to the tip and clean → build inside moved_space → `pending_on` per touched epic (looked for without the shared lock, confirmed under it) → commit in the private worktree with hooks off and signing as configured → push_ref_cas → tracking ref → move the shared worktree forward with git under `quiet.worktree_held(wait=False)`. Delete _to_tip, _put_back, to_tip and pending_change. Paths in an escaping exception's args become names on the branch in one place. Expect S1 and S2 green.
+  - id: P1.T3.S4
+    text: |-
+      GREEN: the callers. `save` compares with the private checkout's HEAD; close_plan asks pending_on; `create` returns names on the branch and `fr epic create` prints them; journal_cmd looks up an epic's journal path inside `checks` and otherwise through the reader's layout; epic_cmd._close_off_repo uses the reader's layout and the preview runs inside `at_tip`; migrate_cmd runs the link look and commit_epic with --yes inside `at_tip`, its report naming files on the branch; publish.can_save asks pending_on and publish.save checks the tip's text and writes the file build names. Expect tests/unit -k 'epic or journal_epic' green.
+  - id: P1.T3.S5
+    text: |-
+      REFACTOR: root.py split if it passes a readable size (writer apart from the verbs); module docstring rewritten to the new rule; no comment describes the old one.
+- number: 4
+  title: The owner publishes afterwards (spec R4)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/integration/test_epic_write_then_publish.py: after an epic write beside pending work, `fr push` from the owner's workspace lands the owner's commit and keeps the epic's; the same with a modified tracked file of a third feature in the shared worktree; the same for a run's step boundary through the run's own publication; a modified file that the new tip also changes refuses by name and moves nothing. Under stealth the owner's next recorded step lands both. An `fr epic` command and an epic-scope journal command leave the stealth clone's unpublished commit ids unchanged.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: git_policy.push.replay asks fr_worktree_problem(dirty=False); vouch.move names the overlapping files. Fix any remaining sync on the epic commands' path. Expect green, and tests/unit/test_push_quiet.py and test_quiet_push_vouches.py green.
+- number: 5
+  title: Epic reads show the published tip (spec R8, R9)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: tests/unit/test_epic_reads_published.py, quiet and stealth: with a pending feature commit in the shared worktree and a newer epic on the fetched ref, `fr journal render --scope epic`, `fr journal check --scope epic`, `fr epic check`, `status`, `render`, the close preview and `resolve_logical_at('epic:demo#D1')` read the published version; a pending feature's spec is still read; an epic with an unpublished change of its own is read from the shared worktree while another epic is read as published; `emitted`, `links`, `held`, `name_of`, `id_of` agree on names; a link in the published epics/ is refused by name; HEAD equal to the ref starts no git process for it; no worktree and no ref changes; the copy is gone at exit. `fr epic publish --yes` beside pending work records the ids.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: an optional second top for epics on CleanLayout and its making in placement/unconverted.py as the spec's 'What a read shows' says; journal render/check of an epic through the reader's layout; publish names its chart with name_of. Expect green, with tests/unit/test_clean_layout*.py, test_unconverted_read.py, test_fold_git_calls.py and test_tripwire_artifact_paths.py.
+  - id: P1.T5.S3
+    text: |-
+      REFACTOR: one helper in CleanLayout that says which top a path belongs to.
+- number: 6
+  title: Scenario, docs, rows, gate (spec R12, Verification)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      tests/scenarios/epics-pending.sh (style of epics-quiet.sh, _common.sh helpers), registered in tests/integration/test_scenarios.py: quiet and stealth walks of a pending commit plus staged and modified files, journal add, edit and save, create, another epic's pending change, the same epic's refusal, a declining pre-receive hook, no temporary path in any refusal, `journal render` and `epic check` showing the entry at once, then the owner's push. Run `uv run pytest -m '' tests/integration/test_scenarios.py -k epics_pending -q --no-cov`; expect it to pass.
+  - id: P1.T6.S2
+    text: |-
+      docs/epics.md: rewrite the numbered write steps, 'When the command stops', and add what refuses a write, what a read shows, and that nobody pushes or drops another session's commits; Simplified Technical English as the page has. AGENTS.md's fr/epic bullet if it describes the old write. `uv run fr docs check --base origin/main`: fix each finding by editing the page or one stamp in .docs-reviews/feat-batch-epic-write-isolation.yaml.
+  - id: P1.T6.S3
+    text: |-
+      Record's acceptance entries: the three rows to status ci with their unit/int level refs. `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, the mypy command of AGENTS.md, then the brief's fast tier last. All green.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

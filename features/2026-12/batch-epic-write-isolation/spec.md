@@ -226,3 +226,9 @@ R12 is held by `fr docs check`: `docs/epics.md` covers `fr/epic/**` and `epic_cm
 ## Test Plan
 
 Nothing to walk: every behaviour shows on disposable repositories before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-epic-write-isolation--epic-write-isolation | `derio-net/super-fr` | `2026-12-batch-epic-write-isolation--epic-write-isolation` | — |
