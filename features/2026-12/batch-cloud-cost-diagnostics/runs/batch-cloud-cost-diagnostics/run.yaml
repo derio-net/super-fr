@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-cost-diagnostics
 workflow: fr-goal-light@2
 branch: feat/batch-cloud-cost-diagnostics
 started: '2026-12-28T00:27:49+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-28T18:01:03+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-28T18:01:44+00:00'
+    state: done
+    at: '2026-12-28T18:04:31+00:00'
+    emitted:
+      plan: plans/cloud-cost-diagnostics
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 427c0205cb3a9430f4d89eaa12bb859ee2d722bdd4e0ddae8045a37b5bbefd53
+            receipt: e423dbc7d9376e498c0b007eb3940595bf782a4c90c3b0a7fa29f1ba989322b0
+            results:
+              spec: 427c0205cb3a9430f4d89eaa12bb859ee2d722bdd4e0ddae8045a37b5bbefd53
           harness: omp
           session: c01ec32e-1156-48a5-998f-992b07e84f46
+          returned: '2026-12-28T18:04:30+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
