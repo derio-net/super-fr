@@ -277,6 +277,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "quiet-config-trust",
         "cloud-grant-sign",
         "cloud-grant-adopt",
+        "cloud-grant-refuse",
+        "cloud-grant-live",
         "acceptance-reports-derived-published",
         "consumer-ci-pin",
         "herdr-closed-recovery-live",
@@ -476,6 +478,28 @@ def test_cloud_grant_adopt(installed: Path, tmp_path: Path) -> None:
     adopts its own checkout in place with a grant, fresh and resumed, through a github.com
     origin and a loopback proxy; gc and down leave the checkout (spec R6, R10, R12-R14)."""
     _scenario("cloud-grant-adopt", installed, tmp_path)
+
+
+def test_cloud_grant_refuse(installed: Path, tmp_path: Path) -> None:
+    """Row cloud-grant-refuses-unproven: the real edit guard and `fr run start` refuse every
+    checkout a grant does not prove, each naming the mismatch (spec R7-R10)."""
+    _scenario("cloud-grant-refuse", installed, tmp_path)
+
+
+def test_cloud_grant_live_instructions() -> None:
+    """Row cloud-grant-live-walk: only the walk's instruction/verdict contract, never a live
+    pass; the walk starts and removes nothing itself."""
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "cloud-grant-live.sh")],
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert done.returncode == 3, done.stderr
+    assert "OWED" in done.stdout and "disposable" in done.stdout
+    assert "ok: cloud-grant-live" not in done.stdout
 
 
 def test_quiet_config_trust(installed: Path, tmp_path: Path) -> None:
