@@ -115,6 +115,44 @@ harness host: `fr isolation exec` refuses them inside a devcontainer.
 A session another host ran comes back `unavailable` and renders `—`. That is an absence,
 not a cheap session. Never drop it silently, and never count it as zero.
 
+## Why does a run have tokens but no dollars?
+
+Sometimes fr read a session's tokens but has no price for it. `fr run cost` then names
+the session and says why. The usage file keeps the reason, so a reader on another host
+sees it too. For a Claude Code session the reason is one of these:
+
+| What fr prints | What it means |
+|---|---|
+| The transcript holds no price record. | Claude Code writes a price when a session exits. fr cannot tell a session that was still open from one the harness never priced. |
+| The last price record in the transcript holds no usable total. | A price record is there, but its total is not a number. |
+| More work followed the last price record. | The session was resumed after its price was written, so that price covers only part of it. fr shows no dollars rather than a total that is too low. The next exit writes a new one. |
+| The harness could not price a model this session used. | Claude Code flagged a model it has no price for. |
+
+OpenCode, Hermes and omp sessions, and files written by an older fr, say "no reason
+recorded".
+
+`fr run cost` also says whether the price can still be found:
+
+- The transcript is on this host. A later capture here can add the price once the
+  harness has written a complete one. An archived run takes it with `fr usage backfill`.
+- The transcript is on this host, but another host recorded the session.
+  `fr run cost <run> --recompute` here shows whatever price the harness has written by
+  now.
+- The transcript is not on this host. Only the host that ran the session can price it,
+  and only while it keeps the transcript.
+
+Under `--recompute` every session was just read on this host, so the first answer
+applies.
+
+When some sessions have no price, the total covers only the others and is marked
+`(partial)`. The pull request's cost section counts the sessions per reason and names
+none. A run with an unpriced session proves nothing about a dollar budget: you cannot
+check a budget against that record. Say so, rather than quote the partial total as the
+cost. `fr usage report` shows the reason beside each unpriced session, in both formats.
+
+A price that is already stored as exact stays as it is, even when a later resume made it
+too low. A refresh reads only the sessions that have no price.
+
 ## How do you build the pages?
 
 The audit page is `fr usage report --session <id> ... --format html -o <file>`. Report the
