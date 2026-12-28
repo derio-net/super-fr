@@ -850,7 +850,7 @@ steps:
           fix_checks: 1:LensFixCheckA:e6c5cdf6d54c..41a2d6ff9b03
   deliver:
     state: running
-    at: '2026-12-28T21:26:40+00:00'
+    at: '2026-12-28T22:25:12+00:00'
     units:
       step/deliver:
         attempts:
@@ -908,6 +908,60 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2296
+          harness: omp
+          session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+          returned: '2026-12-28T22:25:12+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-28T22:25:12+00:00'
+          ticket:
+            id: 368cb626401b033884cde6f8dd169480594cbde6cb02c2eb80c1046082b5c162
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-worker-adoption
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-cloud-worker-adoption
+              plan: plan:2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption
+            effect: agent
+            inputs:
+              spec: 8602b4067ca0f669bacb468c6192c71007e9d4ac27171bf46f36b383ccc5e2f0
+              plan: 22b8a3e516e79cebb9abc11d9ed94c562ba26a896f625250b8f4109d6f40c279
+            product_head: 4f69afad5981b3d089af9cde87fdab29f364632d
+            code_tree: 10f4acdc6865b8bec6c0cd6895c775c6173b7fa4eff07682f0fecf157c3e5593
+            changes: []
+            predecessor: 9cb8f6c4f798b67c31aea3287bc21cd4f068c94ac78596d1e8f178836bf58564
+            revision: 946629ef6bb48aa6edff0df742ee2dff382dc38c10a4da4dd4032218f92ad855
+            transitions: []
           harness: omp
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
 execution:
