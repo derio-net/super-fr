@@ -156,6 +156,55 @@ def test_an_expired_marker_refuses_until_a_new_grant_replaces_it(world: World) -
     assert world.marker()["grant"] != old
 
 
+def test_p2_r7_the_original_request_signed_again_renews_over_unpushed_commits(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An expired worker with unpushed commits is renewed by the operator signing its first
+    request word again: HEAD still descends from that revision, which origin holds. A new
+    request names the unpushed HEAD, which `grant sign` refuses."""
+    from fr.commands import isolation_grant_cmd
+
+    from tests.unit.test_isolation_grant_cmd import PtyPrompt, Terminal
+
+    first = CliRunner().invoke(app, ["isolation", "grant", "request"])
+    assert first.exit_code == 0, first.output
+    original = next(w for w in first.stdout.split() if w.startswith(g.REQUEST_PREFIX))
+    assert _up(world, "--grant", world.word(hours=1))[0] == 0
+    (world.root / "unpushed.txt").write_text("u\n")
+    _git(world.root, "add", "unpushed.txt")
+    _git(world.root, "commit", "-qm", "unpushed work")
+    head = _git(world.root, "rev-parse", "HEAD")
+    world.now += 2 * 3600
+    code, out = _up(world)
+    assert code == 2 and "expired" in out
+
+    def sign(word: str) -> tuple[int, str]:
+        terminal = Terminal()
+        monkeypatch.setattr(isolation_grant_cmd, "_prompt", PtyPrompt(terminal.path))
+        terminal.type("sign")
+        done = CliRunner().invoke(
+            app,
+            ["isolation", "grant", "sign", "--request", word, "--key", str(world.key)]
+            + ["--session", SESSION, "--branch", BRANCH],
+        )
+        terminal.close()
+        return done.exit_code, done.stdout + done.stderr
+
+    again = CliRunner().invoke(app, ["isolation", "grant", "request"])
+    fresh = next(w for w in again.stdout.split() if w.startswith(g.REQUEST_PREFIX))
+    code, out = sign(fresh)
+    assert code != 0 and "origin" in out, out
+
+    code, out = sign(original)
+    assert code == 0, out
+    renewed = next(w for w in out.split() if w.startswith(g.WORD_PREFIX))
+    code, out = _up(world, "--grant", renewed)
+    assert code == 0, out
+    assert _git(world.root, "rev-parse", "HEAD") == head and world.head() == BRANCH
+    assert (world.root / "unpushed.txt").is_file()
+    world.no_moves()
+
+
 def test_another_branch_is_refused_while_adopted(world: World) -> None:
     assert _up(world, "--grant", world.word())[0] == 0
     code, out = world.fr("up", "--branch", "feat/other")

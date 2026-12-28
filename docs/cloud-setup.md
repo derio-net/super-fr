@@ -122,7 +122,7 @@ one checkout: it names the session, the repo, the checkout's absolute path, the 
 worker was assigned and the branch. With it, `fr isolation up` records that checkout, in
 place, as the branch's workspace (`mode: granted`). It makes no second worktree and never
 switches, resets or creates a branch. Grants work for a GitHub repo under the quiet placement
-only, and only the Claude Code guards accept one.
+only, and only the three Claude Code hooks that judge a marker (the edit guard, the shell guard and the approval guard) accept one.
 
 **Only you sign.** `grant sign` reads its confirmation from the terminal and refuses without
 one, so an agent cannot sign. Nothing in fr signs without a person, starts a session or runs a
@@ -171,7 +171,11 @@ new grant.
 A grant ends in one of two ways: it **expires**, or you **remove its signer** from
 `.fr/worker-signers`, which ends every grant of that signer at the worker's next fetch. There
 is no revocation of one grant alone. To renew, sign a new grant for the same checkout and
-paste it; no work is lost. Offline, the guards count a signer only while its line is identical
+paste it; no work is lost. **Sign the request word the worker first sent again**: a grant
+holds while HEAD descends from its revision, so the first request still fits a worker that
+has committed since. A new request names the worker's current HEAD, and `grant sign` refuses
+a commit that no branch on the origin holds, which is the case for commits the worker made
+after its grant expired and could not push; keep the first request word for this. Offline, the guards count a signer only while its line is identical
 in the list fr verified with github.com and in the last fetched `fr-config`: a fetch can
 remove a signer at once, never add one.
 
