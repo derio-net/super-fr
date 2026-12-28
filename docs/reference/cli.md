@@ -150,7 +150,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr init agents`: Render fr's two dispatched agents into .claude/agents/.
   - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it; refused under stealth.
 - `fr cloud`: Claude Code cloud sessions: check the environment, print its setup script.
-  - `fr cloud doctor`: Print every cloud prerequisite and its state; exits 1 when any fails.
+  - `fr cloud doctor`: Print every cloud prerequisite and its state; exits 1 when any fails, 2 when --repo names no git repository.
   - `fr cloud setup-script`: Print the cloud environment setup script (paste it into the environment's Setup script; new sessions run it).
 - `fr repos`: Instrument locally-checked-out repos (driven by the operator's collection).
   - `fr repos sync`: Write .fr/plan-config.yaml into each checked-out repo (a pull request to the configuration branch under quiet and stealth).

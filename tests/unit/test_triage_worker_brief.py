@@ -5,6 +5,11 @@ through the CLI before any edit."""
 
 from __future__ import annotations
 
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 import yaml
 from fr.triage.batch_dispatch import CLOUD_PREFLIGHT_RUNNERS, render_brief
@@ -57,9 +62,9 @@ def test_a_stale_fr_is_updated_before_anything_else() -> None:
     `fr` line (installed against the latest release) decides, and a FAIL reruns the
     setup script, which updates the existing clone and reinstalls."""
     step = _preflight(_brief("claude-cloud"))
-    assert "`fr cloud doctor`" in step
+    assert "`cd /tmp && fr cloud doctor --repo <checkout>`" in step
     assert "older than the latest release" in step
-    assert step.index("`fr cloud doctor`") < step.index("```bash")
+    assert step.index("fr cloud doctor") < step.index("```bash")
 
 
 def test_the_batch_skill_is_required_and_its_absence_blocks() -> None:
@@ -95,8 +100,8 @@ def test_fr_off_path_is_found_before_it_is_called_missing() -> None:
     """p7-r6: an installed fr merely off PATH is `~/.local/bin/fr`: put it on PATH,
     never re-clone over the existing source."""
     step = _preflight(_brief("claude-cloud"))
-    assert "`~/.local/bin/fr --version`" in step
-    assert step.index("`fr --version`") < step.index("`~/.local/bin/fr --version`")
+    assert "`cd /tmp && ~/.local/bin/fr --version`" in step
+    assert step.index("`fr --version`") < step.index("~/.local/bin/fr --version")
     assert 'export PATH="$HOME/.local/bin:$PATH"' in step
 
 
@@ -153,6 +158,57 @@ def test_the_remedy_block_rides_on_the_needs_action_when_given() -> None:
     assert block.splitlines()[0] in step
     assert step.count("This is a Claude Code cloud session") == 1
     assert "This is a Claude Code cloud session" not in _preflight(_brief("claude-cloud"))
+
+
+def test_the_doctor_and_the_setup_script_run_from_tmp() -> None:
+    """Spec 2026-12-batch-cloud-worker-adoption R15: a pipeline's shell guard allows a
+    command that leads with `cd /tmp`, and the doctor keeps the repo's checks with `--repo`."""
+    step = _preflight(_brief("claude-cloud"))
+    assert "`cd /tmp && fr cloud doctor --repo <checkout>`" in step
+    assert "`/tmp/fr-cloud-setup.sh`" in step
+    assert "`cd /tmp && bash fr-cloud-setup.sh`" in step
+    assert "`fr cloud doctor`" not in step
+
+
+def test_a_grant_request_ends_the_turn_blocked_with_that_text() -> None:
+    """Spec R14: `up` refuses with a request when the branch is the session's own checkout."""
+    step = _preflight(_brief("claude-cloud"))
+    tail = step[step.index("5. ") :]
+    assert "worker grant" in tail and "BLOCKED" in tail
+    assert "needs_action: the whole text `fr isolation up` printed" in tail
+    assert re.search(r"`fr isolation up --branch \S+ --grant <grant>`", tail), tail
+
+
+_COMMAND = re.compile(r"`((?:fr|cd|bash|export|~/)[ /][^`]*)`")
+
+
+def _commands(step: str) -> list[str]:
+    """Every command the preflight tells the worker to run: its code spans that start with
+    a command, outside the embedded setup script and the needs_action texts."""
+    outside = re.sub(r"```bash\n.*?```", "", step, flags=re.S)
+    lines = [line for line in outside.splitlines() if "needs_action:" not in line]
+    return [m for line in lines for m in _COMMAND.findall(line)]
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the shell guard needs jq")
+def test_no_preflight_command_is_refused_by_the_shell_guard(tmp_path: Path) -> None:
+    """Spec R15: with a live pipeline sentinel, every command the preflight names passes the
+    real shell guard as it stands; the guard allows no new command for it."""
+    from tests.unit.test_hooks_guard import decision, payload, run_hook, write_sentinel
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    write_sentinel(tmp_path / "sentinels", repo)
+    from fr.triage.batch_dispatch import _cloud_preflight
+
+    commands = _commands("\n".join(_cloud_preflight("feat/batch-lifecycle", None, repo=REPO)))
+    assert any("fr cloud doctor --repo" in c for c in commands), commands
+    assert any("--grant" in c for c in commands), commands
+    for command in commands:
+        line = command.replace("<checkout>", str(repo)).replace("<grant>", "fr-worker-grant:x")
+        result = run_hook(payload(line, repo), tmp_path / "sentinels")
+        assert decision(result) is None, (line, result.stdout)
 
 
 @pytest.mark.parametrize("status", ["blocked", "working", "unknown"])

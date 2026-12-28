@@ -115,26 +115,33 @@ def _cloud_preflight(
     turn BLOCKED, never re-homed. fr is installed, or updated when `fr cloud doctor` finds
     it older than the latest release (a pre-warmed spare's, gh#1098), by the cloud setup
     script itself, embedded whole (p7-r6): one install recipe, idempotent over an existing
-    clone, never a second one-liner."""
+    clone, never a second one-liner. The skill's sentinel arms the shell guard first, so
+    every command here is one it already allows: `fr --version`, `fr isolation up`, or a
+    command led by `cd /tmp` (spec 2026-12-batch-cloud-worker-adoption R14, R15)."""
     from fr import cloud
 
     installed = (
         f"~/.claude/plugins/marketplaces/derio-net--super-fr/plugins/super-fr/skills/"
         f"{skill}/SKILL.md"
     )
+    doctor = "`cd /tmp && fr cloud doctor --repo <checkout>`"
+    path = '`cd /tmp && export PATH="$HOME/.local/bin:$PATH"`'
     lines = [
         "",
         "## Before anything else (this is a cloud session)",
-        "1. Run `fr --version`. If that fails, run `~/.local/bin/fr --version`: if that "
-        'works, fr is installed but off PATH, so run `export PATH="$HOME/.local/bin:$PATH"` '
-        "and go on. Then run `fr cloud doctor` and read its `fr` line: this session may be "
-        "a pre-warmed spare whose fr is older than the latest release. When fr is missing, "
-        "or that line FAILs, save this script (the cloud environment's setup script, "
-        "`fr cloud setup-script`) to a file, run it with `bash` (it installs super-fr, or "
-        'updates the clone it finds and reinstalls), then run `export PATH="$HOME/.local/'
-        'bin:$PATH"` and `fr cloud doctor` again. If its `fr` line still FAILs, do nothing '
-        "else and end your turn BLOCKED with needs_action: fr could not be updated to the "
-        "latest release, and the doctor's `fr` line.",
+        "Until isolation is entered, fr's shell guard refuses a command run in this checkout, "
+        "so each command below either is an `fr` command it allows or leads with `cd /tmp`; "
+        "`<checkout>` is this session's working directory, the checkout's absolute path.",
+        "1. Run `fr --version`. If that fails, run `cd /tmp && ~/.local/bin/fr --version`: if "
+        f"that works, fr is installed but off PATH, so run {path} and go on. Then run "
+        f"{doctor} and read its `fr` line: this session may be a pre-warmed spare whose fr "
+        "is older than the latest release. When fr is missing, or that line FAILs, save "
+        "this script (the cloud environment's setup script) to `/tmp/fr-cloud-setup.sh`, "
+        "run `cd /tmp && bash fr-cloud-setup.sh` (it installs super-fr, or updates the clone "
+        f"it finds and reinstalls), then run {path} and {doctor} again.",
+        "   If its `fr` line still FAILs, do nothing else and end your turn BLOCKED with "
+        "needs_action: fr could not be updated to the latest release, and the doctor's "
+        "`fr` line.",
         "",
         "```bash",
         *cloud.setup_script(repo).rstrip("\n").splitlines(),
@@ -169,6 +176,12 @@ def _cloud_preflight(
         "when it ran).",
         f"5. Enter isolation with `fr isolation up --branch {branch}` before any edit; "
         "never edit outside it.",
+        "   When the branch is already checked out in this session's only checkout, `up` "
+        "refuses and prints a request for a worker grant, which only the operator can sign: "
+        "do nothing else, and end your turn BLOCKED with needs_action: the whole text "
+        "`fr isolation up` printed.",
+        f"   The operator answers with one line; run `fr isolation up --branch {branch} "
+        "--grant <grant>` with it, and go on in this checkout.",
     ]
     return lines
 
