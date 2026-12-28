@@ -275,6 +275,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "run-leftovers",
         "s1-followups",
         "quiet-config-trust",
+        "cloud-grant-sign",
+        "cloud-grant-adopt",
         "acceptance-reports-derived-published",
         "consumer-ci-pin",
         "herdr-closed-recovery-live",
@@ -460,6 +462,20 @@ def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
     computed from the fragments on `fr` (the clean layout's, spec
     2026-12-12-fr-branch-layout R25)."""
     _scenario("cutover-rehearsal", installed, tmp_path)
+
+
+def test_cloud_grant_sign(installed: Path, tmp_path: Path) -> None:
+    """Row cloud-grant-operator-signs: only a person at a terminal, with a key listed on the
+    protected fr-config, signs a worker grant, for the session and branch they launched
+    (spec 2026-12-batch-cloud-worker-adoption R2, R3, R5)."""
+    _scenario("cloud-grant-sign", installed, tmp_path)
+
+
+def test_cloud_grant_adopt(installed: Path, tmp_path: Path) -> None:
+    """Rows cloud-grant-adopts-checkout and cloud-grant-teardown-ownership: a Cloud worker
+    adopts its own checkout in place with a grant, fresh and resumed, through a github.com
+    origin and a loopback proxy; gc and down leave the checkout (spec R6, R10, R12-R14)."""
+    _scenario("cloud-grant-adopt", installed, tmp_path)
 
 
 def test_quiet_config_trust(installed: Path, tmp_path: Path) -> None:
