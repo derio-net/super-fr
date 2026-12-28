@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-epic-write-isolation
 base: 7f94aefe2f0cafd13518730b0772748c96baed89
+heads:
+- 3e9b6cf3836efd9fb30e2cfecf6a477cd77f26d8
