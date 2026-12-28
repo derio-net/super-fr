@@ -709,7 +709,63 @@ steps:
           lenses: docs-accuracy=9:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;security=9:l-security-r1,l-security-r2,l-security-r3,l-security-r4,l-security-r5;tests=7:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7
           fix_checks: 1:LensChecker1:9000dde9538f..ea0ce9cfffd0;2:LensChecker2:ea0ce9cfffd0..a11c5d710c43
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-28T23:46:29+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-28T23:46:29+00:00'
+          ticket:
+            id: eddcc0116942edd6b3daada75cb17343d17cd3393608abc344a75af71734dcf9
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-review-unrelated
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-review-unrelated
+              plan: plan:2026-12-batch-review-unrelated--review-unrelated
+            effect: agent
+            inputs:
+              spec: c0b0dfb86f971b4054d355580184d27196b35f9f27b4afe3e0a07f657189a821
+              plan: ef130f42f95559e7bd9c3e844a882781af7577e1d1e0a53784a06f64b51f163a
+            product_head: a11c5d710c439602ce19a127f71e95ee46eda50c
+            code_tree: 94fb24e96c93556d32fd8e38a07d4ab3fc9655d1b983e976a008a560a70e724a
+            changes: []
+            predecessor: 8ee4d170644fced08611442db87f44d72e0cc087030359de11cdb3e8f94b83ed
+            revision: 6bb7a095fec87ab99241f831cea9ae66efc52c797c4b6fa6650fc54bcc53f96a
+            transitions: []
+          harness: omp
+          session: c3a22ece-62bc-47fe-bde1-de7f990511af
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
