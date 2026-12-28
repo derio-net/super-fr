@@ -262,8 +262,8 @@ def classify(
         void += [(a, why) for a, *_ in judged]
     raised = tuple((f.id, f.scope) for f in findings if f.check and f.check.opened == round_.opened)
     if void:
-        # What another checker calls unrelated is that one's to correct, not a wider round's.
-        others = {a for a, _w in unclear} - {a for a, _w in void}
+        # What a checker calls unrelated is that one's to correct, not a wider round's.
+        warned = bool(unclear) or any(_strays(b, changed, v) for _a, b, (v, _u, _m), _n in judged)
         unnamed = [
             f.id
             for f in findings
@@ -271,7 +271,7 @@ def classify(
         ]
         return Standing(
             "void", round_, _once(w for _a, w in void), _once(a for a, _w in void),
-            raised=raised, unnamed=() if merges or others else tuple(sorted(unnamed)),
+            raised=raised, unnamed=() if merges or warned else tuple(sorted(unnamed)),
             blocks=blocks,
         )  # fmt: skip
     if unclear:
@@ -308,6 +308,12 @@ def _none(round_: Round, refused: tuple[str, ...], unread: tuple[str, ...]) -> S
 Said = tuple[list[str], list[str], list[str]]
 
 
+def _strays(answer: Answer, changed: Changed, void: list[str]) -> bool:
+    """Whether `answer` voids the round by calling a changed path unrelated, and not only by
+    forgetting to give one to a finding."""
+    return bool(void and answer.block and changed.stray(answer.block.unrelated))
+
+
 def _decided(
     claim: Claim, round_: Round, changed: Changed
 ) -> tuple[str, Answer, Said, list[str]] | None:
@@ -318,12 +324,11 @@ def _decided(
     newer: list[str] = []
     for answer in claim.answers:
         said = void, unclear, malformed = amounts_to(answer, round_, changed)
-        stray = answer.block is not None and changed.stray(answer.block.unrelated)
-        if unclear or (void and stray):
+        if unclear or _strays(answer, changed, void):
             return claim.agent, answer, said, newer
-        if not malformed:
+        if not void and not malformed:
             break
-        newer += [f"its newer answer does not take that back: {why}" for why in malformed]
+        newer += [f"its newer answer does not take that back: {w}" for w in (*void, *malformed)]
     if claim.newest is None:
         return None
     return claim.agent, claim.newest, amounts_to(claim.newest, round_, changed), []

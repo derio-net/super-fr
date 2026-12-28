@@ -311,7 +311,9 @@ resolve. It records a finding as fixed only when a checker said so.
 A checker's warning (a change it calls unrelated) stands until that same checker gives a valid
 answer to the round, the change is taken back, or the review is reissued. Its newer answer that
 is malformed, or about another commit, does not take it back, and neither does another
-checker's answer. fr takes each checker's last valid answer.
+checker's answer. fr takes each checker's last valid answer. A round that names more findings
+does not release a warning either: fr offers one only when the checker forgot to give a file to a
+finding.
 
 fr must be able to read the checker's return. On Hermes, and wherever fr can read no session
 of the review, `fr run fix-check` is refused. Changed code then needs a whole new review:

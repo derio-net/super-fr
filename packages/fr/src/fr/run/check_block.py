@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from typing import Final
 
@@ -19,7 +19,7 @@ from fr.run.review_return import is_none
 
 FENCE: Final = "fix-check"
 _OPENING: Final = re.compile(rf"^[ \t]*```{FENCE}(?![\w-])", re.MULTILINE)
-_FENCE_LINE: Final = re.compile(r"^[ \t]*```(.*)$", re.MULTILINE)
+_FENCE_LINE: Final = re.compile(r"^[ \t]*```([^`\n]*)$", re.MULTILINE)
 _COMMIT_PREFIX: Final = 7
 _NAMED_COMMIT: Final = re.compile(rf"(?<![0-9a-f])[0-9a-f]{{{_COMMIT_PREFIX},}}(?![0-9a-f])")
 WORD: Final = "unrelated"
@@ -91,13 +91,6 @@ class Round:
         by an agent nobody asked to check this round names neither."""
         return has_check(text) and Answer.of(text).about(self)
 
-    def alone(self, text: str) -> bool:
-        """Whether `text` names no commit, in seven or more hex characters, but this round's."""
-        return all(
-            _same_commit(c, self.start) or _same_commit(c, self.end)
-            for c in _NAMED_COMMIT.findall(text)
-        )
-
 
 class FixCheckBlockError(ValueError):
     """A ```fix-check block fr cannot read."""
@@ -167,18 +160,27 @@ class Answer:
     @classmethod
     def of(cls, answer: str) -> Answer:
         """The last block of `answer`, which holds one (`has_check`)."""
-        text, _closed = block_text(answer) or ("", False)
+        text, closed = block_text(answer) or ("", False)
         try:
-            block = parse_fix_check(answer)
+            return cls(text, _parsed(text, closed))
         except FixCheckBlockError as e:
             return cls(text, None, str(e))
-        return cls(text, block)
 
     def about(self, round_: Round) -> bool:
         """It names both commits of `round_`; or fr cannot parse it and it holds the last."""
         if self.block is not None:
             return self.block.names(round_.start, round_.end)
         return any(_same_commit(c, round_.end) for c in _NAMED_COMMIT.findall(self.text))
+
+    def alone(self, round_: Round) -> bool:
+        """Whether its `from:` and `to:` name no commit, in seven or more hex characters, but
+        those of `round_`: it may be about that round though it names it badly (R2)."""
+        return all(
+            _same_commit(c, round_.start) or _same_commit(c, round_.end)
+            for entry in _entries(self.text)
+            if entry.key in ("from", "to")
+            for c in _NAMED_COMMIT.findall(entry.value)
+        )
 
     def elsewhere(self, round_: Round) -> str:
         """What it says it is about, when that is not `round_`."""
@@ -212,6 +214,16 @@ def printed(path: str) -> str:
     return path if plain else _git_quoted(path, ascii_only=False)
 
 
+def _spellings(path: str) -> tuple[str, ...]:
+    """How a checker may write `path`, beside backticks around it and `./` before it."""
+    return (
+        path.strip(),
+        f'"{path}"',
+        _git_quoted(path, ascii_only=True),
+        _git_quoted(path, ascii_only=False),
+    )
+
+
 def paths_in(text: str, known: Collection[str], *, reasons: bool = False) -> list[str]:
     """The comma-separated paths of `text`; none for `none`, in any case. The `known` changed
     paths are matched first, the longest one, so a path that holds a comma is one path; it may
@@ -220,12 +232,7 @@ def paths_in(text: str, known: Collection[str], *, reasons: bool = False) -> lis
     comma."""
     spelled = {path: path for path in known}
     for path in known:
-        for spelling in (
-            path.strip(),
-            f'"{path}"',
-            _git_quoted(path, ascii_only=True),
-            _git_quoted(path, ascii_only=False),
-        ):
+        for spelling in _spellings(path):
             spelled.setdefault(spelling, path)
     if is_none(text) and text.strip() not in spelled:
         return []
@@ -270,49 +277,93 @@ def _plain(value: str) -> bool:
     return value.strip(" \t`*_.").casefold() in ("", "none")
 
 
-def called_unrelated(text: str, changed: Changed) -> list[str]:
+@dataclass(frozen=True)
+class _Entry:
+    """One entry of a block: a line, and under an `unrelated:` line that names nothing the
+    lines that are its value (R1)."""
+
+    line: str
+    key: str
+    """`from`, `to` or `unrelated`, whatever marks stand around it; empty for any other line."""
+    value: str
+    """What follows the key on the line, as it is written."""
+    items: tuple[str, ...] = ()
+    listed: tuple[str, ...] = ()
+    """The lines of `items`, as they are written."""
+
+
+def _entries(text: str) -> Iterator[_Entry]:
+    """The entries of a block's `text`, for the parser and for the word test alike. After an
+    empty `unrelated:` each line is an item, after `unrelated: none` only a list item; a line
+    with a key of its own or a `|` ends the list."""
+    lines = [line for raw in text.split("\n") if (line := raw.strip())]
+    keyed = []
+    for line in lines:
+        head, sep, value = line.partition(":")
+        key = head.strip(_MARKS).lower() if sep else ""
+        keyed.append((line, key, value.strip()) if key in ("from", "to", WORD) else (line, "", ""))
+    at = 0
+    while at < len(keyed):
+        line, key, value = keyed[at]
+        at += 1
+        listed: list[str] = []
+        items: list[str] = []
+        if key == WORD and _plain(value):
+            empty = not value.strip(" \t`*_.")
+            while at < len(keyed) and not keyed[at][1] and "|" not in keyed[at][0]:
+                under = keyed[at][0]
+                bullet = under[:2] in ("- ", "* ")
+                if not bullet and not empty:
+                    break
+                listed.append(under)
+                items.append(under[2:].strip() if bullet else under)
+                at += 1
+        yield _Entry(line, key, value, tuple(items), tuple(listed))
+
+
+def called_unrelated(text: str, changed: Changed, findings: Collection[str]) -> list[str]:
     """The lines of a block's `text` that say the word "unrelated", in any case (R2, R4): no
-    plain none; an `unrelated:` line, with the items listed under it (R1), only when its value
-    names more than fr's own files; any other line once the changed paths and fr's own that
-    hold the word, and are more than it, are taken out of it, longest first."""
+    plain none; an `unrelated:` line, with the lines that are its value (R1), when that names
+    more than fr's own files; any other line once the changed paths and fr's own that hold the
+    word, and are more than it, are taken out of it. A line with a `|` right under an
+    `unrelated:` that names nothing is no value (it may be a finding's), yet it says the word
+    when it is about none of `findings` and is no finding line, or begins with a changed path."""
+    known = (*changed.code, *changed.own)
     hiding = sorted(
-        {p for p in (*changed.code, *changed.own) if WORD in p.lower() and p.lower() != WORD},
+        {
+            spelling
+            for path in known
+            if WORD in path.lower() and path.lower() != WORD
+            for spelling in _spellings(path)
+        },
         key=len,
         reverse=True,
     )
     found: list[str] = []
-    group: list[str] = []
-    items: list[str] = []
-    listing: bool | None = None
-
-    def said() -> None:
-        named = ", ".join(i for i in items if not _plain(i))
-        if group and named and changed.apart(named):
-            found.append(" ".join(group))
-
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
+    above: _Entry | None = None
+    """The `unrelated:` entry right above that named nothing."""
+    for entry in _entries(text):
+        over, above = above, None
+        if entry.key == WORD:
+            given = (entry.value.strip(" \t*_"), *entry.items)
+            value = ", ".join(v for v in given if not _plain(v))
+            if any(path not in changed.own for path in paths_in(value, known)):
+                found.append(" ".join((entry.line, *entry.listed)))
+            else:
+                above = entry
             continue
-        head, sep, value = line.partition(":")
-        key = head.strip(_MARKS).lower() if sep else ""
-        if listing is not None and key not in ("from", "to", WORD):
-            if (item := _listed(line, listing)) is not None:
-                group.append(line)
-                items.append(item)
+        line = entry.line
+        if over is not None and "|" in line:
+            first, state = (field.strip() for field in line.split("|")[:2])
+            first = first.removeprefix("- ").removeprefix("* ").strip(" \t`")
+            finding = first in findings or state in ("fixed", "open")
+            if not finding or changed.stray(first):
+                found.append(f"{over.line} {line}")
                 continue
-        said()
-        group, items, listing = [], [], None
-        if key == WORD:
-            value = value.strip(" \t*_")
-            group, items = [line], [value]
-            listing = None if not _plain(value) else bool(value.strip(" \t`.*_"))
-            continue
         for path in hiding:
-            line = re.sub(rf"(?<![\w./-]){re.escape(path)}(?![\w./-])", " ", line)
+            line = re.sub(rf"(?<![\w/-])(?:\./)?{re.escape(path)}(?![\w/-]|\.\w)", " ", line)
         if _WORD.search(line):
-            found.append(raw.strip())
-    said()
+            found.append(entry.line)
     return found
 
 
@@ -331,7 +382,8 @@ def amounts_to(
         return return_problems(answer.block, round_, changed)
     about = answer.about(round_)
     wrong = answer.error if about else answer.elsewhere(round_)
-    words = called_unrelated(answer.text, changed) if about or round_.alone(answer.text) else []
+    judged = about or answer.alone(round_)
+    words = called_unrelated(answer.text, changed, round_.findings) if judged else []
     return [], [_calls(words)] if words else [], [wrong]
 
 
@@ -348,53 +400,32 @@ def block_text(text: str) -> tuple[str, bool] | None:
     return (rest[: end.start()] if end else rest), closed
 
 
-def _listed(line: str, after_none: bool) -> str | None:
-    """`line` as one more item of an `unrelated:` value: a list item, or after an empty value
-    any line; None when it is none of these (spec 2026-12-batch-review-unrelated R1)."""
-    if "|" in line:
-        return None
-    if line[:2] in ("- ", "* "):
-        return line[2:].strip()
-    return None if after_none else line
-
-
 def parse_fix_check(text: str) -> CheckBlock | None:
     """The LAST ```fix-check block of `text`, or None when it carries none. Raises
     `FixCheckBlockError` naming the first thing it cannot read."""
     found = block_text(text)
-    if found is None:
-        return None
-    body, closed = found
+    return None if found is None else _parsed(*found)
+
+
+def _parsed(body: str, closed: bool) -> CheckBlock:
     if not closed:
         raise FixCheckBlockError(f"{FENCE} block is not a closed ```{FENCE} fence")
     start = end = None
     unrelated: str | None = None
     lines: list[tuple[str, str, str]] = []
-    listing: bool | None = None
-    """After an `unrelated:` line that named nothing: whether it said `none`."""
-    for raw in body.split("\n"):
-        line = raw.strip()
-        if not line:
-            continue
-        head, sep, rest = line.partition(":")
-        if sep and head.strip() in ("from", "to", "unrelated") and "|" not in head:
-            value = rest.strip()
-            commit = value.strip("`").strip()
-            listing = None
-            if head.strip() == "from":
+    for entry in _entries(body):
+        line = entry.line
+        if entry.key and line.partition(":")[0].strip() == entry.key:
+            commit = entry.value.strip("`").strip()
+            if entry.key == "from":
                 start = commit
-            elif head.strip() == "to":
+            elif entry.key == "to":
                 end = commit
             else:
-                said = "" if value == "none" else value
-                unrelated = ", ".join(filter(None, (unrelated, said)))
-                listing = None if said else value == "none"
+                items = [item for item in entry.items if not is_none(item)]
+                value = "" if items or entry.value == "none" else entry.value
+                unrelated = ", ".join(filter(None, (unrelated, value, *items)))
             continue
-        if listing is not None and (item := _listed(line, listing)) is not None:
-            if not is_none(item):
-                unrelated = ", ".join(filter(None, (unrelated, item)))
-            continue
-        listing = None
         parts = [p.strip() for p in line.split("|", 2)]
         parts[0] = parts[0].strip("`").strip()
         if len(parts) < 2 or parts[1] not in ("fixed", "open") or not parts[0]:
@@ -445,6 +476,7 @@ def return_problems(
         if not malformed and not unclear:
             return [why], [], []
         malformed.append(why)
-    if malformed and not unclear and (words := called_unrelated(block.text, changed)):
-        unclear.append(_calls(words))
+    if malformed and not unclear:
+        if words := called_unrelated(block.text, changed, round_.findings):
+            unclear.append(_calls(words))
     return [], unclear, malformed

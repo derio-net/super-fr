@@ -19,12 +19,8 @@ from typing import TYPE_CHECKING, Final
 
 from fr.run.check_block import (
     Answer,
-    Changed,
-    FixCheckBlockError,
     Round,
-    called_unrelated,
     has_check,
-    parse_fix_check,
 )
 from fr.run.model import Attempt, RunState
 from fr.run.read_only_calls import may_write
@@ -127,9 +123,9 @@ class Claim:
 
     agent: str
     answers: tuple[Answer, ...]
-    """Newest first: each about the round or another commit, and each that may call
-    something unrelated and names no commit but the round's (spec
-    2026-12-batch-review-unrelated R2), which `rounds.classify` judges."""
+    """Newest first: each about the round or another commit, and each that names no commit
+    but the round's, so that it may be a warning about it (spec 2026-12-batch-review-unrelated
+    R2), which `rounds.classify` judges."""
     newest: Answer | None
     """Its newest answer when that is about the round: the one that decides when it warned
     of nothing (R3)."""
@@ -313,23 +309,22 @@ def read_round(
         found = _Found.of(others, issued, grammar)
         for child in found_here:
             agent, answers = child.agent_id, child.answers or []
-            since = [a for a in reversed(answers) if a.at >= opened and has_check(a.text)]
+            since = [
+                Answer.of(a.text) for a in reversed(answers) if a.at >= opened and has_check(a.text)
+            ]
             # A later answer to another round of this review, or a fence that is only quoted,
             # takes nothing back; one about any other commit does.
-            given = [
-                (a, Answer.of(a.text)) for a in since if not _aside(a.text, round_, rounds, True)
-            ]
-            newest = next((a for a in since if not _aside(a.text, round_, rounds)), None)
-            ours = newest is not None and round_.answered_by(newest.text)
+            newest = next((a for a in since if not _aside(a, round_, rounds)), None)
+            ours = newest is not None and newest.about(round_)
             if not ours:
                 if since:
-                    why = Answer.of((newest or since[0]).text).elsewhere(round_)
+                    why = (newest or since[0]).elsewhere(round_)
                     refused.append(
                         who_counts_refusal("other-commit", agent, check=True, detail=why)
                     )
                 elif any(a.at < opened and round_.answered_by(a.text) for a in answers):
                     refused.append(who_counts_refusal("stale", agent, check=True))
-                if not any(_may_warn(a.text, round_) for a, _given in given):
+                if not any(a.alone(round_) for a in since):
                     continue
             if child not in others:
                 if ours:
@@ -340,30 +335,17 @@ def read_round(
                 if ours:
                     refused.append(who_counts_refusal(case[0], agent, check=True, detail=case[1]))
                 continue
-            mine = next((g for a, g in given if a is newest), None) if ours else None
-            claims.append(Claim(agent, tuple(g for _a, g in given), mine))
+            given = tuple(a for a in since if a.alone(round_) or not _aside(a, round_, rounds))
+            claims.append(Claim(agent, given, newest if ours else None))
     return RoundRead(tuple(claims), tuple(refused), tuple(unread))
 
 
-def _may_warn(text: str, round_: Round) -> bool:
-    """Whether the last block of `text` may call something unrelated in this round: it says
-    the word, and names no commit but the round's own (R2). Only `rounds.classify`, which
-    knows the changed paths, can tell."""
-    found = Answer.of(text)
-    return round_.alone(found.text) and bool(called_unrelated(found.text, Changed(())))
-
-
-def _aside(text: str, round_: Round, rounds: tuple[Round, ...], warns: bool = False) -> bool:
-    """Whether the last block of `text` is no answer to `round_` that takes an earlier one
-    back: a fence only quoted, or an answer to another round of this review. With `warns`,
-    never one that may call something unrelated in this round (`_may_warn`)."""
-    if round_.answered_by(text) or (warns and _may_warn(text, round_)):
+def _aside(answer: Answer, round_: Round, rounds: tuple[Round, ...]) -> bool:
+    """Whether `answer` is none to `round_` and takes no earlier one back: a fence only
+    quoted, or an answer to another round of this review."""
+    if answer.about(round_):
         return False
-    try:
-        parse_fix_check(text)
-    except FixCheckBlockError:
-        return True
-    return any(r.answered_by(text) for r in rounds)
+    return answer.block is None or any(answer.about(r) for r in rounds)
 
 
 # --- what they returned -------------------------------------------------------------

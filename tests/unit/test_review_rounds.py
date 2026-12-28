@@ -65,8 +65,9 @@ def _in_state(flow: Flow, state: str) -> None:
         start, end = _opened(flow)
     if state == "unanswered":
         return
-    line = f"{flow.first} | still open | {FIX}" if state == "malformed" else ""
-    kw = {"void": {"unrelated": FIX}, "unclear": {"unrelated": "the new flag"}}.get(state, {})
+    slip = {"malformed": f"still open | {FIX}", "void": "fixed | none"}.get(state)
+    line = f"{flow.first} | {slip}" if slip else ""
+    kw = {"unclear": {"unrelated": "the new flag"}}.get(state, {})
     _check(flow, "checker-1", start, end, line, **kw)
     if state == "differing":
         _check(flow, "checker-2", start, end, f"{flow.first} | open | {FIX}")
@@ -287,7 +288,15 @@ def test_a_reason_after_an_unrelated_path_voids_the_round(phase: Flow, unrelated
 
 @pytest.mark.parametrize(
     "unrelated",
-    [f"\n- {OTHER}", f"\n* {OTHER}", f"\n  {OTHER}", f"none\n- {OTHER}", f"\nsrc/x.py, {OTHER}"],
+    [
+        f"\n- {OTHER}",
+        f"\n* {OTHER}",
+        f"\n  {OTHER}",
+        f"none\n- {OTHER}",
+        f"None\n- {OTHER}",
+        f"`none`.\n- {OTHER}",
+        f"\nsrc/x.py, {OTHER}",
+    ],
 )
 def test_a_changed_path_listed_under_unrelated_voids_the_round(phase: Flow, unrelated: str) -> None:
     start, end = _with_other(phase)
@@ -353,6 +362,7 @@ def _accepts(flow: Flow, agent: str, start: str, end: str, *, resume: bool = Fal
            "unrelated: none", resume=resume)  # fmt: skip
 
 
+ACCEPTANCE = "docs/acceptance/x.yaml"
 WARNINGS = {
     "a field": ["{first} | fixed | src/fix.py, src/other.py (unrelated)", "unrelated: none"],
     "a key with more words": ["{first} | fixed | src/fix.py", "unrelated files: src/other.py"],
@@ -365,6 +375,22 @@ WARNINGS = {
         "{first} | fixed | src/fix.py", "see ```git diff``` src/other.py is unrelated",
         "unrelated: none",
     ],
+    "leading backticks": [
+        "{first} | fixed | src/fix.py", "unrelated: none", "```src/other.py``` is unrelated",
+    ],
+    "a reason after a bar": [
+        "{first} | fixed | src/fix.py", "unrelated:", "- src/other.py | a new flag",
+    ],
+    "a bar without a dash": [
+        "{first} | fixed | src/fix.py", "unrelated: none", "src/other.py | open | a new flag",
+    ],
+    "own file and another": [
+        "{first} | done | src/fix.py", f"unrelated: {ACCEPTANCE} and src/other.py",
+    ],
+    "own file, then a bar": [
+        "{first} | done | src/fix.py", "unrelated:", f"- {ACCEPTANCE}", "- src/other.py | a flag",
+    ],
+    "a dated path": ["{first} | fixed | src/fix.py", "unrelated: db/20261228_add.py"],
 }  # fmt: skip
 
 
@@ -375,20 +401,43 @@ def _commits(start: str, end: str, form: str) -> list[str]:
 
 @pytest.mark.parametrize(
     ("form", "commits"),
-    [*((w, "") for w in WARNINGS), ("a dash", "no to:"), ("a field", "to: HEAD"),
-     ("a field", "six")],
+    [*((w, "") for w in WARNINGS if w != "a dated path"), ("a dash", "no to:"),
+     ("a field", "to: HEAD"), ("a field", "six"), ("a dated path", "to: HEAD"), ("a dated path", "no to:")],
 )  # fmt: skip
 def test_a_warning_in_any_form_holds_the_round(phase: Flow, form: str, commits: str) -> None:
-    start, end = _with_other(phase)
+    start, end = _opened(phase, {FIX: "1\n", OTHER: "retry = 1\n", ACCEPTANCE: "x: 1\n"})
     _wrote(phase, "checker-1", *_commits(start, end, commits), *WARNINGS[form])
     _accepts(phase, "checker-2", start, end)
-    quoted = next(
-        line for line in WARNINGS[form] if "unrelated" in line.lower() and line != "unrelated: none"
-    ).format(first=phase.first)
+    said = [line for line in WARNINGS[form] if line != "unrelated: none"]
+    quoted = said[-1].format(first=phase.first)
     resolve = lambda: phase.resolve(findings=_fixed(phase))  # noqa: E731
     _refused(phase, resolve, SAYS["unclear"], "checker-1", quoted)
     commit(phase.repo, {FIX: "2\n"})
     _refused(phase, lambda: phase.fix_check(phase.first), SAYS["unclear"], quoted)
+
+
+def test_a_wider_round_does_not_release_a_warning(phase: Flow) -> None:
+    phase.review("reviewer-1", f"{phase.first} | in | x", f"{_second(phase)} | in | y")
+    start = phase.issue().product_head
+    end = commit(phase.repo, {FIX: "1\n", OTHER: "retry = 1\n"})
+    _ok(phase.fix_check(phase.first))
+    _check(phase, "checker-1", start, end, f"{phase.first} | fixed | {FIX}", unrelated=OTHER)
+    both = f"{phase.first},{_second(phase)}"
+    said = _refused(phase, lambda: phase.fix_check(both), SAYS["void"], "--abandoned")
+    assert both not in said
+
+
+def test_a_forgotten_file_does_not_take_a_warning_back(phase: Flow) -> None:
+    start, end = _with_other(phase)
+    head = (f"from: {start}", f"to: {end}")
+    _wrote(phase, "checker-1", *head, *WARNINGS["a key with more words"])
+    _wrote(phase, "checker-1", *head, f"{{first}} | fixed | {FIX}", "unrelated: none", resume=True)
+    resolve = lambda: phase.resolve(findings=_fixed(phase))  # noqa: E731
+    forgot = f"its newer answer does not take that back: changed paths given to no finding: {OTHER}"
+    _refused(phase, resolve, SAYS["unclear"], forgot)
+    _wrote(phase, "checker-1", *_slip("malformed", start, end), resume=True)
+    _accepts(phase, "checker-2", start, end)
+    _refused(phase, resolve, SAYS["unclear"], "checker-1")
 
 
 def test_a_warning_about_another_commit_is_about_that_one(phase: Flow) -> None:
@@ -467,6 +516,12 @@ OWN = "docs/acceptance/unrelated.yaml"
             {UNRELATED_FILE: "1\n"},
             [f"{{first}} | still open | {UNRELATED_FILE}", "unrelated: none"],
         ),
+        *(
+            ({UNRELATED_FILE: "1\n"}, [f"note | {named}", "unrelated: none"])
+            for named in (f"./{UNRELATED_FILE}", f"{UNRELATED_FILE}.", f"`{UNRELATED_FILE}`")
+        ),
+        ({}, ["unrelated: none", f"{{first}} | wide open | {FIX}"]),
+        ({}, ["unrelated:", f"p1-r9 | fixed | {FIX}"]),
         ({SPACED: "1\n"}, [f"{{first}} | still open | {SPACED}", "unrelated: none"]),
         ({OWN: "1\n"}, [f"note: {OWN} is fr's", "unrelated: none"]),
         ({OWN: "1\n"}, [f"unrelated: {OWN}"]),
