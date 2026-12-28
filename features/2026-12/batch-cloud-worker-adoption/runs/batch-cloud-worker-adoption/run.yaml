@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-worker-adoption
 workflow: fr-goal@2
 branch: feat/batch-cloud-worker-adoption
 started: '2026-12-28T00:31:23+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -129,8 +129,10 @@ steps:
           reviewer: SpecReviewer2289
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
   plan:
-    state: running
-    at: '2026-12-28T00:51:13+00:00'
+    state: done
+    at: '2026-12-28T00:53:03+00:00'
+    emitted:
+      plan: plans/batch-cloud-worker-adoption
     units:
       step/plan:
         attempts:
@@ -179,8 +181,13 @@ steps:
               event: plan-table
               results:
                 spec: 8602b4067ca0f669bacb468c6192c71007e9d4ac27171bf46f36b383ccc5e2f0
+            receipt: c81ceb5b186c298826f1a714382267d11927e879eb27a8253a5a1a56cf8664f6
+            results:
+              spec: 8602b4067ca0f669bacb468c6192c71007e9d4ac27171bf46f36b383ccc5e2f0
           harness: omp
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+          returned: '2026-12-28T00:53:03+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
