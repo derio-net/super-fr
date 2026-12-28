@@ -3,7 +3,7 @@ run: 2026-12-batch-review-unrelated
 workflow: fr-goal-light@2
 branch: feat/batch-review-unrelated
 started: '2026-12-28T00:27:05+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -300,8 +300,12 @@ steps:
           reviewer: SpecPlanReviewerB
           findings: s1,s2,s3,s4,s5,s6
   plan-review:
-    state: running
-    at: '2026-12-28T18:24:09+00:00'
+    state: done
+    at: '2026-12-28T18:27:11+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-review-unrelated--review-unrelated'\
+      \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -346,6 +350,10 @@ steps:
             predecessor: 2fdb76541cbea964f5ed2963849886238003f0610105938d0891f0fcaf632347
             revision: 11802eef5aa1c899fda9662dd5b10a79ee8e24e42b1024e68d2f18ff1a9fca37
             transitions: []
+            receipt: 5199c04ee392e43c51903a8fcfaaac6eaa90b90679d48a669da2210a8365ead5
+            results: {}
+          returned: '2026-12-28T18:27:11+00:00'
+          outcome: done
   implement:
     state: pending
     members:
