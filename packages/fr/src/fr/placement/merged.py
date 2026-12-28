@@ -128,7 +128,7 @@ class MergedFeature:
     and was recorded before any merge record, and no known head of the feature, recorded or
     live, is on the default ref's own line there or later: one that is may have landed by a
     fast-forward, over a merge the branch made. So a branch brought up to the default ref after
-    its merge has none while that ref is there."""
+    its merge has none, while that ref is there or once fr has recorded its tip."""
     evidence: tuple[str, ...] = ()
     """Those of `heads` that show this merge, in no promised order: the ones recorded before any
     merge record, or all of them when none is. A live ref or a later record may be of another

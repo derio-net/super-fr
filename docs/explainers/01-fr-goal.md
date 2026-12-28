@@ -2027,10 +2027,10 @@ directory: `merged: <sha>`, the commit that brought the feature in (and the pull
 request, for a forge merge). When fr can prove which head landed, the record names
 it as `head: <sha>` with `landed: true`: the merged pull request's head, or the
 second parent of a merge commit when `fr push` had recorded that head before the
-merge. When it cannot, as after a fast-forward, or while the branch itself points at
-that merge or a later commit of the default branch's own line, the record has no `head`. It lists
-the known heads that show the merge as `evidence: [<sha>, …]`, which says nothing
-about which one landed. An older record with a `head` and no `landed: true` still
+merge. When it cannot, the record has no `head`. That is so after a fast-forward, and
+when the branch, or a head fr recorded for it, is at that merge or at a later commit
+of the default branch's own line. The record then lists the known heads that show the
+merge as `evidence: [<sha>, …]`, which says nothing about which one landed. An older record with a `head` and no `landed: true` still
 reads: that head counts as the landed one only beside a `pr`. fr writes the record
 in one commit on `fr` that it
 pushes (under stealth, on the tracking branch, compare-and-swap). Run again, it
