@@ -104,3 +104,9 @@ accepts the change, and then a valid correction that releases the round.
 ## Test Plan
 
 Nothing to walk: the candidate walk replays every reported form against the installed build before merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-review-unrelated--review-unrelated | `derio-net/super-fr` | `2026-12-batch-review-unrelated--review-unrelated` | — |

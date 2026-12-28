@@ -1,0 +1,106 @@
+schema_version: 2
+phase:
+  number: 1
+  title: A checker's "unrelated" holds the round in any form (R1 to R6)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - review-unusual-unrelated-holds
+  - review-slips-stay-curable
+  tier: hard
+  files:
+  - packages/fr/src/fr/run/check_block.py
+  - packages/fr/src/fr/run/checkers.py
+  - packages/fr/src/fr/run/rounds.py
+  - packages/fr/src/fr/run/fix_check.py
+  - tests/unit/test_check_block.py
+  - tests/unit/test_review_rounds.py
+  - tests/unit/test_fix_check_*.py
+  - tests/unit/review_flows.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - docs/reference/workflow-shapes.md
+  - docs/explainers/*.md
+  - .docs-reviews/*
+  - .changes/*
+  estimate_lines: 450
+tasks:
+- number: 1
+  title: The list form is a value (R1)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED, in tests/unit/test_check_block.py, for `parse_fix_check`. After an empty `unrelated:` the next lines are its value: `- src/other.py`, `* src/other.py`, the path indented without a dash, two lines, one line with two comma-separated paths. The list ends at a `from:`, `to:` or `unrelated:` line and at a line that holds `|`, which is read as a finding line. `- none` gives nothing. An empty `unrelated:` with nothing after it parses as today, and a line after `unrelated: none` is still refused. In tests/unit/test_review_rounds.py: the list form with a changed path voids the round, and a second checker's valid answer leaves it void. Run them and see each fail for the right reason.
+  - id: P1.T1.S2
+    text: |-
+      GREEN in `parse_fix_check`. One helper returns the last block's text; `parse_fix_check` and `called_unrelated` both use it (a closed fence's body, else everything up to the next line that is only a fence). Commit.
+- number: 2
+  title: The word holds a malformed answer (R2, R3, R4, R5)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED, in tests/unit/test_review_rounds.py, each with a second checker that gives every file to the finding: `p1-r1 | fixed | src/fix.py, src/other.py (unrelated)` with `unrelated: none`; `unrelated files: src/other.py`; `unrelated - src/other.py`; `unrelated: none` then `src/other.py is unrelated`; `UNRELATED` in capitals; the word in a line after three inline backticks; a malformed block that ends in an empty `unrelated:`. The round is `unclear`, the resolve and another round are refused, and the refusal quotes the checker's line. Then the ways out: the first checker's valid answer (accepting, or naming the file, which voids), and taking the change back. A malformed correction that no longer says the word does not release the round; a valid one does. The same for a round the first checker had voided.
+  - id: P1.T2.S2
+    text: |-
+      RED for what must stay curable by a fresh checker (R4, R5): a malformed block whose only mention is a plain none, spelled `none`, `None`, `` `none` ``, `NONE.`, `- unrelated: none` and `**unrelated:** none`; a malformed block that names the changed file `src/unrelated.py`, or a changed file with a space and the word in its name; a line that calls only fr's own files unrelated. And the counterpart: `src/unrelated.py is unrelated` holds, and so does the word when a changed file is itself called `unrelated` or `a`.
+  - id: P1.T2.S3
+    text: |-
+      GREEN. `called_unrelated` takes the block's text and `Changed` and tests for the word; `return_problems` puts its lines into `unclear` when the block is malformed and no structured `unrelated:` problem says it already. An answer that is only malformed does not take back an earlier answer of the same checker to the same round that voids or holds it: `checkers.read_round` keeps those earlier answers and `rounds.classify` judges the latest one that is more than malformed. A valid later answer always wins. Pure functions, no I/O added, no `typer` or `rich`.
+  - id: P1.T2.S4
+    text: |-
+      Refactor: one place decides what a checker's answer says, for a block that parses and for one that does not, so `classify` has no second rule for broken blocks. Existing tests of the review rounds, the fix check and the answers stay green, with their assertions changed only where this spec changes the behaviour. Commit.
+- number: 3
+  title: The brief, the docs and the scenario (R3, R6)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      The brief in run/fix_check.py and the `unclear` advice in run/rounds.py say that the word "unrelated" belongs only on the `unrelated:` line, because anywhere else in the block it holds the round. Update the assertions on those texts. In docs/reference/workflow-shapes.md, "What fr makes of the answer" says it too. Run `uv run fr docs check --base origin/main`; edit a page it names, or, only when it is still true, stamp it in .docs-reviews/feat-batch-review-unrelated.yaml. Commit.
+  - id: P1.T3.S2
+    text: |-
+      tests/scenarios/review-unusual-unrelated.sh, built on the helpers of tests/scenarios/_sessions.sh as review-fix-check-refused.sh is, and `test_review_unusual_unrelated` in tests/integration/test_scenarios.py. It replays the six blocks of the spec's table, each with a second checker that accepts the change and a resolve that is refused, then a valid correction that releases one; and one malformed answer that never says the word, which a fresh checker replaces. No refusal moves the cursor. Run that one test. In the step record set the levels of both rows (unit and int refs) and status `ci`, and amend the row review-unrelated-change-voids: `set-status` with the notes less the known gap, since this change closes it.
+  - id: P1.T3.S3
+    text: |-
+      ruff format, ruff check, mypy over packages/fr/src, `uv run --no-project python scripts/check-change-fragment.py origin/main` (the fragment exists: .changes/feat-batch-review-unrelated.yaml), then the fast tier. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
