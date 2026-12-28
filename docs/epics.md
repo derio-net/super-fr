@@ -418,7 +418,7 @@ changed the epic, `publish` stops. Any other refusal stops the command at once.
 Each write is on the remote as a whole, or not at all. A write that does not land leaves nothing in
 the placement worktree.
 
-If git stops during step 6, the worktree can hold a part of the new files. fr then prints a
+If git stops during step 6, the worktree can hold a part of the new files. Then fr prints a
 warning that says which commit landed. Look at `git status` in that worktree. It can show changed
 files that no session made. Before you undo a change there, ask the sessions that use the
 worktree. If a step after the push fails, the write counts all the same.
