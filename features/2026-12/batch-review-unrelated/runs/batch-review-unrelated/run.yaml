@@ -3,7 +3,7 @@ run: 2026-12-batch-review-unrelated
 workflow: fr-goal-light@2
 branch: feat/batch-review-unrelated
 started: '2026-12-28T00:27:05+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -355,8 +355,8 @@ steps:
           returned: '2026-12-28T18:27:11+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-28T19:28:11+00:00'
+    state: done
+    at: '2026-12-28T22:00:54+00:00'
     members:
     - implement-phase
     - review-phase
@@ -426,7 +426,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-28T19:28:11+00:00'
           ticket:
@@ -477,7 +477,7 @@ steps:
             code_tree: 95e29febdd897589ad57f0d72df318c061f3a66766e9e227665f30a0b2a05cba
             changes: []
             predecessor: 2a9c7f7371dbb2f458f01519c7d3704f78c51ac45fcb30107a52814e2b7ba6e2
-            revision: 478e13f9b0bb59525034257b813777d3a504cf0026d1479d8d78088b4192ff95
+            revision: d2ef87d86377b6d6387f6e4ba411a0babc95e44f73a2c1e3406b9c494a165096
             transitions:
             - predecessor: 0e6c9d4c4eae8cf39c39d4ccb6f21f1c7c3dc87f6e10b33edcb00d0d10c09c2c
               event: fix-check
@@ -533,9 +533,27 @@ steps:
                 findings: p1-r15,p1-r16,p1-r17
                 opened: '2026-12-28T21:25:03.935296+00:00'
                 session: c3a22ece-62bc-47fe-bde1-de7f990511af
+            - predecessor: 478e13f9b0bb59525034257b813777d3a504cf0026d1479d8d78088b4192ff95
+              event: fix-checked
+              results:
+                round: '3'
+                checker: CheckerRound3
+                answers: p1-r15=fixed,p1-r16=fixed,p1-r17=fixed
+                raised: p1-r18:in
+            receipt: 4b3453c1190c871fb1002ab186d8b2c87f61444b80bf7ea53d7f5b60f976eca7
+            results:
+              journal:plan: 0d4be18047ea277224c91eeb9007dab0bf19197e98a167de8ca001f9288655b1
             journaled: 7
           harness: omp
           session: c3a22ece-62bc-47fe-bde1-de7f990511af
+          returned: '2026-12-28T22:00:51+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: ReviewerPhase1
+          visual: none
+          findings: unrelated-fragment-on-fr,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18
+          fix_checks: 1:CheckerRound1:9b9b63efb4b0..4cd4cdef8913;2:CheckerRound2:4cd4cdef8913..874ab1ad6db7;3:CheckerRound3:874ab1ad6db7..9000dde9538f
   journal-check:
     state: pending
   lens-review:
