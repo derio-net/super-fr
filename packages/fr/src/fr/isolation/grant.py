@@ -306,6 +306,14 @@ def _out(run: Runner, root: Path, *args: str) -> str | None:
     return (done.stdout or "").strip() if done.returncode == 0 else None
 
 
+def ref_sha(run: Runner, root: Path, ref: str) -> str | None:
+    """The commit id the full ref *ref* names, looked up exactly (`show-ref --verify`): never
+    a fallback to `refs/tags/<ref>`, `refs/heads/<ref>` or `refs/remotes/<ref>`, so a fetched
+    tag cannot stand in for a ref fr trusts. None when it does not exist."""
+    sha = _out(run, root, "show-ref", "--verify", "--hash", ref)
+    return sha if sha and _SHA.fullmatch(sha) else None
+
+
 def branch_of(run: Runner, root: Path) -> str | None:
     """The branch checked out at *root*, None when detached. The full ref, not `--short`,
     which names `heads/<b>` when a tag shares the branch's name."""
@@ -321,14 +329,17 @@ def facts(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -
     checkout = Path(top).resolve() if top else root.resolve()
     dirs = (_out(run, checkout, "rev-parse", "--git-dir", "--git-common-dir") or "").split("\n")
     linked = len(dirs) != 2 or (checkout / dirs[0]).resolve() != (checkout / dirs[1]).resolve()
+    # HEAD resolves through $GIT_DIR/HEAD first; every later read takes its commit id.
+    head = _out(run, checkout, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    head = head if head and _SHA.fullmatch(head) else None
 
     def descends(revision: str) -> bool | None:
-        if not _SHA.fullmatch(revision):
+        if not _SHA.fullmatch(revision) or head is None:
             return None
         if _out(run, checkout, _NO_REPLACE, "cat-file", "-e", f"{revision}^{{commit}}") is None:
             return None
         done = run(
-            ["git", _NO_REPLACE, "merge-base", "--is-ancestor", revision, "HEAD"],
+            ["git", _NO_REPLACE, "merge-base", "--is-ancestor", revision, head],
             cwd=checkout,
             timeout=_TIMEOUT_S,
         )
@@ -340,7 +351,7 @@ def facts(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -
         checkout=checkout,
         linked=linked,
         branch=branch_of(run, checkout),
-        head=_out(run, checkout, "rev-parse", "--verify", "--quiet", "HEAD"),
+        head=head,
         descends=descends,
     )
 

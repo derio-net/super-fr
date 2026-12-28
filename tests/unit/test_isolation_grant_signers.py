@@ -452,3 +452,37 @@ def test_p1_r4_a_malformed_list_on_either_side_refuses(origin: Origin) -> None:
     origin.push_config({"settings.yaml": QUIET, "worker-signers": "operator nonsense\n"})
     _fetch_config(origin)
     _refused(lambda: grant_signers.fetched(origin.root), "line 1", "--grant")
+
+
+# ---------- p1-r4: refs are looked up exactly ----------
+
+
+def _forged_tip(origin: Origin) -> str:
+    """A forged fr-config pushed to origin, fetched into the clone's tracking ref."""
+    origin.push_config({"settings.yaml": QUIET, "worker-signers": f"{_mallory()}\n"})
+    _fetch_config(origin)
+    return _git(origin.root, "rev-parse", grant_signers.TRACKING_REF)
+
+
+def test_p1_r4_a_tag_named_like_fr_s_own_ref_never_stands_in(origin: Origin) -> None:
+    forged = _forged_tip(origin)
+    _git(origin.root, "tag", grant_signers.OWN_REF, forged)  # refs/tags/refs/fr/worker-signers
+    _refused(lambda: grant_signers.fetched(origin.root), "--grant")
+
+
+def test_p1_r4_a_tag_named_like_the_tracking_ref_never_stands_in(origin: Origin) -> None:
+    origin.signers()
+    forged = _forged_tip(origin)
+    _git(origin.root, "update-ref", "-d", grant_signers.TRACKING_REF)
+    _git(origin.root, "tag", grant_signers.TRACKING_REF, forged)
+    _refused(lambda: grant_signers.fetched(origin.root), "never fetched")
+
+
+def test_p1_r4_ref_sha_is_exact(origin: Origin) -> None:
+    from fr.isolation.grant import ref_sha
+    from fr.isolation.runner import subprocess_runner
+
+    head = _git(origin.root, "rev-parse", "HEAD")
+    _git(origin.root, "tag", "refs/fr/elsewhere", head)
+    assert ref_sha(subprocess_runner, origin.root, "refs/fr/elsewhere") is None
+    assert ref_sha(subprocess_runner, origin.root, "refs/tags/refs/fr/elsewhere") == head

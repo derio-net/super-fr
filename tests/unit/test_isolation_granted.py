@@ -643,3 +643,50 @@ def test_p1_r22_an_old_location_switch_is_read_before_repo(world: World) -> None
     _git(world.root, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
     code, out = world.fr("up", "--branch", BRANCH)
     assert code == 2 and "migrate artifacts" in out and "under 'repo'" not in out, out
+
+
+def test_p1_r4_a_fetched_tag_after_a_refused_up_never_stands_in_for_fr_s_ref(
+    world: World,
+) -> None:
+    from fr.isolation.grant_signers import OWN_REF
+
+    good = _git(world.origin.bare, "rev-parse", "fr-config")
+    _forge(world)
+    forged = _git(world.origin.bare, "rev-parse", "fr-config")
+    _git(world.origin.bare, "tag", OWN_REF, forged)
+    world.origin.tip = good  # github.com still reports the reviewed tip
+    _git(world.root, "fetch", "-q", "--tags", "origin")
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "github.com reports" in out, out
+    assert _git(world.root, "for-each-ref", OWN_REF) == ""
+    assert "mallory" not in _offline_signers(world)
+
+
+# ---------- p1-r23: the old-location switch, fetched or local ----------
+
+
+def _old_switch_only(world: World) -> None:
+    seed = world.origin.seed
+    _git(seed, "checkout", "-q", "--orphan", "fr-old")
+    _git(seed, "rm", "-rfq", "--ignore-unmatch", ".")
+    (seed / "settings.yaml").write_text("schema: 1\nplacement: quiet\n")
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-qm", "old switch")
+    _git(seed, "push", "-qf", "origin", "fr-old:fr")
+    _git(seed, "checkout", "-q", "main")
+    _git(world.origin.bare, "branch", "-D", "fr-config")
+    _git(world.root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+
+
+def test_p1_r23_a_narrow_clone_fetches_the_old_switch(world: World) -> None:
+    _old_switch_only(world)
+    _git(world.root, "update-ref", "-d", "refs/remotes/origin/fr")
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 2 and "migrate artifacts" in out and "under 'repo'" not in out, out
+
+
+def test_p1_r23_no_fetch_names_a_local_old_switch(world: World) -> None:
+    _old_switch_only(world)
+    _git(world.root, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
+    code, out = world.fr("up", "--branch", BRANCH, "--no-fetch")
+    assert code == 2 and "migrate artifacts" in out and g.REQUEST_PREFIX not in out, out
