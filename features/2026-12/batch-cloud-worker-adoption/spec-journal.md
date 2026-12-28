@@ -252,3 +252,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p2 created=2026-12-28T00:52:46+00:00 -->
 ### tier-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p2 · decision · Changes the edit and shell gates that every Claude Code session relies on
+
+<!-- fr:journal kind=owed scope=spec id=cloud-grant-live-walk-owed created=2026-12-28T22:47:23+00:00 -->
+### cloud-grant-live-walk-owed · owed · Walk the worker grant in a real disposable Cloud session before PR 2296 merges
+
+owed_key: row:cloud-grant-live-walk
+
+The operator walks tests/scenarios/cloud-grant-live.sh with a pre-release of the branch feat/batch-cloud-worker-adoption, before the merge. It covers a fresh worker, a resumed worker and a rebuilt machine, up to a draft pull request on a disposable repository. The operator's public key must first be in that repository's .fr/worker-signers. Only a real session shows the origin the Cloud proxy gives, the session id the hooks see, and whether a rebuilt machine keeps the same path. The script starts nothing and removes nothing itself. The pull request stays a draft until the walk passes. Discharge: record the walk on the row cloud-grant-live-walk, then resolve this entry fixed.
