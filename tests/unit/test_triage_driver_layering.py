@@ -17,7 +17,13 @@ import pytest
 pytestmark = pytest.mark.own_artifacts
 
 TRIAGE_DIR = Path(__file__).resolve().parents[2] / "packages/fr/src/fr/triage"
-NAMED = ("operator_entries.py", "batch_preflight.py", "batch_dispatch.py", "batch_adopt.py")
+NAMED = (
+    "operator_entries.py",
+    "batch_preflight.py",
+    "batch_dispatch.py",
+    "batch_cloud_brief.py",
+    "batch_adopt.py",
+)
 MAX_LINES = 1000
 BANNED = ("fr.commands", "fr_dispatch", "typer")
 
@@ -64,6 +70,7 @@ def test_the_driver_modules_import_no_command_layer() -> None:
     assert TRIAGE_DIR / "operator_entries.py" in modules
     assert TRIAGE_DIR / "batch_preflight.py" in modules  # #1520 step 5: the shared preflight
     assert TRIAGE_DIR / "batch_dispatch.py" in modules
+    assert TRIAGE_DIR / "batch_cloud_brief.py" in modules  # the Cloud worker's first step
     assert TRIAGE_DIR / "batch_adopt.py" in modules  # #1520 step 6: `batch adopt`
     found = [
         (module.name, name)

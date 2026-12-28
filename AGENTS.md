@@ -293,7 +293,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
     (stages, open-batch rule, the one writer, the §3.F merge order),
     `batch_dispatch.py` (brief, marker comment, and since #1520 step 5 the verb's body,
-    `dispatch_batch`), `batch_version.py` (reservations) and `batch_merge.py` (reconcile,
+    `dispatch_batch`; a Cloud worker's first step is `batch_cloud_brief.py`),
+    `batch_version.py` (reservations) and `batch_merge.py` (reconcile,
     refusals, execution).
     `dispatch`, `merge` and `cancel` write the forge only with `--yes`, only
     through the `GhClient` adapter (§3.J; glab/tea raise
