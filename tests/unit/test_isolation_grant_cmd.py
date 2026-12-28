@@ -323,3 +323,11 @@ def test_p1_r15_the_prompt_shows_each_value_escaped(
     screen = terminal.screen()
     assert '"/home/user/w\\u00efdgets"' in screen, screen
     assert f'"{req.revision}"' in screen
+
+
+def test_p1_r18_request_in_a_clone_without_fr_config_is_printed(
+    origin: Origin, cloud: None
+) -> None:
+    _git(origin.root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+    code, out, err = _invoke("request")
+    assert code == 0 and grant.REQUEST_PREFIX in out, err

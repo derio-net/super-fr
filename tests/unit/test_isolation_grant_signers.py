@@ -385,3 +385,14 @@ def test_p1_r5_no_hidden_line_break_or_control_character(hidden: str) -> None:
 def test_p1_r5_the_accepted_shape_is_said_once() -> None:
     assert "0x20-0x7E" in grant_signers.SHAPE and "LF" in grant_signers.SHAPE
     _refused(lambda: grant_signers.parse(f" {LINE}\n"), grant_signers.SHAPE)
+
+
+@pytest.mark.parametrize("ending", ["\r", "\r\n"])
+def test_p1_r5_a_pushed_cr_is_refused_by_both_readers(origin: Origin, ending: str) -> None:
+    hidden = f'# retired{ending}mallory namespaces="fr-worker-grant" {KEY2}\n{LINE}\n'
+    origin.push_config({"settings.yaml": QUIET, "worker-signers": hidden})
+    _refused(origin.signers, "line 1")
+    _git(
+        origin.root, "fetch", "-q", "origin", "+refs/heads/fr-config:" + grant_signers.TRACKING_REF
+    )
+    _refused(lambda: grant_signers.fetched(origin.root), "line 1")

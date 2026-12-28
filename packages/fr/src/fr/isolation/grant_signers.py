@@ -27,12 +27,14 @@ import base64
 import binascii
 import re
 import secrets
+import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
 
 from fr.config.space import CONFIG_BRANCH, rel
+from fr.git import git_env
 from fr.isolation.branchrefs import run_network
 from fr.isolation.grant import NAMESPACE, repo_of
 from fr.isolation.runner import Runner, subprocess_runner
@@ -137,9 +139,11 @@ def origin_repo(root: Path, env: Mapping[str, str], run: Runner = subprocess_run
     return repo_of(url)
 
 
-def _placement(root: Path) -> str:
-    """`stealth` when the checkout's marker says so, else what the fetched switch names. Not
-    `outside_repo`: a rebuilt worker's record outlives its marker, and the grant restores it."""
+def _placement(root: Path, run: Runner, *, fetch: bool = False) -> str | None:
+    """`stealth` when the checkout's marker says so, else what the fetched switch names;
+    None when fr cannot tell (no `origin/fr-config` here, nor fetched with *fetch*), which is
+    never read as `repo`. Not `outside_repo`: a rebuilt worker's record outlives its marker,
+    and the grant restores it."""
     import json
 
     from fr.placement.quiet import read_switch
@@ -151,14 +155,38 @@ def _placement(root: Path) -> str:
         marker = None
     if isinstance(marker, dict) and marker.get("placement") == "stealth":
         return "stealth"
+    if _out(run, root, "rev-parse", "--verify", "--quiet", TRACKING_REF) is None:
+        if not fetch:
+            return None
+        listed = run_network(
+            run, root, ["git", "ls-remote", "--exit-code", "origin", f"refs/heads/{CONFIG_BRANCH}"]
+        )
+        if listed.returncode == 2:  # origin has no fr-config: no switch, so `repo`
+            return "repo"
+        if listed.returncode != 0:
+            return None
+        # The ordinary fetch `up` makes of the switch anyway; adoption verifies the tip.
+        done = run_network(
+            run,
+            root,
+            ["git", "fetch", "--quiet", "--no-tags", "origin"]
+            + [f"+refs/heads/{CONFIG_BRANCH}:{TRACKING_REF}"],
+        )
+        if done.returncode != 0:
+            return None
     try:
         return "quiet" if read_switch(root) is not None else "repo"
-    except SettingsError as exc:
-        raise IsolationError(f"cannot tell this checkout's placement: {exc}") from exc
+    except SettingsError:
+        return None
 
 
-def _require_quiet(root: Path) -> None:
-    placement = _placement(root)
+def _require_quiet(root: Path, run: Runner) -> None:
+    placement = _placement(root, run)
+    if placement is None:
+        raise IsolationError(
+            f"cannot tell this checkout's placement (no readable {TRACKING_REF}), so no signer "
+            "list can be read"
+        )
     if placement != "quiet":
         raise IsolationError(
             f"worker grants work under the quiet placement only, and this repo is under "
@@ -166,17 +194,23 @@ def _require_quiet(root: Path) -> None:
         )
 
 
-def unavailable(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -> str | None:
-    """Why no grant can adopt *root* at all (R2: a GitHub origin under quiet), or None."""
+def unavailable(
+    root: Path, env: Mapping[str, str], run: Runner = subprocess_runner, *, fetch: bool = True
+) -> str | None:
+    """Why no grant can adopt *root* at all (R2: a GitHub origin under quiet), or None. A
+    placement fr cannot tell (even after fetching, when *fetch*) is no reason: adoption
+    checks it again against the fetched tip."""
     if origin_repo(root, env, run) is None:
         return (
             "worker grants work for a GitHub repository only, and this origin is neither a "
             "github.com URL nor a Cloud session's loopback proxy"
         )
-    try:
-        _require_quiet(root)
-    except IsolationError as exc:
-        return str(exc)
+    placement = _placement(root, run, fetch=fetch)
+    if placement not in (None, "quiet"):
+        return (
+            f"worker grants work under the quiet placement only, and this repo is under "
+            f"{placement!r}"
+        )
     return None
 
 
@@ -193,21 +227,31 @@ def _list_at(run: Runner, root: Path, sha: str) -> dict[str, str]:
     if not entry.startswith(("100644 blob ", "100755 blob ")):
         raise IsolationError(f"{FILE} at {CONFIG_BRANCH} {sha} is not a regular file")
     blob = entry.partition("\t")[0].split()[2]
+    # Bytes, decoded strictly: a text-mode pipe would turn CR and CRLF into LF before
+    # `parse` could refuse them.
     try:
-        text = _out(run, root, _NO_REPLACE, "cat-file", "blob", blob)
-    except ValueError as exc:  # not UTF-8: outside the shape anyway
+        done = subprocess.run(
+            ["git", _NO_REPLACE, "cat-file", "blob", blob],
+            cwd=root,
+            env=git_env(),
+            capture_output=True,
+            timeout=_TIMEOUT_S,
+            check=True,
+        )
+        text = done.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:  # outside the shape anyway
         raise IsolationError(f"{FILE} at {sha} is not text of the shape {SHAPE}") from exc
-    if text is None:
-        raise IsolationError(f"cannot read {FILE} at {CONFIG_BRANCH} {sha}")
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise IsolationError(f"cannot read {FILE} at {CONFIG_BRANCH} {sha}") from exc
     return parse(text)
 
 
 def fetched(root: Path, run: Runner = subprocess_runner) -> dict[str, str]:
     """The signers at the last fetched `fr-config`, read offline."""
-    _require_quiet(root)
     sha = (_out(run, root, "rev-parse", "--verify", "--quiet", TRACKING_REF) or "").strip()
     if not sha:
         raise IsolationError(f"{CONFIG_BRANCH} was never fetched here, so no signer is known")
+    _require_quiet(root, run)
     return _list_at(run, root, sha)
 
 
@@ -262,5 +306,5 @@ def _verified_at(run: Runner, root: Path, repo: str, scratch: str) -> dict[str, 
         )
     if _out(run, root, "update-ref", TRACKING_REF, tip) is None:
         raise IsolationError(f"cannot record the verified {CONFIG_BRANCH} tip {tip}")
-    _require_quiet(root)
+    _require_quiet(root, run)
     return _list_at(run, root, tip)
