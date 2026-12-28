@@ -1,0 +1,5 @@
+reviewed: 2026-12-28
+pages:
+  docs/explainers/fr-debugging.md: "still true after an epic's journal entry is written beside unpublished work (#2285): a debug journal is found and written as before"
+  docs/fr-writer-trust.md: "still true after the replay leaves other sessions' uncommitted files alone (#2285): which commits a push carries, the bounded retry and the refusals the page tests do not change"
+  docs/reference/cli.md: "still true after the epic verbs write in a private checkout (#2285): no command, option or help text it lists changed"

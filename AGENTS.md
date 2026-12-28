@@ -64,7 +64,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     forge client to `IssueStates`) and `create.py`. `commands/epic_cmd.py` is the group
     (`create`, `check`, `child`, `status`, `render`, `publish`, `close`, `edit`, `save`). Under quiet and stealth every epic is in the
     shared epic root on the placement branch, written through `fr.epic.root` (spec
-    `2026-12-09-epics-off-repo`; `edit` and `save` are for these alone). Under `repo`,
+    `2026-12-09-epics-off-repo`; `edit` and `save` are for these alone): in a private checkout
+    of the published tip (`fr.scratch`, `paths.moved_space`), never in the shared worktree,
+    which holds other sessions' unpublished work; `fr.placement.published_epics` gives a
+    reader the published epics beside it (spec `2026-12-batch-epic-write-isolation`). Under `repo`,
     `close --yes` reads `default_branch_answer`, where
     "cannot tell" refuses. `epic` is a logical reference kind
     (`fr.acceptance.logical`, `epic:<slug>#D<n>|#S<n>`, the anchor checked, R8). Pure:

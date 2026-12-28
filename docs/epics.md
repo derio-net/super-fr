@@ -368,8 +368,8 @@ cases:
 
 Under `repo`, if a move or the commit fails, `close` puts the files back. It moves both files
 or neither.
-Under quiet and stealth, `close` moves no file (see below). With `--yes` it refuses while the
-epic file has a change that is not committed or not on the remote.
+Under quiet and stealth, `close` moves no file (see below). Its preview and `--yes` refuse while
+the epic has an unpublished change in the placement worktree.
 
 Under `repo`, `edit` and `save` refuse with exit 2. Edit the epic on a branch and commit it.
 
@@ -389,18 +389,52 @@ belongs to no feature and never freezes.
 
 All commands work under quiet. Stealth excludes `render` and `publish`. An online
 `check` of an epic with a parent issue also refuses under stealth; use `--offline`
-to check the file without exposing the tracking location. Each write to the epic
-root takes these steps under the placement's lock:
+to check the file without exposing the tracking location.
 
-1. It fetches the placement branch and moves the placement worktree to its tip.
-2. It makes its change on that tip, then commits and pushes it.
-3. If the remote rejects the push, fr takes the commit back. If another writer pushed
-   first, `create`, `close`, `publish` and `fr journal add|resolve --scope epic` retry on the new tip.
-   Each command makes at most three attempts. `publish` retries only the file commit, never issue
-   creation. If another writer changed the epic, `publish` stops. Any other refusal stops
-   the command at once.
+**Where a write is made.** All sessions on one computer share one placement worktree. Most of
+the time it holds work that a session has not published yet. So fr does not write an epic
+there. Each write to the epic root takes these steps:
 
-When the command stops, the epic root has the change on the remote, or it has nothing.
+1. fr makes a private checkout of the placement branch in the temporary directory. No hook of
+   the repository runs in it.
+2. It waits for its turn, because epic writers on one computer take turns. If the wait is longer
+   than one minute, the command stops and says that another epic write is running.
+3. It fetches the placement branch and moves the private checkout to the fetched tip.
+4. It makes its change and runs its checks there. Then it looks in the placement worktree for an
+   unpublished change of the same epic.
+5. It commits only the files of the epic, and pushes that one commit. The remote takes it only if
+   the branch is still at the fetched tip.
+6. It removes the private checkout. If the placement worktree holds no unpublished commit and no
+   other command uses it, fr moves it to the new tip. If not, fr leaves it as it is.
+
+If another writer pushed first, `create`, `close`, `publish` and
+`fr journal add|resolve --scope epic` retry on the new tip. Each command makes at most three
+attempts. `publish` retries only the file commit, never issue creation. If another writer
+changed the epic, `publish` stops. Any other refusal stops the command at once.
+
+When the command stops, the remote has the whole change, or it has none of it. The placement
+worktree never holds a part of it.
+
+**Work of other sessions.** You do not have to push or discard the commits of another session
+before you write an epic. An epic write does not publish or change them. It does not change
+staged files, changed files or new files either. It also works while a rebase or a merge is not
+finished there, and while another fr command uses the worktree. The other session later
+publishes its work with its usual command, for example `fr push`. fr then puts its commits on top
+of the new tip. Under quiet, uncommitted files can stay in the placement worktree during that
+push. If the new tip changes one of them, the push stops and names the file.
+
+**What refuses a write.** fr refuses to write an epic while the placement worktree holds an
+unpublished change below `epics/<slug>/`. That is a file that is not committed, or a commit that
+is not on the remote. The message names the epic, and the file or the commit. Publish or discard
+that change, then run the command again. An unpublished change of a different epic refuses nothing.
+
+**What a read shows.** `check`, `status`, `render`, `publish`, the preview of `close`, and
+`fr journal render` and `check` with `--scope epic` show an epic as last fetched from the placement
+branch. So you see a decision immediately after you record it, also when the placement worktree is
+behind. An epic with an unpublished change in the placement worktree is shown with that change.
+Specs and runs are read from the placement worktree, with the ones that are not published yet.
+`FR_EPICS_DIR` names the epic root in the placement worktree, so its files can be older than what
+the commands show.
 
 **A hand edit.** Do not edit the epic in the placement worktree: other commands use that
 worktree. Run `fr epic edit <slug>`. It writes a copy outside every git checkout, records the

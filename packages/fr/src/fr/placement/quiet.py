@@ -1456,8 +1456,9 @@ def quiet_writer(fr_root: Path) -> Iterator[None]:
 
 def fr_worktree_problem(fr_root: Path, *, dirty: bool = True) -> str | None:
     """Why fr cannot commit or replay on the fr worktree right now, or None: a rebase or
-    merge someone left in progress there, or (with *dirty*, for a replay) uncommitted
-    changes to tracked files. A pathspec commit is not blocked by unrelated edits."""
+    merge someone left in progress there, or (with *dirty*, for who needs every file as committed)
+    uncommitted changes to tracked files. A pathspec commit is not blocked by unrelated edits,
+    and a replay (`fr.git_policy.vouch.move`) only by an edit of a file it changes."""
     git_dir = _fr_git_dir(fr_root)
     for name, what in (
         ("rebase-merge", "a rebase in progress"),
