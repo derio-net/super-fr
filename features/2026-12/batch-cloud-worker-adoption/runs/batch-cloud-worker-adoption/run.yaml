@@ -712,7 +712,52 @@ steps:
           findings: p1-docs-stale,p2-guard-cost,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-approval-awk
           fix_checks: 1:Phase2FixCheckA:cac2553a2c61..794a2a82f52e;2:Phase2FixCheckB:794a2a82f52e..06045d0ea59b;3:Phase2FixCheckC:06045d0ea59b..ee4924f77349;4:Phase2FixCheckD:ee4924f77349..e6c5cdf6d54c
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-28T20:05:24+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-28T20:05:24+00:00'
+          ticket:
+            id: 6775ab579633e7bba21578241ed4d5658a928bac68a677f0f33dd428a93f5271
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-worker-adoption
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption
+              journal:plan: journal:plan:2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption
+            effect: command
+            inputs:
+              plan: 22b8a3e516e79cebb9abc11d9ed94c562ba26a896f625250b8f4109d6f40c279
+              journal:plan: 601f983f24fe87bfcdd0eb18fd15d4da32677626dbf52db252de8060d172fa3f
+            product_head: e6c5cdf6d54ce947e0669e7dfead20cec4898872
+            code_tree: d7f80244fcafcaabbdea605cc415be47c1979007f953d5180cc168bdec4e6b29
+            changes: []
+            predecessor: 69953d6b140f288fc7f35421e28b41198ea98ae3d3a6b32098e7b8674d73f0a2
+            revision: ec69231b3284bf6f427542f9939174aeb6bfac53a9e2f62c3ce230a7fd4d30e2
+            transitions: []
   lens-review:
     state: pending
   deliver:
