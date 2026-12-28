@@ -213,3 +213,9 @@ first.
 ## Test Plan
 
 Nothing to walk: the supervised Cloud walk runs before the merge, on a pre-release.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption | `derio-net/super-fr` | `2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption` | — |

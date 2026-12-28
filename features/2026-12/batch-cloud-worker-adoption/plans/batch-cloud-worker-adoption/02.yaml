@@ -1,0 +1,89 @@
+schema_version: 2
+phase:
+  number: 2
+  title: The guards, the worker's brief and the operator page (R8, R9, R11, R15, R18)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - cloud-grant-refuses-unproven
+  - cloud-grant-live-walk
+  tier: hard
+  files:
+  - plugins/super-fr/hooks/**
+  - plugins/super-fr/rules/fr-isolation-required.md
+  - plugins/super-fr/skills/fr-isolation/SKILL.md
+  - .claude/rules/fr-isolation-required.md
+  - .opencode/**
+  - .hermes/**
+  - packages/fr-harness-core/**
+  - packages/fr/src/fr/harness/parity.yaml
+  - packages/fr/src/fr/triage/batch_dispatch.py
+  - packages/fr/src/fr/commands/cloud_cmd.py
+  - packages/fr/src/fr/data/cloud-setup.sh
+  - packages/fr/src/fr/isolation/**
+  - tests/**
+  - docs/**
+  - .docs-reviews/**
+  - AGENTS.md
+  - README.md
+  estimate_lines: 1200
+tasks:
+- number: 1
+  title: One table, three engines (R8, R9, R11)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: a `granted` section in tests/fixtures/isolation-decision-cases.json: each case gives the marker, the environment, HEAD and the signer list, and the expected authority and drift answers for Python and the Claude Code guards, and refusal for Hermes and marker.ts. Cases: valid; no grant; grant copied to another path, repo or session; expired; life above 72 h; unlisted signer; changed text; signer removed after a fetch; linked worktree; other branch; HEAD not descended; Cloud variables only; container evidence only; `FR_GRANTS_ACCEPTED=1` in the environment of a Hermes hook. Signatures are made at test time from a throwaway key. Drive them from test_isolation_decision_cases.py (Python and shell library) and packages/fr-harness-core/test/decision-cases.test.ts. Add end-to-end hook tests: the edit guard and the shell guard with a live sentinel in a granted checkout, drifted (edit refused, `git switch` allowed), expired (both refused, `fr isolation up` allowed), and the Hermes entry scripts refusing. FAIL in the shell library.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: plugins/super-fr/hooks/lib/fr-isolation-decision.sh: the `granted` case of `_fr_marker_valid`, off unless the entry script enables it after sourcing (the library resets the switch when it loads); `ssh-keygen` found by the library's resolver; private temporary files removed on every path; the drift reason learns the mode. fr-isolation-required.sh and fr-isolation-guard.sh enable it. A case that cannot be decided refuses. harness-core stays as it is, held by the table. Capture of tests/fixtures/hooks/guard-verdicts.yaml unchanged. Run test_hooks_guard.py, the decision tests, the planted-tool tests, and `bun test` in fr-harness-core, fr-opencode-plugin and fr-omp-extension. Commit.
+- number: 2
+  title: The worker's brief and the doctor (R14, R15)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: test_cloud_remedy.py: `fr cloud doctor --repo <checkout>` run from another directory reports that repo's agents and merge_method checks; a path that is no repo exits 2. The brief tests: the cloud preflight runs the doctor and the setup script from /tmp, names `--repo`, and says that a request for a grant ends the turn blocked with that text as needs_action. A test feeds each command line of the preflight to the real shell guard with a live sentinel and finds none refused. FAIL.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: commands/cloud_cmd.py, triage/batch_dispatch.py `_cloud_preflight`, data/cloud-setup.sh (openssh-client when ssh-keygen is absent; cloud-triage-cloud-remedy.sh still passes). Green. Commit.
+- number: 3
+  title: Refusal scenario, the operator's walk and the pages (R9, R18)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      tests/scenarios/cloud-grant-refuse.sh: with the real guard scripts and the fixture of phase 1, every refusal of R9 and R10 for an edit and for `fr run start`, each naming its mismatch. tests/scenarios/cloud-grant-live.sh: the operator-led walk in the form of herdr-opencode-live.sh: list the public key, install the pre-release in a disposable environment, start the session on its branch, request, sign, adopt, deliver a draft PR, resume in the same and in a rebuilt machine, record the origin form, the session id seen by a hook, the push destination and no foreign edit, then down. It starts nothing and removes nothing itself. Register both in test_scenarios.py. Commit.
+  - id: P2.T3.S2
+    text: |-
+      docs/cloud-setup.md: "Authorize a worker to use its own checkout" (list a signer by a reviewed change, request, sign, paste, renew, how a grant ends, what it does not protect against, refused operations). docs/explainers/fr-isolation.md, the isolation rule and its condensed copy, the fr-isolation skill, parity.yaml and AGENTS.md name the mode. Run sync-opencode.py, sync-hermes.py, sync-readme.py; `uv run fr docs check --base origin/main`, `uv run fr harness parity --check`, scripts/build-ts.sh checks when a TypeScript source changed. ruff, mypy, the repo's fast tier last. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -1,0 +1,118 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Sign a grant and adopt the checkout (R1-R7, R10, R12-R14)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - cloud-grant-operator-signs
+  - cloud-grant-adopts-checkout
+  - cloud-grant-teardown-ownership
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/isolation/**
+  - packages/fr/src/fr/commands/isolation_cmd.py
+  - packages/fr/src/fr/commands/isolation_grant_cmd.py
+  - packages/fr/src/fr/run/workspace.py
+  - packages/fr/src/fr/usage/capture.py
+  - packages/fr/src/fr/config/**
+  - packages/fr/src/fr/cli.py
+  - tests/**
+  - README.md
+  - docs/reference/cli.md
+  - .changes/**
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: Smoke and the grant value (R1, R3, R7)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: smoke first: `uv run pytest tests/unit/test_smoke_cli.py -q --no-cov` is green. Then tests/unit/test_isolation_grant.py, with throwaway ed25519 keys made by `ssh-keygen` in tmp_path: a signed grant round-trips through the `fr-worker-grant:` word and through the marker's three JSON strings; the check verifies the text as received (re-ordered or re-spaced JSON of the same fields fails). `problem` names each mismatch: unlisted signer, changed text, wrong namespace (a signature made with `-n git`), missing/unknown/mistyped field, role other than worker, v other than 1, life above 72 h, expired, issued more than 5 minutes ahead, session, repo, path, linked worktree, no ssh-keygen. Drift (branch, ancestry) is answered apart from authority. `cse_x` and `session_x` are one session. FAIL: no module fr.isolation.grant.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: packages/fr/src/fr/isolation/grant.py: frozen, closed `Request`, `Grant`, `SignedGrant`; `sign_text`, `encode`/`decode`, `facts(root, env, run)`, `problem(...)` with its authority and drift parts. No typer, console or fr.commands import. `ssh-keygen` runs with an argument list, a timeout and private temporary files. Tests green. Commit.
+- number: 2
+  title: The signer list from the protected tip (R2, R17)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_isolation_grant_signers.py with a local origin holding `fr-config` and a stubbed `github_config_api`: the list at the fetched tip is returned; refusals name the reason for no file, an unprotected branch, unreadable rules, a fetched commit that is not the one github.com reports, an owner snapshot in place of a rule, `repo` and stealth placement, a non-GitHub origin, a line of another shape, a wildcard name, a name used twice. A loopback origin `http://127.0.0.1:<port>/git/<owner>/<name>` resolves to `owner/name` only when CLAUDE_CODE_REMOTE=true, and never outside loopback. Two signers both work. FAIL.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: packages/fr/src/fr/isolation/grant_signers.py as in the spec's "Who may sign": its own fetch of `fr-config`, `branch_protection` with `trust.GithubRules`, the tip from github.com, then the strict line reader. Name the file through `fr.config.space.rel`. test_tripwire_config_space.py green. Commit.
+- number: 3
+  title: The two commands (R4, R5)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_isolation_grant_cmd.py through CliRunner and a pty for the confirmation: `grant request` prints the five facts as one word plus a readable form, and exits 2 outside a Cloud session, detached, and in a linked worktree. `grant sign` exits 2 and signs nothing for another session or branch than named, another repo than the clone's origin, a commit no origin branch contains, `--hours` 0 or above 72, no terminal, and an answer other than the confirmation; it shows every field, control characters stripped, before asking. FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: packages/fr/src/fr/commands/isolation_grant_cmd.py, registered under `isolation_app`; the terminal question reuses `fr.ops.apply`'s terminal class. The key path goes to ssh-keygen and is never read by fr. Green. Commit.
+- number: 4
+  title: Adoption, resume and ownership (R6, R10, R12, R13, R14, R16)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_isolation_granted.py with the RecordingRunner of test_isolation_external.py. `up --branch b --grant g` writes marker mode `granted`, a record with target `granted` and profile `external`, the exclude line and the session binding; no argv is `git worktree add` for the product, `git switch`, `checkout` or `reset`. A refused grant writes nothing. Second `up` with the marker intact needs no grant; marker deleted, the same grant adopts again; an expired marker plus a new grant is replaced. Another branch refuses; an invalid `granted` marker never falls through to worktree or devcontainer. `exec` runs in the checkout and refuses once the grant fails. `down` leaves checkout, branch and files, removes marker and record. restart, stop, rebuild, status --stats, status --push-check, verify-merge exit 2 with the reason; `gc` reports; `status` shows signer and expiry, or the problem. A shallow clone lacking the revision deepens once. In a Cloud session with no grant and the branch in the primary checkout, `up` and `fr run start` exit 2 with the request and run no `git worktree`. usage capture says `external`. test_isolation_external.py and test_isolation_hostworktree.py pass unedited. FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: packages/fr/src/fr/isolation/granted.py (`GrantedTarget`), and the mode in types.py, marker.py (`marker_mode_holds`, drift in `valid_workspace`), routing.py, gc.py, commands/isolation_cmd.py (`--grant`, `_target`, `_up_target`, the refusals by mode), run/workspace.py, usage/capture.py. Isolation_cmd.py keeps only wiring; the logic stays in the isolation package. Green. Commit.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: remove what `ExternalTarget` and `GrantedTarget` say twice where one helper serves both, with no change to external behavior. ruff format, ruff check, mypy on the five source packages, module budget and import-direction tests green. Commit.
+- number: 5
+  title: Scenarios for signing, adoption and teardown
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED then GREEN: tests/scenarios/_grant_fixture.sh (a local origin with `main`, `fr` and `fr-config`, a test key, a `gh` stub that answers the branch rules and tip), tests/scenarios/cloud-grant-sign.sh and tests/scenarios/cloud-grant-adopt.sh (fresh worker, `fr run start`, exec, resume with the marker, resume in a rebuilt clone at the same path, second branch refused, gc and down leave the checkout; once with a github.com origin rewritten to the local one and once with the loopback form), each registered in tests/integration/test_scenarios.py. Run them through that file. Add .changes/feat-batch-cloud-worker-adoption.yaml (bump minor), run scripts/sync-readme.py. Set the three rows' levels and status through the step record. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
