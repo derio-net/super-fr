@@ -254,3 +254,51 @@ def test_an_environment_variable_cannot_turn_grants_on(
     ):
         out = _run(HOOKS / "hermes" / script, payload, built, tmp_path, FR_GRANTS_ACCEPTED="1")
         assert out is not None and out["decision"] == "block", script
+
+
+def _allow_listed(built: granted_world.Built) -> None:
+    (built.root / ".fr").mkdir(exist_ok=True)
+    (built.root / ".fr" / "isolation-allow").write_text("work.txt\n")
+
+
+def _copied(built: granted_world.Built) -> None:
+    marker = json.loads((built.root / ".fr-isolation").read_text())
+    marker["toplevel"] = "/elsewhere/widgets"
+    (built.root / ".fr-isolation").write_text(json.dumps(marker))
+
+
+@pytest.mark.parametrize("listed", [True, False])
+@pytest.mark.parametrize("how", ["expired", "copied"])
+def test_a_grant_with_no_authority_leaves_the_allowlist_its_say(
+    tmp_path: Path, keys: granted_world.Keys, how: str, listed: bool
+) -> None:
+    """p2-r13: the isolation rule's order holds. A granted marker that gives no authority is
+    no workspace, so an allowlisted path may be edited and any other is refused."""
+    built = _world("expired" if how == "expired" else "valid", keys, tmp_path)
+    if how == "copied":
+        _copied(built)
+    if listed:
+        _allow_listed(built)
+    reason = _edit(built, tmp_path)
+    assert (reason is None) == listed, reason
+
+
+def test_a_repo_that_is_not_fr_enabled_is_not_gated_by_a_granted_marker(
+    tmp_path: Path, keys: granted_world.Keys
+) -> None:
+    """p2-r13: as before, a repo that is not fr-enabled is outside the gate, whatever marker
+    it holds (here no switch was fetched and the marker names no placement)."""
+    case = {**CASE["never-fetched"], "marker": {"placement": None}}
+    built = granted_world.build(case, keys, tmp_path / "w")
+    assert _edit(built, tmp_path) is None
+
+
+def test_drift_refuses_an_allowlisted_path_as_a_drifted_worktree_does(
+    tmp_path: Path, keys: granted_world.Keys
+) -> None:
+    """p2-r13: a worktree workspace that drifted refuses every edit before the allowlist is
+    read (gh#553); a drifted granted checkout does the same."""
+    built = _world("other-branch", keys, tmp_path)
+    _allow_listed(built)
+    reason = _edit(built, tmp_path)
+    assert reason is not None and "branch drift" in reason

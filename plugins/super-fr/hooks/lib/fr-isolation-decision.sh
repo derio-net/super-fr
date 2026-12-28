@@ -637,9 +637,9 @@ _fr_branch_drift() {
 # be checked refuses, with its reason. git, ssh-keygen and python3 are the resolved ones.
 # tests/fixtures/isolation-decision-cases.json (`granted`) holds this, Python and marker.ts
 # (which refuses the mode) to one answer.
-unset FR_GRANTS_ACCEPTED _FR_GA_KEY _FR_GA_RC _FR_GA_OUT _FR_GP_FOR _FR_GP_STATE
+unset FR_GRANTS_ACCEPTED _FR_GA_KEY _FR_GA_RC _FR_GA_OUT _FR_GP_FOR _FR_GP_STATE _FR_GP_TOP
 FR_GRANTS_ACCEPTED=0
-_FR_GP_FOR="" _FR_GP_STATE=""
+_FR_GP_FOR="" _FR_GP_STATE="" _FR_GP_TOP=""
 # The one answer this hook process has for a toplevel (`_fr_grant_answer`); reset here so
 # no environment can supply it.
 _FR_GA_KEY="" _FR_GA_RC="" _FR_GA_OUT=""
@@ -1259,7 +1259,9 @@ _fr_grant_answer() {
 _fr_grant_prime() {
   _FR_GP_FOR=$2
   _FR_GP_STATE=""
+  _FR_GP_TOP=""
   _fr_gpt=$(_fr_toplevel_of "$1") || return 0
+  _FR_GP_TOP=$_fr_gpt
   [ -f "$_fr_gpt/.fr-isolation" ] || return 0
   _fr_gpm=$(fr_json_file_field "$_fr_gpt/.fr-isolation" mode) || _fr_gpm=__FR_UNREAD__
   case "$_fr_gpm" in
@@ -1766,11 +1768,20 @@ fr_isolation_decide_edit() {
   done
   [ -d "$_fr_dir" ] || return 0
 
-  # A granted checkout's grant is checked once, here in this shell, and reused below. An
-  # edit there needs the positive answer: the grant holds and the checkout has not drifted.
+  # A granted checkout's grant is checked once, here in this shell, and reused below. Drift
+  # refuses here, as for a worktree; a grant with no authority is no workspace, so only the
+  # not-fr-enabled and allowlist rules below can allow the edit, judged from the toplevel
+  # already read (a later lookup that dies refuses).
+  _fr_gpnoauth=""
   _fr_grant_prime "$_fr_dir" "$_fr_eorig"
   case "$_FR_GP_STATE" in
-    granted) [ "$_FR_GA_RC" = 0 ] || return 1 ;;
+    granted)
+      case "$_FR_GA_RC" in
+        0) ;;
+        2) return 1 ;;
+        *) _fr_gpnoauth=1 ;;
+      esac
+      ;;
     unreadable) return 1 ;;
   esac
 
@@ -1784,7 +1795,9 @@ fr_isolation_decide_edit() {
   fi
 
   # Allowed context (worktree / non-fr / FR_BASE_OK) → allow the edit.
-  if fr_isolation_decide_cwd "$_fr_dir"; then
+  if [ -n "$_fr_gpnoauth" ]; then
+    _fr_is_enabled "$_FR_GP_TOP" || return 0
+  elif fr_isolation_decide_cwd "$_fr_dir"; then
     return 0
   fi
 
