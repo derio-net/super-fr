@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-cost-diagnostics
 workflow: fr-goal-light@2
 branch: feat/batch-cloud-cost-diagnostics
 started: '2026-12-28T00:27:49+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -509,8 +509,8 @@ steps:
           returned: '2026-12-28T20:03:18+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-28T20:03:42+00:00'
+    state: done
+    at: '2026-12-28T20:12:32+00:00'
     units:
       step/lens-review:
         attempts:
@@ -560,7 +560,7 @@ steps:
             code_tree: 70ae347311bd0bc10358de7e1857e9f5f5021cdd528137f69b9cc259dfebea86
             changes: []
             predecessor: bd235656cf9488c4b42a8c9196fd5a3d6cb2f4ef196f675a5d6b1aeed0f16c29
-            revision: 6041056002d1aad05d0b0260a31e4e3e9be4edeea0942e1d2e5e83a34fba3a07
+            revision: 73e14933326f14a388a10f2c0112c228943a2eb5d83c023a82fa35f8e804803f
             transitions:
             - predecessor: 9ad53240335cb9da289582def39a2569bb75fe5a7d62aa63db948126468ecc9d
               event: fix-check
@@ -572,9 +572,25 @@ steps:
                 findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4
                 opened: '2026-12-28T20:07:46.267909+00:00'
                 session: c01ec32e-1156-48a5-998f-992b07e84f46
+            - predecessor: 6041056002d1aad05d0b0260a31e4e3e9be4edeea0942e1d2e5e83a34fba3a07
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheck2
+                answers: l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed
+            receipt: 27d4bafd8ebf5600220634b82c4ee374a551aa4b7b3c2031734b400fb10f7f81
+            results: {}
             journaled: 23
           harness: omp
           session: c01ec32e-1156-48a5-998f-992b07e84f46
+          returned: '2026-12-28T20:12:29+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocs
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6
+          lenses: docs-accuracy=20:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6
+          fix_checks: 1:FixCheck2:a224bc089f9a..a29b44b755bd
   deliver:
     state: pending
 execution:

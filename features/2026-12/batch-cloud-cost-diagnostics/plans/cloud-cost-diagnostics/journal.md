@@ -193,3 +193,104 @@ Both sentences now say what the code does.
 ### p1-r5-resolved · finding [fixed] · resolves p1-r5: packages/fr/src/fr/commands/usage_cmd.py:176: the help for fr usage report is out of date (phase 1)
 
 Help, cli.md and the fr-audit skill with its two mirrors say it.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-28T20:11:31+00:00 -->
+### lens-review-1 · review · Docs accuracy: 4 findings fixed and checked, 2 older ones out of scope
+
+LensDocs read every touched page in full against the code. A fresh checker confirmed the four fixes and raised nothing new.
+
+- **Stamp:** `.docs-reviews/feat-batch-cloud-cost-diagnostics.yaml` is true. `docs/reference/workflow-shapes.md` describes no cost output, and the change touches no step, shape or cursor field.
+- **`docs/reference/cli.md`:** the changed `fr usage report` line matches the CLI help and `_load`.
+- **`docs/explainers/01-fr-goal.md:653-658`:** the new text matches the code.
+- **`fr-audit` skill copies:** the `.hermes` and `.opencode` copies are identical to the source.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-28T20:11:31+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · "A price that is already stored as exact stays as it is" is false for a capture.
+
+P2
+
+- **Page:** `docs/explainers/fr-audit.md:154-155`.
+- **Code:**
+  - `build_capture` re-reads every session the run has evidence for, priced or not (`packages/fr/src/fr/usage/capture.py`).
+  - `_merge` keeps the old entry only when the new reading is `unavailable`. A resumed session's stored price is therefore replaced by no dollars and `price-incomplete`.
+  - The change's own test shows this: `tests/unit/test_usage_capture.py`, `test_a_priced_session_that_is_resumed_becomes_unpriced_with_its_reason`. `test_usage_refresh_after_exit.py` shows the same through `fr archive`.
+  - Only the refresh skips priced sessions (`packages/fr/src/fr/usage/backfill.py:189-192`).
+- **Correct wording:** "A later capture on the same host (at `deliver`, or by `fr archive` under `repo`) reads every session again. If a session was resumed after its price was written, the capture replaces that price with no dollars and the reason. `fr usage backfill` and the close-out's repricing read only the sessions that have no price. So a price in a finished run's file stays, even when a later resume made it too low."
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-28T20:11:31+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · "An archived run takes it with fr usage backfill" holds under repo only.
+
+P3
+
+- **Page:** `docs/explainers/fr-audit.md:137`.
+- **Code:** under quiet and stealth nothing is archived. Backfill takes the runs of merged features and writes to `after-merge/` (`packages/fr/src/fr/usage/backfill.py:89-110`).
+- **Correct wording:** "A finished run takes it with `fr usage backfill`: an archived run under `repo`, a run of a merged feature under quiet and stealth."
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-28T20:11:31+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · the page promises a "No reason was recorded" line for figures that get no line at all.
+
+P3
+
+- **Page:** `docs/explainers/fr-audit.md:131-132`, "files written by an older fr, hold no reason. `fr run cost` then prints …".
+- **Code:**
+  - Figures carried over from an old run cursor have tokens and no dollars but are not counted as sessions (`is_unpriced` in `packages/fr/src/fr/usage/unpriced.py`; `live_readings` in `packages/fr/src/fr/run/cost.py`).
+  - I called `price_notice` on a `migrated` entry and a carried `backfill` entry. Both returned no lines.
+- **Correct wording:** add "Figures carried over from an old run cursor are not sessions. fr prints no reason and no recovery advice for them, and does not count them."
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-28T20:11:31+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · an unpriced Hermes session no longer shows coarse attribution.
+
+P3
+
+- **Pages:** `docs/explainers/fr-audit.md:192-193` and `plugins/super-fr/skills/fr-audit/SKILL.md:64-65` both say the report marks Hermes sessions that way.
+- **Code:**
+  - The new branch at `packages/fr/src/fr/usage/render.py:57-58` overwrites that note with the reason. Rendering such a session printed only `no reason recorded`.
+  - Hermes sessions can be unpriced (`packages/fr/src/fr/usage/readers/hermes.py:76-92`).
+- **Fix:** either print both notes in `render.py`, or change the wording on both pages to "A Hermes session with a price is marked `coarse attribution`; one without a price shows the missing-price reason instead."
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-28T20:11:31+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: out of scope) · fr run cost prints more than two tables.
+
+P3
+
+- **Page:** `docs/explainers/01-fr-goal.md:660-669` says "two tables".
+- **Code:** it also prints "By model" (`packages/fr/src/fr/commands/run_cmd.py:2037-2051`), which the merge base already did.
+- **Correct wording:** "prints it as up to three tables: per step, per phase (when fr can read the run's cursor and it has phases) and per model".
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-28T20:11:31+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: out of scope) · two command-table rows were already incomplete.
+
+P3
+
+- **`docs/explainers/fr-audit.md:88`** says `backfill` writes files only for runs that have none. It also prices unpriced sessions in existing files (`packages/fr/src/fr/usage/backfill.py:10-16`). Add "and adds prices this host can now read to files that lack them".
+- **`plugins/super-fr/skills/fr-audit/SKILL.md:21`** lists `--harness opencode|hermes`. `omp` is also accepted (`packages/fr/src/fr/usage/readers/__init__.py:36`). Add `omp`.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-28T20:11:31+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: "A price that is already stored as exact stays as it is" is false for a capture.
+
+The page separates a capture, which re-reads every session, from the refresh, which reads only unpriced ones. Checked by FixCheck2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-28T20:11:31+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: "An archived run takes it with fr usage backfill" holds under repo only.
+
+The page names the finished runs per placement.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-28T20:11:31+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: the page promises a "No reason was recorded" line for figures that get no line at all.
+
+The page says carried figures get no reason, no advice and no count.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-28T20:11:31+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: an unpriced Hermes session no longer shows coarse attribution.
+
+The report prints the reason and the coarse mark together; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-28T20:11:31+00:00 state=open resolves=l-docs-accuracy-r5 out_of_scope=true -->
+### l-docs-accuracy-r5-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r5: fr run cost prints more than two tables.
+
+The page said "two tables" before this change, and the by-model table is older still.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-28T20:11:31+00:00 state=open resolves=l-docs-accuracy-r6 out_of_scope=true -->
+### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: two command-table rows were already incomplete.
+
+Both table rows were incomplete before this change, which edits neither row.
