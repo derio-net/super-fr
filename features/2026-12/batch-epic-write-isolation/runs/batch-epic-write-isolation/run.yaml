@@ -393,8 +393,12 @@ steps:
             code_tree: 06eb67c72c8c5cbb4dfa0f6421804fe7c1bb84bda32e3b545bb444719012245c
             changes: []
             predecessor: 8c2b6a082f127bad6ab05ea771222b3c8b13f2eb5f35860a2cefdb9f7a8e727d
-            revision: f0e81aafdc0af69668607dee7f866ad447ff64f369d28ce20b39ce051a9237d2
-            transitions: []
+            revision: 4e6f8cbf852fc92505be16c8195a76a70ca68f8191da8c89cdaf046b23685dbe
+            transitions:
+            - predecessor: f0e81aafdc0af69668607dee7f866ad447ff64f369d28ce20b39ce051a9237d2
+              event: claim
+              results: {}
+          agent: EpicWriteExecutor
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
