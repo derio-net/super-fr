@@ -53,9 +53,10 @@ def _pct(part: float | None, whole: float | None) -> str:
 
 
 def _session_cells(row: SessionRow) -> list[str]:
-    note = row.unavailable or ("coarse attribution" if row.attribution == "coarse" else "")
+    coarse = "coarse attribution" if row.attribution == "coarse" else ""
+    note = row.unavailable or coarse
     if row.unavailable is None and row.usd is None and row.messages:
-        note = reason_label(row.missing)
+        note = "; ".join(filter(None, (reason_label(row.missing), coarse)))
     shares = [
         _pct(row.by_activity.get(a, 0.0), row.usd) if row.usd is not None else DASH
         for a in ACTIVITIES

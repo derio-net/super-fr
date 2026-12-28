@@ -409,6 +409,12 @@ def test_the_report_shows_the_reason_and_marks_a_partial_total() -> None:
     assert "partial" not in whole and "no reason recorded" not in whole
 
 
+def test_an_unpriced_coarse_session_shows_the_reason_and_the_coarse_mark() -> None:
+    record = _rec("s1", [_msg("m", input=1)], None).model_copy(update={"attribution": "coarse"})
+    text = " ".join(render_table(rollup([record])).split())
+    assert "no reason recorded; coarse attribution" in text
+
+
 def _strip_prices(transcripts: Path) -> tuple[Path, str]:
     path = transcripts / "projects" / "-work-example" / f"{CC_SESSION}.jsonl"
     full = path.read_text()

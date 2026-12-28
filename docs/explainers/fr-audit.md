@@ -129,12 +129,15 @@ sees it too. For a Claude Code session the reason is one of these:
 | The harness could not price a model this session used. | Claude Code flagged a model it has no price for. |
 
 OpenCode, Hermes and omp sessions, and files written by an older fr, hold no reason.
-`fr run cost` then prints "No reason was recorded for the missing price."
+`fr run cost` then prints "No reason was recorded for the missing price." Figures carried
+over from an old run cursor are not sessions: fr gives them no reason and no advice, and
+does not count them.
 
 `fr run cost` also says whether the price can still be found:
 
 - The transcript is on this host. A later capture here can add the price once the
-  harness has written a complete one. An archived run takes it with `fr usage backfill`.
+  harness has written a complete one. A finished run takes it with `fr usage backfill`:
+  an archived run under `repo`, a run of a merged feature under quiet and stealth.
 - The transcript is on this host, but another host recorded the session.
   `fr run cost <run> --recompute` here shows whatever price the harness has written by
   now. When the run's own record does not name the session, fr gives the
@@ -151,8 +154,11 @@ none. A run with an unpriced session proves nothing about a dollar budget: you c
 check a budget against that record. Say so, rather than quote the partial total as the
 cost. `fr usage report` shows the reason beside each unpriced session, in both formats.
 
-A price that is already stored as exact stays as it is, even when a later resume made it
-too low. A refresh reads only the sessions that have no price.
+A later capture on the same host (at `deliver`, or by `fr archive` under `repo`) reads
+every session again. If a session was resumed after its price was written, the capture
+drops that price and stores the reason. `fr usage backfill` and the close-out's repricing read only the sessions that have
+no price. So a price in a finished run's file stays, even when a later resume made it too
+low.
 
 ## How do you build the pages?
 
