@@ -1,0 +1,2 @@
+bump: minor
+summary: A run with token counts but no dollars now says why the price is missing, whether a later capture can still add it, and that a dollar budget cannot be checked against it
