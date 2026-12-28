@@ -1513,17 +1513,27 @@ You report the merge and open that new session. There, `fr pickup --run
 builds the brief from nothing but that file and the artifacts it names:
 branch, PR, spec and plan paths, and the closeout steps as exact commands. It
 does so because the new session inherits none of the delivering one's memory.
-It refuses an unfinished delivery with exit 2. Under quiet or stealth, if the
+
+For a schema-2 run, one line of JSON comes before the brief: the run's unit, which
+`fr run status <id> --json` prints too. Read from a checkout that is not the run's,
+a delivered run says `"action": "complete"` and `"publication": "published"` once its
+finished cursor is the pushed one:
+
+- under quiet, from any checkout, the base checkout and a fresh clone included;
+- under `repo`, from a checkout that holds the cursor: the default branch does once the
+  run's branch is merged;
+- under stealth, from a workspace whose marker names the tracking repository.
+
+An unfinished run, or one whose finished cursor is not the pushed one, says `wait`
+there, and why. In its own workspace an unfinished run names its next unit, or what it
+waits for. A delivered run's `publication` there says `local only` once the merged
+branch is deleted and pruned. Neither command itself writes anything, but the migration
+check that runs first may.
+
+An unfinished delivery gets no brief: a schema-1 run is refused with exit 2, and a
+schema-2 run prints its unit and exits 0. Under quiet or stealth, if the
 branch landed before delivery finished, it can instead report an explicit
 after-merge closure (below). That is a notice, not a delivery or gate brief.
-
-For a schema-2 run, one line of JSON comes before the brief: the run's unit. A
-delivered run says `"action": "complete"` and `"publication": "published"` there,
-also from the base checkout or a fresh clone, which hold no workspace of the
-feature. It says so once its finished cursor is the one on the pushed placement
-branch (under `repo`, on the run's branch or the default branch). An unfinished
-run, or one whose cursor was never pushed, says `wait` and why.
-`fr run status <id> --json` prints the same unit. Neither command writes anything.
 
 Under quiet and stealth the brief is shorter, because nothing lands on a product
 branch. You run it from the base clone (under stealth, from the workspace, whose
