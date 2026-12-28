@@ -404,10 +404,10 @@ there. Each write to the epic root takes these steps:
    unpublished change of the same epic.
 5. It commits only the files of the epic, and pushes that one commit. The remote takes it only if
    the branch is still at the fetched tip.
-6. It moves the placement worktree to the new tip, if no other command uses that worktree and
-   nothing in it is in the way. An unpublished commit is in the way. So is a rebase or a merge that
-   is not finished, or an uncommitted file that the new tip changes. Then the worktree stays as it
-   is, and the write still counts.
+6. It moves the placement worktree to the new tip, unless another command uses it or something is
+   in the way. An unpublished commit is in the way. So is a rebase or a merge that is not
+   finished, or an uncommitted file that the new tip changes. Then the worktree stays as it is,
+   and the write still counts.
 7. It removes the private checkout.
 
 If another writer pushed first, `create`, `close`, `publish` and
@@ -416,10 +416,12 @@ attempts. `publish` retries only the file commit, never issue creation. If anoth
 changed the epic, `publish` stops. Any other refusal stops the command at once.
 
 Each write is on the remote as a whole, or not at all. A write that does not land leaves nothing in
-the placement worktree. If git is stopped during step 6, that worktree can have only a part of the
-new files. fr then prints a warning that says which commit landed. Look at `git status` in that
-worktree: it can show changed files that no session made. Before you undo a change there, ask the
-sessions that use the worktree. If a step after the push fails, the write counts all the same.
+the placement worktree.
+
+If git stops during step 6, the worktree can hold a part of the new files. fr then prints a
+warning that says which commit landed. Look at `git status` in that worktree. It can show changed
+files that no session made. Before you undo a change there, ask the sessions that use the
+worktree. If a step after the push fails, the write counts all the same.
 
 `publish --yes` makes one write for each issue number. If it stops, the numbers that it saved
 before stay on the remote.
