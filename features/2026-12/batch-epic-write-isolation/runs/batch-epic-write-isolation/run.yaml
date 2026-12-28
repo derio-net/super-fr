@@ -607,7 +607,7 @@ steps:
             code_tree: d2f762ac7e1813205019543f03c96d2fa0559a8f696090b03a24bec837daa6ea
             changes: []
             predecessor: 1f8da315cc051357a70f17d364b5bb6407eed9ab71e073f897fd6375e4e6317e
-            revision: 646e1ed786efd1cc10187b9524ee7a36847767d960097ee5917dd31d75110277
+            revision: 80b4bad61f047d09a101a699563bf6b8cc9dfdcc811d548649f732dc63754a7d
             transitions:
             - predecessor: ef659a26139a8f65e3767e96617200ad39cfab263df0e92187a367eb7db582ca
               event: claim
@@ -621,6 +621,23 @@ steps:
                 tree: 170d0376e7254d858699843a6ea1ccb499420cd1c29c53b82387502d923f190c
                 findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
                 opened: '2026-12-28T22:25:35.539645+00:00'
+                session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
+            - predecessor: 646e1ed786efd1cc10187b9524ee7a36847767d960097ee5917dd31d75110277
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckerLens
+                answers: l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed,l-docs-accuracy-r5=fixed,l-errors-r1=fixed,l-errors-r2=fixed,l-errors-r3=fixed,l-errors-r4=fixed,l-errors-r5=fixed,l-errors-r6=fixed,l-tests-r1=fixed,l-tests-r2=fixed,l-tests-r3=fixed,l-tests-r4=fixed,l-tests-r5=fixed,l-tests-r6=fixed
+                raised: l-errors-r7:in,l-errors-r8:in,l-errors-r9:in
+            - predecessor: 646e1ed786efd1cc10187b9524ee7a36847767d960097ee5917dd31d75110277
+              event: fix-check
+              results:
+                round: '2'
+                from: 82a7ddfc1d3e7e9659cbcc3ca715d43d63f25e97
+                to: b7a7f2ac1284f4551b3607ab1fc05d068b41da4e
+                tree: f0d6d18bcee1afee35b9c525b6132d0ca5033a2fbc3fa5c3709dd09ec701fb30
+                findings: l-errors-r7,l-errors-r8,l-errors-r9
+                opened: '2026-12-28T22:57:28.454094+00:00'
                 session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
             journaled: 31
           agent: LensErrors
