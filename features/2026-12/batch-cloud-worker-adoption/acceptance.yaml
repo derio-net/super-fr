@@ -15,9 +15,15 @@ rows:
     origin:
     - spec:2026-12-batch-cloud-worker-adoption#R6
     - spec:2026-12-batch-cloud-worker-adoption#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_isolation_granted.py#test_up_with_a_grant_adopts_the_checkout_in_place
+      - super-fr:tests/unit/test_isolation_granted.py#test_a_rebuilt_machine_adopts_again_with_the_same_grant
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_cloud_grant_adopt
+    status: ci
+    notes: Built and reviewed. Walked on the installed candidate, with a test key and
+      a local origin.
     verify: candidate
     scenario: tests/scenarios/cloud-grant-adopt.sh
   - id: cloud-grant-refuses-unproven
@@ -30,9 +36,15 @@ rows:
     - spec:2026-12-batch-cloud-worker-adoption#R8
     - spec:2026-12-batch-cloud-worker-adoption#R9
     - spec:2026-12-batch-cloud-worker-adoption#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_isolation_decision_cases.py#test_granted
+      - super-fr:tests/unit/test_hooks_granted.py#test_an_expired_grant_closes_both_and_leaves_up_open
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_cloud_grant_refuse
+    status: ci
+    notes: Built and reviewed. Walked on the installed candidate, with a test key and
+      a local origin. The real Claude Code guards run in the scenario.
     verify: candidate
     scenario: tests/scenarios/cloud-grant-refuse.sh
   - id: cloud-grant-operator-signs
@@ -43,9 +55,17 @@ rows:
     - spec:2026-12-batch-cloud-worker-adoption#R2
     - spec:2026-12-batch-cloud-worker-adoption#R3
     - spec:2026-12-batch-cloud-worker-adoption#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_isolation_grant_cmd.py#test_sign_refuses_without_a_terminal
+      - super-fr:tests/unit/test_isolation_grant_cmd.py#test_l_security_r1_a_worker_asking_for_another_branch_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_cloud_grant_sign
+    status: ci
+    notes: 'Built and reviewed. Walked on the installed candidate, with a test key and
+      a local origin. The terminal check is a guard against habit: a process that opens
+      a pseudo-terminal can answer it, so the signer needs a key with a passphrase or
+      a touch.'
     verify: candidate
     scenario: tests/scenarios/cloud-grant-sign.sh
   - id: cloud-grant-teardown-ownership
@@ -55,9 +75,15 @@ rows:
       reason.
     origin:
     - spec:2026-12-batch-cloud-worker-adoption#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_isolation_granted.py#test_down_removes_record_and_marker_and_leaves_the_checkout
+      - super-fr:tests/unit/test_isolation_granted.py#test_gc_reports_the_checkout_and_never_removes_it
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_cloud_grant_adopt
+    status: ci
+    notes: Built and reviewed. Walked on the installed candidate, with a test key and
+      a local origin.
     verify: candidate
     scenario: tests/scenarios/cloud-grant-adopt.sh
   - id: cloud-grant-live-walk
@@ -69,8 +95,13 @@ rows:
     - spec:2026-12-batch-cloud-worker-adoption#R6
     - spec:2026-12-batch-cloud-worker-adoption#R12
     - spec:2026-12-batch-cloud-worker-adoption#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_cloud_grant_live_instructions
+    status: walk-owed
+    notes: The walk is written and its instructions are tested. The operator walks it
+      in a real Cloud session before the merge, from a pre-release of this branch.
     verify: prerelease
     scenario: tests/scenarios/cloud-grant-live.sh
+    issues:
+    - derio-net/super-fr#2299

@@ -264,3 +264,10 @@ The operator walks tests/scenarios/cloud-grant-live.sh with a pre-release of the
 ### cloud-grant-live-walk-owed-resolved · finding [filed → derio-net/super-fr#2299] · resolves cloud-grant-live-walk-owed: Walk the worker grant in a real disposable Cloud session before PR 2296 merges
 
 Filed at deliver as derio-net/super-fr#2299; still owed until discharged.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-28T23:16:59+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the supervised Cloud walk runs before the merge, on a pre-release.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
