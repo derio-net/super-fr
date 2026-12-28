@@ -107,9 +107,13 @@ steps:
             code_tree: 097822f3cf1c914ca0b3ed26a34b3869bf75d479f72eb11eb1513b53722b4514
             changes: []
             predecessor: aac978e9c7694bd72f45012a53317c9f68b49215eab224d4cc4a41c1f19729b6
-            revision: a891f448b8b7c9449f50ece96edf614b6fcdf1c6d2dc9249a7adb7992bf3f011
-            transitions: []
-          agent_type: super-fr:fr-spec-reviewer
+            revision: 31079fce557e4bd464d8e61c4070945b39121c9b441ac87ee0cd992aad18db08
+            transitions:
+            - predecessor: a891f448b8b7c9449f50ece96edf614b6fcdf1c6d2dc9249a7adb7992bf3f011
+              event: claim
+              results: {}
+          agent: SpecReviewer2289
+          agent_type: fr-spec-reviewer
           harness: omp
           tier: hard
           bound: anthropic/claude-opus-5-5
