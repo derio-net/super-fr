@@ -402,7 +402,8 @@ def test_the_report_shows_the_reason_and_marks_a_partial_total() -> None:
     for text in (render_table(result), render_html(result)):
         assert "model the harness could not price" in text
         assert "no reason recorded" in text
-        assert "$1.00 (partial: 2 of 3 sessions have no price)" in text
+        assert "$1.00 (partial)" in text
+        assert "No price for 2 of 3 sessions" in " ".join(text.split())
         assert "$0" not in text
     whole = render_table(rollup([priced]))
     assert "partial" not in whole and "no reason recorded" not in whole

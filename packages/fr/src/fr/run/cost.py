@@ -49,6 +49,7 @@ from fr.usage.unpriced import (
     report_lines,
     total_text,
     transcript_here,
+    unread_line,
 )
 
 if TYPE_CHECKING:
@@ -182,11 +183,7 @@ def price_notice(
     )
     entries = [entry for _host, entry in readings]
     cov = coverage(entries)
-    lines = [
-        f"  {f'{e.session}: ' if e.session else ''}unavailable: {e.unavailable}"
-        for e in entries
-        if e.unavailable is not None
-    ]
+    lines = [unread_line(e) for e in entries if e.unavailable is not None]
     gaps = price_gaps(readings, run_id, env)
     return total_text(usd_text(total), cov), lines + report_lines(gaps, cov, run_id)
 

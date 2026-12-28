@@ -187,6 +187,13 @@ def coverage_text(cov: Coverage) -> str:
     return f"{head} There is no total."
 
 
+def unread_line(entry: SessionEntry) -> str:
+    """An unread session's own line: what the file stores, so `--recompute`
+    reads as the committed file does (`unavailable: no session found`)."""
+    who = f"{entry.session}: " if entry.session else ""
+    return f"  {who}unavailable: {entry.unavailable}"
+
+
 def report_lines(gaps: Iterable[Gap], cov: Coverage, run_id: str) -> list[str]:
     """`fr run cost`'s lines after its tables: each unpriced session with its
     reason and recovery, then the count and the budget line. Empty when every
@@ -251,4 +258,5 @@ __all__ = [
     "report_lines",
     "total_text",
     "transcript_here",
+    "unread_line",
 ]
