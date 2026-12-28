@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: A fix check's checker that calls a change unrelated in an unusual form now holds the review; a second checker can no longer let that change pass.
