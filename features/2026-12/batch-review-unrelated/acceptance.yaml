@@ -16,9 +16,16 @@ rows:
     - spec:2026-12-batch-review-unrelated#R1
     - spec:2026-12-batch-review-unrelated#R2
     - spec:2026-12-batch-review-unrelated#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_review_rounds.py#test_a_warning_in_any_form_holds_the_round
+      - super-fr:tests/unit/test_review_rounds.py#test_a_changed_path_listed_under_unrelated_voids_the_round
+      - super-fr:tests/unit/test_review_rounds.py#test_a_warning_stands_until_its_checker_answers_validly
+      - super-fr:tests/unit/test_review_rounds.py#test_a_warning_is_released_by_taking_the_change_back
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_unusual_unrelated
+    status: ci
+    notes: Built and reviewed; every reported form is replayed on the installed build.
     verify: candidate
     scenario: tests/scenarios/review-unusual-unrelated.sh
   - id: review-slips-stay-curable
