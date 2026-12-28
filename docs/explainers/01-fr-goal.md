@@ -1527,8 +1527,8 @@ finished cursor is the pushed one:
 An unfinished run, or one whose finished cursor is not the pushed one, says `wait`
 there, and why. In its own workspace an unfinished run names its next unit, or what it
 waits for. A delivered run's `publication` there says `local only` once the merged
-branch is deleted and pruned. Neither command itself writes anything, but the migration
-check that runs first may.
+branch is deleted and pruned. Neither command itself writes anything. `fr pickup --run`
+without `--json` first runs the migration check, which may; `--json` skips it.
 
 An unfinished delivery gets no brief: a schema-1 run is refused with exit 2, and a
 schema-2 run prints its unit and exits 0. Under quiet or stealth, if the
