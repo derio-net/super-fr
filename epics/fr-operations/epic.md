@@ -61,6 +61,7 @@ from remote delivery and from authority to act.
 | D4 | A newly created wayfinding chart appears automatically on the local Roadmap as an unranked initiative. Visibility does not publish an issue, commit to delivery or authorise execution. | automatic-roadmap-discovery |
 | D5 | The Product Owner, Architect or Orchestrator can suggest dependencies during regular work. Show suggestions separately with reasons and provenance. Only confirmed, applicable prerequisites may constrain execution. | proposed-dependencies |
 | D6 | Lifecycle shows each initiative once in its principal stage, with a breakdown of parallel work. The optional Expand workstreams view shows each workstream in its own stage under the same initiative. | lifecycle-workstreams |
+| D7 | Keep the generated reports usable offline. An optional, read-only local reader supplies fresh observations and on-demand details to the same UI independently of the driver, including for manual runs. Keep logs and transcripts out of the reports. On disconnection show the last observation as stale. | optional-live-reader |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -69,7 +70,7 @@ from remote delivery and from authority to act.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q7 | Should local observation rely on generated reports, require a running local service, or use reports with an optional live reader for fresh details? | |
+| Q8 | Should opening triage through the CLI start the live reader on demand by default, or should live access require explicit opt-in? | |
 
 ## Non-goals
 
