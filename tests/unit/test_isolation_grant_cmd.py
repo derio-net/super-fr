@@ -331,3 +331,37 @@ def test_p1_r18_request_in_a_clone_without_fr_config_is_printed(
     _git(origin.root, "update-ref", "-d", "refs/remotes/origin/fr-config")
     code, out, err = _invoke("request")
     assert code == 0 and grant.REQUEST_PREFIX in out, err
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--session", "<the session you started>"),
+        ("--branch", "<the branch you launched>"),
+        ("--key", "<your private key>"),
+        ("--signer", "<your name in .fr/worker-signers>"),
+    ],
+)
+def test_l_security_r1_sign_refuses_a_placeholder_pasted_unchanged(
+    origin: Origin, key: Path, terminal: Terminal, option: str, value: str
+) -> None:
+    args = {"--session": SESSION, "--branch": "feat/x", "--key": str(key), "--signer": "operator"}
+    args[option] = value
+    terminal.type("sign")
+    code, out, err = _invoke(
+        "sign", "--request", _request(origin).word(), *[x for kv in args.items() for x in kv]
+    )
+    assert code == 2 and "placeholder" in err and option in err, err
+    assert grant.WORD_PREFIX not in out
+
+
+def test_l_security_r1_a_worker_asking_for_another_branch_is_refused(
+    origin: Origin, key: Path, terminal: Terminal
+) -> None:
+    """Launched on feat/x, the worker switched to main and asks for main: the operator names
+    the branch they launched, and `sign` refuses."""
+    req = _request(origin, branch="main")
+    terminal.type("sign")
+    code, out, err = _sign(req, key)
+    assert code == 2 and "'main', not 'feat/x'" in err
+    assert grant.WORD_PREFIX not in out

@@ -445,9 +445,50 @@ def test_p1_r16_printed_commands_are_shell_quoted() -> None:
 
     req = _request(branch="x;id>$HOME", session="cse_a;b")
     text = grant.request_text(req)
-    assert f"--branch {shlex.quote('x;id>$HOME')}" in text
-    assert f"--session {shlex.quote('cse_a;b')}" in text
+    assert f"--branch {shlex.quote('x;id>$HOME')} --grant" in text  # the worker's own `up`
     assert "--branch x;id" not in text
     g = Grant.issue(req, hours=1, now=NOW)
     why = grant.drift(g, _facts(branch="main"))
     assert why is not None and shlex.quote("x;id>$HOME") in why
+
+
+def _sign_line(text: str) -> str:
+    return next(line.strip() for line in text.splitlines() if "grant sign" in line)
+
+
+def test_l_security_r1_the_sign_command_leaves_session_and_branch_to_the_operator() -> None:
+    """The operator names the session and branch from their own launch: a command filled in
+    from the request would compare the request with itself (R5)."""
+    req = _request(branch="main", session="cse_worker7")
+    line = _sign_line(grant.request_text(req))
+    assert f"--request {req.word()}" in line
+    assert "--session '<the session you started>'" in line
+    assert "--branch '<the branch you launched>'" in line
+    assert "worker7" not in line and "main" not in line
+    assert "from YOUR launch, not from this text" in grant.request_text(req)
+
+
+def test_l_security_r1_the_printed_sign_command_is_harmless_pasted_unchanged(
+    tmp_path: Path,
+) -> None:
+    """Each placeholder is quoted: no `<...>` is read as a redirection by a shell."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    seen = tmp_path / "argv"
+    fake = bin_dir / "fr"
+    fake.write_text(f'#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done > "{seen}"\n')
+    fake.chmod(0o755)
+    work = tmp_path / "work"
+    work.mkdir()
+    line = _sign_line(grant.request_text(_request()))
+    done = subprocess.run(
+        ["/bin/sh", "-c", line],
+        cwd=work,
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert list(work.iterdir()) == []
+    argv = seen.read_text().splitlines()
+    assert "<the session you started>" in argv and "<the branch you launched>" in argv

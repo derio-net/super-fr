@@ -381,15 +381,29 @@ def request_for(f: Facts) -> Request:
     return Request(f.session, f.repo, str(f.checkout), f.head, f.branch)
 
 
+SIGN_PLACEHOLDERS: Final = {
+    "--key": "<your private key>",
+    "--session": "<the session you started>",
+    "--branch": "<the branch you launched>",
+    "--signer": "<your name in .fr/worker-signers>",
+}
+"""What the printed `grant sign` command leaves to the operator (`sign` refuses them as given):
+the session and branch come from the operator's own launch, never from the worker's text, or
+`sign` would compare the request with itself (R5). Quoted, so a paste runs no redirection."""
+
+
 def request_text(req: Request) -> str:
     """The request as one word to paste plus a readable form, and what the operator runs."""
+    ph = {k: shlex.quote(v) for k, v in SIGN_PLACEHOLDERS.items()}
     return (
         f"{req.word()}\n{req.readable()}\n"
-        "The operator signs it on their own machine, from a clone of the repo:\n"
-        f"  fr isolation grant sign --request <the word above> --key <private key> "
-        f"--session {shlex.quote(req.session)} --branch {shlex.quote(req.branch)}\n"
+        "The operator signs it on their own machine, from a clone of the repo. Operator: fill in "
+        "the session you started and the branch you launched from YOUR launch, not from this "
+        "text (and add --signer with your name in .fr/worker-signers when it is not operator):\n"
+        f"  fr isolation grant sign --request {req.word()} --key {ph['--key']} "
+        f"--session {ph['--session']} --branch {ph['--branch']}\n"
         "and pastes the line it prints back: "
-        f"fr isolation up --branch {shlex.quote(req.branch)} --grant <that line>"
+        f"fr isolation up --branch {shlex.quote(req.branch)} --grant '<that line>'"
     )
 
 

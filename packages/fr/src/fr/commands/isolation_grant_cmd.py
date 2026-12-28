@@ -4,8 +4,10 @@
 name. `sign` runs on the operator's own machine, in a clone of the repo; it refuses a
 request that differs from the session and branch the operator names, another repo than the
 clone's, and a commit no origin branch contains, then shows every field and signs only after
-the confirmation is typed at the terminal device. With no terminal it refuses, so an agent
-cannot sign. The key's path goes to ssh-keygen; fr never reads the key.
+the confirmation is typed at the terminal device; with no terminal it refuses. That guards
+against habit and is no boundary: a process that opens a pseudo-terminal can answer it, so the
+key is what stands between an agent and a signature (use one with a passphrase, or a hardware
+`sk-` key that needs a touch). The key's path goes to ssh-keygen; fr never reads the key.
 """
 
 from __future__ import annotations
@@ -116,6 +118,17 @@ def sign(
     """Sign a worker's request at your terminal and print the one line to paste back."""
     from fr.isolation.grant_signers import origin_repo
 
+    for option, value in (
+        ("--key", str(key)),
+        ("--session", session),
+        ("--branch", branch),
+        ("--signer", signer),
+    ):
+        if value.startswith("<") and value.endswith(">"):
+            _fail(
+                f"{option} {value!r} is a placeholder: fill in your own value (the session you "
+                "started and the branch you launched come from your launch, not the request)"
+            )
     if not 0 < hours <= grant.MAX_HOURS:
         _fail(f"--hours must be from 1 to {grant.MAX_HOURS}, not {hours}")
     try:
