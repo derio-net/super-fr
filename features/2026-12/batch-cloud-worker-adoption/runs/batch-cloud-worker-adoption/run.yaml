@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-worker-adoption
 workflow: fr-goal@2
 branch: feat/batch-cloud-worker-adoption
 started: '2026-12-28T00:31:23+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -189,10 +189,12 @@ steps:
           returned: '2026-12-28T00:53:03+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-28T00:55:53+00:00'
-    exit: 2
-    stdout: ''
+    state: done
+    at: '2026-12-28T00:58:12+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption'\
+      \ is 69 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -284,6 +286,10 @@ steps:
             predecessor: c5b76ad4f6d82262951299c7b5c4c5a3746c6ec98d19e6e3de33cab481ee973f
             revision: 23a65efe8a0643a09804083c4c341deaf61250d1372f9259ad1dfef0cff6a8b3
             transitions: []
+            receipt: 6e090b8c7293c2aa5b43277a9b2f011056e5d3ff8fca3c4dbe6bc65c86fb991e
+            results: {}
+          returned: '2026-12-28T00:58:12+00:00'
+          outcome: done
   implement:
     state: pending
     members:
