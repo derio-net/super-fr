@@ -529,14 +529,15 @@ def closed(repo_root: Path) -> dict[str, str]:
     view = view_for(root)
     try:
         at_ref = view.epic_closed()
-        here = layout_for(root, read_only=True).held("epic-closed")
+        layout = layout_for(root, read_only=True)
+        here = layout.held("epic-closed")
     except SettingsError as e:
         raise EpicError(f"cannot read which epics are closed: {e}") from e
     found: dict[str, str] = {}
     for slug, text in at_ref.items():
         found |= parse_closed(text, f"{slug}'s {CLOSED_FILE} at {view.ref}")
     for path in here.values():
-        for slug, when in parse_closed(path.read_text(), str(path)).items():
+        for slug, when in parse_closed(path.read_text(), layout.name_of(path)).items():
             found.setdefault(slug, when)
     return found
 

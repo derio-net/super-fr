@@ -17,7 +17,7 @@ from fr.artifacts import paths
 from fr.artifacts.layout import layout_for
 from fr.cli import app
 from fr.journal.model import appended_journal_text
-from fr.placement import published_epics, unconverted
+from fr.placement import published_epics
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
@@ -175,15 +175,20 @@ def test_a_worktree_at_the_fetched_commit_costs_no_git_process(
     catch_up(fixture)
     wt = placement_worktree(fixture)
     root = paths.space_for(fixture.root).root
-    layout_for(fixture.root, read_only=True)  # what else a reader asks once is asked
-
-    def asked(*_args: object, **_kwargs: object) -> bytes:
-        raise AssertionError("git was asked")
-
-    monkeypatch.setattr(published_epics, "_git", asked)
-    monkeypatch.setattr(unconverted, "_git", asked)
     ref = f"refs/remotes/origin/{fixture.branch}"
-    assert published_epics.beside(wt, fixture.prefix, ref) is None
+    published_epics.clear()  # as in a process of its own, which every command is
+    asked: list[Any] = []
+    real = subprocess.Popen
+
+    class Recorded(real):  # type: ignore[type-arg, misc, valid-type]
+        def __init__(self, args: Any, *rest: Any, **kwargs: Any) -> None:
+            asked.append(args)
+            super().__init__(args, *rest, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(subprocess, "Popen", Recorded)
+        assert published_epics.beside(wt, fixture.prefix, ref) is None
+    assert asked == []
     assert layout_for(fixture.root, read_only=True).epic_root == root / paths.EPIC_ROOT_DIR
 
 
@@ -266,3 +271,32 @@ def test_a_file_that_goes_while_it_is_copied_is_left_out(
     monkeypatch.setattr(shutil, "copytree", another_session_removes_it)
     epic = layout_for(fixture.root, read_only=True).path("epic", "demo")
     assert "Begun here." in epic.read_text() and not epic.with_name("going.md").exists()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("broken", ["journal.md", "epic.md", "closed.yaml"])
+def test_a_broken_epic_is_named_as_on_the_branch(
+    broken: str, kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-tests-r6: the copy it was read from is gone when the command ends."""
+    fixture, other = _behind(kind, tmp_path)
+    argv = ("epic", "status", "side", "--offline")
+    if broken == "closed.yaml":  # a published one is read from the ref, by another name
+        mine = paths.epic_write_root(fixture.root) / "side" / broken
+        mine.parent.mkdir()
+        mine.write_text("epic: [not a list\n")
+        (mine.parent / "epic.md").write_text(EPIC)
+    else:
+        there = other / fixture.rel(f"side/{broken}")
+        if broken == "journal.md":
+            argv = ("journal", "check", "--scope", "epic", "--slug", "side")
+            there.write_text(there.read_text().replace(" created=", " made=", 1))
+        else:
+            there.write_bytes(b"\xff\xfe not text")
+        git(other, "commit", "-qam", "broken")
+        git(other, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+        fetch_placement(fixture)
+    result = _fr(fixture, monkeypatch, *argv)
+    said = " ".join(result.output.split())
+    assert result.exit_code == 2, said
+    assert f"epics/side/{broken}" in said and "fr-artifacts-" not in said, said
