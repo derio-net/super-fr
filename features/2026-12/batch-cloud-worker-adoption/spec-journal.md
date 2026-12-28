@@ -249,3 +249,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p1 created=2026-12-28T00:52:38+00:00 -->
 ### tier-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p1 · decision · A new path to write authority over a primary checkout, used by every isolation command
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p2 created=2026-12-28T00:52:46+00:00 -->
+### tier-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p2 · decision · Changes the edit and shell gates that every Claude Code session relies on
