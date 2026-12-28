@@ -303,6 +303,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "wayfinding",
         "placement-merged-status",
         "quiet-closeout",
+        "quiet-closeout-handoff",
         "quiet-readers",
         "quiet-default",
         "placement-fr-enabled",
@@ -621,6 +622,12 @@ def test_placement_merged_status(installed: Path, tmp_path: Path) -> None:
 
 def test_quiet_closeout(installed: Path, tmp_path: Path) -> None:
     _scenario("quiet-closeout", installed, tmp_path)
+
+
+def test_quiet_closeout_handoff(installed: Path, tmp_path: Path) -> None:
+    """From a merged run to its close-out in a clone made afterwards (spec
+    2026-12-batch-quiet-closeout-handoff)."""
+    _scenario("quiet-closeout-handoff", installed, tmp_path)
 
 
 def test_quiet_readers(installed: Path, tmp_path: Path) -> None:

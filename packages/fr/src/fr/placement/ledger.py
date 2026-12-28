@@ -136,8 +136,8 @@ def feature_of_pr(
 
     Only the features of *branch* are asked. It is the one whose merge record names the PR: its
     number, or a commit of *shas* (the PR's merge commit and its merged head). Else it is the
-    only one whose record names no other PR. A record whose head is its merge names none, neither
-    this PR nor another: a conversion or a late close-out wrote the default branch's commit of
+    only one whose record names no other PR. A record that names no head but its merge names none,
+    neither this PR nor another: a conversion or a late close-out wrote the default branch's commit of
     that moment. No other commit is evidence: a feature's first head may be another PR's merge,
     and every feature of a branch used again has what the branch points at now. An invalid
     `feature.yaml` that may be the branch's is refused, naming the file."""
