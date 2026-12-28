@@ -1,0 +1,290 @@
+"""Who may sign a worker grant (spec 2026-12-batch-cloud-worker-adoption R2, R17).
+
+The list is `.fr/worker-signers` at the freshly fetched tip of `fr-config`, read only while
+github.com enforces the pull-request rule on that branch and reports that very tip. The
+origin is spelled `git@github.com:derio-net/widgets.git` and served from a local bare repo
+by the placement walk's fake ssh, so fr reads a github.com origin; `github_config_api` is
+stubbed, so nothing here reaches a network.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.config import grants, trust
+from fr.isolation import grant_signers
+from fr.isolation.types import IsolationError
+from fr.real_ghrestclient import GhError
+
+SLUG = "derio-net/widgets"
+FAKE_SSH = Path(__file__).resolve().parents[1] / "scenarios/fixtures/placement-walk/bin/fake-ssh"
+RULES = Path(__file__).resolve().parents[1] / "fixtures/github_rest/rules"
+QUIET = "schema: 1\nplacement: quiet\nforge:\n  labels: off\n"
+
+
+def _public_key(where: Path, name: str) -> str:
+    """A throwaway key's public half; its private half stays in pytest's temp directory."""
+    key = where / name
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    return " ".join(key.with_suffix(".pub").read_text().split()[:2])
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _keys(tmp_path_factory: pytest.TempPathFactory) -> None:
+    global KEY, KEY2, LINE
+    where = tmp_path_factory.mktemp("keys")
+    KEY, KEY2 = _public_key(where, "operator"), _public_key(where, "router")
+    LINE = f'operator namespaces="fr-worker-grant" {KEY}'
+
+
+KEY = KEY2 = LINE = ""
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+class Origin:
+    """A bare origin with `main` and `fr-config`, a clone of it whose origin is spelled as a
+    github.com URL, and the replies github.com gives."""
+
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.bare = tmp_path / "widgets.git"
+        self.seed = tmp_path / "seed"
+        self.root = tmp_path / "widgets"
+        home = tmp_path.resolve() / "home"
+        home.mkdir(mode=0o700)
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        for name, value in (("NAME", "t"), ("EMAIL", "t@t")):
+            monkeypatch.setenv(f"GIT_AUTHOR_{name}", value)
+            monkeypatch.setenv(f"GIT_COMMITTER_{name}", value)
+        monkeypatch.setenv("GIT_SSH_COMMAND", str(FAKE_SSH))
+        monkeypatch.setenv("WALK_ORIGIN_BARE", str(self.bare))
+        monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+        _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(self.bare))
+        _git(tmp_path, "init", "-q", "-b", "main", str(self.seed))
+        (self.seed / "README.md").write_text("x\n")
+        _git(self.seed, "add", "-A")
+        _git(self.seed, "commit", "-qm", "seed")
+        _git(self.seed, "remote", "add", "origin", str(self.bare))
+        _git(self.seed, "push", "-q", "origin", "main")
+        self.push_config({"settings.yaml": QUIET, "worker-signers": LINE + "\n"})
+        _git(tmp_path, "clone", "-q", str(self.bare), str(self.root))
+        _git(self.root, "remote", "set-url", "origin", f"git@github.com:{SLUG}.git")
+        self.rules: Any = json.loads(
+            (RULES / "pull-request-approved-dismiss-stale.json").read_text()
+        )
+        self.tip: str | None = None
+        self.calls: list[str] = []
+        monkeypatch.setattr(trust, "github_config_api", self.api)
+
+    def push_config(self, files: dict[str, str]) -> str:
+        _git(self.seed, "checkout", "-q", "--orphan", "fr-config")
+        _git(self.seed, "rm", "-rfq", "--ignore-unmatch", ".")
+        for name, text in files.items():
+            (self.seed / ".fr").mkdir(exist_ok=True)
+            (self.seed / ".fr" / name).write_text(text)
+        _git(self.seed, "add", "-A")
+        _git(self.seed, "commit", "-qm", "fr-config")
+        _git(self.seed, "push", "-qf", "origin", "fr-config")
+        sha = _git(self.seed, "rev-parse", "HEAD")
+        _git(self.seed, "checkout", "-q", "main")
+        _git(self.seed, "branch", "-qD", "fr-config")
+        return sha
+
+    def api(self, route: str) -> Any:
+        self.calls.append(route)
+        if route == f"repos/{SLUG}/rules/branches/fr-config":
+            if isinstance(self.rules, Exception):
+                raise self.rules
+            return self.rules
+        if route == f"repos/{SLUG}/branches/fr-config":
+            sha = self.tip or _git(self.bare, "rev-parse", "fr-config")
+            return {"name": "fr-config", "commit": {"sha": sha}, "protected": True}
+        raise AssertionError(f"unexpected route {route}")
+
+    def signers(self, env: dict[str, str] | None = None) -> dict[str, str]:
+        return grant_signers.verified(self.root, env if env is not None else {})
+
+
+@pytest.fixture
+def origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Origin:
+    return Origin(tmp_path, monkeypatch)
+
+
+def _refused(call: Callable[[], object], *words: str) -> str:
+    with pytest.raises(IsolationError) as caught:
+        call()
+    text = str(caught.value)
+    for word in words:
+        assert word in text, text
+    return text
+
+
+def test_the_list_at_the_fetched_tip_is_returned(origin: Origin) -> None:
+    newer = origin.push_config(
+        {
+            "settings.yaml": QUIET,
+            "worker-signers": f'{LINE}\nrouter namespaces="fr-worker-grant" {KEY2}\n',
+        }
+    )
+    found = origin.signers()
+    assert set(found) == {"operator", "router"}  # the new tip, fetched, not the clone's old one
+    assert found["operator"] == LINE
+    assert _git(origin.root, "rev-parse", "refs/remotes/origin/fr-config") == newer
+    assert grant_signers.fetched(origin.root) == found  # the guards' offline read
+
+
+def test_no_file_refuses(origin: Origin) -> None:
+    origin.push_config({"settings.yaml": QUIET})
+    _refused(origin.signers, ".fr/worker-signers")
+
+
+def test_an_unprotected_branch_refuses(origin: Origin) -> None:
+    origin.rules = []
+    _refused(origin.signers, "not protected")
+
+
+def test_unreadable_rules_refuse(origin: Origin) -> None:
+    origin.rules = GhError("gh api failed", stderr="HTTP 500", returncode=1)
+    _refused(origin.signers, "cannot read")
+
+
+def test_a_fetched_commit_github_does_not_report_refuses(origin: Origin) -> None:
+    origin.tip = "c" * 40
+    _refused(origin.signers, "github.com reports", "c" * 40)
+
+
+def test_an_owner_snapshot_is_no_rule(origin: Origin) -> None:
+    origin.rules = []
+    sha = _git(origin.bare, "rev-parse", "fr-config")
+    grants.save(
+        grants.Grant(
+            version=1,
+            host="github.com",
+            repo=SLUG,
+            repo_id=1,
+            owner_id=2,
+            owner_type="Organization",
+            user_id=3,
+            default_branch="main",
+            sha=sha,
+        )
+    )
+    assert grants.present(SLUG)
+    _refused(origin.signers, "not protected")
+
+
+def test_the_repo_placement_refuses(origin: Origin) -> None:
+    origin.push_config({"worker-signers": LINE + "\n"})
+    _refused(origin.signers, "quiet")
+
+
+def test_the_stealth_placement_refuses(origin: Origin, monkeypatch: pytest.MonkeyPatch) -> None:
+    import fr.artifacts.paths as paths
+
+    monkeypatch.setattr(paths, "outside_repo", lambda root: "stealth")
+    _refused(origin.signers, "stealth")
+
+
+def test_a_non_github_origin_refuses(origin: Origin) -> None:
+    _git(origin.root, "remote", "set-url", "origin", str(origin.bare))
+    _refused(origin.signers, "GitHub")
+    _git(origin.root, "remote", "set-url", "origin", "git@gitlab.com:derio-net/widgets.git")
+    _refused(origin.signers, "GitHub")
+
+
+@pytest.mark.parametrize(
+    ("template", "named"),
+    [
+        ("operator <KEY>\n", "line 1"),
+        ('operator namespaces="git" <KEY>\n', "line 1"),
+        ('operator namespaces="fr-worker-grant",cert-authority <KEY>\n', "line 1"),
+        ('operator namespaces="fr-worker-grant" <KEY> trailing\n', "line 1"),
+        ('# who signs\n\noperator namespaces="fr-worker-grant" ssh-ed25519 !!!\n', "line 3"),
+        ('*@example.com namespaces="fr-worker-grant" <KEY>\n', "wildcard"),
+        ('op?r namespaces="fr-worker-grant" <KEY>\n', "wildcard"),
+        ('a,b namespaces="fr-worker-grant" <KEY>\n', "wildcard"),
+        ("<LINE>\n<LINE>\n", "twice"),
+        ("# nobody\n", "no signer"),
+    ],
+)
+def test_the_strict_line_reader_refuses_the_whole_file(template: str, named: str) -> None:
+    text = template.replace("<KEY>", KEY).replace("<LINE>", LINE)
+    _refused(lambda: grant_signers.parse(text), named)
+
+
+def test_a_bad_line_refuses_the_whole_list(origin: Origin) -> None:
+    origin.push_config({"settings.yaml": QUIET, "worker-signers": f"{LINE}\nrouter {KEY2}\n"})
+    _refused(origin.signers, "line 2")
+
+
+def test_comments_and_blank_lines_are_skipped() -> None:
+    assert grant_signers.parse(f"# operators\n\n{LINE}\n") == {"operator": LINE}
+
+
+def _loopback(root: Path, url: str) -> None:
+    _git(root, "remote", "set-url", "origin", url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://local_proxy@127.0.0.1:43210/git/Derio-Net/Widgets",
+        "http://127.0.0.1:43210/git/derio-net/widgets.git",
+        "http://localhost:8080/git/derio-net/widgets",
+        "http://[::1]:8080/git/derio-net/widgets",
+    ],
+)
+def test_a_loopback_origin_is_its_repo_only_in_a_cloud_session(origin: Origin, url: str) -> None:
+    _loopback(origin.root, url)
+    assert grant_signers.origin_repo(origin.root, {"CLAUDE_CODE_REMOTE": "true"}) == SLUG
+    assert grant_signers.origin_repo(origin.root, {}) is None
+    assert grant_signers.origin_repo(origin.root, {"CLAUDE_CODE_REMOTE": "1"}) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://10.0.0.5:43210/git/derio-net/widgets",
+        "http://127.0.0.1.example.com/git/derio-net/widgets",
+        "http://example.com/git/derio-net/widgets",
+        "file:///tmp/derio-net/widgets",
+    ],
+)
+def test_never_outside_loopback(origin: Origin, url: str) -> None:
+    _loopback(origin.root, url)
+    assert grant_signers.origin_repo(origin.root, {"CLAUDE_CODE_REMOTE": "true"}) is None
+
+
+def test_a_github_origin_is_its_repo_in_any_session(origin: Origin) -> None:
+    assert grant_signers.origin_repo(origin.root, {}) == SLUG
+
+
+def test_a_rewritten_origin_names_no_repo(origin: Origin) -> None:
+    _git(origin.root, "config", f"url.{origin.bare}.insteadOf", "git@github.com:")
+    assert grant_signers.origin_repo(origin.root, {}) is None
+
+
+def test_fetched_refuses_outside_quiet(origin: Origin) -> None:
+    origin.push_config({"worker-signers": LINE + "\n"})
+    _git(
+        origin.root, "fetch", "-q", "origin", "+refs/heads/fr-config:refs/remotes/origin/fr-config"
+    )
+    _refused(lambda: grant_signers.fetched(origin.root), "quiet")
+
+
+def test_no_network_write(origin: Origin) -> None:
+    before = _git(origin.bare, "for-each-ref")
+    origin.signers()
+    assert _git(origin.bare, "for-each-ref") == before
+    assert os.environ["GIT_SSH_COMMAND"] == str(FAKE_SSH)

@@ -32,6 +32,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from fr.isolation.runner import Runner, subprocess_runner
 
@@ -54,9 +55,7 @@ _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _REPO = re.compile(r"[a-z0-9][a-z0-9._-]*/[a-z0-9._-]+")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]*")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
-_REMOTE = re.compile(
-    r"^(?:[a-z+]+://(?:[^@/]+@)?[^/:]+(?::\d+)?/|[^@/:]+@[^:]+:)(?P<path>.+?)(?:\.git)?/?$"
-)
+_SCP = re.compile(r"[^@/:]+@[^:/]+:(?P<path>.+)")
 
 
 class GrantError(ValueError):
@@ -257,11 +256,21 @@ def same_session(a: str, b: str) -> bool:
 def repo_of(url: str) -> str | None:
     """`owner/name` of a remote URL, lower case: the last two segments of its path, without
     `.git` (a Cloud origin may go through a local proxy). None for a local path."""
-    m = _REMOTE.match(url.strip())
-    if m is None:
-        return None
-    parts = m["path"].strip("/").split("/")
-    return "/".join(parts[-2:]).lower() if len(parts) >= 2 else None
+    url = url.strip()
+    if "://" in url:
+        try:
+            path = urlsplit(url).path
+        except ValueError:
+            return None
+        if url.startswith("file:"):
+            return None
+    else:
+        m = _SCP.fullmatch(url)
+        if m is None:
+            return None
+        path = m["path"]
+    parts = path.strip("/").removesuffix(".git").split("/")
+    return "/".join(parts[-2:]).lower() if len(parts) >= 2 and all(parts[-2:]) else None
 
 
 @dataclass(frozen=True)
