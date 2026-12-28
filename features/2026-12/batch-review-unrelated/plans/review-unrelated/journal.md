@@ -447,3 +447,18 @@ Fixed; confirmed by LensChecker2.
 ### l-security-r5-resolved · finding [out-of-scope] · resolves l-security-r5: A warning already refused on is released when the transcript of its checker becomes unreadable and a second checker accepts
 
 The order in rounds.classify and the cursor are as on main; the docs page now says that a lost transcript loses the warning.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved-2 created=2026-12-28T23:53:20+00:00 phase=1 state=open resolves=p1-r11 tracked_by=https://github.com/derio-net/super-fr/issues/2304 -->
+### p1-r11-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2304] · resolves p1-r11: Near-miss fences (a space, capitals, ~~~, four backticks, quoted) are not seen as a check, so a warning in them is ignored (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2304.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved-2 created=2026-12-28T23:53:20+00:00 phase=1 state=open resolves=p1-r14 tracked_by=https://github.com/derio-net/super-fr/issues/2305 -->
+### p1-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2305] · resolves p1-r14: In a block that parses, `unrelated:` with fr's own file and then another path is accepted as naming nothing (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2305.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5-resolved-2 created=2026-12-28T23:53:20+00:00 state=open resolves=l-security-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2306 -->
+### l-security-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2306] · resolves l-security-r5: A warning already refused on is released when the transcript of its checker becomes unreadable and a second checker accepts
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2306.
