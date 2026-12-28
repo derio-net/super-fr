@@ -262,3 +262,70 @@ Operator answer:
 A with the optional Expand workstreams. Let's see what that would look like.
 
 How many questions do we have? It seems that we are still at the UX stage
+
+<!-- fr:journal kind=decision scope=epic id=optional-live-reader created=2026-12-28T00:24:19+00:00 decided_by=operator -->
+### optional-live-reader · decision · Q7: Keep generated reports and add an independent read-only local live reader
+
+## Q7 — How should local observation work?
+
+Today, fr generates HTML reports. The Batches page periodically reloads itself, but it can only show what was known when the page was last generated.
+
+That becomes a limitation when you want to inspect a session's current activity, individual CI jobs or an agent's latest progress.
+
+I see three architectural options.
+
+### A — Enhanced static reports
+
+Keep the existing model, collecting more information when generating the pages.
+
+- No additional processes or services.
+- Reports remain portable and usable offline.
+- Freshness depends on collection frequency.
+- Detailed session activity increases report size and collection cost.
+
+### B — Local application server
+
+Run a local service that provides the UI and queries operational sources on demand.
+
+- Live updates without page reloads.
+- Detailed information retrieved only when requested.
+- Requires a running service, lifecycle management and local access controls.
+
+### C — Hybrid: static reports with an optional live reader
+
+```mermaid
+flowchart BT
+    S[Sessions] --> O
+    F[Forge] --> O
+    D[Driver] --> O
+    R[fr records] --> O
+    O[Shared observation layer]
+    O --> P[Generated reports]
+    O --> L[Optional local live reader]
+    P --> UI
+    L --> UI
+    O -.-> E[Future event bus]
+```
+
+The same UI works in two modes:
+
+| Capability | Offline | Live |
+|---|---|---|
+| All triage pages | Yes | Yes |
+| Flow and Kanban | Last observation | Continuous updates |
+| History and Replay | Recorded history | Updated history |
+| Session activity | Last observed state | Current activity |
+| CI jobs | Recorded results | On demand |
+| Detailed logs and transcripts | Not embedded | Local, on demand |
+| Driver required | No | No |
+
+If the live reader disappears, the UI falls back to its last known state and explicitly indicates that it is no longer live.
+
+The reader would be independent of the driver, **read-only by design**, and could also observe manually initiated `/fr-goal` and `/fr-debugging` sessions outside waves.
+
+I'd recommend **C**. It preserves the simplicity of today's installation while providing a natural foundation for remote observation later. It also avoids making a functioning driver a prerequisite for diagnosing a broken driver.
+
+Which would you prefer?
+
+Operator answer:
+C. How would the live reader be started?
