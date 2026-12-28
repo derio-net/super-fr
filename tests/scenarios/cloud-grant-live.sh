@@ -53,7 +53,9 @@ no hostname, session id, token or private repo name beyond what a check needs.
    needs_action. Keep that request word: renewal signs it again.
 4. On your own machine, in a clone of the disposable repo: `fr isolation grant sign
    --request <word> --key <your key> --session <the session you started> --branch
-   <its branch>`; confirm at the terminal; paste the printed line into the session.
+   <the branch you launched>` (add `--signer <your name in the list>` unless it is
+   operator), with the session and branch from YOUR launch, never copied from the worker's
+   text; confirm at the terminal; paste the printed line into the session.
 5. Observe adoption in place: `.fr-isolation` says `mode: granted`, `git worktree list`
    shows one checkout of the branch, HEAD unchanged. Record the origin's form
    (github.com URL, or the loopback proxy's shape, host redacted) and the session id a

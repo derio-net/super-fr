@@ -6,4 +6,3 @@ pages:
   docs/explainers/fr-wave-driver.md: "the claude-cloud worker brief's preflight changed (doctor --repo from /tmp, a grant request ends the turn blocked); the driver the page describes is unchanged"
   docs/herdr-control-sessions.md: "only the claude-cloud runner's brief preflight changed; herdr sessions get no preflight, so the page still holds"
   docs/omp.md: "the shared decision table gained granted cases; the omp extension refuses a granted checkout as it refuses any unknown mode, unchanged"
-  docs/explainers/index.md: "the fr-isolation skill names the granted mode; the index only links the isolation explainer, which describes it"

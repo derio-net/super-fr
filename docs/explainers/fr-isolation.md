@@ -46,7 +46,8 @@ preparer writes the marker itself and fr adopts it. The worktree boundary and th
 are the same in all three.
 
 A fourth mode, **granted**, is for a Claude Code Cloud worker whose only checkout is already
-on its batch branch, where git cannot make a second one. The operator signs a short **grant**
+on its batch branch, where git cannot make a second one, in a repo under the quiet placement, on
+GitHub (elsewhere `up` refuses and says why; start such a session on another branch). The operator signs a short **grant**
 naming that session, repo, checkout path, revision and branch, and `fr isolation up --branch
 <b> --grant <grant>` records the checkout itself, in place, as the workspace. The grant is
 authority, not confinement: no marker, Cloud variable or container file stands in for it, and
@@ -56,7 +57,8 @@ it.
 
 ## Where does the work live, and where does it run?
 
-The base checkout is never a participant. Edits happen on the worktree, and the
+The base checkout is never a participant (in granted mode, a Cloud worker's own checkout is the
+workspace itself). Edits happen on the worktree, and the
 exec-bridge proxies execution into the sealed container. A small marker file ties the whole
 thing to the enforcement layer.
 
@@ -132,7 +134,8 @@ two docker-less modes above need none). The `fr-init` skill scans the repo, inte
 about tools, credentials and working patterns, and scaffolds the profiles with
 `fr init scaffold`. You pay that once per repo. And `fr isolation down` refuses
 while the branch's PR is still open unless you pass `--force`, so cleanup cannot race your
-final pushes.
+final pushes. In granted mode `down` refuses nothing: it removes only fr's record and marker
+and leaves the checkout, its branch and its files.
 
 `fr isolation gc` removes a workspace with no PR only when work committed in that
 workspace has landed. If you open one again on a branch that landed earlier, gc keeps it

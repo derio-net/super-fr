@@ -111,9 +111,12 @@ depends on the plugin's hooks. In a cloud session (`CLAUDE_CODE_REMOTE=true`), `
 isolation up` selects the docker-less host-worktree mode by default, as
 `FR_ISOLATION_TARGET=worktree` does. An `isolation:` in the host file wins over that default.
 When the session started on its batch branch, that branch is its only checkout and git
-cannot make a second one: `up` (and `fr run start`) refuse and print a request for a worker
-grant, and the worker ends its turn BLOCKED with that text as its `needs_action`. The next
-section is what the operator does then.
+cannot make a second one, so `up` (and `fr run start`) refuse. In a repo under the quiet
+placement, on GitHub, they print a request for a worker grant, and the worker ends its turn
+BLOCKED with that text as its `needs_action`; the next section is what the operator does then.
+Under `repo` or stealth, or with an origin that is not GitHub, no grant can adopt the checkout
+and the refusal says why: start the session on another branch (the default branch, say), so
+that `up` makes the batch branch its own worktree.
 
 ## Authorize a worker to use its own checkout
 
@@ -121,12 +124,14 @@ A **grant** is a short statement, signed with your SSH key, that one Cloud sessi
 one checkout: it names the session, the repo, the checkout's absolute path, the revision the
 worker was assigned and the branch. With it, `fr isolation up` records that checkout, in
 place, as the branch's workspace (`mode: granted`). It makes no second worktree and never
-switches, resets or creates a branch. Grants work for a GitHub repo under the quiet placement
-only, and only the three Claude Code hooks that judge a marker (the edit guard, the shell guard and the approval guard) accept one.
+switches, resets or creates a branch. Grants work under the quiet placement, on GitHub, only
+(the section above says what to do otherwise), and only the three Claude Code hooks that judge a marker (the edit guard, the shell guard and the approval guard) accept one.
 
-**Only you sign.** `grant sign` reads its confirmation from the terminal and refuses without
-one, so an agent cannot sign. Nothing in fr signs without a person, starts a session or runs a
-standing service.
+**You sign.** `grant sign` reads its confirmation from the terminal and refuses without one.
+That guards against habit, not against an agent on your machine: a process that opens a
+pseudo-terminal can answer it. Your key is the boundary, so sign with a key that has a
+passphrase, or a hardware key (`sk-ssh-ed25519@openssh.com`) that needs a touch. Nothing in
+fr's grants signs without a person, starts a session or runs a standing service.
 
 ### List a signer, once
 
@@ -139,8 +144,16 @@ operator namespaces="fr-worker-grant" ssh-ed25519 AAAA…
 
 Add your line through a reviewed pull request to `fr-config`. fr reads the list only while
 github.com enforces the pull-request rule on that branch, and only at the tip github.com
-reports for it, so a push that skipped review, a proxy or an owner's local copy cannot add a
-signer. A file with any other line shape, a character outside printable ASCII (a CR, a
+reports for it, so a proxy or an owner's local copy cannot add a signer. The rule is the
+limit, and fr cannot check all of it:
+
+- fr cannot see who may bypass the ruleset: keep its bypass list empty.
+- fr trusts what `fr-config` held before you added the rule: check that content once.
+- the rule asks for one approval and not whose: any login with write access can give it,
+  the sessions' own login included.
+
+[Who approves a merge](merge-protection.md#who-approves-a-merge) says how to set up the logins.
+A file with any other line shape, a character outside printable ASCII (a CR, a
 CRLF, a tab, U+2028 and the like), a wildcard name or a name listed twice refuses the whole
 list. Another signer, a future router say, is one more reviewed line.
 
@@ -153,11 +166,15 @@ list. Another signer, a future router say, is one more reviewed line.
 
    ```bash
    fr isolation grant sign --request <word> --key <your private key> \
-     --session <the session you started> --branch <the branch you launched>
+     --session <the session you started> --branch <the branch you launched> \
+     --signer <your name in the list>
    ```
 
-   It refuses a request for another session, branch or repo than yours, and a commit that no
-   branch on the origin contains. It shows every field, signs after you confirm, and prints
+   Take the session and the branch from your own launch, never from the worker's text: the
+   command the worker prints leaves them for you to fill in, and `sign` refuses them unfilled.
+   `--signer` is needed when your name in `.fr/worker-signers` is not `operator`; the
+   confirmation shows the name it signs as. It refuses a request for another session, branch
+   or repo than yours, and a commit that no branch on the origin contains. It shows every field, signs after you confirm, and prints
    one line. A grant lasts 24 hours; `--hours` names another life, never more than 72.
 3. **Paste** that line into the session; the worker runs
    `fr isolation up --branch <branch> --grant <that line>` and goes on in its checkout.
@@ -182,7 +199,8 @@ remove a signer at once, never add one.
 ### What it does not protect against
 
 A grant is authority, not confinement. A process that controls the machine can go around every
-fr guard, with or without one. What it stops is a session that silently works in a checkout
+fr guard, with or without one. A process on your own machine that can reach your terminal and
+a key with no passphrase can sign a grant: `sign`'s terminal check is no boundary. What it stops is a session that silently works in a checkout
 nobody gave it: an ordinary clone, another session, a driver, a marker or grant copied to
 another checkout, repo or session, an expired grant or one from an unlisted signer get no
 write authority, whatever Cloud variable or container file is present.
