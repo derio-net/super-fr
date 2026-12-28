@@ -292,10 +292,64 @@ steps:
           returned: '2026-12-28T19:05:04+00:00'
           outcome: done
   implement:
-    state: pending
+    state: running
+    at: '2026-12-28T19:05:44+00:00'
     members:
     - implement-phase
     - review-phase
+    units:
+      phase/1/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-28T19:05:44+00:00'
+          ticket:
+            id: 8ef7aa5b9df5c1e3858d835e5a3b849d19bea80e56e08cecd38e6e84124d6bb3
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-closeout-handoff
+            station: developer
+            terms:
+              step: implement-phase
+              kind: agent
+              agent: super-fr:fr-phase-executor
+              tier: standard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:plan
+              - plan:ticks
+              evidence:
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-quiet-closeout-handoff
+              plan: plan:2026-12-batch-quiet-closeout-handoff--quiet-closeout-handoff
+            effect: agent
+            inputs:
+              spec: 6383f67eb453cdeae46b7fa70f7da1bd5860b3cd98a6870238178f7bc66b3818
+              plan: 06e42bd1c5f772ddd40d49d4a1be231d24d2a636efef821cf0504f7fcd17a941
+            product_head: b02ba6c44fc1eff816fd77ffdbd0da3f0c4a7f6f
+            code_tree: a044070f2f15f6bcfb38a5c35320145a40283efcde362b48d4542b8d0a6debaf
+            changes: []
+            predecessor: 4acf69246400112ca4da3f16c83827a615a57dc8d6c86c5379aa1acd70cfeee4
+            revision: 319f6a156706e5f03cb109b5b283ec7deabea4415d78d664189fcf8cc01e73d3
+            transitions: []
+          agent_type: super-fr:fr-phase-executor
+          harness: omp
+          tier: standard
+          bound: anthropic/claude-opus-5-5
+          session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
   journal-check:
     state: pending
   lens-review:
