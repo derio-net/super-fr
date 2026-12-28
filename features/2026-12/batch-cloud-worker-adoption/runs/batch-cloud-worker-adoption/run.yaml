@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-worker-adoption
 workflow: fr-goal@2
 branch: feat/batch-cloud-worker-adoption
 started: '2026-12-28T00:31:23+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -291,8 +291,8 @@ steps:
           returned: '2026-12-28T00:58:12+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-28T17:01:52+00:00'
+    state: done
+    at: '2026-12-28T20:05:00+00:00'
     members:
     - implement-phase
     - review-phase
@@ -569,7 +569,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-28T17:01:52+00:00'
           ticket:
@@ -620,7 +620,7 @@ steps:
             code_tree: 1c38814ef13576f3bf0e3fba3a64ad6ef119e8da2f03fff893e7c03b071ab4b5
             changes: []
             predecessor: 359d9f44b660198859806b8da54b4970bdf3e474b0ec4d24ef29ae7eabfbbd1c
-            revision: 3e8444b6d720fe5d2febd175a56bcdf24f0d9b42a82586266b928d0b27763a1d
+            revision: a7996042154235365008a12c8a5c2b5d78e31a5cb7179e0090e85b850de84814
             transitions:
             - predecessor: e64d34dd4bd278eca1b701f30132a97c3dd6d246ed9743319e560a980714c605
               event: claim
@@ -688,10 +688,29 @@ steps:
                 session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
                 request: review-rounds-feat-batch-cloud-worker-adoption-6c12b37d9b38
                 allowed: One more round
+            - predecessor: 3e8444b6d720fe5d2febd175a56bcdf24f0d9b42a82586266b928d0b27763a1d
+              event: fix-checked
+              results:
+                round: '4'
+                checker: Phase2FixCheckD
+                answers: p2-r12=fixed,p2-r13=fixed
+                raised: p2-r14:in
+            receipt: 936f11fba6dc2d9f1903e06d0df9a588b694b0a879b46f714d08ceda06f550cb
+            results:
+              journal:plan: 601f983f24fe87bfcdd0eb18fd15d4da32677626dbf52db252de8060d172fa3f
             journaled: 75
           agent: Phase2Reviewer2289
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+          returned: '2026-12-28T20:04:57+00:00'
+          outcome: done
+        evidence:
+          review: p2-review
+          reviewer: Phase2Reviewer2289
+          visual: none
+          findings: p1-docs-stale,p2-guard-cost,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-approval-awk
+          fix_checks: 1:Phase2FixCheckA:cac2553a2c61..794a2a82f52e;2:Phase2FixCheckB:794a2a82f52e..06045d0ea59b;3:Phase2FixCheckC:06045d0ea59b..ee4924f77349;4:Phase2FixCheckD:ee4924f77349..e6c5cdf6d54c
   journal-check:
     state: pending
   lens-review:
