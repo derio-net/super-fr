@@ -1,0 +1,140 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The landed head in the merge record, and complete for a delivered run (R1-R9)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - closeout-names-landed-head
+  - pickup-delivered-is-complete
+  tier: standard
+  files:
+  - packages/fr/src/fr/placement/merged.py
+  - packages/fr/src/fr/placement/move_tree.py
+  - packages/fr/src/fr/placement/ledger.py
+  - packages/fr/src/fr/placement/rows_stand.py
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/commands/archive_cmd.py
+  - packages/fr/src/fr/run/tickets.py
+  - packages/fr/src/fr/run/ticket_inputs.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/quiet-closeout-handoff.sh
+  - docs/**
+  - .docs-reviews/*
+  - .changes/*
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: The head that landed (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: in tests/unit/test_placement_merged.py, on the real-git `CleanProduct` fixture, `MergedFeature.landed_head` is: C for recorded heads A, B, C with a live ref at C, true-merged (the order that made the record say B); C in a fresh clone where the branch ref is gone; C after the branch moves on past the merge, pushed or not; None for a fast-forward; None for a fast-forward whose tip is an internal merge commit that is a known head, recorded or only live, with a recorded side parent; None for an octopus merge; None when the feature came in through another branch; None when the second parent is a live tip that was never recorded; None for a squash-merged feature whose branch name another feature used again and true-merged (also once its head stands as a late `- head:` entry). For a squash merge read through `FakeForge` it is the PR's head, and for its later corroborated record that record's head. `sha`, `position`, `how` and `heads` are asserted unchanged where an existing test does not already hold them. `tests/unit/test_fold_git_calls.py` stays green.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: in placement/merged.py add `MergedFeature.landed_head: str | None = None` and find it in `_Judge` as spec Design A says, from `line.graph.parents`, `line.graph.entered` and `late_heads`. No new git process. State the rule once, in the field's docstring; the module docstring says that `heads` is evidence with no promised order.
+  - id: P1.T1.S3
+    text: |-
+      REFACTOR: keep `_Judge.__call__` readable by putting the rule in one small method or function with no other caller-visible change. Same tests green. Commit.
+- number: 2
+  title: The record says which it is (R3, R4, R9)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: `record_text` writes `head` and `landed: true` for a proven head, `evidence: [..]` with no `head` for an unproven one, and each text parses back. `parse_cache` reads an old record with and without `pr` (`landed_head` only with `pr`), and ignores a `head`, `landed` or `evidence` of the wrong type, a single bad item of `evidence` included. In test_closeout_quiet.py `fr closeout feature` on the A, B, C feature appends `head: C`, `landed: true`, `closeout: true`, and on a fast-forward one `evidence` and no `head`; `fr archive --branch` does the same; a second run of each writes nothing. A feature closed out with an old record (`head: B`, no `pr`) still reads as closed and its file is not rewritten. The bytes of a `fr placement move` record are unchanged. `feature_of_pr` and `rows_stand._confirmed` answer for an `evidence` record what they answer for the old `head` one: a delivered feature is not open for another PR of a reused branch, a record whose only evidence equals its merge names no PR, and a late head named in `evidence` is confirmed.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: `record_text` and `append_record` take `head`, `landed` and `evidence` by keyword; `CacheRecord` gains `landed`, `evidence` and the property `landed_head`, which `_Judge` uses for a corroborated record. One helper decides what a merge writer passes for a `MergedFeature`, used by closeout.py and archive_cmd.py. move_tree.py passes `head=part.head`. ledger.py and rows_stand.py read `head` together with `evidence` through one property of `CacheRecord`. Update the callers in tests. Commit.
+- number: 3
+  title: The tester's landing (R5)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: `_merged_landing` answers C for the true-merged A, B, C feature with a forge that raises when asked, and with none; a fast-forward still asks the forge, and with none stays `UNLANDED` with today's reason; a squash merge answers as today.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: `closeout._merged_landing` returns `landed_head` first and drops the single-known-head branch it replaces. Its docstring says so. The tests of run/early_merge.py and acceptance/ledger_fold.py stay green with no change to either. Commit.
+- number: 4
+  title: A delivered run is complete from any checkout (R6-R8)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED, with a schema-2 run on real git: from a fresh clone on `main` that holds no workspace, a delivered run whose cursor is on `origin/fr` projects `action: complete`, no blockers, no wake, `publication: published`, `remote_ready: false`; `fr pickup --run` prints that unit and then the close-out brief with no `wait`, `repair`, `wrong product branch` or `not published`; `--json` and `fr run status --json` print the same unit; the same after the product branch is deleted on the origin. It writes nothing: refs, both work trees and the placement branch are the same before and after. Under `repo`, the same from `main` after the merge. Still as today, each with its blocker and wake: an unfinished run read from `main`; a finished run whose local cursor differs from the pushed one; a finished run whose pushed cursor cannot be read; an interrupted publication; a cursor below `after-merge/`; a finished run with another blocker beside the checkout's; the run's own workspace on the wrong branch while unfinished.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: `Inputs.delivered` in ticket_inputs.py, and its use in `tickets.decide` as spec Design D says. Reuse the view and layout calls that `publication` makes; build no artifact path. `Inputs.misplaced`, `Decision.unmet` and `_next_action`'s order stay as they are. The tests of `fr run ready` and of solo tickets stay green. Commit.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: where `publication` and `delivered` compare a cursor with the pushed one, one helper does it. Same tests green. Commit.
+- number: 5
+  title: The installed build and the pages
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Write tests/scenarios/quiet-closeout-handoff.sh from the helpers the quiet scenarios use, and its test in tests/integration/test_scenarios.py: a quiet repo with a bare local origin and a `gh` that refuses every call; a schema-2 run taken to done; three heads pushed with `fr push`; a true merge of the last; the branch deleted on the origin. From a fresh clone on `main`, `fr pickup --run` says complete with the brief and no repair advice, and changes no ref; `fr closeout feature` then records `head:` as the third head with `landed: true`. An unfinished run in the same clone still says wait. The scenario passes on the installed build.
+  - id: P1.T5.S2
+    text: |-
+      In docs/explainers/01-fr-goal.md say what the merge record holds now, for a proven head and an unproven one, and what `fr pickup --run` prints from a base checkout. Correct any other page that says otherwise. `uv run fr docs check --base origin/main` is clean: stamp each covered page that is still true in .docs-reviews/feat-batch-quiet-closeout-handoff.yaml with one line naming this change. The fragment in .changes/ still describes the change.
+  - id: P1.T5.S3
+    text: |-
+      ruff check, ruff format, mypy over the packages, the scenario, and last the fast tier over the branch. Set both acceptance rows to `ci` in the step record with the tests that prove them. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

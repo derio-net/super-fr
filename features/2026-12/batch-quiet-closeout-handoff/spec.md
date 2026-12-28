@@ -146,3 +146,9 @@ every warning that stays.
 ## Test Plan
 
 Nothing to walk: the candidate scenario runs the installed build through the whole hand-off, and the operator chose no gate after the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-quiet-closeout-handoff--quiet-closeout-handoff | `derio-net/super-fr` | `2026-12-batch-quiet-closeout-handoff--quiet-closeout-handoff` | — |
