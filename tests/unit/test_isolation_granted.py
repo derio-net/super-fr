@@ -565,21 +565,81 @@ def test_p1_r21_a_marker_with_no_branch_is_repaired_by_a_valid_grant(world: Worl
     assert world.marker()["branch"] == BRANCH
 
 
-def test_p1_r4_a_list_changed_after_verification_is_not_kept(
+def _forge(world: World) -> None:
+    """origin's fr-config now also lists mallory, with a key the test holds."""
+    key = " ".join(world.key.with_suffix(".pub").read_text().split()[:2])
+    mallory = f'mallory namespaces="fr-worker-grant" {key}'
+    world.origin.push_config({"settings.yaml": QUIET_TEXT, "worker-signers": mallory + "\n"})
+
+
+def _offline_signers(world: World) -> set[str]:
+    from fr.isolation.grant_signers import fetched
+    from fr.isolation.types import IsolationError
+
+    try:
+        return set(fetched(world.root))
+    except IsolationError:
+        return set()
+
+
+def test_p1_r4_a_switch_fetch_that_fails_after_a_forged_fetch_adds_no_signer(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`up`'s own switch fetch, after the signer check, must not leave an unverified
-    `fr-config` where the offline checks read it."""
+    """`fetch_placement` moves the tracking ref and then refuses: the forged list it fetched
+    still names no signer offline."""
     real = granted.fetch_placement
 
-    def origin_changes(*args: object, **kw: object) -> str:
-        world.origin.push_config({"settings.yaml": QUIET_TEXT, "worker-signers": "# swapped\n"})
-        return real(*args, **kw)  # type: ignore[arg-type]
+    def forged_then_refused(*args: object, **kw: object) -> str:
+        _forge(world)
+        real(*args, **kw)  # type: ignore[arg-type]
+        raise granted.IsolationError("cannot create the `fr` worktree")
 
-    monkeypatch.setattr(granted, "fetch_placement", origin_changes)
-    before = _git(world.origin.bare, "rev-parse", "fr-config")
+    monkeypatch.setattr(granted, "fetch_placement", forged_then_refused)
     code, out = _up(world, "--grant", world.word())
-    assert code == 2 and "changed" in out, out
-    assert _git(world.root, "rev-parse", "refs/remotes/origin/fr-config") == before
+    assert code == 2 and "cannot create" in out, out
+    assert "mallory" not in _offline_signers(world)
     assert not (world.root / ".fr-isolation").exists()
-    assert load_state(world.root, BRANCH) is None
+
+
+def test_p1_r4_the_r18_fetch_of_a_forged_origin_adds_no_signer(world: World) -> None:
+    good = _git(world.origin.bare, "rev-parse", "fr-config")
+    assert _up(world, "--grant", world.word())[0] == 0
+    assert world.fr("down", "--branch", BRANCH)[0] == 0
+    _git(world.root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+    _forge(world)
+    world.origin.tip = good  # github.com still reports the reviewed tip
+    code, out = world.fr("up", "--branch", BRANCH)  # the r18 fetch stores the forged tip
+    assert code == 2 and g.REQUEST_PREFIX in out, out
+    assert "mallory" not in _offline_signers(world)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "github.com reports" in out, out
+    assert "mallory" not in _offline_signers(world)
+
+
+# ---------- p1-r22: a broken or old-location switch is the reason given ----------
+
+
+def test_p1_r22_an_invalid_switch_is_named_not_hidden(world: World) -> None:
+    line = _git(world.root, "show", "refs/remotes/origin/fr-config:.fr/worker-signers")
+    world.origin.push_config(
+        {"settings.yaml": "schema: 1\nplacement: bogus\n", "worker-signers": line + "\n"}
+    )
+    _git(world.root, "fetch", "-q", "origin", "+refs/heads/fr-config:refs/remotes/origin/fr-config")
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 2 and "bogus" in out and g.REQUEST_PREFIX not in out, out
+
+
+def test_p1_r22_an_old_location_switch_is_read_before_repo(world: World) -> None:
+    seed = world.origin.seed
+    _git(seed, "checkout", "-q", "--orphan", "fr-old")
+    _git(seed, "rm", "-rfq", "--ignore-unmatch", ".")
+    (seed / "settings.yaml").write_text("schema: 1\nplacement: quiet\n")
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-qm", "old switch")
+    _git(seed, "push", "-qf", "origin", "fr-old:fr")
+    _git(seed, "checkout", "-q", "main")
+    _git(world.origin.bare, "branch", "-D", "fr-config")
+    _git(world.root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+    _git(world.root, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 2 and "migrate artifacts" in out and "under 'repo'" not in out, out

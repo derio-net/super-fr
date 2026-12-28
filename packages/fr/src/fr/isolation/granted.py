@@ -30,7 +30,6 @@ from typing import Any, Final
 from fr.artifacts.atomic import write_text_atomic
 from fr.isolation import grant
 from fr.isolation.branchrefs import _main_worktree_root, fetch_placement, run_network
-from fr.isolation.grant_signers import TRACKING_REF
 from fr.isolation.marker import MARKER as _MARKER
 from fr.isolation.preserve import TeardownReport
 from fr.isolation.reap import GcAction
@@ -364,21 +363,12 @@ class GrantedTarget:
         if named != branch:
             raise IsolationError(f"the grant is for branch {named!r}, not {branch!r}")
         g = self._require(signed, verified(self.repo_root, self.env, self.run))
-        tip = self._config_tip()  # `verified` just set it to the tip github.com reported
         placement = fetch_placement(
             self.repo_root,
             branch,
             no_fetch,
             lambda argv: run_network(self.run, self.repo_root, argv),
         )
-        if self._config_tip() != tip:
-            # The switch fetch moved fr-config past the checked tip: put the checked one back
-            # for the offline checks, and adopt nothing.
-            self.run(["git", "update-ref", TRACKING_REF, tip], cwd=self.repo_root, timeout=30)
-            raise IsolationError(
-                f"origin's {TRACKING_REF.rsplit('/', 1)[-1]} changed while the grant was being "
-                "checked; nothing was adopted — run `up` again"
-            )
         if profile is not None:
             print(f"[fr] note: --profile {profile!r} ignored in granted mode.", file=sys.stderr)
         state = carried_state(
@@ -391,14 +381,6 @@ class GrantedTarget:
             file=sys.stderr,
         )
         return state
-
-    def _config_tip(self) -> str:
-        done = self.run(
-            ["git", "rev-parse", "--verify", "--quiet", TRACKING_REF],
-            cwd=self.repo_root,
-            timeout=30,
-        )
-        return (done.stdout or "").strip() if done.returncode == 0 else ""
 
     def _record(self, state: IsolationState, placement: str, signed: grant.SignedGrant) -> None:
         """The marker, written whole, then the record; a failure restores the marker that was
@@ -488,7 +470,9 @@ class GrantedTarget:
     def down(
         self, state: IsolationState, force: bool = False, preserve: bool = True
     ) -> TeardownReport:
-        """fr's record and marker go; the checkout, its branch and its files stay."""
+        """fr's record and marker go; the checkout, its branch and its files stay. fr's
+        verified-signers ref stays too: without a marker and a grant that holds it grants
+        nothing, and the next `up --grant` verifies it again."""
         if not preserve and not force:
             raise IsolationError("--no-preserve is only valid with --force")
         delete_state(state.repo_root, state.branch)

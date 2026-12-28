@@ -370,8 +370,8 @@ def test_p1_r4_a_refused_list_is_never_stored(origin: Origin) -> None:
     )
     origin.tip = good  # github.com still reports the reviewed tip
     _refused(origin.signers, "github.com reports")
-    assert _git(origin.root, "rev-parse", "refs/remotes/origin/fr-config") == good
-    assert set(grant_signers.fetched(origin.root)) == {"operator"}
+    assert _git(origin.root, "rev-parse", grant_signers.OWN_REF) == good
+    assert grant_signers.fetched(origin.root) == {}  # mallory is never added
 
 
 @pytest.mark.parametrize(
@@ -389,6 +389,7 @@ def test_p1_r5_the_accepted_shape_is_said_once() -> None:
 
 @pytest.mark.parametrize("ending", ["\r", "\r\n"])
 def test_p1_r5_a_pushed_cr_is_refused_by_both_readers(origin: Origin, ending: str) -> None:
+    origin.signers()  # fr's own ref, so the offline reader reaches the fetched file
     hidden = f'# retired{ending}mallory namespaces="fr-worker-grant" {KEY2}\n{LINE}\n'
     origin.push_config({"settings.yaml": QUIET, "worker-signers": hidden})
     _refused(origin.signers, "line 1")
@@ -396,3 +397,58 @@ def test_p1_r5_a_pushed_cr_is_refused_by_both_readers(origin: Origin, ending: st
         origin.root, "fetch", "-q", "origin", "+refs/heads/fr-config:" + grant_signers.TRACKING_REF
     )
     _refused(lambda: grant_signers.fetched(origin.root), "line 1")
+
+
+# ---------- p1-r4: a fetch can remove a signer, never add one ----------
+
+
+def _fetch_config(origin: Origin) -> None:
+    _git(
+        origin.root, "fetch", "-q", "origin", f"+refs/heads/fr-config:{grant_signers.TRACKING_REF}"
+    )
+
+
+def _mallory() -> str:
+    return f'mallory namespaces="fr-worker-grant" {KEY2}'
+
+
+def test_p1_r4_a_plain_fetch_of_a_forged_list_adds_no_signer(origin: Origin) -> None:
+    origin.signers()
+    origin.push_config({"settings.yaml": QUIET, "worker-signers": f"{LINE}\n{_mallory()}\n"})
+    _fetch_config(origin)
+    assert grant_signers.fetched(origin.root) == {"operator": LINE}
+
+
+def test_p1_r4_a_removal_takes_effect_at_the_next_fetch(origin: Origin) -> None:
+    origin.signers()
+    origin.push_config({"settings.yaml": QUIET, "worker-signers": f"{_mallory()}\n"})
+    _fetch_config(origin)
+    assert grant_signers.fetched(origin.root) == {}
+
+
+def test_p1_r4_a_changed_key_under_the_same_name_is_no_signer(origin: Origin) -> None:
+    origin.signers()
+    swapped = f'operator namespaces="fr-worker-grant" {KEY2}'
+    origin.push_config({"settings.yaml": QUIET, "worker-signers": swapped + "\n"})
+    _fetch_config(origin)
+    assert grant_signers.fetched(origin.root) == {}
+
+
+def test_p1_r4_a_rebuilt_clone_without_fr_s_own_ref_refuses(origin: Origin) -> None:
+    _fetch_config(origin)
+    _refused(lambda: grant_signers.fetched(origin.root), "--grant")
+    origin.signers()
+    assert grant_signers.fetched(origin.root) == {"operator": LINE}
+
+
+def test_p1_r4_only_verified_writes_fr_s_own_ref(origin: Origin) -> None:
+    origin.rules = []
+    _refused(origin.signers, "not protected")
+    assert _git(origin.root, "for-each-ref", grant_signers.OWN_REF) == ""
+
+
+def test_p1_r4_a_malformed_list_on_either_side_refuses(origin: Origin) -> None:
+    origin.signers()
+    origin.push_config({"settings.yaml": QUIET, "worker-signers": "operator nonsense\n"})
+    _fetch_config(origin)
+    _refused(lambda: grant_signers.fetched(origin.root), "line 1", "--grant")

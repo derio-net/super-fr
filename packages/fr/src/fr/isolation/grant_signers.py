@@ -15,10 +15,16 @@ or in a Cloud session a loopback proxy URL ending in `owner/name`), its own fetc
 `fr-config`, the branch's rules and tip read from github.com alone (`trust.GithubRules`,
 never a service declaration or an owner snapshot), and the fetched commit must be that tip.
 `fr.config.protection.fetch_tip` is not used: it keys on the whole URL path, which behind a
-proxy names the wrong repo. The fetch lands in a private ref, and the tracking ref moves only
-to the verified tip, so a refused list is never stored. `fetched` is the offline read of the
-last fetched tip, for checks that make no network call. Every read ignores replace refs and
-takes only a regular file. Grants work under the quiet placement only.
+proxy names the wrong repo. Only once every check has passed does `verified` record the tip
+it confirmed in fr's own ref, `OWN_REF`; nothing else writes that ref, and no fetch goes into it.
+
+The offline rule (`fetched`, for checks that make no network call; phase 2's shell guard
+applies the same rule with plain git reads): a signer counts only when its identical line is
+in the list at `OWN_REF` AND in the list at `TRACKING_REF` (the last fetched `fr-config`).
+A fetch can therefore remove a signer at once, never add one or change its key. A missing ref,
+or an absent, unreadable or malformed list on either side, refuses; `fr isolation up --grant`
+verifies again. Every read ignores replace refs and takes only a regular file. Grants work
+under the quiet placement only.
 """
 
 from __future__ import annotations
@@ -26,7 +32,6 @@ from __future__ import annotations
 import base64
 import binascii
 import re
-import secrets
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
@@ -43,6 +48,8 @@ from fr.isolation.types import IsolationError
 FILE: Final = rel("worker-signers")
 _NO_REPLACE: Final = "--no-replace-objects"
 TRACKING_REF: Final = f"refs/remotes/origin/{CONFIG_BRANCH}"
+OWN_REF: Final = "refs/fr/worker-signers"
+"""The `fr-config` tip `verified` last confirmed with github.com; written by `verified` alone."""
 _TIMEOUT_S: Final = 30
 _KEY_TYPES: Final = (
     "ssh-ed25519",
@@ -140,10 +147,12 @@ def origin_repo(root: Path, env: Mapping[str, str], run: Runner = subprocess_run
 
 
 def _placement(root: Path, run: Runner, *, fetch: bool = False) -> str | None:
-    """`stealth` when the checkout's marker says so, else what the fetched switch names;
-    None when fr cannot tell (no `origin/fr-config` here, nor fetched with *fetch*), which is
-    never read as `repo`. Not `outside_repo`: a rebuilt worker's record outlives its marker,
-    and the grant restores it."""
+    """`stealth` when the checkout's marker says so, else what the fetched switch names
+    (`read_switch`, which also reads the old-location switch). None only when
+    `origin/fr-config` is missing here and is not fetched (no *fetch*, or the fetch failed):
+    never read as `repo`. A switch fr cannot read refuses with its own reason
+    (`IsolationError`). Not `outside_repo`: a rebuilt worker's record outlives its marker, and
+    the grant restores it."""
     import json
 
     from fr.placement.quiet import read_switch
@@ -161,30 +170,29 @@ def _placement(root: Path, run: Runner, *, fetch: bool = False) -> str | None:
         listed = run_network(
             run, root, ["git", "ls-remote", "--exit-code", "origin", f"refs/heads/{CONFIG_BRANCH}"]
         )
-        if listed.returncode == 2:  # origin has no fr-config: no switch, so `repo`
-            return "repo"
-        if listed.returncode != 0:
+        if listed.returncode not in (0, 2):  # 2: origin has no fr-config; read_switch answers
             return None
-        # The ordinary fetch `up` makes of the switch anyway; adoption verifies the tip.
-        done = run_network(
-            run,
-            root,
-            ["git", "fetch", "--quiet", "--no-tags", "origin"]
-            + [f"+refs/heads/{CONFIG_BRANCH}:{TRACKING_REF}"],
-        )
-        if done.returncode != 0:
-            return None
+        if listed.returncode == 0:
+            # The ordinary fetch `up` makes of the switch anyway: it can add no signer.
+            done = run_network(
+                run,
+                root,
+                ["git", "fetch", "--quiet", "--no-tags", "origin"]
+                + [f"+refs/heads/{CONFIG_BRANCH}:{TRACKING_REF}"],
+            )
+            if done.returncode != 0:
+                return None
     try:
         return "quiet" if read_switch(root) is not None else "repo"
-    except SettingsError:
-        return None
+    except SettingsError as exc:
+        raise IsolationError(f"cannot read this repo's placement: {exc}") from exc
 
 
 def _require_quiet(root: Path, run: Runner) -> None:
     placement = _placement(root, run)
     if placement is None:
         raise IsolationError(
-            f"cannot tell this checkout's placement (no readable {TRACKING_REF}), so no signer "
+            f"cannot tell this checkout's placement ({TRACKING_REF} is missing), so no signer "
             "list can be read"
         )
     if placement != "quiet":
@@ -205,7 +213,10 @@ def unavailable(
             "worker grants work for a GitHub repository only, and this origin is neither a "
             "github.com URL nor a Cloud session's loopback proxy"
         )
-    placement = _placement(root, run, fetch=fetch)
+    try:
+        placement = _placement(root, run, fetch=fetch)
+    except IsolationError as exc:
+        return str(exc)
     if placement not in (None, "quiet"):
         return (
             f"worker grants work under the quiet placement only, and this repo is under "
@@ -246,13 +257,24 @@ def _list_at(run: Runner, root: Path, sha: str) -> dict[str, str]:
     return parse(text)
 
 
+_AGAIN = "`fr isolation up --branch <branch> --grant <grant>` verifies the list again"
+
+
 def fetched(root: Path, run: Runner = subprocess_runner) -> dict[str, str]:
-    """The signers at the last fetched `fr-config`, read offline."""
-    sha = (_out(run, root, "rev-parse", "--verify", "--quiet", TRACKING_REF) or "").strip()
-    if not sha:
+    """The signers that count offline: each line in both the list fr verified (`OWN_REF`)
+    and the last fetched one (`TRACKING_REF`)."""
+    tracked = (_out(run, root, "rev-parse", "--verify", "--quiet", TRACKING_REF) or "").strip()
+    if not tracked:
         raise IsolationError(f"{CONFIG_BRANCH} was never fetched here, so no signer is known")
     _require_quiet(root, run)
-    return _list_at(run, root, sha)
+    own = (_out(run, root, "rev-parse", "--verify", "--quiet", OWN_REF) or "").strip()
+    if not own:
+        raise IsolationError(f"no signer list was verified in this clone; {_AGAIN}")
+    try:
+        confirmed, current = _list_at(run, root, own), _list_at(run, root, tracked)
+    except IsolationError as exc:
+        raise IsolationError(f"{exc}; {_AGAIN}") from exc
+    return {name: line for name, line in confirmed.items() if current.get(name) == line}
 
 
 def verified(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -> dict[str, str]:
@@ -264,23 +286,14 @@ def verified(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner
             "the origin is not a GitHub repository fr can name (a github.com URL, or a Cloud "
             "session's loopback proxy), so no signer list can be checked"
         )
-    # A private ref, and no opportunistic update (`--refmap=`): nothing a check may still
-    # refuse reaches the tracking ref that offline checks read.
-    scratch = f"refs/fr-grant/fetch-{secrets.token_hex(6)}"
-    try:
-        return _verified_at(run, root, repo, scratch)
-    finally:
-        run(["git", "update-ref", "-d", scratch], cwd=root, timeout=_TIMEOUT_S)
-
-
-def _verified_at(run: Runner, root: Path, repo: str, scratch: str) -> dict[str, str]:
     from fr.config import protection, trust
 
+    # An ordinary fetch: the offline rule lets it remove a signer, never add one.
     done = run_network(
         run,
         root,
-        ["git", "fetch", "--quiet", "--no-tags", "--refmap=", "origin"]
-        + [f"+refs/heads/{CONFIG_BRANCH}:{scratch}"],
+        ["git", "fetch", "--quiet", "--no-tags", "origin"]
+        + [f"+refs/heads/{CONFIG_BRANCH}:{TRACKING_REF}"],
     )
     if done.returncode != 0:
         raise IsolationError(
@@ -298,13 +311,14 @@ def _verified_at(run: Runner, root: Path, repo: str, scratch: str) -> dict[str, 
             f"{CONFIG_BRANCH} on github.com/{repo} is not protected ({answer.reason}), so its "
             f"{FILE} proves nothing; {protection.fix_text(CONFIG_BRANCH)}"
         )
-    have = (_out(run, root, "rev-parse", "--verify", "--quiet", scratch) or "").strip()
+    have = (_out(run, root, "rev-parse", "--verify", "--quiet", TRACKING_REF) or "").strip()
     if have != tip:
         raise IsolationError(
             f"the fetched {CONFIG_BRANCH} is {have or 'missing'}, not {tip}, the commit "
             "github.com reports: the origin serves something else"
         )
-    if _out(run, root, "update-ref", TRACKING_REF, tip) is None:
-        raise IsolationError(f"cannot record the verified {CONFIG_BRANCH} tip {tip}")
     _require_quiet(root, run)
-    return _list_at(run, root, tip)
+    found = _list_at(run, root, tip)
+    if _out(run, root, "update-ref", OWN_REF, tip) is None:  # the last step: all checks held
+        raise IsolationError(f"cannot record the verified {CONFIG_BRANCH} tip {tip}")
+    return found
