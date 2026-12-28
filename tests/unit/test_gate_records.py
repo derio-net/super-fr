@@ -112,9 +112,10 @@ def _merge_x(repo: Path, text: str) -> tuple[str, str]:
     return head, git(repo, "rev-parse", "main").strip()
 
 
+@pytest.mark.parametrize("key", ["head: {}", "evidence: [{}]"], ids=["head", "evidence"])
 @pytest.mark.parametrize("is_feature", [True, False], ids=["a feature", "no feature"])
 def test_the_live_head_of_a_branch_used_again_is_no_evidence(
-    pr: Any, merged_repo: Path, is_feature: bool
+    pr: Any, merged_repo: Path, is_feature: bool, key: str
 ) -> None:
     """Review d-r1: with the branch still there, git finds its head for every feature of it."""
     base = git(merged_repo, "rev-parse", "main").strip()
@@ -126,7 +127,7 @@ def test_the_live_head_of_a_branch_used_again_is_no_evidence(
         _file(merged_repo, f"features/{month}/x/feature.yaml",
               f"fr_schema: 1\nbranch: feat/x\nbase: {base}\nheads: [{head}]\n")  # fmt: skip
         _file(merged_repo, f"features/{month}/x/after-merge/merged.yaml",
-              f"- merged: {merge}\n  head: {head}\n")  # fmt: skip
+              f"- merged: {merge}\n  {key.format(head)}\n")  # fmt: skip
         base = merge
     pr.prs[(REPO, 5)] |= {"merge_commit": merge, "head_oid": head}
 
@@ -189,13 +190,15 @@ def test_an_invalid_file_is_refused_beside_a_valid_one_of_the_branch(
     assert _writes(pr) == [] and _on_fr(merged_repo) == []
 
 
+@pytest.mark.parametrize("key", ["head: {}", "evidence: [{}]"], ids=["head", "evidence"])
 @pytest.mark.parametrize("later", ["", "pr: 5"], ids=["not recorded", "recorded"])
 def test_a_converted_record_of_a_branch_used_again_is_no_match(
-    pr: Any, merged_repo: Path, later: str
+    pr: Any, merged_repo: Path, later: str, key: str
 ) -> None:
     """Review d-r11: it names this PR's merge, which was the default branch's commit then."""
     merge = pr.prs[(REPO, 5)]["merge_commit"]
-    _file(merged_repo, f"{OLD_X}/after-merge/merged.yaml", f"- merged: {merge}\n  head: {merge}\n")
+    _file(merged_repo, f"{OLD_X}/after-merge/merged.yaml",
+          f"- merged: {merge}\n  {key.format(merge)}\n")  # fmt: skip
     _file(merged_repo, f"{OLD_X}/runs/x/run.yaml", RUN_OF_X)
     _file(merged_repo, "features/2026-03/x/feature.yaml", "fr_schema: 1\nbranch: feat/x\n")
     if later:

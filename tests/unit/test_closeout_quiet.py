@@ -317,6 +317,68 @@ def test_a_second_close_out_changes_nothing_and_says_so(
     assert git(quiet.space.root, "rev-parse", "HEAD") == head
 
 
+def _spec_side(product: CleanProduct) -> Path:
+    froot = product.feature_root("a")
+    write_spec_side(froot, "a", outcomes=(1, 2), finding=False)
+    product.fr_commit("a", "chore(fr): seed a")
+    return froot
+
+
+def _closed_twice(product: CleanProduct, froot: Path) -> list[dict[str, Any]]:
+    """The merge records one `fr closeout feature` leaves; a second one changes nothing."""
+    git(product.root, "fetch", "-q", "origin")
+    for said in ("closed out", "already closed out"):
+        result = _cli(product.root, "feature", "--feature", A)
+        assert result.exit_code == 0 and said in result.output, result.output
+        if said == "closed out":
+            left = _merged(froot).read_bytes()
+    assert _merged(froot).read_bytes() == left
+    return yaml.safe_load(left)
+
+
+def test_a_close_out_records_the_head_that_landed(quiet: CleanProduct) -> None:
+    *_, third = quiet.three_heads("a")
+    froot = _spec_side(quiet)
+    sha = quiet.merge("a")
+    assert _closed_twice(quiet, froot) == [
+        {"merged": sha, "head": third, "landed": True, "closeout": True}
+    ]
+
+
+def test_a_close_out_that_cannot_tell_the_landed_head_lists_evidence(
+    quiet: CleanProduct,
+) -> None:
+    """A fast-forward proves no head. What a branch used again points at now is no evidence of
+    this feature's merge: a later pull request's gate would be filed under it."""
+    heads = quiet.three_heads("a")
+    froot = _spec_side(quiet)
+    quiet.merge("a", ff=True)
+    git(quiet.root, "branch", "-q", "-D", "feat/a")
+    git(quiet.root, "checkout", "-q", "-b", "feat/a", "main")
+    git(quiet.root, "commit", "-q", "--allow-empty", "-m", "another feature")
+    again = git(quiet.root, "rev-parse", "HEAD").strip()
+    git(quiet.root, "push", "-q", "origin", "feat/a")
+    git(quiet.root, "checkout", "-q", quiet.home)
+    quiet.merge("a")
+    record = _closed_twice(quiet, froot)[0]
+    assert "head" not in record and "landed" not in record
+    assert set(record["evidence"]) == set(heads) and again not in record["evidence"]
+
+
+def test_a_feature_closed_out_by_an_older_record_stays_closed(quiet: CleanProduct) -> None:
+    _, second, _ = quiet.three_heads("a")
+    froot = _spec_side(quiet)
+    sha = quiet.merge("a")
+    old = f"- merged: {sha}\n  head: {second}\n  closeout: true\n"
+    _merged(froot).parent.mkdir(parents=True, exist_ok=True)
+    _merged(froot).write_text(old)
+    quiet.fr_commit("a", "chore(fr): close out feat/a")
+    git(quiet.root, "fetch", "-q", "origin")
+    result = _cli(quiet.root, "feature", "--feature", A)
+    assert result.exit_code == 0 and "already closed out" in result.output, result.output
+    assert _merged(froot).read_text() == old
+
+
 def test_the_feature_may_be_named_by_its_branch(quiet: CleanProduct) -> None:
     from fr.closeout import close_out
 
@@ -642,7 +704,7 @@ def test_a_record_committed_but_not_pushed_is_pushed_by_the_next_call(
 
     sha = git(quiet.root, "rev-parse", "origin/main").strip()
     append_record(
-        quiet.feature_root("a"), sha, (git(quiet.root, "rev-parse", "feat/a").strip(),),
+        quiet.feature_root("a"), sha, head=git(quiet.root, "rev-parse", "feat/a").strip(),
         closeout=True,
     )  # fmt: skip
     git(quiet.space.root, "add", "-A", "--", A_ROOT)
@@ -1041,7 +1103,7 @@ def test_a_stealth_close_out_committed_but_not_pushed_is_pushed_by_the_next_call
     froot = merged(stealthy, finding=False)
     sha = git(stealthy.root, "rev-parse", "origin/main").strip()
     head = git(stealthy.root, "rev-parse", "feat/a").strip()
-    append_record(froot, sha, (head,), closeout=True)
+    append_record(froot, sha, head=head, closeout=True)
     git(stealthy.wt, "add", "-A", "--", ".")
     git(stealthy.wt, "commit", "-qm", "chore(fr): close out feat/a")
     local = git(stealthy.wt, "rev-parse", "HEAD").strip()

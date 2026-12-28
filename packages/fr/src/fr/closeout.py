@@ -1497,7 +1497,7 @@ def _record_writes(
     product_root: Path, froot: Path, feature: MergedFeature, filed: list[Filed]
 ) -> list[Path]:
     """Write the close-out's files, every one below *froot* (R12): the close-out's own
-    `merged:` record (`closeout: true`) and its heads, each filed finding's deferral, and
+    `merged:` record (`closeout: true`) and the feature's heads, each filed finding's deferral, and
     the repricing of the feature's own usage files. `CloseOutRefused` before the first
     byte for a path that is not below it."""
     import os
@@ -1519,7 +1519,9 @@ def _record_writes(
         if path not in written:
             written.append(path)
     written.append(
-        merged_status.append_record(froot, feature.sha, feature.heads, pr=feature.pr, closeout=True)
+        merged_status.append_record(
+            froot, feature.sha, pr=feature.pr, closeout=True, **merged_status.proof(feature)
+        )
     )
     for head in feature.heads:
         added = merged_status.record_head(froot, head)

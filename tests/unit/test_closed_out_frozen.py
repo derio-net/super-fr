@@ -57,13 +57,13 @@ def _plan_issues(ws: Path) -> list[Path]:
     return [i.path for i in validate_repo(ws, kind_name="plan").issues]
 
 
-CLOSED_OUT = record_text(SHA, (SHA,), closeout=True)
+CLOSED_OUT = record_text(SHA, head=SHA, closeout=True)
 
 
 def test_validation_and_locators_skip_a_closed_out_root(ws: tuple[Path, Path]) -> None:
     wt, fr_root = ws
     done = _feature(fr_root, "done", CLOSED_OUT)
-    live = _feature(fr_root, "live", record_text(SHA, (SHA,)))
+    live = _feature(fr_root, "live", record_text(SHA, head=SHA))
     issues = _plan_issues(wt)
     assert live in issues
     assert done not in issues

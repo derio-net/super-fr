@@ -151,8 +151,8 @@ def feature_of_pr(
             continue
         mine.append(feature.id)
         records, _ = parse_cache(feature.records or "")
-        real = [r for r in records if r.pr is not None or r.head not in (None, r.merged)]
-        if any(r.pr == pr or {r.merged, r.head} & asked for r in real):
+        real = [r for r in records if r.pr is not None or any(h != r.merged for h in r.known)]
+        if any(r.pr == pr or {r.merged, *r.known} & asked for r in real):
             matched.append(feature.id)
         elif not real:
             open_.append(feature.id)

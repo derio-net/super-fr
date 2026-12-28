@@ -17,7 +17,14 @@ import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, effective
 from fr.artifacts.paths import KIND_DIRS, space_for
-from fr.placement.merged import MergedPr, append_record, merged_features, recorded_heads
+from fr.placement.merged import (
+    MergedPr,
+    append_record,
+    merged_features,
+    parse_cache,
+    record_text,
+    recorded_heads,
+)
 
 from tests.unit.clean_product import CleanProduct
 from tests.unit.clean_product import clean_quiet as quiet
@@ -135,7 +142,7 @@ def test_a_deleted_branch_stays_merged_through_its_recorded_heads(quiet: CleanPr
     (a,) = quiet.view().features  # `heads`, as `fr push` recorded it, outlives the refs
     assert a.sha == sha and not a.cached
     (head,) = recorded_heads(quiet.feature_root("a"))
-    append_record(quiet.feature_root("a"), sha, (head,))
+    append_record(quiet.feature_root("a"), sha, head=head)
     (a,) = quiet.view().features
     assert a.cached and a.sha == sha
 
@@ -271,7 +278,7 @@ def test_another_features_merge_of_a_reused_branch_name_names_no_landed_head(
     git(quiet.root, "checkout", "-q", quiet.home)
     quiet.merge("a")
     assert _landed(quiet) is None  # the live ref is another feature's
-    append_record(quiet.feature_root("a"), squashed, ())
+    append_record(quiet.feature_root("a"), squashed)
     quiet.record("a", tip)  # and so is a head recorded after the merge record
     (a,) = quiet.view().features
     assert tip in a.heads and a.landed_head is None
@@ -282,7 +289,7 @@ def test_a_squash_merge_landed_the_head_of_its_pull_request(quiet: CleanProduct)
     squashed = quiet.merge("a", squash=True)
     forge = FakeForge({"feat/a": [MergedPr(7, third, squashed)]})
     assert _landed(quiet, forge) == third
-    append_record(quiet.feature_root("a"), squashed, (third,), pr=7)
+    append_record(quiet.feature_root("a"), squashed, head=third, pr=7)
     (a,) = quiet.view().features  # its record, with no forge to ask
     assert a.how == "record" and a.landed_head == third
 
@@ -290,11 +297,52 @@ def test_a_squash_merge_landed_the_head_of_its_pull_request(quiet: CleanProduct)
 # --- the cache ---------------------------------------------------------------------
 
 
+def test_a_record_says_whether_its_head_is_proven() -> None:
+    proven = record_text("f" * 40, head="a" * 40, landed=True, closeout=True)
+    assert yaml.safe_load(proven) == [
+        {"merged": "f" * 40, "head": "a" * 40, "landed": True, "closeout": True}
+    ]
+    ((read,), _) = parse_cache(proven)
+    assert (read.landed_head, read.known, read.closeout) == ("a" * 40, ("a" * 40,), True)
+    unproven = record_text("f" * 40, evidence=("a" * 40, "b" * 40))
+    assert yaml.safe_load(unproven) == [{"merged": "f" * 40, "evidence": ["a" * 40, "b" * 40]}]
+    ((read,), _) = parse_cache(unproven)
+    assert (read.head, read.landed_head, read.known) == (None, None, ("a" * 40, "b" * 40))
+
+
+@pytest.mark.parametrize(("pr", "landed"), [("", None), ("  pr: 7\n", "a" * 40)])
+def test_an_older_records_head_landed_only_beside_its_pull_request(
+    pr: str, landed: str | None
+) -> None:
+    ((read,), notice) = parse_cache(f"- merged: {'f' * 40}\n  head: {'a' * 40}\n{pr}")
+    assert notice is None and read.head == "a" * 40 and not read.landed
+    assert read.landed_head == landed
+
+
+@pytest.mark.parametrize(
+    ("keys", "head", "landed_head", "known"),
+    [
+        ("head: 7\n  landed: true", None, None, ()),
+        ("head: a\n  landed: 'true'", "a", None, ("a",)),
+        ("head: a\n  landed: 1", "a", None, ("a",)),
+        ("evidence: a", None, None, ()),
+        ("evidence: [a, 7, null, '', [b], c]", None, None, ("a", "c")),
+        ("head: a\n  landed: true\n  evidence: {b: c}", "a", "a", ("a",)),
+    ],
+)
+def test_a_record_value_of_another_type_is_ignored(
+    keys: str, head: str | None, landed_head: str | None, known: tuple[str, ...]
+) -> None:
+    ((read,), notice) = parse_cache(f"- merged: {'f' * 40}\n  {keys}\n")
+    assert notice is None
+    assert (read.head, read.landed_head, read.known) == (head, landed_head, known)
+
+
 def test_an_agreeing_record_is_a_cache_hit(quiet: CleanProduct) -> None:
     quiet.feature("a")
     sha = quiet.merge("a")
     head = git(quiet.root, "rev-parse", "feat/a").strip()
-    append_record(quiet.feature_root("a"), sha, (head,))
+    append_record(quiet.feature_root("a"), sha, head=head)
     view = quiet.view()
     (a,) = view.features
     assert a.cached and a.sha == sha and view.notices == ()
@@ -304,7 +352,7 @@ def test_a_record_off_the_default_ref_is_ignored_with_a_notice(quiet: CleanProdu
     quiet.feature("a")
     sha = quiet.merge("a")
     forged = git(quiet.root, "rev-parse", "feat/a").strip()  # on main, but not first-parent
-    append_record(quiet.feature_root("a"), forged, (forged,))
+    append_record(quiet.feature_root("a"), forged, head=forged)
     view = quiet.view()
     (a,) = view.features
     assert not a.cached and a.sha == sha
@@ -314,7 +362,7 @@ def test_a_record_off_the_default_ref_is_ignored_with_a_notice(quiet: CleanProdu
 def test_a_record_for_an_unmerged_feature_never_makes_it_merged(quiet: CleanProduct) -> None:
     quiet.feature("a")
     tip = quiet.main_commit("x\n")
-    append_record(quiet.feature_root("a"), tip, (tip,))  # a forged record naming main
+    append_record(quiet.feature_root("a"), tip, head=tip)  # a forged record naming main
     view = quiet.view()
     assert view.features == () and A in view.unmerged
     assert any("never the truth" in n for n in view.notices), view.notices
@@ -324,7 +372,7 @@ def test_a_record_naming_a_later_commit_than_the_merge_is_ignored(quiet: CleanPr
     quiet.feature("a")
     sha = quiet.merge("a")
     later = quiet.main_commit("later\n")
-    append_record(quiet.feature_root("a"), later, ())
+    append_record(quiet.feature_root("a"), later)
     (a,) = quiet.view().features
     assert a.sha == sha and not a.cached
 
@@ -409,7 +457,7 @@ def test_a_forge_merge_record_is_a_cache_on_a_recorded_head(quiet: CleanProduct)
     quiet.feature("a")
     head = git(quiet.root, "rev-parse", "feat/a").strip()
     squashed = quiet.merge("a", squash=True)
-    append_record(quiet.feature_root("a"), squashed, (head,), pr=7)
+    append_record(quiet.feature_root("a"), squashed, head=head, pr=7)
     quiet.delete_branch("a")
     (a,) = quiet.view().features  # no forge: the record's head is one fr recorded
     assert a.how == "record" and a.cached and a.sha == squashed and a.pr == 7
@@ -428,8 +476,8 @@ def test_a_forged_record_for_a_deleted_branch_is_ignored(quiet: CleanProduct) ->
     quiet.feature("a")  # never merged
     main = git(quiet.root, "rev-parse", "main").strip()
     quiet.delete_branch("a")
-    append_record(quiet.feature_root("a"), main, (main,))
-    append_record(quiet.feature_root("a"), main, (main,), pr=9)  # base-equal: refused too
+    append_record(quiet.feature_root("a"), main, head=main)
+    append_record(quiet.feature_root("a"), main, head=main, pr=9)  # base-equal: refused too
     view = quiet.view()
     assert view.features == () and A in view.unmerged
     assert any("never the truth" in n for n in view.notices), view.notices
@@ -498,7 +546,7 @@ def test_the_fold_reports_an_ignored_record(quiet: CleanProduct) -> None:
     quiet.merge("a")
     tip = quiet.main_commit("x\n")
     quiet.feature("b", amendments=[_amend(ROW, 0, "ci")])
-    append_record(quiet.feature_root("b"), tip, (tip,))
+    append_record(quiet.feature_root("b"), tip, head=tip)
     clear_fold_cache()
     folded = effective(quiet.root)
     assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "not-implemented"
@@ -594,7 +642,7 @@ def test_acceptance_status_names_the_merged_features_and_the_ignored_records(
     sha = quiet.merge("b")
     tip = quiet.main_commit("x\n")
     quiet.feature("c")
-    append_record(quiet.feature_root("c"), tip, (tip,))
+    append_record(quiet.feature_root("c"), tip, head=tip)
     clear_fold_cache()
     result = CliRunner().invoke(
         app, ["acceptance", "status"], env={**os.environ, "FR_REPO_ROOT": str(quiet.root)}
