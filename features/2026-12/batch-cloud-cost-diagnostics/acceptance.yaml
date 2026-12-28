@@ -63,9 +63,14 @@ rows:
     origin:
     - spec:2026-12-batch-cloud-cost-diagnostics#R2
     - spec:2026-12-batch-cloud-cost-diagnostics#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_usage_readers.py#test_an_unpriced_claude_code_session_names_its_one_reason
+      - super-fr:tests/unit/test_usage_refresh_after_exit.py#test_a_resumed_session_is_unpriced_until_its_next_exit_then_backfill_prices_it
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_usage_unpriced_reasons
+    status: ci
+    notes: Built and reviewed; walked on the installed build
     verify: candidate
     scenario: tests/scenarios/usage-unpriced-reasons.sh
     issues:
