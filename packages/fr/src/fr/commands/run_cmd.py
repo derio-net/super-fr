@@ -1960,7 +1960,7 @@ def cost_cmd(
     note = ""
     phase_state: RunState | None = None
     if recompute:
-        state = _load_or_exit(repo_root, run_id)
+        state = _cost_cursor(repo_root, run_id) or _load_or_exit(repo_root, run_id)
         phase_state = state
         entries = recompute_entries(repo_root, state, os.environ)
         usage = None
@@ -1994,7 +1994,8 @@ def cost_cmd(
             note += f"; {ignored} migrated entries ignored (a live capture covers them)"
     summary = summarize(entries, order)
     usd, n = usd_text, count_text
-    total, notice = price_notice(usage, entries, summary.total, run_id, os.environ)
+    known = (run_id, repo_root, phase_state, os.environ)
+    total, notice = price_notice(usage, entries, summary.total, *known)
 
     steps = Table(title=f"Cost — {run_id}")
     steps.add_column("step", overflow="fold", min_width=12)

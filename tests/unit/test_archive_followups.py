@@ -361,10 +361,20 @@ def test_the_unpriced_note_promises_the_next_archive_will_price_it(capsys, tmp_p
     from fr.archive import _note_unpriced
     from fr.run.model import RunState
     from fr.usage.capture import this_host
-    from fr.usage.file import Capture, ModelFigures, SessionEntry, UsageFile, dump_usage
+    from fr.usage.file import (
+        Capture,
+        Figure,
+        ModelFigures,
+        SessionEntry,
+        UsageFile,
+        dump_usage,
+    )
 
     unpriced = SessionEntry(
-        session="s-1", models={"m": ModelFigures(input=1)}, unpriced="no-price-record"
+        session="s-1",
+        models={"m": ModelFigures(input=1)},
+        activity={"other": Figure(turns=1)},
+        unpriced="no-price-record",
     )
     capture = Capture(
         host=this_host("r1", os.environ),

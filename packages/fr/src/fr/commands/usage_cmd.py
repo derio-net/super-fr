@@ -173,7 +173,7 @@ def report(
         Path | None, typer.Option("--output", "-o", help="Write here instead of stdout.")
     ] = None,
 ) -> None:
-    """Render collected usage (reading live for any session not yet collected)."""
+    """Render collected usage (reading live any session not collected yet, or without a price)."""
     _require_host(repo)
     _check_harness(harness)
     if fmt not in ("table", "html"):

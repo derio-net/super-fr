@@ -27,7 +27,7 @@ A figure nobody observed stays `None` and prints `—`, never `0`.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -143,11 +143,15 @@ def live_readings(file: UsageFile) -> list[tuple[str, SessionEntry]]:
 
 
 def price_gaps(
-    readings: Iterable[tuple[str | None, SessionEntry]], run_id: str, env: Mapping[str, str]
+    readings: Iterable[tuple[str | None, SessionEntry]],
+    run_id: str,
+    named: Collection[str],
+    env: Mapping[str, str],
 ) -> list[Gap]:
     """Each unpriced session with its stored reason and whether its price can
     still be found. A host of `None` is a reading just taken on this host
-    (`--recompute`), where a later capture is always the answer (R5)."""
+    (`--recompute`), where a later capture is always the answer (R5). `named`
+    holds the sessions `--recompute` would read."""
     from fr.usage.capture import this_host
 
     here = this_host(run_id, env)
@@ -156,10 +160,15 @@ def price_gaps(
         if not is_unpriced(entry):
             continue
         answer: Recovery = "later-capture"
+        harness: str | None = None
         if host is not None:
-            found = transcript_here(entry.session, env)
-            answer = recovery(same_host=host == here, transcript_here=found)
-        gaps.append(Gap(entry.session, entry.unpriced, answer))
+            harness = transcript_here(entry.session, env)
+            answer = recovery(
+                same_host=host == here,
+                transcript_here=harness is not None,
+                run_names_it=entry.session in named,
+            )
+        gaps.append(Gap(entry.session, entry.unpriced, answer, harness))
     return gaps
 
 
@@ -168,6 +177,8 @@ def price_notice(
     recomputed: Sequence[SessionEntry],
     total: float | None,
     run_id: str,
+    repo_root: Path,
+    state: RunState | None,
     env: Mapping[str, str],
 ) -> tuple[str, list[str]]:
     """`fr run cost`'s total cell, marked partial when it covers only some
@@ -177,14 +188,17 @@ def price_notice(
     budget line. `fr.usage.unpriced` owns the words.
 
     The sessions are `file`'s live readings, or, with no file, `recomputed`:
-    readings just taken on this host."""
+    readings just taken on this host. `state` is the run's cursor, when it reads."""
+    from fr.usage.capture import evidenced_sessions
+
+    named = {s for _, s in evidenced_sessions(state, repo_root)} if state is not None else set()
     readings: list[tuple[str | None, SessionEntry]] = (
         [(None, e) for e in recomputed] if file is None else list(live_readings(file))
     )
     entries = [entry for _host, entry in readings]
     cov = coverage(entries)
     lines = [unread_line(e) for e in entries if e.unavailable is not None]
-    gaps = price_gaps(readings, run_id, env)
+    gaps = price_gaps(readings, run_id, named, env)
     return total_text(usd_text(total), cov), lines + report_lines(gaps, cov, run_id)
 
 

@@ -117,7 +117,7 @@ capture_run run-token "$token"
 cost run-token
 expect_grep "$token: no price\. $no_record" "$out" "the token-only session names its reason"
 expect_grep "$later" "$out" "its transcript is here, under this host's label"
-expect_grep 'No price for 1 of 1 session: 1 read with tokens but no dollars\. There is no total\.' \
+expect_grep 'No price for 1 of 1 session: 1 read with tokens but no dollars\.' \
   "$out" "the count of sessions without a price"
 expect_grep "$budget" "$out" "the budget line"
 refuse_grep '\$0' "$out" "an unknown amount is never zero"

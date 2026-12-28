@@ -51,16 +51,19 @@ _REASONS: dict[str, str] = {
     "model-unpriced": "The harness could not price a model this session used.",
 }
 
-Recovery = Literal["later-capture", "recompute-here", "original-host"]
+Recovery = Literal["later-capture", "recompute-here", "report-here", "original-host"]
 
 
 def is_unpriced(entry: SessionEntry) -> bool:
-    """Read for tokens or turns, with no dollars anywhere in it."""
-    if entry.unavailable is not None:
+    """Read from a harness's own record, with tokens and no dollars.
+
+    fr classifies every message it reads, so such an entry has `activity`
+    figures. One without them was carried over from an old run cursor (by the
+    run 7 migration, or by `fr usage backfill` when no transcript was left): an
+    attempt's figures, not a session anybody can still price (R10)."""
+    if entry.unavailable is not None or not entry.models or not entry.activity:
         return False
-    if any(m.usd is not None for m in entry.models.values()):
-        return False
-    return bool(entry.models) or any(f.turns for f in entry.steps.values())
+    return all(m.usd is None for m in entry.models.values())
 
 
 def is_priced(entry: SessionEntry) -> bool:
@@ -75,16 +78,22 @@ def reason_text(reason: str | None) -> str:
     return _REASONS.get(reason or "", "No reason was recorded for the missing price.")
 
 
-def recovery(*, same_host: bool, transcript_here: bool) -> Recovery:
+def recovery(*, same_host: bool, transcript_here: bool, run_names_it: bool) -> Recovery:
     """Whether the price can still be found. With no transcript here the host
     label does not matter: two containers may share a name, and one may change
-    it, so "not on this host" rests on the transcript alone."""
+    it, so "not on this host" rests on the transcript alone.
+
+    `run_names_it`: would `--recompute` read this session? It reads only what
+    the run's cursor or workspace names, never the session of a past caller."""
     if not transcript_here:
         return "original-host"
-    return "later-capture" if same_host else "recompute-here"
+    if same_host:
+        return "later-capture"
+    return "recompute-here" if run_names_it else "report-here"
 
 
-def recovery_text(answer: Recovery, run_id: str) -> str:
+def recovery_text(gap: Gap, run_id: str) -> str:
+    answer = gap.recovery
     if answer == "later-capture":
         return (
             "The transcript is on this host. A later capture here can add the price "
@@ -96,21 +105,27 @@ def recovery_text(answer: Recovery, run_id: str) -> str:
             f"`fr run cost {run_id} --recompute` here shows whatever price the harness "
             "has written by now."
         )
+    if answer == "report-here":
+        return (
+            "The transcript is on this host, but another host recorded the session. "
+            f"`fr usage report --session {gap.session} --harness {gap.harness}` here shows "
+            "whatever price the harness has written by now."
+        )
     return (
         "The transcript is not on this host. Only the host that ran the session can "
         "price it, and only while it keeps the transcript."
     )
 
 
-def transcript_here(session: str, env: Mapping[str, str]) -> bool:
-    """Is `session` readable on this host, by its exact id?
+def transcript_here(session: str, env: Mapping[str, str]) -> str | None:
+    """The harness whose record of `session` is on this host, by its exact id.
 
     Never "the current session": an empty id (the no-session placeholder) is
     not looked up, because the Claude Code lookup falls back to the calling
     session. A database harness counts only when its reader finds the session
     in the database, not merely when the database exists."""
     if not session:
-        return False
+        return None
     from fr.usage.readers import READERS
     from fr.usage.sources import source_of
 
@@ -119,19 +134,21 @@ def transcript_here(session: str, env: Mapping[str, str]) -> bool:
         if source is None or not source.is_file():
             continue
         if harness not in ("opencode", "hermes"):
-            return True
+            return harness
         if reader.read(source, session).unavailable is None:
-            return True
-    return False
+            return harness
+    return None
 
 
 @dataclass(frozen=True)
 class Gap:
-    """One unpriced session: its id, stored reason and recovery answer."""
+    """One unpriced session: its id, stored reason and recovery answer, and the
+    harness whose record of it is on this host, if any."""
 
     session: str
     reason: str | None
     recovery: Recovery
+    harness: str | None = None
 
 
 @dataclass(frozen=True)
@@ -170,7 +187,7 @@ BUDGET = "A dollar budget cannot be checked against this record."
 
 def total_text(text: str, cov: Coverage) -> str:
     """The total's cell, marked partial when it covers only some sessions."""
-    return f"{text} (partial)" if cov.priced and not cov.complete else text
+    return text if cov.complete or text == "—" else f"{text} (partial)"
 
 
 def coverage_text(cov: Coverage) -> str:
@@ -184,7 +201,7 @@ def coverage_text(cov: Coverage) -> str:
     head = f"No price for {cov.missing} of {_sessions(whole)}: {', '.join(parts)}."
     if cov.priced:
         return f"{head} The total covers only the priced {_sessions(cov.priced)}."
-    return f"{head} There is no total."
+    return head
 
 
 def unread_line(entry: SessionEntry) -> str:
@@ -203,7 +220,7 @@ def report_lines(gaps: Iterable[Gap], cov: Coverage, run_id: str) -> list[str]:
     lines: list[str] = []
     for gap in gaps:
         lines.append(f"  {gap.session}: no price. {reason_text(gap.reason)}")
-        lines.append(f"    {recovery_text(gap.recovery, run_id)}")
+        lines.append(f"    {recovery_text(gap, run_id)}")
     lines += [coverage_text(cov), BUDGET]
     return lines
 

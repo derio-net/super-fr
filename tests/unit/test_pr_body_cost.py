@@ -73,7 +73,15 @@ def test_turns_without_dollars_say_why_the_dollars_are_missing(
 ) -> None:
     repo, shipped = _setup(tmp_path)
     assert _step(repo, shipped, "brainstorm").exit_code == 0
-    _live(monkeypatch, SessionEntry(session=CC_SESSION, steps={"brainstorm": Figure(turns=6)}))
+    _live(
+        monkeypatch,
+        SessionEntry(
+            session=CC_SESSION,
+            steps={"brainstorm": Figure(turns=6)},
+            models={"m": ModelFigures(output=1)},
+            activity={"other": Figure(turns=6)},
+        ),
+    )
 
     cost = _cost(render_pr_body(repo, load_run_state(repo, RUN)))
 

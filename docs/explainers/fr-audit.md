@@ -128,8 +128,8 @@ sees it too. For a Claude Code session the reason is one of these:
 | More work followed the last price record. | The session was resumed after its price was written, so that price covers only part of it. fr shows no dollars rather than a total that is too low. The next exit writes a new one. |
 | The harness could not price a model this session used. | Claude Code flagged a model it has no price for. |
 
-OpenCode, Hermes and omp sessions, and files written by an older fr, say "no reason
-recorded".
+OpenCode, Hermes and omp sessions, and files written by an older fr, hold no reason.
+`fr run cost` then prints "No reason was recorded for the missing price."
 
 `fr run cost` also says whether the price can still be found:
 
@@ -137,7 +137,8 @@ recorded".
   harness has written a complete one. An archived run takes it with `fr usage backfill`.
 - The transcript is on this host, but another host recorded the session.
   `fr run cost <run> --recompute` here shows whatever price the harness has written by
-  now.
+  now. When the run's own record does not name the session, fr gives the
+  `fr usage report --session` command that reads it instead.
 - The transcript is not on this host. Only the host that ran the session can price it,
   and only while it keeps the transcript.
 

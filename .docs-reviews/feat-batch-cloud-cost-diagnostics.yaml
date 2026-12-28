@@ -1,4 +1,3 @@
 reviewed: 2026-12-28
 pages:
-  docs/reference/cli.md: "still true after fr run cost and fr usage report say why a price is missing; no command, option or first help line changed"
   docs/reference/workflow-shapes.md: "still true after fr run cost says why a price is missing; the page describes no cost output, and no step, shape or cursor field changed"

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from fr.usage import unpriced
-from fr.usage.file import ModelFigures, SessionEntry
+from fr.usage.file import Figure, ModelFigures, SessionEntry
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "usage"
 CC_SESSION = "145101c9-bdfc-4f5d-a8be-617eeced7485"
@@ -23,6 +23,7 @@ def _entry(session: str, usd: float | None, reason: str | None = None) -> Sessio
                 input=1, output=2, usd=usd, usd_source="exact" if usd is not None else "none"
             )
         },
+        activity={"other": Figure(usd=usd, turns=1)},
         unpriced=reason,
     )
 
@@ -41,21 +42,28 @@ def test_no_price_record_says_an_open_session_and_an_unpriced_one_look_alike() -
 
 
 @pytest.mark.parametrize(
-    ("same_host", "here", "answer"),
+    ("same_host", "here", "named", "answer"),
     [
-        (True, True, "later-capture"),
-        (False, True, "recompute-here"),
-        (True, False, "original-host"),
-        (False, False, "original-host"),
+        (True, True, True, "later-capture"),
+        (True, True, False, "later-capture"),
+        (False, True, True, "recompute-here"),
+        (False, True, False, "report-here"),
+        (True, False, True, "original-host"),
+        (False, False, True, "original-host"),
     ],
 )
-def test_the_three_recovery_answers(same_host: bool, here: bool, answer: str) -> None:
-    assert unpriced.recovery(same_host=same_host, transcript_here=here) == answer
+def test_the_recovery_answers(same_host: bool, here: bool, named: bool, answer: str) -> None:
+    got = unpriced.recovery(same_host=same_host, transcript_here=here, run_names_it=named)
+    assert got == answer
 
 
 def test_each_recovery_answer_reads_differently_and_promises_no_stored_price() -> None:
-    texts = {a: unpriced.recovery_text(a, "r1") for a in unpriced.Recovery.__args__}
-    assert len(set(texts.values())) == 3
+    texts = {
+        a: unpriced.recovery_text(unpriced.Gap("s1", None, a, "omp"), "r1")
+        for a in unpriced.Recovery.__args__
+    }
+    assert len(set(texts.values())) == 4
+    assert "fr usage report --session s1 --harness omp" in texts["report-here"]
     assert "fr run cost r1 --recompute" in texts["recompute-here"]
     assert "not on this host" in texts["original-host"]
     assert "only while it keeps the transcript" in texts["original-host"]
@@ -115,6 +123,15 @@ def test_an_unpriced_run_never_reads_zero() -> None:
     assert unpriced.total_text("—", cov) == "—"
 
 
+def test_figures_carried_over_from_a_cursor_are_not_unpriced_sessions() -> None:
+    """R10, whichever capture holds them: `fr usage backfill` stores an old
+    cursor's attempt figures too, under an agent id."""
+    carried = _entry("a-gone", None).model_copy(update={"activity": {}})
+    assert not unpriced.is_unpriced(carried)
+    assert unpriced.coverage([carried]).complete
+    assert unpriced.pr_note([carried]) == ""
+
+
 @pytest.fixture
 def transcript(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     project = tmp_path / "projects" / "-work-example"
@@ -132,7 +149,7 @@ def test_a_transcript_is_found_by_its_exact_id_only(
     import os
 
     env = dict(os.environ)
-    assert unpriced.transcript_here(CC_SESSION, env)
+    assert unpriced.transcript_here(CC_SESSION, env) == "claude-code"
     assert not unpriced.transcript_here("some-other-session", env)
     # the no-session placeholder never stands for the calling session
     env["CLAUDE_CODE_SESSION_ID"] = CC_SESSION
@@ -148,5 +165,5 @@ def test_a_database_harness_counts_only_when_its_reader_finds_the_session(
 
     monkeypatch.setenv("FR_OPENCODE_DB", str(DB))
     env = dict(os.environ)
-    assert unpriced.transcript_here("ses_paid", env)
+    assert unpriced.transcript_here("ses_paid", env) == "opencode"
     assert not unpriced.transcript_here("ses_absent", env)

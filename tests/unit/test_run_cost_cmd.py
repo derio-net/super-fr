@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from fr.cli import app
 from fr.run.cost import effective_entries, summarize
-from fr.run.model import RunState, StepRecord, save_run_state
+from fr.run.model import RunState, StepRecord, run_paths, save_run_state
 from fr.usage.file import (
     Capture,
     Figure,
@@ -406,7 +406,14 @@ def test_recompute_on_the_opencode_run_reads_its_attempt_session(
 
 
 def _unpriced(session: str, reason: str | None = "no-price-record") -> SessionEntry:
-    return _entry(session, None, 2).model_copy(update={"unpriced": reason})
+    read = {"other": Figure(turns=2)}
+    return _entry(session, None, 2).model_copy(update={"unpriced": reason, "activity": read})
+
+
+def _recovery(answer: str, session: str = "", harness: str | None = None) -> str:
+    from fr.usage import unpriced
+
+    return unpriced.recovery_text(unpriced.Gap(session, None, answer, harness), RUN)
 
 
 def _out(result) -> str:
@@ -457,7 +464,7 @@ def test_a_partly_priced_run_says_what_is_missing_and_why(tmp_path: Path) -> Non
     assert "No price for 1 of 2 sessions" in out
     assert f"s2: no price. {unpriced.reason_text('no-price-record')}" in out
     # the transcript is not here, whatever the label says
-    assert unpriced.recovery_text("original-host", RUN) in out
+    assert _recovery("original-host") in out
     assert unpriced.BUDGET in out
     assert "$0" not in out
 
@@ -506,13 +513,39 @@ def unpriced_transcript(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
 def test_the_recovery_answer_follows_the_host_label_when_the_transcript_is_here(
     tmp_path: Path, unpriced_transcript: str, host: str, answer: str
 ) -> None:
-    from fr.usage import unpriced
-
+    save_run_state(tmp_path, _run_with_attempt_session(CC_SESSION))
     _write(usage_path(tmp_path, RUN), _file(_capture("a", "deliver", _unpriced(CC_SESSION))))
 
     out = _out(_invoke_on(tmp_path, host, RUN))
 
-    assert unpriced.recovery_text(answer, RUN) in out
+    assert _recovery(answer) in out
+
+
+def test_a_session_the_run_does_not_name_gets_a_command_that_reads_it(
+    tmp_path: Path, unpriced_transcript: str
+) -> None:
+    """Captured only as the calling session at `deliver`: `--recompute` reads
+    just what the cursor or the workspace names, so it would find nothing."""
+    save_run_state(tmp_path, _run_with_attempt_session("some-other-session"))
+    _write(usage_path(tmp_path, RUN), _file(_capture("a", "deliver", _unpriced(CC_SESSION))))
+
+    out = _out(_invoke_on(tmp_path, "elsewhere", RUN))
+
+    assert _recovery("report-here", CC_SESSION, "claude-code") in out
+    assert "--recompute" not in out
+
+
+def test_recompute_reads_an_archived_run_too(tmp_path: Path, unpriced_transcript: str) -> None:
+    """The plain command recommends it for one, so it must work there."""
+    save_run_state(tmp_path, _run_with_attempt_session(CC_SESSION))
+    live, archived = run_paths(tmp_path, RUN)
+    archived.parent.mkdir(parents=True, exist_ok=True)
+    live.rename(archived)
+
+    result = _invoke_on(tmp_path, "elsewhere", RUN, "--recompute")
+
+    assert result.exit_code == 0, result.output
+    assert f"{CC_SESSION}: no price." in _out(result)
 
 
 def test_under_recompute_the_recovery_is_always_a_later_capture(
@@ -525,7 +558,7 @@ def test_under_recompute_the_recovery_is_always_a_later_capture(
     out = _out(_invoke_on(tmp_path, "elsewhere", RUN, "--recompute"))
 
     assert f"{CC_SESSION}: no price. {unpriced.reason_text('no-price-record')}" in out
-    assert unpriced.recovery_text("later-capture", RUN) in out
+    assert _recovery("later-capture") in out
     assert unpriced.BUDGET in out
     assert "$0" not in out
 
