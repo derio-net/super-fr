@@ -456,7 +456,52 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
           fix_checks: 1:FixCheck1:4c28582d6e9b..a224bc089f9a
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-28T20:02:50+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-28T20:02:50+00:00'
+          ticket:
+            id: 9f66cd25ffa8519e5477b0b23f934d971b9c0f6d01f9e752946798d6ca2828fe
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-cost-diagnostics
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-cloud-cost-diagnostics--cloud-cost-diagnostics
+              journal:plan: journal:plan:2026-12-batch-cloud-cost-diagnostics--cloud-cost-diagnostics
+            effect: command
+            inputs:
+              plan: f583adccbb0ecd037f77af42e4160fdf2ba010b771b001205ea281ae575ef5e2
+              journal:plan: 4d0c116cb8efb6e0cbf562ec23332d678d727de723ac8b24054ec6b61108e489
+            product_head: a224bc089f9a065667f544d23ca981f6be407677
+            code_tree: 70ae347311bd0bc10358de7e1857e9f5f5021cdd528137f69b9cc259dfebea86
+            changes: []
+            predecessor: 2598ce34a9f96f9dab0a4bfaa88e75eb2b24f921ea8dfb787cd1ee9cbbedc334
+            revision: 7c316136255baef6527dd8d65f008b2d8d2e274914033203ef52cc6e548bfb1b
+            transitions: []
   lens-review:
     state: pending
   deliver:
