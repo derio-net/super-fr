@@ -465,7 +465,52 @@ steps:
           findings: p1-r1,p1-r2,p1-r3
           fix_checks: 1:FixCheck1:58d58e62f5e6..71a0c6debeb6;2:FixCheck2:71a0c6debeb6..0b9551fc1cee
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-28T21:43:15+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-28T21:43:15+00:00'
+          ticket:
+            id: db20bdd849d7bba7d5b643e027d37b72a53c0fb002eafa793cb7f046fdac3372
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-closeout-handoff
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-quiet-closeout-handoff--quiet-closeout-handoff
+              journal:plan: journal:plan:2026-12-batch-quiet-closeout-handoff--quiet-closeout-handoff
+            effect: command
+            inputs:
+              plan: 6664fd41d485254a4b26a5cb4aca685a7e97af96874d59f67930ae4873cb12f9
+              journal:plan: 43118edcf037714e392c05b6dafed861c8f69be47e4a8678b819ca79fc3d0456
+            product_head: fc4a5bff96926ecd0748f2b858e1e6ee01d5bd87
+            code_tree: 76df1474bd722f3dffc6efdcd68cc599607e31057cabe7ae7d8a60f0384206d1
+            changes: []
+            predecessor: 456f1c3b9362bde79af510769dc6cfe870a1b26b5ef431959baef2568e81aaa4
+            revision: 497123c00a125d40cdbc8514d7e65554c3395eb985c18c06842494c61c00a1d2
+            transitions: []
   lens-review:
     state: pending
   deliver:
