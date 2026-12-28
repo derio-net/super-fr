@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from fr.run import steps, tickets, units
-from fr.run.check_block import FENCE, Round, printed
+from fr.run.check_block import FENCE, ONLY_ON_ITS_LINE, Round, printed
 from fr.run.checkers import Returned, read_returned, rounds_of, views_of
 from fr.run.model import Attempt, RunState, RunStateError, StepRecord, Ticket, Transition
 from fr.run.rounds import Commands, classify, closed, review_of, taken_back
@@ -608,7 +608,8 @@ def brief(
         "`<id> | fixed|open | <the changed files that belong to it, or none>`, and "
         "`unrelated: none` — or the changed files that belong to no finding. Every changed "
         "file listed above belongs to a line or to `unrelated`, written as it is listed, "
-        "separated by commas, with nothing after it. Then a fenced review-findings "
+        f"separated by commas, with nothing after it. {ONLY_ON_ITS_LINE} Then a fenced "
+        "review-findings "
         f"block for anything new, ids from {', '.join(new_ids)} on, never one named above "
         "(`none` when you raised nothing):",
         f"```{FENCE}",

@@ -301,6 +301,17 @@ resolve. It records a finding as fixed only when a checker said so.
 - **A change called unrelated, when fr cannot tell which file is meant:** the round is held until
   that same checker corrects its answer. No other checker's answer replaces it. The other ways on
   are the same two.
+- **The word "unrelated" anywhere else in the block:** the word belongs only on the `unrelated:`
+  line, because anywhere else in the block it holds the round. That holds also for a block fr
+  cannot read, and for one with missing or misspelled commits, as long as it names no other
+  commit. A path that merely contains the word, such as `src/unrelated.py`, says nothing by
+  being named. Under an empty `unrelated:` the lines that follow are its value, one path or a
+  comma-separated list per line, with or without a list dash.
+
+A checker's warning (a change it calls unrelated) stands until that same checker gives a valid
+answer to the round, the change is taken back, or the review is reissued. Its newer answer that
+is malformed, or about another commit, does not take it back, and neither does another
+checker's answer. fr takes each checker's last valid answer.
 
 fr must be able to read the checker's return. On Hermes, and wherever fr can read no session
 of the review, `fr run fix-check` is refused. Changed code then needs a whole new review:

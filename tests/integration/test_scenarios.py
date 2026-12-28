@@ -932,6 +932,12 @@ def test_review_fix_check_refused(installed: Path, tmp_path: Path) -> None:
     _scenario("review-fix-check-refused", installed, tmp_path)
 
 
+def test_review_unusual_unrelated(installed: Path, tmp_path: Path) -> None:
+    """Rows review-unusual-unrelated-holds and review-slips-stay-curable (spec
+    2026-12-batch-review-unrelated R1 to R6)."""
+    _scenario("review-unusual-unrelated", installed, tmp_path)
+
+
 def test_review_rounds_limit(installed: Path, tmp_path: Path) -> None:
     """Row review-rounds-end-with-the-operator (spec 2026-12-batch-review-convergence R6-R8)."""
     _scenario("review-rounds-limit", installed, tmp_path)
