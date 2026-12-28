@@ -555,3 +555,8 @@ b7a7f2ac12; checked by FixCheckerLensTwo
 ### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: A file name that is not UTF-8 in the shared worktree crashed an epic write after it had landed
 
 cf377234e6; checked by FixCheckerLensThree
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved-2 created=2026-12-28T23:42:25+00:00 phase=1 state=open resolves=p1-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2301 -->
+### p1-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2301] · resolves p1-r10: Moving the shared worktree can replace an ignored file that stands where a new directory goes (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2301.
