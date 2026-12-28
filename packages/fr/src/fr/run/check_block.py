@@ -22,6 +22,10 @@ _OPENING: Final = re.compile(rf"^[ \t]*```{FENCE}(?![\w-])", re.MULTILINE)
 _FENCE_LINE: Final = re.compile(r"^[ \t]*```([^`\n]*)$", re.MULTILINE)
 _COMMIT_PREFIX: Final = 7
 _NAMED_COMMIT: Final = re.compile(rf"(?<![0-9a-f])[0-9a-f]{{{_COMMIT_PREFIX},}}(?![0-9a-f])")
+_WHOLE_COMMIT: Final = re.compile(
+    rf"(?<![\w/.-])([0-9a-f]{{{_COMMIT_PREFIX},}})(?:\.{{2,3}}([0-9a-f]{{{_COMMIT_PREFIX},}}))?(?![\w/-]|\.\w)"
+)
+"""A commit, or two with dots between them, that stands alone and is no part of a path."""
 WORD: Final = "unrelated"
 _WORD: Final = re.compile(WORD, re.IGNORECASE)
 _MARKS: Final = " \t`*_-"
@@ -173,13 +177,12 @@ class Answer:
         return any(_same_commit(c, round_.end) for c in _NAMED_COMMIT.findall(self.text))
 
     def alone(self, round_: Round) -> bool:
-        """Whether its `from:` and `to:` name no commit, in seven or more hex characters, but
-        those of `round_`: it may be about that round though it names it badly (R2)."""
+        """Whether it names no commit, in seven or more hex characters, but those of `round_`:
+        it may be about that round though it names it badly (R2)."""
         return all(
             _same_commit(c, round_.start) or _same_commit(c, round_.end)
-            for entry in _entries(self.text)
-            if entry.key in ("from", "to")
-            for c in _NAMED_COMMIT.findall(entry.value)
+            for named in _WHOLE_COMMIT.findall(self.text)
+            for c in filter(None, named)
         )
 
     def elsewhere(self, round_: Round) -> str:
@@ -321,13 +324,13 @@ def _entries(text: str) -> Iterator[_Entry]:
         yield _Entry(line, key, value, tuple(items), tuple(listed))
 
 
-def called_unrelated(text: str, changed: Changed, findings: Collection[str]) -> list[str]:
+def called_unrelated(text: str, changed: Changed) -> list[str]:
     """The lines of a block's `text` that say the word "unrelated", in any case (R2, R4): no
     plain none; an `unrelated:` line, with the lines that are its value (R1), when that names
     more than fr's own files; any other line once the changed paths and fr's own that hold the
     word, and are more than it, are taken out of it. A line with a `|` right under an
     `unrelated:` that names nothing is no value (it may be a finding's), yet it says the word
-    when it is about none of `findings` and is no finding line, or begins with a changed path."""
+    when it begins with a changed path."""
     known = (*changed.code, *changed.own)
     hiding = sorted(
         {
@@ -354,10 +357,8 @@ def called_unrelated(text: str, changed: Changed, findings: Collection[str]) -> 
             continue
         line = entry.line
         if over is not None and "|" in line:
-            first, state = (field.strip() for field in line.split("|")[:2])
-            first = first.removeprefix("- ").removeprefix("* ").strip(" \t`")
-            finding = first in findings or state in ("fixed", "open")
-            if not finding or changed.stray(first):
+            first = line.removeprefix("- ").removeprefix("* ").strip("| \t").partition("|")[0]
+            if changed.stray(first):
                 found.append(f"{over.line} {line}")
                 continue
         for path in hiding:
@@ -383,7 +384,7 @@ def amounts_to(
     about = answer.about(round_)
     wrong = answer.error if about else answer.elsewhere(round_)
     judged = about or answer.alone(round_)
-    words = called_unrelated(answer.text, changed, round_.findings) if judged else []
+    words = called_unrelated(answer.text, changed) if judged else []
     return [], [_calls(words)] if words else [], [wrong]
 
 
@@ -476,7 +477,6 @@ def return_problems(
         if not malformed and not unclear:
             return [why], [], []
         malformed.append(why)
-    if malformed and not unclear:
-        if words := called_unrelated(block.text, changed, round_.findings):
-            unclear.append(_calls(words))
+    if malformed and not unclear and (words := called_unrelated(block.text, changed)):
+        unclear.append(_calls(words))
     return [], unclear, malformed

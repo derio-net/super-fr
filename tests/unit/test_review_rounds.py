@@ -441,9 +441,18 @@ def test_a_forgotten_file_does_not_take_a_warning_back(phase: Flow) -> None:
     _refused(phase, resolve, SAYS["unclear"], "checker-1")
 
 
-def test_a_warning_about_another_commit_is_about_that_one(phase: Flow) -> None:
+@pytest.mark.parametrize(
+    "commits",
+    [
+        ["from: {start}", "to: {other}"],
+        ["commits: {other}..{other}"],
+        ["commits: {start}..{other}"],
+    ],
+)
+def test_a_warning_about_another_commit_is_about_that_one(phase: Flow, commits: list[str]) -> None:
     start, end = _with_other(phase)
-    _wrote(phase, "checker-1", f"from: {start}", f"to: {ELSEWHERE}", *WARNINGS["a field"])
+    head = [line.format(start=start, other=ELSEWHERE) for line in commits]
+    _wrote(phase, "checker-1", *head, *WARNINGS["a field"])
     _accepts(phase, "checker-2", start, end)
     _ok(phase.resolve(findings=_fixed(phase)))
 
@@ -521,7 +530,15 @@ OWN = "docs/acceptance/unrelated.yaml"
             ({UNRELATED_FILE: "1\n"}, [f"note | {named}", "unrelated: none"])
             for named in (f"./{UNRELATED_FILE}", f"{UNRELATED_FILE}.", f"`{UNRELATED_FILE}`")
         ),
-        ({}, ["unrelated: none", f"{{first}} | wide open | {FIX}"]),
+        *(
+            ({}, ["unrelated: none", line])
+            for line in (
+                f"{{first}} | wide open | {FIX}",
+                f"| {{first}} | fixed | {FIX} |",
+                f"**{{first}}** | done | {FIX}",
+                "note | all files belong to {first}",
+            )
+        ),
         ({}, ["unrelated:", f"p1-r9 | fixed | {FIX}"]),
         ({SPACED: "1\n"}, [f"{{first}} | still open | {SPACED}", "unrelated: none"]),
         ({OWN: "1\n"}, [f"note: {OWN} is fr's", "unrelated: none"]),
