@@ -40,6 +40,16 @@ from fr.usage.file import (
     load_usage,
     usage_paths,
 )
+from fr.usage.unpriced import (
+    Gap,
+    Recovery,
+    coverage,
+    is_unpriced,
+    recovery,
+    report_lines,
+    total_text,
+    transcript_here,
+)
 
 if TYPE_CHECKING:
     from fr.run.model import Attempt, RunState
@@ -117,17 +127,76 @@ def _covers(figure: Figure) -> bool:
     return bool(figure.turns) or bool(figure.usd)
 
 
+def live_readings(file: UsageFile) -> list[tuple[str, SessionEntry]]:
+    """`(host label, entry)`, one per session the live captures name, by the
+    rules above: a reading beats an absence, and among readings the later
+    capture in the file wins. `migrated` captures are left out: their figures
+    are not sessions (super-fr#2288, R10)."""
+    best: dict[str, tuple[str, SessionEntry]] = {}
+    for capture in (c for c in file.captures if not replayed_capture(c)):
+        for entry in capture.sessions:
+            held = best.get(entry.session)
+            if held is None or entry.unavailable is None or held[1].unavailable is not None:
+                best[entry.session] = (capture.host, entry)
+    return list(best.values())
+
+
+def price_gaps(
+    readings: Iterable[tuple[str | None, SessionEntry]], run_id: str, env: Mapping[str, str]
+) -> list[Gap]:
+    """Each unpriced session with its stored reason and whether its price can
+    still be found. A host of `None` is a reading just taken on this host
+    (`--recompute`), where a later capture is always the answer (R5)."""
+    from fr.usage.capture import this_host
+
+    here = this_host(run_id, env)
+    gaps: list[Gap] = []
+    for host, entry in readings:
+        if not is_unpriced(entry):
+            continue
+        answer: Recovery = "later-capture"
+        if host is not None:
+            found = transcript_here(entry.session, env)
+            answer = recovery(same_host=host == here, transcript_here=found)
+        gaps.append(Gap(entry.session, entry.unpriced, answer))
+    return gaps
+
+
+def price_notice(
+    file: UsageFile | None,
+    recomputed: Sequence[SessionEntry],
+    total: float | None,
+    run_id: str,
+    env: Mapping[str, str],
+) -> tuple[str, list[str]]:
+    """`fr run cost`'s total cell, marked partial when it covers only some
+    sessions, and the lines it prints after its tables: each unread session's
+    line as before (so `--recompute` reads as the committed file does), then
+    each unpriced session with its reason and recovery, the count and the
+    budget line. `fr.usage.unpriced` owns the words.
+
+    The sessions are `file`'s live readings, or, with no file, `recomputed`:
+    readings just taken on this host."""
+    readings: list[tuple[str | None, SessionEntry]] = (
+        [(None, e) for e in recomputed] if file is None else list(live_readings(file))
+    )
+    entries = [entry for _host, entry in readings]
+    cov = coverage(entries)
+    lines = [
+        f"  {f'{e.session}: ' if e.session else ''}unavailable: {e.unavailable}"
+        for e in entries
+        if e.unavailable is not None
+    ]
+    gaps = price_gaps(readings, run_id, env)
+    return total_text(usd_text(total), cov), lines + report_lines(gaps, cov, run_id)
+
+
 def effective_entries(file: UsageFile) -> tuple[list[SessionEntry], bool, int]:
     """`(entries, replayed, ignored)` — each session counted once, by the rules
     above. `replayed` is True when no live capture read anything, so only
     migrated figures are shown; `ignored` counts the migrated entries a live
     reading wholly superseded."""
-    best: dict[str, SessionEntry] = {}
-    for capture in (c for c in file.captures if not replayed_capture(c)):
-        for entry in capture.sessions:
-            held = best.get(entry.session)
-            if held is None or entry.unavailable is None or held.unavailable is not None:
-                best[entry.session] = entry
+    best = {entry.session: entry for _host, entry in live_readings(file)}
     readings = [e for e in best.values() if e.unavailable is None]
     covered = {name for e in readings for name, f in e.steps.items() if _covers(f)}
     read_sessions = {e.session for e in readings}
@@ -403,7 +472,10 @@ __all__ = [
     "StepRow",
     "Summary",
     "effective_entries",
+    "live_readings",
     "load_run_usage",
+    "price_gaps",
+    "price_notice",
     "recompute_entries",
     "summarize",
 ]

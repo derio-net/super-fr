@@ -15,6 +15,17 @@ from rich.console import Console
 from rich.table import Table
 
 from fr.usage.rollup import Rollup, SessionRow
+from fr.usage.unpriced import reason_label
+
+
+def _total(result: Rollup) -> str:
+    """The total, marked partial when some session has no dollars (super-fr#2288)."""
+    text = _usd(result.total)
+    unpriced = sum(1 for s in result.sessions if s.usd is None)
+    if result.total is None or not unpriced:
+        return text
+    return f"{text} (partial: {unpriced} of {len(result.sessions)} sessions have no price)"
+
 
 DASH = "—"
 ACTIVITIES = ("paperwork", "implementation", "other")
@@ -37,6 +48,8 @@ def _pct(part: float | None, whole: float | None) -> str:
 
 def _session_cells(row: SessionRow) -> list[str]:
     note = row.unavailable or ("coarse attribution" if row.attribution == "coarse" else "")
+    if row.unavailable is None and row.usd is None and row.messages:
+        note = reason_label(row.missing)
     shares = [
         _pct(row.by_activity.get(a, 0.0), row.usd) if row.usd is not None else DASH
         for a in ACTIVITIES
@@ -113,7 +126,7 @@ def render_table(result: Rollup) -> str:
         console.print(
             _table("By step", ["step", "usd", "turns", *ACTIVITIES], _step_rows(result, bar=False))
         )
-    console.print(f"Total: {_usd(total)} (harness-reported; split by fixed price ratios)")
+    console.print(f"Total: {_total(result)} (harness-reported; split by fixed price ratios)")
     return buffer.getvalue()
 
 
@@ -188,7 +201,7 @@ def render_html(result: Rollup) -> str:
             + "</table>"
         )
     return _PAGE.format(
-        total=_usd(total),
+        total=html.escape(_total(result)),
         sessions=_rows(sessions),
         activities=_rows(_escaped(_activity_rows(result, total))),
         subs=_rows(_escaped(_dollar_rows(result.by_sub, total))),

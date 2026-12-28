@@ -132,7 +132,7 @@ class SessionEntry(BaseModel):
             return self
         if self.unavailable is not None:
             raise ValueError("an `unavailable` session has no `unpriced` reason")
-        figures = [
+        figures: list[ModelFigures | Figure] = [
             *self.models.values(),
             *self.activity.values(),
             *self.steps.values(),

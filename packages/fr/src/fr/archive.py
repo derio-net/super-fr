@@ -964,26 +964,22 @@ def _note_unpriced(path: Path, state: RunState, env: Mapping[str, str]) -> None:
 
     #682's closeout ran a second before the delivering session exited, and
     Claude Code writes a session's dollars only at exit: the archived file kept
-    `usd: null` and nothing said so. Says it; never fails the archive."""
+    `usd: null` and nothing said so. Says it, with each session's stored reason
+    (`fr.usage.unpriced`, super-fr#2288); never fails the archive."""
     import sys
 
-    from fr.usage.capture import this_host, unpriced_sessions
+    from fr.usage.capture import this_host
     from fr.usage.file import load_usage
+    from fr.usage.unpriced import archive_note
 
     try:
         usage = load_usage(path)
         mine = usage.host(this_host(state.run, env)) if usage is not None else None
-        sessions = unpriced_sessions(mine) if mine is not None else []
+        note = archive_note(state.run, mine.sessions) if mine is not None else ""
     except Exception:  # noqa: BLE001 — a note is not worth failing an archive
         return
-    if sessions:
-        print(
-            f"fr archive: no dollars yet for session(s) {', '.join(sessions)} of run "
-            f"{state.run}: a harness may write a session's cost only when it exits "
-            "(Claude Code does). The next `fr archive` here will price it (or run "
-            "`fr usage backfill`).",
-            file=sys.stderr,
-        )
+    if note:
+        print(note, file=sys.stderr)
 
 
 def archive_journal(repo_root: Path, scope: str, slug: str) -> None:

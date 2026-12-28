@@ -78,7 +78,14 @@ def test_turns_without_dollars_say_why_the_dollars_are_missing(
     cost = _cost(render_pr_body(repo, load_run_state(repo, RUN)))
 
     assert "| **total** | | — |" in cost
-    assert "no cost recorded yet" in cost, cost
+    assert "No price for 1 of 1 session" in cost, cost
+    assert "- no reason recorded: 1" in cost
+    assert "A dollar budget cannot be checked against this record." in cost
+    assert "Only the host that ran a session can add its price later" in cost
+    # the section names no session, and no longer claims `fr run cost` reads the price
+    assert CC_SESSION not in cost
+    assert "fr run cost" not in cost
+    assert "$0" not in cost
 
 
 @pytest.mark.usefixtures("transcripts")
@@ -99,7 +106,8 @@ def test_dollars_present_carry_no_missing_dollars_note(
     cost = _cost(render_pr_body(repo, load_run_state(repo, RUN)))
 
     assert "| brainstorm | 6 | $1.50 |" in cost
-    assert "no cost recorded yet" not in cost
+    assert "No price for" not in cost
+    assert "A dollar budget" not in cost
 
 
 # --- spec 2026-10-06-cost-evidence §E (R9): both tables in Markdown ----------
@@ -166,5 +174,5 @@ def test_the_phase_markdown_marks_a_mismatch() -> None:
     row = PhaseRow(
         phase=2, tier="hard", bound="claude-opus-5", ran="claude-sonnet-5", mismatch=True
     )
-    text = cost_markdown(Summary(), [row], RUN)
+    text = cost_markdown(Summary(), [row], [])
     assert "| 2 | hard | claude-opus-5 | claude-sonnet-5 ≠ |" in text

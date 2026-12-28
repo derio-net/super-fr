@@ -400,3 +400,149 @@ def test_recompute_on_the_opencode_run_reads_its_attempt_session(
     assert result.exit_code == 0, result.output
     assert "$1.00" in result.output
     assert "1 read, 0 unavailable" in " ".join(result.output.split())
+
+
+# --- why a session has no price (super-fr#2288, R4 to R6, R10) ---------------
+
+
+def _unpriced(session: str, reason: str | None = "no-price-record") -> SessionEntry:
+    return _entry(session, None, 2).model_copy(update={"unpriced": reason})
+
+
+def _out(result) -> str:
+    return " ".join(result.output.split())
+
+
+def _invoke_on(repo: Path, host: str, *argv: str, **env: str):
+    """`fr run cost` as host `host`, finding no transcript anywhere but where a
+    fixture put one."""
+    nowhere = {
+        "FR_TRANSCRIPT_ROOT": str(repo / "no-transcripts"),
+        "FR_OPENCODE_DB": str(repo / "no-opencode.db"),
+        "FR_HERMES_DB": str(repo / "no-hermes.db"),
+    }
+    return runner.invoke(
+        app,
+        ["run", "cost", *argv],
+        env={**nowhere, **os.environ, "FR_REPO_ROOT": str(repo), "FR_HOSTNAME": host, **env},
+    )
+
+
+def test_live_readings_carry_the_host_label_and_leave_out_migrated_figures() -> None:
+    from fr.run.cost import live_readings
+
+    file = _file(
+        _capture("(migrated)", "migrated", _entry("(main)", None, 9)),
+        _capture("a", "deliver", _entry("s1", 1.0, 3)),
+        _capture("b", "resolve:review", _unpriced("s2")),
+    )
+    readings = live_readings(file)
+    assert [(host, e.session) for host, e in readings] == [
+        (host_label(RUN, "a"), "s1"),
+        (host_label(RUN, "b"), "s2"),
+    ]
+    entries, _, _ = effective_entries(file)
+    assert [e.session for e in entries][:2] == ["s1", "s2"]
+
+
+def test_a_partly_priced_run_says_what_is_missing_and_why(tmp_path: Path) -> None:
+    from fr.usage import unpriced
+
+    file = _file(_capture("a", "deliver", _entry("s1", 1.0, 3), _unpriced("s2")))
+    _write(usage_path(tmp_path, RUN), file)
+
+    out = _out(_invoke_on(tmp_path, "a", RUN))
+
+    assert "$1.00 (partial)" in out
+    assert "No price for 1 of 2 sessions" in out
+    assert f"s2: no price. {unpriced.reason_text('no-price-record')}" in out
+    # the transcript is not here, whatever the label says
+    assert unpriced.recovery_text("original-host", RUN) in out
+    assert unpriced.BUDGET in out
+    assert "$0" not in out
+
+
+def test_a_fully_priced_run_carries_no_notice(tmp_path: Path) -> None:
+    from fr.usage import unpriced
+
+    _write(usage_path(tmp_path, RUN), _file(_capture("a", "deliver", _entry("s1", 1.0, 3))))
+
+    out = _out(_invoke_on(tmp_path, "a", RUN))
+
+    assert "partial" not in out and "No price for" not in out
+    assert unpriced.BUDGET not in out
+
+
+def test_an_unread_session_keeps_its_line_and_adds_the_budget_line(tmp_path: Path) -> None:
+    from fr.usage import unpriced
+
+    gone = SessionEntry(session="s2", unavailable="no transcript found for this session")
+    _write(usage_path(tmp_path, RUN), _file(_capture("a", "deliver", _entry("s1", 1.0, 3), gone)))
+
+    out = _out(_invoke_on(tmp_path, "a", RUN))
+
+    assert "s2: unavailable: no transcript found for this session" in out
+    assert "s2: no price." not in out
+    assert "1 could not be read" in out
+    assert unpriced.BUDGET in out
+
+
+@pytest.fixture
+def unpriced_transcript(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """CC_SESSION on this host, its price records stripped."""
+    project = tmp_path / "projects" / "-work-example"
+    project.mkdir(parents=True)
+    text = (FIXTURES / "claude-code" / f"{CC_SESSION}.jsonl").read_text()
+    kept = "".join(line for line in text.splitlines(True) if '"cost-state"' not in line)
+    (project / f"{CC_SESSION}.jsonl").write_text(kept)
+    monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    return CC_SESSION
+
+
+@pytest.mark.parametrize(
+    ("host", "answer"), [("a", "later-capture"), ("elsewhere", "recompute-here")]
+)
+def test_the_recovery_answer_follows_the_host_label_when_the_transcript_is_here(
+    tmp_path: Path, unpriced_transcript: str, host: str, answer: str
+) -> None:
+    from fr.usage import unpriced
+
+    _write(usage_path(tmp_path, RUN), _file(_capture("a", "deliver", _unpriced(CC_SESSION))))
+
+    out = _out(_invoke_on(tmp_path, host, RUN))
+
+    assert unpriced.recovery_text(answer, RUN) in out
+
+
+def test_under_recompute_the_recovery_is_always_a_later_capture(
+    tmp_path: Path, unpriced_transcript: str
+) -> None:
+    from fr.usage import unpriced
+
+    save_run_state(tmp_path, _run_with_attempt_session(CC_SESSION))
+
+    out = _out(_invoke_on(tmp_path, "elsewhere", RUN, "--recompute"))
+
+    assert f"{CC_SESSION}: no price. {unpriced.reason_text('no-price-record')}" in out
+    assert unpriced.recovery_text("later-capture", RUN) in out
+    assert unpriced.BUDGET in out
+    assert "$0" not in out
+
+
+def test_migrated_figures_add_nothing_to_the_notice(tmp_path: Path) -> None:
+    from fr.usage import unpriced
+
+    migrated = _capture("(migrated)", "migrated", _entry("(unattributed)", None, 9, step="plan"))
+    live = _capture("a", "deliver", _entry("s1", 2.0, 4))
+    _write(usage_path(tmp_path, RUN), _file(migrated, live))
+
+    out = _out(_invoke_on(tmp_path, "a", RUN))
+
+    assert "No price for" not in out and unpriced.BUDGET not in out
+    assert "(unattributed): no price" not in out
+
+    _write(usage_path(tmp_path, RUN), _file(migrated))
+    only = _out(_invoke_on(tmp_path, "a", RUN))
+    assert "only figures migrated from the run 6 cursor" in only
+    assert "No price for" not in only
