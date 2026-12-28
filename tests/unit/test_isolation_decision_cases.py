@@ -163,7 +163,7 @@ def _granted_shell(built: granted_world.Built, *, claude: bool) -> tuple[bool, s
             "bash",
             "-c",
             f'. "{LIB}"; {"FR_GRANTS_ACCEPTED=1; " if claude else ""}'
-            f"if _fr_marker_valid {top}; then v=1; else v=0; fi; "
+            f"if fr_isolation_marker_valid {top}; then v=1; else v=0; fi; "
             f"d=$(fr_isolation_drift_reason {file}); r=$(fr_isolation_grant_reason {file}); "
             'printf "%s\\n%s\\n%s\\n" "$v" "$d" "$r"',
         ],
@@ -183,6 +183,8 @@ def _granted_python(built: granted_world.Built) -> tuple[str | None, str | None]
     data = m._read(built.root)
     if isinstance(data, str):
         return data, None
+    if data.get("mode") != "granted":
+        return m.marker_mode_holds(built.root, data) or "not granted", None
     return granted.held(built.root, data, built.env)
 
 
@@ -196,13 +198,16 @@ def test_granted(
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     built = granted_world.build(case, keys, tmp_path)
     names = case.get("names")
+    for name, value in built.env.items():
+        monkeypatch.setenv(name, value)
 
+    py = {**case, **case.get("python", {})}
     authority, drift = _granted_python(built)
-    assert (authority is None) == case["holds"], (case["id"], authority)
-    if case["holds"]:
-        assert (drift is not None) == case["drift"], (case["id"], drift)
-    if names:
-        assert names in (authority or drift or ""), (case["id"], authority, drift)
+    assert (authority is None) == py["holds"], (case["id"], authority)
+    if py["holds"]:
+        assert (drift is not None) == py["drift"], (case["id"], drift)
+    if py.get("names"):
+        assert py["names"] in (authority or drift or ""), (case["id"], authority, drift)
 
     valid, drift_reason, reason = _granted_shell(built, claude=True)
     assert valid == case["holds"], (case["id"], reason)
@@ -214,3 +219,13 @@ def test_granted(
     assert not valid and not drift_reason, case["id"]
     if case.get("marker", {}) is not None:
         assert "Claude Code" in reason, reason
+    if built.lazy_mark is not None:
+        assert not built.lazy_mark.exists(), built.lazy_mark.read_text()
+
+
+def test_the_shell_drops_the_variables_python_drops() -> None:
+    """p2-r5: the library's repository-selecting GIT_* list is `fr.git._REPO_ENV`."""
+    from fr.git import _REPO_ENV
+
+    out = _bash('printf "%s" "$_FR_GIT_REPO_ENV"')
+    assert out.split() == list(_REPO_ENV)

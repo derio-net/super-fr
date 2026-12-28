@@ -56,6 +56,9 @@ _MAX_WORD: Final = 16384
 """A pasted word longer than this is no grant (a real one is about 2 KiB)."""
 _NO_REPLACE: Final = "--no-replace-objects"
 """Every read of history judges the commits git holds, never a local replacement."""
+OFFLINE: Final = ("-c", "protocol.allow=never")
+"""A read of an object a partial clone lacks fails here: no transport, so no lazy fetch
+(also on a git older than GIT_NO_LAZY_FETCH)."""
 
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _REPO = re.compile(r"[a-z0-9][a-z0-9._-]*/[a-z0-9._-]+")
@@ -330,16 +333,19 @@ def facts(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -
     dirs = (_out(run, checkout, "rev-parse", "--git-dir", "--git-common-dir") or "").split("\n")
     linked = len(dirs) != 2 or (checkout / dirs[0]).resolve() != (checkout / dirs[1]).resolve()
     # HEAD resolves through $GIT_DIR/HEAD first; every later read takes its commit id.
-    head = _out(run, checkout, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    head = _out(run, checkout, *OFFLINE, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
     head = head if head and _SHA.fullmatch(head) else None
 
     def descends(revision: str) -> bool | None:
         if not _SHA.fullmatch(revision) or head is None:
             return None
-        if _out(run, checkout, _NO_REPLACE, "cat-file", "-e", f"{revision}^{{commit}}") is None:
+        if (
+            _out(run, checkout, *OFFLINE, _NO_REPLACE, "cat-file", "-e", f"{revision}^{{commit}}")
+            is None
+        ):
             return None
         done = run(
-            ["git", _NO_REPLACE, "merge-base", "--is-ancestor", revision, head],
+            ["git", *OFFLINE, _NO_REPLACE, "merge-base", "--is-ancestor", revision, head],
             cwd=checkout,
             timeout=_TIMEOUT_S,
         )

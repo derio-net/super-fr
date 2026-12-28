@@ -138,7 +138,33 @@ class Built:
     root: Path
     """The checkout the marker sits in (the primary one, or a linked worktree)."""
     env: dict[str, str]
-    """The case's environment: Cloud variables and the like, nothing else."""
+    """The case's environment: Cloud variables, GIT_* variables and the like."""
+    lazy_mark: Path | None = None
+    """For a `lazy` case: the file the promisor's transport writes when git calls it."""
+
+
+def _drop_object(repo: Path, sha: str) -> None:
+    (repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+
+
+def _lazy(repo: Path, where: Path, blob: str) -> Path:
+    """A partial clone whose promisor remote `lazy` is reached only by an ssh that leaves a
+    mark; the verified list's blob is missing, so reading it would fetch it lazily."""
+    mark = where / "lazy-fetched"
+    ssh = where / "lazy-ssh"
+    ssh.write_text(f'#!/bin/sh\necho "$*" >> "{mark}"\nexit 1\n')
+    ssh.chmod(0o755)
+    for key, value in (
+        ("core.repositoryformatversion", "1"),
+        ("extensions.partialClone", "lazy"),
+        ("remote.lazy.url", "ssh://lazyhost/widgets.git"),
+        ("remote.lazy.promisor", "true"),
+        ("remote.lazy.partialclonefilter", "blob:none"),
+        ("core.sshCommand", str(ssh)),
+    ):
+        git(repo, "config", key, value)
+    _drop_object(repo, blob)
+    return mark
 
 
 def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
@@ -149,7 +175,8 @@ def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
     (repo / "README.md").write_text("x\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "seed")
-    git(repo, "remote", "add", "origin", case.get("origin", ORIGIN))
+    if case.get("origin", ORIGIN) is not None:
+        git(repo, "remote", "add", "origin", case.get("origin", ORIGIN))
     extra = case.get("origin_extra")
     if extra == "rewrite":
         git(repo, "config", "url.https://example.com/.insteadOf", "https://github.com/")
@@ -166,6 +193,12 @@ def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
     if "replace_own" in case:
         files = {**switch, "worker-signers": list_bytes(case["replace_own"], keys)}
         git(repo, "replace", git(repo, "rev-parse", OWN_REF), _commit(repo, files))
+    own_blob = git(repo, "rev-parse", f"{OWN_REF}:.fr/worker-signers") if "own" not in case else ""
+    lazy_mark = None
+    if case.get("lazy"):
+        lazy_mark = _lazy(repo, where, own_blob)
+    elif case.get("drop_own_blob"):
+        _drop_object(repo, own_blob)
 
     root = repo
     if case.get("checkout") == "linked":
@@ -215,7 +248,9 @@ def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
             if value is None:
                 marker.pop(key, None)
             else:
-                marker[key] = value
+                marker[key] = (
+                    value.replace("{root}", str(root)) if isinstance(value, str) else value
+                )
         (root / ".fr-isolation").write_text(json.dumps(marker, indent=2) + "\n")
     env = dict(BASE_ENV)
     for key, value in case.get("env", {}).items():
@@ -223,4 +258,11 @@ def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
             env.pop(key, None)
         else:
             env[key] = value
-    return Built(root=root, env=env)
+    if case.get("git_env"):
+        # Another checkout, valid as the baseline, that a repository-selecting variable names.
+        other = build({}, keys, where / "other").root
+        config = where / "origin.gitconfig"
+        config.write_text(f'[remote "origin"]\n\turl = {ORIGIN}\n')
+        for key, value in case["git_env"].items():
+            env[key] = value.replace("{other}", str(other)).replace("{origin-config}", str(config))
+    return Built(root=root, env=env, lazy_mark=lazy_mark)

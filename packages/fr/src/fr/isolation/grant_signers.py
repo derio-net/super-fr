@@ -44,7 +44,7 @@ from fr.artifacts.paths import MEMORY_REF
 from fr.config.space import CONFIG_BRANCH, rel
 from fr.git import git_env
 from fr.isolation.branchrefs import run_network
-from fr.isolation.grant import NAMESPACE, ref_sha, repo_of
+from fr.isolation.grant import NAMESPACE, OFFLINE, ref_sha, repo_of
 from fr.isolation.runner import Runner, subprocess_runner
 from fr.isolation.types import IsolationError
 
@@ -251,7 +251,7 @@ def unavailable(
 
 def _list_at(run: Runner, root: Path, sha: str) -> dict[str, str]:
     """The list in commit *sha*: a regular file, read without replace refs."""
-    entry = _out(run, root, _NO_REPLACE, "ls-tree", sha, "--", f":(literal){FILE}")
+    entry = _out(run, root, *OFFLINE, _NO_REPLACE, "ls-tree", sha, "--", f":(literal){FILE}")
     if entry is None:
         raise IsolationError(f"cannot read {FILE} at {CONFIG_BRANCH} {sha}")
     if not entry.strip():
@@ -266,9 +266,9 @@ def _list_at(run: Runner, root: Path, sha: str) -> dict[str, str]:
     # `parse` could refuse them.
     try:
         done = subprocess.run(
-            ["git", _NO_REPLACE, "cat-file", "blob", blob],
+            ["git", *OFFLINE, _NO_REPLACE, "cat-file", "blob", blob],
             cwd=root,
-            env=git_env(),
+            env=git_env({"GIT_NO_LAZY_FETCH": "1"}),
             capture_output=True,
             timeout=_TIMEOUT_S,
             check=True,

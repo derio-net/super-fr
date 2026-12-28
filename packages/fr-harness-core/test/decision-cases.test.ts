@@ -125,7 +125,7 @@ describe("shared cases: stealth clone naming", () => {
 
 // A Cloud worker's checkout adopted with a grant (spec 2026-12-batch-cloud-worker-adoption R11):
 // OpenCode and omp refuse it, so marker.ts answers "no valid marker" for every case, even one whose
-// grant is signed by a listed throwaway key and holds for Python and the Claude Code guards.
+// grant is signed by a listed throwaway key and holds for Python and the Claude Code hooks.
 type GrantedCase = {
   id: string;
   marker?: Record<string, unknown> | null;
