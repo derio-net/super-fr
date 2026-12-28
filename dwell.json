@@ -1,6 +1,26 @@
 {
   "schema": 1,
   "batches": {
+    "herdr-visible-workers": {
+      "column": "proposed",
+      "column_since": "2026-12-28T17:54:23.748205Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-28T17:54:23.748205Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "operator-wait-alerts": {
+      "column": "proposed",
+      "column_since": "2026-12-28T17:54:23.748205Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-28T17:54:23.748205Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "closeout-stale-migrate": {
       "column": "proposed",
       "column_since": "2026-12-25T10:17:37.267960Z",
@@ -101,10 +121,18 @@
       "column": "running",
       "column_since": "2026-12-28T17:43:19.369889Z",
       "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-28T17:43:19.369889Z",
-      "wait_first_seen": true,
-      "intervals": [],
+      "wait": "you",
+      "wait_since": "2026-12-28T17:54:23.748205Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-28T17:43:19.369889Z",
+          "end": "2026-12-28T17:54:23.748205Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "quiet-closeout-handoff": {
@@ -136,8 +164,8 @@
       "column": "running",
       "column_since": "2026-12-28T00:29:56.505734Z",
       "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-12-28T00:29:56.505734Z",
+      "wait": "agent",
+      "wait_since": "2026-12-28T17:54:23.748205Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -146,6 +174,13 @@
           "start": "2026-12-27T21:57:55.805668Z",
           "end": "2026-12-28T00:29:56.505734Z",
           "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-28T00:29:56.505734Z",
+          "end": "2026-12-28T17:54:23.748205Z",
+          "first_seen": false
         }
       ],
       "truncated": false
