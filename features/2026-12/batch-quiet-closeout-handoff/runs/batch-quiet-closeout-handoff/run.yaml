@@ -177,7 +177,54 @@ steps:
           reviewer: SpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10
   plan:
-    state: pending
+    state: running
+    at: '2026-12-28T18:48:36+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-28T18:48:36+00:00'
+          ticket:
+            id: dba33c2808f0aa54b8924e8c5a560333399fee59511c5b75eb30a3c9129a79d3
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-closeout-handoff
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-quiet-closeout-handoff
+            effect: agent
+            inputs:
+              spec: 54d5a274938fe9bf20077cabf0bba582b03f30360e5f5d77a303058170b0bc98
+            product_head: b02ba6c44fc1eff816fd77ffdbd0da3f0c4a7f6f
+            code_tree: a044070f2f15f6bcfb38a5c35320145a40283efcde362b48d4542b8d0a6debaf
+            changes: []
+            predecessor: b5c8027cead5b3480c1415af482f7dad1278ecb1e581f8df0555ca4314ed698e
+            revision: 616cba9ea4087576578604d9cbf9fbf7b1f0eb8a5fc7b62875f08cb0d2e045da
+            transitions: []
+          harness: omp
+          session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
   plan-review:
     state: pending
   implement:
