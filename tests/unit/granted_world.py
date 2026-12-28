@@ -141,6 +141,8 @@ class Built:
     """The case's environment: Cloud variables, GIT_* variables and the like."""
     lazy_mark: Path | None = None
     """For a `lazy` case: the file the promisor's transport writes when git calls it."""
+    keygen: Path | None = None
+    """For a `keygen` case: the ssh-keygen both engines run in place of the real one."""
 
 
 def _drop_object(repo: Path, sha: str) -> None:
@@ -217,6 +219,11 @@ def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
     elif head == "unrelated":
         unrelated = git(root, "commit-tree", git(root, "mktree", stdin=""), "-m", "unrelated")
         git(root, "reset", "-q", "--hard", unrelated)
+        if case.get("replace_head"):
+            # A local replacement that gives HEAD the assigned revision as its parent: only a
+            # read that honours replace refs sees HEAD descend from it.
+            fake = git(root, "commit-tree", f"{unrelated}^{{tree}}", "-p", revision, "-m", "fake")
+            git(root, "replace", unrelated, fake)
 
     now = int(time.time())
     issued, expires = (now + d for d in case.get("life", [0, 24 * 3600]))
@@ -229,6 +236,12 @@ def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
         **case.get("grant", {}),
     }
     text = g.Grant(**fields, id="0123456789abcdef", issued=issued, expires=expires).text
+    if case.get("extra_field") or case.get("text_form"):
+        data = {**json.loads(text), **case.get("extra_field", {})}
+        if case.get("text_form") == "spaced":
+            text = json.dumps(data, sort_keys=True, ensure_ascii=False)  # ", " and ": "
+        else:
+            text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     signature = _sign(
         text, keys.key(case.get("key", "operator")), case.get("namespace", g.NAMESPACE)
     )
@@ -265,4 +278,12 @@ def build(case: dict[str, Any], keys: Keys, where: Path) -> Built:
         config.write_text(f'[remote "origin"]\n\turl = {ORIGIN}\n')
         for key, value in case["git_env"].items():
             env[key] = value.replace("{other}", str(other)).replace("{origin-config}", str(config))
-    return Built(root=root, env=env, lazy_mark=lazy_mark)
+    keygen = None
+    if case.get("keygen") == "silent":
+        # Exits 0 and says nothing: only a run that reads the "Good ... signature" line refuses.
+        keygen = where / "keygen" / "ssh-keygen"
+        keygen.parent.mkdir()
+        keygen.write_text("#!/bin/sh\nexit 0\n")
+        keygen.chmod(0o755)
+        env["FR_SSH_KEYGEN_CANDIDATES"] = str(keygen)
+    return Built(root=root, env=env, lazy_mark=lazy_mark, keygen=keygen)

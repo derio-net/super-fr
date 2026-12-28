@@ -201,6 +201,10 @@ def test_granted(
     for name, value in built.env.items():
         monkeypatch.setenv(name, value)
 
+    if built.keygen is not None:
+        from fr.isolation import grant as g
+
+        monkeypatch.setattr(g, "_ssh_keygen", lambda: str(built.keygen))
     py = {**case, **case.get("python", {})}
     authority, drift = _granted_python(built)
     assert (authority is None) == py["holds"], (case["id"], authority)

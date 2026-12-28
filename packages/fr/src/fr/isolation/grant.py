@@ -496,7 +496,10 @@ def verify(signed: SignedGrant, signers: Mapping[str, str]) -> str | None:
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             return f"ssh-keygen could not check the grant's signature: {exc}"
-    if done.returncode != 0:
+    # Success and ssh-keygen's own word for it, for this signer and namespace (the shell
+    # guard reads the same line).
+    good = f'Good "{NAMESPACE}" signature for {signed.signer} with '
+    if done.returncode != 0 or not (done.stdout or "").startswith(good):
         return (
             f"the grant's signature does not verify for signer {signed.signer!r} (the text "
             "was changed, or it was signed with another key)"
