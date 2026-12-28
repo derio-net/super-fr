@@ -24,12 +24,13 @@ never the first action.
 from __future__ import annotations
 
 import os
+import shlex
 from pathlib import Path
 from typing import Any
 
-from fr.isolation.granted import require_grant
+from fr.isolation.granted import claim, require_grant
 from fr.isolation.marker import MARKER as MARKER
-from fr.isolation.marker import marker_at, marker_mode_holds
+from fr.isolation.marker import marker_at, marker_mode_holds, valid_workspace
 from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationError, load_state
 
@@ -58,8 +59,11 @@ def ensure_run_workspace(
 ) -> Path:
     """The workspace root this run must be born in. Idempotent.
 
-    Three cases, in order:
+    Four cases, in order:
 
+    0. **The repo's primary checkout is adopted with a grant** (`granted.claim`, from
+       anywhere in the repo, marker or record) — use it only for its branch, and only while
+       its marker and grant hold; otherwise refuse with the way back (R7, R10).
     1. **Already inside a workspace** (a valid marker at `repo_root`) — use
        it. This is the normal fr-goal case: the pipeline is already in
        isolation before a run exists. A marker naming a DIFFERENT branch is
@@ -78,6 +82,22 @@ def ensure_run_workspace(
     existing workspace must already record that tracking ref (a workspace never changes
     placement, R23 "sticky"); a new one is entered with it.
     """
+    try:
+        adopted = claim(repo_root, branch, subprocess_runner)
+    except IsolationError as e:
+        raise RunWorkspaceError(str(e)) from e
+    if adopted is not None:
+        # A granted record is never trusted alone: its marker and grant must hold (R7).
+        verdict = valid_workspace(adopted.repo_root, branch)
+        if not verdict.ok:
+            raise RunWorkspaceError(
+                f"{verdict.reason}; with the operator's grant, `fr isolation up --branch "
+                f"{shlex.quote(branch)} --grant <grant>` adopts the checkout again"
+            )
+        if stealth is not None:  # a granted workspace is always quiet
+            _same_stealth("quiet", None, stealth, adopted.repo_root)
+        return adopted.repo_root
+
     marker = marker_at(repo_root)
     if marker is not None:
         recorded = marker.get("branch")

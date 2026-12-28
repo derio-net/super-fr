@@ -18,13 +18,16 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+from fr.artifacts.atomic import write_text_atomic
 from fr.isolation import grant
 from fr.isolation.branchrefs import _main_worktree_root, fetch_placement, run_network
 from fr.isolation.marker import MARKER as _MARKER
@@ -35,8 +38,11 @@ from fr.isolation.types import (
     IsolationError,
     IsolationState,
     carried_state,
+    check_slug_free,
     delete_state,
     exclude_marker,
+    list_states,
+    recorded_mode,
     save_state,
 )
 
@@ -101,9 +107,14 @@ def held_problem(
 
     try:
         signed = grant.SignedGrant.from_marker(marker.get("grant"))
+        named = grant.Grant.parse(signed.text).branch
         signers = fetched(root, run)
     except (grant.GrantError, IsolationError) as exc:
         return f"{root} carries a `mode: granted` marker whose grant does not hold: {exc}"
+    if marker.get("branch") != named:
+        return (
+            f"{root}'s marker names branch {marker.get('branch')!r}, but its grant is for {named!r}"
+        )
     facts = grant.facts(root, os.environ if env is None else env, run)
     return grant.problem(signed, facts, signers, _now())
 
@@ -117,10 +128,17 @@ def require_grant(root: Path, branch: str, run: Runner, env: Mapping[str, str]) 
 
     if not cloud.detect(env) or ExternalTarget.detect(Path(root), runner=run) is not None:
         return
+    from fr.isolation.grant_signers import unavailable
+
     primary = _main_worktree_root(Path(root))
-    head = run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=primary, timeout=30)
-    if head.returncode != 0 or (head.stdout or "").strip() != branch:
+    if grant.branch_of(run, primary) != branch:
         return
+    why = unavailable(primary, env, run)
+    if why is not None:
+        raise IsolationError(
+            f"{branch} is checked out in this Cloud session's primary checkout {primary}, so git "
+            f"cannot make a second checkout of it, and no worker grant can adopt it here: {why}"
+        )
     try:
         text = grant.request_text(grant.request_for(grant.facts(primary, env, run)))
     except grant.GrantError as exc:
@@ -131,6 +149,82 @@ def require_grant(root: Path, branch: str, run: Runner, env: Mapping[str, str]) 
         "signed by the operator. End the turn blocked, with this request as what you need:\n"
         f"{text}"
     )
+
+
+@dataclass(frozen=True)
+class Adoption:
+    """A primary checkout fr holds as granted: its marker says so, or a record does."""
+
+    primary: Path
+    branch: str | None
+    """The adopted branch; None when the marker and records name more than one."""
+    problem: str | None
+    """Why fr cannot use it as it is (an unreadable marker, several branches), with the way out."""
+
+
+def adoption(root: Path, run: Runner) -> Adoption | None:
+    """The adoption of *root*'s primary checkout, wherever in the repo *root* is (the
+    checkout itself or the quiet `fr` worktree), or None. A corrupt or missing marker beside
+    a `granted` record is still an adoption, so it never falls through to another mode."""
+    top = _toplevel(Path(root), run)
+    if top is None:
+        return None
+    primary = _main_worktree_root(top).resolve()
+    records = [s for s in list_states(primary) if recorded_mode(s) == MODE]
+    try:
+        marker, unreadable = _read_marker(primary), None
+    except IsolationError as exc:
+        marker, unreadable = None, str(exc)
+    marked = marker is not None and marker.get("mode") == MODE
+    if not marked and not records:
+        return None
+    branches = {s.branch for s in records}
+    recorded = marker.get("branch") if marked and marker is not None else None
+    if isinstance(recorded, str) and recorded:
+        branches.add(recorded)
+    branch = next(iter(branches)) if len(branches) == 1 else None
+    again = (
+        f"`fr isolation up --branch {shlex.quote(branch)} --grant <grant>`"
+        if branch
+        else "`fr isolation up --branch <branch> --grant <grant>`"
+    )
+    problem = None
+    if unreadable is not None:
+        problem = (
+            f"{unreadable}, and {primary} is adopted with a worker grant: fr will use it for no "
+            f"mode; remove {primary / _MARKER} and run {again} with the operator's grant"
+        )
+    elif branch is None:
+        problem = (
+            f"{primary} is recorded as adopted for several branches "
+            f"({', '.join(sorted(branches))}); `fr isolation down --branch <b>` each, then "
+            f"run {again}"
+        )
+    return Adoption(primary, branch, problem)
+
+
+def claim(
+    root: Path, branch: str, run: Runner, grant_word: str | None = None
+) -> GrantedTarget | None:
+    """The target for *branch* at *root* when a grant is given or the repo's primary checkout
+    is adopted; None otherwise. An adoption refuses any other branch (R10) and is unusable
+    while its marker is unreadable. `up` and `fr run start` both ask this first."""
+    found = adoption(root, run)
+    if found is None:
+        if grant_word is None:
+            return None
+        top = _toplevel(Path(root), run)
+        if top is None:
+            raise IsolationError(f"{root} is not a git checkout a worker grant can adopt")
+        return GrantedTarget(top, run, grant_word)
+    if found.problem is not None:
+        raise IsolationError(found.problem)
+    if found.branch != branch:
+        raise IsolationError(
+            f"{found.primary} is adopted with a worker grant for {found.branch!r}; fr will not "
+            f"use it for {branch!r}, and it stays on its branch"
+        )
+    return GrantedTarget(found.primary, run, grant_word)
 
 
 class GrantedTarget:
@@ -150,18 +244,12 @@ class GrantedTarget:
         self.env = os.environ if env is None else env
 
     @classmethod
-    def select(
-        cls, repo: Path, runner: Runner = subprocess_runner, grant_word: str | None = None
-    ) -> GrantedTarget | None:
-        """This target when a grant is given, or when the toplevel's marker says `granted`
-        whether or not it still holds: an adopted checkout never falls through to a mode
-        that owns and removes worktrees."""
-        top = _toplevel(Path(repo), runner)
-        if top is None:
-            return None
-        if grant_word is not None or _marker_mode(top) == MODE:
-            return cls(top, runner, grant_word)
-        return None
+    def select(cls, repo: Path, runner: Runner = subprocess_runner) -> GrantedTarget | None:
+        """This target while the repo's primary checkout is adopted (`adoption`), whether or
+        not its grant still holds: it never falls through to a mode that owns and removes
+        worktrees."""
+        found = adoption(Path(repo), runner)
+        return None if found is None else cls(found.primary, runner)
 
     # ---------- the grant ----------
 
@@ -189,13 +277,14 @@ class GrantedTarget:
         )
 
     def _facts(self, signed: grant.SignedGrant) -> grant.Facts:
-        """The checkout's facts; a shallow clone lacking the assigned revision deepens once."""
+        """The checkout's facts; a shallow clone deepens once when HEAD is not yet seen to
+        descend from the assigned revision (absent, or cut off at a shallow boundary)."""
         facts = grant.facts(self.repo_root, self.env, self.run)
         try:
             revision = grant.Grant.parse(signed.text).revision
         except grant.GrantError:
             return facts
-        if facts.descends(revision) is not None:
+        if facts.descends(revision) is True:
             return facts
         shallow = self.run(
             ["git", "rev-parse", "--is-shallow-repository"], cwd=self.repo_root, timeout=30
@@ -206,7 +295,13 @@ class GrantedTarget:
         return grant.facts(self.repo_root, self.env, self.run)
 
     def _require(self, signed: grant.SignedGrant, signers: Mapping[str, str]) -> grant.Grant:
-        why = grant.problem(signed, self._facts(signed), signers, _now())
+        facts = self._facts(signed)
+        if facts.branch is None:  # tolerated in an adopted workspace, never at adoption
+            raise IsolationError(
+                "the worker grant does not hold: HEAD is detached; adopt the checkout on the "
+                "branch the grant names"
+            )
+        why = grant.problem(signed, facts, signers, _now())
         if why is not None:
             raise IsolationError(f"the worker grant does not hold: {why}")
         return grant.Grant.parse(signed.text)
@@ -233,7 +328,14 @@ class GrantedTarget:
             raise IsolationError(
                 "a worker grant adopts the checkout in place: it takes no --path or --base"
             )
-        marker = _read_marker(self.repo_root)
+        try:
+            marker = _read_marker(self.repo_root)
+        except IsolationError as exc:
+            raise IsolationError(
+                f"{exc}; remove it and run `fr isolation up --branch {shlex.quote(branch)} "
+                "--grant <grant>` with the operator's grant"
+            ) from exc
+        check_slug_free(self.repo_root, branch)
         if marker is not None:
             mode = marker.get("mode") or "worktree"
             if mode != MODE:
@@ -268,9 +370,7 @@ class GrantedTarget:
         state = carried_state(
             self.repo_root, branch, self.repo_root, "external", MODE, placement=placement
         )
-        save_state(state)
-        self._write_marker(branch, placement, signed, state.created_at)
-        exclude_marker(self.repo_root)
+        self._record(state, placement, signed)
         print(
             f"[fr] adopted {self.repo_root} for {branch} with the grant of {signed.signer}, "
             f"until {_when(g.expires)}",
@@ -278,21 +378,45 @@ class GrantedTarget:
         )
         return state
 
-    def _write_marker(
-        self, branch: str, placement: str, signed: grant.SignedGrant, created_at: str
-    ) -> None:
+    def _record(self, state: IsolationState, placement: str, signed: grant.SignedGrant) -> None:
+        """The marker, written whole, then the record; a failure restores the marker that was
+        there before (or none), so no half-written adoption is left to trust."""
+        path = self.repo_root / _MARKER
+        try:
+            before: str | None = path.read_text()
+        except FileNotFoundError:
+            before = None
+        except OSError as exc:
+            raise IsolationError(f"cannot read {path}: {exc}; nothing was adopted") from exc
         data = {
             "toplevel": str(self.repo_root),
-            "branch": branch,
+            "branch": state.branch,
             "mode": MODE,
-            "created_at": created_at,
+            "created_at": state.created_at,
             "placement": placement,
             "grant": signed.marker(),
         }
-        (self.repo_root / _MARKER).write_text(json.dumps(data, indent=2) + "\n")
+        try:
+            exclude_marker(self.repo_root)
+            write_text_atomic(path, json.dumps(data, indent=2) + "\n")
+            save_state(state)
+        except OSError as exc:
+            try:
+                if before is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    write_text_atomic(path, before)
+            except OSError:
+                path.unlink(missing_ok=True)
+            raise IsolationError(
+                f"could not record the adoption of {self.repo_root}: {exc}; nothing was adopted"
+            ) from exc
 
     def _holds(self) -> str | None:
-        marker = _read_marker(self.repo_root)
+        try:
+            marker = _read_marker(self.repo_root)
+        except IsolationError as exc:
+            return str(exc)
         if marker is None or marker.get("mode") != MODE:
             return f"{self.repo_root} carries no `mode: granted` marker"
         return held_problem(self.repo_root, marker, self.env, self.run)

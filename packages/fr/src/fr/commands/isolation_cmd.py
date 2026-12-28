@@ -20,7 +20,7 @@ from fr.commands.isolation_grant_cmd import grant_app
 from fr.isolation import sessions as _sessions
 from fr.isolation.branchrefs import _main_worktree_root, current_default
 from fr.isolation.external import ExternalTarget
-from fr.isolation.granted import GrantedTarget, require_grant
+from fr.isolation.granted import GrantedTarget, claim, require_grant
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
 from fr.isolation.mode import WORKTREE, creation_mode
@@ -61,8 +61,8 @@ def _target(repo: Path) -> Target:
     (gh#569): the workspace's recorded mode, never this env. Precedence (spec
     §A Selection):
 
-    0. a `granted` marker at `repo`'s toplevel (valid or not) → `GrantedTarget`:
-       an adopted checkout never falls through (R6);
+    0. the repo's primary checkout adopted with a grant (`granted.adoption`: its marker or
+       a record, valid or not) → `GrantedTarget`: it never falls through (R6);
     1. a valid `external` marker at `repo`'s toplevel → `ExternalTarget`,
        regardless of any other configuration — a prepared container is a
        recognize-and-adopt, not a second isolation attempt;
@@ -180,8 +180,9 @@ def _target_or_exit(repo: Path) -> Target:
 
 
 def _up_target(repo: Path, branch: str, grant: str | None = None) -> Target:
-    """The backend `up` (and `fr run start`) runs. A worker grant given, or a `granted`
-    marker, is `GrantedTarget` (a given grant may replace an expired one). A workspace
+    """The backend `up` runs. A worker grant given, or an adopted primary checkout
+    (`granted.claim`, which refuses any other branch, R10), is `GrantedTarget` (a given
+    grant may replace an expired one). A workspace
     already recorded for *branch* is a resume, so its recorded mode owns it (`_target_for`,
     gh#1166). A new one in a Cloud session whose primary checkout is on *branch* refuses
     with a grant request before git is asked (R14), unless a preparer's external marker
@@ -189,7 +190,7 @@ def _up_target(repo: Path, branch: str, grant: str | None = None) -> Target:
     route by, so `up` takes the env's target and `carried_state` replaces the record with a
     warning."""
     root = repo.resolve()
-    adopted = GrantedTarget.select(root, runner=_runner, grant_word=grant)
+    adopted = claim(root, branch, _runner, grant)
     if adopted is not None:
         return adopted
     try:

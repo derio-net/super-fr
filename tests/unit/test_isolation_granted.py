@@ -313,3 +313,188 @@ def test_usage_capture_records_a_granted_checkout_as_external(world: World) -> N
     state = RunState.model_construct(branch=BRANCH)
     assert isolation_mode(world.root, state) == "external"
     assert isolation_mode(world.root, RunState.model_construct(branch="feat/none")) == "external"
+
+
+# ---------- phase 1 review ----------
+
+
+def _fr_worktree(world: World) -> Path:
+    from fr.placement.quiet import worktree_path
+
+    path = worktree_path(world.root)
+    assert path.is_dir(), path
+    return path
+
+
+def test_p1_r1_run_start_checks_the_grant_of_a_recorded_adoption(world: World) -> None:
+    """A granted record is never trusted on its own: marker gone, another session, or the
+    call made from the quiet `fr` worktree, `fr run start` checks the grant."""
+    assert _up(world, "--grant", world.word())[0] == 0
+    world.now += 25 * 3600
+    with pytest.raises(RunWorkspaceError, match="expired"):
+        ensure_run_workspace(_fr_worktree(world), BRANCH)
+    (world.root / ".fr-isolation").unlink()
+    with pytest.raises(RunWorkspaceError, match="--grant"):
+        ensure_run_workspace(world.root, BRANCH)
+    world.now -= 25 * 3600
+    with pytest.raises(RunWorkspaceError, match="--grant"):
+        ensure_run_workspace(world.root, BRANCH)
+
+
+def test_p1_r1_another_session_gets_no_run(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE_SESSION_ID", "cse_intruder")
+    with pytest.raises(RunWorkspaceError, match="session"):
+        ensure_run_workspace(_fr_worktree(world), BRANCH)
+
+
+def _no_product_worktree(world: World) -> None:
+    for argv in world.runner.argv_for("git"):
+        if argv[1:3] == ["worktree", "add"]:
+            assert Path(argv[-2]).name in ("fr", "fr-config") or "fr" in argv[-1:], argv
+    listed = _git(world.root, "worktree", "list", "--porcelain")
+    assert listed.count("branch refs/heads/feat/") == 1, listed
+
+
+def test_p1_r2_another_branch_is_refused_from_the_fr_worktree(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = world.fr("up", "--branch", "feat/other", "--repo", str(_fr_worktree(world)))
+    assert code == 2 and BRANCH in out, out
+    _no_product_worktree(world)
+
+
+def test_p1_r2_another_branch_is_refused_with_the_marker_gone(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    (world.root / ".fr-isolation").unlink()
+    code, out = world.fr("up", "--branch", "feat/third")
+    assert code == 2 and BRANCH in out, out
+    _no_product_worktree(world)
+    with pytest.raises(RunWorkspaceError, match=BRANCH):
+        ensure_run_workspace(world.root, "feat/third")
+
+
+def test_p1_r2_a_corrupt_marker_never_falls_through(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    (world.root / ".fr-isolation").write_text("{not json")
+    for branch in (BRANCH, "feat/other"):
+        code, out = world.fr("up", "--branch", branch)
+        assert code == 2 and "remove" in out and "--grant" in out, out
+    assert isinstance(isolation_cmd._target(world.root), GrantedTarget)
+    _no_product_worktree(world)
+    with pytest.raises(RunWorkspaceError, match="--grant"):
+        ensure_run_workspace(world.root, BRANCH)
+
+
+def test_p1_r6_a_failed_marker_write_leaves_nothing_trusted(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*a: object, **k: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(granted, "write_text_atomic", full)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "No space left" in out, out
+    assert load_state(world.root, BRANCH) is None
+    assert not (world.root / ".fr-isolation").exists()
+
+
+def test_p1_r6_a_failed_record_write_leaves_no_marker(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*a: object, **k: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(granted, "save_state", full)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "No space left" in out, out
+    assert load_state(world.root, BRANCH) is None
+    assert not (world.root / ".fr-isolation").exists()
+    with pytest.raises(RunWorkspaceError):
+        ensure_run_workspace(world.root, BRANCH)
+
+
+def test_p1_r8_a_detached_head_is_not_adopted(world: World) -> None:
+    _git(world.root, "checkout", "-q", "--detach")
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "detached" in out, out
+    assert load_state(world.root, BRANCH) is None
+
+
+def test_p1_r9_a_shallow_tip_of_another_branch_is_deepened(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(world.root, "push", "-q", "origin", f"{world.revision}:refs/heads/base")
+    (world.root / "more.txt").write_text("m\n")
+    _git(world.root, "add", "-A")
+    _git(world.root, "commit", "-qm", "more")
+    _git(world.root, "push", "-q", "origin", BRANCH)
+    shallow = tmp_path / "rebuilt" / "widgets"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", "--no-single-branch", "-b", BRANCH]
+        + [f"file://{world.origin.bare}", str(shallow)],
+        check=True,
+    )
+    _git(shallow, "remote", "set-url", "origin", f"git@github.com:{SLUG}.git")
+    world.root = shallow.resolve()
+    monkeypatch.chdir(world.root)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 0, out
+
+
+def test_p1_r11_outside_quiet_no_request_is_offered(world: World) -> None:
+    world.origin.push_config({"worker-signers": "# nobody\n"})
+    _git(world.root, "fetch", "-q", "origin", "+refs/heads/fr-config:refs/remotes/origin/fr-config")
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 2 and "quiet" in out and g.REQUEST_PREFIX not in out, out
+
+
+def test_p1_r12_a_marker_naming_another_branch_than_its_grant_fails(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    data = world.marker()
+    data["branch"] = "feat/other"
+    (world.root / ".fr-isolation").write_text(json.dumps(data))
+    assert not valid_workspace(world.root, BRANCH).ok
+    with pytest.raises(RunWorkspaceError):
+        ensure_run_workspace(world.root, "feat/other")
+
+
+def test_p1_r13_a_tag_named_like_the_branch(world: World) -> None:
+    _git(world.root, "tag", BRANCH)
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 2 and g.REQUEST_PREFIX in out, out
+    code, out = _up(world, "--grant", world.word())
+    assert code == 0, out
+
+
+def test_p1_r14_status_shows_a_corrupt_marker(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    (world.root / ".fr-isolation").write_text("{not json")
+    result = CliRunner().invoke(app, ["isolation", "status", "--format", "json"])
+    assert result.exception is None or isinstance(result.exception, SystemExit), result.exception
+    assert "unreadable" in result.stdout
+
+
+def test_p1_r14_a_missing_repo_is_a_clean_refusal(world: World, tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app,
+        ["isolation", "up", "--repo", str(tmp_path / "nope"), "--branch", BRANCH, "--grant", "x"],
+    )
+    assert result.exit_code == 2, result.output
+    assert not isinstance(result.exception, OSError)
+
+
+def test_p1_r17_a_slug_held_by_another_branch_refuses(world: World) -> None:
+    from fr.isolation.types import IsolationState, save_state
+
+    other = IsolationState(
+        repo_root=world.root,
+        branch="feat__x",
+        worktree=world.root.parent / "elsewhere",
+        profile="host",
+        created_at="2026-12-01T00:00:00Z",
+    )
+    save_state(other)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "slug" in out, out
+    assert load_state(world.root, "feat__x") == other
+    assert not (world.root / ".fr-isolation").exists()
