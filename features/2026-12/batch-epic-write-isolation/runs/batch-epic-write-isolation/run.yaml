@@ -502,7 +502,52 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10
           fix_checks: 1:FixCheckerOne:b024c3e8dd85..266359217d10
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-28T21:32:14+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-28T21:32:14+00:00'
+          ticket:
+            id: 7f0d908405dd939f6d4745de0cbf624ad65f46cae699ebe5b226151297e43d6b
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-write-isolation
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-epic-write-isolation--epic-write-isolation
+              journal:plan: journal:plan:2026-12-batch-epic-write-isolation--epic-write-isolation
+            effect: command
+            inputs:
+              plan: cc517a9ec33724a545ba54b918936e10c5b198681b56ea4431e8a3c0798b657c
+              journal:plan: 3b050355cbf243a1294247f157ee6a8d50bbc8f9f0037ff15426c7047731fe71
+            product_head: 266359217d1084f03edfdc9bcee2cfb7660bd4d9
+            code_tree: d2f762ac7e1813205019543f03c96d2fa0559a8f696090b03a24bec837daa6ea
+            changes: []
+            predecessor: 56a4d0a17270386a7b36f89adfd6856877e8b4fac4d1aa28f380d418751a1942
+            revision: 519a5065d4d32a9d2db19405da987d1cab56ded7c46ec004e7eeb13d8d547999
+            transitions: []
   lens-review:
     state: pending
   deliver:
