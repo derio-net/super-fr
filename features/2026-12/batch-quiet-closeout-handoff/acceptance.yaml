@@ -1,0 +1,35 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-quiet-closeout-handoff
+repo: derio-net/super-fr
+rows:
+  - id: closeout-names-landed-head
+    capability: quiet close-out
+    acceptance: The close-out of a merged quiet feature with several pushed heads records
+      the head its merge landed at, and names no head when that cannot be proven
+    origin:
+    - spec:2026-12-batch-quiet-closeout-handoff#R1
+    - spec:2026-12-batch-quiet-closeout-handoff#R3
+    - spec:2026-12-batch-quiet-closeout-handoff#R4
+    - spec:2026-12-batch-quiet-closeout-handoff#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/quiet-closeout-handoff.sh
+  - id: pickup-delivered-is-complete
+    capability: run pickup
+    acceptance: Picking up a delivered, published run from a base checkout says it is
+      complete and prints its close-out brief with no repair advice, while an unfinished
+      or unpublished run keeps its warnings
+    origin:
+    - spec:2026-12-batch-quiet-closeout-handoff#R6
+    - spec:2026-12-batch-quiet-closeout-handoff#R7
+    - spec:2026-12-batch-quiet-closeout-handoff#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/quiet-closeout-handoff.sh

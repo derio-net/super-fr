@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-quiet-closeout-handoff
+captures:
+- host: h-c4e87f0a
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-28T18:15:55+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 7952
+        cache_write: 325867
+        cache_read: 3999609
+        output: 26356
+        usd: 3.965785799999997
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 0.8714118797177566
+        turns: 7
+      other:
+        usd: 1.8924353982529045
+        turns: 22
+      paperwork:
+        usd: 1.2019385220293366
+        turns: 10
+    steps:
+      (outside run):
+        usd: 0.9239563011135803
+        turns: 9
+        input: 873
+        cache_write: 90722
+        cache_read: 800989
+        output: 3033
+      brainstorm:
+        usd: 3.0418294988864183
+        turns: 21
+        input: 7079
+        cache_write: 235145
+        cache_read: 3198620
+        output: 23323
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.9239563011135803
+          turns: 9
+          input: 873
+          cache_write: 90722
+          cache_read: 800989
+          output: 3033
+        brainstorm:
+          usd: 3.041829498886416
+          turns: 21
+          input: 7079
+          cache_write: 235145
+          cache_read: 3198620
+          output: 23323
+    units:
+      step/brainstorm:
+        orchestrator:
+          usd: 2.6617081589357245
+          turns: 19
+          input: 7075
+          cache_write: 197567
+          cache_read: 2951335
+          output: 20461
