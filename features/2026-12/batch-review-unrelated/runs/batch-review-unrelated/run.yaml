@@ -355,10 +355,64 @@ steps:
           returned: '2026-12-28T18:27:11+00:00'
           outcome: done
   implement:
-    state: pending
+    state: running
+    at: '2026-12-28T18:27:25+00:00'
     members:
     - implement-phase
     - review-phase
+    units:
+      phase/1/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-28T18:27:25+00:00'
+          ticket:
+            id: 6d741df53b58cd88358b9d54da03ed5eaf5df76345ec9d337d64c42f630247fd
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-review-unrelated
+            station: developer
+            terms:
+              step: implement-phase
+              kind: agent
+              agent: super-fr:fr-phase-executor
+              tier: hard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:plan
+              - plan:ticks
+              evidence:
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-review-unrelated
+              plan: plan:2026-12-batch-review-unrelated--review-unrelated
+            effect: agent
+            inputs:
+              spec: c0b0dfb86f971b4054d355580184d27196b35f9f27b4afe3e0a07f657189a821
+              plan: 2964c13bd9676cb345faf62491cf6f9cf6e29731820259850a830e1da2afd0ab
+            product_head: 4ae801a66b1403ecfde2ecc71fa3fefbf4b98a09
+            code_tree: 992d6ce0ad04e20139cbb2a63613094b0c545241ab91eb5fcbce0193c577e364
+            changes: []
+            predecessor: 09baed4426adc5ace305f179379830df5e46c8ebff653bf0c19b9f2e6726125e
+            revision: 7e3b3806d3b2b4eb9c7e234c48697f21963a60c7c91e131b009cc43ed8bddeb5
+            transitions: []
+          agent_type: super-fr:fr-phase-executor
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: c3a22ece-62bc-47fe-bde1-de7f990511af
   journal-check:
     state: pending
   lens-review:
