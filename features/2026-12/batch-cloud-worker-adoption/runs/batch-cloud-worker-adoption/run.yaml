@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-worker-adoption
 workflow: fr-goal@2
 branch: feat/batch-cloud-worker-adoption
 started: '2026-12-28T00:31:23+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -766,8 +766,8 @@ steps:
           returned: '2026-12-28T20:05:42+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-28T20:06:02+00:00'
+    state: done
+    at: '2026-12-28T21:26:15+00:00'
     units:
       step/lens-review:
         attempts:
@@ -817,7 +817,7 @@ steps:
             code_tree: d7f80244fcafcaabbdea605cc415be47c1979007f953d5180cc168bdec4e6b29
             changes: []
             predecessor: 5d84db072de8f47176114034a70f757c221ce956ea9c6a6cccb2e3deb0c586be
-            revision: 378f4054e3e9423ce4cfa7abd463d51dac9d1a64039773df562983ceff3cdfcf
+            revision: fc197f4883b6c3e199fe97a8f899c9f1f5bc3ebba23c48d2921a24904117dde2
             transitions:
             - predecessor: d1bec0f29ce686bda14447f490fb9a75070078fba070450312c059f945ad9183
               event: fix-check
@@ -829,9 +829,25 @@ steps:
                 findings: l-security-r1,l-security-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-tests-r1,l-tests-r2,l-tests-r3
                 opened: '2026-12-28T21:14:53.218023+00:00'
                 session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+            - predecessor: 378f4054e3e9423ce4cfa7abd463d51dac9d1a64039773df562983ceff3cdfcf
+              event: fix-checked
+              results:
+                round: '1'
+                checker: LensFixCheckA
+                answers: l-security-r1=fixed,l-security-r2=fixed,l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed,l-docs-accuracy-r5=fixed,l-tests-r1=fixed,l-tests-r2=fixed,l-tests-r3=fixed
+            receipt: 609cabd4569311c12a394ad6d32f9d8ef91040821c9828385f89cffd123debe9
+            results: {}
             journaled: 111
           harness: omp
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+          returned: '2026-12-28T21:26:13+00:00'
+          outcome: done
+        evidence:
+          review: lens-review
+          reviewer: security=LensSecurity2289,tests=LensTests2289,docs-accuracy=LensDocs2289
+          findings: l-security-r1,l-security-r2,l-tests-r1,l-tests-r2,l-tests-r3,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6
+          lenses: docs-accuracy=21:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;security=22:l-security-r1,l-security-r2;tests=41:l-tests-r1,l-tests-r2,l-tests-r3
+          fix_checks: 1:LensFixCheckA:e6c5cdf6d54c..41a2d6ff9b03
   deliver:
     state: pending
 execution:

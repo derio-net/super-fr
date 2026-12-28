@@ -617,3 +617,123 @@ A known open defect: the operator's answer to review-rounds-feat-batch-cloud-wor
 ### p2-r14-resolved · finding [out-of-scope] · resolves p2-r14: fr_isolation_decide_edit lets every answer 1 fall through to the allowlist, including a grant check that died or timed out, so in a drifted granted checkout one killed step (ssh-keygen verify, or the check subshell) allows an edit to a path in .fr/isolation-allow that the same hook refuses for drift with every step alive and that ee4924f773 refused; no test kills a step with an allowlisted path (phase 2)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-cloud-worker-adoption-6c12b37d9b38.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · The printed `grant sign` command pre-fills --session and --branch from the worker's own request, so R5's check that the operator names what they launched always passes when the command is pasted (grant.py:362-373; medium, reproduced: a worker launched on feat/x got `main` signed and adopted)
+
+Raised by LensSecurity2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · docs/cloud-setup.md and the isolation_grant_cmd.py docstring say an agent cannot sign, but a process with no terminal signs through a pseudo-terminal it opens when the key has no passphrase; state the limit and recommend a passphrase or touch key (low, reproduced)
+
+Raised by LensSecurity2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test holds the shell guard's own grant-field checks (fr-isolation-decision.sh:736-748, 1194-1196): removing its role, version, unknown-field and canonical-text checks, the ancestry reads' --no-replace-objects and the ssh-keygen "Good" match leaves the shared table and both hook suites passing; add table cases (medium, reproduced)
+
+Raised by LensTests2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · The limits on what up --grant may take over are untested (granted.py:146, 342, 346, 360, 427 and adoption's several-branches refusal): removing the other-mode-marker refusal, the external-marker exemption (R16), the --base/--stealth/--acts-for refusals and the restore of the old marker on a failed renewal leaves every test passing (medium, reproduced)
+
+Raised by LensTests2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The approval cases of test_hooks_granted_dead_steps.py are flaky under Homebrew bash 5.3 on a loaded Mac (3 of 100 on unmutated code, "the kill never fired"): the awk stub at lines 93-108 retries on status 139, but no awk run failed; the status is lost outside awk (low, reproduced on macOS, not tried on Linux)
+
+Raised by LensTests2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/cloud-setup.md:140-144 says a push that skipped review cannot add a signer, but fr cannot see bypass actors, trusts content from before the rule, and any write login can approve (config/protection.py:84-94, docs/merge-protection.md:558)
+
+Raised by LensDocs2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/cloud-setup.md:113-117, the fr-isolation skill bullet and the explainer say up prints a grant request without saying quiet and GitHub only; under repo, stealth or another forge no request is printed and no way out is given (granted.py:153, grant_signers.py:229)
+
+Raised by LensDocs2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · docs/cloud-setup.md:128-129 says nothing in fr starts a session or runs a standing service, which the same page's cloud driver section contradicts; the claim holds only for grants
+
+Raised by LensDocs2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · The index.md stamp is wrong (index.md:70 says every run is in a worktree outside the clone), and fr-isolation.md:59,133-134 and SKILL.md:43,105-107 still state worktree-only, down-refuses-open-PR and three-mode gc claims that are false for granted
+
+Raised by LensDocs2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-28T21:26:05+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · docs/cloud-setup.md:145-161 invites more signers but never names --signer, which defaults to operator, so a signer listed under another name produces a grant the worker refuses
+
+Raised by LensDocs2289.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-28T21:26:05+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: out of scope) · docs/reference/hermes.md:16 says super-fr runs on three harnesses and omits omp, while docs/omp.md says four
+
+Raised by LensDocs2289.
+
+<!-- fr:journal kind=decision scope=plan id=l-sign-terminal-limit created=2026-12-28T21:26:05+00:00 -->
+### l-sign-terminal-limit · decision · The terminal check at signing is a guard against habit, not proof that a person signs
+
+The spec's R5 says that `sign` refuses without a terminal, so an agent cannot sign. The check stays, but the conclusion is too strong: a process can open a pseudo-terminal, and a key without a passphrase then signs. The key's passphrase or touch is what holds a person to it, and the operator page says so (l-security-r2). This step cannot edit the spec.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-28T21:26:05+00:00 -->
+### lens-review · review · Lens review: security, tests and docs-accuracy; 11 findings, 10 fixed, 1 out of scope
+
+LensSecurity2289, LensTests2289 and LensDocs2289 read the whole change. LensFixCheckA confirmed the ten in-scope fixes at 41a2d6ff9b and raised nothing new. l-docs-accuracy-r6 is older than this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: The printed `grant sign` command pre-fills --session and --branch from the worker's own request, so R5's check that the operator names what they launched always passes when the command is pasted (grant.py:362-373; medium, reproduced: a worker launched on feat/x got `main` signed and adopted)
+
+The printed `sign` command leaves the session and the branch to the operator, as quoted placeholders that `sign` refuses. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: docs/cloud-setup.md and the isolation_grant_cmd.py docstring say an agent cannot sign, but a process with no terminal signs through a pseudo-terminal it opens when the key has no passphrase; state the limit and recommend a passphrase or touch key (low, reproduced)
+
+The docs and the docstring say that the terminal check guards against habit and is no boundary, and recommend a key with a passphrase or a touch. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/cloud-setup.md:140-144 says a push that skipped review cannot add a signer, but fr cannot see bypass actors, trusts content from before the rule, and any write login can approve (config/protection.py:84-94, docs/merge-protection.md:558)
+
+The page names the three limits of the signer list and links to merge protection. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/cloud-setup.md:113-117, the fr-isolation skill bullet and the explainer say up prints a grant request without saying quiet and GitHub only; under repo, stealth or another forge no request is printed and no way out is given (granted.py:153, grant_signers.py:229)
+
+Quiet placement on GitHub is named in each place, with the way out for the others. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: docs/cloud-setup.md:128-129 says nothing in fr starts a session or runs a standing service, which the same page's cloud driver section contradicts; the claim holds only for grants
+
+The sentence covers grants only. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: The index.md stamp is wrong (index.md:70 says every run is in a worktree outside the clone), and fr-isolation.md:59,133-134 and SKILL.md:43,105-107 still state worktree-only, down-refuses-open-PR and three-mode gc claims that are false for granted
+
+The index is edited and its stamp gone; the older sentences in the explainer and the skill know the mode. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: docs/cloud-setup.md:145-161 invites more signers but never names --signer, which defaults to operator, so a signer listed under another name produces a grant the worker refuses
+
+The signing step names `--signer`. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test holds the shell guard's own grant-field checks (fr-isolation-decision.sh:736-748, 1194-1196): removing its role, version, unknown-field and canonical-text checks, the ancestry reads' --no-replace-objects and the ssh-keygen "Good" match leaves the shared table and both hook suites passing; add table cases (medium, reproduced)
+
+Six table cases, each turned red by a mutant without its check. Python's `grant.verify` now needs ssh-keygen's Good line too. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: The limits on what up --grant may take over are untested (granted.py:146, 342, 346, 360, 427 and adoption's several-branches refusal): removing the other-mode-marker refusal, the external-marker exemption (R16), the --base/--stealth/--acts-for refusals and the restore of the old marker on a failed renewal leaves every test passing (medium, reproduced)
+
+Tests for each limit, each turned red by its mutant. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-28T21:26:05+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The approval cases of test_hooks_granted_dead_steps.py are flaky under Homebrew bash 5.3 on a loaded Mac (3 of 100 on unmutated code, "the kill never fired"): the awk stub at lines 93-108 retries on status 139, but no awk run failed; the status is lost outside awk (low, reproduced on macOS, not tried on Linux)
+
+The whole hook call is made again until the kill fires, at most 5 times; 100 runs under load on macOS without a failure. Not tried on Linux under load. Fixed at 41a2d6ff9b, confirmed by LensFixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-28T21:26:05+00:00 state=open resolves=l-docs-accuracy-r6 out_of_scope=true -->
+### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/reference/hermes.md:16 says super-fr runs on three harnesses and omits omp, while docs/omp.md says four
+
+The sentence on the Hermes page is older than this change, which edits another part of that page.
