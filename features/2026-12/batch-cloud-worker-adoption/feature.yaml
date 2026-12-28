@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-cloud-worker-adoption
 base: 7f94aefe2f0cafd13518730b0772748c96baed89
+heads:
+- 81d61eebc6274b4a596d93b1b6f50ec706b164e3
