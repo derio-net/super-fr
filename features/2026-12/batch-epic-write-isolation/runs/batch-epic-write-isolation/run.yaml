@@ -116,6 +116,55 @@ steps:
           session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
           returned: '2026-12-28T18:09:40+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-28T18:09:59+00:00'
+          ticket:
+            id: 01f75568a052cdf2e3e4ec823daa774496123b609ff00224aab3ca3c066a5b72
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-write-isolation
+            station: reviewer
+            terms:
+              step: spec-review
+              kind: agent
+              agent: super-fr:fr-spec-reviewer
+              tier: hard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - journal:spec
+              - acceptance
+              - spec:edit
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-epic-write-isolation
+            effect: agent
+            inputs:
+              spec: 160cdafa80d2eb172211ef195fe0b736b95bcf50243e73a5f2b328ac333d3caf
+            product_head: 3e9b6cf3836efd9fb30e2cfecf6a477cd77f26d8
+            code_tree: 06eb67c72c8c5cbb4dfa0f6421804fe7c1bb84bda32e3b545bb444719012245c
+            changes: []
+            predecessor: 3395775a496479ff3f8d59fb3d08f6f8b0ad4b6104288c4d051e3c202a154eb1
+            revision: 0e49f00532fbec325aee59c265310af84735750ea2593caf6a9484b5fcb5d7ae
+            transitions: []
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
   plan:
     state: pending
   plan-review:
