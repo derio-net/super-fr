@@ -23,7 +23,7 @@ import pytest
 from tests.unit import granted_world
 from tests.unit.hooks_tree import open_hooks, side_env
 
-REAL = {name: shutil.which(name) for name in ("git", "python3", "ssh-keygen", "jq")}
+REAL = {name: shutil.which(name) for name in ("git", "python3", "ssh-keygen", "jq", "awk")}
 pytestmark = [
     pytest.mark.skipif(any(v is None for v in REAL.values()), reason="needs git, python3, jq"),
     pytest.mark.own_artifacts,
@@ -74,16 +74,35 @@ DRIFT_STEPS = [
     ("check-subshell", "git", "merge-base --is-ancestor", "parent"),
 ]
 STUB = """#!/bin/sh
-case " $* " in
-  *"$FR_STUB_MATCH"*)
-    if [ "$FR_STUB_TOOL" = "{tool}" ]; then
-      echo "$*" >> "$FR_STUB_MARK"
-      if [ "$FR_STUB_WHO" = parent ]; then kill -"$FR_STUB_SIG" "$PPID"; exit 1; fi
-      kill -"$FR_STUB_SIG" $$
-    fi
-    ;;
-esac
+hit=0
+case " $* " in *"$FR_STUB_MATCH"*) hit=1 ;; esac
+if [ -n "${FR_STUB_END:-}" ]; then
+  case " $* " in *" $FR_STUB_MATCH ") hit=1 ;; *) hit=0 ;; esac
+fi
+if [ "$hit" = 1 ] && [ "$FR_STUB_TOOL" = "{tool}" ]; then
+  echo "$*" >> "$FR_STUB_MARK"
+  n=$(wc -l < "$FR_STUB_MARK")
+  if [ -z "${FR_STUB_NTH:-}" ] || [ "$n" -eq "$FR_STUB_NTH" ]; then
+    if [ "$FR_STUB_WHO" = parent ]; then kill -"$FR_STUB_SIG" "$PPID"; exit 1; fi
+    kill -"$FR_STUB_SIG" $$
+  fi
+fi
 exec "{real}" "$@"
+"""
+# The approval guard matches a command with awk. macOS awk can crash at exit (status 139,
+# a host fault outside fr), which reads as "no match" before the grant is ever judged. This
+# stub runs the host's awk again after such a crash, on the same input, and passes on only
+# the output of the run it returns; every other status is passed through unchanged.
+AWK = """#!/bin/sh
+in=$(mktemp) && out=$(mktemp) || exit 2
+cat > "$in"
+for try in 1 2 3 4 5; do
+  "{real}" "$@" < "$in" > "$out"; rc=$?
+  [ "$rc" -eq 139 ] || break
+done
+cat "$out"
+rm -f "$in" "$out"
+exit "$rc"
 """
 
 
@@ -99,6 +118,8 @@ def _stubs(where: Path) -> dict[str, str]:
         stub = bin_dir / tool
         stub.write_text(STUB.replace("{tool}", tool).replace("{real}", str(REAL[tool])))
         stub.chmod(0o755)
+    (bin_dir / "awk").write_text(AWK.replace("{real}", str(REAL["awk"])))
+    (bin_dir / "awk").chmod(0o755)
     tmp = where / "tmp"
     tmp.mkdir()
     return {
@@ -115,6 +136,13 @@ def _decide(
     bash: str, hook: str, built: granted_world.Built, where: Path, extra: dict[str, str]
 ) -> str:
     """'deny' or 'allow', from the real hook entry script."""
+    return "deny" if _answer(bash, hook, built, where, extra) else "allow"
+
+
+def _answer(
+    bash: str, hook: str, built: granted_world.Built, where: Path, extra: dict[str, str]
+) -> str:
+    """The real hook entry script's output: empty when it allows."""
     root = str(built.root)
     payload: dict[str, Any] = {
         "edit": {"tool_name": "Edit", "tool_input": {"file_path": f"{root}/work.txt"}},
@@ -150,7 +178,7 @@ def _decide(
         timeout=60,
     )
     assert done.returncode == 0, done.stderr
-    return "deny" if done.stdout.strip() else "allow"
+    return done.stdout.strip()
 
 
 def _setup(case: str, keys: granted_world.Keys, where: Path) -> tuple[granted_world.Built, dict]:
@@ -239,3 +267,44 @@ def test_a_repo_placement_with_a_dead_quiet_step_is_refused(
         keys,
         tmp_path,
     )
+
+
+@pytest.mark.parametrize("bash", BASHES)
+@pytest.mark.parametrize("sig", ["KILL", "TERM"])
+@pytest.mark.parametrize("nth", [1, 2])
+@pytest.mark.parametrize(
+    "read",
+    [("mode", "python3", "mode"), ("toplevel", "git", "rev-parse --show-toplevel")],
+    ids=lambda r: r[0],
+)
+@pytest.mark.parametrize("case", ["other-branch", "head-not-descended"])
+def test_a_dead_read_around_the_check_never_allows_a_drifted_edit(
+    tmp_path: Path,
+    keys: granted_world.Keys,
+    case: str,
+    read: tuple[str, str, str],
+    nth: int,
+    sig: str,
+    bash: str,
+) -> None:
+    """p2-r11: the edit gate needs the answer "holds, no drift". Killing the gate's first or
+    second mode read or toplevel lookup (the second used to be the drift reason's own, whose
+    silence read as "no drift") never allows an edit, and the refusal names the drift or
+    says it cannot be told."""
+    built, stubs = _setup(case, keys, tmp_path)
+    mark = tmp_path / "killed"
+    _, tool, match = read
+    kill = {
+        **stubs,
+        "FR_STUB_TOOL": tool,
+        "FR_STUB_MATCH": match,
+        "FR_STUB_SIG": sig,
+        "FR_STUB_WHO": "self",
+        "FR_STUB_NTH": str(nth),
+        "FR_STUB_MARK": str(mark),
+        **({"FR_STUB_END": "1"} if read[0] == "mode" else {}),
+    }
+    reason = _answer(bash, "edit", built, tmp_path, kill)
+    assert mark.exists(), f"no {read[0]} read ran"
+    assert reason, f"{read[0]} read {nth} killed by SIG{sig}: the drifted edit was allowed"
+    assert any(w in reason for w in ("branch drift", "does not descend", "cannot be told")), reason

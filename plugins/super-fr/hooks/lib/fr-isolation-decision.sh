@@ -637,8 +637,9 @@ _fr_branch_drift() {
 # be checked refuses, with its reason. git, ssh-keygen and python3 are the resolved ones.
 # tests/fixtures/isolation-decision-cases.json (`granted`) holds this, Python and marker.ts
 # (which refuses the mode) to one answer.
-unset FR_GRANTS_ACCEPTED _FR_GA_KEY _FR_GA_RC _FR_GA_OUT
+unset FR_GRANTS_ACCEPTED _FR_GA_KEY _FR_GA_RC _FR_GA_OUT _FR_GP_FOR _FR_GP_STATE
 FR_GRANTS_ACCEPTED=0
+_FR_GP_FOR="" _FR_GP_STATE=""
 # The one answer this hook process has for a toplevel (`_fr_grant_answer`); reset here so
 # no environment can supply it.
 _FR_GA_KEY="" _FR_GA_RC="" _FR_GA_OUT=""
@@ -1250,13 +1251,24 @@ _fr_grant_answer() {
   _FR_GA_KEY="$FR_GRANTS_ACCEPTED|$1"
 }
 
-# _fr_grant_prime <dir> — computes the answer for <dir>'s toplevel in the calling shell when
-# it carries a `mode: granted` marker, so the subshells a decision runs reuse it.
+# _fr_grant_prime <dir> <edited path> — in the calling shell, before an edit is judged: sets
+# _FR_GP_FOR to <edited path> and _FR_GP_STATE to `granted` (the answer is then computed,
+# `_fr_grant_answer`), `unreadable` (a marker is there but reading its mode failed: it may be
+# a granted one, so it is judged as no mode at all) or "" (no marker, or another mode). The
+# edit gate and its deny reasons read this one state, never a second read that can die.
 _fr_grant_prime() {
+  _FR_GP_FOR=$2
+  _FR_GP_STATE=""
   _fr_gpt=$(_fr_toplevel_of "$1") || return 0
   [ -f "$_fr_gpt/.fr-isolation" ] || return 0
-  [ "$(fr_json_file_field "$_fr_gpt/.fr-isolation" mode)" = granted ] || return 0
-  _fr_grant_answer "$_fr_gpt"
+  _fr_gpm=$(fr_json_file_field "$_fr_gpt/.fr-isolation" mode) || _fr_gpm=__FR_UNREAD__
+  case "$_fr_gpm" in
+    granted)
+      _fr_grant_answer "$_fr_gpt"
+      _FR_GP_STATE=granted
+      ;;
+    __FR_UNREAD__) _FR_GP_STATE=unreadable ;;
+  esac
 }
 
 _fr_marker_valid() {
@@ -1471,6 +1483,19 @@ fr_isolation_decide_cwd() {
 #   (gh#553); prints nothing otherwise. For the edit gates' deny message, so a
 #   drift refusal does not read as "not inside an fr-isolation workspace".
 fr_isolation_drift_reason() {
+  # The edit gate's own state for this path (`_fr_grant_prime`), when it has one.
+  if [ -n "$1" ] && [ "$_FR_GP_FOR" = "$1" ]; then
+    case "$_FR_GP_STATE" in
+      granted)
+        if [ "$_FR_GA_RC" = 2 ]; then printf '%s\n' "$_FR_GA_OUT"; fi
+        return 0
+        ;;
+      unreadable)
+        printf '%s\n' "the isolation marker's mode could not be read, so whether this checkout drifted cannot be told; edits stay refused until it can"
+        return 0
+        ;;
+    esac
+  fi
   _fr_dir=$(dirname "$1")
   while [ ! -d "$_fr_dir" ] && [ "$_fr_dir" != "/" ] && [ "$_fr_dir" != "." ]; do
     _fr_dir=$(dirname "$_fr_dir")
@@ -1497,6 +1522,10 @@ fr_isolation_drift_reason() {
 #   copied marker, a grant that does not hold, or a harness that refuses grants); prints
 #   nothing when there is no such marker or it holds. For the guards' deny messages.
 fr_isolation_grant_reason() {
+  if [ -n "$1" ] && [ "$_FR_GP_FOR" = "$1" ] && [ "$_FR_GP_STATE" = granted ]; then
+    if [ "$_FR_GA_RC" != 0 ] && [ "$_FR_GA_RC" != 2 ]; then printf '%s\n' "$_FR_GA_OUT"; fi
+    return 0
+  fi
   _fr_dir=$(dirname "$1")
   while [ ! -d "$_fr_dir" ] && [ "$_fr_dir" != "/" ] && [ "$_fr_dir" != "." ]; do
     _fr_dir=$(dirname "$_fr_dir")
@@ -1705,6 +1734,7 @@ _fr_allowlist_protected() (
 # the specific repo-relative path.
 fr_isolation_decide_edit() {
   _fr_file=$1
+  _fr_eorig=$1
 
   [ "${FR_BASE_OK:-}" = "1" ] && return 0
   [ -n "$_fr_file" ] || return 0   # no parseable target — not a decision
@@ -1736,8 +1766,13 @@ fr_isolation_decide_edit() {
   done
   [ -d "$_fr_dir" ] || return 0
 
-  # A granted checkout's grant is checked once, here in this shell, and reused below.
-  _fr_grant_prime "$_fr_dir"
+  # A granted checkout's grant is checked once, here in this shell, and reused below. An
+  # edit there needs the positive answer: the grant holds and the checkout has not drifted.
+  _fr_grant_prime "$_fr_dir" "$_fr_eorig"
+  case "$_FR_GP_STATE" in
+    granted) [ "$_FR_GA_RC" = 0 ] || return 1 ;;
+    unreadable) return 1 ;;
+  esac
 
   # A valid worktree whose HEAD drifted off the marker's branch (gh#553): fr's
   # state describes another branch, so edits stop here. Only the EDIT gate
