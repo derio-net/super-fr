@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2289":
+    tier: 3
+    theme: cloud-isolation
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Cloud worker reported a primary checkout already on its assigned branch. Cloud defaults to worktree and `isolation/local.py:1284-1286` asks git for another checkout of that branch. The worker did not reach implementation. Container evidence in the child is unknown."
+    note: "Require an independently verifiable, worker-only handoff bound to the session, checkout, revision, branch and lifetime. Keep base guards and existing modes intact. Verify fresh and resumed workers and require a supervised disposable Cloud walk; no standing coordinator."
   "super-fr#2286":
     tier: 2
     theme: quiet-closeout
@@ -54927,7 +54936,27 @@ batches:
     runner: herdr-core
     handle: t1p9
     branch: feat/batch-cloud-cost-diagnostics
+- id: cloud-worker-adoption
+  title: Adopt a disposable Cloud worker checkout only with explicit authority
+  ids:
+  - super-fr#2289
+  rationale: 'Implement #2289 independently of the launcher. Require trusted worker-only authority and
+    binding, guard parity, and a supervised disposable Cloud walk; no weakening the base guard or simulating
+    container evidence. Child container evidence is unknown. No standing Cloud coordinator, consumer changes,
+    live dispatch or cleanup without operator permission. Surface any required trust or verification decision.
+    Leave PR draft; do not approve or merge.'
+  order: 5
+  wave: 39
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
+- rank: 2
+  title: "Trusted in-place adoption for a disposable Cloud worker"
+  ids: ["super-fr#2289"]
+  why: "A worker whose checkout already owns its assigned branch cannot start a second worktree. Only an independently authorized worker may adopt it in place."
 - rank: 2
   title: "Quiet close-out evidence and fresh-session guidance"
   ids: ["super-fr#2286", "super-fr#2287"]
