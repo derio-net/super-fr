@@ -102,7 +102,9 @@ def _remove(repo_root: Path, path: Path) -> None:
 
 def prune_stale(repo_root: Path, prefix: str) -> None:
     """Remove each registered scratch worktree of *prefix* whose process is gone (one killed
-    before its `finally`), one by one, by its own path."""
+    before its `finally`), one by one, by its own path. One whose directory is not here is left:
+    a container shares the registrations with its host, not its processes or its temporary
+    directory, so it may be in use there. git forgets a dead one by itself."""
     from fr.artifacts.paths import _common_dir
 
     common = _common_dir(Path(repo_root))
@@ -115,7 +117,7 @@ def prune_stale(repo_root: Path, prefix: str) -> None:
             continue
         wt = recorded.parent
         pid = _scratch_pid(wt, prefix)
-        if pid is None or _alive(pid):
+        if pid is None or _alive(pid) or not wt.is_dir():
             continue
         _remove(repo_root, wt)
 

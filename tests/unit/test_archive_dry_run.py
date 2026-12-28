@@ -465,9 +465,8 @@ def test_scratch_never_deregisters_another_worktree(tmp_path: Path) -> None:
     ) or str(other.resolve()) in _git(repo, "worktree", "list", "--porcelain")
 
 
-def test_a_stale_scratch_whose_directory_is_gone_is_forgotten_by_its_own_path(
-    tmp_path: Path,
-) -> None:
+def test_a_scratch_whose_directory_is_not_here_keeps_its_registration(tmp_path: Path) -> None:
+    """Review p1-r4 of batch-epic-write-isolation: it may be a container's, which is using it."""
     repo = _world(tmp_path)
     dead = subprocess.Popen(["true"])
     dead.wait()
@@ -478,7 +477,7 @@ def test_a_stale_scratch_whose_directory_is_gone_is_forgotten_by_its_own_path(
     shutil.rmtree(stale)
     with ap.scratch_checkout(repo):
         pass
-    assert "fr-archive-dry-run" not in _git(repo, "worktree", "list", "--porcelain")
+    assert str(stale) in _git(repo, "worktree", "list", "--porcelain")
 
 
 def test_scratch_copies_an_untracked_nested_repository(tmp_path: Path) -> None:

@@ -91,3 +91,14 @@ def test_only_the_stale_ones_of_the_prefix_are_removed(repo: Path, tmp_path: Pat
     assert not any(p.exists() for p in stale)
     assert all(p.exists() for p in kept)
     assert set(_registered(repo)) == {str(repo.resolve()), *(str(p.resolve()) for p in kept)}
+
+
+def test_one_whose_directory_is_not_here_is_left_registered(repo: Path) -> None:
+    """Review p1-r4: a container and its host share the registrations, and neither sees the
+    other's processes nor temporary directory. git forgets a dead one by itself."""
+    theirs = scratch.scratch_root() / f"{PREFIX}{_dead_pid()}-theirs"
+    git(repo, "worktree", "add", "-q", "--detach", str(theirs), "HEAD")
+    away = theirs.rename(theirs.with_name("in-the-container"))
+    scratch.prune_stale(repo, PREFIX)
+    assert str(theirs) in _registered(repo)
+    assert git(away, "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
