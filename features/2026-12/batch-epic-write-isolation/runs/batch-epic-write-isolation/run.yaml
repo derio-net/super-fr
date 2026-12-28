@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-write-isolation
 workflow: fr-goal@2
 branch: feat/batch-epic-write-isolation
 started: '2026-12-28T17:44:54+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -240,10 +240,12 @@ steps:
           returned: '2026-12-28T18:31:14+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-28T18:36:42+00:00'
-    exit: 2
-    stdout: ''
+    state: done
+    at: '2026-12-28T18:44:00+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-epic-write-isolation--epic-write-isolation'\
+      \ is 61 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -335,6 +337,10 @@ steps:
             predecessor: 7808b1222017f88d3ebef111f2e9fe1f61cd7bb8cfc1d1cac3b3529081db8318
             revision: cb7d007916f037710a273d2d4cc09f096480f2d730b04229e6884cb46b860448
             transitions: []
+            receipt: 163690922d283bd67f401e4091df74ac888e539cefc32ca26e90e51e604f82c2
+            results: {}
+          returned: '2026-12-28T18:44:00+00:00'
+          outcome: done
   implement:
     state: pending
     members:
