@@ -111,3 +111,9 @@ present.
 ## Test Plan
 
 Nothing to walk: the candidate walk exercises every requested case against the installed build before merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-cloud-cost-diagnostics--cloud-cost-diagnostics | `derio-net/super-fr` | `2026-12-batch-cloud-cost-diagnostics--cloud-cost-diagnostics` | — |
