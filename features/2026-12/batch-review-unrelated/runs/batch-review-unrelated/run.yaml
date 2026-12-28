@@ -3,7 +3,7 @@ run: 2026-12-batch-review-unrelated
 workflow: fr-goal-light@2
 branch: feat/batch-review-unrelated
 started: '2026-12-28T00:27:05+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-28T18:05:42+00:00'
+    state: done
+    at: '2026-12-28T18:23:27+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -283,11 +283,22 @@ steps:
             predecessor: 09df876150fc4ae55cf7077aa939f05502a2799df80a2113c018bb858867a01b
             revision: 4db23e1c2853beab28fe10ec6fd6a1505683a1013d57ac343193897f3e1626c6
             transitions: []
+            receipt: 9180f259e987e2ce68a10ef4139859324588a02a5d9fe62683f3e735bfb59c89
+            results:
+              spec: c0b0dfb86f971b4054d355580184d27196b35f9f27b4afe3e0a07f657189a821
+          agent: SpecPlanReviewerB
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: c3a22ece-62bc-47fe-bde1-de7f990511af
+          returned: '2026-12-28T18:22:52+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecPlanReviewerB
+          findings: s1,s2,s3,s4,s5,s6
   plan-review:
     state: pending
   implement:

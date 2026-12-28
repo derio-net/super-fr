@@ -52,3 +52,92 @@ Taken from the issue's proposal and stated to the operator above the questions. 
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-review-unrelated--review-unrelated-p1 created=2026-12-28T18:02:45+00:00 -->
 ### tier-2026-12-batch-review-unrelated--review-unrelated-p1 · decision · tier: the phase changes the gate every held review resolves through, where one missed case lets a change pass unreviewed
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-12-28T18:22:43+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · read_round cannot tell whether an answer is valid; only classify knows the changed paths
+
+The design gave read_round a decision that needs the changed paths (checkers.py read_round, rounds.py classify, check_block.py return_problems). A warning followed by a slip that parses would still be lost.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-12-28T18:22:43+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · Does a malformed block whose unrelated line names a changed path void or hold the round?
+
+The definitions said void, the design shape and test_review_rounds.py said held.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-12-28T18:22:43+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · The commits rule misreads today's handling of an unparseable block with no commits and does not name _aside
+
+_aside skips such a block, so an earlier valid answer keeps counting; the design would have changed that.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-12-28T18:22:43+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · The refusal of a standing warning has no test, and the void advice becomes false
+
+RULES says for void and unclear that fr takes the last answer.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-12-28T18:22:43+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · Task 3 of the plan has no refactor step and gives no reason
+
+Tasks 1 and 2 end with one.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-12-28T18:22:43+00:00 state=open review_scope=out -->
+### s6 · finding [open] (reviewer: out of scope) · An answer whose fix-check block names no round is read as the agent's whole review
+
+checkers.py AgentReturn._round returns None when no round answers the text, so a checker's answer with a misspelled commit counts as a whole review of that agent and its review-findings block can replace a resumed reviewer's earlier one.
+
+<!-- fr:journal kind=discovery scope=spec id=first-spec-review created=2026-12-28T18:22:43+00:00 -->
+### first-spec-review · discovery · What the first spec review found, corrected before this one
+
+An independent reviewer read the first version and returned 11 findings; 10 in scope, all corrected in spec and plan before this review was issued again: a later malformed answer took a warning back; the word test had no changed paths; the definition of a plain none; a list item under `unrelated: none`; misspelled commits; an empty `unrelated:` held for nothing; an unclosed fence ran into the next block; copied titles and unchanged paths with the word (stated as a limit); fr's own files in free-form lines; missing red and refactor steps. The one out of scope, that other words for unrelated are not recognised in a malformed block, is stated as a limit in the Design: the operator chose the one word.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-12-28T18:22:43+00:00 -->
+### spec-review · review · independent spec and plan review: 6 findings, 5 in scope
+
+All operator decisions honoured, files and functions verified in the code, both rows linked. Five findings corrected in the spec, one filed as out of scope.
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-28T18:22:43+00:00 lens=tests step=spec-plan-review -->
+### lens-tests-1 · lens · the fix rests on a long matrix of spellings in both directions, where one missing case is the defect
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-12-28T18:22:43+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: read_round cannot tell whether an answer is valid; only classify knows the changed paths
+
+The spec's Design now has read_round hand over every answer to the round and classify judge them. It is the contract where the plan's P1.T2.S4 words it differently; a slip that parses is a case of R3.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-12-28T18:22:43+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: Does a malformed block whose unrelated line names a changed path void or hold the round?
+
+The spec now says: a block fr cannot parse only ever holds, as today; the existing test stays.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-12-28T18:22:43+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: The commits rule misreads today's handling of an unparseable block with no commits and does not name _aside
+
+The Commits paragraph now describes both cases of today and makes one exception, for a block that says the word.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-12-28T18:22:43+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: The refusal of a standing warning has no test, and the void advice becomes false
+
+The spec's Design now states what both refusals say, names both advice texts and asks for a test of each; the phase is held to it.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-12-28T18:22:43+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: Task 3 of the plan has no refactor step and gives no reason
+
+The spec now asks for one shared constant for the sentence in the brief and the advice, which is that refactor; the phase's record gives the reason for the rest, as fr-plan provides.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-12-28T18:22:43+00:00 state=open resolves=s6 out_of_scope=true -->
+### s6-resolved · finding [out-of-scope] · resolves s6: An answer whose fix-check block names no round is read as the agent's whole review
+
+It behaves so on main already, and this change does not touch read_returned.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-28T18:23:27+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  review-slips-stay-curable: none
+  review-unusual-unrelated-holds: none
+row_kinds:
+  review-slips-stay-curable: candidate
+  review-unusual-unrelated-holds: candidate
+run_gate: none
+run_kind: candidate
+```

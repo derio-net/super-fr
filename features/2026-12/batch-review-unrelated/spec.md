@@ -24,9 +24,10 @@ Confirmed on `main` at `7f94aefe2f0c`. Each block below, followed by a second ch
 
 The operator decided: the word counts inside the `fix-check` block, not in the prose around it.
 
-**Words used here.** A checker's *warning* is an answer to the round that calls a change unrelated: it
-voids the round when fr can tell which changed path it means, and *holds* it when fr cannot (the state
-`unclear` in `fr.run.rounds`). A *plain none* is an `unrelated:` line that names nothing: its value is
+**Words used here.** A checker's *warning* is an answer to the round that calls a change unrelated. It
+*voids* the round when fr can parse the block and its `unrelated:` value names a changed path. Any other
+warning *holds* the round (the state `unclear` in `fr.run.rounds`); so does every warning in a block fr
+cannot parse, also one whose `unrelated:` line names a changed path, as today. A *plain none* is an `unrelated:` line that names nothing: its value is
 empty or `none`, in any case. The spaces, backticks, list dash and emphasis marks around the key and the
 value, and a full stop, do not count. That is a little wider than today, where `**unrelated:** none` in
 a malformed block holds the round. A line with list items under it (R1) is no plain none.
@@ -40,7 +41,7 @@ a malformed block holds the round. A line with list items under it (R1) is no pl
 | R3 | A checker's warning stands until that same checker gives a valid answer to the round, the change is taken back, or the review is reissued. This holds for a round it voided and for one it held. Nothing else releases it: not a second checker's valid answer, not a later answer of the same checker that is malformed or about another commit. The refusal quotes what the checker wrote and names these ways out. |
 | R4 | A changed path, or one of fr's own, that merely contains the word, such as `src/unrelated.py`, does not hold a round by being named. An `unrelated:` value that names only fr's own files does not either. |
 | R5 | A malformed block that never says the word outside a plain none stays what it is today: no usable answer, which the same checker may correct or a fresh one may replace. A valid block is read as today. |
-| R6 | The brief a checker gets, and the refusal of a held round, say that the word "unrelated" belongs only on the `unrelated:` line, because anywhere else in the block it holds the round. |
+| R6 | The brief a checker gets, and the refusal of a held round, say in the same words that the word "unrelated" belongs only on the `unrelated:` line, because anywhere else in the block it holds the round. |
 
 ## Design
 
@@ -63,25 +64,34 @@ so does a copied finding title or an unchanged path with the word in it. That co
 answer; the other direction costs a warning. Other words for the same thing ("belongs to no finding")
 are not recognised in a malformed block. The brief asks for the one word.
 
-**Where it applies.** `read_round` runs before the changed paths are known, so it no longer calls the
-word test. It hands over the text of a block it cannot parse, and `classify`, which knows the changed
-paths, judges it. A block that parses but has other problems (an unknown path, a missing finding line)
-is judged in `return_problems`, which puts the lines into `unclear` when it found something malformed
-and no structured `unrelated:` problem says it already. The block carries its text for this. One
-function gives both kinds the same three lists: void, unclear, malformed.
+**Where it applies.** Only `classify` knows the changed paths, so only it can tell a valid answer from
+one that merely parses. `read_round` runs before that and judges nothing: it hands over every answer an
+agent that may check the round gave to it since it opened, newest first, each with its block or its text.
+`classify` judges each one through one function in `check_block.py`, which returns void, unclear and
+malformed for a block that parses and for one that does not; for the latter void is always empty. In a
+block that parses, `return_problems` puts the lines of the word test into `unclear` when it found
+something malformed and no structured `unrelated:` problem says it already. The block carries its text
+for this.
 
-**Commits (R2).** Today a block that does not name the round's last commit is "about another commit",
-also when it says `to: HEAD`, gives six characters or leaves the line out. Such a block now reaches the
-word test when no commit it names (seven or more hex characters) is another than the round's two. When
-it says the word it holds the round; otherwise it is refused as today. A block that names another
-commit is about that one, as today.
+**Commits (R2).** Today a block that does not name the round's commits is no answer to it. One that
+parses (`to: HEAD`, six characters) is refused as "about another commit"; one that does not parse (no
+`to:` line) is set aside by `_aside` as a quoted fence, and an earlier answer of that agent keeps
+counting. Both stay as they are, with one exception: a block that says the word (outside a plain none)
+and names no commit, in seven or more hex characters, but the round's own is a warning about this round
+and holds it.
 
-**A warning stands (R3).** Today `read_round` judges only each agent's newest answer, so a checker that
-warned and then slips takes its warning back. Now, when the newest answer is not a valid one for this
-round, `read_round` also hands over the agent's earlier answers to it, and `classify` goes back to the
-latest that is valid or a warning. A warning found there decides, and the refusal also says what is
-wrong with the newer answer. Without one, everything is as today. The order in `classify` stays: void,
-then unclear, then whole answers.
+**A warning stands (R3).** Today only each agent's newest answer is judged, so a checker that warned and
+then slips takes its warning back. Now `classify` goes through an agent's answers from the newest to the
+latest that is valid or a warning, and that one decides. When it is a warning, a newer malformed answer
+or one about another commit does not remove it, and the refusal also says what is wrong with the newer
+answer. When there is no warning before a valid answer, everything is as today. The order in `classify`
+stays: void, then unclear, then whole answers.
+
+**What the refusals say (R3, R6).** The refusal of a round that a standing warning voids or holds quotes
+the warning, says what is wrong with a newer answer, and names the ways out: that checker's valid answer,
+taking the change back, or abandon and reissue. The advice in `RULES` for both states says today that fr
+takes the checker's last answer. Both change to its last valid one. The sentence about where the word
+belongs is one constant that the brief and the advice share. Tests assert each of these texts.
 
 **One reading of the block.** The text the test sees and the text the parser sees come from one helper.
 For a block whose fence never closes, it ends at the next line that opens or closes any fence, so the
@@ -98,20 +108,21 @@ packages/fr/src/fr/run/
                           and paths that merely contain it                (R2, R4)
     return_problems     ~ malformed + the word -> unclear                     (R2)
   checkers.py
-    read_round          ~ hands over the text of a broken block, one with
-                          misspelled commits, and an agent's earlier answers
+    read_round          ~ hands over every answer an agent gave to the round
+    _aside              ~ not for a warning that names no other commit   (R2)
   rounds.py
     classify            ~ judges those with the changed paths; a warning
                           stands until its author answers validly         (R2, R3)
+    RULES               ~ void and unclear: its last VALID answer counts  (R3)
   rounds.py, fix_check.py ~ advice and brief: write the word nowhere else     (R6)
 
 one checker's answers to the round, newest first
   valid ----------------------------------------> answer          (as today)
-  a changed path under unrelated: --------------> void            (+ list form)
-  malformed, says "unrelated" ------------------> held
-  malformed, never says it ---------------------> look at its earlier answers:
+  parsed, a changed path under unrelated: ------> void            (+ list form)
+  otherwise malformed, says "unrelated" --------> held
+  malformed or another commit, never says it ---> look at its earlier answers:
                                                     a warning ----> void or held
-                                                    none ---------> no usable answer
+                                                    none ---------> as today
 ```
 
 ## Verification
