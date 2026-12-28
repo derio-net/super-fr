@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-cost-diagnostics
 workflow: fr-goal-light@2
 branch: feat/batch-cloud-cost-diagnostics
 started: '2026-12-28T00:27:49+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -301,8 +301,8 @@ steps:
           returned: '2026-12-28T18:21:58+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-28T19:31:10+00:00'
+    state: done
+    at: '2026-12-28T20:01:53+00:00'
     members:
     - implement-phase
     - review-phase
@@ -372,7 +372,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-28T19:31:10+00:00'
           ticket:
@@ -423,7 +423,7 @@ steps:
             code_tree: ba9d0c67c320a984fc7fc1b652e0b9b68b7f23dc75d22ca37405df934b0bb971
             changes: []
             predecessor: c0efe14c8d945f2f80f0dae83379c8b8b8e938a92cd76a4526cb9f9a10ee5a45
-            revision: fa9de14ba4cf60158abd4119feaeb7cc7f221afd3487a925f6ee81cf13f810d8
+            revision: ce30b289c2ba13f3ee99fa142d97b9a5d442bdb640f040f0237f99205454f655
             transitions:
             - predecessor: 984b885658b3247a8155b570b6803a590e11f83024029aceb4cbc703e27bf1e0
               event: fix-check
@@ -435,9 +435,26 @@ steps:
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
                 opened: '2026-12-28T19:56:19.340074+00:00'
                 session: c01ec32e-1156-48a5-998f-992b07e84f46
+            - predecessor: fa9de14ba4cf60158abd4119feaeb7cc7f221afd3487a925f6ee81cf13f810d8
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheck1
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=fixed
+            receipt: 0e0f02cc9e7119b3b633644bc5a880ffc29c628ec967d5bc3a36fa624271b3b0
+            results:
+              journal:plan: 4d0c116cb8efb6e0cbf562ec23332d678d727de723ac8b24054ec6b61108e489
             journaled: 11
           harness: omp
           session: c01ec32e-1156-48a5-998f-992b07e84f46
+          returned: '2026-12-28T20:01:47+00:00'
+          outcome: done
+        evidence:
+          review: review-phase-1
+          reviewer: Phase1Review
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
+          fix_checks: 1:FixCheck1:4c28582d6e9b..a224bc089f9a
   journal-check:
     state: pending
   lens-review:
