@@ -39,7 +39,7 @@ Where it lives.
       isolation_cmd.py        # up --grant
       cloud_cmd.py            # doctor --repo
     run/workspace.py          # fr run start asks the grant too
-    triage/batch_dispatch.py  # the worker's brief
++   triage/batch_cloud_brief.py  # the Cloud worker's first step
   plugins/super-fr/hooks/
     lib/fr-isolation-decision.sh  # the grant check, off until a script enables it
     fr-isolation-required.sh, fr-isolation-guard.sh, fr-approval-guard.sh  # enable it
