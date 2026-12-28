@@ -30,6 +30,10 @@ fi
 . "$LIB"
 # shellcheck source=../lib/fr-approval-command.sh
 . "$APPROVAL_LIB"
+# Hermes refuses a Cloud worker's granted checkout (spec 2026-12-batch-cloud-worker-adoption
+# R11): stated here, as every hook that judges a marker states it.
+# shellcheck disable=SC2034  # read by the sourced library
+FR_GRANTS_ACCEPTED=0
 
 if ! fr_json_resolve; then
   emit_block 'Approval guard unavailable: no JSON parser (python3 or jq) could be resolved, so the tool payload cannot be read. Refusing the call until the dependency is restored.'

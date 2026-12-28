@@ -94,7 +94,7 @@ if [ -n "$drift" ]; then
 fi
 grant=$(fr_isolation_grant_reason "$file")
 if [ -n "$grant" ]; then
-  deny "fr-isolation: edit to \`$file\` blocked — $grant. Ask the operator for a new grant and run \`fr isolation up --branch <branch> --grant <grant>\`. See ~/.claude/rules/fr-isolation-required.md."
+  deny "fr-isolation: edit to \`$file\` blocked — $grant. Ask the operator for a new grant: the operator can sign the request word this worker first sent again (\`fr isolation grant sign --request <that word> ...\`), which holds while HEAD descends from its revision, unpushed commits included; a new request names an unpushed HEAD, which \`grant sign\` refuses. Then run \`fr isolation up --branch <branch> --grant <grant>\`. See ~/.claude/rules/fr-isolation-required.md."
   exit 0
 fi
 note=$(fr_switch_differ_note "$file")
