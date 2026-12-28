@@ -3,7 +3,7 @@ run: 2026-12-batch-review-unrelated
 workflow: fr-goal-light@2
 branch: feat/batch-review-unrelated
 started: '2026-12-28T00:27:05+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -555,8 +555,11 @@ steps:
           findings: unrelated-fragment-on-fr,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18
           fix_checks: 1:CheckerRound1:9b9b63efb4b0..4cd4cdef8913;2:CheckerRound2:4cd4cdef8913..874ab1ad6db7;3:CheckerRound3:874ab1ad6db7..9000dde9538f
   journal-check:
-    state: running
-    at: '2026-12-28T22:01:18+00:00'
+    state: done
+    at: '2026-12-28T22:01:37+00:00'
+    exit: 0
+    stdout: |
+      3 out-of-scope finding(s): p1-r11, p1-r14, p1-r18
     units:
       step/journal-check:
         attempts:
@@ -601,6 +604,10 @@ steps:
             predecessor: 2862044baaa03ece6efca19d7e0f9b5aa01b9228583d43852b7123ad843f37b8
             revision: 3c3b2ad8912cdc2e72cd678b46868ad5c8445cba55f69aa1fd74b33ab52bd36b
             transitions: []
+            receipt: 827ba950c32b6ca8439568d609d75c1dcac6e6306fdc91744e5cd5071509bbd5
+            results: {}
+          returned: '2026-12-28T22:01:37+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
