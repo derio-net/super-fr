@@ -739,3 +739,73 @@ def test_p1_r23_no_fetch_names_a_local_old_switch(world: World) -> None:
     _git(world.root, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
     code, out = world.fr("up", "--branch", BRANCH, "--no-fetch")
     assert code == 2 and "migrate artifacts" in out and g.REQUEST_PREFIX not in out, out
+
+
+# ---------- l-tests-r2: what `up --grant` may take over ----------
+
+
+def _external_marker(world: World) -> str:
+    text = json.dumps({"toplevel": str(world.root), "mode": "external", "branch": BRANCH})
+    (world.root / ".fr-isolation").write_text(text)
+    return text
+
+
+def test_a_grant_never_takes_over_a_preparers_external_marker(world: World) -> None:
+    before = _external_marker(world)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "mode: external" in out, out
+    assert (world.root / ".fr-isolation").read_text() == before
+    assert load_state(world.root, BRANCH) is None
+
+
+def test_a_prepared_cloud_container_is_never_asked_for_a_grant(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R16: a preparer's external marker with container evidence adopts the checkout, as
+    before; the Cloud session's R14 refusal does not apply."""
+    _external_marker(world)
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
+    code, out = _up(world)
+    assert "worker grant" not in out, out
+    assert code == 0, out
+    assert json.loads((world.root / ".fr-isolation").read_text())["mode"] == "external"
+
+
+def test_a_renewal_whose_write_fails_restores_the_old_marker(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    before = (world.root / ".fr-isolation").read_text()
+
+    def full(*a: object, **k: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(granted, "save_state", full)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 2 and "No space left" in out, out
+    assert (world.root / ".fr-isolation").read_text() == before
+
+
+@pytest.mark.parametrize(
+    ("extra", "named"),
+    [
+        (("--base", "HEAD"), "--base"),
+        (("--stealth", "derio-net/track@main"), "--stealth"),
+        (("--acts-for", "feat/other"), "--acts-for"),
+    ],
+)
+def test_a_grant_refuses_the_options_of_other_modes(
+    world: World, extra: tuple[str, str], named: str
+) -> None:
+    code, out = _up(world, "--grant", world.word(), *extra)
+    assert code == 2 and named in out, out
+    assert not (world.root / ".fr-isolation").exists()
+
+
+def test_records_for_several_branches_are_refused_with_the_way_out(world: World) -> None:
+    from fr.isolation.types import carried_state, save_state
+
+    assert _up(world, "--grant", world.word())[0] == 0
+    save_state(carried_state(world.root, "feat/y", world.root, "external", "granted"))
+    code, out = _up(world)
+    assert code == 2 and "several branches" in out and "fr isolation down" in out, out
