@@ -3,7 +3,7 @@ run: 2026-12-batch-quiet-closeout-handoff
 workflow: fr-goal@2
 branch: feat/batch-quiet-closeout-handoff
 started: '2026-12-28T00:27:53+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -292,8 +292,8 @@ steps:
           returned: '2026-12-28T19:05:04+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-28T20:56:32+00:00'
+    state: done
+    at: '2026-12-28T21:33:25+00:00'
     members:
     - implement-phase
     - review-phase
@@ -363,7 +363,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-28T20:56:32+00:00'
           ticket:
@@ -414,7 +414,7 @@ steps:
             code_tree: cbd92bbd6c4c32727b4ff04707ac210568efaf62441016e3fb8ae93a43639460
             changes: []
             predecessor: 34473d2a290e37352cae66affe078c87762c4bba3e155ecaf93d53f4908696a4
-            revision: ce1f1770740d384b902ae00d9ce87714ab6d2ebd4ab4b3eae5518a12ce4deb3c
+            revision: 94e3df541e30292cb448cb9b052cae2051aa72d31db6e011fa82292325fb0fe4
             transitions:
             - predecessor: 9e90836bcf48c9e8f95d27737ec7e5e3d48aef5908c94c29419c594792fe1879
               event: fix-check
@@ -443,9 +443,27 @@ steps:
                 findings: p1-r3
                 opened: '2026-12-28T21:31:12.606427+00:00'
                 session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
+            - predecessor: ce1f1770740d384b902ae00d9ce87714ab6d2ebd4ab4b3eae5518a12ce4deb3c
+              event: fix-checked
+              results:
+                round: '2'
+                checker: FixCheck2
+                answers: p1-r3=fixed
+            receipt: 0f7193ed3962c275d58d34822fe2cd45d7e6f8e2b5c3c01e9a76ef2ecce95b0d
+            results:
+              journal:plan: 43118edcf037714e392c05b6dafed861c8f69be47e4a8678b819ca79fc3d0456
             journaled: 7
           harness: omp
+          model: claude-opus-5-6
           session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
+          returned: '2026-12-28T21:33:24+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: PhaseReview
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3
+          fix_checks: 1:FixCheck1:58d58e62f5e6..71a0c6debeb6;2:FixCheck2:71a0c6debeb6..0b9551fc1cee
   journal-check:
     state: pending
   lens-review:
