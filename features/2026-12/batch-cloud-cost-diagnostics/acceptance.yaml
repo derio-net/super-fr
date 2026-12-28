@@ -19,9 +19,15 @@ rows:
     - spec:2026-12-batch-cloud-cost-diagnostics#R6
     - spec:2026-12-batch-cloud-cost-diagnostics#R7
     - spec:2026-12-batch-cloud-cost-diagnostics#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_cost_cmd.py#test_a_partly_priced_run_says_what_is_missing_and_why
+      - super-fr:tests/unit/test_usage_report.py#test_the_report_shows_the_reason_and_marks_a_partial_total
+      - super-fr:tests/unit/test_usage_unpriced.py#test_the_pr_note_counts_per_reason_and_names_no_session
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_usage_unpriced_reasons
+    status: ci
+    notes: Built and reviewed; walked on the installed build
     verify: candidate
     scenario: tests/scenarios/usage-unpriced-reasons.sh
     issues:
