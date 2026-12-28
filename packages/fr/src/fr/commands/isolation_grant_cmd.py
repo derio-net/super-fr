@@ -10,7 +10,9 @@ cannot sign. The key's path goes to ssh-keygen; fr never reads the key.
 
 from __future__ import annotations
 
+import json
 import os
+import secrets
 import time
 from pathlib import Path
 
@@ -43,11 +45,19 @@ def _fail(message: str) -> None:
 @grant_app.command()
 def request(repo: Path = typer.Option(Path("."), help="The checkout (default: cwd).")) -> None:
     """Print what a grant for this checkout would name; it gives no authority."""
+    from fr.isolation.grant_signers import unavailable
+
+    if not repo.is_dir():
+        _fail(f"{repo} is not a directory")
     try:
-        req = grant.request_for(grant.facts(repo, os.environ, _runner))
+        f = grant.facts(repo, os.environ, _runner)
+        req = grant.request_for(f)
     except grant.GrantError as err:
         _fail(str(err))
         return
+    why = unavailable(f.checkout, os.environ, _runner)
+    if why is not None:
+        _fail(why)
     typer.echo(grant.request_text(req))
 
 
@@ -55,8 +65,9 @@ def _shown(g: grant.Grant, signer: str) -> str:
     return "\n".join(
         [
             "Sign this worker grant?",
-            *(f"  {name}: {value}" for name, value in g.request.__dict__.items()),
-            f"  signer: {signer}",
+            # Quoted and escaped: a value cannot pass for another line or field.
+            *(f"  {name}: {json.dumps(value)}" for name, value in g.request.__dict__.items()),
+            f"  signer: {json.dumps(signer)}",
             f"  lasts: {(g.expires - g.issued) // 3600} hours, until "
             f"{time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(g.expires))}",
             f"Type `{CONFIRMATION}` to sign it",
@@ -65,23 +76,31 @@ def _shown(g: grant.Grant, signer: str) -> str:
 
 
 def _contained(root: Path, revision: str) -> bool:
-    """Whether a branch on origin, freshly fetched, contains *revision*."""
-    done = run_network(_runner, root, ["git", "fetch", "--quiet", "--no-tags", "origin"])
-    if done.returncode != 0:
-        raise IsolationError("cannot fetch origin, so fr cannot tell which commits it holds")
-    listed = _runner(
-        [
-            "git",
-            "for-each-ref",
-            "--contains",
-            revision,
-            "--format=%(refname)",
-            "refs/remotes/origin/",
-        ],
-        cwd=root,
-        timeout=30,
-    )
-    return listed.returncode == 0 and bool((listed.stdout or "").strip())
+    """Whether a branch origin has now contains *revision*: its heads, fetched into a private
+    namespace (no stale or non-branch ref counts), removed again afterwards."""
+    scratch = f"refs/fr-grant-sign/{secrets.token_hex(6)}"
+    try:
+        done = run_network(
+            _runner,
+            root,
+            ["git", "fetch", "--quiet", "--no-tags", "--refmap=", "origin"]
+            + [f"+refs/heads/*:{scratch}/*"],
+        )
+        if done.returncode != 0:
+            raise IsolationError("cannot fetch origin, so fr cannot tell which commits it holds")
+        listed = _runner(
+            ["git", "--no-replace-objects", "for-each-ref", "--contains", revision]
+            + ["--format=%(refname)", f"{scratch}/"],
+            cwd=root,
+            timeout=30,
+        )
+        return listed.returncode == 0 and bool((listed.stdout or "").strip())
+    finally:
+        made = _runner(
+            ["git", "for-each-ref", "--format=%(refname)", f"{scratch}/"], cwd=root, timeout=30
+        )
+        for ref in (made.stdout or "").split():
+            _runner(["git", "update-ref", "-d", ref], cwd=root, timeout=30)
 
 
 @grant_app.command()

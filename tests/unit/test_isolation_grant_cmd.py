@@ -255,3 +255,71 @@ def test_sign_strips_control_characters_from_what_it_shows(
     _sign(req, key)
     screen = terminal.screen()
     assert "\x1b]0;" not in screen and "evil" in screen
+
+
+# ---------- phase 1 review ----------
+
+
+def test_p1_r10_a_commit_no_origin_branch_holds_any_more_is_refused(
+    origin: Origin, key: Path, terminal: Terminal
+) -> None:
+    _git(origin.root, "checkout", "-q", "-b", "feat/gone")
+    (origin.root / "g.txt").write_text("g\n")
+    _git(origin.root, "add", "-A")
+    _git(origin.root, "commit", "-qm", "gone")
+    gone = _git(origin.root, "rev-parse", "HEAD")
+    _git(origin.root, "push", "-q", "origin", "feat/gone")
+    _git(origin.root, "fetch", "-q", "origin")
+    _git(origin.root, "checkout", "-q", "feat/x")
+    _git(origin.bare, "branch", "-D", "feat/gone")
+    assert _git(origin.root, "rev-parse", "refs/remotes/origin/feat/gone") == gone
+    terminal.type("sign")
+    code, out, err = _sign(_request(origin, revision=gone), key)
+    assert code == 2 and "no branch on origin" in err, err
+    assert grant.WORD_PREFIX not in out
+    leftover = _git(origin.root, "for-each-ref", "--format=%(refname)", "refs/fr-grant-sign/")
+    assert leftover == ""
+
+
+def test_p1_r10_a_non_branch_ref_under_origin_does_not_count(
+    origin: Origin, key: Path, terminal: Terminal
+) -> None:
+    _git(origin.root, "checkout", "-q", "--detach")
+    (origin.root / "f.txt").write_text("f\n")
+    _git(origin.root, "add", "-A")
+    _git(origin.root, "commit", "-qm", "fork")
+    fork = _git(origin.root, "rev-parse", "HEAD")
+    _git(origin.root, "update-ref", "refs/remotes/origin/pr/7", fork)
+    _git(origin.root, "checkout", "-q", "feat/x")
+    terminal.type("sign")
+    code, _, err = _sign(_request(origin, revision=fork), key)
+    assert code == 2 and "no branch on origin" in err, err
+
+
+def test_p1_r11_request_outside_quiet_names_why(origin: Origin, cloud: None) -> None:
+    origin.push_config({"worker-signers": "# nobody\n"})
+    _git(
+        origin.root, "fetch", "-q", "origin", "+refs/heads/fr-config:refs/remotes/origin/fr-config"
+    )
+    code, out, err = _invoke("request")
+    assert code == 2 and "quiet" in err and grant.REQUEST_PREFIX not in out
+
+
+def test_p1_r14_request_for_a_missing_repo_is_a_clean_refusal(
+    origin: Origin, cloud: None, tmp_path: Path
+) -> None:
+    result = CliRunner().invoke(
+        app, ["isolation", "grant", "request", "--repo", str(tmp_path / "nope")]
+    )
+    assert result.exit_code == 2 and not isinstance(result.exception, OSError)
+
+
+def test_p1_r15_the_prompt_shows_each_value_escaped(
+    origin: Origin, key: Path, terminal: Terminal
+) -> None:
+    req = _request(origin, checkout="/home/user/wïdgets")
+    terminal.type("no")
+    _sign(req, key)
+    screen = terminal.screen()
+    assert '"/home/user/w\\u00efdgets"' in screen, screen
+    assert f'"{req.revision}"' in screen

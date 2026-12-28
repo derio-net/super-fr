@@ -23,8 +23,10 @@ import base64
 import binascii
 import json
 import os
+import posixpath
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -50,6 +52,10 @@ _SESSION_PREFIXES: Final = ("cse_", "session_")
 _TIMEOUT_S: Final = 30
 _SIGN_TIMEOUT_S: Final = 300
 """Signing may wait for the operator's passphrase at the terminal."""
+_MAX_WORD: Final = 16384
+"""A pasted word longer than this is no grant (a real one is about 2 KiB)."""
+_NO_REPLACE: Final = "--no-replace-objects"
+"""Every read of history judges the commits git holds, never a local replacement."""
 
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _REPO = re.compile(r"[a-z0-9][a-z0-9._-]*/[a-z0-9._-]+")
@@ -65,14 +71,20 @@ class GrantError(ValueError):
 def _text_field(name: str, value: object) -> str:
     if not isinstance(value, str) or not value:
         raise GrantError(f"field {name!r} must be a non-empty string")
-    if _CONTROL.search(value):
-        raise GrantError(f"field {name!r} holds a control character")
+    if _CONTROL.search(value) or not value.isprintable():
+        raise GrantError(f"field {name!r} holds a control or invisible character")
     if name == "repo" and not _REPO.fullmatch(value):
         raise GrantError(f"field 'repo' must be a lower-case owner/name, not {value!r}")
     if name == "revision" and not _SHA.fullmatch(value):
         raise GrantError(f"field 'revision' must be a full commit id, not {value!r}")
-    if name == "checkout" and not value.startswith("/"):
-        raise GrantError(f"field 'checkout' must be an absolute path, not {value!r}")
+    if name == "checkout" and (
+        not value.startswith("/")
+        or value.startswith("//")
+        or "  " in value
+        or posixpath.normpath(value) != value
+    ):
+        # Shown at the signing prompt: no padding, and one spelling per path.
+        raise GrantError(f"field 'checkout' must be a normalized absolute path, not {value!r}")
     if name == "branch" and (value.startswith("-") or " " in value or ".." in value):
         raise GrantError(f"field 'branch' is not a branch name: {value!r}")
     return value
@@ -98,10 +110,12 @@ def _unb64(word: str, prefix: str) -> Any:
     body = word[len(prefix) :].strip()
     if not body:
         raise GrantError(f"the {prefix} word is empty")
+    if len(body) > _MAX_WORD:
+        raise GrantError(f"the {prefix} word is longer than any grant")
     try:
         raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
         return json.loads(raw.decode())
-    except (binascii.Error, ValueError) as exc:
+    except (binascii.Error, ValueError, RecursionError) as exc:
         raise GrantError(f"the {prefix} word does not decode") from exc
 
 
@@ -292,21 +306,29 @@ def _out(run: Runner, root: Path, *args: str) -> str | None:
     return (done.stdout or "").strip() if done.returncode == 0 else None
 
 
+def branch_of(run: Runner, root: Path) -> str | None:
+    """The branch checked out at *root*, None when detached. The full ref, not `--short`,
+    which names `heads/<b>` when a tag shares the branch's name."""
+    ref = _out(run, root, "symbolic-ref", "--quiet", "HEAD")
+    return ref.removeprefix("refs/heads/") if ref and ref.startswith("refs/heads/") else None
+
+
 def facts(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -> Facts:
+    from fr.isolation.grant_signers import origin_repo
+
     root = Path(root)
     top = _out(run, root, "rev-parse", "--show-toplevel")
     checkout = Path(top).resolve() if top else root.resolve()
     dirs = (_out(run, checkout, "rev-parse", "--git-dir", "--git-common-dir") or "").split("\n")
     linked = len(dirs) != 2 or (checkout / dirs[0]).resolve() != (checkout / dirs[1]).resolve()
-    url = _out(run, checkout, "remote", "get-url", "origin")
 
     def descends(revision: str) -> bool | None:
         if not _SHA.fullmatch(revision):
             return None
-        if _out(run, checkout, "cat-file", "-e", f"{revision}^{{commit}}") is None:
+        if _out(run, checkout, _NO_REPLACE, "cat-file", "-e", f"{revision}^{{commit}}") is None:
             return None
         done = run(
-            ["git", "merge-base", "--is-ancestor", revision, "HEAD"],
+            ["git", _NO_REPLACE, "merge-base", "--is-ancestor", revision, "HEAD"],
             cwd=checkout,
             timeout=_TIMEOUT_S,
         )
@@ -314,10 +336,10 @@ def facts(root: Path, env: Mapping[str, str], run: Runner = subprocess_runner) -
 
     return Facts(
         session=session_of(env),
-        repo=repo_of(url) if url else None,
+        repo=origin_repo(checkout, env, run),  # the one rule `up` checks the signers with
         checkout=checkout,
         linked=linked,
-        branch=_out(run, checkout, "symbolic-ref", "--quiet", "--short", "HEAD"),
+        branch=branch_of(run, checkout),
         head=_out(run, checkout, "rev-parse", "--verify", "--quiet", "HEAD"),
         descends=descends,
     )
@@ -348,9 +370,9 @@ def request_text(req: Request) -> str:
         f"{req.word()}\n{req.readable()}\n"
         "The operator signs it on their own machine, from a clone of the repo:\n"
         f"  fr isolation grant sign --request <the word above> --key <private key> "
-        f"--session {req.session} --branch {req.branch}\n"
+        f"--session {shlex.quote(req.session)} --branch {shlex.quote(req.branch)}\n"
         "and pastes the line it prints back: "
-        f"fr isolation up --branch {req.branch} --grant <that line>"
+        f"fr isolation up --branch {shlex.quote(req.branch)} --grant <that line>"
     )
 
 
@@ -492,7 +514,7 @@ def drift(g: Grant, facts: Facts) -> str | None:
     if facts.branch is not None and facts.branch != g.branch:
         return (
             f"branch drift: the grant is for {g.branch!r} but HEAD is {facts.branch!r} "
-            f"(`git switch {g.branch}` to return)"
+            f"(`git switch {shlex.quote(g.branch)}` to return)"
         )
     descends = facts.descends(g.revision)
     if descends is None:

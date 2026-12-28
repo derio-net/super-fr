@@ -378,4 +378,76 @@ def test_facts_see_a_linked_worktree_and_a_detached_head(tmp_path: Path) -> None
 
 def test_a_proxied_origin_names_its_last_two_segments(tmp_path: Path) -> None:
     repo = _repo(tmp_path, "http://local_proxy@127.0.0.1:43210/git/Derio-Net/Widgets")
-    assert grant.facts(repo, {}).repo == "derio-net/widgets"
+    assert grant.facts(repo, {"CLAUDE_CODE_REMOTE": "true"}).repo == "derio-net/widgets"
+
+
+# ---------- phase 1 review ----------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/x/derio-net/widgets",
+        "git@gitlab.com:derio-net/widgets.git",
+        "http://local_proxy@127.0.0.1:43210/git/derio-net/widgets",  # outside a Cloud session
+    ],
+)
+def test_p1_r7_facts_use_the_strict_origin_rule(tmp_path: Path, url: str) -> None:
+    repo = _repo(tmp_path, url)
+    env = {} if "127.0.0.1" in url else {"CLAUDE_CODE_REMOTE": "true"}
+    assert grant.facts(repo, env).repo is None
+
+
+def test_p1_r13_a_tag_named_like_the_branch_still_names_it(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "https://github.com/derio-net/widgets")
+    _git(repo, "tag", "feat/x")
+    assert grant.facts(repo, {}).branch == "feat/x"
+
+
+def test_p1_r3_ancestry_ignores_replace_refs(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "https://github.com/derio-net/widgets")
+    first = _git(repo, "rev-parse", "HEAD")
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    _git(repo, *ident, "commit", "-q", "--allow-empty", "-m", "b")
+    head = _git(repo, "rev-parse", "HEAD")
+    orphan = _git(repo, *ident, "commit-tree", f"{head}^{{tree}}", "-m", "fake")
+    _git(repo, "replace", head, orphan)  # HEAD now "has no parent" through the replacement
+    assert grant.facts(repo, {}).descends(first) is True
+
+
+@pytest.mark.parametrize("body", ["[" * 100000 + "]" * 100000, "A" * 70000])
+def test_p1_r14_a_hostile_word_is_a_grant_error(body: str) -> None:
+    import base64
+
+    word = grant.WORD_PREFIX + base64.urlsafe_b64encode(body.encode()).decode()
+    with pytest.raises(GrantError):
+        grant.decode(word)
+
+
+@pytest.mark.parametrize(
+    "checkout",
+    [
+        "/home/user/widgets" + " " * 60 + "revision: abc",
+        "/home/user/widgets\u2028revision: abc".encode().decode("unicode_escape"),
+        "/home/user/wid\u200bgets".encode().decode("unicode_escape"),
+        "/home/user/../root",
+        "/home/user/widgets/",
+        "//home/user/widgets",
+    ],
+)
+def test_p1_r15_a_checkout_that_could_imitate_other_fields_is_refused(checkout: str) -> None:
+    with pytest.raises(GrantError, match="checkout"):
+        _request(checkout=checkout)
+
+
+def test_p1_r16_printed_commands_are_shell_quoted() -> None:
+    import shlex
+
+    req = _request(branch="x;id>$HOME", session="cse_a;b")
+    text = grant.request_text(req)
+    assert f"--branch {shlex.quote('x;id>$HOME')}" in text
+    assert f"--session {shlex.quote('cse_a;b')}" in text
+    assert "--branch x;id" not in text
+    g = Grant.issue(req, hours=1, now=NOW)
+    why = grant.drift(g, _facts(branch="main"))
+    assert why is not None and shlex.quote("x;id>$HOME") in why
