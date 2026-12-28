@@ -12,6 +12,7 @@ from fr.run.check_block import (
     called_unrelated,
     parse_fix_check,
     paths_in,
+    printed,
 )
 
 pytestmark = pytest.mark.own_artifacts
@@ -134,16 +135,27 @@ def test_the_block_is_the_last_fence_up_to_the_next_fence_line(
 
 
 @pytest.mark.parametrize(
-    ("path", "line", "said"),
+    ("paths", "line", "said"),
     [
-        ("src/unrelaté.py", r'note | "src/unrelat\303\251.py"', False),
-        ("src/unrelated é.py", 'note | "src/unrelated é.py"', False),
-        ("unrelated ", "src/other.py is unrelated", True),
-        ("unrelated ", "unrelated files: src/other.py", True),
+        (["src/unrelatedé.py"], r'note | "src/unrelated\303\251.py"', False),
+        (["src/unrelated é.py"], 'note | "src/unrelated é.py"', False),
+        (["src/unrelated a/unrelated.py", "a/unrelated.py"],
+         'note | "src/unrelated a/unrelated.py"', False),
+        (["unrelated "], "src/other.py is unrelated", True),
+        (["unrelated "], "unrelated files: src/other.py", True),
     ],
-)
+)  # fmt: skip
 def test_a_path_that_holds_the_word_is_taken_out_only_where_it_is_one(
-    path: str, line: str, said: bool
+    paths: list[str], line: str, said: bool
 ) -> None:
-    changed = Changed(("src/other.py", path))
+    changed = Changed(("src/other.py", *paths))
     assert bool(called_unrelated(line, changed)) is said
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["src/unrelated.py", "app/[unrelated]/page.tsx", "src/unrelated(1).py", "src/unrelated,x.py",
+     "unrelated-files", "src/my unrelated file.py", "is unrelated", "unrelated"],
+)  # fmt: skip
+def test_a_path_written_as_the_brief_lists_it_says_nothing(path: str) -> None:
+    assert not called_unrelated(f"note | {printed(path)}", Changed((path,)))

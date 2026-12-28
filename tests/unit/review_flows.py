@@ -181,7 +181,8 @@ class Flow:
         the diff, and gives each file the brief lists to a finding."""
         brief = self.briefs[start, end]
         shown = git(self.repo, "diff", "--no-renames", "--name-only", start, end).splitlines()
-        assert set(brief.files) <= set(shown), (brief, shown)
+        # The brief quotes a path that could be read as words; git does not.
+        assert {f.strip('"') for f in brief.files} <= {f.strip('"') for f in shown}, (brief, shown)
         return brief.lines(**states)
 
     def reviewer_return(self, *rows: str) -> str:

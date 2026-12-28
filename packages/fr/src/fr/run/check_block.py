@@ -221,8 +221,10 @@ def _git_quoted(path: str, *, ascii_only: bool) -> str:
 
 
 def printed(path: str) -> str:
-    """`path` on a line of its own, in a spelling `paths_in` reads."""
+    """`path` on a line of its own, in a spelling `paths_in` reads, and in quotes when a line
+    that names it could be read as calling something unrelated."""
     plain = path.isprintable() and path == path.strip() and path[:1] not in ("-", '"', "`")
+    plain = plain and (WORD not in path.lower() or _PLAIN_PATH.fullmatch(path) is not None)
     return path if plain else _git_quoted(path, ascii_only=False)
 
 

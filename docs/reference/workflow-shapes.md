@@ -312,7 +312,8 @@ one path or a comma-separated list per line, with or without a list dash, and af
 The word "unrelated" belongs only on that line: anywhere else in a block that is no valid answer
 it holds the round. That is so also in a block fr cannot parse, and in one with missing or
 misspelled commits, as long as it names no other commit. Naming a changed file whose path holds
-the word, such as `src/unrelated.py`, says nothing; put a path with spaces in double quotes.
+the word, such as `src/unrelated.py`, says nothing when it is written as the brief lists it: in
+double quotes where the bare name could be read as words, as `"src/my unrelated file.py"` could.
 
 A warning stands until the same checker gives a valid answer to the round, the change is taken
 back, or the review is reissued. A newer answer of that checker that is malformed, or about

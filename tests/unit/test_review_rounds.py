@@ -542,10 +542,13 @@ def test_a_warning_counts_whichever_checker_gives_it(phase: Flow, line: str) -> 
 
 @pytest.mark.parametrize("who", ["an executor", "an agent sent before the review"])
 def test_a_warning_from_an_agent_that_may_not_check_holds_nothing(phase: Flow, who: str) -> None:
-    kind = "super-fr:fr-phase-executor" if who == "an executor" else "general-purpose"
-    phase.session.dispatch("other-1", kind)
-    phase.session.answer("other-1", "Done.")
+    if who != "an executor":
+        phase.session.dispatch("other-1", "general-purpose")
+        phase.session.answer("other-1", "Done.")
     start, end = _with_other(phase)
+    if who == "an executor":
+        phase.session.dispatch("other-1", "super-fr:fr-phase-executor")
+        phase.session.answer("other-1", "Done.")
     _wrote(phase, "other-1", f"from: {start}", *WARNINGS["a field"], resume=True)
     _accepts(phase, "checker-1", start, end)
     _ok(phase.resolve(findings=_fixed(phase)))
@@ -557,7 +560,8 @@ def test_a_commit_range_in_a_warning_does_not_undo_it(phase: Flow, line: str) ->
     start, end = _with_other(phase)
     _wrote(phase, "checker-1", f"from: {start}", f"to: {end}", f"{{first}} | fixed | {FIX}",
            f"{line} came with 1234567..89abcde")  # fmt: skip
-    _wrote(phase, "checker-1", *_slip("another commit", start, end), resume=True)
+    _wrote(phase, "checker-1", f"from: {start}", f"to: {ELSEWHERE}", f"{{first}} | fixed | {FIX}",
+           "unrelated: none", resume=True)  # fmt: skip
     _accepts(phase, "checker-2", start, end)
     state = SAYS["unclear"] if "files" in line else SAYS["void"]
     _refused(phase, lambda: phase.resolve(findings=_fixed(phase)), state, "checker-1")
