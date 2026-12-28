@@ -29,10 +29,12 @@ from tests.unit.epic_root_repos import (
     EPIC_REL,
     Placed,
     commit_placement,
+    fetch_placement,
     placed,
     push_from,
     second_clone,
     shared_work,
+    unpublished_commit,
 )
 from tests.unit.fakes import FakeGhClient, FakeGhError
 from tests.unit.settings_repo import git, land_on_main, make_repo
@@ -1239,3 +1241,51 @@ def test_publication_lands_beside_another_sessions_unpublished_work(
     assert "nothing to change" in invoke(*PUBLISH)
     invoke("check", "demo")
     assert work.state() == before
+
+
+@pytest.mark.parametrize("how", ["file", "commit"])
+@pytest.mark.parametrize("yes", [False, True], ids=["preview", "--yes"])
+def test_an_unpublished_change_of_the_epic_is_named(
+    yes: bool,
+    how: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forge: FakeGhClient,
+) -> None:
+    """Review p1-r2 of batch-epic-write-isolation (its R5): never just "stale"."""
+    fixture = placed(paths.QUIET, tmp_path)
+    path = paths.epic_write_root(fixture.root) / EPIC_REL
+    commit_placement(fixture, {path: SIMPLE})
+    mine = SIMPLE.replace("The brief.", "Begun here.")
+    if how == "commit":
+        named = unpublished_commit(fixture, {path: mine})[:7]
+    else:
+        path.write_text(mine)
+        named = f"epics/{EPIC_REL}"
+    enter(fixture.root, monkeypatch)
+    message = invoke(*(PUBLISH if yes else ("publish", "demo")), code=2)
+    assert "epic demo has an unpublished change" in message and named in message
+    assert not forge.attempted_mutations
+
+
+def test_a_change_begun_during_publication_is_named_before_an_issue_is_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> None:
+    """The chart moved on the remote as well: the change here is still the one to name."""
+    fixture = placed(paths.QUIET, tmp_path)
+    path = paths.epic_write_root(fixture.root) / EPIC_REL
+    commit_placement(fixture, {path: SIMPLE})
+    other = second_clone(fixture, tmp_path)
+    login = forge.authenticated_login
+
+    def meanwhile() -> str:
+        push_from(other, fixture, {EPIC_REL: SIMPLE.replace("The brief.", "Theirs.")})
+        fetch_placement(fixture)
+        path.write_text(SIMPLE.replace("The brief.", "Begun here."))
+        return login()
+
+    monkeypatch.setattr(forge, "authenticated_login", meanwhile)
+    enter(fixture.root, monkeypatch)
+    message = invoke(*PUBLISH, code=2)
+    assert f"epics/{EPIC_REL} is uncommitted" in message, message
+    assert not forge.attempted_mutations

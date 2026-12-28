@@ -183,6 +183,9 @@ class Source:
                 reference = _at_ref(root, source.tip, rel)
                 if reference is None:
                     raise EpicError(f"missing {rel} on the fetched {branch} branch")
+                # a detached reader has no checkout that could hold a change
+                if publishing and paths.live_space(root) is not None:
+                    source.not_pending()
                 if publishing and reference != text.replace("\r\n", "\n"):
                     raise EpicError("dirty or stale epic source on the fr branch")
                 source.archived = slug in epic_root.closed(root)
@@ -259,6 +262,12 @@ class Source:
         if not same:
             raise EpicError("the epic source changed during publication; retry")
 
+    def not_pending(self) -> None:
+        """Refuse an unpublished change of this epic by name, before the chart is compared:
+        that change is what makes it differ, and "stale" would not say so."""
+        if (pending := epic_root.pending_on(self.root, self.slug)) is not None:
+            raise EpicError(pending)
+
     def can_save(self, project: PublicationProject | None) -> None:
         default = _default(self.root)
         # origin/HEAD can still point at the old default after a rename.
@@ -275,15 +284,14 @@ class Source:
         branch = _git(self.root, "branch", "--show-current").strip()
         if not branch or branch == default:
             raise EpicError("cannot save issue IDs on a detached or default branch")
-        self.unchanged()
         if self.placement == paths.QUIET:
-            if (pending := epic_root.pending_on(self.root, self.slug)) is not None:
-                raise EpicError(pending)
-        else:
-            if _at_ref(self.root, "HEAD", self.rel) != self.text.replace("\r\n", "\n") or _git(
-                self.root, "status", "--porcelain", "--", self.rel
-            ):
-                raise EpicError(f"commit {self.rel} first; cannot save IDs in a dirty epic")
+            self.not_pending()
+        self.unchanged()
+        if self.placement != paths.QUIET and (
+            _at_ref(self.root, "HEAD", self.rel) != self.text.replace("\r\n", "\n")
+            or _git(self.root, "status", "--porcelain", "--", self.rel)
+        ):
+            raise EpicError(f"commit {self.rel} first; cannot save IDs in a dirty epic")
 
     def save(self, role: str, identity: QualifiedIssue, project: PublicationProject) -> None:
         self.can_save(project)
