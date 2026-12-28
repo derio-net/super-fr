@@ -3,7 +3,7 @@ run: 2026-12-batch-quiet-closeout-handoff
 workflow: fr-goal@2
 branch: feat/batch-quiet-closeout-handoff
 started: '2026-12-28T00:27:53+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -237,8 +237,12 @@ steps:
           returned: '2026-12-28T18:56:47+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-28T18:58:00+00:00'
+    state: done
+    at: '2026-12-28T19:05:04+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-quiet-closeout-handoff--quiet-closeout-handoff'\
+      \ is 65 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -283,6 +287,10 @@ steps:
             predecessor: 9c4a0bfd16139fa8055b0c856166926b098d31e884b96fdfad3c352f7a86173b
             revision: 8c92cf83f7e127d4c333bae47965e015ed0aaf824d26b24b4c670b7d5553037a
             transitions: []
+            receipt: 8b07d6cbf89fab2bfd05a69bd7a794e8808e89aa275e828fd3267f801dcb8bbb
+            results: {}
+          returned: '2026-12-28T19:05:04+00:00'
+          outcome: done
   implement:
     state: pending
     members:
