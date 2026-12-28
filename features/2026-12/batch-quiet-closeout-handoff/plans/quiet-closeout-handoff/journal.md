@@ -91,3 +91,112 @@ PhaseReview read the whole diff against R1-R9 and ran 218 tests. FixCheck1 and F
 ### p1-r3-resolved · finding [fixed] · resolves p1-r3: The landed_head docstring and 01-fr-goal.md say a branch brought up to the default ref has no landed head only while the ref is there, but a recorded tip leaves it untold too (phase 1)
 
 0b9551fc1c: both texts name the recorded tip. Checked by FixCheck2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · The explainer says an unfinished run says wait; in its own workspace it names its next unit
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · The explainer says pickup and run status never write; the migration check before them may
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The explainer promises complete from the base checkout or a fresh clone without naming a placement
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · workflow-shapes.md and the change fragment say complete from any checkout; the checkout must be able to read the cursor
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · In its own workspace a delivered run says local only once the merged branch is deleted and pruned
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · The explainer says pickup refuses an unfinished delivery with exit 2; a schema-2 run prints its unit and exits 0
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · The shape file draws evidence as all heads, one source of landed_head and no other blocker
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · The explainer says the migration check runs before both commands; the --json reads skip it
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test matches a PR to its feature through a record's evidence alone
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · The evidence fallback for a feature with no head recorded before the merge is untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The byte-for-byte comparison of a delivered cursor is untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · A finished run whose cursor was never pushed is tested only under quiet
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-28T22:18:45+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The shape file omits that nothing else may block
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-28T22:18:45+00:00 -->
+### review-lenses · review · Lens review: 13 findings (docs-accuracy 8, tests 5), all fixed and checked
+
+LensDocs and LensTests read the whole diff, the second with mutations in a throwaway copy. FixCheck3 raised l-docs-accuracy-r8 and checked the first twelve fixes; FixCheck4 checked the last.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: The explainer says an unfinished run says wait; in its own workspace it names its next unit
+
+fce6aef057, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: The explainer says pickup and run status never write; the migration check before them may
+
+fce6aef057, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: The explainer promises complete from the base checkout or a fresh clone without naming a placement
+
+fce6aef057, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: workflow-shapes.md and the change fragment say complete from any checkout; the checkout must be able to read the cursor
+
+fce6aef057, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: In its own workspace a delivered run says local only once the merged branch is deleted and pruned
+
+fce6aef057, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: The explainer says pickup refuses an unfinished delivery with exit 2; a schema-2 run prints its unit and exits 0
+
+fce6aef057, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: The shape file draws evidence as all heads, one source of landed_head and no other blocker
+
+The shape file is redrawn, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: The explainer says the migration check runs before both commands; the --json reads skip it
+
+98a15c7e84, checked by FixCheck4
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test matches a PR to its feature through a record's evidence alone
+
+c23ced1863, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: The evidence fallback for a feature with no head recorded before the merge is untested
+
+c23ced1863, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The byte-for-byte comparison of a delivered cursor is untested
+
+c23ced1863, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: A finished run whose cursor was never pushed is tested only under quiet
+
+c23ced1863, checked by FixCheck3
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-28T22:18:45+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The shape file omits that nothing else may block
+
+The shape file is redrawn, checked by FixCheck3
