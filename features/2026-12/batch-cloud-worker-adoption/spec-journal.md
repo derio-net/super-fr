@@ -243,3 +243,6 @@ row_kinds:
 run_gate: security
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p2 created=2026-12-28T00:52:30+00:00 -->
+### phase-split-2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption-p2 · decision · review-size: the shell guards are a second engine on a trust boundary and need a review of their own, against a finished Python check
