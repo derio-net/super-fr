@@ -141,6 +141,23 @@ def test_the_live_head_of_a_branch_used_again_is_no_evidence(
         assert _on_fr(merged_repo) == []
 
 
+def test_a_pass_finds_its_feature_by_the_evidence_of_a_fast_forward(
+    pr: Any, merged_repo: Path
+) -> None:
+    """The record names the first commit that landed; the PR's head and merge commit are the
+    last, which only `evidence` holds."""
+    first, second = "a" * 40, "c" * 40
+    third = pr.prs[(REPO, 5)]["merge_commit"]
+    pr.prs[(REPO, 5)]["head_oid"] = third
+    _file(merged_repo, f"{OLD_X}/after-merge/merged.yaml",
+          f"- merged: {first}\n  evidence: [{first}, {second}, {third}]\n")  # fmt: skip
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]
+
+
 @pytest.mark.parametrize("own", [True, False], ids=["the branch used again", "another branch"])
 def test_a_feature_cut_from_the_merge_does_not_claim_it(
     pr: Any, merged_repo: Path, own: bool

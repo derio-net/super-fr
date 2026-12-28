@@ -365,6 +365,17 @@ def test_a_close_out_that_cannot_tell_the_landed_head_lists_evidence(
     assert set(record["evidence"]) == set(heads) and again not in record["evidence"]
 
 
+def test_a_close_out_of_a_feature_with_no_recorded_head_lists_its_live_one(
+    quiet: CleanProduct,
+) -> None:
+    quiet.feature("a", push=False)
+    head = git(quiet.root, "rev-parse", "feat/a").strip()
+    froot = _spec_side(quiet)
+    quiet.merge("a", ff=True)
+    record = _closed_twice(quiet, froot)[0]
+    assert "head" not in record and record["evidence"] == [head]
+
+
 def test_a_feature_closed_out_by_an_older_record_stays_closed(quiet: CleanProduct) -> None:
     _, second, _ = quiet.three_heads("a")
     froot = _spec_side(quiet)

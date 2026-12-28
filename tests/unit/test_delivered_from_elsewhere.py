@@ -78,12 +78,16 @@ class World:
     def cli(self, at: Path, *argv: str) -> Any:
         return _invoke(at, self.tmp / "shipped", [a.replace("$run", self.rid) for a in argv])
 
-    def publish(self) -> None:
-        """Commit what the feature holds on the placement branch and push it."""
+    def commit(self) -> Path:
+        """Commit what the feature holds on the placement branch; its checkout."""
         top = Path(git(self.fr, "rev-parse", "--show-toplevel").strip())
         git(top, "add", "-A", ".")
         git(top, "commit", "-q", "--allow-empty", "-m", "chore(fr): state")
-        git(top, "push", "-q", "origin", "HEAD")
+        return top
+
+    def publish(self) -> None:
+        """`commit`, pushed."""
+        git(self.commit(), "push", "-q", "origin", "HEAD")
         git(self.work, "fetch", "-q", "origin")
 
     def finish(self) -> None:
@@ -196,6 +200,8 @@ def test_a_delivered_stealth_run_is_complete_from_another_workspace(
     other = HostWorktreeTarget(world.work).up(profile=None, branch="feat/other", stealth=ref)
     _waits(world.unit(other.worktree), *ELSEWHERE)
     world.finish()
+    world.commit()
+    _waits(world.unit(other.worktree), *ELSEWHERE)
     world.publish()
     _complete(world.unit(other.worktree))
 
@@ -215,6 +221,28 @@ def test_a_delivered_repo_run_is_complete_from_main_after_its_merge(
     if gone:
         git(at, "push", "-q", "origin", "--delete", "feat/book")
     _complete(world.unit(at))
+
+
+def test_a_finished_repo_run_that_was_never_pushed_waits_on_another_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = _world(tmp_path, monkeypatch, "repo", "plan")
+    world.finish()
+    world.commit()
+    git(world.wt, "switch", "-q", "-c", "elsewhere")
+    _waits(world.unit(world.wt), "wrong product branch")
+
+
+def test_a_delivered_cursor_is_compared_byte_for_byte(planned: World) -> None:
+    """The cursor is one fr would write otherwise today: only its bytes say it is the pushed."""
+    planned.finish()
+    planned.publish()
+    ((_, cursor),) = layout_for(planned.wt).held("run").items()
+    cursor.write_text(cursor.read_text() + "# kept\n")
+    planned.commit()
+    _waits(planned.unit(planned.work), *ELSEWHERE)
+    planned.publish()
+    _complete(planned.unit(planned.work))
 
 
 def test_an_unfinished_run_keeps_every_blocker(quiet: World) -> None:
