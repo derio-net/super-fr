@@ -180,7 +180,54 @@ steps:
           reviewer: SpecReviewerTwo
           findings: s9,s10,s11,s12,s13,s14
   plan:
-    state: pending
+    state: running
+    at: '2026-12-28T18:29:22+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-28T18:29:22+00:00'
+          ticket:
+            id: 8ef13b87ca9f9555c31a19bcad3a39fdffd8c76326a945a9c706d00a6c1d3ca7
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-write-isolation
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-epic-write-isolation
+            effect: agent
+            inputs:
+              spec: 284c92cd54099a73bddd08abe4d598bcc582f93f9ffd3f3b83d9aa554eac524c
+            product_head: 3e9b6cf3836efd9fb30e2cfecf6a477cd77f26d8
+            code_tree: 06eb67c72c8c5cbb4dfa0f6421804fe7c1bb84bda32e3b545bb444719012245c
+            changes: []
+            predecessor: 7092d371e8c202b90cbb7d4a60e6a2fa0c8680b851766f459992f5caa982f981
+            revision: 0c0d88cb6c51d6d2a0434e2f916ca060cddc4da34aa16a1daf6260fe18829763
+            transitions: []
+          harness: omp
+          session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
   plan-review:
     state: pending
   implement:
