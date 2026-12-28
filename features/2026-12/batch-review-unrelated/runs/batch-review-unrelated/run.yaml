@@ -3,11 +3,14 @@ run: 2026-12-batch-review-unrelated
 workflow: fr-goal-light@2
 branch: feat/batch-review-unrelated
 started: '2026-12-28T00:27:05+00:00'
-cursor: brainstorm
+cursor: plan
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-28T00:28:41+00:00'
+    state: done
+    at: '2026-12-28T17:56:47+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: c97408b22e609bb2960afefeed6e1beb31be83a8a0f1ac0d1d9279185be1bffa
             revision: 2cc726bbbeba2a8d790955277b814aadbbecf8b88880c806a2b474df75786d76
             transitions: []
+            receipt: 0b4d3cef0fc0a1dd0994746b9d17c7b6ab5eb0612b035602dd3e78e8c7756656
+            results: {}
           harness: omp
           session: c3a22ece-62bc-47fe-bde1-de7f990511af
+          returned: '2026-12-28T17:56:47+00:00'
+          outcome: done
   plan:
     state: pending
   spec-plan-review:
