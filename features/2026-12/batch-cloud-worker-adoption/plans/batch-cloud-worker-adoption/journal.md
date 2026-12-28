@@ -737,3 +737,8 @@ The whole hook call is made again until the kill fires, at most 5 times; 100 run
 ### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/reference/hermes.md:16 says super-fr runs on three harnesses and omits omp, while docs/omp.md says four
 
 The sentence on the Hermes page is older than this change, which edits another part of that page.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved-2 created=2026-12-28T22:24:26+00:00 state=open resolves=l-docs-accuracy-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2298 -->
+### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2298] · resolves l-docs-accuracy-r6: docs/reference/hermes.md:16 says super-fr runs on three harnesses and omits omp, while docs/omp.md says four
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2298.
