@@ -3,7 +3,7 @@ run: 2026-12-batch-quiet-closeout-handoff
 workflow: fr-goal@2
 branch: feat/batch-quiet-closeout-handoff
 started: '2026-12-28T00:27:53+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-28T18:15:54+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-28T18:22:32+00:00'
+    state: done
+    at: '2026-12-28T18:46:50+00:00'
     units:
       step/spec-review:
         attempts:
@@ -160,11 +160,22 @@ steps:
             predecessor: c7bef4ee9bccdd69305b92deaa0f1ab99b050afd668b80bd1c334e106a9c0316
             revision: 3fc0194994660dd1a228f9390af766479fa9e9ef96536f508c411d301fca6490
             transitions: []
+            receipt: 5ea73e99940708df0c4c62caea121df3d3062cd2bf895222f9dc88f58f7e8912
+            results:
+              spec: 54d5a274938fe9bf20077cabf0bba582b03f30360e5f5d77a303058170b0bc98
+          agent: SpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
+          returned: '2026-12-28T18:45:47+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10
   plan:
     state: pending
   plan-review:
