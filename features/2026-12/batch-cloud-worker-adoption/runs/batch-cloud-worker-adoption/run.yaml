@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-worker-adoption
 workflow: fr-goal@2
 branch: feat/batch-cloud-worker-adoption
 started: '2026-12-28T00:31:23+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-28T00:41:46+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-28T00:42:25+00:00'
+    state: done
+    at: '2026-12-28T00:50:36+00:00'
     units:
       step/spec-review:
         attempts:
@@ -112,12 +112,22 @@ steps:
             - predecessor: a891f448b8b7c9449f50ece96edf614b6fcdf1c6d2dc9249a7adb7992bf3f011
               event: claim
               results: {}
+            receipt: 8995f11948bae5b85204d9838f9da26a64332130d51e9f575cf77075e9705587
+            results:
+              spec: e83e512823b1a7d7602a15f8689047c08c0dfb8941711e25cfbf44d0bb85d368
           agent: SpecReviewer2289
           agent_type: fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+          returned: '2026-12-28T00:50:07+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReviewer2289
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
   plan:
     state: pending
   plan-review:
