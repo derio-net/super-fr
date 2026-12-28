@@ -619,7 +619,7 @@ steps:
           fix_checks: 1:FixCheck3:fc4a5bff9692..fce6aef057e3;2:FixCheck4:fce6aef057e3..98a15c7e84a4
   deliver:
     state: running
-    at: '2026-12-28T22:19:18+00:00'
+    at: '2026-12-28T22:57:40+00:00'
     units:
       step/deliver:
         attempts:
@@ -677,6 +677,60 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2297
+          harness: omp
+          session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
+          returned: '2026-12-28T22:57:40+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-28T22:57:40+00:00'
+          ticket:
+            id: f1d6e6d25369ee28603a3caa71ed2ae83b16c3a246bc0cb72cc9831f7e8c1f9c
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-closeout-handoff
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-quiet-closeout-handoff
+              plan: plan:2026-12-batch-quiet-closeout-handoff--quiet-closeout-handoff
+            effect: agent
+            inputs:
+              spec: 6383f67eb453cdeae46b7fa70f7da1bd5860b3cd98a6870238178f7bc66b3818
+              plan: 6664fd41d485254a4b26a5cb4aca685a7e97af96874d59f67930ae4873cb12f9
+            product_head: fbe9248647c961c491be530bebe1630b710bdaeb
+            code_tree: 01e6fbfde60776d611b68e77e657712c1e859ac766078ad9b0fb97278b2cea4c
+            changes: []
+            predecessor: a7473f48349966ec9e089c5033a8f45b58126fa177213bfcb898957d47a7decb
+            revision: e487ce2ca6a10910486d4ab9d72d3920a3d4942adae9d763a02dac3f3a8371e7
+            transitions: []
           harness: omp
           session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
 execution:
