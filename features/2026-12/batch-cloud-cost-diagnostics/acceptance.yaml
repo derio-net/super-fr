@@ -1,0 +1,60 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-cloud-cost-diagnostics
+repo: derio-net/super-fr
+rows:
+  - id: usage-missing-price-explained
+    capability: usage
+    acceptance: For a run with tokens but no dollars, an operator reads in fr run cost,
+      fr usage report and the pull request why the price is missing, or that no reason
+      was recorded, and that a dollar budget cannot be checked.
+    origin:
+    - spec:2026-12-batch-cloud-cost-diagnostics#R1
+    - spec:2026-12-batch-cloud-cost-diagnostics#R3
+    - spec:2026-12-batch-cloud-cost-diagnostics#R4
+    - spec:2026-12-batch-cloud-cost-diagnostics#R6
+    - spec:2026-12-batch-cloud-cost-diagnostics#R7
+    - spec:2026-12-batch-cloud-cost-diagnostics#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/usage-unpriced-reasons.sh
+    issues:
+    - derio-net/super-fr#2288
+  - id: usage-price-recoverable
+    capability: usage
+    acceptance: An operator who reads a run's cost later, with or without the original
+      transcript, is told whether the amount can still be found, and never sees their
+      own session's spend charged to the run.
+    origin:
+    - spec:2026-12-batch-cloud-cost-diagnostics#R3
+    - spec:2026-12-batch-cloud-cost-diagnostics#R5
+    - spec:2026-12-batch-cloud-cost-diagnostics#R7
+    - spec:2026-12-batch-cloud-cost-diagnostics#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/usage-unpriced-reasons.sh
+    issues:
+    - derio-net/super-fr#2288
+  - id: usage-partial-price-withheld
+    capability: usage
+    acceptance: A resumed session whose recorded price is older than its last work,
+      or that used a model the harness could not price, shows its tokens and no dollars
+      until a complete price can be read.
+    origin:
+    - spec:2026-12-batch-cloud-cost-diagnostics#R2
+    - spec:2026-12-batch-cloud-cost-diagnostics#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/usage-unpriced-reasons.sh
+    issues:
+    - derio-net/super-fr#2288
