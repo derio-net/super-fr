@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fr.artifacts import paths
@@ -167,15 +168,23 @@ def test_a_second_writer_that_waited_too_long_says_why(
     assert epic_root.commit_epic(fixture.root, build, "outer", retry=True) is None
 
 
-def test_a_fetch_that_loses_the_tracking_ref_is_made_again(tmp_path: Path) -> None:
-    """Every session fetches into one ref: git refuses the loser, and nobody else is at fault."""
-    fixture, _ = _seeded(paths.QUIET, tmp_path)
+def test_a_fetch_that_loses_the_tracking_ref_is_made_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every session fetches into one ref: git refuses the loser, and nobody else is at fault.
+    The other holds the ref until this one has lost it once."""
+    fixture, other = _seeded(paths.QUIET, tmp_path)
     h = epic_root.home(fixture.root)
+    tip = push_from(other, fixture, {EPIC_REL: EPIC.replace("The brief.", "Theirs.")})
     git_dir = Path(git(h.worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")[:-1])
     lock = git_dir / f"{h.tracking}.lock"
     lock.write_text("")
-    freed = subprocess.Popen(["/bin/sh", "-c", f"sleep 0.3; rm '{lock}'"])
-    try:
-        assert epic_root.fetch(h) == fixture.tip()
-    finally:
-        freed.wait()
+    lost: list[float] = []
+
+    def released(seconds: float) -> None:
+        lost.append(seconds)
+        lock.unlink()
+
+    monkeypatch.setattr(epic_root, "time", SimpleNamespace(sleep=released))
+    assert epic_root.fetch(h) == tip
+    assert len(lost) == 1

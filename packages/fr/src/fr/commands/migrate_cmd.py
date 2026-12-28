@@ -210,7 +210,17 @@ def artifacts_cmd(
     if path and adopt:
         err_console.print("[red]--path and --adopt do not combine:[/red] adoption is per plan.")
         raise typer.Exit(2)
-    _ensure_placement_checkout(repo_root)
+    stale = _ensure_placement_checkout(repo_root)
+    if stale is not None:
+        # Migrating it as it stands would leave changes that the next sync cannot pass. The
+        # epic root is written on the published tip, whatever this clone holds.
+        err_console.print(
+            f"[red]this feature's artifacts are not migrated:[/red] {escape(stale)}",
+            soft_wrap=True,
+        )
+        if not path:
+            _migrate_epic_root(repo_root, yes=yes)
+        raise typer.Exit(2)
     try:
         with migration_lock(lock_path(repo_root)) as acquired:
             if not acquired:
@@ -302,18 +312,32 @@ def artifacts_cmd(
         raise typer.Exit(2)
 
 
-def _ensure_placement_checkout(repo_root: Path) -> None:
+def _ensure_placement_checkout(repo_root: Path) -> str | None:
     """Make the placement branch's checkout when there is none yet: the old settings copy is
     read there (`fr.config.migrate.settings_roots`), and without it a repository whose only
-    switch is the old one would read as current. A detached HEAD makes none (R24)."""
-    from fr.artifacts.paths import outside_repo, placement_home, space_for
-    from fr.placement.quiet import branch_of
+    switch is the old one would read as current. A detached HEAD makes none (R24).
+
+    A stealth clone that is there is brought to the tracking branch's tip, where another host may
+    have migrated the same files: why it cannot be, or None. Somebody's unfinished rebase in it
+    is left alone, which a sync would abort."""
+    from fr.artifacts.paths import STEALTH, outside_repo, placement_home, space_for
+    from fr.placement.quiet import branch_of, fr_worktree_problem
+    from fr.settings import SettingsError
 
     placement = outside_repo(repo_root)
     if placement is None or branch_of(repo_root) is None:
-        return
-    if placement_home(repo_root, placement) is None:
+        return None
+    there = placement_home(repo_root, placement)
+    if there is None:
         space_for(repo_root)
+    elif placement == STEALTH:
+        try:
+            if (problem := fr_worktree_problem(there, dirty=False)) is not None:
+                return problem
+            space_for(repo_root)
+        except SettingsError as e:
+            return str(e)
+    return None
 
 
 def _epic_root(repo_root: Path) -> Path | None:

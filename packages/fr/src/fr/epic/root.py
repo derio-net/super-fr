@@ -188,8 +188,10 @@ def _private(h: Home) -> Iterator[Path]:
         raise EpicRootRefused(_public(f"{e}; nothing was written", h)) from e
     except BaseException as e:
         e.args = tuple(_public(a, h) if isinstance(a, str | Path) else a for a in e.args)
-        if isinstance(e, OSError) and isinstance(e.filename, str | Path):
-            e.filename = _public(e.filename, h)
+        if isinstance(e, OSError):  # a failed rename has two
+            for name in ("filename", "filename2"):
+                if isinstance(path := getattr(e, name), str | Path):
+                    setattr(e, name, _public(path, h))
         raise
 
 
@@ -327,7 +329,8 @@ def _stage(checkout: Path, epic_root: Path, files: Sequence[Path]) -> list[str]:
         rels.append(path.relative_to(checkout.resolve()).as_posix())
     if not rels:
         return []
-    added = _git(checkout, "--literal-pathspecs", "add", "--all", "--", *rels)
+    add = ("--literal-pathspecs", "add", "--all", "--", *rels)
+    added = _git(checkout, *scratch.SCRATCH_GIT_CONFIG, *add)
     if added.returncode != 0:
         raise EpicRootRefused(f"cannot stage the epic root's change: {_words(added)}")
     staged = _git(checkout, "diff", "--cached", "--name-only", "--no-renames", "-z")

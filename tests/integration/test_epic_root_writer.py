@@ -12,15 +12,18 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr import scratch
 from fr.artifacts import paths
 from fr.cli import app
 from fr.epic.root import SCRATCH_PREFIX, EpicRootRefused, commit_epic
-from fr.git_policy.boundaries import Receipt
+from fr.git_policy.boundaries import Receipt, marker
 from fr.placement import quiet, stealth
+from fr.triage import gitseam
 from typer.testing import CliRunner
 
 from tests.unit.epic_root_repos import (
@@ -422,7 +425,11 @@ def test_no_epic_command_needs_the_shared_worktree(
         result = CliRunner().invoke(
             app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(fixture.root)}
         )
-        assert result.exit_code == 0, (argv, result.output, result.exception)
+        # under stealth the feature's own part of a migration needs the clone synced
+        feature_too = argv[0] == "migrate" and kind == paths.STEALTH
+        assert result.exit_code == (2 if feature_too else 0), (argv, result.output)
+        if feature_too:
+            assert "epic root" not in result.output, "the epic root's part is not refused"
         if "render" in argv:
             assert "a finding" in result.output
     assert "a finding" in fixture.show(fixture.rel("demo/journal.md"))
@@ -491,7 +498,8 @@ def test_it_runs_no_hook_of_the_repository(kind: str, tmp_path: Path) -> None:
     common = git(_worktree(fixture), "rev-parse", "--path-format=absolute", "--git-common-dir")
     hooks = Path(common.strip()) / "hooks"
     hooks.mkdir(exist_ok=True)
-    for name in ("post-checkout", "pre-commit", "commit-msg", "post-commit", "post-merge"):
+    for name in ("post-checkout", "pre-commit", "commit-msg", "post-commit", "post-merge",
+                 "post-index-change"):  # fmt: skip
         (hooks / name).write_text(f"#!/bin/sh\necho {name} >> {tmp_path}/hooks-ran\n")
         (hooks / name).chmod(0o755)
     commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
@@ -524,3 +532,126 @@ def test_a_link_for_the_epic_root_is_refused_by_its_name(kind: str, tmp_path: Pa
         commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
     assert SCRATCH_PREFIX not in str(caught.value)
     assert not (tmp_path / "notes").exists()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_no_path_of_an_os_error_names_the_private_checkout(kind: str, tmp_path: Path) -> None:
+    """Review p1-r6: a failed rename prints two."""
+    fixture = placed(kind, tmp_path)
+
+    def build(epic_root: Path) -> list[Path]:
+        os.replace(epic_root / "no.md", epic_root / "yes.md")
+        return []
+
+    with pytest.raises(FileNotFoundError) as caught:
+        commit_epic(fixture.root, build, "chore(epic): a note", retry=True)
+    assert str(caught.value).endswith("'epics/no.md' -> 'epics/yes.md'")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_write_of_several_epics_is_refused_for_any_of_them(kind: str, tmp_path: Path) -> None:
+    fixture = placed(kind, tmp_path)
+    unpublished_commit(fixture, {paths.epic_write_root(fixture.root) / "zz/epic.md": "mine\n"})
+    tip = fixture.tip()
+
+    def build(epic_root: Path) -> list[Path]:
+        written = [epic_root / slug / "epic.md" for slug in ("aa", "zz")]
+        for path in written:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("migrated\n")
+        return written
+
+    with pytest.raises(EpicRootRefused, match="epic zz has an unpublished change"):
+        commit_epic(fixture.root, build, "chore(epic): migrate", retry=False)
+    assert fixture.tip() == tip
+
+
+# --- what holds while others work at the same moment (review p1-r9) ----------------------------
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_tracking_ref_is_never_set_back(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another session fetches a newer tip between this write's push and its own record of it."""
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    other, wt = second_clone(fixture, tmp_path), _worktree(fixture)
+    push = gitseam.push_ref_cas
+
+    def then_a_newer_tip(*args: Any, **kwargs: Any) -> bool:
+        landed = push(*args, **kwargs)
+        push_from(other, fixture, {"theirs/epic.md": "newer\n"})
+        git(wt, "fetch", "-q", "origin")
+        return landed
+
+    monkeypatch.setattr(gitseam, "push_ref_cas", then_a_newer_tip)
+    assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert git(wt, "rev-parse", f"refs/remotes/origin/{fixture.branch}").strip() == fixture.tip()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_shared_worktree_stays_while_a_publication_is_unconfirmed(
+    kind: str, tmp_path: Path
+) -> None:
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    wt = _worktree(fixture)
+    head = git(wt, "rev-parse", "HEAD")
+    publishing = marker(wt)
+    publishing.parent.mkdir(parents=True, exist_ok=True)
+    publishing.write_text(f"key {head.strip()}")
+    assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert git(wt, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_commit_of_the_same_epic_that_a_rebase_has_not_reached_refuses(
+    kind: str, tmp_path: Path
+) -> None:
+    fixture = placed(kind, tmp_path)
+    here = paths.space_for(fixture.root).root / OTHERS / "evidence/a.md"
+    commit_placement(fixture, {here: "published\n"})
+    unpublished_commit(fixture, {here: "mine\n"})
+    waiting = unpublished_commit(fixture, {paths.epic_write_root(fixture.root) / NOTE: "mine\n"})
+    push_from(second_clone(fixture, tmp_path), fixture, {f"../{OTHERS}/evidence/a.md": "theirs\n"})
+    wt = _worktree(fixture)
+    git(wt, "fetch", "-q", "origin")
+    with pytest.raises(subprocess.CalledProcessError):
+        git(wt, "rebase", f"origin/{fixture.branch}")
+    with pytest.raises(EpicRootRefused, match=waiting[:7]):
+        commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert fixture.rel(NOTE) not in fixture.files()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_change_that_another_command_was_only_moving_does_not_refuse(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It holds the lock while its files look changed, and is done when this write has it."""
+    fixture = placed(kind, tmp_path)
+    moving = paths.epic_write_root(fixture.root) / NOTE
+    moving.parent.mkdir(parents=True)
+    moving.write_text("half moved\n")
+    held = quiet.worktree_held
+
+    @contextmanager
+    def once_it_is_done(worktree: Path, *, wait: bool) -> Iterator[bool]:
+        with held(worktree, wait=wait) as got:
+            if wait:
+                moving.unlink()
+            yield got
+
+    monkeypatch.setattr(quiet, "worktree_held", once_it_is_done)
+    assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_tip_in_the_old_layout_is_refused(kind: str, tmp_path: Path) -> None:
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    other = second_clone(fixture, tmp_path)
+    tip = push_from(other, fixture, {"../features/feat__old/OWNER": "feat/old\n"})
+    with pytest.raises(EpicRootRefused, match="old layout"):
+        commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert fixture.tip() == tip
