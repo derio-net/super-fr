@@ -141,7 +141,10 @@ def detached_worktree(repo_root: Path, commit: str, prefix: str) -> Iterator[Pat
             "TMPDIR to a directory that can be written"
         ) from e
     try:
-        run_git(repo_root, "worktree", "add", "-q", "--detach", str(path), commit)
+        try:
+            run_git(repo_root, "worktree", "add", "-q", "--detach", str(path), commit)
+        except ScratchError as e:  # it is gone when this is read
+            raise ScratchError(str(e).replace(str(path), "<a temporary checkout>")) from e
         yield path
     finally:
         _remove(repo_root, path, prefix)

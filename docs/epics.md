@@ -417,7 +417,9 @@ changed the epic, `publish` stops. Any other refusal stops the command at once.
 
 Each write is on the remote as a whole, or not at all. A write that does not land leaves nothing in
 the placement worktree. If git is stopped during step 6, that worktree can have only a part of the
-new files. fr then prints a warning that says which commit landed and what to put back.
+new files. fr then prints a warning that says which commit landed. If step 6 changed files, the
+warning names them, so that you can put them back. It does not name a file that a session had
+changed before.
 
 `publish --yes` makes one write for each issue number. If it stops, the numbers that it saved
 before stay on the remote.
@@ -434,8 +436,9 @@ there it pushes only the code.
 
 **What refuses a write.** fr refuses to write an epic while the placement worktree holds an
 unpublished change below `epics/<slug>/`. That is a file that is not committed, or a commit that
-is not on the remote. The message names the epic, and the file or the commit. Publish or discard
-that change, then run the command again. An unpublished change of a different epic refuses nothing.
+is not on the remote. The message names the epic, and the file or the commit. The session that made
+that change must publish it or take it back. Then run the command again. An unpublished change of a
+different epic refuses nothing.
 
 **What a read shows.** `check`, `status`, `render`, and `fr journal render` and `check` with
 `--scope epic` show an epic as last fetched from the placement branch. So you see a decision

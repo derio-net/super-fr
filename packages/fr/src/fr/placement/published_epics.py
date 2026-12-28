@@ -11,6 +11,7 @@ Nothing here moves a ref, a file or an index of the checkout."""
 
 from __future__ import annotations
 
+import errno
 import functools
 import hashlib
 import json
@@ -143,7 +144,9 @@ def _lay(tmp: Path, checkout: Path, base: str, top: str, published: str, own: li
 
 def _copy_here(src: Path, dst: Path, slug: str) -> None:
     """Copy the epic *slug* as it is in the shared checkout. Another session may take a file
-    away meanwhile: then once more. `ViewUnreachable` naming the file that cannot be copied."""
+    away meanwhile: then once more. `ViewUnreachable` naming the file that cannot be read, and
+    nothing to do to it: it may be all there is of a change. A copy that cannot be written is the
+    `OSError` that `unconverted.kept_copy` tells of the temporary directory."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     for left in (1, 0):
         try:
@@ -160,10 +163,15 @@ def _copy_here(src: Path, dst: Path, slug: str) -> None:
                 shutil.rmtree(dst, ignore_errors=True)
                 continue
             path, why = stuck[0] if stuck else (src, e)
+            if any(f"[Errno {number}]" in str(why) for number in _NO_ROOM):
+                raise OSError(str(why)) from e
             raise ViewUnreachable(
-                f"epic {slug} has an unpublished change here, and {path} cannot be read ({why}): "
-                "remove that file or make it readable"
+                f"epic {slug} has an unpublished change here, and {path} cannot be read ({why})"
             ) from e
+
+
+_NO_ROOM = (errno.ENOSPC, errno.EDQUOT, errno.EROFS)
+"""What only a write fails with. `shutil` gives an error as its text."""
 
 
 def clear() -> None:

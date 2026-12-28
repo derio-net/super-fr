@@ -484,6 +484,7 @@ def test_unpublished_work_on_the_same_epic_refuses_by_name(
     with pytest.raises(EpicRootRefused, match="epic notes has an unpublished change") as caught:
         commit_epic(fixture.root, _writer("two\n"), "chore(epic): a note", retry=True)
     assert named in str(caught.value) and SCRATCH_PREFIX not in str(caught.value)
+    assert "discard" not in str(caught.value), "it may be another session's"
     assert fixture.tip() == tip
     assert git(wt, "status", "--porcelain=v2", "--branch") == before
 
@@ -722,7 +723,11 @@ def test_a_killed_move_forward_is_said_and_the_write_counts(
     kind: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fixture = placed(kind, tmp_path)
+    theirs = paths.space_for(fixture.root).root / OTHERS / "evidence/a.md"
+    commit_placement(fixture, {theirs: "published\n"})
     _with_a_filter(fixture, tmp_path, 'kill -9 "$git"')
+    theirs.write_text("a session is writing this\n")
+    theirs.with_name("new.md").write_text("and this\n")
     sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
     assert sha == fixture.tip()
     said = capsys.readouterr().err
@@ -731,6 +736,9 @@ def test_a_killed_move_forward_is_said_and_the_write_counts(
     assert str(wt) in said and "was not moved" in said
     lock = Path(git(wt, "rev-parse", "--absolute-git-dir").strip()) / "index.lock"
     assert lock.exists() and str(lock) in said
+    # what to put back is what this changed, and nothing of a session's
+    assert fixture.rel("notes/a-first.md") in said
+    assert "evidence/a.md" not in said and "new.md" not in said
 
 
 def test_a_slow_move_forward_is_not_cut(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -841,3 +849,49 @@ def test_a_repository_of_the_same_directory_name_is_not_written(
     assert result.exit_code == 2, result.output
     assert "worktree of another repository" in " ".join(result.output.split())
     assert [f.tip() for f in fixtures] == tips
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("why", ["lock", "signature"])
+def test_a_move_that_changed_nothing_gives_no_advice_about_a_file(
+    why: str, kind: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Lens l-errors-r7: git stops before it looks at the files, and the one that differs is
+    another session's, whose only copy a person would undo."""
+    fixture = placed(kind, tmp_path)
+    here = paths.space_for(fixture.root).root / OTHERS / "evidence/a.md"
+    commit_placement(fixture, {here: "published\n"})
+    push_from(second_clone(fixture, tmp_path), fixture, {f"../{OTHERS}/evidence/a.md": "theirs\n"})
+    here.write_text("mine\n")
+    wt = _worktree(fixture)
+    lock = Path(git(wt, "rev-parse", "--absolute-git-dir").strip()) / "index.lock"
+    if why == "lock":
+        lock.write_text("")
+    else:
+        git(wt, "config", "merge.verifySignatures", "true")
+    sha = commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    said = capsys.readouterr().err
+    assert sha is not None and f"landed as {sha[:12]}" in said and "was not moved" in said
+    assert ("index.lock" if why == "lock" else "signature") in said, "git's words"
+    assert "put" not in said and "a.md" not in said and "no git runs there" not in said
+    assert here.read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_private_checkout_that_cannot_be_made_is_not_named_by_its_path(
+    kind: str, tmp_path: Path
+) -> None:
+    """Lens l-errors-r8: git fails while it writes the files, and the directory is gone."""
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    wt = _worktree(fixture)
+    push_from(second_clone(fixture, tmp_path), fixture, {"notes/x.broken": "x\n"})
+    git(wt, "fetch", "-q", "origin")
+    common = git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    (Path(common) / "info").mkdir(exist_ok=True)
+    (Path(common) / "info/attributes").write_text("*.broken filter=broken\n")
+    git(wt, "config", "filter.broken.smudge", "false")
+    git(wt, "config", "filter.broken.required", "true")
+    with pytest.raises(EpicRootRefused, match="worktree add") as caught:
+        commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert SCRATCH_PREFIX not in str(caught.value) and "x.broken" in str(caught.value)

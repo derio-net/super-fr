@@ -412,15 +412,24 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
 
 def kept_copy(key: tuple[str, ...], fill: Callable[[Path], None]) -> Path:
     """The directory of this process that *fill* filled for *key*, made at the first question
-    and removed at the exit (or by whoever collects them, `MADE`)."""
+    and removed at the exit (or by whoever collects them, `MADE`). An `OSError` of *fill* is
+    taken for one of that directory: `ViewUnreachable` naming the temporary directory."""
     if key in _LAYOUTS and _LAYOUTS[key].is_dir():
         return _LAYOUTS[key]
-    tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-")).resolve()
-    _COPIES.add(tmp)
+    tmp: Path | None = None
     try:
+        tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-")).resolve()
+        _COPIES.add(tmp)
         fill(tmp)
-    except BaseException:
-        forget_copy(tmp)
+    except BaseException as e:
+        if tmp is not None:
+            forget_copy(tmp)
+        if isinstance(e, OSError):
+            why = str(e).replace(str(tmp), "<a temporary copy>")
+            raise ViewUnreachable(
+                f"cannot make a copy in the temporary directory ({why}): free space there, or set "
+                "TMPDIR to a directory that can be written"
+            ) from e
         raise
     if (made := MADE.get()) is not None:
         made.append(tmp)

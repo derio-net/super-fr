@@ -267,8 +267,8 @@ def _pending(h: Home, slug: str) -> str | None:
     if what is None:
         return None
     return (
-        f"epic {slug} has an unpublished change in {h.worktree} ({what}): publish or discard "
-        "that change first"
+        f"epic {slug} has an unpublished change in {h.worktree} ({what}): the session that made "
+        "it has to publish it or take it back first"
     )
 
 
@@ -292,12 +292,13 @@ def _move_forward(h: Home, tip: str) -> None:
             and _git(h.worktree, "merge-base", "--is-ancestor", "HEAD", tip).returncode == 0
         ):
             interrupted: KeyboardInterrupt | None = None
+            before = _changed_there(h)
             try:
                 broke_off, interrupted = _uncut(h.worktree, *merge)
             except OSError as e:
                 broke_off = f"could not run git: {e}"
             if broke_off and not any(words in broke_off for words in _IN_THE_WAY):
-                print(_half_moved(h, tip, broke_off), file=sys.stderr)
+                print(_not_moved(h, tip, broke_off, before), file=sys.stderr)
             if interrupted is not None:
                 print(f"fr: the epic's change has landed as {tip[:12]}", file=sys.stderr)
                 raise interrupted
@@ -333,19 +334,53 @@ def _uncut(cwd: Path, *args: str) -> tuple[str, KeyboardInterrupt | None]:
     return said or f"git ended with {done.returncode}", interrupted
 
 
-def _half_moved(h: Home, tip: str, why: str) -> str:
-    """What to say of a move forward that broke off."""
-    at = f"git -C {h.worktree}"
+@dataclass(frozen=True)
+class _There:
+    """What is changed in the shared worktree against its HEAD."""
+
+    files: frozenset[str]
+    lock: Path
+    """The lock file of its index."""
+    locked: bool
+
+
+def _changed_there(h: Home) -> _There | None:
+    """None when git cannot say it: then nothing is known of what a move forward did there."""
+    status = ("--no-renames", "--untracked-files=all")
+    try:
+        git_dir = _git(h.worktree, "rev-parse", "--absolute-git-dir")
+        said = _git(h.worktree, *NO_ORDER_FILE, "status", "--porcelain", "-z", *status)
+    except EpicRootRefused:
+        return None
+    if git_dir.returncode or said.returncode:
+        return None
+    lock = Path(git_dir.stdout.strip()) / "index.lock"
+    return _There(frozenset(e[3:] for e in said.stdout.split("\0") if e), lock, lock.exists())
+
+
+def _not_moved(h: Home, tip: str, why: str, before: _There | None) -> str:
+    """What to say of a move forward that broke off. A file is named, with what to do about it,
+    only when the new tip changes it and nobody had changed it before (*before*): the others are
+    a session's, and may be all there is of its work."""
     text = (
         f"fr: warning: the epic's change has landed as {tip[:12]}, but the shared worktree "
-        f"{h.worktree} was not moved to it ({why}). Files that `{at} diff --name-only HEAD "
-        f"{tip[:12]}` lists and `{at} status` shows as changed were left by this, not by a "
-        "session: put them back as they are at HEAD"
+        f"{h.worktree} was not moved to it ({why})"
     )
-    git_dir = _git(h.worktree, "rev-parse", "--absolute-git-dir").stdout.strip()
-    lock = Path(git_dir) / "index.lock"
-    if git_dir and lock.exists():
-        text += f". First remove {lock} when no git runs there: every write there waits for it"
+    after = _changed_there(h)
+    if before is None or after is None:
+        return text
+    listed = ("diff-tree", "-r", "--name-only", "--no-renames", "-z", "HEAD", tip)
+    try:
+        moved = _git(h.worktree, *listed)
+    except EpicRootRefused:  # the rest is still to be said
+        return text
+    mine = sorted((after.files - before.files) & set(moved.stdout.split("\0")))
+    if after.locked and not before.locked:
+        text += f". It left {after.lock}, which stops every git write there: remove that file"
+        text += " when no git runs in the worktree"
+    if mine:
+        text += f". It left these files half moved; put them back as they are at HEAD: {mine[0]}"
+        text += "".join(f", {name}" for name in mine[1:])
     return text
 
 

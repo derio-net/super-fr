@@ -4,6 +4,7 @@ stealth fixtures; git is never mocked."""
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import subprocess
@@ -249,6 +250,7 @@ def test_a_file_that_cannot_be_copied_is_named_and_no_traceback(
         assert not isinstance(result.exception, OSError), (argv, result.exception)
         assert result.exit_code == 2 and "epics/demo/pipe" in result.output, (argv, result.output)
         assert "fr-artifacts-" not in result.output, argv
+        assert "remove" not in result.output, "the file may be all there is of a change"
 
 
 def test_a_file_that_goes_while_it_is_copied_is_left_out(
@@ -300,3 +302,32 @@ def test_a_broken_epic_is_named_as_on_the_branch(
     said = " ".join(result.output.split())
     assert result.exit_code == 2, said
     assert f"epics/side/{broken}" in said and "fr-artifacts-" not in said, said
+
+
+@pytest.mark.parametrize("where", ["this epic's copy", "the published ones"])
+def test_a_full_temporary_directory_is_named_and_no_file_of_the_epic(
+    where: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r9: nothing is wrong with the source, which may be all there is of it."""
+    fixture, _ = _behind(paths.QUIET, tmp_path)
+    mine = paths.epic_write_root(fixture.root) / EPIC_REL
+    mine.write_text(EPIC.replace("The brief.", "Begun here."))
+    copytree, write = shutil.copytree, Path.write_bytes
+
+    def full(_src: Any, dst: Any) -> Any:
+        raise OSError(errno.ENOSPC, "No space left on device", str(dst))
+
+    def full_there(path: Path, data: bytes) -> int:
+        return full(None, path) if "fr-artifacts-" in str(path) else write(path, data)
+
+    if where == "this epic's copy":
+        monkeypatch.setattr(
+            shutil, "copytree", lambda a, b, **kw: copytree(a, b, copy_function=full, **kw)
+        )
+    else:
+        monkeypatch.setattr(Path, "write_bytes", full_there)
+    result = _fr(fixture, monkeypatch, "epic", "status", "demo", "--offline")
+    said = " ".join(result.output.split())
+    assert result.exit_code == 2, (said, result.exception)
+    assert "No space left on device" in said and "TMPDIR" in said, said
+    assert "cannot be read" not in said and "remove" not in said, said
