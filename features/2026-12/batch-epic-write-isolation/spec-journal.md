@@ -185,3 +185,8 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-epic-write-isolation--epic-write-isolation-p1 created=2026-12-28T18:30:49+00:00 -->
+### tier-2026-12-batch-epic-write-isolation--epic-write-isolation-p1 · decision · hard: it replaces the one writer of a directory every session of a host shares, and changes the push replay
+
+Concurrency, git worktree state of other sessions and the reader layout are all touched; a wrong step can lose somebody else's unpublished work.
