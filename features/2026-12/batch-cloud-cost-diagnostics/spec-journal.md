@@ -268,3 +268,10 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-28T21:41:23+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the candidate walk exercises every requested case against the installed build before merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
