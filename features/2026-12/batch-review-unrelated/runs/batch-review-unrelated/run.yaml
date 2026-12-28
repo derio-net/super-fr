@@ -234,6 +234,8 @@ steps:
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: c3a22ece-62bc-47fe-bde1-de7f990511af
+          returned: '2026-12-28T18:16:48+00:00'
+          outcome: abandoned
   plan-review:
     state: pending
   implement:
