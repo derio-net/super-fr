@@ -237,3 +237,213 @@ Open after 3 rounds of review, known open defects, for close-out to file where f
 ### p1-r18-resolved · finding [out-of-scope] · resolves p1-r18: `alone` no longer sees another commit given as `to commit: <other>`, `to <other>` or a range with backticks around each end, so a warning about that commit holds this round (phase 1)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-review-unrelated-2f7559985542.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · The page says fr takes each checker's last valid answer, but without a warning the newest answer decides, even a malformed one
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · The page says a path containing the word says nothing by being named, but an unchanged path such as src/unrelated.py holds the round
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The page says a wider round is offered only for a forgotten file, but it is for a change that also fixes an unnamed finding; the void bullet omits both ways on
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · A held warning with a wrong from: and the right to: is released once its checker answers about another commit and a second checker accepts
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · The page omits that list items after `unrelated: none` are its value and void the round, and that a line with a bar or a key ends the value
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · The page says a warning stands until one of three things happens, but a second checker's answer releases it when the first checker's transcript is lost
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · A warning that holds a foreign commit range is dropped once its checker answers about another commit, so a second checker's acceptance passes the review (checkers.py:327)
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · A changed file named like the warning's words (`unrelated files`, `is unrelated`, `unrelated ` with a trailing space) erases the warning before the word test (check_block.py:341-371)
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · A warning on the opening fence line is no longer read, so the block counts as a slip that a second checker replaces (check_block.py:404-407)
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-security-r4 · finding [open] (reviewer: in scope) · The docs promise that the word anywhere in the block holds the round and that an answer about another commit releases nothing, which r1 to r3 disprove (workflow-shapes.md:304-316)
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test covers a warning with missing commits from an agent that may not check the round; dropping either eligibility check for it goes unnoticed
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · No test lists a changed path under `unrelated:` in a block malformed for another reason; a word test that ignores list items loses that warning unnoticed
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · Every tested warning comes from the first checker; code that ignores a warning from a later checker passes
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · No test has a warning in a block that never closes; ignoring the word there goes unnoticed
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The word in capitals is tested only as the `unrelated:` key; a case-sensitive word test on other lines passes
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The path rules of R4 (upper case, git-quoted spelling, whole match, longest first) can each be removed without a test failing
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · The void advice "its last valid answer" is asserted nowhere, and a round voided by a warning is no longer tested against taking the change back or abandoning
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · The regression test for l-security-r1 passes with the fix reverted, because its second answer names only the round's own commits and no foreign one
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-28T23:46:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · The page asks for quotes only around a path with spaces, but an unquoted changed path such as app/[unrelated]/page.tsx or src/unrelated(1).py, as the brief lists it, now also holds the round
+
+As returned by the lens reviewer or the fix checker, with the failing input in its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5 created=2026-12-28T23:46:07+00:00 state=open review_scope=out -->
+### l-security-r5 · finding [open] (reviewer: out of scope) · A warning already refused on is released when the transcript of its checker becomes unreadable and a second checker accepts
+
+rounds.classify answers a round from a whole answer before it looks at what it could not read, and a refusal leaves no trace of the warning in the cursor.
+
+<!-- fr:journal kind=decision scope=plan id=quoted-paths-that-read-as-words created=2026-12-28T23:46:07+00:00 -->
+### quoted-paths-that-read-as-words · decision · The brief quotes a changed path that holds the word and could be read as words; bare, it holds the round
+
+R4 says that naming such a path does not hold a round. A file called `is unrelated` would then hide a warning, and whoever is under review names the files. So R4 holds for a path as the brief lists it: in quotes where the bare name has a space, or neither a slash nor an extension.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-28T23:46:07+00:00 -->
+### lens-review-1 · review · Lens review: docs accuracy, security and tests, with two fix checks
+
+LensDocs, LensSecurity and LensTests read the whole diff and raised 18 findings, LensChecker1 two more. 19 in scope are fixed and checked; one is older than this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: The page says fr takes each checker's last valid answer, but without a warning the newest answer decides, even a malformed one
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: The page says a path containing the word says nothing by being named, but an unchanged path such as src/unrelated.py holds the round
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: The page says a wider round is offered only for a forgotten file, but it is for a change that also fixes an unnamed finding; the void bullet omits both ways on
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: A held warning with a wrong from: and the right to: is released once its checker answers about another commit and a second checker accepts
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: The page omits that list items after `unrelated: none` are its value and void the round, and that a line with a bar or a key ends the value
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: The page says a warning stands until one of three things happens, but a second checker's answer releases it when the first checker's transcript is lost
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: A warning that holds a foreign commit range is dropped once its checker answers about another commit, so a second checker's acceptance passes the review (checkers.py:327)
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: A changed file named like the warning's words (`unrelated files`, `is unrelated`, `unrelated ` with a trailing space) erases the warning before the word test (check_block.py:341-371)
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: A warning on the opening fence line is no longer read, so the block counts as a slip that a second checker replaces (check_block.py:404-407)
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-security-r4 -->
+### l-security-r4-resolved · finding [fixed] · resolves l-security-r4: The docs promise that the word anywhere in the block holds the round and that an answer about another commit releases nothing, which r1 to r3 disprove (workflow-shapes.md:304-316)
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test covers a warning with missing commits from an agent that may not check the round; dropping either eligibility check for it goes unnoticed
+
+Fixed; confirmed by LensChecker2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: No test lists a changed path under `unrelated:` in a block malformed for another reason; a word test that ignores list items loses that warning unnoticed
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: Every tested warning comes from the first checker; code that ignores a warning from a later checker passes
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: No test has a warning in a block that never closes; ignoring the word there goes unnoticed
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The word in capitals is tested only as the `unrelated:` key; a case-sensitive word test on other lines passes
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The path rules of R4 (upper case, git-quoted spelling, whole match, longest first) can each be removed without a test failing
+
+Fixed; confirmed by LensChecker2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: The void advice "its last valid answer" is asserted nowhere, and a round voided by a warning is no longer tested against taking the change back or abandoning
+
+Fixed; confirmed by LensChecker1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: The regression test for l-security-r1 passes with the fix reverted, because its second answer names only the round's own commits and no foreign one
+
+Fixed; confirmed by LensChecker2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-28T23:46:07+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: The page asks for quotes only around a path with spaces, but an unquoted changed path such as app/[unrelated]/page.tsx or src/unrelated(1).py, as the brief lists it, now also holds the round
+
+Fixed; confirmed by LensChecker2.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5-resolved created=2026-12-28T23:46:07+00:00 state=open resolves=l-security-r5 out_of_scope=true -->
+### l-security-r5-resolved · finding [out-of-scope] · resolves l-security-r5: A warning already refused on is released when the transcript of its checker becomes unreadable and a second checker accepts
+
+The order in rounds.classify and the cursor are as on main; the docs page now says that a lost transcript loses the warning.
