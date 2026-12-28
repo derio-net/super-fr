@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-worker-adoption
 workflow: fr-goal@2
 branch: feat/batch-cloud-worker-adoption
 started: '2026-12-28T00:31:23+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -712,8 +712,11 @@ steps:
           findings: p1-docs-stale,p2-guard-cost,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-approval-awk
           fix_checks: 1:Phase2FixCheckA:cac2553a2c61..794a2a82f52e;2:Phase2FixCheckB:794a2a82f52e..06045d0ea59b;3:Phase2FixCheckC:06045d0ea59b..ee4924f77349;4:Phase2FixCheckD:ee4924f77349..e6c5cdf6d54c
   journal-check:
-    state: running
-    at: '2026-12-28T20:05:24+00:00'
+    state: done
+    at: '2026-12-28T20:05:42+00:00'
+    exit: 0
+    stdout: |
+      3 out-of-scope finding(s): p1-r24, p2-r14, p2-approval-awk
     units:
       step/journal-check:
         attempts:
@@ -758,6 +761,10 @@ steps:
             predecessor: 69953d6b140f288fc7f35421e28b41198ea98ae3d3a6b32098e7b8674d73f0a2
             revision: ec69231b3284bf6f427542f9939174aeb6bfac53a9e2f62c3ce230a7fd4d30e2
             transitions: []
+            receipt: 31b08eba84c9995036ae2fd41cf4ecfcb8a74b82ed559aa8c8a571103f2704ec
+            results: {}
+          returned: '2026-12-28T20:05:42+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
