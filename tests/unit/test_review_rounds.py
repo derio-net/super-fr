@@ -395,6 +395,12 @@ WARNINGS = {
     "own file, then a bar": [
         "{first} | done | src/fix.py", "unrelated:", f"- {ACCEPTANCE}", "- src/other.py | a flag",
     ],
+    "a list in a malformed block": [
+        "{first} | done | src/fix.py", "unrelated:", "- src/other.py",
+    ],
+    "capitals in prose": [
+        "{first} | fixed | src/fix.py", "unrelated: none", "src/other.py is Unrelated",
+    ],
     "a dated path": ["{first} | fixed | src/fix.py", "unrelated: db/20261228_add.py"],
 }  # fmt: skip
 
@@ -503,10 +509,75 @@ def test_a_warning_stands_until_its_checker_answers_validly(
     _ok(resolve())
 
 
-def test_a_held_round_is_released_by_taking_the_change_back(phase: Flow) -> None:
+@pytest.mark.parametrize("where", ["never closed", "opening line", "closing line"])
+def test_a_warning_beside_a_fence_holds_the_round(phase: Flow, where: str) -> None:
     start, end = _with_other(phase)
-    _wrote(phase, "checker-1", f"from: {start}", f"to: {end}", *WARNINGS["a dash"])
+    said = "src/other.py is unrelated"
+    opening, inside, closing = {
+        "never closed": ("", f"\n{said}", ""),
+        "opening line": (f" {said}", "", "```\n"),
+        "closing line": ("", "", f"``` {said}\n"),
+    }[where]
+    block = f"from: {start}\nto: {end}\n{phase.first} | fixed | {FIX}\nunrelated: none{inside}"
+    phase.session.dispatch("checker-1", "general-purpose")
+    phase.session.answer(
+        "checker-1",
+        f"Checked.\n\n```fix-check{opening}\n{block}\n{closing}\n```review-findings\nnone\n```\n",
+    )
+    _accepts(phase, "checker-2", start, end)
+    _refused(phase, lambda: phase.resolve(findings=_fixed(phase)), SAYS["unclear"], said)
+
+
+@pytest.mark.parametrize(
+    "line", ["unrelated: none\nsrc/other.py is unrelated", f"unrelated: {OTHER}"]
+)
+def test_a_warning_counts_whichever_checker_gives_it(phase: Flow, line: str) -> None:
+    start, end = _with_other(phase)
+    _accepts(phase, "checker-1", start, end)
+    _wrote(phase, "checker-2", f"from: {start}", f"to: {end}", f"{{first}} | fixed | {FIX}", line)
+    state = SAYS["unclear"] if "none" in line else SAYS["void"]
+    said = _refused(phase, lambda: phase.resolve(findings=_fixed(phase)), state, "checker-2: ")
+    assert "checker-1: " not in said
+
+
+@pytest.mark.parametrize("who", ["an executor", "an agent sent before the review"])
+def test_a_warning_from_an_agent_that_may_not_check_holds_nothing(phase: Flow, who: str) -> None:
+    kind = "super-fr:fr-phase-executor" if who == "an executor" else "general-purpose"
+    phase.session.dispatch("other-1", kind)
+    phase.session.answer("other-1", "Done.")
+    start, end = _with_other(phase)
+    _wrote(phase, "other-1", f"from: {start}", *WARNINGS["a field"], resume=True)
+    _accepts(phase, "checker-1", start, end)
+    _ok(phase.resolve(findings=_fixed(phase)))
+
+
+@pytest.mark.parametrize("line", [f"unrelated: {OTHER}", "unrelated files: src/other.py"])
+def test_a_commit_range_in_a_warning_does_not_undo_it(phase: Flow, line: str) -> None:
+    """The warning names the round's commits, and one more beside them."""
+    start, end = _with_other(phase)
+    _wrote(phase, "checker-1", f"from: {start}", f"to: {end}", f"{{first}} | fixed | {FIX}",
+           f"{line} came with 1234567..89abcde")  # fmt: skip
+    _wrote(phase, "checker-1", *_slip("another commit", start, end), resume=True)
+    _accepts(phase, "checker-2", start, end)
+    state = SAYS["unclear"] if "files" in line else SAYS["void"]
+    _refused(phase, lambda: phase.resolve(findings=_fixed(phase)), state, "checker-1")
+
+
+@pytest.mark.parametrize(
+    ("form", "ways"),
+    [
+        ("a dash", (SAYS["unclear"], "its last valid one")),
+        ("voided", (SAYS["void"], "its last valid answer")),
+    ],
+)
+def test_a_warning_is_released_by_taking_the_change_back(
+    phase: Flow, form: str, ways: tuple[str, str]
+) -> None:
+    start, end = _with_other(phase)
+    lines = WARNINGS.get(form, [f"{{first}} | fixed | {FIX}", f"unrelated: {OTHER}"])
+    _wrote(phase, "checker-1", f"from: {start}", f"to: {end}", *lines)
     _wrote(phase, "checker-1", *_slip("malformed", start, end), resume=True)
+    _refused(phase, phase.resolve, *ways, "ake the whole change back", "--abandoned")
     commit(phase.repo, {FIX: None, OTHER: None}, "undo")
     _ok(phase.resolve(findings=((phase.first, "in", "refuted"),)))
 
@@ -549,7 +620,8 @@ OWN = "docs/acceptance/unrelated.yaml"
             )
         ),
         ({}, ["unrelated:", f"p1-r9 | fixed | {FIX}"]),
-        ({SPACED: "1\n"}, [f"{{first}} | still open | {SPACED}", "unrelated: none"]),
+        ({SPACED: "1\n"}, [f'{{first}} | still open | "{SPACED}"', "unrelated: none"]),
+        ({"src/Unrelated.py": "1\n"}, ["note | src/Unrelated.py", "unrelated: none"]),
         ({OWN: "1\n"}, [f"note: {OWN} is fr's", "unrelated: none"]),
         ({OWN: "1\n"}, [f"unrelated: {OWN}"]),
     ],
@@ -586,6 +658,12 @@ def test_an_unclosed_block_does_not_take_in_the_findings_after_it(phase: Flow) -
         ({UNRELATED_FILE: "1\n"}, f"{UNRELATED_FILE} is unrelated"),
         ({"unrelated": "1\n"}, "{first} | still open | src/fix.py, unrelated"),
         ({"a": "1\n"}, "a is unrelated"),
+        ({UNRELATED_FILE: "1\n"}, "note | src/unrelated.pyx"),
+        ({SPACED: "1\n"}, f"note | {SPACED}"),
+        *(
+            ({name: "1\n"}, f"src/other.py {name}")
+            for name in ("unrelated files", "is unrelated", "unrelated.")
+        ),
     ],
 )
 def test_a_path_with_the_word_hides_no_warning(

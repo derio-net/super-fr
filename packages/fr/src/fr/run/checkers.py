@@ -324,7 +324,7 @@ def read_round(
                     )
                 elif any(a.at < opened and round_.answered_by(a.text) for a in answers):
                     refused.append(who_counts_refusal("stale", agent, check=True))
-                if not any(a.alone(round_) for a in since):
+                if not any(a.alone(round_) or a.about(round_) for a in since):
                     continue
             if child not in others:
                 if ours:

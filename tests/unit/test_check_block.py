@@ -5,7 +5,14 @@ calls unrelated, in any form (spec 2026-12-batch-review-unrelated R1)."""
 from __future__ import annotations
 
 import pytest
-from fr.run.check_block import FixCheckBlockError, block_text, parse_fix_check, paths_in
+from fr.run.check_block import (
+    Changed,
+    FixCheckBlockError,
+    block_text,
+    called_unrelated,
+    parse_fix_check,
+    paths_in,
+)
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -124,3 +131,19 @@ def test_the_block_is_the_last_fence_up_to_the_next_fence_line(
     text: str, body: str | None, closed: bool
 ) -> None:
     assert block_text(text) == (None if body is None else (body, closed))
+
+
+@pytest.mark.parametrize(
+    ("path", "line", "said"),
+    [
+        ("src/unrelaté.py", r'note | "src/unrelat\303\251.py"', False),
+        ("src/unrelated é.py", 'note | "src/unrelated é.py"', False),
+        ("unrelated ", "src/other.py is unrelated", True),
+        ("unrelated ", "unrelated files: src/other.py", True),
+    ],
+)
+def test_a_path_that_holds_the_word_is_taken_out_only_where_it_is_one(
+    path: str, line: str, said: bool
+) -> None:
+    changed = Changed(("src/other.py", path))
+    assert bool(called_unrelated(line, changed)) is said

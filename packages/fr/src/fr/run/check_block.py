@@ -27,6 +27,9 @@ _RANGE_END: Final = re.compile(
     rf"|(?<=\.\.)[0-9a-f]{{{_COMMIT_PREFIX},}}(?![\w/-])"
 )
 """A commit at either end of a range (`a..b`, `main...b`)."""
+_PLAIN_PATH: Final = re.compile(r"(?=.*(?:/|\.\w))[\w./@+-]+")
+"""A path that cannot be read as words of a sentence: whoever names the files under review
+could else call one `is unrelated`."""
 _COMMIT_KEY: Final = re.compile(r"\W*(?:from|to|commits?|range)\W*:", re.IGNORECASE)
 """How a line begins whose value is commits."""
 WORD: Final = "unrelated"
@@ -334,16 +337,17 @@ def called_unrelated(text: str, changed: Changed) -> list[str]:
     """The lines of a block's `text` that say the word "unrelated", in any case (R2, R4): no
     plain none; an `unrelated:` line, with the lines that are its value (R1), when that names
     more than fr's own files; any other line once the changed paths and fr's own that hold the
-    word, and are more than it, are taken out of it. A line with a `|` right under an
-    `unrelated:` that names nothing is no value (it may be a finding's), yet it says the word
-    when it begins with a changed path."""
+    word are taken out of it, those that cannot be read as prose or stand in quotes. A line
+    with a `|` right under an `unrelated:` that names nothing is no value (it may be a
+    finding's), yet it says the word when it begins with a changed path."""
     known = (*changed.code, *changed.own)
     hiding = sorted(
         {
             spelling
             for path in known
-            if WORD in path.lower() and path.lower() != WORD
+            if WORD in path.lower()
             for spelling in _spellings(path)
+            if spelling.startswith('"') or _PLAIN_PATH.fullmatch(spelling)
         },
         key=len,
         reverse=True,
@@ -397,14 +401,21 @@ def amounts_to(
 def block_text(text: str) -> tuple[str, bool] | None:
     """The text of the LAST ```fix-check block of `text`, and whether its fence closes; None
     when there is none. It ends at the next line that opens or closes any fence, so a block
-    that never closes holds no fence after it; three backticks inside a line end nothing."""
+    that never closes holds no fence after it; three backticks inside a line end nothing. What
+    stands beside its fences, where nothing belongs, is part of the text of a block that is
+    then not closed, so that no warning is lost there."""
     openings = list(_OPENING.finditer(text))
     if not openings:
         return None
     opening, _, rest = text[openings[-1].end() :].partition("\n")
     end = _FENCE_LINE.search(rest)
-    closed = end is not None and not end[1].strip() and not opening.strip()
-    return (rest[: end.start()] if end else rest), closed
+    after = end[1].strip() if end else ""
+    body = rest[: end.start()] if end else rest
+    if end is not None and not after and not opening.strip():
+        return body, True
+    # One word after a fence is the name of the next block.
+    beside = f"{opening}\n" if opening.strip() else ""
+    return beside + body + (after if " " in after else ""), False
 
 
 def parse_fix_check(text: str) -> CheckBlock | None:
