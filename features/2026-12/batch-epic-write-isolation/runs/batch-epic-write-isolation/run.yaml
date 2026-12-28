@@ -240,8 +240,8 @@ steps:
           returned: '2026-12-28T18:31:14+00:00'
           outcome: done
   plan-review:
-    state: failed
-    at: '2026-12-28T18:31:46+00:00'
+    state: running
+    at: '2026-12-28T18:36:42+00:00'
     exit: 2
     stdout: ''
     units:
@@ -294,6 +294,47 @@ steps:
             reason: command exited 2
           returned: '2026-12-28T18:31:46+00:00'
           outcome: failed
+        - dispatched: '2026-12-28T18:36:42+00:00'
+          ticket:
+            id: 741889cfb5844aeb597ade42265b4e96411f9f4b5019731f5d20b865c6768d96
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-write-isolation
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-epic-write-isolation
+              plan: plan:2026-12-batch-epic-write-isolation--epic-write-isolation
+            effect: command
+            inputs:
+              spec: 2fac8f48b791dd6af69d0df73a322e46d5668ba1538149ecb5f7e105fc112d27
+              plan: f2ae4e7a52b305a3eed459234b06accae56a9bf3af8af33acf9df6214492b923
+            product_head: 3e9b6cf3836efd9fb30e2cfecf6a477cd77f26d8
+            code_tree: 06eb67c72c8c5cbb4dfa0f6421804fe7c1bb84bda32e3b545bb444719012245c
+            changes: []
+            predecessor: 7808b1222017f88d3ebef111f2e9fe1f61cd7bb8cfc1d1cac3b3529081db8318
+            revision: cb7d007916f037710a273d2d4cc09f096480f2d730b04229e6884cb46b860448
+            transitions: []
   implement:
     state: pending
     members:
