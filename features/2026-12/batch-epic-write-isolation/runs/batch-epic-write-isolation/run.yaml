@@ -240,8 +240,10 @@ steps:
           returned: '2026-12-28T18:31:14+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-28T18:31:29+00:00'
+    state: failed
+    at: '2026-12-28T18:31:46+00:00'
+    exit: 2
+    stdout: ''
     units:
       step/plan-review:
         attempts:
@@ -286,6 +288,12 @@ steps:
             predecessor: 5270056de470c655fd4878dd41ac83565b8f9755cf47abe639fddd0a80e99264
             revision: 8da5a2778558b5c6ba3b92c88e5411d0b0d063a46ee432ac16df2775f7c77789
             transitions: []
+            receipt: 12d729ccd1b3cd92013e5ac1a67cf85dc6e2c0e1ae940d4766b090e1d0e19e03
+            results: {}
+            refusal: failed
+            reason: command exited 2
+          returned: '2026-12-28T18:31:46+00:00'
+          outcome: failed
   implement:
     state: pending
     members:
