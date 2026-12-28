@@ -16,9 +16,20 @@ rows:
     - spec:2026-12-batch-quiet-closeout-handoff#R3
     - spec:2026-12-batch-quiet-closeout-handoff#R4
     - spec:2026-12-batch-quiet-closeout-handoff#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_merged.py#test_the_landed_head_is_the_merged_one_whatever_order_the_heads_come_in
+      - super-fr:tests/unit/test_placement_merged.py#test_the_landed_head_is_told_from_a_fresh_clone_with_no_branch_ref
+      - super-fr:tests/unit/test_placement_merged.py#test_the_landed_head_stays_when_the_branch_moves_on
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_close_out_records_the_head_that_landed
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_close_out_that_cannot_tell_the_landed_head_lists_evidence
+      - super-fr:tests/unit/test_closeout_planless_post.py#test_a_proven_landed_head_is_the_landing_and_no_forge_is_asked
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_quiet_closeout_handoff
+    status: ci
+    notes: The landed head per merge topology, both record shapes and the tester's landing
+      are CI tests; the scenario runs the installed build from a fresh clone
+    verify: candidate
     scenario: tests/scenarios/quiet-closeout-handoff.sh
   - id: pickup-delivered-is-complete
     capability: run pickup
