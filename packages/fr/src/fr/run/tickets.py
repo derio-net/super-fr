@@ -452,7 +452,8 @@ def decide(
     record = state.steps[owner.id]
     step, key, item = next_unit(source, state, owner)
     requirements, supplied = _requirements(state, shape, owner, step)
-    inputs = collect(source, state, tuple(n for n in requirements if n not in supplied))
+    taken = tuple(n for n in requirements if n not in supplied)
+    inputs = collect(source, state, taken)
     fields = execution(shape)
     changes = contract_changes(state, fields)
     contract = digest(fields)
@@ -466,6 +467,13 @@ def decide(
     blockers, drift, ineligible = _blockers(
         source, state, owner, key, inputs, attempt, changes, contract, None if waits else code
     )
+    delivered = False
+    if remote and finished(state, shape) and inputs.misplaced and blockers == [*inputs.problems]:
+        # Another checkout than the run's: its inputs too were looked for in the wrong feature.
+        theirs = inputs.delivered(source, state)
+        read = collect(theirs, state, taken) if theirs else inputs
+        if delivered := not read.problems:
+            inputs, blockers, drift = read, [], Drift((), False, False, ())
     checking = code if waits else None
     action, executor, wake = _next_action(
         state, shape, owner, step, key, bool(held), ticket is not None, blockers, checking
@@ -533,6 +541,8 @@ def decide(
             terms["remote_ready"] = False
         if supplied:
             terms["publication"] = "external inputs: " + ", ".join(supplied)
+        if delivered:  # nothing is left to dispatch
+            terms.update(remote_ready=False, publication="published")
     return Decision(
         owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible
     )
