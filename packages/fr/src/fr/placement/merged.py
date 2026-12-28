@@ -15,7 +15,9 @@ and its ORDER come from its code branch's merge into the product's default ref.
   `refs/remotes/<remote>/<b>`, the remote the default ref names) plus the heads fr
   recorded for it: the `heads` of `feature.yaml` (appended by `fr push`; after the merge, a
   `head` in its merge records) and the product heads stealth recorded in a run's `heads.json`. The
-  recorded ones are owned evidence that outlives the branch's refs (review p5-r3).
+  recorded ones are owned evidence that outlives the branch's refs (review p5-r3). Those on
+  the default ref are evidence of the merge, in no promised order: which one landed is
+  `MergedFeature.landed_head`, never a position among them.
 - **Merged (git)** iff at least one head holds a commit of the feature's own and is
   reachable from the default ref: a true merge or a fast-forward. **Order**: the
   first-parent commit of the default ref that introduced the earliest such head, ties
@@ -42,7 +44,7 @@ and its ORDER come from its code branch's merge into the product's default ref.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -117,6 +119,12 @@ class MergedFeature:
     adoption_commit: str | None = None
     """Pushed placement snapshot at this branch's merge, when it adopted a waiting spec
     whose original rows already stand at `rows_at`. Only additions belong to this merge."""
+    landed_head: str | None = None
+    """The head the merge landed at, set only from proof; None when it cannot be told. A forge's
+    merge has its PR's, a corroborated record the one it names. A git merge has the second
+    parent of the two-parent commit that introduced the feature, when that parent entered there
+    and was recorded before any merge record, and that commit is itself no known head (then a
+    fast-forward landed a merge the branch made)."""
 
 
 Landed = Callable[[str | None, Sequence[str], Sequence["CacheRecord"]], int | None]
@@ -441,6 +449,18 @@ class _Line:
         said = next((r for r in reversed(records) if _corroborated(self, r, base, owned)), None)
         return self.index[said.merged] if said is not None else None
 
+    def merged_parent(
+        self, pos: int, recorded: Collection[str], known: Collection[str]
+    ) -> str | None:
+        """The head of *recorded* that the commit at *pos* merged, by the rule of
+        `MergedFeature.landed_head`; *known* is every head of the feature."""
+        at = self.history[pos]
+        parents = self.graph.parents[at]
+        if at in known or len(parents) != 2:  # noqa: PLR2004
+            return None
+        head = parents[1]
+        return head if head in recorded and self.graph.entered[head] == pos else None
+
     def commit(self, rev: str) -> str | None:
         """`_Git.commit`, answered from what was read when it was."""
         if rev in self.graph.entered:
@@ -505,6 +525,8 @@ class _Judge:
 
     def __call__(self, feature: Feature, records: str) -> MergedFeature | None:
         """*feature* when it merged; *records* names its file of merge records."""
+        from fr.artifacts.clean_layout import late_heads
+
         fid, root, branch = feature.id, feature.root, feature.branch
         line = self.line
         cache, problem = parse_cache(feature.records or "", records)
@@ -536,16 +558,22 @@ class _Judge:
         pr: int | None = None
         heads = tuple(sha for _, sha in found)
         pos: int | None = min(p for p, _ in found) if found else None
-        if pos is None:
+        landed: str | None = None
+        if pos is not None:
+            recorded = set(owned) - set(late_heads(feature.records or ""))
+            landed = line.merged_parent(pos, recorded, {*live, *owned})
+        else:
             rec = next((r for r in reversed(cache) if _corroborated(line, r, base, owned)), None)
             if rec is not None and rec.head is not None:
                 how, pr, heads, pos = "record", rec.pr, (rec.head,), line.index[rec.merged]
+                landed = rec.head
         if pos is None and branch:
             hit = self._forge_hit(branch, base)
             if hit is not None:
                 pos, merged_pr = hit
                 how, pr = "forge", merged_pr.number
-                heads = (merged_pr.head,) if merged_pr.head else ()
+                landed = merged_pr.head or None
+                heads = (landed,) if landed else ()
         last = cache[-1] if cache else None
         if pos is None:
             if last is not None:
@@ -564,7 +592,8 @@ class _Judge:
                 f"{line.ref} at {sha} (a cache, never the truth)"
             )
         moved = last.archived if agrees and last is not None and last.moved else None
-        return MergedFeature(fid, root, branch, sha, heads, pos, cached, how, pr, moved)
+        return MergedFeature(fid, root, branch, sha, heads, pos, cached, how, pr, moved,
+                             landed_head=landed)  # fmt: skip
 
 
 def merged_features(

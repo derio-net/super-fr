@@ -38,6 +38,7 @@ from tests.unit.placement_product import (
     _st,
     _status,
     _walked,
+    tick,
 )
 from tests.unit.placement_product import quiet as old_quiet
 from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo
@@ -144,6 +145,146 @@ def test_a_feature_with_no_head_anywhere_is_not_merged(quiet: CleanProduct) -> N
     git(quiet.root, "branch", "-q", "-D", "feat/a")
     view = quiet.view()
     assert view.features == () and view.unmerged == (A,)
+
+
+# --- the head that landed (spec 2026-12-batch-quiet-closeout-handoff R1, R2) ----------------
+
+
+def _commit(root: Path, name: str) -> str:
+    tick()
+    (root / f"{name}.txt").write_text(f"{name}\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", name)
+    return git(root, "rev-parse", "HEAD").strip()
+
+
+def _landed(product: CleanProduct, forge: FakeForge | None = None) -> str | None:
+    (found,) = product.view(forge).features
+    return found.landed_head
+
+
+def test_the_landed_head_is_the_merged_one_whatever_order_the_heads_come_in(
+    quiet: CleanProduct,
+) -> None:
+    first, second, third = quiet.three_heads("a")
+    sha = quiet.merge("a")
+    (a,) = quiet.view().features
+    assert a.landed_head == third
+    assert set(a.heads) == {first, second, third}
+    assert (a.sha, a.how, a.position) == (sha, "git", quiet.view().index[sha])
+
+
+def test_the_landed_head_is_told_from_a_fresh_clone_with_no_branch_ref(
+    quiet: CleanProduct, tmp_path: Path
+) -> None:
+    *_, third = quiet.three_heads("a")
+    sha = quiet.merge("a")
+    quiet.delete_branch("a")
+    clone = tmp_path / "fresh"
+    git(tmp_path, "clone", "-q", git(quiet.root, "remote", "get-url", "origin").strip(), str(clone))
+    (a,) = merged_features(quiet.layout(), clone).features
+    assert (a.sha, a.landed_head) == (sha, third)
+
+
+def test_the_landed_head_stays_when_the_branch_moves_on(quiet: CleanProduct) -> None:
+    *_, third = quiet.three_heads("a")
+    quiet.merge("a")
+    git(quiet.root, "checkout", "-q", "feat/a")
+    _commit(quiet.root, "local")
+    git(quiet.root, "checkout", "-q", quiet.home)
+    assert _landed(quiet) == third
+    quiet.push_more("a", "later")
+    assert _landed(quiet) == third
+
+
+def test_a_fast_forward_names_no_landed_head(quiet: CleanProduct) -> None:
+    quiet.three_heads("a")
+    quiet.merge("a", ff=True)
+    assert _landed(quiet) is None
+
+
+@pytest.mark.parametrize("recorded", [True, False], ids=["recorded tip", "live tip"])
+def test_a_fast_forward_to_the_branchs_own_merge_commit_names_no_landed_head(
+    quiet: CleanProduct, recorded: bool
+) -> None:
+    """The tip is a merge the branch made itself: its second parent is an earlier head."""
+    quiet.feature("a", push=False)
+    git(quiet.root, "checkout", "-q", "-b", "side", "main")
+    side = _commit(quiet.root, "side")
+    git(quiet.root, "checkout", "-q", "feat/a")
+    git(quiet.root, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+    tip = git(quiet.root, "rev-parse", "HEAD").strip()
+    git(quiet.root, "push", "-q", "origin", "feat/a")
+    git(quiet.root, "checkout", "-q", quiet.home)
+    quiet.record("a", side)
+    if recorded:
+        quiet.record("a", tip)
+        quiet.merge("a", ff=True)
+        quiet.delete_branch("a")
+    else:
+        quiet.merge("a", ff=True)
+    (a,) = quiet.view().features
+    assert a.sha == tip and side in a.heads and a.landed_head is None
+
+
+def test_an_octopus_merge_names_no_landed_head(quiet: CleanProduct) -> None:
+    quiet.feature("a")
+    git(quiet.root, "checkout", "-q", "-b", "other", "main")
+    _commit(quiet.root, "other")
+    git(quiet.root, "checkout", "-q", "main")
+    git(quiet.root, "merge", "-q", "--no-ff", "-m", "octopus", "feat/a", "other")
+    git(quiet.root, "push", "-q", "origin", "main")
+    git(quiet.root, "checkout", "-q", quiet.home)
+    assert _landed(quiet) is None
+
+
+def test_a_feature_that_came_in_through_another_branch_names_no_landed_head(
+    quiet: CleanProduct,
+) -> None:
+    quiet.feature("a")
+    git(quiet.root, "checkout", "-q", "-b", "carrier", "main")
+    git(quiet.root, "merge", "-q", "--no-ff", "-m", "take a", "feat/a")
+    git(quiet.root, "checkout", "-q", "main")
+    git(quiet.root, "merge", "-q", "--no-ff", "-m", "Merge carrier", "carrier")
+    git(quiet.root, "push", "-q", "origin", "main")
+    git(quiet.root, "checkout", "-q", quiet.home)
+    assert _landed(quiet) is None
+
+
+def test_a_merged_tip_fr_never_recorded_is_no_landed_head(quiet: CleanProduct) -> None:
+    quiet.feature("a")
+    tip = quiet.push_more("a", "outside fr", record=False)
+    quiet.merge("a")
+    (a,) = quiet.view().features
+    assert tip in a.heads and a.landed_head is None
+
+
+def test_another_features_merge_of_a_reused_branch_name_names_no_landed_head(
+    quiet: CleanProduct,
+) -> None:
+    quiet.feature("a")
+    squashed = quiet.merge("a", squash=True)
+    git(quiet.root, "branch", "-q", "-D", "feat/a")
+    git(quiet.root, "checkout", "-q", "-b", "feat/a", "main")
+    tip = _commit(quiet.root, "again")
+    git(quiet.root, "push", "-qf", "origin", "feat/a")
+    git(quiet.root, "checkout", "-q", quiet.home)
+    quiet.merge("a")
+    assert _landed(quiet) is None  # the live ref is another feature's
+    append_record(quiet.feature_root("a"), squashed, ())
+    quiet.record("a", tip)  # and so is a head recorded after the merge record
+    (a,) = quiet.view().features
+    assert tip in a.heads and a.landed_head is None
+
+
+def test_a_squash_merge_landed_the_head_of_its_pull_request(quiet: CleanProduct) -> None:
+    *_, third = quiet.three_heads("a")
+    squashed = quiet.merge("a", squash=True)
+    forge = FakeForge({"feat/a": [MergedPr(7, third, squashed)]})
+    assert _landed(quiet, forge) == third
+    append_record(quiet.feature_root("a"), squashed, (third,), pr=7)
+    (a,) = quiet.view().features  # its record, with no forge to ask
+    assert a.how == "record" and a.landed_head == third
 
 
 # --- the cache ---------------------------------------------------------------------
