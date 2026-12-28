@@ -817,8 +817,18 @@ steps:
             code_tree: d7f80244fcafcaabbdea605cc415be47c1979007f953d5180cc168bdec4e6b29
             changes: []
             predecessor: 5d84db072de8f47176114034a70f757c221ce956ea9c6a6cccb2e3deb0c586be
-            revision: d1bec0f29ce686bda14447f490fb9a75070078fba070450312c059f945ad9183
-            transitions: []
+            revision: 378f4054e3e9423ce4cfa7abd463d51dac9d1a64039773df562983ceff3cdfcf
+            transitions:
+            - predecessor: d1bec0f29ce686bda14447f490fb9a75070078fba070450312c059f945ad9183
+              event: fix-check
+              results:
+                round: '1'
+                from: e6c5cdf6d54ce947e0669e7dfead20cec4898872
+                to: 41a2d6ff9b0375e2dee17dd10d2103ec944701cd
+                tree: 54498dcec149ae1ddba2e4277fef6c26a08fedc70205a416ddee5c2e6116c87b
+                findings: l-security-r1,l-security-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-tests-r1,l-tests-r2,l-tests-r3
+                opened: '2026-12-28T21:14:53.218023+00:00'
+                session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
             journaled: 111
           harness: omp
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
