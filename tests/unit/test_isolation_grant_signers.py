@@ -56,7 +56,9 @@ class Origin:
     """A bare origin with `main` and `fr-config`, a clone of it whose origin is spelled as a
     github.com URL, and the replies github.com gives."""
 
-    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signers: str | None = None
+    ) -> None:
         self.bare = tmp_path / "widgets.git"
         self.seed = tmp_path / "seed"
         self.root = tmp_path / "widgets"
@@ -77,7 +79,16 @@ class Origin:
         _git(self.seed, "commit", "-qm", "seed")
         _git(self.seed, "remote", "add", "origin", str(self.bare))
         _git(self.seed, "push", "-q", "origin", "main")
-        self.push_config({"settings.yaml": QUIET, "worker-signers": LINE + "\n"})
+        _git(self.seed, "checkout", "-q", "--orphan", "fr")
+        _git(self.seed, "rm", "-rfq", ".")
+        (self.seed / "notes.md").write_text("fr\n")
+        _git(self.seed, "add", "-A")
+        _git(self.seed, "commit", "-qm", "fr")
+        _git(self.seed, "push", "-q", "origin", "fr")
+        _git(self.seed, "checkout", "-q", "main")
+        _git(self.seed, "branch", "-qD", "fr")
+        listed = signers if signers is not None else LINE + "\n"
+        self.push_config({"settings.yaml": QUIET, "worker-signers": listed})
         _git(tmp_path, "clone", "-q", str(self.bare), str(self.root))
         _git(self.root, "remote", "set-url", "origin", f"git@github.com:{SLUG}.git")
         self.rules: Any = json.loads(
@@ -189,10 +200,9 @@ def test_the_repo_placement_refuses(origin: Origin) -> None:
     _refused(origin.signers, "quiet")
 
 
-def test_the_stealth_placement_refuses(origin: Origin, monkeypatch: pytest.MonkeyPatch) -> None:
-    import fr.artifacts.paths as paths
-
-    monkeypatch.setattr(paths, "outside_repo", lambda root: "stealth")
+def test_the_stealth_placement_refuses(origin: Origin) -> None:
+    marker = {"toplevel": str(origin.root), "mode": "worktree", "placement": "stealth"}
+    (origin.root / ".fr-isolation").write_text(json.dumps(marker))
     _refused(origin.signers, "stealth")
 
 

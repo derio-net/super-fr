@@ -1,0 +1,315 @@
+"""Adopting a Cloud worker's own checkout with a grant (spec R6, R10, R12, R13, R14, R16).
+
+The worker's only checkout is already on its branch. With a valid grant `fr isolation up`
+records that checkout, in place, as the branch's workspace: no second product worktree, and
+never a switch, checkout or reset. Every git call rides the RecordingRunner of the external
+suite, so a stray `git worktree add` or `git switch` is caught structurally. The origin is a
+local bare repo spelled as github.com (the placement walk's fake ssh) with a quiet `fr-config`
+listing a throwaway key made in tmp_path.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from fr.cli import app
+from fr.commands import isolation_cmd
+from fr.isolation import grant as g
+from fr.isolation import granted
+from fr.isolation.granted import GrantedTarget
+from fr.isolation.marker import valid_workspace
+from fr.isolation.types import load_state
+from fr.run.workspace import RunWorkspaceError, ensure_run_workspace
+from typer.testing import CliRunner
+
+from tests.unit.test_isolation_external import RecordingRunner
+from tests.unit.test_isolation_grant_signers import SLUG, Origin
+
+SESSION = "cse_worker1"
+BRANCH = "feat/x"
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+class World:
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        keys = tmp_path / "keys"
+        keys.mkdir()
+        self.key = keys / "operator"
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.key)], check=True
+        )
+        kind, blob = self.key.with_suffix(".pub").read_text().split()[:2]
+        line = f'operator namespaces="fr-worker-grant" {kind} {blob}\n'
+        self.origin = Origin(tmp_path, monkeypatch, signers=line)
+        self.root = self.origin.root.resolve()
+        _git(self.root, "checkout", "-q", "-b", BRANCH)
+        (self.root / "work.txt").write_text("w\n")
+        _git(self.root, "add", "-A")
+        _git(self.root, "commit", "-qm", "assigned")
+        _git(self.root, "push", "-q", "-u", "origin", BRANCH)
+        self.revision = _git(self.root, "rev-parse", "HEAD")
+        monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+        monkeypatch.setenv("CLAUDE_CODE_REMOTE_SESSION_ID", SESSION)
+        monkeypatch.delenv("FR_ISOLATION_TARGET", raising=False)
+        monkeypatch.chdir(self.root)
+        self.runner = RecordingRunner()
+        monkeypatch.setattr(isolation_cmd, "_runner", self.runner)
+        self.now = int(__import__("time").time())
+        monkeypatch.setattr(granted, "_now", lambda: self.now)
+
+    def word(self, *, session: str = SESSION, branch: str = BRANCH, hours: int = 24) -> str:
+        req = g.Request(session, SLUG, str(self.root), self.revision, branch)
+        grant = g.Grant.issue(req, hours=hours, now=self.now)
+        return g.encode(g.sign_text(grant.text, self.key, "operator"))
+
+    def fr(self, *args: str) -> tuple[int, str]:
+        result = CliRunner().invoke(app, ["isolation", *args])
+        return result.exit_code, result.stdout + result.stderr
+
+    def marker(self) -> dict[str, object]:
+        return json.loads((self.root / ".fr-isolation").read_text())
+
+    def head(self) -> str:
+        return _git(self.root, "symbolic-ref", "--short", "HEAD")
+
+    def no_moves(self) -> None:
+        for argv in self.runner.argv_for("git"):
+            assert argv[1:2] not in (["switch"], ["checkout"], ["reset"]), argv
+            if argv[1:3] == ["worktree", "add"]:
+                assert str(self.root) not in argv and "fr" in Path(argv[-2]).name, argv
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    return World(tmp_path, monkeypatch)
+
+
+def _up(world: World, *extra: str) -> tuple[int, str]:
+    return world.fr("up", "--branch", BRANCH, "--session", "s1", *extra)
+
+
+def test_up_with_a_grant_adopts_the_checkout_in_place(world: World) -> None:
+    code, out = _up(world, "--grant", world.word())
+    assert code == 0, out
+    marker = world.marker()
+    assert marker["mode"] == "granted" and marker["branch"] == BRANCH
+    assert marker["toplevel"] == str(world.root) and marker["placement"] == "quiet"
+    held = marker["grant"]
+    assert isinstance(held, dict) and set(held) == {"text", "signer", "signature"}
+    state = load_state(world.root, BRANCH)
+    assert state is not None
+    assert (state.target, state.profile, state.worktree) == ("granted", "external", world.root)
+    assert [b.session_id for b in state.sessions] == ["s1"]
+    exclude = (world.root / ".git" / "info" / "exclude").read_text().splitlines()
+    assert ".fr-isolation" in exclude
+    assert world.head() == BRANCH
+    world.no_moves()
+    assert valid_workspace(world.root, BRANCH).ok
+
+
+def test_a_refused_grant_writes_nothing(world: World) -> None:
+    code, out = _up(world, "--grant", world.word(session="cse_someone_else"))
+    assert code == 2 and "session" in out
+    assert not (world.root / ".fr-isolation").exists()
+    assert load_state(world.root, BRANCH) is None
+    assert "fr-isolation" not in (world.root / ".git" / "info" / "exclude").read_text()
+
+
+def test_a_grant_for_another_branch_refuses(world: World) -> None:
+    code, out = _up(world, "--grant", world.word(branch="feat/other"))
+    assert code == 2 and "feat/other" in out and world.head() == BRANCH
+
+
+def test_a_resume_with_the_marker_needs_no_grant(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = _up(world)
+    assert code == 0, out
+    world.no_moves()
+
+
+def test_a_rebuilt_machine_adopts_again_with_the_same_grant(world: World) -> None:
+    word = world.word()
+    assert _up(world, "--grant", word)[0] == 0
+    (world.root / ".fr-isolation").unlink()
+    code, out = _up(world, "--grant", word)
+    assert code == 0, out
+    assert world.marker()["mode"] == "granted"
+
+
+def test_an_expired_marker_refuses_until_a_new_grant_replaces_it(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    old = world.marker()["grant"]
+    world.now += 25 * 3600
+    code, out = _up(world)
+    assert code == 2 and "expired" in out
+    code, out = _up(world, "--grant", world.word())
+    assert code == 0, out
+    assert world.marker()["grant"] != old
+
+
+def test_another_branch_is_refused_while_adopted(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = world.fr("up", "--branch", "feat/other")
+    assert code == 2 and BRANCH in out
+    assert world.head() == BRANCH
+    world.no_moves()
+
+
+def test_an_invalid_granted_marker_never_falls_through(world: World) -> None:
+    (world.root / ".fr-isolation").write_text(
+        json.dumps({"toplevel": str(world.root), "branch": BRANCH, "mode": "granted"})
+    )
+    assert isinstance(isolation_cmd._target(world.root), GrantedTarget)
+    code, out = _up(world)
+    assert code == 2 and "grant" in out
+    assert not any(a[1:3] == ["worktree", "add"] for a in world.runner.argv_for("git"))
+    assert not valid_workspace(world.root, BRANCH).ok
+
+
+def test_exec_runs_in_the_checkout_and_refuses_once_the_grant_fails(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = world.fr("exec", "--branch", BRANCH, "--", "sh", "-c", "pwd > where.txt")
+    assert code == 0, out
+    assert Path((world.root / "where.txt").read_text().strip()).resolve() == world.root
+    world.now += 25 * 3600
+    code, out = world.fr("exec", "--branch", BRANCH, "--", "sh", "-c", "touch late.txt")
+    assert code == 2 and "expired" in out and not (world.root / "late.txt").exists()
+
+
+def test_down_removes_record_and_marker_and_leaves_the_checkout(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = world.fr("down", "--branch", BRANCH)
+    assert code == 0, out
+    assert load_state(world.root, BRANCH) is None
+    assert not (world.root / ".fr-isolation").exists()
+    assert world.head() == BRANCH and (world.root / "work.txt").is_file()
+    assert _git(world.root, "rev-parse", "HEAD") == world.revision
+    assert not any(a[1:3] == ["worktree", "remove"] for a in world.runner.argv_for("git"))
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("restart", "--branch", BRANCH),
+        ("stop", "--branch", BRANCH),
+        ("rebuild", "--branch", BRANCH),
+        ("status", "--stats"),
+        ("status", "--push-check"),
+        ("verify-merge", "--branch", BRANCH),
+    ],
+)
+def test_operations_fr_cannot_do_there_are_refused_with_the_reason(
+    world: World, args: tuple[str, ...]
+) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = world.fr(*args)
+    assert code == 2 and "granted" in out, out
+    assert "Traceback" not in out
+
+
+def test_gc_reports_the_checkout_and_never_removes_it(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = world.fr("gc", "--format", "json")
+    assert code == 0, out
+    actions = json.loads(out[out.index("[") :])
+    assert [(a["verdict"], a["action"]) for a in actions] == [("granted", "skipped")]
+    assert load_state(world.root, BRANCH) is not None and (world.root / "work.txt").is_file()
+
+
+def test_the_worktree_sweep_skips_a_granted_record(world: World) -> None:
+    from fr.isolation.hostworktree import HostWorktreeTarget
+
+    assert _up(world, "--grant", world.word())[0] == 0
+    actions = HostWorktreeTarget(world.root, runner=world.runner).gc(dry_run=False)
+    mine = [a for a in actions if a.branch == BRANCH]
+    assert [(a.verdict, a.action) for a in mine] == [("granted", "skipped")]
+    assert load_state(world.root, BRANCH) is not None
+
+
+def test_status_shows_the_signer_and_expiry_or_the_problem(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    code, out = world.fr("status")
+    assert code == 0 and "signer=operator" in out and "expires=" in out
+    world.now += 25 * 3600
+    code, out = world.fr("status", "--format", "json")
+    row = json.loads(out[out.index("[") :])[0]
+    assert row["mode"] == "granted" and "expired" in row["grant"]
+
+
+def test_a_shallow_clone_lacking_the_revision_deepens_once(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (world.root / "more.txt").write_text("m\n")
+    _git(world.root, "add", "-A")
+    _git(world.root, "commit", "-qm", "more")
+    _git(world.root, "push", "-q", "origin", BRANCH)
+    shallow = tmp_path / "shallow" / "widgets"
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "-q",
+            "--depth",
+            "1",
+            "-b",
+            BRANCH,
+            f"file://{world.origin.bare}",
+            str(shallow),
+        ],
+        check=True,
+    )
+    _git(shallow, "remote", "set-url", "origin", f"git@github.com:{SLUG}.git")
+    world.root = shallow.resolve()
+    monkeypatch.chdir(world.root)
+    code, out = _up(world, "--grant", world.word())
+    assert code == 0, out
+    deepen = [a for a in world.runner.argv_for("git") if "--unshallow" in a]
+    assert len(deepen) == 1
+
+
+def test_a_cloud_session_without_a_grant_is_asked_for_one(world: World) -> None:
+    code, out = world.fr("up", "--branch", BRANCH)
+    assert code == 2 and "grant" in out and g.REQUEST_PREFIX in out
+    assert not any(a[1:2] == ["worktree"] for a in world.runner.argv_for("git"))
+    with pytest.raises(RunWorkspaceError) as caught:
+        ensure_run_workspace(world.root, BRANCH, no_fetch=True)
+    assert g.REQUEST_PREFIX in str(caught.value)
+
+
+def test_outside_a_cloud_session_nothing_asks_for_a_grant(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE")
+    granted.require_grant(world.root, BRANCH, world.runner, {})  # no refusal
+
+
+def test_run_start_in_an_adopted_checkout_uses_it(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    assert ensure_run_workspace(world.root, BRANCH) == world.root
+
+
+def test_drift_closes_the_workspace_check(world: World) -> None:
+    assert _up(world, "--grant", world.word())[0] == 0
+    _git(world.root, "checkout", "-q", "-b", "feat/elsewhere")
+    verdict = valid_workspace(world.root, "feat/elsewhere")
+    assert not verdict.ok and "drift" in (verdict.reason or "")
+    with pytest.raises(RunWorkspaceError):
+        ensure_run_workspace(world.root, BRANCH)
+
+
+def test_usage_capture_records_a_granted_checkout_as_external(world: World) -> None:
+    from fr.run.model import RunState
+    from fr.usage.capture import isolation_mode
+
+    assert _up(world, "--grant", world.word())[0] == 0
+    state = RunState.model_construct(branch=BRANCH)
+    assert isolation_mode(world.root, state) == "external"
+    assert isolation_mode(world.root, RunState.model_construct(branch="feat/none")) == "external"

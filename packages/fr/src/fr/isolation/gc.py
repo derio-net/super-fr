@@ -37,6 +37,19 @@ from fr.isolation.types import (
 if TYPE_CHECKING:
     from fr.isolation.local import LocalWorktreeDevcontainerTarget
 
+_ADOPTED = ("external", "granted")
+"""Modes whose checkout fr adopted and never removes."""
+
+
+def _adopted(wt: str, state: IsolationState) -> GcAction:
+    """gc's verdict for an adopted checkout: reported, never reaped."""
+    from fr.isolation.external import GC_EXTERNAL_DETAIL
+    from fr.isolation.granted import GC_GRANTED_DETAIL
+
+    mode = recorded_mode(state)
+    detail = GC_GRANTED_DETAIL if mode == "granted" else GC_EXTERNAL_DETAIL
+    return GcAction(wt, state.branch, mode, "skipped", detail)
+
 
 class GcSweeper:
     """Runs `gc` for one target, calling the target's own overrides."""
@@ -142,6 +155,8 @@ class GcSweeper:
         state = rec.state
         if state is None:
             return GcAction(wt, None, "no-state", "warned", "worktree present, no fr state")
+        if recorded_mode(state) == "granted":
+            return _adopted(wt, state)  # a Cloud worker's own checkout: no PR is asked
         pr = self._target._pr_from(state.worktree, state.branch)
         pr_state = pr.get("state") if pr else None
         if pr is not None and pr_state == "MERGED" and _merged_before(pr, state.created_at):
@@ -202,14 +217,13 @@ class GcSweeper:
         the container — the #354 leak by another route. Function-local import:
         `routing` imports `hostworktree`, which imports this module.
         """
-        from fr.isolation.external import GC_EXTERNAL_DETAIL
         from fr.isolation.routing import target_for_state
 
-        if recorded_mode(state) == "external":
-            # An adopted checkout is the preparer's to clean up — classified,
-            # never reaped, by a worktree sweep (same verdict ExternalTarget.gc
+        if recorded_mode(state) in _ADOPTED:
+            # An adopted checkout is its owner's to clean up — classified,
+            # never reaped, by a worktree sweep (the verdict its target's gc
             # reports).
-            return GcAction(wt, state.branch, "external", "skipped", GC_EXTERNAL_DETAIL)
+            return _adopted(wt, state)
         from fr.isolation.sessions import live_session
 
         hold = live_session(state) or _preserve.gc_run_hold(Path(wt), state.branch)
@@ -284,11 +298,10 @@ class GcSweeper:
         state = rec.state
         if state is None:
             return GcAction(wt, None, "orphan", "skipped", "no container")
-        from fr.isolation.external import GC_EXTERNAL_DETAIL
         from fr.isolation.routing import target_for_state
 
-        if recorded_mode(state) == "external":
-            return GcAction(wt, state.branch, "external", "skipped", GC_EXTERNAL_DETAIL)
+        if recorded_mode(state) in _ADOPTED:
+            return _adopted(wt, state)
         # Ask the WORKSPACE's mode, not the sweeper's (review p2-f1): a
         # host-worktree sweeper's own answer is an unconditional True, so a
         # devcontainer record whose worktree is gone would be dropped without

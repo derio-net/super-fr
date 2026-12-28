@@ -26,7 +26,7 @@ def _home() -> Path:
     return Path(os.environ.get("HOME", str(Path.home())))
 
 
-IsolationMode = Literal["devcontainer", "worktree", "external"]
+IsolationMode = Literal["devcontainer", "worktree", "external", "granted"]
 """Which isolation target owns a workspace (spec 2026-09-23 §3.C, gh#569)."""
 
 
@@ -137,6 +137,17 @@ def _git_common_dir(repo_root: Path) -> Path:
         return repo_root / ".git"
     p = Path(out)
     return p if p.is_absolute() else (repo_root / p)
+
+
+def exclude_marker(repo_root: Path) -> None:
+    """Git-exclude the `.fr-isolation` marker of an adopted checkout, so nothing commits it in
+    a repo whose `.gitignore` lacks it (the local targets append the same line)."""
+    exclude = _git_common_dir(repo_root) / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing = exclude.read_text().splitlines() if exclude.is_file() else []
+    if ".fr-isolation" not in existing:
+        with exclude.open("a") as fh:
+            fh.write(".fr-isolation\n")
 
 
 def repo_cache_name(repo_root: Path) -> str:

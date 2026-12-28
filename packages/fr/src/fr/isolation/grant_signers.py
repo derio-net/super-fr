@@ -122,11 +122,21 @@ def origin_repo(root: Path, env: Mapping[str, str], run: Runner = subprocess_run
 
 
 def _placement(root: Path) -> str:
-    from fr.artifacts.paths import outside_repo
+    """`stealth` when the checkout's marker says so, else what the fetched switch names. Not
+    `outside_repo`: a rebuilt worker's record outlives its marker, and the grant restores it."""
+    import json
+
+    from fr.placement.quiet import read_switch
     from fr.settings import SettingsError
 
     try:
-        return outside_repo(root) or "repo"
+        marker = json.loads((root / ".fr-isolation").read_text())
+    except OSError, ValueError:
+        marker = None
+    if isinstance(marker, dict) and marker.get("placement") == "stealth":
+        return "stealth"
+    try:
+        return "quiet" if read_switch(root) is not None else "repo"
     except SettingsError as exc:
         raise IsolationError(f"cannot tell this checkout's placement: {exc}") from exc
 

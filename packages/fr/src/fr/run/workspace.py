@@ -23,11 +23,14 @@ never the first action.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
+from fr.isolation.granted import require_grant
 from fr.isolation.marker import MARKER as MARKER
 from fr.isolation.marker import marker_at, marker_mode_holds
+from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationError, load_state
 
 __all__ = ["RunWorkspaceError", "ensure_run_workspace"]
@@ -68,7 +71,8 @@ def ensure_run_workspace(
        containers; "ensure" must not mean "restart".
     3. **Otherwise** — enter isolation for `branch` (`fr isolation up
        --branch <b>`, whichever backend `fr.isolation.mode` selects) and use
-       the worktree it returns.
+       the worktree it returns. In a Cloud session whose primary checkout is on
+       `branch`, that refuses with a grant request (R14), before git is asked.
 
     With *stealth* (a `fr.placement.stealth.StealthRef`, R24 "chosen per run"), an
     existing workspace must already record that tracking ref (a workspace never changes
@@ -97,6 +101,7 @@ def ensure_run_workspace(
         return Path(state.worktree)
 
     try:
+        require_grant(repo_root, branch, subprocess_runner, os.environ)  # R14
         extra = {"stealth": stealth} if stealth is not None else {}
         new_state = _select_target(repo_root).up(
             profile=None, branch=branch, no_fetch=no_fetch, **extra
