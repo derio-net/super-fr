@@ -3,7 +3,7 @@ run: 2026-12-batch-quiet-closeout-handoff
 workflow: fr-goal@2
 branch: feat/batch-quiet-closeout-handoff
 started: '2026-12-28T00:27:53+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -177,8 +177,10 @@ steps:
           reviewer: SpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10
   plan:
-    state: running
-    at: '2026-12-28T18:48:36+00:00'
+    state: done
+    at: '2026-12-28T18:56:47+00:00'
+    emitted:
+      plan: plans/quiet-closeout-handoff
     units:
       step/plan:
         attempts:
@@ -227,8 +229,13 @@ steps:
               event: plan-table
               results:
                 spec: 6383f67eb453cdeae46b7fa70f7da1bd5860b3cd98a6870238178f7bc66b3818
+            receipt: 194dd98e8feedd5fb433cde7c75fc645edd61b1bef26b2cccad0e6e5693a3c87
+            results:
+              spec: 6383f67eb453cdeae46b7fa70f7da1bd5860b3cd98a6870238178f7bc66b3818
           harness: omp
           session: 8585b07d-0d9a-4c7a-b40a-3618e48028fe
+          returned: '2026-12-28T18:56:47+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
