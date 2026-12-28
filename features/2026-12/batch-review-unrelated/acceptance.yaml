@@ -37,8 +37,14 @@ rows:
     - spec:2026-12-batch-review-unrelated#R4
     - spec:2026-12-batch-review-unrelated#R5
     - spec:2026-12-batch-review-unrelated#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_review_rounds.py#test_a_slip_that_never_warns_stays_curable_by_a_fresh_checker
+      - super-fr:tests/unit/test_check_block.py#test_a_path_written_as_the_brief_lists_it_says_nothing
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_review_unusual_unrelated
+    status: ci
+    notes: 'Built and reviewed. Known: a warning about another commit, named in an unusual
+      way, still holds the round (p1-r18).'
     verify: candidate
     scenario: tests/scenarios/review-unusual-unrelated.sh
