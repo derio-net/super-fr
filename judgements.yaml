@@ -14,6 +14,33 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2290":
+    tier: 3
+    theme: herdr-visibility
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "P1. Wave 39 had live hc workers without panes in the window. Adding herdr.space to the existing terminals exposed their forms without launching a second session."
+    note: "Verify actual interactive tab attachment on launch and restart; preserve focus and drafts. Include a real multi-worker Herdr walk."
+  "super-fr#2291":
+    tier: 2
+    theme: operator-waits
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "P1. The driver said four in flight while three workers waited on questions for about 17 hours. Preserve capacity counts but expose activity, evidence and age separately."
+    note: "One signal for the driver, board and #2292, including quiet passes, stale reads and restarts."
+  "super-fr#2292":
+    tier: 3
+    theme: operator-waits
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "P1. Two simultaneous operator waits were missed and another was relayed manually. None was resolved by the driver reporting four in flight."
+    note: "Immediate alert, five-minute reminder and fifteen-minute escalation. Test restart, multiple unanswered forms, resolution, notification failure and a real disposable Herdr walk."
   "super-fr#2289":
     tier: 3
     theme: cloud-isolation
@@ -55890,7 +55917,46 @@ batches:
     runner: herdr-core
     handle: t1pj
     branch: feat/batch-epic-write-isolation
+- id: herdr-visible-workers
+  title: Make interactive workers visible in verified Herdr tabs
+  ids:
+  - super-fr#2290
+  rationale: 'P1 after the 17-hour wave 39 stall. Implement #2290 in the runner, independently of the
+    Operations dashboard. Verify tabs in the actual window, preserve drafts and operator focus, and avoid
+    duplicate launches. Require a live disposable multi-worker Herdr acceptance walk including restart.
+    Do not disturb live workers. Leave the PR draft; do not approve or merge.'
+  order: 6
+  wave: 39
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
+- id: operator-wait-alerts
+  title: Distinguish blocked workers from progress and escalate unanswered questions
+  ids:
+  - super-fr#2291
+  - super-fr#2292
+  rationale: 'P1 after the 17-hour wave 39 stall. One evidence-based signal for existing board, driver,
+    and durable notifications. Implement all #2291 and #2292 requirements, including immediate, 5-minute
+    and 15-minute notices, quiet passes and restarts. No auto-answer or draft interaction. Independently
+    of #2290, verify live with disposable simultaneous forms and driver restart. Do not touch real worker
+    forms. Leave PR draft; do not approve or merge.'
+  order: 7
+  wave: 39
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
+- rank: 1
+  title: "Keep interactive batch workers visible in Herdr"
+  ids: ["super-fr#2290"]
+  why: "An operator must be able to find a worker and answer it even after a driver restart."
+- rank: 1
+  title: "Surface and escalate unanswered operator questions"
+  ids: ["super-fr#2291", "super-fr#2292"]
+  why: "Report progress separately from occupied slots and keep each question actionable until it is resolved."
 - rank: 2
   title: "Trusted in-place adoption for a disposable Cloud worker"
   ids: ["super-fr#2289"]
