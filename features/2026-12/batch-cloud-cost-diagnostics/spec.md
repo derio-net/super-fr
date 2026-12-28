@@ -38,7 +38,7 @@ session counts as no price, and only Claude Code gets specific reasons in this c
 | R2 | A Claude Code price that does not cover the whole session (work follows it, or the harness flagged an unpriced model) is no price: no dollars are shown or stored for that session, and a later capture may price it. A later main-thread message counts as work only when it is a new message by a real model. Tokens are kept in full. |
 | R3 | The reason is stored with the session in the usage file, so it can be read without the transcript. The file takes no other new content: no text from a transcript, no path, no host name. Older files still read, and an entry with no stored reason, from any harness, is reported as "no reason recorded". |
 | R4 | `fr run cost` names each unpriced session with its reason, in words that say what fr saw and what it cannot tell. In particular, no price record means that fr cannot tell a session that was still open from one the harness never priced. Unread sessions keep their own, different line. |
-| R5 | `fr run cost` says for each unpriced session whether the amount can still be found: the transcript is on this host, so a later capture can add the price once the harness has written a complete one; the transcript is on this host but another host label recorded the session, so a later capture here can add it only while the run is still being delivered, and afterwards `--recompute` shows it without storing it; or the transcript is not on this host, so only the host that ran the session can price it, and only while it keeps the transcript. Under `--recompute` every session was just read here, so the first answer applies. |
+| R5 | `fr run cost` says for each unpriced session whether the amount can still be found: the transcript is on this host, so a later capture can add the price once the harness has written a complete one; the transcript is on this host but another host label recorded the session, so `--recompute` here shows whatever price the harness has written by now, and fr makes no promise that the stored record will take it; or the transcript is not on this host, so only the host that ran the session can price it, and only while it keeps the transcript. Under `--recompute` every session was just read here, so the first answer applies. |
 | R6 | When any session of a run is unpriced or unread, `fr run cost` and the pull request's cost section say how many sessions have no price, mark a total that covers only some sessions as partial, and say that a dollar budget cannot be checked against the record. The pull request gives counts per reason and no session ids. |
 | R7 | `fr usage report` shows the reason beside an unpriced session, in both formats, and marks a partial total. When its cached copy of a session has no price or could not be read, it reads the session again and uses that reading, priced or not; it keeps the cached copy only when the session can no longer be read. |
 | R8 | Reading a run's cost from a fresh session never adds that session's spend to the run, whether or not the original transcript is there. |
@@ -108,8 +108,8 @@ last price record in the main transcript
 later, any reader of the usage file
   reason stored?   no --> "no reason recorded"
   transcript here? yes, same host label  --> a later capture can add it
-                   yes, other host label --> a capture here adds it until the run is
-                                             delivered; then --recompute shows it
+                   yes, other host label --> --recompute shows it; no promise that
+                                             the stored record takes it
                    no                    --> only the original host can
 ```
 
