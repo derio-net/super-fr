@@ -40,7 +40,16 @@ rows:
     - spec:2026-12-batch-quiet-closeout-handoff#R6
     - spec:2026-12-batch-quiet-closeout-handoff#R7
     - spec:2026-12-batch-quiet-closeout-handoff#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_delivered_from_elsewhere.py#test_a_delivered_run_is_complete_from_a_checkout_of_no_feature
+      - super-fr:tests/unit/test_delivered_from_elsewhere.py#test_a_delivered_repo_run_is_complete_from_main_after_its_merge
+      - super-fr:tests/unit/test_delivered_from_elsewhere.py#test_an_input_missing_from_the_runs_own_feature_still_blocks
+      - super-fr:tests/unit/test_delivered_from_elsewhere.py#test_an_unfinished_run_keeps_every_blocker
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_quiet_closeout_handoff
+    status: ci
+    notes: Complete from a checkout of no feature, and every warning that stays, are
+      CI tests; the scenario runs the installed build from a fresh clone
+    verify: candidate
     scenario: tests/scenarios/quiet-closeout-handoff.sh
