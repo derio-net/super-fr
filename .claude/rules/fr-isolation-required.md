@@ -24,8 +24,8 @@ repo toplevel, checked by the marker's `mode`:
 - `external` (preparer-adopted container) → toplevel match **plus** container
   evidence (`/.dockerenv`, `/run/.containerenv`, or `$KUBERNETES_SERVICE_HOST`),
   so a marker forged on a bare host or copied to the base clone never validates.
-- `granted` (a Claude Code Cloud worker's own checkout) → the Claude Code guards
-  only, while the operator's signed grant holds for this session, repo, checkout
+- `granted` (a Claude Code Cloud worker's own checkout) → the Claude Code edit,
+  shell and approval guards only, while the operator's signed grant holds for this session, repo, checkout
   and branch, from a signer listed in both the verified and the last fetched
   `.fr/worker-signers`; drift refuses edits and keeps the shell open. OpenCode,
   omp and Hermes refuse it; no Cloud variable or container file stands in for it.

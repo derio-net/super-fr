@@ -50,7 +50,7 @@ on its batch branch, where git cannot make a second one. The operator signs a sh
 naming that session, repo, checkout path, revision and branch, and `fr isolation up --branch
 <b> --grant <grant>` records the checkout itself, in place, as the workspace. The grant is
 authority, not confinement: no marker, Cloud variable or container file stands in for it, and
-only the two Claude Code guards accept it (OpenCode, omp and Hermes refuse a granted checkout).
+only the three Claude Code hooks that judge a marker (the edit guard, the shell guard and the approval guard) accept it (OpenCode, omp and Hermes refuse a granted checkout).
 [The cloud guide](../cloud-setup.md#authorize-a-worker-to-use-its-own-checkout) walks through
 it.
 
@@ -180,7 +180,7 @@ hook points; while a pipeline is live, a sibling guard judges the shell.)
 2. **Does the marker's recorded root match the actual root?** This defeats a worktree
    copied elsewhere: the recorded path no longer resolves to here.
 3. **Is the mode one fr knows?** `worktree` (devcontainer or host-worktree), `external` and,
-   for the Claude Code guards only, `granted` are valid; anything unknown or mistyped fails
+   for the Claude Code hooks only, `granted` are valid; anything unknown or mistyped fails
    closed instead of slipping through.
 4. **Does the mode's own check pass?** For `worktree`, the toplevel must be a genuine linked
    worktree (`git-common-dir` differs from `git-dir`), which defeats a marker copied into

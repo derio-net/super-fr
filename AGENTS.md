@@ -1111,7 +1111,8 @@ else `isolation: worktree` in the host's `hosts.yaml`, the one answer being
 `fr.isolation.mode.creation_mode` — fr worktree in the host env, no profile) and **external** (a preparer-written
 `mode: external` marker fr adopts, validated by container evidence). A fourth, **granted**
 (`fr isolation up --branch <b> --grant <grant>`), adopts a Claude Code Cloud worker's own checkout
-in place with a grant the operator signed; only the Claude Code guards accept it. Full
+in place with a grant the operator signed; only the Claude Code edit, shell and approval guards
+accept it. Full
 decision tree in `plugins/super-fr/rules/fr-isolation-required.md`. (On both
 harnesses the shell is judged by the bash guard's decision while a pipeline is
 live — the OpenCode port judges the `shell` tool's whole command line in

@@ -123,7 +123,7 @@ pipeline skill ran this session.
      validates; a marker copied to the Mac base clone fails the toplevel match
      (the container checkout path can't equal the base-clone path).
    - `granted` (a Claude Code Cloud worker's own checkout, adopted with a signed
-     grant) → only the two Claude Code guards accept it, and only while the grant
+     grant) → only the Claude Code edit, shell and approval guards accept it, and only while the grant
      holds, offline: a primary checkout; the signature (`ssh-keygen -Y verify`,
      namespace `fr-worker-grant`) by a signer whose line is identical in the list
      fr verified with github.com (`refs/fr/worker-signers`) and in the last fetched
@@ -131,7 +131,8 @@ pipeline skill ran this session.
      origin repo, checkout path and the marker's branch. No Cloud variable or
      container file stands in for it. Drift (another branch, or HEAD not descending
      from the grant's revision) refuses edits and keeps the shell open. The
-     library turns the case off whenever it loads; OpenCode, omp and Hermes refuse it.
+     library turns the case off whenever it loads, and each hook that judges a marker
+     chooses after loading it; OpenCode, omp and Hermes refuse it.
    - any other `mode` → fail closed.
 4. **The placement's own write target → allow** (quiet and stealth keep fr's
    artifacts outside the workspace). Recognised by structure, never by name:

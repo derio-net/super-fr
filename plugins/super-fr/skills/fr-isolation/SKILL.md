@@ -25,7 +25,7 @@ commands in the profile's devcontainer, base repo untouched while the run is liv
 - **granted** mode (`up --branch <b> --grant <grant>`, a Claude Code Cloud worker whose only checkout is on `<b>`): adopts that
   checkout in place with the operator's signed grant (`fr isolation grant request` / `grant sign`); without one, `up` and `fr run start`
   refuse with the request (end the turn BLOCKED with it). restart/stop/rebuild/stats/push-check/verify-merge refuse, gc reports, `down`
-  keeps the checkout. Only the Claude Code guards accept it (docs/cloud-setup.md).
+  keeps the checkout. Only the Claude Code edit, shell and approval guards accept it (docs/cloud-setup.md).
 - Any other `FR_ISOLATION_TARGET` value fails closed (`devcontainer|worktree`). **It selects the mode at `up` only:** every later command
   follows the workspace's recorded mode, so agents, hooks and fresh shells need no env (a host file reaches a dispatched session, a variable does not); only `up`, `gc`'s sweep and a reaped `verify-merge` read it.
 
