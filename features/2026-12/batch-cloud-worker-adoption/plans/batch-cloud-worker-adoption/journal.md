@@ -91,3 +91,260 @@ grant_signers.py reuses trust.origin, trust.GithubRules, trust._branch, protecti
 ### no-refactor-p1-t3 · discovery · no-refactor-because P1.T3 (phase 1)
 
 isolation_grant_cmd.py is wiring over grant.request_for/request_text, TtyPrompt and strip_control; the request text is shared with the R14 refusal in granted.py, so there was nothing to merge
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · fr run start returns a granted checkout from its state record without checking the grant (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · R10 is bypassed when up runs from another worktree or the marker is missing or corrupt (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · The signer list at the verified tip is read through local git replace refs (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · A refused up leaves the rejected fr-config in the tracking ref that offline checks trust (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · Signer parsing splits on U+2028, U+0085, VT, FF and CR, so a comment can hide a live signer (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · The granted record is saved before the marker, so a failed marker write leaves a trusted record (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · Offline grant checks accept any host whose URL ends in the same owner/name (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · up --grant adopts a checkout whose HEAD is detached (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · A shallow clone that holds the revision as another tip is refused without deepening (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · grant sign counts stale or non-branch refs under refs/remotes/origin as origin branches (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · Under repo or stealth placement the worker is told to request a grant that can never work (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · A granted marker naming another branch than its grant is accepted (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · A tag with the branch's name breaks adoption and skips the R14 refusal (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r14 · finding [open] (reviewer: in scope) · A corrupt marker in status, a deeply nested grant word and a missing --repo end in tracebacks (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r15 · finding [open] (reviewer: in scope) · The checkout field can be padded to imitate other fields at the signing prompt (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r16 · finding [open] (reviewer: in scope) · The printed operator commands do not shell-quote the branch and session (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r17 · finding [open] (reviewer: in scope) · GrantedTarget.up skips check_slug_free and can overwrite another branch's record (phase 1)
+
+Raised by Phase1Reviewer2289.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r18 · finding [open] (reviewer: in scope) · A quiet clone without origin/fr-config is told no grant can work and gets no request (phase 1)
+
+Raised by Phase1FixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r19 · finding [open] (reviewer: in scope) · One undecodable state record makes every up and fr run start end in a traceback (phase 1)
+
+Raised by Phase1FixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r20 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r20 · finding [open] (reviewer: in scope) · fr run start accepts an external marker for another branch over an expired granted record (phase 1)
+
+Raised by Phase1FixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r21 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r21 · finding [open] (reviewer: in scope) · A granted marker with no branch is reported as several branches and a valid grant cannot repair it (phase 1)
+
+Raised by Phase1FixCheckA.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r22 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r22 · finding [open] (reviewer: in scope) · A broken or old-location quiet switch is hidden, so the worker gets a useless request or is told the repo is under 'repo' (phase 1)
+
+Raised by Phase1FixCheckB.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r23 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r23 · finding [open] (reviewer: in scope) · An old-location quiet switch is still missed when origin/fr was not fetched or with --no-fetch, so the worker is told 'repo' or gets a useless request (phase 1)
+
+Raised by Phase1FixCheckC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r24 created=2026-12-28T16:24:45+00:00 phase=1 state=open review_scope=in -->
+### p1-r24 · finding [open] (reviewer: in scope) · When origin has no fr-config and the new fetch of fr fails, _placement ignores the failure and reports an old-location quiet repo as 'repo' (phase 1)
+
+Raised by Phase1FixCheckD. `_placement` in `isolation/grant_signers.py` ignores the result of the `fr` fetch and answers `repo`. Wrong advice only, when the network fails between two calls: nothing is adopted, a retry corrects it. Fix: ask `ls-remote` for both branches, and answer unknown when `fr` is listed and its fetch fails.
+
+<!-- fr:journal kind=decision scope=plan id=p1-two-lists created=2026-12-28T16:24:45+00:00 phase=1 -->
+### p1-two-lists · decision · Offline, a signer counts only when both the verified and the last fetched list name it (phase 1)
+
+The spec's sentence "The guards read the last fetched `refs/remotes/origin/fr-config:.fr/worker-signers`" is too weak: any fetch can move that ref, so a list fr refused could be trusted offline (p1-r4). `verified` records the tip github.com confirmed in fr's own ref, `refs/fr/worker-signers`, as its last step. Offline, a signer counts only when its line is byte-equal in that list and in the last fetched one. A fetch can remove a signer at once, never add one or change its key. A missing ref, or an absent or malformed list on either side, refuses. Both refs are looked up exactly (`git show-ref --verify`), never with `rev-parse`, which falls back to a tag of the same name. Phase 2's shell guard applies this rule. This review cannot edit the spec, so this decision corrects its sentence. A process that can write the clone's own refs stays outside what a grant protects.
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-28T16:24:45+00:00 phase=1 -->
+### p1-review · review · Phase 1 review: 24 findings, 23 fixed and confirmed, 1 left open (phase 1)
+
+Phase1Reviewer2289 read the phase and raised p1-r1 to p1-r17. Four fix checks by fresh reviewers followed (Phase1FixCheckA to Phase1FixCheckD); the operator allowed the fourth. They confirmed p1-r1 to p1-r23 fixed at 601336155d. p1-r24, low, was raised by the last check and is not fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: fr run start returns a granted checkout from its state record without checking the grant (phase 1)
+
+fr run start and the workspace check require the grant to hold for a granted record. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: R10 is bypassed when up runs from another worktree or the marker is missing or corrupt (phase 1)
+
+One helper reads the primary checkout's marker and every record; another branch is refused from anywhere in the repo. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: The signer list at the verified tip is read through local git replace refs (phase 1)
+
+The list and the ancestry are read with --no-replace-objects, regular files only. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: A refused up leaves the rejected fr-config in the tracking ref that offline checks trust (phase 1)
+
+Offline, a signer counts only when its identical line is in the list fr verified (refs/fr/worker-signers) and in the last fetched one; both refs are looked up exactly, so no tag stands in. See decision p1-two-lists. Fixed at 601336155d.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: Signer parsing splits on U+2028, U+0085, VT, FF and CR, so a comment can hide a live signer (phase 1)
+
+The list is read as bytes and split on LF alone; CR, CRLF and other separators or control characters refuse the file. Fixed at 9ba6ad5857.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: The granted record is saved before the marker, so a failed marker write leaves a trusted record (phase 1)
+
+The marker is written whole before the record; a failure restores what was there. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: Offline grant checks accept any host whose URL ends in the same owner/name (phase 1)
+
+The offline check uses the same strict origin rule as up. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: up --grant adopts a checkout whose HEAD is detached (phase 1)
+
+up refuses a detached HEAD; an adopted checkout tolerates one. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: A shallow clone that holds the revision as another tip is refused without deepening (phase 1)
+
+A shallow clone deepens once whenever the ancestry is not proven. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: grant sign counts stale or non-branch refs under refs/remotes/origin as origin branches (phase 1)
+
+sign fetches the origin's branches into a private namespace and tests containment there. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: Under repo or stealth placement the worker is told to request a grant that can never work (phase 1)
+
+Where no grant can work, up and grant request give that reason and print no request. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: A granted marker naming another branch than its grant is accepted (phase 1)
+
+The marker's branch must be the grant's. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: A tag with the branch's name breaks adoption and skips the R14 refusal (phase 1)
+
+The branch is read from the full ref. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r14 -->
+### p1-r14-resolved · finding [fixed] · resolves p1-r14: A corrupt marker in status, a deeply nested grant word and a missing --repo end in tracebacks (phase 1)
+
+Bad markers, oversized or nested grant words and a missing --repo refuse with a message. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r15 -->
+### p1-r15-resolved · finding [fixed] · resolves p1-r15: The checkout field can be padded to imitate other fields at the signing prompt (phase 1)
+
+Request fields are strict and the prompt escapes what it shows. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r16 -->
+### p1-r16-resolved · finding [fixed] · resolves p1-r16: The printed operator commands do not shell-quote the branch and session (phase 1)
+
+The branch and the session are shell-quoted in the printed commands. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r17 -->
+### p1-r17-resolved · finding [fixed] · resolves p1-r17: GrantedTarget.up skips check_slug_free and can overwrite another branch's record (phase 1)
+
+Adoption checks that the state file is free for this branch. Fixed at 930bec3dee.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r18 -->
+### p1-r18-resolved · finding [fixed] · resolves p1-r18: A quiet clone without origin/fr-config is told no grant can work and gets no request (phase 1)
+
+A missing fr-config ref is fetched; an unknown placement still prints the request. Fixed at 9ba6ad5857.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r19 -->
+### p1-r19-resolved · finding [fixed] · resolves p1-r19: One undecodable state record makes every up and fr run start end in a traceback (phase 1)
+
+An undecodable record is skipped with a warning that names a possible adoption. Fixed at 9ba6ad5857.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r20-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r20 -->
+### p1-r20-resolved · finding [fixed] · resolves p1-r20: fr run start accepts an external marker for another branch over an expired granted record (phase 1)
+
+Only a granted marker serves a granted record. Fixed at 9ba6ad5857.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r21-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r21 -->
+### p1-r21-resolved · finding [fixed] · resolves p1-r21: A granted marker with no branch is reported as several branches and a valid grant cannot repair it (phase 1)
+
+A marker with no usable branch is repaired by a valid grant. Fixed at 9ba6ad5857.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r22-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r22 -->
+### p1-r22-resolved · finding [fixed] · resolves p1-r22: A broken or old-location quiet switch is hidden, so the worker gets a useless request or is told the repo is under 'repo' (phase 1)
+
+A switch fr cannot read refuses with its own reason. Fixed at 8f10edfa08.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r23-resolved created=2026-12-28T16:24:45+00:00 phase=1 state=fixed resolves=p1-r23 -->
+### p1-r23-resolved · finding [fixed] · resolves p1-r23: An old-location quiet switch is still missed when origin/fr was not fetched or with --no-fetch, so the worker is told 'repo' or gets a useless request (phase 1)
+
+The fr branch is fetched when origin has no fr-config, and a local old-location switch is named under --no-fetch. Fixed at 601336155d.
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-cloud-worker-adoption-0ad27bfc2b08 created=2026-12-28T16:24:46+00:00 phase=1 decided_by=operator -->
+### review-rounds-feat-batch-cloud-worker-adoption-0ad27bfc2b08 · decision · the operator marks 1 open finding(s) as follow-ups (phase 1)
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- p1-r24
+
+<!-- fr:journal kind=finding scope=plan id=p1-r24-resolved created=2026-12-28T16:24:46+00:00 phase=1 state=open resolves=p1-r24 out_of_scope=true answered_by=operator -->
+### p1-r24-resolved · finding [out-of-scope] · resolves p1-r24: When origin has no fr-config and the new fetch of fr fails, _placement ignores the failure and reports an old-location quiet repo as 'repo' (phase 1)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-cloud-worker-adoption-0ad27bfc2b08.

@@ -362,7 +362,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-28T01:49:01+00:00'
           ticket:
@@ -413,7 +413,7 @@ steps:
             code_tree: 934ffc101e7f0cbd71abe48010f143e3259f7bd717f67d345023e65106890876
             changes: []
             predecessor: ea35fc2034e57fc6211969fee2abf57ff36dd338450d1af714c423e3ea3d8a74
-            revision: cab12177c04613b38ce7e33f82cc9c4ec2390267fde87863607993fa32a1a041
+            revision: 90772b3a2136321c7f51f133248f574107db7bba3552d17f84be47b71de9e604
             transitions:
             - predecessor: cf54d9dbc58dea6846175f08364ba4208b60b91a97ea67c30571bea38214419b
               event: claim
@@ -481,10 +481,29 @@ steps:
                 session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
                 request: review-rounds-feat-batch-cloud-worker-adoption-0ad27bfc2b08
                 allowed: One more round
+            - predecessor: cab12177c04613b38ce7e33f82cc9c4ec2390267fde87863607993fa32a1a041
+              event: fix-checked
+              results:
+                round: '4'
+                checker: Phase1FixCheckD
+                answers: p1-r4=fixed,p1-r23=fixed
+                raised: p1-r24:in
+            receipt: 359d169a927f782e11204741e6cb7475ef9e1f8faffbaafb0b11730a5a12c3b4
+            results:
+              journal:plan: 92fa308596d2db3f6062244efeb003b1e1b43b52b6e18a4f2a0933b4f6c5ce82
             journaled: 13
           agent: Phase1Reviewer2289
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+          returned: '2026-12-28T16:25:18+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: Phase1Reviewer2289
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21,p1-r22,p1-r23,p1-r24
+          fix_checks: 1:Phase1FixCheckA:81d61eebc627..930bec3dee3f;2:Phase1FixCheckB:930bec3dee3f..9ba6ad5857f0;3:Phase1FixCheckC:9ba6ad5857f0..8f10edfa082b;4:Phase1FixCheckD:8f10edfa082b..601336155d1b
   journal-check:
     state: pending
   lens-review:
