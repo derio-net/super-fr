@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-write-isolation
 workflow: fr-goal@2
 branch: feat/batch-epic-write-isolation
 started: '2026-12-28T17:44:54+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -556,8 +556,8 @@ steps:
           returned: '2026-12-28T21:32:25+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-28T21:32:39+00:00'
+    state: done
+    at: '2026-12-28T23:26:32+00:00'
     units:
       step/lens-review:
         attempts:
@@ -607,7 +607,7 @@ steps:
             code_tree: d2f762ac7e1813205019543f03c96d2fa0559a8f696090b03a24bec837daa6ea
             changes: []
             predecessor: 1f8da315cc051357a70f17d364b5bb6407eed9ab71e073f897fd6375e4e6317e
-            revision: 65de43d726e928aa6bc84a303e45dfbf85afc6b81e1fe6da7eed7260b46c0106
+            revision: 067f8ac15576ad0e1984dc7c81237f8a608cbcd169f9309061cf3c021b41805e
             transitions:
             - predecessor: ef659a26139a8f65e3767e96617200ad39cfab263df0e92187a367eb7db582ca
               event: claim
@@ -656,10 +656,26 @@ steps:
                 findings: l-errors-r10
                 opened: '2026-12-28T23:17:49.751377+00:00'
                 session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
+            - predecessor: 65de43d726e928aa6bc84a303e45dfbf85afc6b81e1fe6da7eed7260b46c0106
+              event: fix-checked
+              results:
+                round: '3'
+                checker: FixCheckerLensThree
+                answers: l-errors-r10=fixed
+            receipt: 00e135893bee37861ccb8d3c96c9c7e9f4ed4d99de13173d78f77d8eb5fa452e
+            results: {}
             journaled: 31
           agent: LensErrors
           harness: omp
           session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
+          returned: '2026-12-28T23:26:30+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocs,errors=LensErrors,tests=LensTests
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-errors-r7,l-errors-r8,l-errors-r9,l-errors-r10
+          lenses: docs-accuracy=19:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=15:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6;tests=31:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
+          fix_checks: 1:FixCheckerLens:266359217d10..82a7ddfc1d3e;2:FixCheckerLensTwo:82a7ddfc1d3e..b7a7f2ac1284;3:FixCheckerLensThree:b7a7f2ac1284..8ed24f609fda
   deliver:
     state: pending
 execution:
