@@ -22,6 +22,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPT_DIR/lib/fr-isolation-decision.sh"
 # A Cloud worker's checkout adopted with a worker grant is a workspace here (the library
 # resets this on load, so only an entry script can turn it on; Hermes does not).
+# shellcheck disable=SC2034  # read by the sourced library
 FR_GRANTS_ACCEPTED=1
 
 # The deny is written by the resolved JSON parser (python3 or jq), never a bare

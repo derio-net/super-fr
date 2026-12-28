@@ -45,6 +45,15 @@ command's environment, and a cloud session whose host file has no `isolation:`. 
 preparer writes the marker itself and fr adopts it. The worktree boundary and the edit gate
 are the same in all three.
 
+A fourth mode, **granted**, is for a Claude Code Cloud worker whose only checkout is already
+on its batch branch, where git cannot make a second one. The operator signs a short **grant**
+naming that session, repo, checkout path, revision and branch, and `fr isolation up --branch
+<b> --grant <grant>` records the checkout itself, in place, as the workspace. The grant is
+authority, not confinement: no marker, Cloud variable or container file stands in for it, and
+only the two Claude Code guards accept it (OpenCode, omp and Hermes refuse a granted checkout).
+[The cloud guide](../cloud-setup.md#authorize-a-worker-to-use-its-own-checkout) walks through
+it.
+
 ## Where does the work live, and where does it run?
 
 The base checkout is never a participant. Edits happen on the worktree, and the
@@ -170,18 +179,27 @@ hook points; while a pipeline is live, a sibling guard judges the shell.)
    not on the allow-list, the hook refuses the edit outright.
 2. **Does the marker's recorded root match the actual root?** This defeats a worktree
    copied elsewhere: the recorded path no longer resolves to here.
-3. **Is the mode one fr knows?** `worktree` (devcontainer or host-worktree) and `external`
-   are valid; anything unknown or mistyped fails closed instead of slipping through.
+3. **Is the mode one fr knows?** `worktree` (devcontainer or host-worktree), `external` and,
+   for the Claude Code guards only, `granted` are valid; anything unknown or mistyped fails
+   closed instead of slipping through.
 4. **Does the mode's own check pass?** For `worktree`, the toplevel must be a genuine linked
    worktree (`git-common-dir` differs from `git-dir`), which defeats a marker copied into
    your base clone, where those two paths are identical, so even a byte-perfect forgery
    fails. For `external`, the toplevel match must come with container evidence
    (`/.dockerenv`, `/run/.containerenv` or `$KUBERNETES_SERVICE_HOST`), so a marker forged
-   on a bare host never validates.
+   on a bare host never validates. For `granted`, the toplevel must be a primary checkout and
+   the marker's grant must hold, offline: signed (`ssh-keygen -Y verify`, namespace
+   `fr-worker-grant`) by a signer whose line is identical in the list fr verified with
+   github.com (`refs/fr/worker-signers`) and in the last fetched `fr-config`, inside its
+   life, for this Cloud session, origin repo, checkout path and branch. A fetch can remove a
+   signer at once, never add one.
 5. **For `worktree`: is HEAD still on the marker's branch?** This defeats a workspace that
    drifted: a `git checkout -b` inside it leaves fr's state describing one branch while you
    edit another. A detached HEAD, as in the middle of a rebase, still passes, and nothing
-   blocks the way back (`git switch <registered branch>`).
+   blocks the way back (`git switch <registered branch>`). For `granted`, HEAD must also
+   descend from the grant's revision. A drifted granted checkout refuses edits and keeps the
+   shell open; a grant that no longer holds (expired, say) closes both, and `fr isolation up`
+   stays allowed so a new grant can be given.
 
 Before step 1 the hook asks whether the repo is fr-enabled at all. That answer is not only
 "has a devcontainer profile, a plans directory or an archived-plans directory". The archive
