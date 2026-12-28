@@ -55868,6 +55868,22 @@ batches:
     runner: herdr-core
     handle: t1pc
     branch: feat/batch-cloud-worker-adoption
+- id: epic-write-isolation
+  title: Record epic decisions without publishing other sessions’ work
+  ids:
+  - super-fr#2285
+  rationale: 'Urgent operator priority: multiple epics are blocked, including fr Operations. Resolve #2285
+    for shared epic journal writes and saves. Never publish, discard, rewrite or disturb unrelated pending
+    work, including index and working files. Preserve validation, atomicity and ordinary publication afterward.
+    Exercise local concurrency, stale edits, remote races and rejected pushes in disposable repos, and
+    check stealth. Do not manipulate live pending work to unblock it. Leave PR draft; do not approve or
+    merge.'
+  order: 2
+  wave: 39
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "Trusted in-place adoption for a disposable Cloud worker"
