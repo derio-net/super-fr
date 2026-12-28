@@ -1,7 +1,7 @@
 schema_version: 2
 phase:
   number: 1
-  title: Say why a price is missing, from the reader to the reports (R1-R9)
+  title: Say why a price is missing, from the reader to the reports (R1-R10)
   tag: agentic
   depends_on: []
   tracking_issue: null
@@ -29,41 +29,93 @@ tasks:
   title: The Claude Code reader names its reason (R1, R2)
   steps:
   - id: P1.T1.S1
-    text: |-
-      RED: tests/unit/test_usage_readers.py, on transcripts made by editing the real fixture. Reason and `usd is None` for: no `cost-state` line (`no-price-record`); a last one whose `totalCostUSD` is absent, a string or a bool (`price-unusable`); a new main-thread message id by a real model after the last one (`price-incomplete`); `hasUnknownModelCost: true` (`model-unpriced`). Work after the last record plus the flag gives `price-incomplete`. Still priced `exact`: the fixture as it is, a repeat of an earlier message id after the record, a `<synthetic>` message after it, and an earlier record followed by work and then a new record. Messages and tokens are equal to the unedited fixture's in every unpriced case that adds no message. OpenCode, Hermes and omp unpriced records have no reason. Run: FAIL.
+    text: 'RED: tests/unit/test_usage_readers.py, on transcripts made by editing the real fixture. Reason
+      and `usd is None` for: no `cost-state` line (`no-price-record`); a last one whose `totalCostUSD`
+      is absent, a string or a bool (`price-unusable`); a new main-thread message id by a real model after
+      the last one (`price-incomplete`); `hasUnknownModelCost: true` (`model-unpriced`). Work after the
+      last record plus the flag gives `price-incomplete`. Still priced `exact`: the fixture as it is,
+      a repeat of an earlier message id after the record, a `<synthetic>` message after it, and an earlier
+      record followed by work and then a new record. Messages and tokens are equal to the unedited fixture''s
+      in every unpriced case that adds no message. OpenCode, Hermes and omp unpriced records have no reason.
+      Run: FAIL.'
   - id: P1.T1.S2
-    text: |-
-      GREEN: `MissingPrice` (the four literals) and `Cost.missing` in packages/fr/src/fr/usage/model.py; `_cost` in usage/readers/claude_code.py. It uses the file order of the records and the same message grouping and model test the token count uses. Update the module docstring. Green. Commit.
+    text: 'GREEN: `MissingPrice` (the four literals) and `Cost.missing` in packages/fr/src/fr/usage/model.py;
+      `_cost` in usage/readers/claude_code.py. It uses the file order of the records and the same message
+      grouping and model test the token count uses. Update the module docstring. Green. Commit.'
 - number: 2
   title: The usage file keeps the reason, version 3 (R3, R8)
   steps:
   - id: P1.T2.S1
-    text: |-
-      RED: test_usage_kind.py, test_usage_capture.py, test_usage_refresh_after_exit.py and a new test_migration_usage_unpriced_v3.py modelled on test_migration_usage_split_v2.py. A capture of a session without `cost-state` stores `unpriced: no-price-record`, survives dump and parse, and holds nothing else new. `unpriced` is refused on an unavailable entry, on an entry with dollars, and for an unknown word. A capture into a live file stamped 2 leaves it stamped 3. A 2 -> 3 migration changes only the stamp, and the whole 1 -> 3 chain works hop by hop. An unreadable version-2 file is refused byte-identical. After the transcript is removed a new capture on the same host keeps tokens and reason. A session captured with a price and then resumed becomes unpriced with `price-incomplete`, and `fr usage backfill` prices it after its next exit and drops the reason; an archived file stamped 1 or 2 is re-priced without a new key. With the original transcript gone and an unrelated priced session in the environment, the refresh changes nothing. Run: FAIL.
+    text: 'RED: test_usage_kind.py, test_usage_capture.py, test_usage_refresh_after_exit.py and a new
+      test_migration_usage_unpriced_v3.py modelled on test_migration_usage_split_v2.py. A capture of a
+      session without `cost-state` stores `unpriced: no-price-record`, survives dump and parse, and holds
+      nothing else new. `unpriced` is refused on an unavailable entry, on an entry with dollars, and for
+      an unknown word. A capture into a live file stamped 2 leaves it stamped 3. A 2 -> 3 migration changes
+      only the stamp, and the whole 1 -> 3 chain works hop by hop. An unreadable version-2 file is refused
+      byte-identical. After the transcript is removed a new capture on the same host keeps tokens and
+      reason. A session captured with a price and then resumed becomes unpriced with `price-incomplete`,
+      and `fr usage backfill` prices it after its next exit and drops the reason; an archived file stamped
+      1 or 2 is re-priced without a new key. With the original transcript gone and an unrelated priced
+      session in the environment, the refresh changes nothing. Run: FAIL.'
   - id: P1.T2.S2
-    text: |-
-      GREEN: `SessionEntry.unpriced` with its validator, `session_entry` and `_session` in usage/file.py; the stamp in usage/capture.py `capture`; `current_version=3` and its comment in artifacts/registry.py; artifacts/usage_unpriced_v3.py imported by artifacts/__init__.py. Green, including every test that names the usage kind's version. Commit.
+    text: 'GREEN: `SessionEntry.unpriced` with its validator, `session_entry` and `_session` in usage/file.py;
+      the stamp in usage/capture.py `capture`; `current_version=3` and its comment in artifacts/registry.py;
+      artifacts/usage_unpriced_v3.py imported by artifacts/__init__.py. Green, including every test that
+      names the usage kind''s version. Then `uv run fr migrate artifacts` as a preview; apply it with
+      `--yes` only if it names this feature''s own usage file and nothing of another feature, and commit
+      that on the `fr` branch. Otherwise record what it named and leave it. Commit.'
 - number: 3
   title: One module says it, the reports print it (R4, R5, R6, R7, R9)
   steps:
   - id: P1.T3.S1
-    text: |-
-      RED: a new tests/unit/test_usage_unpriced.py for the pure functions, then test_run_cost_cmd.py, test_pr_body_cost.py and test_usage_report.py. Cover: each reason and "no reason recorded" give distinct words; the no-price-record words say fr cannot tell an open session from one never priced; the three recovery answers from (host label equal or not, transcript found or not), and with no transcript found the answer is the same whatever the label. `fr run cost` on one priced and one unpriced session prints the priced total marked partial, the count, the reason, the recovery and the budget line; on a fully priced run it prints none of these; on an unread session it prints today's `unavailable:` line and the budget line. `--recompute` works the same. The cost section gives counts per reason, no session id, says that only the host that ran a session can add its price later, and no longer claims that `fr run cost` reads the price. No output of an unpriced run holds `$0`. `fr usage report` shows the reason in table and HTML; a cached unpriced copy is replaced in the output by a priced live reading and kept when the transcript is gone. Run: FAIL.
+    text: 'RED: a new tests/unit/test_usage_unpriced.py for the pure functions, then test_run_cost_cmd.py,
+      test_pr_body_cost.py and test_usage_report.py. Cover: each reason and "no reason recorded" give
+      distinct words; the no-price-record words say fr cannot tell an open session from one never priced;
+      the three recovery answers from (host label equal or not, transcript found or not), and with no
+      transcript found the answer is the same whatever the label. `fr run cost` on one priced and one
+      unpriced session prints the priced total marked partial, the count, the reason, the recovery and
+      the budget line; on a fully priced run it prints none of these; on an unread session it prints today''s
+      `unavailable:` line and the budget line. Under `--recompute` the recovery is always the later-capture
+      answer. A `migrated` capture adds nothing to the counts, reasons or recovery and keeps its note
+      (R10), and `effective_entries` returns what it returned before for every existing test. The cost
+      section gives counts per reason, no session id, says that only the host that ran a session can add
+      its price later, and no longer claims that `fr run cost` reads the price. No output of an unpriced
+      run holds `$0`. `fr usage report` shows the reason in table and HTML; a cached copy that is unpriced
+      or unavailable is replaced in the output by any live reading, priced or not (one written by an older
+      fr has no reason; one taken before a resume has an old one), and kept when the session can no longer
+      be read. Run: FAIL.'
   - id: P1.T3.S2
-    text: |-
-      GREEN: packages/fr/src/fr/usage/unpriced.py with no typer, console or fr.commands import. commands/run_cmd.py keeps only printing and stays inside its line budget; record/pr_body.py `cost_markdown`; `SessionRow` in usage/rollup.py and usage/render.py; `_load` in commands/usage_cmd.py; archive.py `_note_unpriced`. The transcript lookup is `fr.usage.sources.source_of` by exact session id; a database harness counts as present only when its reader finds the session. Green. Commit.
+    text: 'GREEN: packages/fr/src/fr/usage/unpriced.py with no typer, console or fr.commands import. `live_readings`
+      in run/cost.py returns (host label, entry) pairs without migrated captures, and `effective_entries`
+      calls it. commands/run_cmd.py keeps only printing and stays inside its line budget; record/pr_body.py
+      `cost_markdown`; `SessionRow` in usage/rollup.py and usage/render.py; `_load` in commands/usage_cmd.py;
+      archive.py `_note_unpriced`. The transcript lookup is `fr.usage.sources.source_of` by exact session
+      id; a database harness counts as present only when its reader finds the session. Green. Commit.'
   - id: P1.T3.S3
-    text: |-
-      REFACTOR: remove wording left in the callers that the new module now owns. ruff format, ruff check, mypy on the five source packages, test_tripwire_module_budget.py and test_import_direction.py green. Commit.
+    text: 'REFACTOR: remove wording left in the callers that the new module now owns. ruff format, ruff
+      check, mypy on the five source packages, test_tripwire_module_budget.py and test_import_direction.py
+      green. Commit.'
 - number: 4
   title: Scenario and pages
   steps:
   - id: P1.T4.S1
-    text: |-
-      tests/scenarios/usage-unpriced-reasons.sh and its test in tests/integration/test_scenarios.py, driving the installed `fr` with HOME and the transcript directory in the fixture. One run with a priced session: dollars and no notice. One token-only session: tokens, the reason, no `$0`, the budget line. One resumed session with work after its price: no dollars, then dollars from `--recompute` after a new price record. Then the token-only run again with its transcript deleted and an unrelated priced session present and named as the current one: same tokens, same reason, "not on this host", none of the other session's dollars. Run the test: green. Commit.
+    text: 'tests/scenarios/usage-unpriced-reasons.sh and its test in tests/integration/test_scenarios.py,
+      driving the installed `fr` with HOME and the transcript directory in the fixture. One run with a
+      priced session: dollars and no notice. One token-only session: tokens, the reason, no `$0`, the
+      budget line. One resumed session with work after its price: no dollars, then dollars from `--recompute`
+      after a new price record. Then the token-only run again with its transcript deleted and an unrelated
+      priced session present and named as the current one: same tokens, same reason, "not on this host",
+      none of the other session''s dollars. Also: a session flagged `hasUnknownModelCost`; a transcript
+      that is here under another host label (`FR_HOSTNAME`); `fr usage report` in table and HTML; and
+      the cost section rendered through `candidate_python`, holding no session id. Run the test: green.
+      Commit.'
   - id: P1.T4.S2
-    text: |-
-      docs/explainers/fr-audit.md: how to read a missing price, the reasons, what a later capture can do, and that an unpriced run proves nothing about a budget. docs/explainers/01-fr-goal.md: the paragraph on the usage file says it keeps the reason. For every other page `uv run fr docs check --base origin/main` names, edit it if it is wrong now, else stamp it in .docs-reviews/feat-batch-cloud-cost-diagnostics.yaml. If CLI help changed, run scripts/sync-readme.py. No change fragment in .changes/ (the fr branch holds it). Run the fast tier last. Commit.
+    text: 'docs/explainers/fr-audit.md: how to read a missing price, the reasons, what a later capture
+      can do, and that an unpriced run proves nothing about a budget. docs/explainers/01-fr-goal.md: the
+      paragraph on the usage file says it keeps the reason. For every other page `uv run fr docs check
+      --base origin/main` names, edit it if it is wrong now, else stamp it in .docs-reviews/feat-batch-cloud-cost-diagnostics.yaml.
+      If CLI help changed, run scripts/sync-readme.py. No change fragment in .changes/ (the fr branch
+      holds it). Run the fast tier last. Commit.'
 state:
   steps:
     P1.T1.S1:

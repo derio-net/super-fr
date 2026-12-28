@@ -38,9 +38,10 @@ session counts as no price, and only Claude Code gets specific reasons in this c
 | R2 | A Claude Code price that does not cover the whole session (work follows it, or the harness flagged an unpriced model) is no price: no dollars are shown or stored for that session, and a later capture may price it. A later main-thread message counts as work only when it is a new message by a real model. Tokens are kept in full. |
 | R3 | The reason is stored with the session in the usage file, so it can be read without the transcript. The file takes no other new content: no text from a transcript, no path, no host name. Older files still read, and an entry with no stored reason, from any harness, is reported as "no reason recorded". |
 | R4 | `fr run cost` names each unpriced session with its reason, in words that say what fr saw and what it cannot tell. In particular, no price record means that fr cannot tell a session that was still open from one the harness never priced. Unread sessions keep their own, different line. |
-| R5 | `fr run cost` says for each unpriced session whether the amount can still be found: the transcript is on this host, so a later capture can add the price if the harness has written a complete one; the transcript is on this host but another host label recorded the session, so `--recompute` shows the price and does not store it; or the transcript is not on this host, so only the host that ran the session can price it, and only while it keeps the transcript. |
+| R5 | `fr run cost` says for each unpriced session whether the amount can still be found: the transcript is on this host, so a later capture can add the price once the harness has written a complete one; the transcript is on this host but another host label recorded the session, so a later capture here can add it only while the run is still being delivered, and afterwards `--recompute` shows it without storing it; or the transcript is not on this host, so only the host that ran the session can price it, and only while it keeps the transcript. Under `--recompute` every session was just read here, so the first answer applies. |
+| R10 | Figures carried over from an old run cursor (a `migrated` capture) are not sessions: they are left out of the counts, the reasons and the recovery answers, and keep the note they have today. |
 | R6 | When any session of a run is unpriced or unread, `fr run cost` and the pull request's cost section say how many sessions have no price, mark a total that covers only some sessions as partial, and say that a dollar budget cannot be checked against the record. The pull request gives counts per reason and no session ids. |
-| R7 | `fr usage report` shows the reason beside an unpriced session, in both formats, and marks a partial total. When its cached copy of a session has no price, it reads the session again and uses that reading if it has one; otherwise it keeps the cached copy. |
+| R7 | `fr usage report` shows the reason beside an unpriced session, in both formats, and marks a partial total. When its cached copy of a session has no price or could not be read, it reads the session again and uses that reading, priced or not; it keeps the cached copy only when the session can no longer be read. |
 | R8 | Reading a run's cost from a fresh session never adds that session's spend to the run, whether or not the original transcript is there. |
 | R9 | An unknown amount is never shown as zero, and fr never computes a price from list rates. |
 
@@ -67,11 +68,18 @@ disagree. Recovery is worked out when printing, from the host label of the captu
 transcript is found here. It is never stored, because it changes. Finding a transcript uses the
 existing lookup by exact session id (`fr.usage.sources`), never "the current session" (R8).
 
+`effective_entries` in `fr.run.cost` drops the host label. The part of it that picks one live reading
+per session becomes `live_readings`, which returns each reading with its host label and leaves
+`migrated` captures out (R10). `effective_entries` calls it and returns what it returns today, so its
+other callers, `fr usage compare` among them, do not change. When two hosts read one session, the
+reading of the later capture in the file is shown, as today.
+
 Two containers may share a host name, and one container may change its name. So the answer
 "not on this host" rests on the transcript, not on the label.
 
 **Not changed.** `fr usage compare`, what `fr closeout feature` prints, and the price rules of the
-OpenCode, Hermes and omp readers. No price is guessed for the pilot run.
+OpenCode, Hermes and omp readers. A too low price that is already stored as `exact` stays: a refresh
+reads only sessions without a price, and the file cannot show which old prices were too low. No price is guessed for the pilot run.
 
 ## Design shape
 
@@ -80,10 +88,14 @@ packages/fr/src/fr/
   usage/model.py                 Cost.missing                         (R1)
   usage/readers/claude_code.py   _cost: picks the reason, drops a
                                  price that is not the whole session  (R1, R2)
-  usage/file.py                  SessionEntry.unpriced; version 3     (R3)
+  usage/file.py                  SessionEntry.unpriced                (R3)
+  usage/capture.py               a stored reason stamps the file 3    (R3)
+  artifacts/registry.py          usage version 2 -> 3                 (R3)
   usage/unpriced.py        + new: reason words, recovery, coverage    (R4-R7)
-  artifacts/usage_unpriced_v3.py + new: 2 -> 3, stamp only            (R3)
-  commands/run_cmd.py, record/pr_body.py, usage/render.py,
+  artifacts/usage_unpriced_v3.py + new: 2 -> 3, stamp only (imported by
+                                 artifacts/__init__.py)               (R3)
+  run/cost.py                    live_readings: reading + host label  (R5, R10)
+  commands/run_cmd.py, record/pr_body.py, usage/rollup.py, usage/render.py,
   commands/usage_cmd.py, archive.py    print what unpriced.py says
 
 last price record in the main transcript
@@ -96,7 +108,8 @@ last price record in the main transcript
 later, any reader of the usage file
   reason stored?   no --> "no reason recorded"
   transcript here? yes, same host label  --> a later capture can add it
-                   yes, other host label --> --recompute shows it, not stored
+                   yes, other host label --> a capture here adds it until the run is
+                                             delivered; then --recompute shows it
                    no                    --> only the original host can
 ```
 
