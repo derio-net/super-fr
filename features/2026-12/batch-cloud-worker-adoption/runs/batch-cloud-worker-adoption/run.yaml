@@ -620,7 +620,7 @@ steps:
             code_tree: 1c38814ef13576f3bf0e3fba3a64ad6ef119e8da2f03fff893e7c03b071ab4b5
             changes: []
             predecessor: 359d9f44b660198859806b8da54b4970bdf3e474b0ec4d24ef29ae7eabfbbd1c
-            revision: c1428f7d1714ce1afe1a9993e6dc96aa53ca82893b87e2a60b3fb7891492de26
+            revision: a405d2250bee6d0adcba8532672207e5ced8a910f5e3e3c9db2c781b12eb422b
             transitions:
             - predecessor: e64d34dd4bd278eca1b701f30132a97c3dd6d246ed9743319e560a980714c605
               event: claim
@@ -651,6 +651,23 @@ steps:
                 tree: 8c7fd15467dfb001bbc7238f5a9b3b8552ffe2bed67140f0563cce0d46ddcff8
                 findings: p2-r9,p2-r10
                 opened: '2026-12-28T18:13:57.136402+00:00'
+                session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
+            - predecessor: c1428f7d1714ce1afe1a9993e6dc96aa53ca82893b87e2a60b3fb7891492de26
+              event: fix-checked
+              results:
+                round: '2'
+                checker: Phase2FixCheckB
+                answers: p2-r9=fixed,p2-r10=fixed
+                raised: p2-r11:in
+            - predecessor: c1428f7d1714ce1afe1a9993e6dc96aa53ca82893b87e2a60b3fb7891492de26
+              event: fix-check
+              results:
+                round: '3'
+                from: 06045d0ea59b4679e786f0e2075fea608d1d8925
+                to: ee4924f77349bbd0223757394367601bead5ed14
+                tree: 380584aa4c2228db092234ea2d487b72a62cb4af8cda361e6ee60c529c0b1d46
+                findings: p2-r11
+                opened: '2026-12-28T19:16:52.924588+00:00'
                 session: 8d749fcd-2f47-459c-82ea-86d53a45ff62
             journaled: 75
           agent: Phase2Reviewer2289
