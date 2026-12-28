@@ -555,7 +555,52 @@ steps:
           findings: unrelated-fragment-on-fr,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18
           fix_checks: 1:CheckerRound1:9b9b63efb4b0..4cd4cdef8913;2:CheckerRound2:4cd4cdef8913..874ab1ad6db7;3:CheckerRound3:874ab1ad6db7..9000dde9538f
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-28T22:01:18+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-28T22:01:18+00:00'
+          ticket:
+            id: 1da82c5e7faaa60d2695fd05dd3fb49f0ac9510151a16a961e0c394e6990494f
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-review-unrelated
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-review-unrelated--review-unrelated
+              journal:plan: journal:plan:2026-12-batch-review-unrelated--review-unrelated
+            effect: command
+            inputs:
+              plan: ef130f42f95559e7bd9c3e844a882781af7577e1d1e0a53784a06f64b51f163a
+              journal:plan: 0d4be18047ea277224c91eeb9007dab0bf19197e98a167de8ca001f9288655b1
+            product_head: 9000dde9538ffd8de835d8d09802c03fdff03570
+            code_tree: 2327593f9b5deb96efeb4f0b4756b9ac3f56ee5d12a5db3311f85e0f8140ef6c
+            changes: []
+            predecessor: 2862044baaa03ece6efca19d7e0f9b5aa01b9228583d43852b7123ad843f37b8
+            revision: 3c3b2ad8912cdc2e72cd678b46868ad5c8445cba55f69aa1fd74b33ab52bd36b
+            transitions: []
   lens-review:
     state: pending
   deliver:
