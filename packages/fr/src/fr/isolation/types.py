@@ -338,12 +338,27 @@ def list_states(repo_root: Path) -> list[IsolationState]:
         return []
     states: list[IsolationState] = []
     for f in sorted(d.glob("*.json")):
+        raw = b""
         try:
-            states.append(IsolationState.model_validate_json(f.read_text()))
-        except ValidationError as err:
+            raw = f.read_bytes()
+            states.append(IsolationState.model_validate_json(raw.decode("utf-8")))
+        except (ValidationError, OSError, ValueError) as err:
+            why = (
+                f"{err.error_count()} validation error(s)"
+                if isinstance(err, ValidationError)
+                else type(err).__name__
+            )
+            # A record fr cannot read may be the one that adopted a checkout: say so.
+            adopted = b"granted" in raw
+            tail = (
+                " — it may record a checkout adopted with a worker grant, which fr cannot see "
+                "until the record is repaired or removed"
+                if adopted
+                else ""
+            )
             print(
-                f"warning: skipping unreadable isolation state {f} "
-                f"({err.error_count()} validation error(s)) — written by a newer fr?",
+                f"warning: skipping unreadable isolation state {f} ({why}) — written by a "
+                f"newer fr?{tail}",
                 file=sys.stderr,
             )
     return states
