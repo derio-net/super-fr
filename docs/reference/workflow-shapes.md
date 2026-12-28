@@ -304,22 +304,33 @@ resolve. It records a finding as fixed only when a checker said so.
   this voids the review. When fr cannot tell which file is meant, or cannot read the block, the
   round is held. Both are a warning, see below.
 
-The value of `unrelated:` is on its line, or on the lines after it: after an empty `unrelated:`
-one path or a comma-separated list per line, with or without a list dash, and after
-`unrelated: none` list items only. It ends at a line with a `|` and at the next `from:`, `to:` or
-`unrelated:`.
+The value of `unrelated:` is on its line, or on the lines after it:
 
-The word "unrelated" belongs only on that line: anywhere else in a block that is no valid answer
-it holds the round. That is so also in a block fr cannot parse, and in one with missing or
-misspelled commits, as long as it names no other commit. Naming a changed file whose path holds
-the word, such as `src/unrelated.py`, says nothing when it is written as the brief lists it: in
-double quotes where the bare name could be read as words, as `"src/my unrelated file.py"` could.
+- after an empty `unrelated:`, one path or a comma-separated list per line, with or without a
+  list dash;
+- after `unrelated: none`, list items only.
 
-A warning stands until the same checker gives a valid answer to the round, the change is taken
-back, or the review is reissued. A newer answer of that checker that is malformed, or about
-another commit, does not take it back. Neither does another checker's answer, nor a round that
-names more findings. fr reads warnings from the checker's transcript: when that is lost, so is the
-warning. For a checker that warned of nothing, its newest answer decides.
+It ends at a line with a `|` and at the next `from:`, `to:` or `unrelated:`.
+
+The word "unrelated" belongs only on that line. Anywhere else in a block that is no valid answer,
+it holds the round. A block that fr cannot parse is no valid answer. Neither is one that leaves
+out a commit of the round or misspells it, unless it names another commit: then it is not about
+this round.
+
+A changed file whose path holds the word, such as `src/unrelated.py`, does not hold the round.
+Write it as the brief lists it. The brief uses double quotes where the bare name could be read as
+words, as in `"src/my unrelated file.py"`.
+
+A warning stands until one of these happens:
+
+- the same checker gives a valid answer to the round;
+- the change is taken back;
+- the review is reissued.
+
+A newer answer of that checker does not take it back when it is malformed or about another commit.
+Neither does another checker's answer, nor a round that names more findings. fr reads warnings
+from the checker's transcript: when that is lost, so is the warning. For a checker that warned of
+nothing, its newest answer decides.
 
 fr must be able to read the checker's return. On Hermes, and wherever fr can read no session
 of the review, `fr run fix-check` is refused. Changed code then needs a whole new review:
