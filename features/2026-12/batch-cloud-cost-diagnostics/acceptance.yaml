@@ -42,9 +42,15 @@ rows:
     - spec:2026-12-batch-cloud-cost-diagnostics#R5
     - spec:2026-12-batch-cloud-cost-diagnostics#R7
     - spec:2026-12-batch-cloud-cost-diagnostics#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_usage_unpriced.py#test_the_recovery_answers
+      - super-fr:tests/unit/test_usage_capture.py#test_a_capture_after_the_transcript_is_gone_keeps_tokens_and_reason
+      - super-fr:tests/unit/test_usage_refresh_after_exit.py#test_a_refresh_never_takes_an_unrelated_sessions_price
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_usage_unpriced_reasons
+    status: ci
+    notes: Built and reviewed; walked on the installed build
     verify: candidate
     scenario: tests/scenarios/usage-unpriced-reasons.sh
     issues:
