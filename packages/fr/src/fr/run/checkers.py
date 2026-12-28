@@ -18,7 +18,8 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final
 
 from fr.run.check_block import (
-    CheckBlock,
+    Answer,
+    Changed,
     FixCheckBlockError,
     Round,
     called_unrelated,
@@ -122,8 +123,16 @@ def _executor(child: ChildRecord) -> bool:
 
 @dataclass(frozen=True)
 class Claim:
+    """What one agent that may check a round answered to it since it opened."""
+
     agent: str
-    block: CheckBlock
+    answers: tuple[Answer, ...]
+    """Newest first: each about the round or another commit, and each that may call
+    something unrelated and names no commit but the round's (spec
+    2026-12-batch-review-unrelated R2), which `rounds.classify` judges."""
+    newest: Answer | None
+    """Its newest answer when that is about the round: the one that decides when it warned
+    of nothing (R3)."""
 
 
 @dataclass(frozen=True)
@@ -134,9 +143,6 @@ class RoundRead:
     """The answers of the agents that may check it."""
     refused: tuple[str, ...]
     """The refusals of the agents that answered and may not count."""
-    broken: tuple[tuple[str, str, tuple[str, ...]], ...]
-    """`(agent, why, what it calls unrelated)` for each agent that may count and whose newest
-    block fr cannot parse."""
     unread: tuple[str, ...]
     """What could not be read and may hold an answer: a session, or an agent's transcript."""
 
@@ -275,15 +281,14 @@ def _may_have_answered(
 def read_round(
     views: Views, state: RunState, key: str, attempt: Attempt, round_: Round, target: EvidenceTarget
 ) -> RoundRead:
-    """Who answered `round_`, over every session of the review. Of each agent the newest
-    answer to this round since it opened decides, one fr cannot parse included."""
+    """Who answered `round_`, over every session of the review, and every answer each gave
+    to it since it opened, one fr cannot parse included. It judges none of them."""
     from fr.run.evidence.review import implementers, who_counts_refusal
     from fr.run.telemetry import parse_timestamp
 
     assert attempt.ticket is not None
     claims: list[Claim] = []
     refused: list[str] = []
-    broken: list[tuple[str, str, tuple[str, ...]]] = []
     grammar, _hint = grammar_of(target)
     doing = implementers(state, key, target)
     opened = round_.opened_at
@@ -311,51 +316,54 @@ def read_round(
             since = [a for a in reversed(answers) if a.at >= opened and has_check(a.text)]
             # A later answer to another round of this review, or a fence that is only quoted,
             # takes nothing back; one about any other commit does.
+            given = [
+                (a, Answer.of(a.text)) for a in since if not _aside(a.text, round_, rounds, True)
+            ]
             newest = next((a for a in since if not _aside(a.text, round_, rounds)), None)
-            if newest is None or not round_.answered_by(newest.text):
+            ours = newest is not None and round_.answered_by(newest.text)
+            if not ours:
                 if since:
-                    why = _elsewhere((newest or since[0]).text, round_)
+                    why = Answer.of((newest or since[0]).text).elsewhere(round_)
                     refused.append(
                         who_counts_refusal("other-commit", agent, check=True, detail=why)
                     )
                 elif any(a.at < opened and round_.answered_by(a.text) for a in answers):
                     refused.append(who_counts_refusal("stale", agent, check=True))
-                continue
+                if not any(_may_warn(a.text, round_) for a, _given in given):
+                    continue
             if child not in others:
-                refused.append(who_counts_refusal("implementer", agent, check=True))
+                if ours:
+                    refused.append(who_counts_refusal("implementer", agent, check=True))
                 continue
             case = _why_not(child, answers, view.harness, attempt, round_, grammar, found)
             if case is not None:
-                refused.append(who_counts_refusal(case[0], agent, check=True, detail=case[1]))
+                if ours:
+                    refused.append(who_counts_refusal(case[0], agent, check=True, detail=case[1]))
                 continue
-            try:
-                block = parse_fix_check(newest.text)
-            except FixCheckBlockError as e:
-                broken.append((agent, str(e), tuple(called_unrelated(newest.text))))
-            else:
-                assert block is not None
-                claims.append(Claim(agent, block))
-    return RoundRead(tuple(claims), tuple(refused), tuple(broken), tuple(unread))
+            mine = next((g for a, g in given if a is newest), None) if ours else None
+            claims.append(Claim(agent, tuple(g for _a, g in given), mine))
+    return RoundRead(tuple(claims), tuple(refused), tuple(unread))
 
 
-def _aside(text: str, round_: Round, rounds: tuple[Round, ...]) -> bool:
-    if round_.answered_by(text):
+def _may_warn(text: str, round_: Round) -> bool:
+    """Whether the last block of `text` may call something unrelated in this round: it says
+    the word, and names no commit but the round's own (R2). Only `rounds.classify`, which
+    knows the changed paths, can tell."""
+    found = Answer.of(text)
+    return round_.alone(found.text) and bool(called_unrelated(found.text, Changed(())))
+
+
+def _aside(text: str, round_: Round, rounds: tuple[Round, ...], warns: bool = False) -> bool:
+    """Whether the last block of `text` is no answer to `round_` that takes an earlier one
+    back: a fence only quoted, or an answer to another round of this review. With `warns`,
+    never one that may call something unrelated in this round (`_may_warn`)."""
+    if round_.answered_by(text) or (warns and _may_warn(text, round_)):
         return False
     try:
         parse_fix_check(text)
     except FixCheckBlockError:
         return True
     return any(r.answered_by(text) for r in rounds)
-
-
-def _elsewhere(text: str, round_: Round) -> str:
-    """What the last block of `text`, which is not about `round_`, says it is about."""
-    try:
-        block = parse_fix_check(text)
-    except FixCheckBlockError as e:
-        return f"its block names none of {round_.commits()}, and {e}"
-    assert block is not None
-    return f"{block.start[:12]}..{block.end[:12]}, not {round_.commits()}"
 
 
 # --- what they returned -------------------------------------------------------------

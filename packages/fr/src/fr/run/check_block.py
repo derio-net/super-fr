@@ -1,6 +1,7 @@
 """What a fix check's checker returns (spec 2026-12-batch-review-convergence R3, R4): the
 round it answers, the ```fix-check block, and what in that block voids the review or makes
-it no answer. Pure text in, text out: no I/O, no session.
+it no answer; a checker's "unrelated" in any form (spec 2026-12-batch-review-unrelated R1,
+R2, R4). Pure text in, text out: no I/O, no session.
 
 Engine code: no `typer`, no `rich`, no `fr.commands` (`tests/unit/test_run_writes_layering.py`).
 """
@@ -18,8 +19,18 @@ from fr.run.review_return import is_none
 
 FENCE: Final = "fix-check"
 _OPENING: Final = re.compile(rf"^[ \t]*```{FENCE}(?![\w-])", re.MULTILINE)
+_FENCE_LINE: Final = re.compile(r"^[ \t]*```(.*)$", re.MULTILINE)
 _COMMIT_PREFIX: Final = 7
 _NAMED_COMMIT: Final = re.compile(rf"(?<![0-9a-f])[0-9a-f]{{{_COMMIT_PREFIX},}}(?![0-9a-f])")
+WORD: Final = "unrelated"
+_WORD: Final = re.compile(WORD, re.IGNORECASE)
+_MARKS: Final = " \t`*_-"
+"""What may stand around a key: spaces, backticks, a list dash, emphasis."""
+ONLY_ON_ITS_LINE: Final = (
+    f'The word "{WORD}" belongs only on the `{WORD}:` line: anywhere else in the block it '
+    "holds the round."
+)
+"""Said by the checker's brief and by the refusal of a round it holds (R6)."""
 
 
 @dataclass(frozen=True)
@@ -78,12 +89,14 @@ class Round:
         """Whether the last ```fix-check block of `text` is about this round: it names both
         commits, or fr cannot read it and it holds the round's last commit. A fence quoted
         by an agent nobody asked to check this round names neither."""
-        try:
-            block = parse_fix_check(text)
-        except FixCheckBlockError:
-            quoted = text[list(_OPENING.finditer(text))[-1].start() :]
-            return any(_same_commit(c, self.end) for c in _NAMED_COMMIT.findall(quoted))
-        return block is not None and block.names(self.start, self.end)
+        return has_check(text) and Answer.of(text).about(self)
+
+    def alone(self, text: str) -> bool:
+        """Whether `text` names no commit, in seven or more hex characters, but this round's."""
+        return all(
+            _same_commit(c, self.start) or _same_commit(c, self.end)
+            for c in _NAMED_COMMIT.findall(text)
+        )
 
 
 class FixCheckBlockError(ValueError):
@@ -109,6 +122,10 @@ class Changed:
         found = paths_in(unrelated, (*self.code, *self.own), reasons=True)
         return [p for p in found if p not in self.own]
 
+    def stray(self, unrelated: str) -> list[str]:
+        """The changed paths an `unrelated:` value names: each voids the review."""
+        return sorted(set(self.apart(unrelated)) & set(self.code))
+
 
 @dataclass(frozen=True)
 class CheckBlock:
@@ -119,6 +136,8 @@ class CheckBlock:
     say where one file name ends and the next begins (`paths_in`)."""
     unrelated: str
     """The files as written; empty for `none`."""
+    text: str = ""
+    """The block's text (`block_text`)."""
 
     def names(self, commit_from: str, commit_to: str) -> bool:
         return _same_commit(self.start, commit_from) and _same_commit(self.end, commit_to)
@@ -134,6 +153,38 @@ class CheckBlock:
             (fid, state, frozenset(changed.named(files))) for fid, state, files in self.lines
         )
         return lines, frozenset(changed.apart(self.unrelated))
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One ```fix-check block a checker returned: its text, and the block when fr can parse
+    it, else why not."""
+
+    text: str
+    block: CheckBlock | None
+    error: str = ""
+
+    @classmethod
+    def of(cls, answer: str) -> Answer:
+        """The last block of `answer`, which holds one (`has_check`)."""
+        text, _closed = block_text(answer) or ("", False)
+        try:
+            block = parse_fix_check(answer)
+        except FixCheckBlockError as e:
+            return cls(text, None, str(e))
+        return cls(text, block)
+
+    def about(self, round_: Round) -> bool:
+        """It names both commits of `round_`; or fr cannot parse it and it holds the last."""
+        if self.block is not None:
+            return self.block.names(round_.start, round_.end)
+        return any(_same_commit(c, round_.end) for c in _NAMED_COMMIT.findall(self.text))
+
+    def elsewhere(self, round_: Round) -> str:
+        """What it says it is about, when that is not `round_`."""
+        if self.block is None:
+            return f"its block names none of {round_.commits()}, and {self.error}"
+        return f"{self.block.start[:12]}..{self.block.end[:12]}, not {round_.commits()}"
 
 
 def _same_commit(given: str, full: str) -> bool:
@@ -214,39 +265,114 @@ def has_check(text: str) -> bool:
     return _OPENING.search(text) is not None
 
 
-def called_unrelated(text: str) -> list[str]:
-    """What the last ```fix-check block of `text`, one fr cannot parse, calls unrelated: what
-    follows each `unrelated:` but `none`, and each line one of whose fields says it."""
-    openings = list(_OPENING.finditer(text))
-    block = text[openings[-1].end() :].partition("```")[0] if openings else ""
+def _plain(value: str) -> bool:
+    """An `unrelated:` value that names nothing: empty or `none`, in any case."""
+    return value.strip(" \t`*_.").casefold() in ("", "none")
+
+
+def called_unrelated(text: str, changed: Changed) -> list[str]:
+    """The lines of a block's `text` that say the word "unrelated", in any case (R2, R4): no
+    plain none; an `unrelated:` line, with the items listed under it (R1), only when its value
+    names more than fr's own files; any other line once the changed paths and fr's own that
+    hold the word, and are more than it, are taken out of it, longest first."""
+    hiding = sorted(
+        {p for p in (*changed.code, *changed.own) if WORD in p.lower() and p.lower() != WORD},
+        key=len,
+        reverse=True,
+    )
     found: list[str] = []
-    for line in block.splitlines():
-        head, _, value = line.partition(":")
-        if head.strip(" \t`*-").lower() == "unrelated":
-            if not is_none(value):
-                found.append(value.strip())
-        elif "unrelated" in (field.strip(" \t`*-").lower() for field in line.split("|")[1:]):
-            found.append(line.strip())
+    group: list[str] = []
+    items: list[str] = []
+    listing: bool | None = None
+
+    def said() -> None:
+        named = ", ".join(i for i in items if not _plain(i))
+        if group and named and changed.apart(named):
+            found.append(" ".join(group))
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        head, sep, value = line.partition(":")
+        key = head.strip(_MARKS).lower() if sep else ""
+        if listing is not None and key not in ("from", "to", WORD):
+            if (item := _listed(line, listing)) is not None:
+                group.append(line)
+                items.append(item)
+                continue
+        said()
+        group, items, listing = [], [], None
+        if key == WORD:
+            value = value.strip(" \t*_")
+            group, items = [line], [value]
+            listing = None if not _plain(value) else bool(value.strip(" \t`.*_"))
+            continue
+        for path in hiding:
+            line = re.sub(rf"(?<![\w./-]){re.escape(path)}(?![\w./-])", " ", line)
+        if _WORD.search(line):
+            found.append(raw.strip())
+    said()
     return found
+
+
+def _calls(words: list[str]) -> str:
+    return f"it calls this {WORD} in that block: {'; '.join(words)}"
+
+
+def amounts_to(
+    answer: Answer, round_: Round, changed: Changed
+) -> tuple[list[str], list[str], list[str]]:
+    """`(void, unclear, malformed)`: what one answer to `round_` amounts to, a block fr can
+    parse or not. One about another commit is malformed here; one that says the word and
+    names no commit but the round's own holds the round (R2). Void only in a block that
+    parses and names both commits (`return_problems`)."""
+    if answer.block is not None and answer.about(round_):
+        return return_problems(answer.block, round_, changed)
+    about = answer.about(round_)
+    wrong = answer.error if about else answer.elsewhere(round_)
+    words = called_unrelated(answer.text, changed) if about or round_.alone(answer.text) else []
+    return [], [_calls(words)] if words else [], [wrong]
+
+
+def block_text(text: str) -> tuple[str, bool] | None:
+    """The text of the LAST ```fix-check block of `text`, and whether its fence closes; None
+    when there is none. It ends at the next line that opens or closes any fence, so a block
+    that never closes holds no fence after it; three backticks inside a line end nothing."""
+    openings = list(_OPENING.finditer(text))
+    if not openings:
+        return None
+    opening, _, rest = text[openings[-1].end() :].partition("\n")
+    end = _FENCE_LINE.search(rest)
+    closed = end is not None and not end[1].strip() and not opening.strip()
+    return (rest[: end.start()] if end else rest), closed
+
+
+def _listed(line: str, after_none: bool) -> str | None:
+    """`line` as one more item of an `unrelated:` value: a list item, or after an empty value
+    any line; None when it is none of these (spec 2026-12-batch-review-unrelated R1)."""
+    if "|" in line:
+        return None
+    if line[:2] in ("- ", "* "):
+        return line[2:].strip()
+    return None if after_none else line
 
 
 def parse_fix_check(text: str) -> CheckBlock | None:
     """The LAST ```fix-check block of `text`, or None when it carries none. Raises
     `FixCheckBlockError` naming the first thing it cannot read."""
-    from fr.run.review_return import fence_re
-
-    openings = list(_OPENING.finditer(text))
-    if not openings:
-        return None
-    found = next(
-        (b for b in fence_re(FENCE).finditer(text) if b.start() == openings[-1].start()), None
-    )
+    found = block_text(text)
     if found is None:
+        return None
+    body, closed = found
+    if not closed:
         raise FixCheckBlockError(f"{FENCE} block is not a closed ```{FENCE} fence")
     start = end = None
     unrelated: str | None = None
     lines: list[tuple[str, str, str]] = []
-    for raw in found.group(1).split("\n"):
+    listing: bool | None = None
+    """After an `unrelated:` line that named nothing: whether it said `none`."""
+    for raw in body.split("\n"):
         line = raw.strip()
         if not line:
             continue
@@ -254,6 +380,7 @@ def parse_fix_check(text: str) -> CheckBlock | None:
         if sep and head.strip() in ("from", "to", "unrelated") and "|" not in head:
             value = rest.strip()
             commit = value.strip("`").strip()
+            listing = None
             if head.strip() == "from":
                 start = commit
             elif head.strip() == "to":
@@ -261,7 +388,13 @@ def parse_fix_check(text: str) -> CheckBlock | None:
             else:
                 said = "" if value == "none" else value
                 unrelated = ", ".join(filter(None, (unrelated, said)))
+                listing = None if said else value == "none"
             continue
+        if listing is not None and (item := _listed(line, listing)) is not None:
+            if not is_none(item):
+                unrelated = ", ".join(filter(None, (unrelated, item)))
+            continue
+        listing = None
         parts = [p.strip() for p in line.split("|", 2)]
         parts[0] = parts[0].strip("`").strip()
         if len(parts) < 2 or parts[1] not in ("fixed", "open") or not parts[0]:
@@ -277,7 +410,7 @@ def parse_fix_check(text: str) -> CheckBlock | None:
         raise FixCheckBlockError(f"{FENCE} block names no `from:` and `to:` commit")
     if unrelated is None:
         raise FixCheckBlockError(f"{FENCE} block has no `unrelated:` line (`none`, or the files)")
-    return CheckBlock(start, end, tuple(lines), unrelated)
+    return CheckBlock(start, end, tuple(lines), unrelated, body)
 
 
 def return_problems(
@@ -305,11 +438,13 @@ def return_problems(
     if unknown := sorted(apart - code):
         what = f"which is no path that changed in {round_.commits()}"
         unclear.append(f"it calls this unrelated, {what}: {', '.join(unknown)}")
-    if stray := sorted(apart & code):
+    if stray := changed.stray(block.unrelated):
         return [f"the checker calls changes unrelated: {', '.join(stray)}"], unclear, malformed
     if nobody := sorted(code - given):
         why = f"changed paths given to no finding: {', '.join(nobody)}"
         if not malformed and not unclear:
             return [why], [], []
         malformed.append(why)
+    if malformed and not unclear and (words := called_unrelated(block.text, changed)):
+        unclear.append(_calls(words))
     return [], unclear, malformed

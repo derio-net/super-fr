@@ -1,10 +1,11 @@
 """The checker's ```fix-check block (spec 2026-12-batch-review-convergence R3, R4): every legal
-file name can be given, and a block that is there but cannot be read is said to be so."""
+file name can be given, and a block that is there but cannot be read is said to be so. What it
+calls unrelated, in any form (spec 2026-12-batch-review-unrelated R1)."""
 
 from __future__ import annotations
 
 import pytest
-from fr.run.check_block import FixCheckBlockError, parse_fix_check, paths_in
+from fr.run.check_block import FixCheckBlockError, block_text, parse_fix_check, paths_in
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -60,3 +61,66 @@ def test_the_newest_block_decides_even_when_it_is_not_closed() -> None:
     assert parse_fix_check("no block") is None
     with pytest.raises(FixCheckBlockError, match="not a closed"):
         parse_fix_check(whole + "\n```fix-check\nfrom: aaaaaaa\n")
+
+
+def _block(*lines: str) -> str:
+    body = "\n".join(["from: aaaaaaa", "to: bbbbbbb", "d-r1 | fixed | src/fix.py", *lines])
+    return f"Checked.\n\n```fix-check\n{body}\n```\n\n```review-findings\nnone\n```\n"
+
+
+@pytest.mark.parametrize(
+    ("lines", "unrelated"),
+    [
+        (["unrelated:", "- src/other.py"], "src/other.py"),
+        (["unrelated:", "* src/other.py"], "src/other.py"),
+        (["unrelated:", "  src/other.py"], "src/other.py"),
+        (["unrelated:", "- src/a.py", "- src/b.py"], "src/a.py, src/b.py"),
+        (["unrelated:", "src/a.py, src/b.py"], "src/a.py, src/b.py"),
+        (["unrelated: none", "- src/other.py"], "src/other.py"),
+        (["unrelated: none", "* src/a.py", "* src/b.py"], "src/a.py, src/b.py"),
+        (["unrelated:", "- none"], ""),
+        (["unrelated: none", "- none"], ""),
+        (["unrelated:"], ""),
+        (["unrelated:", "- src/other.py", "to: bbbbbbb"], "src/other.py"),
+        (["unrelated:", "- src/a.py", "unrelated: src/b.py"], "src/a.py, src/b.py"),
+    ],
+)
+def test_the_lines_after_an_empty_unrelated_line_are_its_value(
+    lines: list[str], unrelated: str
+) -> None:
+    block = parse_fix_check(_block(*lines))
+    assert block is not None and block.unrelated == unrelated
+    assert block.answers() == "d-r1=fixed"
+
+
+def test_a_line_with_a_bar_ends_the_list_and_is_a_finding() -> None:
+    block = parse_fix_check(_block("unrelated:", "- src/other.py", "d-r2 | open | src/two.py"))
+    assert block is not None and block.unrelated == "src/other.py"
+    assert block.answers() == "d-r1=fixed,d-r2=open"
+
+
+def test_after_unrelated_none_only_list_items_are_its_value() -> None:
+    with pytest.raises(FixCheckBlockError, match="src/other.py is not related"):
+        parse_fix_check(_block("unrelated: none", "src/other.py is not related"))
+
+
+@pytest.mark.parametrize(
+    ("text", "body", "closed"),
+    [
+        ("```fix-check\nfrom: a\n```\n", "from: a\n", True),
+        ("```fix-check\nfrom: a\nsee ```x``` here\n```\n", "from: a\nsee ```x``` here\n", True),
+        (
+            "```fix-check\nfrom: a\nsaid\n\n```review-findings\nunrelated\n```\n",
+            "from: a\nsaid\n\n",
+            False,
+        ),
+        ("```fix-check\nfrom: a\nsee ```x``` here\n", "from: a\nsee ```x``` here\n", False),
+        ("```fix-check\nold\n```\n```fix-check\nnew\n```\n", "new\n", True),
+        ("```fix-check\nold\n\n```fix-check\nnew\n```\n", "new\n", True),
+        ("no block", None, False),
+    ],
+)
+def test_the_block_is_the_last_fence_up_to_the_next_fence_line(
+    text: str, body: str | None, closed: bool
+) -> None:
+    assert block_text(text) == (None if body is None else (body, closed))
