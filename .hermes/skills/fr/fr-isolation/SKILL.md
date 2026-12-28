@@ -22,10 +22,7 @@ commands in the profile's devcontainer, base repo untouched while the run is liv
 - **host-worktree** (`FR_ISOLATION_TARGET=worktree`, else `worktree` as the `isolation` key of the host's `~/.config/fr/hosts.yaml`, which refuses a named `--profile`; docker-less; the default in a Claude Code cloud session): host env as-is, NO profile/secrets; restart/stats refuse, stop/rebuild no-op.
 - **external** mode (valid preparer-written `.fr-isolation` marker, `mode:external`): fr adopts the container's checkout — `up --branch`
   ensures the branch in place; restart/stop/rebuild/stats refuse, gc reports (the container's owner runs them).
-- **granted** mode (`up --branch <b> --grant <grant>`, a Claude Code Cloud worker whose only checkout is on `<b>`, under the quiet placement, on GitHub): adopts that
-  checkout in place with the operator's signed grant (`fr isolation grant request` / `grant sign`); without one, `up` and `fr run start`
-  refuse with the request (end the turn BLOCKED with it). Under repo/stealth or another forge they refuse naming why: start the session on another branch. restart/stop/rebuild/stats/push-check/verify-merge refuse, gc reports, `down`
-  keeps the checkout. Only the Claude Code edit, shell and approval guards accept it (docs/cloud-setup.md).
+- **granted** mode (`up --branch <b> --grant <grant>`; a Claude Code Cloud worker whose only checkout is on `<b>`, quiet placement on GitHub only: under repo/stealth or another forge `up` refuses naming why, so start the session on another branch): adopts that checkout in place with the operator's signed grant (`fr isolation grant request` / `grant sign`); without one, `up` and `fr run start` refuse with the request (end the turn BLOCKED with it). restart/stop/rebuild/stats/push-check/verify-merge refuse, gc reports, `down` keeps the checkout; only the Claude Code edit, shell and approval guards accept it (docs/cloud-setup.md).
 - Any other `FR_ISOLATION_TARGET` value fails closed (`devcontainer|worktree`). **It selects the mode at `up` only:** every later command
   follows the workspace's recorded mode, so agents, hooks and fresh shells need no env (a host file reaches a dispatched session, a variable does not); only `up`, `gc`'s sweep and a reaped `verify-merge` read it.
 
