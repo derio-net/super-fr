@@ -178,3 +178,106 @@ def test_backfill_never_trades_a_reading_for_an_absence(
 
     _, after = _entry(repo)
     assert after == before
+
+
+# --- the stored reason through a refresh (super-fr#2288, R2, R3, R8) ---------
+
+
+def _resume(transcript: Path) -> None:
+    import json
+
+    work = {
+        "type": "assistant",
+        "message": {
+            "id": "msg_after_resume",
+            "model": "claude-fable-5-1",
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+            "content": [],
+        },
+    }
+    with transcript.open("a") as f:
+        f.write(json.dumps(work) + "\n")
+
+
+def _exit_again(transcript: Path, total: float) -> None:
+    import json
+
+    states = [line for line in transcript.read_text().splitlines() if '"cost-state"' in line]
+    state = json.loads(states[-1])
+    scale = total / state["totalCostUSD"]
+    state["totalCostUSD"] = total
+    for figures in state["modelUsage"].values():
+        figures["costUSD"] *= scale
+    with transcript.open("a") as f:
+        f.write(json.dumps(state) + "\n")
+
+
+@pytest.mark.usefixtures("complete_live_pr")
+def test_a_resumed_session_is_unpriced_until_its_next_exit_then_backfill_prices_it(
+    tmp_path: Path,
+    transcripts: Path,  # noqa: F811 — the imported fixture
+) -> None:
+    from fr.archive import _archive_run
+
+    repo, shipped = _setup(tmp_path)
+    for step in ("brainstorm", "plan", "review", "deliver"):
+        assert _step(repo, shipped, step).exit_code == 0
+    live = load_usage(usage_path(repo, RUN))
+    assert live is not None
+    priced = next(s for s in live.captures[0].sessions if s.session == CC_SESSION)
+    assert priced.unpriced is None and all(m.usd is not None for m in priced.models.values())
+    transcript = _transcript(transcripts)
+    _resume(transcript)
+    _archive_run(repo, Path(f"{ARTIFACT_ROOT}/plans/2026-09-30-fixture"))
+
+    _, entry = _entry(repo)
+    assert entry.unpriced == "price-incomplete"
+    assert all(m.usd is None for m in entry.models.values())
+
+    _exit_again(transcript, 9.5)
+    result = _backfill(repo)
+
+    assert result.exit_code == 0, result.output
+    _, entry = _entry(repo)
+    assert entry.unpriced is None
+    assert sum(m.usd or 0 for m in entry.models.values()) == pytest.approx(9.5)
+
+
+@pytest.mark.parametrize("stamp", [1, 2])
+@pytest.mark.usefixtures("complete_live_pr")
+def test_an_archived_file_from_an_older_fr_is_repriced_without_a_new_key(
+    tmp_path: Path, still_open: tuple[Path, str], stamp: int
+) -> None:
+    repo = _delivered_and_archived(tmp_path)
+    path = archived_usage_path(repo, RUN)
+    older = "".join(
+        line for line in path.read_text().splitlines(True) if "unpriced:" not in line
+    ).replace("schema_version: 3", f"schema_version: {stamp}")
+    path.write_text(older)
+    transcript, full = still_open
+    transcript.write_text(full)
+
+    assert _backfill(repo).exit_code == 0
+
+    text = path.read_text()
+    assert f"schema_version: {stamp}" in text
+    assert "unpriced" not in text
+    _, entry = _entry(repo)
+    assert all(m.usd_source == "exact" for m in entry.models.values())
+
+
+@pytest.mark.usefixtures("complete_live_pr")
+def test_a_refresh_never_takes_an_unrelated_sessions_price(
+    tmp_path: Path, still_open: tuple[Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _delivered_and_archived(tmp_path)
+    transcript, full = still_open
+    other = transcript.with_name("99999999-0000-4000-8000-000000000000.jsonl")
+    other.write_text(full)  # a priced session that has nothing to do with this run
+    transcript.unlink()
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", other.stem)
+    before = archived_usage_path(repo, RUN).read_bytes()
+
+    assert _backfill(repo).exit_code == 0
+
+    assert archived_usage_path(repo, RUN).read_bytes() == before

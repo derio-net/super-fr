@@ -289,7 +289,10 @@ def capture(
         from fr.artifacts.atomic import write_text_atomic
 
         target.parent.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(target, dump_usage(upsert_capture(existing, new)))
+        # A live file this fr writes into is its own version from then on: the
+        # capture may add an `unpriced` reason an older version cannot hold.
+        stamped = existing.model_copy(update={"schema_version": current_usage_schema_version()})
+        write_text_atomic(target, dump_usage(upsert_capture(stamped, new)))
         return target
     except Exception as e:  # noqa: BLE001 — capture never fails its step
         print(f"fr: usage not captured ({target.name}): {e}", file=sys.stderr)
