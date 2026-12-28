@@ -933,7 +933,7 @@ if head_branch and head_branch != grant["branch"]:
         grant["branch"], head_branch, shlex.quote(grant["branch"]))
 bad = ("the grant\x27s signature does not verify for signer %r (the text was changed, or it was "
        "signed with another key)" % signer)
-sys.stdout.write("\n".join((signer, bad, after, drift, grant["revision"])) + "\n")
+sys.stdout.write("\n".join((signer, bad, after, drift, grant["revision"], "fr-grant-answer")) + "\n")
 '
 
 # The helpers below run inside `_fr_grant_check`'s subshell: they read and set its
@@ -961,8 +961,7 @@ _fr_gx() {
 # _fr_gin_time — ends the check, refusing, once a step ran out of time.
 _fr_gin_time() {
   [ -n "$_fr_glate" ] || return 0
-  printf '%s\n' "$_fr_gpre: the check did not finish within ${FR_GRANT_TIMEOUT}s (at $_fr_glate), so it gives no authority"
-  exit 1
+  _fr_gno "$_fr_gpre: the check did not finish within ${FR_GRANT_TIMEOUT}s (at $_fr_glate), so it gives no authority"
 }
 
 # _fr_ggit <name> <args...> — bounded git in the checkout; its stdout in $_fr_gkdir/<name>.
@@ -1009,39 +1008,55 @@ _fr_grant_list() {
   fi
 }
 
-# _fr_grant_quiet <toplevel> — prints nothing under the quiet placement, else why not.
-# Narrower than Python's `read_switch`: it reads the one `placement:` line and never the
-# rest of the settings (plan-journal p2-switch-narrow; the switch is not the authority).
+# _fr_grant_quiet <toplevel> — prints `quiet` as its last act under the quiet placement, else
+# why not. Narrower than Python's `read_switch`: it reads the one `placement:` line and never
+# the rest of the settings (plan-journal p2-switch-narrow; the switch is not the authority).
 _fr_grant_quiet() {
-  _fr_gpl=$(fr_json_file_field "$1/.fr-isolation" placement) || _fr_gpl=""
-  if [ "$_fr_gpl" = stealth ]; then
-    printf '%s\n' "worker grants work under the quiet placement only, and this repo is under 'stealth': no signer list can be read"
-    return 0
-  fi
+  _fr_gpl=$(fr_json_file_field "$1/.fr-isolation" placement) || _fr_gpl=__HOOK_PARSE_ERROR__
+  case "$_fr_gpl" in
+    __HOOK_PARSE_ERROR__)
+      printf '%s\n' "cannot read the marker's placement, so no signer list can be read"
+      return 0
+      ;;
+    stealth)
+      printf '%s\n' "worker grants work under the quiet placement only, and this repo is under 'stealth': no signer list can be read"
+      return 0
+      ;;
+  esac
   # No origin is `repo` (R23), as `read_switch` answers.
   if "$FR_GIT_BIN" -C "$1" config --get remote.origin.url >/dev/null 2>&1 &&
     _fr_read_switch "$1" && _fr_switch_enabled "$_fr_switch"; then
-    [ "$_fr_live" -eq 1 ] && [ "$_fr_canon" = "placement: quiet" ] && return 0
+    if [ "$_fr_live" -eq 1 ] && [ "$_fr_canon" = "placement: quiet" ]; then
+      printf '%s\n' quiet
+      return 0
+    fi
     printf '%s\n' "cannot read this repo's placement: its quiet switch is not the one line \`placement: quiet\`"
     return 0
   fi
   printf '%s\n' "worker grants work under the quiet placement only, and this repo is under 'repo': no signer list can be read"
 }
 
-# _fr_grant_check <resolved toplevel> <private directory>
-#   Prints why the `mode: granted` marker there gives no authority and returns 1, or why the
-#   checkout drifted and returns 2; returns 0, printing nothing, when the grant holds. A
-#   subshell with no trap of its own (a trap is inherited for an instant by each background
-#   job it starts, which a fast `kill` can run): the repository-selecting GIT_* variables
-#   (`fr.git._REPO_ENV`) and lazy fetches stay out of it.
+# _fr_gno <reason> — ends the check refusing: the reason, then `refused <nonce>`.
+_fr_gno() {
+  printf '%s\n%s\n' "$1" "refused $_fr_gnonce"
+  exit 1
+}
+
+# _fr_grant_check <resolved toplevel> <private directory> <nonce>
+#   The answer is its LAST line, printed as its last act: `holds <nonce>` (exit 0), the drift
+#   reason then `drift <nonce>` (exit 2), or the reason then `refused <nonce>` (exit 1). Each
+#   step counts only on a positive answer; a step that fails, dies or prints nothing refuses
+#   (or, past authority, is drift that cannot be ruled out). A subshell with no trap of its
+#   own (a trap is inherited for an instant by each background job it starts, which a fast
+#   `kill` can run): the repository-selecting GIT_* variables (`fr.git._REPO_ENV`) and lazy
+#   fetches stay out of it.
 _fr_grant_check() (
   _fr_gt=$1
   _fr_gkdir=$2
+  _fr_gnonce=$3
   _fr_gpre="$_fr_gt carries a \`mode: granted\` marker whose grant does not hold"
-  if [ "$FR_GRANTS_ACCEPTED" != 1 ]; then
-    printf '%s\n' "$_fr_gpre: a granted checkout is used only by the Claude Code hooks that choose it, and this one refuses it"
-    exit 1
-  fi
+  [ "$FR_GRANTS_ACCEPTED" = 1 ] ||
+    _fr_gno "$_fr_gpre: a granted checkout is used only by the Claude Code hooks that choose it, and this one refuses it"
   _fr_git_repo_env_clear
   # Offline: no promisor fetch for a missing object, also on a git older than
   # GIT_NO_LAZY_FETCH (protocol.allow=never refuses every transport).
@@ -1050,36 +1065,35 @@ _fr_grant_check() (
   GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'protocol.allow=never'"
   # shellcheck disable=SC2090
   export GIT_NO_LAZY_FETCH GIT_CONFIG_PARAMETERS
-  if ! fr_git_resolve; then
-    printf '%s\n' "$_fr_gpre: git cannot be resolved, so the grant cannot be checked"
-    exit 1
-  fi
+  fr_git_resolve || _fr_gno "$_fr_gpre: git cannot be resolved, so the grant cannot be checked"
   if ! fr_json_resolve || [ "$FR_JSON_KIND" != python3 ]; then
-    printf '%s\n' "$_fr_gpre: python3 cannot be resolved, so the grant cannot be checked"
-    exit 1
+    _fr_gno "$_fr_gpre: python3 cannot be resolved, so the grant cannot be checked"
   fi
-  case "$_fr_gkdir" in /?*) [ -d "$_fr_gkdir" ] ;; *) false ;; esac || {
-    printf '%s\n' "$_fr_gpre: it has no private directory to check it in"
-    exit 1
-  }
+  case "$_fr_gkdir" in /?*) [ -d "$_fr_gkdir" ] ;; *) false ;; esac ||
+    _fr_gno "$_fr_gpre: it has no private directory to check it in"
   _fr_gend=$((SECONDS + FR_GRANT_TIMEOUT))
   _fr_glate=""
 
+  # The signer lists: both refs, the placement and both files, each proven or the reason.
   _fr_gwhy="" _fr_gown="" _fr_gfetched=""
   if ! _fr_grant_sha fetched.ref refs/remotes/origin/fr-config; then
     _fr_gin_time
     _fr_gwhy="fr-config was never fetched here, so no signer is known"
   else
     _fr_gfetched=$_fr_gsha
-    _fr_gx quiet /dev/null _fr_grant_quiet "$_fr_gt" || true
+    _fr_grc=0
+    _fr_gx quiet /dev/null _fr_grant_quiet "$_fr_gt" || _fr_grc=$?
     _fr_gin_time
     _fr_gwhy=$(<"$_fr_gkdir/quiet")
-    if [ -n "$_fr_gwhy" ]; then
+    if [ "$_fr_grc" -ne 0 ] || [ -z "$_fr_gwhy" ]; then
+      _fr_gwhy="cannot tell this repo's placement (its check ended with status $_fr_grc and no answer)"
+    elif [ "$_fr_gwhy" != quiet ]; then
       :
     elif ! _fr_grant_sha own.ref refs/fr/worker-signers; then
       _fr_gin_time
       _fr_gwhy="no signer list was verified in this clone; $_FR_GRANT_AGAIN"
     else
+      _fr_gwhy=""
       _fr_gown=$_fr_gsha
       if ! _fr_grant_list "$_fr_gown" own || ! _fr_grant_list "$_fr_gfetched" fetched; then
         _fr_gin_time
@@ -1088,18 +1102,35 @@ _fr_grant_check() (
     fi
   fi
 
-  _fr_ggit url remote get-url --all origin || true
-  _fr_ggit raw config --get-all remote.origin.url || true
-  _fr_ggit head.ref symbolic-ref --quiet HEAD || true
-  _fr_ggit dirs rev-parse --git-dir --git-common-dir || true
+  # The origin: a URL (0) or no such remote/key (2, 1); any other status refuses.
+  _fr_grc=0
+  _fr_ggit url remote get-url --all origin || _fr_grc=$?
   _fr_gin_time
-  _fr_gurl=$(<"$_fr_gkdir/url")
-  _fr_graw=$(<"$_fr_gkdir/raw")
-  _fr_ghb=$(<"$_fr_gkdir/head.ref")
-  case "$_fr_ghb" in refs/heads/?*) _fr_ghb=${_fr_ghb#refs/heads/} ;; *) _fr_ghb="" ;; esac
-  _fr_glinked=1
+  case "$_fr_grc" in 0) _fr_gurl=$(<"$_fr_gkdir/url") ;; 2) _fr_gurl="" ;; *) _fr_gno "$_fr_gpre: the origin's URL cannot be read (status $_fr_grc)" ;; esac
+  _fr_grc=0
+  _fr_ggit raw config --get-all remote.origin.url || _fr_grc=$?
+  _fr_gin_time
+  case "$_fr_grc" in 0) _fr_graw=$(<"$_fr_gkdir/raw") ;; 1) _fr_graw="" ;; *) _fr_gno "$_fr_gpre: the origin's configured URL cannot be read (status $_fr_grc)" ;; esac
+  # HEAD's branch: a ref (0) or detached (1); any other status refuses.
+  _fr_grc=0
+  _fr_ggit head.ref symbolic-ref --quiet HEAD || _fr_grc=$?
+  _fr_gin_time
+  case "$_fr_grc" in
+    0)
+      _fr_ghb=$(<"$_fr_gkdir/head.ref")
+      case "$_fr_ghb" in refs/heads/?*) _fr_ghb=${_fr_ghb#refs/heads/} ;; ?*) _fr_ghb="" ;; *) _fr_gno "$_fr_gpre: HEAD's branch cannot be read" ;; esac
+      ;;
+    1) _fr_ghb="" ;;
+    *) _fr_gno "$_fr_gpre: HEAD's branch cannot be read (status $_fr_grc)" ;;
+  esac
+  # A primary checkout: both directories read and the same.
+  _fr_grc=0
+  _fr_ggit dirs rev-parse --git-dir --git-common-dir || _fr_grc=$?
+  _fr_gin_time
   _fr_gg="" _fr_gc=""
-  { IFS= read -r _fr_gg && IFS= read -r _fr_gc; } <"$_fr_gkdir/dirs" || true
+  [ "$_fr_grc" -eq 0 ] && { IFS= read -r _fr_gg && IFS= read -r _fr_gc; } <"$_fr_gkdir/dirs" ||
+    _fr_gno "$_fr_gpre: cannot tell whether $_fr_gt is a linked worktree (status $_fr_grc)"
+  _fr_glinked=1
   if [ -n "$_fr_gg" ] && [ -n "$_fr_gc" ] &&
     _fr_gc=$(cd "$_fr_gt" && cd "$_fr_gc" 2>/dev/null && pwd -P) &&
     _fr_gg=$(cd "$_fr_gt" && cd "$_fr_gg" 2>/dev/null && pwd -P) &&
@@ -1107,46 +1138,49 @@ _fr_grant_check() (
     _fr_glinked=0
   fi
 
+  # The helper: a refusal (3) with its reason, or six lines ending in its own token.
   _fr_grc=0
   _fr_gx answer /dev/null "$FR_JSON_BIN" -I -c "$_FR_GRANT_PY" "$_fr_gt/.fr-isolation" "$_fr_gwhy" \
     "$_fr_gkdir" "$_fr_gt" "$_fr_gurl" "$_fr_graw" "$_fr_ghb" "$_fr_glinked" "$_fr_gown" \
     "$_fr_gfetched" || _fr_grc=$?
   _fr_gin_time
-  if [ "$_fr_grc" -eq 3 ]; then
-    printf '%s\n' "$(<"$_fr_gkdir/answer")"
-    exit 1
+  _fr_gans=$(<"$_fr_gkdir/answer")
+  if [ "$_fr_grc" -eq 3 ] && [ -n "$_fr_gans" ]; then
+    _fr_gno "$_fr_gans"
   fi
-  if [ "$_fr_grc" -ne 0 ]; then
-    printf '%s\n' "$_fr_gpre: python3 failed while checking it"
-    exit 1
-  fi
+  _fr_gsigner="" _fr_gbad="" _fr_gafter="" _fr_gdrift="" _fr_grev="" _fr_gtoken=""
   {
     IFS= read -r _fr_gsigner
     IFS= read -r _fr_gbad
     IFS= read -r _fr_gafter
     IFS= read -r _fr_gdrift
     IFS= read -r _fr_grev
+    IFS= read -r _fr_gtoken
   } <"$_fr_gkdir/answer"
-
-  if ! fr_ssh_keygen_resolve; then
-    printf '%s\n' "ssh-keygen is not installed here, so no grant can be checked (install openssh-client)"
-    exit 1
+  if [ "$_fr_grc" -ne 0 ] || [ "$_fr_gtoken" != fr-grant-answer ] || [ -z "$_fr_gsigner" ] ||
+    [ -z "$_fr_gbad" ] || [ -z "$_fr_grev" ]; then
+    _fr_gno "$_fr_gpre: python3 failed while checking it (status $_fr_grc)"
   fi
+
+  # The signature: ssh-keygen succeeds AND says so for this signer and namespace.
+  fr_ssh_keygen_resolve ||
+    _fr_gno "ssh-keygen is not installed here, so no grant can be checked (install openssh-client)"
   _fr_grc=0
   _fr_gx verify "$_fr_gkdir/text" "$FR_SSH_KEYGEN_BIN" -Y verify -f "$_fr_gkdir/allowed" \
     -I "$_fr_gsigner" -n fr-worker-grant -s "$_fr_gkdir/sig" || _fr_grc=$?
   _fr_gin_time
-  if [ "$_fr_grc" -ne 0 ]; then
-    printf '%s\n' "$_fr_gbad"
-    exit 1
-  fi
-  if [ -n "$_fr_gafter" ]; then
-    printf '%s\n' "$_fr_gafter"
-    exit 1
-  fi
+  _fr_ggood=""
+  IFS= read -r _fr_ggood <"$_fr_gkdir/verify" || true
+  case "$_fr_grc:$_fr_ggood" in
+    "0:Good \"fr-worker-grant\" signature for $_fr_gsigner with "*) ;;
+    *) _fr_gno "$_fr_gbad" ;;
+  esac
+  [ -z "$_fr_gafter" ] || _fr_gno "$_fr_gafter"
 
+  # Authority holds. Drift: the branch, then HEAD descending from the revision, proven (0)
+  # or not (1); a step that cannot answer is drift that cannot be ruled out.
   if [ -n "$_fr_gdrift" ]; then
-    printf '%s\n' "$_fr_gdrift"
+    printf '%s\n%s\n' "$_fr_gdrift" "drift $_fr_gnonce"
     exit 2
   fi
   _fr_ghead=""
@@ -1155,6 +1189,7 @@ _fr_grant_check() (
   fi
   _fr_gin_time
   _fr_ganc=2
+  case "$_fr_ghead" in *[!0-9a-f]* | "") _fr_ghead="" ;; esac
   if [ -n "$_fr_ghead" ] && _fr_ggit known --no-replace-objects cat-file -e "$_fr_grev^{commit}"; then
     _fr_ganc=0
     _fr_ggit ancestor --no-replace-objects merge-base --is-ancestor "$_fr_grev" "$_fr_ghead" ||
@@ -1162,29 +1197,55 @@ _fr_grant_check() (
   fi
   _fr_gin_time
   case "$_fr_ganc" in
-    0) exit 0 ;;
+    0)
+      printf '%s\n' "holds $_fr_gnonce"
+      exit 0
+      ;;
     1) printf '%s\n' "HEAD does not descend from the assigned revision $_fr_grev" ;;
     *) printf '%s\n' "fr cannot tell whether HEAD descends from the assigned revision $_fr_grev" ;;
   esac
+  printf '%s\n' "drift $_fr_gnonce"
   exit 2
 )
 
-# _fr_grant_answer <resolved toplevel> — sets _FR_GA_RC (as `_fr_grant_check`) and
-# _FR_GA_OUT (its reason). Computed once per toplevel in this hook process: a later call,
-# also from a subshell of this one, reuses the answer. Never kept across processes.
+# _fr_grant_answer <resolved toplevel> — sets _FR_GA_RC to 0 (holds), 2 (drift) or 1 (no
+# authority) and _FR_GA_OUT to the reason. Only the check's own last line, with this call's
+# nonce, and its matching status make an answer; a check that dies, cannot start or prints
+# anything else is 1, with a reason. Computed once per toplevel in this hook process: a later
+# call, also from a subshell of this one, reuses it. Never kept across processes.
 _fr_grant_answer() {
   [ "$_FR_GA_KEY" = "$FR_GRANTS_ACCEPTED|$1" ] && return 0
+  _fr_gapre="$1 carries a \`mode: granted\` marker whose grant does not hold"
   _FR_GA_RC=1
+  _FR_GA_OUT="$_fr_gapre: no private temporary directory could be made, so the grant cannot be checked"
   # The private directory is made and removed here, in the calling shell; a signal removes
   # it too (this resets HUP, INT and TERM after, which no hook that judges a marker traps).
   if _fr_gadir=$(mktemp -d "${TMPDIR:-/tmp}/fr-grant.XXXXXX" 2>/dev/null); then
     trap 'rm -rf "$_fr_gadir"; exit 1' HUP INT TERM
-    _FR_GA_RC=0
-    _FR_GA_OUT=$(_fr_grant_check "$1" "$_fr_gadir") || _FR_GA_RC=$?
+    _fr_ganonce="$$.$RANDOM$RANDOM$RANDOM"
+    _fr_garc=0
+    _fr_gaout=$(_fr_grant_check "$1" "$_fr_gadir" "$_fr_ganonce") || _fr_garc=$?
     rm -rf "$_fr_gadir"
     trap - HUP INT TERM
-  else
-    _FR_GA_OUT="$1 carries a \`mode: granted\` marker whose grant does not hold: no private temporary directory could be made, so the grant cannot be checked"
+    _fr_galast=${_fr_gaout##*$'\n'}
+    _fr_gabody=${_fr_gaout%$'\n'*}
+    [ "$_fr_gabody" != "$_fr_gaout" ] || _fr_gabody=""
+    _FR_GA_OUT="$_fr_gapre: the check ended without an answer (status $_fr_garc), so it gives no authority"
+    case "$_fr_garc:$_fr_galast" in
+      "0:holds $_fr_ganonce")
+        _FR_GA_RC=0
+        _FR_GA_OUT=""
+        ;;
+      "2:drift $_fr_ganonce")
+        if [ -n "$_fr_gabody" ]; then
+          _FR_GA_RC=2
+          _FR_GA_OUT=$_fr_gabody
+        fi
+        ;;
+      "1:refused $_fr_ganonce")
+        [ -z "$_fr_gabody" ] || _FR_GA_OUT=$_fr_gabody
+        ;;
+    esac
   fi
   _FR_GA_KEY="$FR_GRANTS_ACCEPTED|$1"
 }
@@ -1225,7 +1286,7 @@ _fr_marker_valid() {
     granted)
       # Authority only: drift keeps the shell open (fr_isolation_drift_reason judges it).
       _fr_grant_answer "$_fr_rtop"
-      [ "$_FR_GA_RC" != 1 ]
+      [ "$_FR_GA_RC" = 0 ] || [ "$_FR_GA_RC" = 2 ]
       ;;
     *)
       return 1
