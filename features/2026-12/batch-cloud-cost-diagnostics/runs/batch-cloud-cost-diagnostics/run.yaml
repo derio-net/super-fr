@@ -3,7 +3,7 @@ run: 2026-12-batch-cloud-cost-diagnostics
 workflow: fr-goal-light@2
 branch: feat/batch-cloud-cost-diagnostics
 started: '2026-12-28T00:27:49+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -246,8 +246,12 @@ steps:
           reviewer: SpecPlanReview2
           findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,first-review-s8,first-review-s9,s10
   plan-review:
-    state: running
-    at: '2026-12-28T18:19:26+00:00'
+    state: done
+    at: '2026-12-28T18:21:58+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-cloud-cost-diagnostics--cloud-cost-diagnostics'\
+      \ is 65 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -292,6 +296,10 @@ steps:
             predecessor: 4fcc67352b017ace9848e52cee6e43cd1328e0aea9c4ea5b94526dec1b3bf9d1
             revision: 8c0d349e0d68504b8eecd068ce48b3fb12de0836ef64b6ee3dbe37c5ac4a72cb
             transitions: []
+            receipt: ac771e50c994565c7ace77c51e939657bdce4f146740194c82dead0928a4d7a5
+            results: {}
+          returned: '2026-12-28T18:21:58+00:00'
+          outcome: done
   implement:
     state: pending
     members:
