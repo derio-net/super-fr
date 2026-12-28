@@ -58,8 +58,8 @@ class Backend(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
-    do_GET = _serve
-    do_POST = _serve
+    do_GET = _serve  # noqa: N815 - the name http.server dispatches to
+    do_POST = _serve  # noqa: N815 - the name http.server dispatches to
 
     def log_message(self, format: str, *args: object) -> None:
         pass
