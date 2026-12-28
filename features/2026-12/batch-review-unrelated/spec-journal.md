@@ -141,3 +141,8 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved-2 created=2026-12-28T23:52:59+00:00 state=open resolves=s6 tracked_by=https://github.com/derio-net/super-fr/issues/2303 -->
+### s6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2303] · resolves s6: An answer whose fix-check block names no round is read as the agent's whole review
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2303.
