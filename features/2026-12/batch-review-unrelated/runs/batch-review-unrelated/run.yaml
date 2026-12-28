@@ -300,7 +300,52 @@ steps:
           reviewer: SpecPlanReviewerB
           findings: s1,s2,s3,s4,s5,s6
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-28T18:24:09+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-28T18:24:09+00:00'
+          ticket:
+            id: a01acda902bd128e10b0f40649d3033ac8f203ee48b26970a864f5107ebda9fb
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-review-unrelated
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-review-unrelated
+              plan: plan:2026-12-batch-review-unrelated--review-unrelated
+            effect: command
+            inputs:
+              spec: c0b0dfb86f971b4054d355580184d27196b35f9f27b4afe3e0a07f657189a821
+              plan: 2964c13bd9676cb345faf62491cf6f9cf6e29731820259850a830e1da2afd0ab
+            product_head: 4ae801a66b1403ecfde2ecc71fa3fefbf4b98a09
+            code_tree: 992d6ce0ad04e20139cbb2a63613094b0c545241ab91eb5fcbce0193c577e364
+            changes: []
+            predecessor: 2fdb76541cbea964f5ed2963849886238003f0610105938d0891f0fcaf632347
+            revision: 11802eef5aa1c899fda9662dd5b10a79ee8e24e42b1024e68d2f18ff1a9fca37
+            transitions: []
   implement:
     state: pending
     members:
