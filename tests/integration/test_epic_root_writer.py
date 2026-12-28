@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -388,8 +388,17 @@ def test_a_busy_shared_worktree_is_neither_waited_for_nor_moved(
     wt = _worktree(fixture)
     head = git(wt, "rev-parse", "HEAD")
     busy(wt)
+    waits: list[bool] = []
+    held = quiet.worktree_held
+
+    def recorded(worktree: Path, *, wait: bool) -> AbstractContextManager[bool]:
+        waits.append(wait)
+        return held(worktree, wait=wait)
+
+    monkeypatch.setattr(quiet, "worktree_held", recorded)
     assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
     assert git(wt, "rev-parse", "HEAD") == head
+    assert waits == [False], "tried once, for a run's step can hold it for a minute"
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -785,3 +794,50 @@ def test_a_file_in_the_way_leaves_the_shared_worktree_as_it_is_without_a_word(
     assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
     assert git(wt, "rev-parse", "HEAD") == head and there.read_text() == "begun here\n"
     assert "was not moved" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("staged", [False, True], ids=["changed", "staged"])
+def test_a_changed_file_that_the_new_tip_changes_too_is_left_alone(
+    staged: bool, kind: str, tmp_path: Path
+) -> None:
+    """Lens l-tests-r1: for a person who has autostash on as well, whose merge would write
+    conflict markers into another session's file."""
+    fixture = placed(kind, tmp_path)
+    here = paths.space_for(fixture.root).root / OTHERS / "evidence/a.md"
+    commit_placement(fixture, {here: "published\n"})
+    push_from(second_clone(fixture, tmp_path), fixture, {f"../{OTHERS}/evidence/a.md": "theirs\n"})
+    wt = _worktree(fixture)
+    git(wt, "config", "merge.autoStash", "true")
+    here.write_text("mine\n")
+    if staged:
+        git(wt, "add", str(here))
+
+    def state() -> list[str]:
+        asked = (("status", "--porcelain"), ("diff", "--cached"), ("rev-parse", "HEAD"))
+        return [here.read_text(), *(git(wt, *a) for a in asked), git(wt, "stash", "list")]
+
+    before = state()
+    assert commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert state() == before and before[-1] == ""
+
+
+def test_a_repository_of_the_same_directory_name_is_not_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-tests-r2: both keep their placement worktree at one path below HOME."""
+    fixtures = []
+    for name in ("first", "second"):
+        (tmp_path / name).mkdir()
+        fixtures.append(placed(paths.QUIET, tmp_path / name))
+    first, second = fixtures
+    assert first.root.name == second.root.name
+    paths.space_for(first.root)
+    tips = [f.tip() for f in fixtures]
+    monkeypatch.chdir(second.root)
+    result = CliRunner().invoke(
+        app, ["epic", "create", "demo"], env={**os.environ, "FR_REPO_ROOT": str(second.root)}
+    )
+    assert result.exit_code == 2, result.output
+    assert "worktree of another repository" in " ".join(result.output.split())
+    assert [f.tip() for f in fixtures] == tips

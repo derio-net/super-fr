@@ -9,13 +9,17 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fr.artifacts import paths
+from fr.cli import app
 from fr.epic import root as epic_root
 from fr.epic.model import EpicError
 from fr.file_lock import FileLockUnconfirmed
 from fr.journal.model import JournalEntry, appended_journal_text, parse_journal
+from fr.triage import gitseam
+from typer.testing import CliRunner
 
 from tests.unit.epic_helpers import EPIC, decision
 from tests.unit.epic_root_repos import (
@@ -206,3 +210,37 @@ def test_a_lock_that_cannot_be_confirmed_is_not_called_another_write(
         epic_root.commit_epic(fixture.root, lambda _: [], "never", retry=True)
     assert str(caught.value).startswith("cannot lock the epic root")
     assert "another epic write" not in str(caught.value)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_journal_commands_build_again_when_the_remote_moved(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-tests-r3: another host pushes just before each command's first push."""
+    fixture, other = _seeded(kind, tmp_path)
+    push, races = gitseam.push_ref_cas, ["one", "two"]
+    due: list[str] = []
+
+    def raced(*args: Any, **kwargs: Any) -> bool:
+        if due:
+            push_from(other, fixture, {f"{due.pop()}/epic.md": "theirs\n"})
+        return push(*args, **kwargs)
+
+    monkeypatch.setattr(gitseam, "push_ref_cas", raced)
+    monkeypatch.chdir(fixture.root)
+    for argv in (
+        ("add", "--kind", "finding", "--id", "f1", "--title", "t", "--state", "open",
+         "--review-scope", "in"),
+        ("resolve", "--id", "f1", "--state", "fixed", "--note", "done"),
+    ):  # fmt: skip
+        slug = races.pop(0)
+        due.append(slug)
+        result = CliRunner().invoke(
+            app,
+            ["journal", argv[0], "--scope", "epic", "--slug", "demo", *argv[1:]],
+            env={**os.environ, "FR_REPO_ROOT": str(fixture.root)},
+        )
+        assert result.exit_code == 0, (argv, result.output)
+        assert not due and fixture.rel(f"{slug}/epic.md") in fixture.files()
+    ids = _ids(fixture)
+    assert ids[:3] == ["d1", "d2", "f1"] and len(ids) == 4
