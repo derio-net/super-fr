@@ -189,7 +189,52 @@ steps:
           returned: '2026-12-28T00:53:03+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-28T00:53:15+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-28T00:53:15+00:00'
+          ticket:
+            id: ced34eef33412f5a1aeb5416bdb505ed60569274a229ba94403fd83c8c6094bc
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-cloud-worker-adoption
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-cloud-worker-adoption
+              plan: plan:2026-12-batch-cloud-worker-adoption--batch-cloud-worker-adoption
+            effect: command
+            inputs:
+              spec: 8602b4067ca0f669bacb468c6192c71007e9d4ac27171bf46f36b383ccc5e2f0
+              plan: 819c8454bd375d1db11e307dc591940aecae94fc53cdcefd242de4e976af3d61
+            product_head: 7f94aefe2f0cafd13518730b0772748c96baed89
+            code_tree: 097822f3cf1c914ca0b3ed26a34b3869bf75d479f72eb11eb1513b53722b4514
+            changes: []
+            predecessor: d6f582d574d329cbcc18e4a443bbaa498e6247f6d1186cd8afa61dc5e4babfbf
+            revision: 187c497e8d0b927d5206468d2a93fc2eb92fa5ffd9f09ae9f0e7ef3a9ab13cf4
+            transitions: []
   implement:
     state: pending
     members:
