@@ -234,8 +234,8 @@ def archive_note(run_id: str, entries: Iterable[SessionEntry]) -> str:
     named = "; ".join(f"{e.session} ({reason_label(e.unpriced)})" for e in gaps)
     return (
         f"fr archive: run {run_id} has no price for {_sessions(len(gaps))}: {named}. "
-        "`fr usage backfill` on this host prices a session once the harness has "
-        "written a complete price."
+        "Once the harness has written a complete price, the next `fr archive` here will "
+        f"price {'it' if len(gaps) == 1 else 'them'} (or run `fr usage backfill`)."
     )
 
 
