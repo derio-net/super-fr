@@ -59232,6 +59232,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: issue-filters
+  title: 'Triage experience S4: Separate issue and PR searches with explicit counts'
+  ids:
+  - super-fr#2313
+  rationale: 'Deliver #2313 as the published triage-experience child S4 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Cover parking, awaiting
+    live, debt, duplicates and the chart’s filter and grouping semantics. Verify in a browser with realistic
+    data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  order: 8
+  wave: 40
+  after:
+  - triage-interactions
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
