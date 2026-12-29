@@ -235,10 +235,17 @@ def test_a_stealth_boundary_holds_a_delivered_run_only_where_its_code_belongs(
     assert "Fr-Commit: boundary" in receipts
     _complete(unit(up.worktree))
 
+    said = _invoke(up.worktree, tmp_path / "shipped", ["run", "status", rid])
+    assert said.exit_code == 0 and "local product" not in said.output, said.output
+
     git(wt, "branch", "save")
     git(wt, "reset", "-q", "--hard", "origin/main")
-    own = unit(wt)
-    assert own["wake"] == "publication" and "local product" in own["blockers"][0], own
+    for away in ((), ("switch", "-q", "-c", "elsewhere"), ("checkout", "-q", "--detach")):
+        if away:
+            git(wt, *away)
+        own = unit(wt)
+        assert own["wake"] == "publication" and "local product" in own["blockers"][0], own
+        assert "local product" in run("run", "status", "$run").output
 
 
 @pytest.mark.parametrize("gone", [False, True], ids=["branch there", "branch deleted"])

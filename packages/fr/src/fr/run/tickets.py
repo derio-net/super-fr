@@ -208,8 +208,9 @@ class Decision:
     """The checkout the unit was decided from."""
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
-    delivered: bool = False
-    """The run is delivered, and `root` is another checkout than its own (`Inputs.delivered`)."""
+    foreign: bool = False
+    """The run is delivered (`Inputs.delivered`) and `root` is a checkout of another feature or
+    of none. The run's own workspace on another branch is not one."""
 
     @property
     def stale(self) -> bool:
@@ -547,7 +548,7 @@ def decide(
             terms.update(remote_ready=False, publication="published")
     return Decision(
         owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible,
-        delivered,
+        delivered and source.layout.own != inputs.layout.own,
     )  # fmt: skip
 
 
@@ -663,6 +664,20 @@ def project(source: TicketSource, run: str) -> dict[str, Any]:
     return projected(source, run).unit
 
 
+def pending(root: Path, state: RunState) -> str | None:
+    """`publication.waiting` for the checkout at *root*, unless the unit projected there is
+    complete: a delivered run read from another feature's checkout waits for nothing."""
+    from fr.run.publication import waiting
+
+    why = waiting(root, state)
+    if why is None:
+        return None
+    try:
+        return None if project(checkout(root), state.run)["action"] == "complete" else why
+    except RunStateError:
+        return why
+
+
 def projected(source: TicketSource, run: str) -> Projected:
     root, layout = source.root, source.layout
     try:
@@ -689,7 +704,7 @@ def projected(source: TicketSource, run: str) -> Projected:
 
         terms, unmet = decision.terms, decision.unmet
         if not source.published and (
-            pending := waiting(root, state, layout, delivered=decision.delivered)
+            pending := waiting(root, state, layout, foreign=decision.foreign)
         ):
             unmet = None  # an interrupted write of this host explains what it left
             terms.update(

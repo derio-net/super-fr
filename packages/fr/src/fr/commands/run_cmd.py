@@ -1892,7 +1892,7 @@ def status_cmd(
         # the problem and still prints what it can read.
         err_console.print(f"[yellow]warning: {escape(str(e))}[/yellow]", soft_wrap=True)
 
-    if pending := publication.waiting(repo_root, state):
+    if pending := tickets.pending(repo_root, state):
         typer.echo(f"{state.run}: {pending}")
         return
     _render_cursor(state, console)
