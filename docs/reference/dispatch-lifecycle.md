@@ -245,9 +245,11 @@ background reading.
 `SessionPresenter` has one method, `show_sessions(items)`. It puts each item's live session
 where the operator can see it and returns a `SessionView` for each: the handle, whether the
 session is visible, its tab and space, and the reason when it is not. An item with no live
-session is left out. `batch dispatch`, `adopt` and `replace` call it after they save their
-event, and the wave driver at the end of every `--yes` pass. A failure to show never changes
-what the command or the pass did. The herdr-core runner implements it with Herdr tabs
+session is left out, and a command says so for its own batch. `batch dispatch`, `adopt` and
+`replace` call it after they save their event, and the wave driver at the end of every
+`--yes` pass that holds the lease; a pass that cannot fetch the state or take the lease shows
+nothing. A failure to show never changes what the command or the pass did. The herdr-core
+runner implements it with Herdr tabs
 ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)).
 
 `fr hosts check` reads three things off the runner's class. It does not build the runner.

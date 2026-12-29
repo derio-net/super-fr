@@ -22,8 +22,10 @@ environment. One rule picks the HOST from the environment, for `fr-herdr restart
 for `batch adopt --list` without `--to` (and the classic runner's refusal in an hc terminal):
 `HERDR_ENV=1` is herdr, else `HC_TERMINAL_ID` is hc.
 Each batch is one login shell named with its agent name and labelled `fr_item=<item id>`
-(identity: found by name, confirmed by the label) and `where=<space> / <tab>` (placement
-only). The harness starts in that shell on a session id fr chooses. The brief is written to a
+(identity: found by name, confirmed by the label), `where=<space> / <tab>` (placement
+only), and, once shown, `herdr.space=<space id>` and `fr_tab=<name>` (see the Herdr tabs
+paragraph below). The harness starts in that shell on a session id fr chooses. The brief is
+written to a
 0600 file in fr's cache; the launch line fr sends to the fresh shell with one `hc send` reads
 it (`p=$(<file) && <harness> ... "$p"`), so the brief never reaches the shell's history, and
 the file is removed once the harness took it. The descriptor, which keeps the brief, is 0600
@@ -56,7 +58,11 @@ only once `herdr-app ls` lists it in a pane (10 seconds in total per call), name
 tab that holds only the worker (`<batch id> #<n>`, `fr_tab` label), never renames a tab a
 person named or moved, and turns hc's `keep` off, which Herdr turns on, so a crashed worker
 is `finished` as a hidden one is. `batch dispatch`, `adopt` and `replace` call it after their
-event is saved; the wave driver after every `--yes` pass. It sends no input and changes no
+event is saved (dispatch after its forge writes too), and say when the runner holds no live
+session for the batch; the wave driver calls it after every `--yes` pass it holds the lease
+for, and a pass that cannot fetch the state or take the lease shows nothing. A worker that
+already has `herdr.space` but no pane keeps its label and is reported with `hc attach`. It
+sends no input and changes no
 focus: the only app commands are `ls` and `do tab.rename`, each within 5 seconds
 (`fr_herdr._app`). With no `herdr-app`, no window or no answer, hc work goes on as before and
 fr says why, with `hc attach <address>`; a blocked worker's board note says it is hidden.

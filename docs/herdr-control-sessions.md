@@ -7,6 +7,7 @@ covers:
   - packages/fr-herdr/src/**
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/session_tabs.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
 ---
 
@@ -52,13 +53,15 @@ herdr. When only `HC_TERMINAL_ID` is set, the host is hc. In an hc terminal, the
 runner stops and its message names `herdr-core`.
 
 Each batch gets one terminal: a login shell in the stable primary checkout, named with the
-batch's agent name. fr puts two labels on it:
+batch's agent name. fr puts these labels on it:
 
 - `fr_item=<item id>` names the batch. fr finds a terminal by its name and then checks this
   label. A terminal with the label of another item is never the batch's terminal.
 - `where=<space> / <tab>` places the terminal. The space is the batch's group. Without a
   group, fr uses the space of your own terminal. The tab is the run part of the item id. hc
   changes `where` when you move a terminal. So fr never finds a batch by it.
+- `herdr.space=<space id>` shows the terminal in a Herdr tab, and `fr_tab=<name>` records the
+  name fr gave that tab. See [workers in Herdr tabs](#workers-in-herdr-tabs).
 
 fr chooses the session id and starts the harness in that shell. fr writes the brief to a
 private file in its cache. Only your user can read the file. fr sends the launch command to
@@ -227,22 +230,31 @@ worker runs hidden.
 
 **Dispatch.** `fr triage batch dispatch` gives the new terminal the label in its `hc run`,
 so the tab opens at once. Nothing is checked between the start of the worker and the record
-of the dispatch. After fr saves the dispatch event, it checks the window: the worker is
-visible only when `herdr-app ls` lists its terminal in a pane. fr waits up to 10 seconds for
-that. `fr triage batch adopt` and a successful `fr triage batch replace`, a recovery into a
-new terminal included, check the worker in the same way after they save their event.
+of the dispatch. After fr saves the dispatch event and writes the labels and comments on the
+forge, it checks the window, also when a forge write failed: the worker is visible only when
+`herdr-app ls` lists its terminal in a pane. fr waits up to 10 seconds for that. `fr triage
+batch adopt` and a successful `fr triage batch replace`, a recovery into a new terminal
+included, check the worker in the same way after they save their event. When the runner has
+no live session for the batch any more, the command says so, with the recorded handle and the
+`fr triage batch replace <id> --recover` command.
 
-**Every driver pass.** At the end of each `--yes` pass, the driver shows every live worker
-of its batches that has no pane. This includes the batch's session, its fresh conflict and
-archive-conflict sessions and a close-out session that a runner started. It also includes a
-worker that you parked. A worker that has a pane stays where it is. The pass reads no forge
-for this. When it fails, the pass says so once and goes on. Its own result does not change.
-A pass that you stop, with Ctrl-C or a signal, shows nothing, so the driver ends at once.
+**Every driver pass.** Once the driver holds its lease, at the end of each `--yes` pass it
+shows every live worker of its batches that has no pane. This includes the batch's session,
+its fresh conflict and archive-conflict sessions and a close-out session that a runner
+started. It also includes a worker that you parked. A worker that has a pane stays where it
+is. When the worker already has a `herdr.space` label but no pane, fr does not change the
+label. It says so and gives `hc attach <address>`. The pass reads no forge for this. When it
+fails, the pass says so once and goes on. Its own result does not change. A pass that you
+stop, with Ctrl-C or a signal, shows nothing, so the driver ends at once. A pass that cannot
+fetch the state or take the lease shows nothing either, because a driver without the lease
+must not act.
 
 The pass leaves out a batch that was never dispatched, a cancelled or obsolete batch, a batch
 whose repo left the scope, and a batch whose close-out is archived. A batch whose pull request
 was closed unmerged is not left out: its worker can still wait for an answer. A driver that
-you start for named batches shows only the workers of those batches.
+you start for named batches shows only the workers of those batches. With no batch ids, the
+driver shows the workers of every dispatched batch of the scope, also a batch with no wave
+that it does not drive.
 
 **Tab names.** fr names a tab with the batch id and its issue numbers, for example
 `herdr-visible-workers #2290`. A conflict session adds `conflict 1`, an archive-conflict
@@ -280,9 +292,10 @@ The driver says each reason once for each worker, until it sees the worker in a 
 or more live terminals have the label of one item, fr changes none of them and gives their
 addresses.
 
-**The board.** When a worker waits for an answer and has no pane, or fr cannot tell, its note
-in the "Needs you" row of the Batches page says so and gives `hc attach <address>`. Reading
-the board changes nothing.
+**The board.** When a batch's session or its close-out session waits for an answer and has
+no pane, or fr cannot tell, the hint on its card in the Batches page and its row under
+**Needs you now** on the Backlog page say so and give `hc attach <address>`. The board does
+not read conflict sessions. Reading the board changes nothing.
 
 ## omp sessions
 
