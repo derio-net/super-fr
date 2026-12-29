@@ -363,8 +363,18 @@ steps:
             code_tree: b0473d918616776e5ca210744c110954ae509f83a8758830abd3a615d78b1ba5
             changes: []
             predecessor: e619ebfd9ebdd3fa8d5219bcb49fad9d0fcf96bdf4ab856beef1d9e2e54d3be2
-            revision: 609629b2eb339c6fe9ed42428fe949923cf737d6cd0d5ed2ea72c038b5fae3c1
-            transitions: []
+            revision: 0df8592e339b54965d5390413ec78f3b709b389f7f99d329a8e45ec8b4c61fbb
+            transitions:
+            - predecessor: 609629b2eb339c6fe9ed42428fe949923cf737d6cd0d5ed2ea72c038b5fae3c1
+              event: fix-check
+              results:
+                round: '1'
+                from: d53213278a6189987a7ec10dc97b52e8744a0eea
+                to: 48a4ac1458f6009ccf2564d9242976148f735102
+                tree: c0b9d32a1c9eba36edba3148170b06c15d3109da0ddf2c698c0179b8f410bac3
+                findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16
+                opened: '2026-12-29T11:18:17.137966+00:00'
+                session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
             journaled: 11
           harness: omp
           session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
