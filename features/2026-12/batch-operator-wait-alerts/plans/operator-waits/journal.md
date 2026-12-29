@@ -329,3 +329,83 @@ Fixed in 5fad77d7f8 with a test that fails without it; confirmed by PhaseOneFixC
 ### p1-r18-resolved · finding [fixed] · resolves p1-r18: A forge or gone fact first readable after the batch entered the record (seeded state, failed reads) still shows an exact age (phase 1)
 
 Fixed in 5fad77d7f8 with a test that fails without it; confirmed by PhaseOneFixCheckTwo, round 2.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-box-captures created=2026-12-29T12:30:37+00:00 phase=2 -->
+### p2-box-captures · discovery · Captured: omp's and Claude's input box in a disposable hc core (phase 2) (phase 2)
+
+hc 0.1.23, omp 19.8.16, Claude 2.1, model haiku, an hc core of its own (HC_SESSION and
+scratch XDG_* in a script; its core id and pid differed from the operator's, its `hc ls`
+was empty; stopped afterwards). omp's box is the line between the last two full-width
+rules: blank after a turn when done, working, and with its ask form open; typed text
+starts at its left edge. A fresh omp, before any turn, shows a hint far to the right in
+the box, so fr reads that box as "cannot tell", not as empty. Claude's box is `❯` alone
+after a turn, but right after the start it shows a suggestion (`❯ Try "..."`), which
+plain text cannot tell from a draft. `hc send` of two lines to a done omp gave one turn
+with both lines as one message. `hc send` to a terminal with a form open is refused
+with kind `blocked` with or without `--if idle`; `--if idle` to a working one is
+refused with `status_mismatch`; both type nothing. Enter answers an omp ask form.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-omp-predictions created=2026-12-29T12:30:37+00:00 phase=2 -->
+### p2-omp-predictions · discovery · omp predicts the next prompt into its box: fr types no notice while it shows (phase 2) (phase 2)
+
+The first live run delivered nothing: a few seconds after a turn, omp's composer
+prediction (`composer.predictions`, on by default) puts a predicted prompt in the box,
+left-aligned like typed text (captured as tests/fixtures/hc/omp-prediction.txt). `hc read`
+is plain text, so fr cannot tell it from a draft and, per R12, types nothing: the notice
+stays undelivered (said once, retried, alert command run). The reason now says "holds
+text (a draft or a prediction)", and docs/herdr-control-sessions.md tells the operator to
+set `composer.predictions: false` in the orchestrator's omp. The live walk's orchestrator
+runs with that overlay (`omp --config`). An omp orchestrator with predictions on gets
+notices only while its box is blank.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-live-walk created=2026-12-29T12:30:37+00:00 phase=2 -->
+### p2-live-walk · discovery · Live walk operator-waits-live.sh: all six checks passed on the installed candidate (phase 2) (phase 2)
+
+Run 2026-12-29 on this host against `.fr/candidate-install` of the feature branch, in an
+hc core of its own (refused if its core id or pid were the operator's; its `hc ls` empty
+before anything was created; core stopped and folders removed at the end), with real omp
+19.8.16 sessions on anthropic/claude-haiku-5-5: an orchestrator labelled
+fr_orchestrator=<scope id>, two workers with an open ask form each, a working peer. The
+watch's clock was moved through its seam (`$SCENARIO_OFFSET`). Redacted output:
+check 1 ok, one message names both waiting workers and not the peer; check 2 ok, two
+restarts of the watch (SIGKILL) and one `hc server restart`: no message twice, the waits'
+starts kept; check 3 ok, the draft stayed, the notice was undelivered, then arrived once
+the box was empty; check 4 ok, nothing before 5 and 15 minutes, the reminder and the
+escalation after; check 5 ok, both forms open and unanswered until one was answered, its
+reminders ended and the other's went on; check 6 ok, the second question gave a new
+notice at the first level; no question's text in the record, the watch's output or the
+orchestrator's screen. `ok: operator-waits-live`. The first run failed check 1 on omp's
+prediction (p2-omp-predictions); the second, with predictions off, passed.
+
+<!-- fr:journal kind=decision scope=plan id=p2-timeout-by-cause created=2026-12-29T12:30:37+00:00 phase=2 -->
+### p2-timeout-by-cause · decision · A timed-out send is told by its cause, and the seam keeps no kind for it (phase 2) (phase 2)
+
+`_hc._run_hc` keeps raising a timeout with no kind (review l-tests-r6: it may have
+acted). `hc_alert` reads `subprocess.TimeoutExpired` as the error's cause to say "gave no
+answer in time"; either way the notice is uncertain, never sent again at that level.
+
+<!-- fr:journal kind=decision scope=plan id=p2-sender-thread created=2026-12-29T12:30:37+00:00 phase=2 -->
+### p2-sender-thread · decision · In the thread, a notice is sent from a thread of its own; its outcome is saved by the next tick or the stop (phase 2) (phase 2)
+
+hc holds a send up to 60 s while a person types, so a send inside the tick would stop
+observation for that long. The tick saves the intent with the observation, then the send
+and the alert command run in a sender thread (one at a time); the next tick (woken by
+the sender) or `stop` saves the outcome. `stop` waits for both threads within
+STOP_LIMIT_S in total; past it, nothing more is said or saved, and the intent left
+behind is an unsure notice at the next start. With no thread (`--once --yes`, tests,
+scenario) the notice is given inline.
+
+<!-- fr:journal kind=decision scope=plan id=p2-first-line-is-the-notice created=2026-12-29T12:30:37+00:00 phase=2 -->
+### p2-first-line-is-the-notice · decision · A new wait's line carries its first notice's outcome; later notices are `notice:` lines (phase 2) (phase 2)
+
+With notices on, the `wait:` line of a wait that opened is said once the notice's outcome
+is known, ending in `; <level> notice delivered to tN` (or undelivered/unsure with why),
+so there is no second line. Later notices are `notice: ...` lines; an undelivered one is
+said once per level and reason. Plan mode and a watch without a scope id give no notice
+and say the plain `wait:` line.
+
+<!-- fr:journal kind=decision scope=plan id=p2-drive-status-label created=2026-12-29T12:30:37+00:00 phase=2 -->
+### p2-drive-status-label · decision · `fr triage drive status` names the orchestrator label with the scope id (phase 2) (phase 2)
+
+R20 asks how to label an orchestrator; the scope id is otherwise hard to find, so drive
+status prints `notices: to the terminal labelled fr_orchestrator=<sid> (hc label ...)`.
