@@ -71,14 +71,22 @@ def placement(spaces: Sequence[Space], address: str, name: object) -> tuple[Spac
     return hits[0] if len(hits) == 1 else None
 
 
-def _pane_space(spaces: Sequence[Space], info: dict[str, Any]) -> Space | None:
+def _pane_space(spaces: Sequence[Space], info: dict[str, Any]) -> tuple[Space | None, str]:
     """R1's test for one terminal (`hc get` JSON): the space whose pane holds it, when the
-    window also lists the space its own `herdr.space` label names."""
-    where = placement(spaces, str(info.get("address")), info.get("name"))
+    window also lists the space its own `herdr.space` label names; else None and why not."""
+    address = info.get("address")
+    where = placement(spaces, str(address), info.get("name"))
+    if where is None:
+        return None, "no pane"
     label = _labels(info).get("herdr.space")
-    if where is None or not label or not any(s.id == label for s in spaces):
-        return None
-    return where[0]
+    if not label:
+        return None, f"terminal {address} is in a pane but has no herdr.space label"
+    if not any(s.id == label for s in spaces):
+        return None, (
+            f"terminal {address} is in a pane, but its label herdr.space={label} names a space "
+            "this Herdr window does not list"
+        )
+    return where[0], ""
 
 
 def driver_space(spaces: Sequence[Space]) -> tuple[str | None, str]:
@@ -88,6 +96,7 @@ def driver_space(spaces: Sequence[Space]) -> tuple[str | None, str]:
         return None, "fr does not run in an hc terminal (HC_TERMINAL_ID is unset)"
     seen: list[str] = []
     address = own
+    refused = ""  # why the nearest terminal that is in a pane did not count
     while True:
         if address in seen:
             return None, f"the parents of terminal {own} loop ({' > '.join([*seen, address])})"
@@ -98,12 +107,13 @@ def driver_space(spaces: Sequence[Space]) -> tuple[str | None, str]:
             if exc.kind not in ("not_found", "finished"):
                 raise
             return None, f"hc has no live terminal {address}, the parent fr looked for"
-        space = _pane_space(spaces, info)
+        space, why = _pane_space(spaces, info)
         if space is not None:
             return space.id, ""
+        refused = refused or ("" if why == "no pane" else why)
         parent = info.get("parent")
         if not parent:
-            return None, (
+            return None, refused or (
                 f"neither terminal {own} nor a terminal it was started from is in a pane of "
                 "this Herdr window"
             )
