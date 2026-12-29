@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=6 -->
+<!-- fr:journal-schema=7 -->
 # Journal: fr-operations
 
 <!-- fr:journal kind=discovery scope=epic id=epic-input created=2026-12-27T18:17:51+00:00 input=true -->
@@ -329,3 +329,17 @@ Which would you prefer?
 
 Operator answer:
 C. How would the live reader be started?
+
+<!-- fr:journal kind=decision scope=epic id=host-reader-lifecycle created=2026-12-29T08:07:15+00:00 decided_by=operator -->
+### host-reader-lifecycle · decision · Q8: Default to on-demand reading with per-host offline and persistent modes
+
+## Q8 — What should the default be?
+
+- **A — Automatic on demand.** `fr triage open` starts or reuses the reader. `--offline` explicitly opens the static report instead.
+- **B — Explicit opt-in.** `fr triage open` opens static reports unless `--live` is supplied.
+- **C — Configurable per host.** Default to automatic on demand, but allow a host to prefer offline or persistent operation. Your workstation could use automatic mode while a dedicated supervision host runs persistently.
+
+I'd go with **C**, particularly given your plans for distributed execution and unattended hosts.
+
+Operator answer:
+C. Let's continue.
