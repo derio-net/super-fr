@@ -244,11 +244,14 @@ background reading.
 
 Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-alerts):
 
-- `SessionObserver`: `observe_sessions(items)` returns one `SessionObservation` per item it
-  could read: the status, the reason of a block (`question`, `permission` or none), the time
-  of the change, the handle, where a person reads it and the command that reaches it, and
-  whether background work runs. No field holds what the session says. A runner without it is
-  read through `SessionInspector`, with no reason and no time.
+- `SessionObserver`: `observe_sessions(items)` returns one mapping. Each item id has a
+  `SessionObservation`: the status, the reason of a block (`question`, `permission` or none),
+  the time of the change, the handle, where a person reads it and the command that reaches it,
+  and whether background work runs. An item the runner could not read has a string instead:
+  why, in the runner's own words. The driver warns with that cause, and the pages show it. No
+  field and no cause holds what the session says. The method raises when it could read no
+  session at all. A runner without it is read through `SessionInspector`, with no reason and
+  no time.
 - `OrchestratorAlerter`: `alert_orchestrator(scope_id, text)` returns an `AlertDelivery`:
   `delivered`, `undelivered` with a reason, or `uncertain` with a reason. It never raises for
   a refusal.

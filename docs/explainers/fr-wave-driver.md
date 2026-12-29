@@ -427,8 +427,11 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     the first pass after a low quota held the dispatches. After a pass that failed once it had read the
     forge, the next one reads every repo again, or, while the quota is low, those with
     open work. A pass that finds none of this is quiet: it reads no repo and plans nothing.
-    It still prints what the sessions do. When a wait for your answer or its notice changed, it
-    also writes the Batches and Backlog pages once, unless the quota is low.
+    On your machine, a looping driver still prints what the sessions do on a quiet pass. It also
+    writes the Batches and Backlog pages once when a wait for your answer or its notice changed,
+    or when the driver has just started with batches in flight, unless the quota is low. It
+    tries again on the next pass when a page could not be written or published. The cloud driver
+    has no session watch: its quiet pass says nothing about sessions and writes no page.
 
     While the forge quota is below `--quota-floor`, the driver waits four times as long between
     passes and dispatches nothing. It then reads a repo that changed only when work is open
@@ -715,7 +718,7 @@ fr infers nothing. Each fact has its evidence and its age:
 |---|---|
 | waits for your answer | the runner reports a block with the kind `question` or `permission` |
 | blocked, reason unknown | a block of another kind, or with no kind |
-| working | the session works, or is idle while background work runs; with the run's step (`implementing`, `reviewing`) when it is known |
+| working | the session works, or is idle while background work runs; with the run's step (`implementing`, `reviewing`) when it is known, and `step read 10h 0m ago` when later passes could not read it |
 | CI running | the pull request's checks are pending at its head |
 | in the merge queue | the queue holds it (`ready`, `in train`, `waiting`) |
 | waits for your approval | delivered, green and not approved |
@@ -974,8 +977,9 @@ We built the driver around the few moments that are yours:
 with four "Needs you" lanes (developer, reviewer, tester, devops). While a driver runs with
 `--yes` it re-renders that page on every pass that collected. A pass that stands quiet because
 nothing changed, and an essential-only one (the quota is low), leave the last page as it is.
-There is one exception. After a wait for your answer opened, ended or got a new notice line, the
-next quiet pass writes the Batches and Backlog pages once, unless the quota is low.
+There is one exception, on your machine only. After a wait for your answer opened, ended or got
+a new notice line, the next quiet pass of a looping driver writes the Batches and Backlog pages
+once, unless the quota is low. The cloud driver's quiet pass writes no page.
 (`fr triage board` is the old name of the
 command and still works.)
 
@@ -998,9 +1002,9 @@ collected re-renders the Backlog, the Issues page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
 exists. Each page states when it was rendered. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
-page, except the Batches and Backlog pages that a quiet pass writes after a wait or its notice
-changed (above). A page that cannot be written gives one warning for each distinct cause, and
-the pass goes on.
+page, except the Batches and Backlog pages that a quiet pass on your machine writes after a wait
+or its notice changed (above). A page that cannot be written gives one warning for each distinct
+cause, and the pass goes on.
 
 Architecture counts lines with git, so the driver measures only on the first pass of a
 process that writes pages (a restart, or each wake of the cloud driver) and on a pass in

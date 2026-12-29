@@ -343,7 +343,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     scenarios use. It reads runners through the optional `SessionObserver` and
     `OrchestratorAlerter` (`fr_dispatch.protocols`), converted at the soft point in
     `triage_kanban_cmd`; `fr_herdr.hc_alert` finds the orchestrator and types only into an empty
-    box. No field, line, notice or page holds a session's text.
+    box. The record, the notices and the log hold no session's text, nor do the pages for a
+    herdr-core question; a cloud session's **Session blocked** row on the Backlog does hold the
+    text the cloud gives (`session_notes`).
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
     `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
     `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads

@@ -514,7 +514,7 @@ or `(unassigned)`.
 
 Under its hint each card has a dwell line: how long it is in its column, and what it waits for.
 A card of a batch in flight shows the batch's facts there: `in PR open 3h 12m · CI running 45m`.
-Any other card names who or what it waits for, for example `waits for tester 45m`. A Done
+Any other card names the party it waits for, for example `waits for you 45m`. A Done
 card, which waits for no one, shows its column time only. Times read `45m`, `3h 12m` or
 `2d 4h`. A `≥` in front means the board first saw that state when it was already under way, so
 the real time is at least that long. After the merge queue, the page has a "Time per wave"
