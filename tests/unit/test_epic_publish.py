@@ -1211,6 +1211,7 @@ def test_real_publish_and_other_verbs_still_migrate_stale_artifacts(
     from tests.unit.test_migration_trigger import _plan
 
     path = _plan(repo)
+    write_epic(repo, text=EPIC.replace("fr_schema: 1", "fr_schema: 2"))  # only the plan is stale
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "stale")
     before = path.read_bytes()

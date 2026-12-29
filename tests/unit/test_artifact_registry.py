@@ -126,11 +126,10 @@ def test_the_acceptance_fragment_kind_is_registered() -> None:
     assert ARTIFACT_KINDS["matrix"].locator == "docs/acceptance/matrix.yaml", "matrix untouched"
 
 
-def test_the_epic_kind_is_registered_at_version_one(tmp_path: Path) -> None:
+def test_the_epic_kind_is_stamped_in_its_front_matter(tmp_path: Path) -> None:
     """Spec 2026-11-29-epics-architect R1, R4: born at 1, stamped `fr_schema` in the
-    front matter, no migration."""
+    front matter."""
     kind = artifact_kind("epic")
-    assert kind.current_version == 1
     assert kind.locator == f"{ARTIFACT_ROOT}/epics/*.md"
     assert "fr_schema" in kind.stamp
     path = tmp_path / "e.md"

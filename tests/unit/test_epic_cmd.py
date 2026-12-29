@@ -75,7 +75,8 @@ def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:
     assert result.exit_code == 0, result.output
     epic = repo / f"{ARTIFACT_ROOT}/epics/demo.md"
     text = epic.read_text()
-    assert text.startswith("---\nfr_schema: 1\n---\n# Demo\n")
+    current = ARTIFACT_KINDS["epic"].current_version
+    assert text.startswith(f"---\nfr_schema: {current}\n---\n# Demo\n")
     assert [h for h in text.splitlines() if h.startswith("## ")] == [
         "## Brief",
         "## Vocabulary",

@@ -41,6 +41,23 @@ None.
 """
 
 
+RELATIONSHIP_ROWS = """\
+| L1 | part-of | | epic:ops | The overview explains the split. | |
+| L2 | needs | S2 | epic:observe#S2 | Reads its observation contract. | D1 |
+| L3 | related | | #1730 | Existing owner. | |
+"""
+
+
+def charted(text: str = EPIC, rows: str = RELATIONSHIP_ROWS, *, stamp: int = 2) -> str:
+    """*text* stamped *stamp*, with a `## Relationships` table of *rows* before Non-goals."""
+    table = (
+        "## Relationships\n| ID | Kind | From | To | Why | Decision |\n"
+        "|----|------|------|----|-----|----------|\n" + rows + "\n"
+    )
+    stamped = text.replace("fr_schema: 1", f"fr_schema: {stamp}", 1)
+    return stamped.replace("## Non-goals", table + "## Non-goals", 1)
+
+
 def git_repo(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)

@@ -138,3 +138,26 @@ def test_needs_cycle_finds_a_cycle_and_none_without_one() -> None:
         "S4",
         "S2",
     )
+
+
+def test_a_chart_without_the_relationships_table_has_none() -> None:
+    epic = parse_epic(EXAMPLE)
+    assert epic.relationships == ()
+    assert "Relationships" not in SECTIONS, "the table is optional"
+
+
+def test_the_relationships_table_parses_to_rows_with_their_lines() -> None:
+    from fr.epic.model import Relationship
+
+    from tests.unit.epic_helpers import EPIC, charted
+
+    text = charted(EPIC)
+    epic = parse_epic(text)
+    assert epic.relationships == (
+        Relationship("L1", "part-of", None, "epic:ops", "The overview explains the split.", None),
+        Relationship("L2", "needs", "S2", "epic:observe#S2", "Reads its observation contract.", "D1"),
+        Relationship("L3", "related", None, "#1730", "Existing owner.", None),
+    )
+    lines = text.splitlines()
+    assert lines[epic.relationships[1].line - 1].startswith("| L2 ")
+    assert epic.section_order[-2:] == ("Relationships", "Non-goals")

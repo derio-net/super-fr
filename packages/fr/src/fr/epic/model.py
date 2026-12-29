@@ -28,9 +28,27 @@ SECTIONS: Final = (
 )
 """The six `## ` sections of an epic, in the order R2 fixes."""
 
+RELATIONSHIPS: Final = "Relationships"
+"""The optional section between `Open questions` and `Non-goals` (spec
+2026-12-batch-epic-relationships R1). A chart that holds it is at `fr_schema: 2`."""
+ORDER: Final = (*SECTIONS[:5], RELATIONSHIPS, SECTIONS[5])
+"""Every section an epic may hold, in file order."""
+RELATIONSHIPS_SCHEMA: Final = 2
+
 DECISION_HEADERS: Final = ("ID", "Decision", "Journal")
 SUB_FEATURE_HEADERS: Final = ("ID", "Slug", "Issue", "Needs", "Builds")
 OPEN_QUESTION_HEADERS: Final = ("ID", "Question", "Blocks")
+RELATIONSHIP_HEADERS: Final = ("ID", "Kind", "From", "To", "Why", "Decision")
+KINDS: Final = ("part-of", "needs", "related")
+
+# One expression per reference form, shared by the structure validator, the engine and the
+# logical grammar (`fr.acceptance.logical`).
+SLUG: Final = r"[^/:#\s]+"
+ID_RE: Final = {p: re.compile(rf"^{p}[1-9]\d*$") for p in ("D", "S", "Q", "L")}
+BARE_ISSUE_RE: Final = re.compile(r"^#[1-9]\d*$")
+REPO_ISSUE_RE: Final = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#[1-9]\d*$")
+EPIC_REF_RE: Final = re.compile(rf"^epic:(?P<slug>{SLUG})(?:#(?P<child>S[1-9]\d*))?$")
+"""`epic:<slug>` or `epic:<slug>#S<n>`: a chart, or one child of it."""
 
 # The same shape as `fr.artifacts.registry._FRONT_MATTER_RE`, defined here because the
 # registry imports `fr.artifacts.structure` at load, which imports this module.
@@ -71,6 +89,26 @@ class OpenQuestion:
 
 
 @dataclass(frozen=True)
+class Relationship:
+    """One row of `## Relationships`: *source* is `None` for the whole chart, *decision*
+    `None` for a suggestion."""
+
+    id: str
+    kind: str
+    source: str | None
+    target: str
+    why: str
+    decision: str | None
+    line: int = field(default=0, compare=False)
+
+    @property
+    def binding(self) -> bool:
+        """A prerequisite that holds work: any Decision cell, on a row that is neither
+        `part-of` nor `related` (a malformed kind binds rather than frees)."""
+        return self.decision is not None and self.kind not in ("part-of", "related")
+
+
+@dataclass(frozen=True)
 class Epic:
     schema: int | None
     issue: str | None
@@ -88,6 +126,12 @@ class Epic:
     """The line of each section's heading (the first one, when repeated)."""
     heading_lines: tuple[int, ...] = field(default=(), compare=False)
     """The line of every `## ` heading, parallel to `section_order`."""
+    relationships: tuple[Relationship, ...] = ()
+
+    @property
+    def holds_relationships(self) -> bool:
+        """Whether the chart has the `## Relationships` section, which needs schema 2."""
+        return RELATIONSHIPS in self.section_order
 
 
 def _is_fence(line: str) -> bool:
@@ -229,6 +273,10 @@ def parse_epic(text: str) -> Epic:
         OpenQuestion(c[0], c[1], _refs(c[2]), n)
         for c, n in rows("Open questions", OPEN_QUESTION_HEADERS)
     )
+    relationships = tuple(
+        Relationship(c[0], c[1], c[2] or None, c[3], c[4], c[5] or None, n)
+        for c, n in rows(RELATIONSHIPS, RELATIONSHIP_HEADERS)
+    )
 
     schema = data.get("fr_schema")
     issue = data.get("issue")
@@ -245,6 +293,7 @@ def parse_epic(text: str) -> Epic:
         title_line=title_line,
         section_lines=MappingProxyType(heading_lines),
         heading_lines=tuple(every_heading),
+        relationships=relationships,
     )
 
 
