@@ -7,6 +7,9 @@ covers:
   - packages/fr-herdr/src/**
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/activity.py
+  - packages/fr/src/fr/triage/session_watch.py
+  - packages/fr/src/fr/triage/scope_config.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
 ---
 
@@ -289,8 +292,9 @@ is unsure. fr never sends it again at that level.
 are filled in each word. It runs for an escalation, and for a notice that did not arrive or may
 not have, once per wait and level. fr reads `scope.yaml` for each notice, so a command you add
 while the driver runs counts. fr saves the notice's outcome before the command runs; a command cut by a
-stop or a crash is not run again. A failure is one warning that names the program and its exit
-code, never its arguments.
+stop or a crash is not run again. A failure is one warning that names each batch and level it ran
+for, the program and its exit code, never its arguments:
+`the alert command failed for a (escalation), b (reminder): curl exited 22`.
 
 ```yaml
 alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-message", "{text}"]
@@ -299,7 +303,9 @@ alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-messag
 **Where you see it.** Every notice is a line in the driver's output and in `drive.log`. The
 Batches and Backlog pages show each open wait with its last notice: the terminal it went to,
 or why it did not arrive. `fr triage drive status` shows them too, and the orchestrator's
-terminal or why there is none.
+terminal or why there is none. When the `alert` command failed for the wait's last notice, all
+three end the wait's line with `; the alert command failed: <cause>`. When fr cannot use `hc`, the
+cause says so: `hc is not on PATH`, `no answer in time`, or the kind of hc's error.
 
 **What fr cannot see.** Classic herdr and Claude cloud sessions report a block without a
 reason. Such a session shows as "blocked, reason unknown" and gets no notices. The cloud's
@@ -337,13 +343,14 @@ keeps omp as the harness and changes only the model. A session that fr did not s
 as an adopted one, has no recorded id. So fr does not restart, replace or recover it. The
 message names the pane, and fr sends nothing to herdr about that pane.
 
-fr has no capture of omp's screen, so it cannot see a draft in omp's input box. And
-`C-c C-c` discards a draft. So `fr-herdr restart-idle` skips every omp pane and reports
-`omp draft not observable`. To restart idle omp panes and discard their drafts, add
-`--discard-drafts` (old name `--omp-discard-drafts`). The driver's restart after `post_merge`
-never adds it, so the driver never restarts an omp pane. `fr triage batch replace` on an omp
-batch stops and names `--discard-drafts` (old name `--discard-omp-draft`). Add that flag to
-accept that a draft is discarded. A recovery needs no flag, because the source pane is gone.
+A restart does not look for a draft in omp's input box, under herdr or herdr-core. Only a
+[notice](#waits-and-notices) on herdr-core reads that box. And `C-c C-c` discards a draft.
+So `fr-herdr restart-idle` skips every omp pane and reports `omp draft not observable`. To
+restart idle omp panes and discard their drafts, add `--discard-drafts` (old name
+`--omp-discard-drafts`). The driver's restart after `post_merge` never adds it, so the driver
+never restarts an omp pane. `fr triage batch replace` on an omp batch stops and names
+`--discard-drafts` (old name `--discard-omp-draft`). Add that flag to accept that a draft is
+discarded. A recovery needs no flag, because the source pane is gone.
 
 A new session can show as idle while it loads, so a restart leaves it alone for 10 minutes.
 The driver does not restart a session that it started in this pass or in the last 10

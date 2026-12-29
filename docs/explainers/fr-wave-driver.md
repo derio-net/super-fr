@@ -22,6 +22,9 @@ covers:
   - packages/fr/src/fr/triage/batch_preflight.py
   - packages/fr/src/fr/triage/pacing.py
   - packages/fr/src/fr/triage/probe.py
+  - packages/fr/src/fr/triage/activity.py
+  - packages/fr/src/fr/triage/session_watch.py
+  - packages/fr/src/fr/triage/supervise.py
   - docs/cloud-setup.md
 ---
 
@@ -423,7 +426,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
     the first pass after a low quota held the dispatches. After a pass that failed once it had read the
     forge, the next one reads every repo again, or, while the quota is low, those with
-    open work. A pass that finds none of this is quiet: it does nothing.
+    open work. A pass that finds none of this is quiet: it reads no repo and plans nothing.
+    It still prints what the sessions do. When a wait for your answer or its notice changed, it
+    also writes the Batches and Backlog pages once, unless the quota is low.
 
     While the forge quota is below `--quota-floor`, the driver waits four times as long between
     passes and dispatches nothing. It then reads a repo that changed only when work is open
@@ -684,7 +689,8 @@ restarts there were, when the last pass ran and the last refusal. Then it lists 
 batch in flight does, from this host's record and with its age (see
 [What does each batch in flight do?](#what-does-each-batch-in-flight-do)). It exits 0 when a
 live driver holds the scope and 3 when none does. A lease that another host holds is reported
-as held elsewhere and is not probed.
+as held elsewhere and is not probed. The record is on the host that drives. So with another
+host's lease the command lists no batch: it names that host, and you run the command there.
 
 Everything a looping driver and its supervisor print also goes to `drive.log` in the scope's
 state directory, one line each with a UTC time and a kind: `pass`, `action`, `transient`,
@@ -717,16 +723,24 @@ fr infers nothing. Each fact has its evidence and its age:
 | stalled | the session is idle and owes work |
 | idle | the session is idle, and owes nothing yet |
 | session gone | the runner has no session for it, and the run has not delivered |
-| unknown | the read failed, or the runner cannot say |
+| unknown | no good read of the session for 5 minutes, or the runner cannot say |
 
 An age with `≥` counts from fr's first look. A wait keeps its age over restarts and failed
-reads. A read that fails ends nothing; the fact then says when it was last seen. A wait ends
-only when the session does something else, asks again, is replaced or is gone, or the batch
-leaves flight.
+reads. A read that fails ends nothing. The fact stays, and says when it was last seen. After 5
+minutes with no good read it becomes unknown. An open wait does not: it stays a wait, with the
+time it was last seen. A wait ends only when the session does something else, asks again, is
+replaced or is gone, or the batch leaves flight.
 
 The summary keeps its counts and adds a breakdown of the batches in flight, by the first fact
 of each: `in flight 4 (1 working, 3 wait for your answer, longest 17h 2m)`. A quiet pass
-prints the same breakdown. A wait that opens or ends is one line of its own.
+prints the same breakdown. When fr could read no session for more than 5 minutes, it adds
+`; no session read for 12m`: what the breakdown says may be over. A wait that opens or ends is
+one line of its own.
+
+When the session watch cannot do something, it prints one warning with the cause, for example
+`hc is not on PATH` or `no answer in time`. It prints the same cause again only after that
+thing worked once. A failed `alert` command is a warning each time. It names each batch and
+level: `the alert command failed for a (escalation), b (reminder): curl exited 22`.
 
 When a wait opens, the watch tells the orchestrator at once, again after 5 minutes, and an
 escalation after 15 minutes. It never types into a worker's terminal and never answers a
@@ -734,8 +748,10 @@ form. [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says h
 orchestrator, when it types, how to label it and how to set the `alert` command. Nothing here
 changes scheduling: a waiting batch keeps its slot.
 
-The question's text never leaves the session. It is not in the record, the log, a notice, the
-pages or the forge.
+On herdr-core the question's text never leaves the session. It is not in the record, the log, a
+notice, the pages or the forge. A Claude cloud session is different: when it is blocked, its
+**Session blocked** row on the Backlog shows the text that the cloud gives. Think of that before
+you publish the pages of a scope with cloud sessions.
 
 ## Why is there a cap?
 
@@ -958,6 +974,8 @@ We built the driver around the few moments that are yours:
 with four "Needs you" lanes (developer, reviewer, tester, devops). While a driver runs with
 `--yes` it re-renders that page on every pass that collected. A pass that stands quiet because
 nothing changed, and an essential-only one (the quota is low), leave the last page as it is.
+There is one exception. After a wait for your answer opened, ended or got a new notice line, the
+next quiet pass writes the Batches and Backlog pages once, unless the quota is low.
 (`fr triage board` is the old name of the
 command and still works.)
 
@@ -980,8 +998,9 @@ collected re-renders the Backlog, the Issues page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
 exists. Each page states when it was rendered. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
-page. A page that cannot be written gives one warning for each distinct cause, and the pass
-goes on.
+page, except the Batches and Backlog pages that a quiet pass writes after a wait or its notice
+changed (above). A page that cannot be written gives one warning for each distinct cause, and
+the pass goes on.
 
 Architecture counts lines with git, so the driver measures only on the first pass of a
 process that writes pages (a restart, or each wake of the cloud driver) and on a pass in

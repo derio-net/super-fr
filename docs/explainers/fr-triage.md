@@ -435,11 +435,13 @@ watch reads every batch session each 15 seconds. A card of a batch in flight sho
 each with its age: it waits for your answer, works (with the run's step), runs CI, waits in the
 merge queue, and so on. Each open wait for your answer is a row under **Needs you now**, with the
 batch, its issues, the tab to read, the command that reaches the session, its age, and the
-last notice to the orchestrator. The driver tells the orchestrator at once, after 5 minutes
-and after 15 minutes. [fr-wave-driver](fr-wave-driver.md#what-does-each-batch-in-flight-do)
-lists the facts, and
+last notice to the orchestrator. When the scope's `alert` command failed for the wait, the row
+and the card end with `; the alert command failed: <cause>`. The driver tells the orchestrator
+at once, after 5 minutes and after 15 minutes.
+[fr-wave-driver](fr-wave-driver.md#what-does-each-batch-in-flight-do) lists the facts, and
 [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how a notice is given.
-The text of a question never leaves its session.
+On herdr-core the text of a question never leaves its session. A blocked Claude cloud session has
+a **Session blocked** row on the Backlog, with the text that the cloud gives.
 
 The board is drawn from the collected facts, but three of the driver's decisions need a live
 read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue list` make it
@@ -510,7 +512,9 @@ step still holds. A card in a lane, and a Tester or DevOps gated
 pull request, shows the short pill `waits for you · reviewer` and its owners on a line below,
 or `(unassigned)`.
 
-Under its hint each card has a dwell line: `in PR open 3h 12m · waits for ci 45m`. A Done
+Under its hint each card has a dwell line: how long it is in its column, and what it waits for.
+A card of a batch in flight shows the batch's facts there: `in PR open 3h 12m · CI running 45m`.
+Any other card names who or what it waits for, for example `waits for tester 45m`. A Done
 card, which waits for no one, shows its column time only. Times read `45m`, `3h 12m` or
 `2d 4h`. A `≥` in front means the board first saw that state when it was already under way, so
 the real time is at least that long. After the merge queue, the page has a "Time per wave"
@@ -537,8 +541,9 @@ starts the times over and puts one note on the page, naming the file and the fir
 process that stores the ledger finds such a file, it first moves it to `dwell.json.bad`, which
 replaces an older copy and never rides on the state branch. A ledger that cannot be written is
 one more note, and the page still renders. The times are only as precise as the
-renders: the driver renders on each pass that is not quiet, unless the quota is low, so a change is dated at the next render that
-sees it, and a state shorter than the gap between two renders can go unseen.
+renders: the driver renders on each pass that is not quiet, and on a quiet one after a wait for
+your answer or its notice changed, unless the quota is low. So a change is dated at the next
+render that sees it, and a state shorter than the gap between two renders can go unseen.
 
 Several scopes can work one repo, so a scope **claims** each issue it plans to act on with an
 `fr:claimed` label and a marker comment. Another scope's claim is hands-off. Taking one over
