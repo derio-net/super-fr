@@ -78,3 +78,8 @@ Agreed, C. Let's continue.
 ### import-reader · decision · Offline reports with optional live reading
 
 The operator resolved fr-operations Q7 (D7): generated reports work offline. The optional local reader is read-only, independent of the driver, and includes manual workflows. Show disconnection, keep last observations visibly stale, and keep logs and transcripts out of reports.
+
+<!-- fr:journal kind=decision scope=epic id=import-reader-mode created=2026-12-29T08:11:11+00:00 imported=epic:fr-operations#host-reader-lifecycle -->
+### import-reader-mode · decision · Per-host live reader preference
+
+The operator resolved fr-operations Q8 (D8): opening triage starts or reuses the reader on demand by default. Allow offline or persistent operation as a per-host preference.
