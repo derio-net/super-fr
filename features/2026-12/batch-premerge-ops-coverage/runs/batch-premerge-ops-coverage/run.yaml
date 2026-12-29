@@ -129,7 +129,54 @@ steps:
           reviewer: SpecReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
-    state: pending
+    state: running
+    at: '2026-12-29T23:17:19+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-29T23:17:19+00:00'
+          ticket:
+            id: 9def01f45fb924666da86bd96f4acf31b5a6a4d55d92d19938d4c907a1e84fc4
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-premerge-ops-coverage
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-premerge-ops-coverage
+            effect: agent
+            inputs:
+              spec: b60a738d3b5d07fa7ffaadd66fff8ce3972bcd4b65fd30b20d4d660b2fc50b79
+            product_head: e4a30a7dacc60348e12f2aa473919347e811b7bc
+            code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
+            changes: []
+            predecessor: d73ffec63cf6fbc21ca1b2103b36a7d23fc0cdb82cf4aad0f6b2a3e7192f0ab8
+            revision: 4c402b23890f2431e4f342a4212cd306cf4a628c30c838c882116823f12ac326
+            transitions: []
+          harness: omp
+          session: 40395819-c4bc-452c-bcb9-82fb157bfde9
   plan-review:
     state: pending
   implement:
