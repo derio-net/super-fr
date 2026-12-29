@@ -41,7 +41,10 @@ import json, sys
 json.dump({"bare": sys.argv[2], "config": sys.argv[3], "label_defined": True, "queue": True,
            "pr": {"branch": "feat/batch-b1", "draft": False, "labels": ["approved-fr"],
                   "merged": False},
-           "issue_labels": [], "comments": [], "pending": []}, open(sys.argv[1], "w"))
+           "issue_labels": [], "comments": [], "pending": [],
+           # the other batches' members, served as #1074 is (no PR of their own)
+           "members": {str(n): {"labels": [], "comments": []} for n in (1075, 1076, 1077)}},
+          open(sys.argv[1], "w"))
 EOF
   state="$world/state"
   mkdir -p "$state"

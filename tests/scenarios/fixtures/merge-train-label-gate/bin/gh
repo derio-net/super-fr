@@ -103,6 +103,44 @@ def issue(world: dict) -> dict:
     return i
 
 
+def member(world: dict, method: str, path: str, fields: dict) -> object:
+    """The world's `members` (issue number -> its labels and comments): more open issues of
+    batches with no PR, served as #1074 is, from #1074's captures with the number, title and
+    URL written over them. A world without the key (every scenario but the visible ones) sees
+    none of this. None when *path* is not a member's route."""
+    members = world.get("members") or {}
+    parts = path.removeprefix(f"{REPO}/issues/").split("/")
+    if not parts[0].isdigit() or parts[0] not in members:
+        return None
+    n, own = parts[0], members[parts[0]]
+    rest = parts[1:]
+    if method == "GET" and not rest:
+        i = cap("repo_issues_1074.json")
+        i.update(number=int(n), title=f"issue {n}", labels=[label(x) for x in own["labels"]],
+                 comments=len(own["comments"]))  # fmt: skip
+        for key in ("url", "html_url", "comments_url", "events_url", "labels_url"):
+            if isinstance(i.get(key), str):
+                i[key] = i[key].replace("1074", n)
+        return i
+    if rest == ["comments"] and method == "GET":
+        return own["comments"]
+    if rest == ["comments"] and method == "POST":
+        posted = {**cap("repo_issues_1074_comments-per_page-100-page-1.json")[0]}
+        posted.update(id=int(n) * 1000 + len(own["comments"]),
+                      body=fields["body"], user=cap("user.json"),
+                      created_at="2026-10-11T12:00:00Z", updated_at="2026-10-11T12:00:00Z",
+                      author_association="OWNER")  # fmt: skip
+        own["comments"].append(posted)
+        return posted
+    if rest == ["labels"] and method == "POST":
+        own["labels"] = sorted({*own["labels"], *fields.get("labels[]", [])})
+        return [label(x) for x in own["labels"]]
+    if len(rest) == 2 and rest[0] == "labels" and method == "DELETE":
+        own["labels"] = [x for x in own["labels"] if x != unquote(rest[1])]
+        return []
+    return None
+
+
 def check_runs(world: dict, sha: str) -> dict:
     runs = cap(f"repo_commits_{SHA}_check-runs-per_page-100-page-1.json")
     for r in runs["check_runs"]:
@@ -188,6 +226,8 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
     open_pr = not world["pr"]["merged"]
     if page == 1 and (own := two_logins(world, method, path, fields)) is not None:
         return own
+    if (served := member(world, method, path, fields)) is not None:
+        return [] if page > 1 and method == "GET" else served
     if method == "GET" and path == f"{REPO}/contents/.fr/settings.yaml" and "settings" in world:
         return world["settings"]
     if method == "GET" and path == f"{REPO}/contents/.fr/settings.yaml":
@@ -298,7 +338,8 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
         return posted
     if method == "PATCH" and path.startswith(f"{REPO}/issues/comments/"):
         cid = int(path.rsplit("/", 1)[1])
-        for c in world["comments"]:
+        others = [c for m in (world.get("members") or {}).values() for c in m["comments"]]
+        for c in [*world["comments"], *others]:
             if c["id"] == cid:
                 c["body"] = fields["body"]
                 return c
