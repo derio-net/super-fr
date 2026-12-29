@@ -331,6 +331,23 @@ uv workspace monorepo, version lockstepped across every manifest (see
     command module keeps thin delegates (`dispatch_batch`, `adopt_batch`, `_tracking_gate`
     and the rest its other callers and tests reach by name) that pass `command_ports()`;
     replace and recovery stay there, behind their own `find_spec` guard.
+    **What each batch in flight does, and the notices** (2026-12 spec
+    `batch-operator-wait-alerts`, #2291/#2292): `fr/triage/activity.py` is pure: the record
+    (`activity.json`, 0600, host-local, no `state_ref.REF_FILES` entry), `observe`, the facts
+    (`activities`, `headline`, `breakdown`), and the one rule that a notice is owed (`due`) and
+    the one text of a notice (`notice_text`). `fr/triage/session_watch.py` holds `SessionWatch`,
+    the only writer of that record: a looping `--yes` driver ticks it in a thread inside
+    `drive.lock`; it saves a notice's intent before the send, sends in a thread of its own, and
+    gives and saves nothing after a stop that outran `STOP_LIMIT_S`. Its clock, its sleep and
+    its one runner loader are arguments, the seam the tests and both operator-waits
+    scenarios use. It reads runners through the optional `SessionObserver` and
+    `OrchestratorAlerter` (`fr_dispatch.protocols`), converted at the soft point in
+    `triage_kanban_cmd`; that read never runs `herdr-app` (only a page's `session_notes` reads
+    the window, and a wait's row takes the hidden note from it). `session_items` and
+    `session_tabs.batch_sessions` must name the same sessions. `fr_herdr.hc_alert` finds the
+    orchestrator and types only into an empty box. The record, the notices and the log hold no
+    session's text, nor do the pages for a herdr-core question; a cloud session's **Session
+    blocked** row on the Backlog does hold the text the cloud gives (`session_notes`).
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
     `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
     `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads

@@ -2,6 +2,8 @@
 // segment text, the em-dash for what is missing, nothing outside a repo, and
 // refreshes that coalesce instead of spawning per request.
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import {
   createRefresher,
@@ -24,7 +26,16 @@ function stub(stdout: string, code: number | null = 0) {
   return { calls, run };
 }
 
+// fr reads this text back from an omp screen (`hc_session.input_empty`), and
+// tests/unit/test_hc_alert.py holds that reader to the same cases.
+const SHARED: { plain: string; text: string }[] = JSON.parse(
+  readFileSync(resolve(import.meta.dir, "../../../tests/fixtures/fr-status-segment.json"), "utf-8")
+);
+
 describe("formatSegment", () => {
+  test.each(SHARED)("the reader in fr-herdr knows $text", ({ plain, text }) => {
+    expect(formatSegment(plain)).toBe(text);
+  });
   test("an fr workspace names its branch", () => {
     expect(formatSegment("fr\nbranch: feat/x\nworktree: /w/wt\n")).toBe("fr \u2387 feat/x");
   });

@@ -1,0 +1,25 @@
+
+                                                                                    ████████████
+                                                                                       ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                                                       ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                                                       ▒▒  ██                  █
+                                                                                           ██       v19.8.16
+
+                                                                 Tip: Pair up live: `/collab` shares your session through an end-to-end
+                                                                  encrypted relay link — a teammate runs `/join <link>` to watch tool
+                                                                          calls stream and prompt the agent from their own omp
+
+ Connected to MCP server: context7.
+
+
+ Reply with the single word done.
+
+
+ done
+  1.1s · 33K tok · $0.01 this turn
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ my draft
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 󰵗 · 󰪣 Haiku 5.5 ·  owa-cap3.mATciy/work ·  32.7%/100K 󰁨 · 󰙺 0.01

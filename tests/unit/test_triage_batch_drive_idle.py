@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.commands import triage_batch_cmd
+from fr.commands import triage_batch_cmd, triage_drive_loop
+from fr.triage.session_watch import RunnerAccess, SessionWatch
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
@@ -47,6 +48,21 @@ class InspectingRunner(FakeRunner):
         self.calls.append("session_statuses")
         self.asked.append([i.id for i in items])
         return {i.id: self.status.get(i.id, "absent") for i in items}
+
+
+@pytest.fixture(autouse=True)
+def _idle_probe_reads_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the runner is asked here is the idle probe's alone: the session watch, which reads
+    every session in flight at the pass's end (test_session_watch_drive.py), reads none."""
+
+    def watch(driver: object, target: Path, yes: bool) -> SessionWatch:
+        return SessionWatch(
+            target, triage_batch_cmd._now, None,
+            lambda name: RunnerAccess("not read here", "not reached here"),
+            lambda kind, line: None, write=yes,
+        )  # fmt: skip
+
+    monkeypatch.setattr(triage_drive_loop, "_session_watch", watch)
 
 
 @pytest.fixture(name="inspector")

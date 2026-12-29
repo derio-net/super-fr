@@ -17,11 +17,11 @@ import importlib.util
 import tempfile
 import time
 import webbrowser
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, get_args
+from typing import TYPE_CHECKING, Annotated, Any, cast, get_args
 
 import typer
 from rich.markup import escape
@@ -50,7 +50,7 @@ from fr.commands.triage_cmd import (
     warn_nav,
 )
 from fr.commands.triage_cmd import fail as _fail
-from fr.triage import dwell, gitseam, pacing_state
+from fr.triage import activity, dwell, gitseam, pacing_state
 from fr.triage.batch import batch_item_id, batch_repo, batch_workflow, last_dispatch
 from fr.triage.batch_drive import (
     DEFAULT_WORKSPACE_PREFIX,
@@ -87,6 +87,7 @@ from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_c
 from fr.triage.quota import budget_from_json
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
+from fr.triage.session_watch import RunnerAccess, page_record, session_items
 from fr.triage.views import gated_unread_needs
 from fr.triage.waits import Role
 
@@ -150,28 +151,36 @@ def try_load(name: str, loader: Callable[[str], Any] | None = None) -> tuple[Run
     return None, reason or "no reason given"
 
 
+def work_item(item: activity.Item) -> WorkItem:
+    """The run item a runner finds a session by: the one builder, for the driver's, the
+    board's and the watch's reads."""
+    from fr_dispatch.work_item import WorkItem
+
+    return WorkItem(
+        id=item.id,
+        unit="run",
+        workflow=item.workflow,
+        repo=item.repo,
+        parent=None,
+        inputs=(),
+        payload={"group": item.group},
+        tracking=None,
+    )
+
+
 def probe_item(
     scope_repo: str, batch: Batch, *, closeout: bool, prefix: str = DEFAULT_WORKSPACE_PREFIX
 ) -> WorkItem:
     """The batch's (or its close-out's) run item identity: what a runner matches a session by."""
-    from fr_dispatch.work_item import WorkItem
-
     event = closeout_event(batch) if closeout else None
     item_id = (
         event_item_id(scope_repo, batch.id, event)  # a collected close-out's own item (R15)
         if event is not None
         else (closeout_item_id if closeout else batch_item_id)(scope_repo, batch.id)
     )
-    return WorkItem(
-        id=item_id,
-        unit="run",
-        workflow=batch_workflow(batch),
-        repo=scope_repo,
-        parent=None,
-        inputs=(),
-        payload={"group": wave_group(prefix, batch.wave)},
-        tracking=None,
-    )
+    group = wave_group(prefix, batch.wave)
+    workflow = batch_workflow(batch)
+    return work_item(activity.Item(id=item_id, repo=scope_repo, workflow=workflow, group=group))
 
 
 def _runner_name(batch: Batch, *, closeout: bool) -> str:
@@ -254,22 +263,75 @@ def scope_args(
 
 
 def _probes(judgements: Judgements, facts: Facts, prefix: str) -> dict[str, list[WorkItem]]:
-    """Each batch's session (its latest dispatch's runner) and each runner-started
-    close-out's (its own), as probe items grouped by runner name. A `hand` close-out
-    has no session and is never probed."""
+    """Every session of every batch (`session_watch.session_items`: its own, its fresh
+    conflict and archive-conflict sessions and a runner-started close-out's), as probe items
+    grouped by runner name. A `hand` close-out has no session and is never probed."""
     by_runner: dict[str, list[WorkItem]] = {}
     for batch in judgements.batches:
         repo = batch_repo(batch, facts)
         if repo is None:
             continue
-        dispatch, closeout = last_dispatch(batch), closeout_event(batch)
-        wanted = [(False, dispatch.runner)] if dispatch else []
-        if closeout is not None and closeout.runner != "hand":
-            wanted.append((True, closeout.runner))
-        for is_closeout, name in wanted:
-            probe = probe_item(repo, batch, closeout=is_closeout, prefix=prefix)
-            by_runner.setdefault(str(name), []).append(probe)
+        for item in session_items(repo, batch, prefix):
+            by_runner.setdefault(str(item.runner), []).append(work_item(item))
     return by_runner
+
+
+def seen_of(observation: Any) -> activity.Seen:
+    """A runner's `SessionObservation` as the record keeps it."""
+    return activity.Seen(
+        status=observation.status,
+        reason=observation.reason,
+        changed_at=observation.changed_at,
+        handle=observation.handle,
+        where=observation.where,
+        reach=observation.reach,
+        background=observation.background,
+    )
+
+
+def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen | str]:
+    """What *runner* says of *probes*, as an `activity.Reader` answers: each observation from
+    a `SessionObserver`, or why it could not read the session, else each status with no reason
+    and no time. Raising is a failed read."""
+    from fr_dispatch.protocols import SessionObserver
+
+    if isinstance(runner, SessionObserver):
+        got = runner.observe_sessions(probes)
+        return {k: v if isinstance(v, str) else seen_of(v) for k, v in got.items()}
+    return {
+        k: activity.Seen(status=v if v in _STATUSES else "unknown")
+        for k, v in runner.session_statuses(probes).items()
+    }
+
+
+def runner_access(name: str, loader: Callable[[str], Any] | None = None) -> RunnerAccess:
+    """Runner *name* as the session watch asks it (spec 2026-12-batch-operator-wait-alerts):
+    its sessions, and the notice to the orchestrator (R11), or why it has none. Loaded here,
+    in the caller's thread; reading prints nothing and asks no preflight, as the driver's own
+    status reads do."""
+    if importlib.util.find_spec("fr_dispatch") is None:
+        why = "fr-dispatch is not installed"
+        return RunnerAccess(why, why, failed=True)
+    from fr_dispatch.protocols import OrchestratorAlerter, SessionInspector, SessionObserver
+
+    runner, reason = try_load(name, loader)
+    if runner is None:
+        why = f"runner `{name}` could not be loaded ({reason})"
+        return RunnerAccess(why, why, failed=True)
+
+    def read(items: Iterable[activity.Item]) -> dict[str, activity.Seen | str]:
+        return _observe(runner, [work_item(i) for i in items])
+
+    def alert(scope_id: str, text: str) -> activity.Delivery:
+        got = cast(OrchestratorAlerter, runner).alert_orchestrator(scope_id, text)
+        return activity.Delivery(got.outcome, got.reason, got.terminal, got.note)
+
+    reads = isinstance(runner, SessionObserver | SessionInspector)
+    alerts = isinstance(runner, OrchestratorAlerter)
+    return RunnerAccess(
+        read if reads else f"runner `{name}` cannot report session status",
+        alert if alerts else f"runner `{name}` cannot reach an orchestrator",
+    )
 
 
 @dataclass(frozen=True)
@@ -284,6 +346,15 @@ class SessionReads:
     # Item ids whose session is idle with background work (`SessionActivity`, spec
     # 2026-11-27-board-session-state R3); empty from a runner that cannot say
     background: frozenset[str] = frozenset()
+    # Each read session as the activity record keeps it (wait-alerts R8): the pages observe
+    # the record with these, in memory
+    observed: dict[str, activity.Seen] = field(default_factory=dict)
+    # A session asked for here was not read: its runner could not be loaded, refused, raised
+    # or gave a cause instead
+    failed: bool = False
+    # The entries of `notes` that say a read failed and why: the Backlog, which shows no
+    # statuses, gives these alone
+    failures: list[str] = field(default_factory=list)
 
 
 def session_statuses(
@@ -306,36 +377,52 @@ def read_sessions(
     notes_only: bool = False,
 ) -> SessionReads:
     """Each runner's session statuses and, from one that implements `SessionNotes`, its
-    blocked sessions' notes. With *notes_only* (the triage page, which shows notes and no
+    blocked sessions' notes, and each observation from a `SessionObserver` (`observed`). With
+    *notes_only* (the triage page, which shows notes, open waits and no
     statuses) a runner that gives no notes is not asked anything (p5-r8).
 
     Never refuses and prints nothing: a runner that cannot be loaded, fails its
     preflight, lacks `SessionInspector` or raises leaves its items out of the result
-    (the board shows them `unknown`) and costs one note. *loader* is a driver's own
-    runner cache (cloud-triage p4-o2: it loads only what that driver carries); without
-    one, a mailbox runner is opened on *target*, the scope's state, where its sessions are
-    recorded (§F), read-only: reading the board never writes the mailbox (p5-r8).
+    (the board shows them `unknown`) and costs one note, as do the sessions it could not read
+    and a failed read of the notes; neither takes a status read here away.
+    *loader* is a driver's own runner cache (cloud-triage p4-o2: it loads only what that
+    driver carries); without one, a mailbox runner is opened on *target*, the scope's state,
+    where its sessions are recorded (§F), read-only: reading the board never writes the
+    mailbox (p5-r8).
     """
     by_runner = _probes(judgements, facts, prefix) if judgements.batches else {}
     if not by_runner:
         return SessionReads({}, [], {})
     if importlib.util.find_spec("fr_dispatch") is None:
-        return SessionReads({}, ["fr-dispatch is not installed; session status is unavailable"], {})
-    from fr_dispatch.protocols import SessionActivity, SessionInspector, SessionNotes
+        unavailable = ["fr-dispatch is not installed; session status is unavailable"]
+        return SessionReads({}, unavailable, {}, failed=True, failures=unavailable)
+    from fr_dispatch.protocols import (
+        SessionActivity,
+        SessionInspector,
+        SessionNotes,
+        SessionObserver,
+    )
 
     statuses: dict[str, BoardStatus] = {}
     notes: list[str] = []
     said: dict[str, str] = {}
     background: set[str] = set()
+    observed: dict[str, activity.Seen] = {}
+    failed = False
+    failures: list[str] = []
+
+    def fail(note: str) -> None:
+        notes.append(note)
+        failures.append(note)
+
     for name, probes in sorted(by_runner.items()):
         runner, reason = try_load(name, loader)
         if runner is None:
-            notes.append(
-                f"runner `{name}` could not be loaded ({reason}); its sessions show unknown"
-            )
+            failed = True
+            fail(f"runner `{name}` could not be loaded ({reason}); its sessions show unknown")
             continue
-        if notes_only and not isinstance(runner, SessionNotes):
-            continue
+        if notes_only and not isinstance(runner, SessionNotes | SessionObserver):
+            continue  # an observer's waits are Needs you now rows (wait-alerts R8)
         if not isinstance(runner, SessionInspector):
             notes.append(f"runner `{name}` cannot report session status; its sessions show unknown")
             continue
@@ -344,30 +431,49 @@ def read_sessions(
                 runner.open_mailbox(target, None, read_only=True)
             refusal = runner.preflight(probes)
             if refusal:
-                notes.append(
+                failed = True
+                fail(
                     f"runner `{name}` cannot report sessions: {' '.join(refusal.split())}; "
                     "its sessions show unknown"
                 )
                 continue
-            found = runner.session_statuses(probes)
-            if isinstance(runner, SessionNotes):
-                said.update(
-                    {k: " ".join(str(v).split()) for k, v in runner.session_notes(probes).items()}
-                )
+            got = _observe(runner, probes)
         except Exception as exc:  # noqa: BLE001 - a failed read is `unknown`, never a failed render
-            notes.append(
+            failed = True
+            fail(
                 f"runner `{name}` failed to report sessions: {one_line(exc)}; "
                 "its sessions show unknown"
             )
             continue
-        for key, value in found.items():
-            statuses[key] = value if value in _STATUSES else "unknown"
-        if not notes_only and isinstance(runner, SessionActivity):
+        seen = {k: v for k, v in got.items() if isinstance(v, activity.Seen)}
+        observed.update(seen)
+        statuses.update({k: v.status for k, v in seen.items()})
+        background |= {k for k, v in seen.items() if v.background}
+        unread = {k: v for k, v in got.items() if isinstance(v, str)}
+        if unread:
+            failed = True
+            causes = "; ".join(sorted(set(unread.values())))
+            fail(
+                f"runner `{name}` could not read {len(unread)} of {len(probes)} sessions: "
+                f"{causes}; they show unknown"
+            )
+        if isinstance(runner, SessionNotes):
+            asked = [p for p in probes if p.id not in unread]
+            try:
+                noted = runner.session_notes(asked)
+                said.update({k: " ".join(str(v).split()) for k, v in noted.items()})
+            except Exception as exc:  # noqa: BLE001 - a lost note, never a failed render
+                fail(f"runner `{name}` could not read its blocked sessions' notes: {one_line(exc)}")
+        if (
+            not notes_only
+            and isinstance(runner, SessionActivity)
+            and not isinstance(runner, SessionObserver)
+        ):  # an observer said it with each observation
             try:
                 background |= set(runner.session_background(probes))
             except Exception as exc:  # noqa: BLE001 - no background is a lost hint, never a failed render
                 notes.append(f"runner `{name}` could not read background work: {one_line(exc)}")
-    return SessionReads(statuses, notes, said, frozenset(background))
+    return SessionReads(statuses, notes, said, frozenset(background), observed, failed, failures)
 
 
 def local_ci_none(facts: Facts) -> tuple[frozenset[str], list[str]]:
@@ -618,13 +724,21 @@ def write_board(
         notes.extend(unread)
     reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
     notes.extend(reads.notes)
+    # what each batch in flight does (wait-alerts R8): the record, observed here in memory
+    # with this page's own facts and session reads
+    final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    record, record_notes = page_record(
+        target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at,
+        failed=sessions.failed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
+    )  # fmt: skip
+    notes.extend(record_notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
         notes=sessions.session_notes,
         ci_none=ci_none,
         scope_args=scope_args,
-        final_envs=board_final_envs(facts),
-        gated=board_gated(facts),
+        final_envs=final_envs,
+        gated=gated,
         overlaps=card_overlaps,
         background=sessions.background,
         reads=reads,
@@ -653,6 +767,7 @@ def write_board(
         present=pages_present(target, "batches"),
         activity=_activity_entries(target),
         dwell=ledger,
+        doing=activity.card_lines(record, rendered_at),
     )
     out = target / page("batches").file
     write_text_atomic(out, html)
@@ -679,10 +794,11 @@ def _no_driver_anywhere(target: Path, now: datetime, notes: list[str]) -> bool:
     return held is None or held.expired(now)
 
 
-def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> None:
-    """Run the scope's configured `publish` command for *board* (R14). A failure is one
-    warning per distinct cause (*failures* remembers them; a success forgets) and never
-    changes an exit code, and a broken scope.yaml is the same kind of warning."""
+def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> bool:
+    """Run the scope's configured `publish` command for *board* (R14); whether it worked, or
+    there is none. A failure is one warning per distinct cause (*failures* remembers them; a
+    success forgets) and never changes an exit code, and a broken scope.yaml is the same kind
+    of warning."""
     try:
         # The siblings are not published, so the copy handed over carries no nav (R10).
         with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
@@ -699,6 +815,7 @@ def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> None
             f"[yellow]warning:[/yellow] could not publish the board: {escape(cause)}",
             soft_wrap=True,
         )
+    return cause is None
 
 
 def recollect(

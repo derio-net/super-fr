@@ -163,7 +163,7 @@ class QueueMixin(DriverState):
         for repo in waiting:
             tries[repo] = tries.get(repo, 0) + 1
         stuck = sorted(r for r, n in tries.items() if n >= RELEASE_TRIES)
-        summary = settle(plan.summary, held=self._held)
+        summary = settle(plan.summary, held=len(self._unstarted))
         return (
             replace(
                 summary,

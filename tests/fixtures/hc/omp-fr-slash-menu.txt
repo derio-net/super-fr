@@ -1,0 +1,34 @@
+
+                                                                                    ████████████
+                                                                                       ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                                                       ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                                                       ▒▒  ██                  █
+                                                                                           ██       v19.8.16
+
+                                                                  Tip: Agent overthinking? Say `chillax` — on models with per-message
+                                                                  effort, thinking drops to the lowest level, even mid-turn — watch it
+                                                                                            glow as you type
+
+ Connected to MCP server: context7.
+
+
+ Reply with the single word ready.
+
+
+ ready
+  1.1s · 10K tok · <$0.01 this turn
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ /
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  skill:            46 skills                                                                                                                                                                        █
+   model             Model: anthropic/claude-haiku-5-5                                                                                                                                                │
+   exit              Exit the application                                                                                                                                                             │
+  󰜉 restart           Restart omp with the same launch flags, resuming this session and its running subagents                                                                                          │
+  󰜉 reload            Reload: nothing held to fold; picks up disk edits                                                                                                                                │
+  󰉒 move              Move the current session to a different directory                                                                                                                                │
+   settings          Open settings menu                                                                                                                                                               │
+  󰺫 init              Generate AGENTS.md for current codebase                                                                                                                                          │
+   login             Login: choose provider                                                                                                                                                           │
+   security          Plan, run, inspect, import, and compare OMP-native security scans                                                                                                                │
+main · no fr-isolation

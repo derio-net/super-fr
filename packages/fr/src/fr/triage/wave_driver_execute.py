@@ -62,6 +62,7 @@ from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
+from fr.triage.session_watch import publish_pass, summary_breakdown
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
 from fr.triage.wave_driver_reads import _closeout_head
@@ -264,7 +265,7 @@ class ExecuteMixin(DriverState):
                 )
             if wrote:
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
-        self._ci, self._ci_unread, self._held = {}, {}, 0
+        self._ci, self._ci_unread, self._unstarted = {}, {}, set()
         self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
         self._rules = {}
         self._policies = {}
@@ -316,6 +317,7 @@ class ExecuteMixin(DriverState):
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions if a.kind in ("held", "blocked", "warn")))  # fmt: skip
         self.last_queues, self.last_pass = list(plan.queues), plan
+        publish_pass(self, snap, plan, facts, carried)  # what sessions do (wait-alerts R4)
         if carried:  # nothing was read live for them: no merge, close-out or archive (R10)
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions
@@ -378,6 +380,8 @@ class ExecuteMixin(DriverState):
                     continue
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
+                if did and action.kind == "dispatch":
+                    publish_pass(self, snap, plan, facts, carried, after_dispatch=True)
                 if self._cap_refused:  # refused before any write: a warning
                     action = replace(action, kind="warn")
                 self._cap_refused = False
@@ -400,15 +404,16 @@ class ExecuteMixin(DriverState):
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
-            self.ports.emit("pass", summary_line(summary))
+            doing = summary_breakdown(self, plan.in_flight - self._unstarted)
+            self.ports.emit("pass", summary_line(summary, doing))
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
         self._record_pass(paced, summary, releasing, unread)
         if self.yes:
             if paced is None or paced.kind != "essential":
-                self._write_board()  # an essential-only pass keeps the last board (R14)
-                self._write_pages(False)  # nor does it write the pages (R6)
+                # an essential-only pass keeps the last board (R14) and the last pages (R6)
+                self._write_owed()
         else:
             self.ports.say("nothing done; re-run with --yes to act")
         stuck = [a.batch for a in plan.actions if a.kind == "blocked"]
@@ -429,11 +434,29 @@ class ExecuteMixin(DriverState):
 
     def _quiet_pass(self, paced: PassPlan) -> tuple[bool, Summary, list[str]]:
         """R9: nothing changed since the last planned pass, so nothing is collected,
-        read, planned or rendered; that pass's summary stands for this one."""
+        read or planned; that pass's summary stands for this one, with the breakdown of what
+        the sessions do now. A wait that opened or ended since the pages were written has them
+        written once, above the quota floor (wait-alerts R3, R8)."""
         self.failed_write = False
-        self.ports.emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged")
         assert self.pacer is not None and self.pacer.state.summary is not None
-        return False, Summary(**self.pacer.state.summary), []
+        summary = Summary(**self.pacer.state.summary)
+        now = summary_breakdown(self, None)
+        flight = f"; in flight {summary.in_flight} ({now})" if now else ""
+        self.ports.emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged{flight}")
+        essential = self.pace is not None and self.pace.essential
+        if self.yes and self.watch is not None and not essential and self.watch.pages_owed:
+            self._write_owed(backlog_only=True)
+        return False, summary, []
+
+    def _write_owed(self, *, backlog_only: bool = False) -> None:
+        """Write the board and the pages: they show what the record says now, so a wait owes
+        them no more, unless one that shows waits could not be written or published: then the
+        next pass, a quiet one too, tries again (wait-alerts R8)."""
+        owed = self.watch is not None and self.watch.take_pages_owed()
+        board = self._write_board()
+        backlog = self._write_pages(False, backlog_only=backlog_only)
+        if self.watch is not None and owed and not (board and backlog):
+            self.watch.pages_owed = True
 
     def _restart_sessions(self, facts: Facts, snap: Snapshot) -> None:
         """Restart idle sessions once per recorded runner, after every session this pass
@@ -485,9 +508,10 @@ class ExecuteMixin(DriverState):
                     f"restart-drafts\0{name}", drafts_unknown_line(result.drafts_unknown)
                 )
 
-    def _write_board(self) -> None:
-        """Render the Batches page from what this pass left on disk (R11). A board that cannot
-        be written is one warning per distinct cause and never changes the pass."""
+    def _write_board(self) -> bool:
+        """Render the Batches page from what this pass left on disk (R11); whether it was
+        written, and published where the scope publishes it. A board that cannot be written is
+        one warning per distinct cause and never changes the pass."""
         try:
             out, _ = self.ports.write_board(
                 self.scope,
@@ -509,9 +533,9 @@ class ExecuteMixin(DriverState):
                     f"[yellow]warning:[/yellow] could not write the board: {escape(cause)}",
                     soft_wrap=True,
                 )
-        else:
-            self.board_failures.clear()
-            self.ports.publish(self.scope, self.target, out, self.publish_failures)
+            return False
+        self.board_failures.clear()
+        return self.ports.publish(self.scope, self.target, out, self.publish_failures)
 
     def _page_failed(self, key: str, exc: BaseException) -> None:
         """A page that cannot be written is one warning per distinct cause, and never changes
@@ -548,7 +572,7 @@ class ExecuteMixin(DriverState):
                 )
         return self._pages_clone
 
-    def _write_pages(self, wave_finished: bool) -> None:
+    def _write_pages(self, wave_finished: bool, *, backlog_only: bool = False) -> bool:
         """Re-render, after the board, every page whose inputs are on disk, in registry order
         (R6): Backlog and Issues, Origins (when `origins-facts.json` exists), Architecture
         (when `subsystems.yaml` exists) and History. A page that cannot be written is one
@@ -557,7 +581,8 @@ class ExecuteMixin(DriverState):
         stored one, then on a pass that finds a wave finished: *wave_finished*, a wave of the
         remembered unfinished set that is finished now, or one a failed write still owes.
         Architecture measures on the first pass and a wave-finish pass only. What the pass
-        leaves is written to `drive-pages.json`, so another process carries on from it."""
+        leaves is written to `drive-pages.json`, so another process carries on from it.
+        Returns whether the Backlog, the one of these pages that shows waits, was written."""
         from fr.triage.architecture import SUBSYSTEMS_FILE
         from fr.triage.drive_pages import PagesMemory, load_memory, save_memory
         from fr.triage.origins import FACTS_FILE as ORIGINS_FACTS
@@ -636,7 +661,7 @@ class ExecuteMixin(DriverState):
             ("history", write_history, True),
         ]
         for key, write, wanted in due:
-            if not wanted:
+            if not wanted or (backlog_only and key != "backlog"):
                 continue
             try:
                 write()
@@ -656,6 +681,7 @@ class ExecuteMixin(DriverState):
                 self._report_once(
                     f"pages-memory\0{exc}", f"could not remember the pages' state: {exc}"
                 )
+        return wrote_backlog
 
     def _eject_handback(
         self, action: Action, facts: Facts, batch: Batch, repo: str
@@ -711,7 +737,7 @@ class ExecuteMixin(DriverState):
             return line, did, in_flight
         if action.batch in self._held_now:  # a claim write found it held: leave it alone (R6)
             if action.kind == "dispatch":
-                self._held += 1  # planned in flight, did not start: still pending
+                self._unstarted.add(action.batch)  # planned in flight: still pending
             return f"held: {self._held_now[action.batch]}", False, in_flight
         if not action.batch and action.kind in ("awaiting-live", "gate-pass"):
             return self.ports.act_loose(self, action, facts, in_flight)  # a PR outside every batch
@@ -763,7 +789,7 @@ class ExecuteMixin(DriverState):
             )  # fmt: skip
             return action.detail, True, in_flight
         if in_flight >= self.max_inflight:  # the cap fills within a pass (the queue's merge
-            self._held += 1  # lands on a later one, so a slot frees only then)
+            self._unstarted.add(action.batch)  # lands on a later one, so a slot frees only then)
             self._cap_refused = True  # the plan ordered it: a disagreement, never a plain hold
             return (f"planned, but the executor counts {in_flight} in flight against the cap "
                     f"{self.max_inflight} (plan: {', '.join(sorted(self._plan_occupants))})",

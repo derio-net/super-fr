@@ -539,8 +539,9 @@ def sessions() -> None:
     data["terminals"][0]["phase"] = "blocked"
     _save(data)
     assert runner.session_statuses([item]) == {item.id: "blocked"}
-    note = runner.session_notes([item])[item.id]  # no window: fr cannot tell (visible R11)
-    assert note.startswith("permission: trust this folder; fr cannot tell"), note
+    # the kind alone, never the prompt's text; no window: fr cannot tell (visible R11)
+    note = runner.session_notes([item])[item.id]
+    assert note.startswith("permission; fr cannot tell"), note
     assert f"`hc attach {data['terminals'][0]['address']}`" in note, note
     assert runner.close(item) == "busy"
     data["terminals"][0]["phase"] = "idle"
@@ -972,7 +973,7 @@ def visible_closed(out: str) -> None:
     _save(data)
     before = len(_log())
     note = runner.session_notes([b2])[b2.id]
-    assert note.startswith("permission: trust this folder; hidden, in no Herdr tab"), note
+    assert note.startswith("permission; hidden, in no Herdr tab"), note
     assert f"`hc attach {seen['b2']}`" in note, note
     assert not [a for a in _log()[before:] if a[0] in ("label", "keep", "send", "keys")]
     visible_window("closed")

@@ -179,6 +179,7 @@ def facts_scope_args(facts: Facts) -> tuple[str, ...]:
 
 
 if TYPE_CHECKING:
+    from fr.triage.activity import WaitRow
     from fr.triage.board_reads import BoardReads
     from fr.triage.gated_merged import GatedInputs
 
@@ -425,6 +426,7 @@ class Need:
     # | handback-owed (an eject hand-back the queue owes its session for over 30 minutes)
     # | queue-need (the wave merge queue's own: a halt, a hold, a stall, a barrier, R28)
     # | cursor-unread (a batch PR's run cursor: no clone, or a read failed with a cause)
+    # | operator-wait (a session waits for the operator's answer, wait-alerts R8)
     kind: str
     ref: str  # the batch id, `<owner/repo>#<n>` (a gated PR), or issue key the row names
     text: str
@@ -432,6 +434,7 @@ class Need:
 
 
 NEED_LABELS = {
+    "operator-wait": "Waits for your answer",
     "queue-need": "Merge queue needs you",
     "approve-pr": "Label a green PR approved-fr",
     "cursor-unread": "Run cursor unreadable",
@@ -480,6 +483,14 @@ def gated_unread_needs(facts: Facts) -> list[Need]:
     return out
 
 
+def _wait_text(wait: WaitRow, note: str) -> str:
+    """The row of *wait*, with what its session's *note* says after the kind: no window shows
+    it, and how to reach it (visible-workers R11). A note that does not start with this
+    wait's own kind is of a later state and adds nothing."""
+    beyond = note.removeprefix(f"{wait.reason}; ")
+    return f"{wait.text}; {beyond}" if beyond != note else wait.text
+
+
 def needs_you(
     facts: Facts,
     judgements: Judgements,
@@ -493,8 +504,12 @@ def needs_you(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    waits: Sequence[WaitRow] = (),
 ) -> list[Need]:
-    """Everything waiting on the operator, from the facts the driver reads. *session_notes*
+    """Everything waiting on the operator, from the facts the driver reads. *waits* are the
+    open waits for an answer of the activity record (`activity.wait_rows`, wait-alerts R8):
+    one `operator-wait` row each, after a stopped driver's, and no `session-blocked` row for
+    the same session, whose note's part after the kind it carries (`_wait_text`). *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
     (`SessionNotes`, cloud-triage R15); each is one row, and without them nothing is.
     *stops* are the driver's recorded merge stops (`merge_stops.load_stops`): a
@@ -523,6 +538,12 @@ def needs_you(
     out: list[Need] = []
     if (refusal := stopped(driver, last_pass)) is not None:
         out.append(Need("driver-stopped", refusal.cause, stopped_line(refusal), None))
+    noted = session_notes or {}
+    out.extend(
+        Need("operator-wait", w.batch, _wait_text(w, noted.get(w.item, "")), f"#batch-{w.batch}")
+        for w in waits
+    )
+    waiting = {w.item for w in waits}
 
     # The approval gate (merge-train-safety §A, R5): a green batch PR, draft or not,
     # merges only once the operator labels it; a voided label is asked for again.
@@ -740,7 +761,7 @@ def needs_you(
             (batch_item_id(repo, b.id), "session"),
             (closeout_item_id(repo, b.id), "close-out session"),
         ):
-            if note := session_notes.get(item):
+            if item not in waiting and (note := session_notes.get(item)):
                 out.append(
                     Need("session-blocked", b.id, f"batch {b.id}'s {what} is blocked: {note}",
                          f"#batch-{b.id}")

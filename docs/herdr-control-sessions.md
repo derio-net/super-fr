@@ -7,6 +7,9 @@ covers:
   - packages/fr-herdr/src/**
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/activity.py
+  - packages/fr/src/fr/triage/session_watch.py
+  - packages/fr/src/fr/triage/scope_config.py
   - packages/fr/src/fr/triage/session_tabs.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
 ---
@@ -129,8 +132,9 @@ fr never sends a brief to a running harness with `hc send`. The reason is that h
 text that it sends to a harness in an `<hc from>` wrapper. A later message from the driver, for example
 a hand-back, goes to an idle harness with `hc send`.
 
-**The draft rule.** hc cannot show if an input box holds a draft. The keys that exit a
-harness discard a draft. So fr exits an hc session only when you accept that loss:
+**The draft rule.** hc does not report a draft in an input box. A notice reads the box from
+the screen (see [Waits and notices](#waits-and-notices)), but a restart does not. The keys that
+exit a harness discard a draft. So fr exits an hc session only when you accept that loss:
 
 - `fr-herdr restart-idle --discard-drafts` restarts idle sessions. Without the flag, it
   restarts no hc session and reports `draft not observable`. `--omp-discard-drafts` is the
@@ -305,11 +309,120 @@ The driver says each reason once for each worker, until it sees the worker in a 
 or more live terminals have the label of one item, fr changes none of them and gives their
 addresses.
 
-**The board.** A batch's session or its close-out session can wait for an answer while it has
-no pane, or while fr cannot tell. Then two places say so and give `hc attach <address>`. One
-is the hint on the batch's card in the Batches page. The other is its row under **Needs you
-now** on the Backlog page. The board does not read conflict sessions. Reading the board
-changes nothing.
+**The board.** A worker can wait for an answer while it has no pane, or while fr cannot tell.
+Then its row under **Needs you now** on the Backlog page says so after the wait's age, and
+gives `hc attach <address>`. This holds for each session of a batch, its conflict sessions
+too. The hint on the batch's card in the Batches page says the same for the batch's own
+session and its close-out session. A worker in a tab has no such note. Reading the board
+changes nothing. The session watch, which reads the workers every 15 seconds, does not ask
+the window ([waits and notices](#waits-and-notices)).
+
+## Waits and notices
+
+**Before you rely on notices**, do three things:
+
+1. Label the orchestrator's terminal: `hc label <terminal> fr_orchestrator=<scope id>`.
+   `fr triage drive status` prints the label with your scope's id.
+2. Turn off its prompt predictions. For omp, set `composer.predictions: false` in its
+   settings. For Claude Code, set `promptSuggestionEnabled: false`. fr types nothing into a
+   box that shows text. It cannot tell a prediction from a draft.
+3. Set the `alert` command in `scope.yaml` (see below). Then you hear of a wait that the
+   orchestrator does not get.
+
+With the default settings a prediction can stay in the box for hours. A wait then never reaches
+the orchestrator, for a whole night if no one types. Only the `alert` command, the driver's
+output, the pages and `fr triage drive status` show it.
+
+The driver's session watch reads each batch session with `hc get`, every 15 seconds. It reads
+the status, its kind and `status_ms`. It does not read `status.msg`: that is the text of the
+question. A session waits for your answer only when hc reports it `blocked` with the kind
+`question` or `permission`. The wait's age counts from `status_ms`.
+
+**When notices come.** fr tells the orchestrator when a wait opens, again after 5 minutes,
+and an escalation after 15 minutes. The times count from the wait's own age, not from the
+driver's passes. Waits that are due at the same moment go into one message. A wait that fr
+first sees after 17 hours gets one escalation. An answer ends that wait's notices. A second
+question in the same session is a new wait, and starts again at the first notice.
+
+**The orchestrator.** fr looks it up for each notice:
+
+1. The one live terminal labelled `fr_orchestrator=<scope id>`.
+2. Else the driver's own terminal, when a coding agent runs in front there.
+3. Else the parent of the driver's terminal.
+
+`fr triage drive status` names the label with your scope's id. Set it with
+`hc label <terminal> fr_orchestrator=<scope id>`. With two or more labelled terminals the
+label does not decide, and each notice says so. A terminal with an `fr_item` label is a
+batch's terminal, and fr never sends a notice there.
+
+**When fr types.** fr types a notice only when all of these hold:
+
+- omp, Claude or OpenCode runs in front in the orchestrator's terminal.
+- hc reports it idle, done or working.
+- fr sees that its input box is empty.
+
+A draft, a form, an error, a screen that fr cannot read or another harness means that fr
+types nothing. The send has `--if idle` or `--if working`, so hc refuses when the status
+changed. A done terminal is read again just before the send. fr never presses keys in the
+orchestrator's terminal and never uses `--force`. A notice to a working harness lands in its
+turn.
+
+What fr can see of the box, in `hc read`'s plain text:
+
+- omp: the line between the last two rules. It is blank when the box is empty. Typed text
+  starts at the left edge. omp's composer also predicts your next prompt there, and plain
+  text cannot tell that from a draft. So fr types nothing while a prediction shows. To get
+  notices into an omp orchestrator, turn the predictions off in its settings:
+  `composer.predictions: false`. A fresh omp shows a hint far to the right. fr types nothing
+  there until omp's first turn has ended. In a git repo, fr's omp extension adds its own line
+  below omp's status line, for example `main · no fr-isolation`. fr knows that line. When
+  another extension also writes there, fr types nothing.
+- Claude: `❯` alone is an empty box. Claude suggests a next prompt there right after the
+  start and after its replies. fr cannot tell that from a draft, so it types nothing.
+- OpenCode: the `┃` rows of its box.
+
+What is left: you start to type after fr looked. Then hc holds the send for up to 60 seconds
+while you type. When you stop for a minute with a draft in the box, hc joins the notice to
+your draft and submits both.
+
+**When a notice does not arrive.** fr saves its intent before the send, then the outcome.
+A notice that hc refused, or that fr did not send, is undelivered. fr says why once, and tries
+again 15 seconds after each try. It stops when the notice arrives, a later notice replaces it,
+or the wait ends. Sometimes fr cannot tell whether a notice arrived: a timeout, or a driver
+that stopped during the send. Such a notice is unsure. fr never sends it again at that level.
+
+**The alert command.** Add an `alert` argument list to the scope's `scope.yaml`, like
+`publish`. It runs with no shell, in the scope's state folder, with a limit of 20 seconds.
+In each word, fr fills in `{level}` (`new`, `reminder`, `escalation`), `{count}`, `{text}` (the
+notice) and `{scope_id}`. The command runs for an escalation, and for a notice that did not
+arrive or may not have. It runs once per wait and level. For each notice, fr reads `scope.yaml`
+again, so a command you add while the driver runs counts. The notice's outcome is saved before
+the command runs. When a stop or a crash cuts a command, fr does not run it again. A failure is one
+warning. It names each batch and level the command ran for, the program and its exit code. It
+never shows the arguments. For example:
+
+```text
+the alert command failed for a (escalation), b (reminder): curl exited 22
+```
+
+```yaml
+alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-message", "{text}"]
+```
+
+**Where you see it.** Every notice is a line in the driver's output and in `drive.log`. The
+Batches and Backlog pages show each open wait with its last notice: the terminal it went to,
+or why it did not arrive. `fr triage drive status` shows them too, and the orchestrator's
+terminal or why there is none. When the `alert` command failed for the wait's last notice, all
+three say so. The wait's line then ends with `; the alert command failed: <cause>`.
+
+Sometimes no Herdr tab shows the worker, or fr cannot tell. Then its row on the Backlog page
+and the hint on its batch's card say so ([the board](#workers-in-herdr-tabs)). When fr cannot
+use `hc`, the cause says so: `hc is not on PATH`, `no answer in time`, or the kind of hc's
+error.
+
+**What fr cannot see.** Classic herdr and Claude cloud sessions report a block without a
+reason. Such a session shows as "blocked, reason unknown" and gets no notices. The cloud's
+`drive pass` gives no notices.
 
 ## omp sessions
 
@@ -343,13 +456,14 @@ keeps omp as the harness and changes only the model. A session that fr did not s
 as an adopted one, has no recorded id. So fr does not restart, replace or recover it. The
 message names the pane, and fr sends nothing to herdr about that pane.
 
-fr has no capture of omp's screen, so it cannot see a draft in omp's input box. And
-`C-c C-c` discards a draft. So `fr-herdr restart-idle` skips every omp pane and reports
-`omp draft not observable`. To restart idle omp panes and discard their drafts, add
-`--discard-drafts` (old name `--omp-discard-drafts`). The driver's restart after `post_merge`
-never adds it, so the driver never restarts an omp pane. `fr triage batch replace` on an omp
-batch stops and names `--discard-drafts` (old name `--discard-omp-draft`). Add that flag to
-accept that a draft is discarded. A recovery needs no flag, because the source pane is gone.
+A restart does not look for a draft in omp's input box, under herdr or herdr-core. Only a
+[notice](#waits-and-notices) on herdr-core reads that box. And `C-c C-c` discards a draft.
+So `fr-herdr restart-idle` skips every omp pane and reports `omp draft not observable`. To
+restart idle omp panes and discard their drafts, add `--discard-drafts` (old name
+`--omp-discard-drafts`). The driver's restart after `post_merge` never adds it, so the driver
+never restarts an omp pane. `fr triage batch replace` on an omp batch stops and names
+`--discard-drafts` (old name `--discard-omp-draft`). Add that flag to accept that a draft is
+discarded. A recovery needs no flag, because the source pane is gone.
 
 A new session can show as idle while it loads, so a restart leaves it alone for 10 minutes.
 The driver does not restart a session that it started in this pass or in the last 10

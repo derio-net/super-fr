@@ -147,6 +147,90 @@ def test_herdr_core_recover(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-core-recover", installed, tmp_path)
 
 
+def test_operator_waits(installed: Path, tmp_path: Path) -> None:
+    """The installed session watch against a stub hc: the activity record, the breakdown, a
+    restart, a failed read, a replaced session, a second question, CI and the queue, and no
+    question text anywhere (spec 2026-12-batch-operator-wait-alerts)."""
+    _scenario("operator-waits", installed, tmp_path)
+
+
+def test_operator_waits_live_is_owed_with_no_hc(tmp_path: Path) -> None:
+    """The live walk itself runs on a host with hc and omp, before the merge; here only its
+    refusal: with no hc it exits non-zero, says the walk is owed, and passes nothing."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HC_", "XDG_"))}
+    env["PATH"] = "/usr/bin:/bin"
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "operator-waits-live.sh")],
+        cwd=tmp_path,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert done.returncode != 0, done.stdout
+    assert "OWED" in done.stdout and "no hc on PATH" in done.stdout
+    assert "ok: operator-waits-live" not in done.stdout
+
+
+_LIVE_HC_STUB = """#!/bin/sh
+echo "$*" >> "$STUB_LOG"
+case "$1 $2" in
+"server status")
+  if [ -z "${HC_SESSION:-}" ]; then
+    [ "$STUB_MODE" = unidentifiable ] && exit 1
+    echo '{"core":{"id":"operator-core"},"pid":10}'; exit 0
+  fi
+  echo '{"core":{"id":"own-core"},"pid":20}'; exit 0 ;;
+"ls --json")
+  [ "$STUB_MODE" = ls-fails ] && exit 1
+  [ "$STUB_MODE" = terminals ] && { echo '{"terminals":[{"address":"t1"}]}'; exit 0; }
+  echo '{"terminals":[]}'; exit 0 ;;
+esac
+exit 0
+"""
+
+
+@pytest.mark.parametrize("mode", ["unidentifiable", "terminals", "ls-fails"])
+def test_operator_waits_live_refuses_and_touches_no_core_it_did_not_create(
+    tmp_path: Path, mode: str
+) -> None:
+    """Review p2-r2: a refusal of the live walk kills, removes and stops nothing; a stub hc
+    logs every call."""
+    import sys
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in (("hc", _LIVE_HC_STUB), ("omp", "#!/bin/sh\nexit 0\n")):
+        (bin_dir / name).write_text(body)
+        (bin_dir / name).chmod(0o755)
+    (bin_dir / "fr").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "fr").chmod(0o755)
+    (bin_dir / "python").symlink_to(sys.executable)
+    log = tmp_path / "hc.log"
+    drop = ("HC_", "XDG_", "HERDR_")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(drop)}
+    env.update(PATH=f"{bin_dir}{os.pathsep}/usr/bin:/bin", STUB_LOG=str(log), STUB_MODE=mode)
+    work = tmp_path / "cwd"
+    work.mkdir()
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "operator-waits-live.sh")],
+        cwd=work,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode != 0, done.stdout
+    assert "REFUSED" in done.stderr, done.stderr
+    calls = log.read_text().splitlines()
+    assert not [
+        c for c in calls if c.split()[:1] in (["kill"], ["rm"]) or c.startswith("server stop")
+    ]
+    assert not [c for c in calls if c.split()[:1] in (["run"], ["send"], ["keys"], ["label"])]
+
+
 def test_herdr_core_visible(installed: Path, tmp_path: Path) -> None:
     """herdr-core: workers shown in named tabs by dispatch and every driver pass, kept off,
     parked and crashed, with no window, against a stub hc and a stub herdr-app."""
@@ -334,6 +418,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-core-recover",
         "herdr-core-visible",
         "herdr-visible-live",
+        "operator-waits",
+        "operator-waits-live",
         "omp-stamps",
         "omp-extension",
         "omp-install",

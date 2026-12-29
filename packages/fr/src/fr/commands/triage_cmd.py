@@ -1446,6 +1446,8 @@ def write_backlog(
         local_ci_none,
         read_sessions,
     )
+    from fr.triage.activity import wait_rows
+    from fr.triage.session_watch import page_record
 
     _, facts, judgements = _load_state(scope, target, None, read_only=True)
     snap = take_snapshot(facts, judgements, acceptance=acceptance_rows(matrix))
@@ -1474,13 +1476,21 @@ def write_backlog(
         ci_none, unread = local_ci_none(facts)
         backlog_notes = [*backlog_notes, *unread]
     reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
+    # the open waits for an answer (wait-alerts R8): the record, observed here in memory
+    final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    record, record_notes = page_record(
+        target, facts, judgements, session_reads.observed, prefix=prefix, now=now,
+        failed=session_reads.failed, ci_none=ci_none, final_envs=final_envs, gated=gated,
+        reads=reads,
+    )  # fmt: skip
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=ci_none, stops=load_stops(target), present=present,
-        notes=[*backlog_notes, *reads.notes], rendered_at=now, driver=view_inputs(target),
-        sessions=sessions, final_envs=board_final_envs(facts), gated=board_gated(facts),
-        reads=reads,
+        notes=[*backlog_notes, *reads.notes, *session_reads.failures, *record_notes],
+        rendered_at=now,
+        driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
+        gated=gated, reads=reads, waits=wait_rows(record, now),
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

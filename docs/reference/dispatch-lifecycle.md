@@ -242,6 +242,21 @@ method, `session_background(items)`, and returns the ids of the items whose sess
 while background work runs. A runner that raises costs the Batches page one note and no
 background reading.
 
+Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-alerts):
+
+- `SessionObserver`: `observe_sessions(items)` returns one mapping. Each item id has a
+  `SessionObservation`. It holds the status, the reason of a block (`question`, `permission` or
+  none) and the time of the change. It also holds the handle, where a person reads it and the
+  command that reaches it. The last field says whether background work runs. An item the runner
+  could not read has a string instead:
+  why, in the runner's own words. The driver warns with that cause, and the pages show it. No
+  field and no cause holds what the session says. The method raises when it could read no
+  session at all. A runner without it is read through `SessionInspector`, with no reason and
+  no time.
+- `OrchestratorAlerter`: `alert_orchestrator(scope_id, text)` returns an `AlertDelivery`:
+  `delivered`, `undelivered` with a reason, or `uncertain` with a reason. It never raises for
+  a refusal.
+
 `SessionPresenter` has one method, `show_sessions(items)`. It puts each item's live session
 where the operator can see it and returns a `SessionView` for each. The view has the handle,
 whether the session is visible, and its tab and space. It gives the reason when the session is

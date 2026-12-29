@@ -34,6 +34,7 @@ import shutil
 import sys
 import time
 import uuid
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from fr_dispatch.launch import validate_model
@@ -46,10 +47,12 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fr_dispatch.protocols import (
+        AlertDelivery,
         CloseOutcome,
         ReplacementOperation,
         ReplacementRequest,
         RestartSummary,
+        SessionObservation,
         SessionStatus,
         SessionView,
     )
@@ -152,6 +155,49 @@ def status_of(info: dict[str, Any] | None) -> SessionStatus:
     if state in ("blocked", "error"):
         return "blocked"
     return "unknown"
+
+
+_REASONS = ("question", "permission")
+_WHERE_MAX = 120
+
+
+def _place(where: object) -> str | None:
+    """The `where` label as one short line of printable text, None when nothing is left of it.
+    Any process in a terminal may set its label, and fr puts it into a notice it types into
+    the orchestrator, into the driver's output and on the pages."""
+    kept = "".join(ch for ch in str(where or "") if ch.isprintable() or ch.isspace())
+    line = " ".join(kept.split())
+    return (line if len(line) <= _WHERE_MAX else line[: _WHERE_MAX - 1] + "…") or None
+
+
+def observation_of(info: dict[str, Any] | None) -> SessionObservation:
+    """The one reading of hc's answer for an item (spec 2026-12-batch-operator-wait-alerts):
+    the status, the reason of a block hc names `question` or `permission` (an `error` and a
+    block of another or no kind have none), the time from `status_ms`, the address, the
+    `where` label (`_place`) and `hc attach <address>`. `status.msg` is not read (R17)."""
+    from fr_dispatch.protocols import SessionObservation
+
+    status = status_of(info)
+    if info is None or status == "absent":
+        return SessionObservation(status=status)
+    raw = info.get("status")
+    kind = raw.get("kind") if isinstance(raw, dict) else None
+    blocked = hc_session.status_state(info) == "blocked"
+    ms = info.get("status_ms")
+    address = str(info.get("address") or "") or None
+    return SessionObservation(
+        status=status,
+        reason=kind if blocked and kind in _REASONS else None,
+        changed_at=(
+            datetime.fromtimestamp(ms / 1000, tz=UTC)
+            if isinstance(ms, int) and not isinstance(ms, bool)
+            else None
+        ),
+        handle=address,
+        where=_place(_labels(info).get("where")),
+        reach=f"hc attach {address}" if address else None,
+        background=status in ("idle", "done") and _working_records(info),
+    )
 
 
 _APPS = hc_session.APPS
@@ -524,21 +570,25 @@ class HerdrCoreRunner:
 
     def session_statuses(self, items: Sequence[WorkItem]) -> dict[str, SessionStatus]:
         """Each item's status, from hc's own report for its terminal (R6)."""
-        return {item.id: status_of(find_terminal(item.id)) for item in items}
+        return {item.id: observation_of(find_terminal(item.id)).status for item in items}
 
     def session_notes(self, items: Sequence[WorkItem]) -> dict[str, str]:
-        """What a blocked session needs: `status.kind` and `status.msg`, and, when no Herdr
-        tab shows it or fr cannot tell, that it is hidden and `hc attach <address>` (R11). The
-        window is read once, only when a session is blocked, and nothing is written."""
-        notes = {}
+        """What a blocked session needs: the kind alone (or its state) for a block, since its
+        `status.msg` may be a question's or a prompt's text, which never leaves the session
+        (spec 2026-12-batch-operator-wait-alerts R17); an `error` with hc's message. Then,
+        after `; `, when no Herdr tab shows it or fr cannot tell, that it is hidden and `hc
+        attach <address>` (spec 2026-12-batch-herdr-visible-workers R11). The window is read
+        once, only when a session is blocked, and nothing is written."""
+        notes: dict[str, str] = {}
         blocked: dict[str, dict[str, Any]] = {}
         for item in items:
             info = find_terminal(item.id)
-            if status_of(info) != "blocked" or info is None:
+            seen = observation_of(info)
+            if seen.status != "blocked" or info is None:
                 continue
             status = info.get("status") or {}
             kind = status.get("kind") or status.get("state")
-            msg = status.get("msg")
+            msg = status.get("msg") if status.get("state") == "error" else None
             notes[item.id] = f"{kind}: {msg}" if msg else str(kind)
             blocked[item.id] = info
         hidden = hc_visible.hidden_notes(list(blocked.values()))
@@ -555,12 +605,33 @@ class HerdrCoreRunner:
 
     def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
         """The items idle (or done) while a `records` entry (a Claude subagent) works."""
-        found = set()
+        return frozenset(
+            item.id for item in items if observation_of(find_terminal(item.id)).background
+        )
+
+    def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation | str]:
+        """One `hc get` per item, read by `observation_of`; an item hc could not be asked
+        about has its cause instead, so the others stay (spec
+        2026-12-batch-operator-wait-alerts). None read at all is a failed read: it raises."""
+        out: dict[str, SessionObservation | str] = {}
         for item in items:
-            info = find_terminal(item.id)
-            if info is not None and status_of(info) in ("idle", "done") and _working_records(info):
-                found.add(item.id)
-        return frozenset(found)
+            try:
+                info = find_terminal(item.id)
+            except _hc.HcError as exc:
+                out[item.id] = _hc.cause(exc)
+                continue
+            out[item.id] = observation_of(info)
+        causes = {v for v in out.values() if isinstance(v, str)}
+        if causes and all(isinstance(v, str) for v in out.values()):
+            raise _hc.HcError("; ".join(sorted(causes)))
+        return out
+
+    def alert_orchestrator(self, scope_id: str, text: str) -> AlertDelivery:
+        """Give *text* to scope *scope_id*'s orchestrator (`hc_alert`, spec
+        2026-12-batch-operator-wait-alerts R11-R14)."""
+        from fr_herdr import hc_alert
+
+        return hc_alert.alert(scope_id, text)
 
     def message(self, item: WorkItem, text: str) -> None:
         """Submit *text* to the item's session, only while it is idle or done (R6); a
@@ -588,18 +659,19 @@ class HerdrCoreRunner:
             if d is not None and d.item == item.id:
                 if d.checkpoint != "active":
                     raise hc_session.SessionError("managed message has an unresolved operation")
-            if status == "done":
-                # The harness must still be in front too: hc has no `--if done` (t8 R2).
-                ours = d is not None and d.item == item.id
-                harness = d.harness if ours and d else hc_session.reported_harness(info)
-                why = hc_session.done_still(address, harness, d.session if ours and d else None)
-                if why:
-                    raise hc_session.SessionError(
-                        f"{item.id} {why}: a message goes only to an idle or done session"
-                    )
+            # A done one must still have the harness in front too: hc has no `--if done` (t8 R2).
+            ours = d is not None and d.item == item.id
+            harness = d.harness if ours and d else hc_session.reported_harness(info)
+            guard, why = hc_session.send_guard(
+                address, status, harness, d.session if ours and d else None
+            )
+            if why:
+                raise hc_session.SessionError(
+                    f"{item.id} {why}: a message goes only to an idle or done session"
+                )
             if d is not None and d.item == item.id and managed.is_handback(text):
                 managed.save(managed.handback(d, text))
-            hc_session.submit(address, text, if_status="idle" if status == "idle" else None)
+            hc_session.submit(address, text, if_status=guard)
 
     def close(self, item: WorkItem) -> CloseOutcome:
         """Kill and remove the item's terminal, unless it is working or blocked (R6).
@@ -697,6 +769,7 @@ class HerdrCoreRunner:
 
 if TYPE_CHECKING:
     from fr_dispatch.protocols import (
+        OrchestratorAlerter,
         Runner,
         SessionActivity,
         SessionAdopter,
@@ -704,6 +777,7 @@ if TYPE_CHECKING:
         SessionInspector,
         SessionMessenger,
         SessionNotes,
+        SessionObserver,
         SessionPresenter,
         SessionReplacer,
         SessionRestarter,
@@ -717,6 +791,8 @@ if TYPE_CHECKING:
     _notes: SessionNotes = HerdrCoreRunner()
     _activity: SessionActivity = HerdrCoreRunner()
     _messages: SessionMessenger = HerdrCoreRunner()
+    _observes: SessionObserver = HerdrCoreRunner()
+    _alerts: OrchestratorAlerter = HerdrCoreRunner()
     _adopts: SessionAdopter = HerdrCoreRunner()
     _restarts: SessionRestarter = HerdrCoreRunner()
     _replaces: SessionReplacer = HerdrCoreRunner()

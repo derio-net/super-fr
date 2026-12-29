@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
     from contextlib import AbstractContextManager
+    from datetime import datetime
 
     from fr_dispatch.work_item import WorkItem
 
@@ -162,6 +163,73 @@ class SessionInspector(Protocol):
 
     def session_statuses(self, items: Sequence[WorkItem]) -> dict[str, SessionStatus]:
         """Each item's id mapped to its session's status (`absent` when none)."""
+        ...
+
+
+WaitReason = Literal["question", "permission"]
+"""Why a blocked session waits for an answer, as its runner names it (spec
+2026-12-batch-operator-wait-alerts R2): any other block has no reason."""
+
+
+@dataclass(frozen=True)
+class SessionObservation:
+    """One read of an item's session (spec 2026-12-batch-operator-wait-alerts R2, R5, R17).
+
+    `reason` is set only when the runner reports the block as a question or a permission
+    prompt; `changed_at` is the runner's own time of the last change of status, None when it
+    gives none. `where` is the place a person reads the session, `reach` the command that puts
+    a terminal on it. No field holds anything the session says."""
+
+    status: SessionStatus
+    reason: WaitReason | None = None
+    changed_at: datetime | None = None
+    handle: str | None = None
+    where: str | None = None
+    reach: str | None = None
+    background: bool = False
+
+
+@runtime_checkable
+class SessionObserver(Protocol):
+    """An optional protocol beside `Runner`, never part of it: what each session does now,
+    with its evidence (spec 2026-12-batch-operator-wait-alerts, What a runner can say). A
+    runner without it is read through `SessionInspector`: a status with no reason and no
+    time."""
+
+    def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation | str]:
+        """Per item id its observation, or, for one it could not read, why: in the runner's
+        own words, never in what a session shows (R17). So one bad session hides no other;
+        raising is a failed read of all of them."""
+        ...
+
+
+AlertOutcome = Literal["delivered", "undelivered", "uncertain"]
+"""How a notice to the orchestrator went (spec 2026-12-batch-operator-wait-alerts R14):
+`undelivered` when nothing was typed, `uncertain` when the runner cannot tell."""
+
+
+@dataclass(frozen=True)
+class AlertDelivery:
+    """The outcome of one notice to the orchestrator: `reason` says why it was not
+    delivered or why the runner is unsure, `terminal` names the terminal it went to (or was
+    meant for), and `note` what the runner says with each notice (two terminals carry the
+    orchestrator's label). No field holds anything a session says."""
+
+    outcome: AlertOutcome
+    reason: str | None = None
+    terminal: str | None = None
+    note: str | None = None
+
+
+@runtime_checkable
+class OrchestratorAlerter(Protocol):
+    """An optional protocol beside `Runner`, never part of it: tell the orchestrator of a
+    scope that workers wait for the operator (spec 2026-12-batch-operator-wait-alerts R11-R14).
+    It types only where it can see that nothing a person wrote is lost."""
+
+    def alert_orchestrator(self, scope_id: str, text: str) -> AlertDelivery:
+        """Give *text* to scope *scope_id*'s orchestrator. Never raises for a refusal: an
+        outcome says it."""
         ...
 
 

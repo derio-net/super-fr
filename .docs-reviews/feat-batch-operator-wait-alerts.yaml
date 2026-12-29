@@ -1,0 +1,4 @@
+reviewed: 2026-12-29
+pages:
+  docs/reference/cli.md: "#2291, #2292: drive status lists what each batch in flight does and the orchestrator label, and the driver watches sessions; no command, option or help line changed"
+  docs/explainers/index.md: "#2291, #2292: the session watch and its notices to the orchestrator are new; the landing page names no driver output, and the guides it links describe them"

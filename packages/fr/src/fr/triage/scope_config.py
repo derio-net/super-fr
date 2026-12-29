@@ -24,10 +24,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from fr.forgeapi import ForgeApi
 from fr.isolation.types import _home
 from fr.triage.errors import ConfigError, TriageError
-from fr.triage.gitseam import run_publish
+from fr.triage.gitseam import run_alert_command, run_publish
 from fr.triage.model import Scope
 
 PUBLISH_TIMEOUT = 120.0  # seconds; tests shorten it
+ALERT_TIMEOUT = 20.0  # seconds; tests shorten it
 HOST_ID_ENV = "FR_HOST_ID"
 SCOPE_CONFIG_FILE = "scope.yaml"
 _HOST_ID_RE = re.compile(r"[0-9a-f]{16}")
@@ -94,6 +95,9 @@ class ScopeConfig(BaseModel):
     board_name: str | None = None
     # An argument list, never a shell string: `{board}`, `{name}`, `{scope_id}`.
     publish: list[str] = []
+    # The same for the session watch's alarm (wait-alerts R15): `{level}`, `{count}`, `{text}`,
+    # `{scope_id}`
+    alert: list[str] = []
     # The scope's durable settings (cloud-triage §B): their home is `scope-durable.yaml`,
     # which rides on the state ref; `state_repo` is mirrored here, `forge_api` may be.
     state_repo: str | None = None
@@ -212,3 +216,24 @@ def publish_board(
     }
     argv = [_PLACEHOLDER.sub(lambda m: values[m.group(1)], word) for word in config.publish]
     return run_publish(argv, cwd if cwd is not None else board.parent, PUBLISH_TIMEOUT)
+
+
+_ALERT_PLACEHOLDER = re.compile(r"\{(level|count|text|scope_id)\}")
+
+
+def run_alert(
+    scope: Scope, config: ScopeConfig, state_dir: Path, *, level: str, count: int, text: str
+) -> str | None:
+    """Run the scope's `alert` command for a notice (spec 2026-12-batch-operator-wait-alerts
+    R15); None when it succeeded or there is none, else the cause of its failure on one line.
+
+    As `publish`, the argument list runs with no shell, in the scope's state directory, with
+    `{level}` (`new`, `reminder`, `escalation`), `{count}`, `{text}` (the notice) and
+    `{scope_id}` substituted inside each word in one pass. It is killed after
+    `ALERT_TIMEOUT` seconds. Its cause names the program and its exit code or timeout only:
+    an argument may hold a secret, and the cause reaches `drive.log`."""
+    if not config.alert:
+        return None
+    values = {"level": level, "count": str(count), "text": text, "scope_id": scope_id(scope)}
+    argv = [_ALERT_PLACEHOLDER.sub(lambda m: values[m.group(1)], word) for word in config.alert]
+    return run_alert_command(argv, state_dir, ALERT_TIMEOUT)

@@ -32,6 +32,7 @@ from fr.triage.model import BaselineRecord, Batch, CursorAnswer, Facts, Judgemen
 from fr.triage.pacing import Pacer
 from fr.triage.queue_comment import CommentBook
 from fr.triage.quota import Pace
+from fr.triage.session_watch import SessionWatch
 from fr.triage.wave_driver_archive import ArchiveConflictMixin
 from fr.triage.wave_driver_execute import ExecuteMixin
 from fr.triage.wave_driver_landing import LandingMixin
@@ -113,7 +114,7 @@ class WaveDriver(
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules
         self._unknown_said: set[str] = set()  # per pass: repos whose hold was said (R13)
-        self._held = 0  # per pass: planned dispatches that did not start
+        self._unstarted: set[str] = set()  # per pass: batches whose planned dispatch did not start
         # per pass: repo -> the conflicts its queue handed back, (batch, refused paths) in order
         self._conflicts: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
         self._clients: dict[str, GhClient] = {}
@@ -182,6 +183,9 @@ class WaveDriver(
         # quiet, partial or essential-only; `pace` is this pass's verdict.
         self.pacer: Pacer | None = None
         self.pace: Pace | None = None
+        # spec 2026-12-batch-operator-wait-alerts: what the sessions do, kept by the drive
+        # command's watcher; the pass publishes to it and reads its breakdown
+        self.watch: SessionWatch | None = None
         # (repo, head sha) -> the run cursor's position there: a commit never changes, so
         # each open batch PR head is read once per process (exit-gates R18)
         self._cursors: dict[tuple[str, str], CursorAnswer] = {}

@@ -32,7 +32,7 @@ the file is removed once the harness took it. The descriptor, which keeps the br
 too. The brief is still one argument of the harness's argv, so `ps` and `hc get`
 (`foreground.argv`) show it to anyone who can run them: a brief holds no secret. A brief of
 131072 bytes or more (Linux's single-argument limit, its NUL counted) is refused before any
-terminal opens. fr never `hc send`s a brief to a running harness. hc cannot show a draft in an input box and every exit
+terminal opens. fr never `hc send`s a brief to a running harness. hc reports no draft in an input box and every exit
 key discards one, so no restart or replacement exits an hc session without the operator's
 `--discard-drafts` (`restart-idle`; alias `--omp-discard-drafts`) or `--discard-drafts`
 (`batch replace`; alias `--discard-omp-draft`). The driver restarts no hc session and
@@ -46,7 +46,18 @@ classic descriptor's socket or `server_not_running` (with no descriptor, `--sour
 descriptor fr cannot read refuses by name). A restart refused before any key leaves the
 session active; one stopped after a key leaves its checkpoint, which `fr-herdr repair
 <address> --yes` clears once the harness fr recorded is back in front.
-Code: `hc_session`, `hc_restart`, `hc_replacement`; grounding: `tests/fixtures/hc/`.
+`observe_sessions` reads one `hc get` per item for the driver's session watch: the status, a
+block's kind (`question`, `permission`), `status_ms`, the address, `where` and `hc attach
+<address>`; never `status.msg`, the question's text. `alert_orchestrator(scope_id, text)`
+(`hc_alert`) gives a notice to the terminal labelled `fr_orchestrator=<scope id>`, else the
+driver's own when a coding agent runs in front there, else its parent; never to a terminal
+with an `fr_item` label. It types only when omp, Claude or OpenCode is in front, idle, done or
+working, and `hc_session.input_empty` sees the box empty in `hc read`'s text (omp's line
+between the last two rules, Claude's `❯` alone, OpenCode's `┃` rows); a draft, an omp
+prediction, a Claude suggestion, a form or an unknown harness types nothing. It sends with
+`--if idle|working` (a done terminal is read again), never `keys` or `--force`. hc's refusals
+are undelivered, a timeout or another answer unsure.
+Code: `hc_session`, `hc_restart`, `hc_replacement`, `hc_alert`; grounding: `tests/fixtures/hc/`.
 
 Workers in Herdr tabs (measured on hc 0.1.23 and herdr-app 0.1.21): the Herdr window shows an
 hc terminal labelled `herdr.space=<space id>`. Dispatch labels the new terminal with the space
@@ -65,7 +76,9 @@ already has `herdr.space` but no pane keeps its label and is reported with `hc a
 sends no input and changes no
 focus: the only app commands are `ls` and `do tab.rename`, each within 5 seconds
 (`fr_herdr._app`). With no `herdr-app`, no window or no answer, hc work goes on as before and
-fr says why, with `hc attach <address>`; a blocked worker's board note says it is hidden.
+fr says why, with `hc attach <address>`; a blocked worker's board note is its kind (an error's
+with hc's message), then that it is hidden or that fr cannot tell. `observe_sessions`, the
+watch's 15-second read, never asks the window.
 Code: `_app`, `hc_visible`; grounding: `tests/fixtures/herdr-app/`.
 
 omp (`fr_herdr.omp`) needs herdr's own omp integration (`herdr integration install omp`):

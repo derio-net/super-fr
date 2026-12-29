@@ -25,6 +25,23 @@ class HcError(Exception):
         self.hint = hint
 
 
+def cause(exc: BaseException) -> str:
+    """Why an hc call failed, in words that hold nothing a terminal shows: hc's own message,
+    and another error's, may quote one (spec 2026-12-batch-operator-wait-alerts R17)."""
+    if not isinstance(exc, HcError):
+        return (exc.strerror if isinstance(exc, OSError) else None) or type(exc).__name__
+    if exc.kind:
+        return f"hc error {exc.kind}"
+    under = exc.__cause__
+    if isinstance(under, FileNotFoundError):
+        return "hc is not on PATH"
+    if isinstance(under, subprocess.TimeoutExpired):
+        return "no answer in time"
+    if isinstance(under, subprocess.CalledProcessError):
+        return f"hc exited {under.returncode}"
+    return "hc gave no reason"
+
+
 def _envelope(detail: str) -> tuple[str | None, str | None, str | None]:
     """The envelope's kind, message and hint; each None when hc did not print it."""
     try:

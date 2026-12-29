@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from fr.triage.queue_comment import CommentBook
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
+    from fr.triage.session_watch import SessionWatch
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
     from fr.triage.wave_queue import QueueAction, QueuePlan
     from fr.verification.lifecycle import Lifecycle
@@ -216,7 +217,7 @@ class DriverState(Protocol):
     _owed: bool
     _paged_unfinished: frozenset[str] | None = None
     read_failures: set[str]
-    _held: int
+    _unstarted: set[str]
     _conflicts: dict[str, list[tuple[str, tuple[str, ...]]]]
     _restart: dict[str, Any]
     _pass_started: datetime
@@ -245,6 +246,7 @@ class DriverState(Protocol):
     fr_release: str | None
     pacer: Pacer | None
     pace: Pace | None
+    watch: SessionWatch | None
     _probed: dict[tuple[str, int, str, str, tuple[str, ...], bool], list[str]]
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
@@ -541,7 +543,7 @@ class DriverPorts:
     probe_item: Callable[..., Any]
     try_load: Callable[..., tuple[RunnerLike | None, str]]
     write_board: Callable[..., tuple[Path, int]]
-    publish: Callable[[Scope, Path, Path, set[str]], None]
+    publish: Callable[[Scope, Path, Path, set[str]], bool]
     one_line: Callable[[BaseException], str]
     write_backlog: Callable[..., Any]
     write_origins: Callable[..., Any]

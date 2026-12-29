@@ -77,7 +77,7 @@ def _run(
     env: dict[str, str] | None = None,
     stdin: str | bytes | None = None,
     coded: bool = False,
-    passthrough: Literal["none", "stderr", "all"] = "none",
+    passthrough: Literal["none", "stderr", "all", "discard"] = "none",
     exact_env: bool = False,
 ) -> Any:
     """The one place a process starts (apart from `git_ok`): stdout as text, or raw bytes with
@@ -87,9 +87,9 @@ def _run(
     any return code is an answer, `(code, stdout + stderr)`, never a raise (text mode
     only). *passthrough* leaves streams with the operator instead of capturing them:
     `stderr` (stdout is still captured), or `all` (nothing is, for a command that asks on
-    the terminal). *exact_env*: *env* is the child's WHOLE environment, not laid over this
-    one, so a variable can be removed (`fr.safe_spawn.safe_fr_env` drops a relative
-    `PYTHONPATH`)."""
+    the terminal); `discard` throws both away unread. *exact_env*: *env* is the child's WHOLE
+    environment, not laid over this one, so a variable can be removed
+    (`fr.safe_spawn.safe_fr_env` drops a relative `PYTHONPATH`)."""
     full_env: dict[str, str] | None
     if exact_env:
         full_env = dict(env or {})
@@ -98,13 +98,13 @@ def _run(
         full_env = git_env({"LANGUAGE": "C", **(env or {})})
     else:
         full_env = {**os.environ, **env} if env else None
-    pipe = subprocess.PIPE
+    pipe = subprocess.DEVNULL if passthrough == "discard" else subprocess.PIPE
     try:
         result = subprocess.run(
             argv,
             cwd=cwd,
             stdout=None if passthrough == "all" else pipe,
-            stderr=pipe if passthrough == "none" else None,
+            stderr=pipe if passthrough in ("none", "discard") else None,
             text=text,
             check=False,
             timeout=timeout,
@@ -1889,6 +1889,23 @@ def run_this_fr(args: list[str], cwd: Path, *, terminal: bool = False) -> tuple[
         exact_env=True,
     )
     return code, "" if terminal else out
+
+
+def run_alert_command(argv: list[str], cwd: Path, timeout: float) -> str | None:
+    """Run the scope's `alert` argument list as `run_publish` does (spec
+    2026-12-batch-operator-wait-alerts R15). None when it exited 0, else its cause naming the
+    program and its exit code, or that it timed out or could not start and the system's reason:
+    never an argument, which may hold a secret, nor the command's output, which is not read,
+    since the cause reaches `drive.log` and the Batches page. Never raises."""
+    name = Path(argv[0]).name
+    try:
+        code, _ = _run(argv, cwd, timeout=timeout, coded=True, passthrough="discard")
+    except GitError as exc:
+        if exc.output and exc.output.startswith("timed out"):
+            return f"{name} timed out after {timeout:g}s"
+        why = exc.__cause__.strerror if isinstance(exc.__cause__, OSError) else None
+        return f"{name} could not be started" + (f" ({why})" if why else "")
+    return None if code == 0 else f"{name} exited {code}"
 
 
 def run_publish(argv: list[str], cwd: Path, timeout: float) -> str | None:

@@ -66,9 +66,10 @@ def quote(argv: list[str]) -> str:
     return " ".join(shlex.quote(a) for a in argv)
 
 
-def _control(text: str) -> str | None:
+def control(text: str, allowed: str = "\n\t") -> str | None:
+    """The first control character of *text* that is not *allowed*, as `U+XXXX`, else None."""
     for ch in text:
-        if (ord(ch) < 0x20 and ch not in "\n\t") or 0x7F <= ord(ch) <= 0x9F:
+        if (ord(ch) < 0x20 and ch not in allowed) or 0x7F <= ord(ch) <= 0x9F:
             return f"U+{ord(ch):04X}"
     return None
 
@@ -88,7 +89,7 @@ def check_launch_text(harness: str, model: str, brief: str) -> None:
     would be read as an option, and omp reads a leading `@` as a file to attach. The brief is
     one argument of the harness's argv, so one over `MAX_ARG_BYTES` is refused too."""
     for what, text in (("model", model), ("brief", brief)):
-        bad = _control(text)
+        bad = control(text)
         if bad:
             raise SessionError(f"the {what} holds the control character {bad}; refusing to launch")
     if brief.startswith("-"):
@@ -238,7 +239,60 @@ def read_text(address: str) -> str:
     return str(_hc._run_hc(["read", address]).get("text", ""))
 
 
-def opencode_input_empty(screen: str) -> bool | None:
+_FR_FOOTER = re.compile(r"fr ⎇ \S+|\S+ · no fr-isolation|— · —")
+"""The whole line fr's own omp extension puts below omp's status line inside a git repo
+(`formatSegment`, `fr-harness-core/src/segment.ts`; both are held to
+`tests/fixtures/fr-status-segment.json`). omp gives each extension's status a row of its own
+there, so with another one, or any other text, the layout is not recognised."""
+
+
+def input_empty(harness: str | None, screen: str) -> bool | None:
+    """Whether *harness*'s input box on *screen* (`hc read`'s plain text) is empty: True,
+    False (a draft), or None when fr cannot tell (spec 2026-12-batch-operator-wait-alerts R12).
+
+    - omp: the box is the line between the last two full-width rules, blank when empty after
+      a turn in every state (a form included, so the status must be read too). Typed text
+      starts at its left edge and is a draft; a fresh omp shows a hint far to the right,
+      which fr does not take for an empty box. Below the box stands omp's status line alone, or
+      that and fr's own footer (`_FR_FOOTER`); any other layout is None.
+    - Claude: the line between the last two rules is `❯` and the box; `❯` alone is empty,
+      and any text is None, since plain text cannot tell a draft from Claude's suggestion.
+    - OpenCode: its `┃` rows (`_opencode_box`).
+
+    A screen without the box, and any other harness, is None."""
+    if harness == "opencode":
+        return _opencode_box(screen)
+    if harness not in ("omp", "claude"):
+        return None
+    lines = screen.splitlines()
+    width = max((len(line.rstrip()) for line in lines), default=0)
+    rules = [i for i, line in enumerate(lines) if _is_rule(line, width)]
+    if len(rules) < 2:
+        return None
+    below = [line for line in lines[rules[-1] + 1 :] if line.strip()]
+    if harness == "omp" and not (
+        len(below) == 1 or (len(below) == 2 and _FR_FOOTER.fullmatch(below[1].strip()))
+    ):
+        return None
+    rows = [line.replace("\u00a0", " ").rstrip() for line in lines[rules[-2] + 1 : rules[-1]]]
+    if harness == "omp":
+        if not any(rows):
+            return True
+        return False if any(row[:3].strip() for row in rows) else None
+    written = [row.strip() for row in rows if row.strip()]
+    if len(written) != 1 or not written[0].startswith("❯"):
+        return None
+    return True if written[0] == "❯" else None
+
+
+def _is_rule(line: str, width: int) -> bool:
+    """A rule of `─` from column 0 across the screen's full *width*, as omp and Claude draw
+    above and below their box: a rule pasted into a draft starts further in."""
+    drawn = line.rstrip()
+    return len(drawn) == width and width >= 20 and set(drawn) == {"─"}
+
+
+def _opencode_box(screen: str) -> bool | None:
     """Plain-text readiness of OpenCode's input box (D4): the trailing block of `┃` rows
     is the input rows plus the model line; a draft is any text in a row above the model
     line. None when no box is on screen."""
@@ -280,7 +334,7 @@ def wait_ready(
         if (
             status_state(info) in READY
             and harness_in_foreground(info, harness, session)
-            and (harness != "opencode" or opencode_input_empty(read_text(address)) is True)
+            and (harness != "opencode" or input_empty(harness, read_text(address)) is True)
         ):
             return info
         return None
@@ -333,8 +387,12 @@ def wait_running(
 
 
 def _tail(address: str, lines: int = 12) -> str:
-    """The last lines of the terminal's screen, best effort (never raises)."""
+    """The last lines of the terminal's screen, best effort (never raises). None of a terminal
+    hc reports blocked: its screen holds a question or a permission prompt, whose text never
+    leaves the session (spec 2026-12-batch-operator-wait-alerts R17)."""
     try:
+        if status_state(get(address)) == "blocked":
+            return ""
         text = read_text(address)
     except _hc.HcError:
         return ""
@@ -364,12 +422,17 @@ def took_brief(info: dict[str, Any], harness: str, session: str | None, after: i
 
 
 def _refuse_blocked(info: dict[str, Any], harness: str, address: str) -> None:
+    """Raise on a dialog: a block names its kind alone, since `status.msg` is the question's
+    or the prompt's text (R17); an error keeps hc's message."""
     state = status_state(info)
     if state in ("blocked", "error"):
         status = info.get("status") or {}
+        said = status.get("msg") if state == "error" else None
+        what = " ".join(str(w) for w in (status.get("kind"), said) if w)
         raise SessionError(
-            f"{harness} in {address} is {state} ({status.get('kind') or ''} "
-            f"{status.get('msg') or ''}); answer it, then retry".replace("  ", " ")
+            f"{harness} in {address} is {state}"
+            + (f" ({what})" if what else "")
+            + "; answer it, then retry"
         )
 
 
@@ -457,7 +520,7 @@ def wait_prompt_taken(
         if turn_started(info, after):
             return "started", info
         mark = info.get("status_ms")
-        full = status_state(info) in READY and opencode_input_empty(read_text(address)) is False
+        full = status_state(info) in READY and input_empty("opencode", read_text(address)) is False
         if not full or not isinstance(mark, int) or isinstance(mark, bool):
             settled.clear()
             return None
@@ -505,6 +568,20 @@ def done_still(address: str, harness: str | None, session: str | None = None) ->
     if not harness or not harness_in_foreground(info, harness, session):
         return f"has no {harness or 'harness'} in front now (its shell may be)"
     return None
+
+
+def send_guard(
+    address: str, status: str, harness: str | None, session: str | None = None
+) -> tuple[str | None, str | None]:
+    """The `--if` of a send to *address*, read *status* a moment ago, and why it must not go
+    (None when it may). hc itself refuses an `idle` or `working` terminal whose status changed
+    meanwhile (`--if`); it has no `--if done`, so a done one is read again (`done_still`). Any
+    other status is refused here."""
+    if status in ("idle", "working"):
+        return status, None
+    if status == "done":
+        return None, done_still(address, harness, session)
+    return None, f"is {status}"
 
 
 def submit(address: str, text: str, *, if_status: str | None = None) -> None:

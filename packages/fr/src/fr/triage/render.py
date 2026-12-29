@@ -73,6 +73,7 @@ from fr.triage.views import (
 )
 
 if TYPE_CHECKING:
+    from fr.triage.activity import WaitRow
     from fr.triage.batch import MergeStep
     from fr.triage.board_reads import BoardReads
     from fr.triage.components import Moment
@@ -1009,11 +1010,12 @@ def _needs_section(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    waits: Sequence[WaitRow] = (),
 ) -> str:
     rows = needs_you(
         facts, judgements, session_notes, ci_none=ci_none, stops=stops,
         driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
-        gated=gated, reads=reads,
+        gated=gated, reads=reads, waits=waits,
     )  # fmt: skip
 
     def section(body: str, count: int | None) -> str:
@@ -1426,6 +1428,7 @@ def _sections(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    waits: Sequence[WaitRow] = (),
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1503,6 +1506,7 @@ def _sections(
             final_envs,
             gated,
             reads,
+            waits,
         ),
         "next-up": lambda: _next_section(facts, judgements, linker),
         "waves": lambda: _waves_section(facts, judgements, linker),
@@ -1576,6 +1580,7 @@ def render_backlog(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    waits: Sequence[WaitRow] = (),
 ) -> str:
     """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
 
@@ -1595,12 +1600,13 @@ def render_backlog(
     by batch id, where they were read: an owed hand-back's Need names its session's.
     *gated* is the waiting list's window and vouch reader, read as the driver reads them
     (review t8 leftovers B1, A2), and *reads* the driver's live answers Needs you now judges
-    by (`views.needs_you`, triage-board-fixes R1-R3).
+    by (`views.needs_you`, triage-board-fixes R1-R3). *waits* are the activity record's open
+    waits for an answer, each a row of Needs you now (wait-alerts R8).
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
-        reads=reads,
+        reads=reads, waits=waits,
     )  # fmt: skip
     return _page(
         "backlog", facts, judgements, sections,

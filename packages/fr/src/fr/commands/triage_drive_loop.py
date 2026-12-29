@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 from rich.markup import escape
@@ -64,6 +64,7 @@ from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
 
 if TYPE_CHECKING:
     from fr.triage.pacing import Pacer
+    from fr.triage.session_watch import SessionWatch
     from fr.triage.wave_driver import WaveDriver
 
 
@@ -595,6 +596,64 @@ def _supervise_drive(
     )
 
 
+def _watch_say(kind: str, line: str) -> None:
+    """The session watch's output: a wait's line, or a warning, each in the drive log too."""
+    if kind == "wait":
+        _emit("wait", line)
+        return
+    err_console.print(f"[yellow]warning:[/yellow] {escape(line)}", soft_wrap=True)
+    _log("transient", line)
+
+
+def _notices(scope: Scope, target: Path) -> tuple[str | None, Any]:
+    """The scope id a notice names and the scope's `alert` command (wait-alerts R9-R15), read
+    from `scope.yaml` for each notice as `publish` is, so a command added while the driver runs
+    counts. No scope id is no notice, with a warning; a `scope.yaml` that cannot be read is no
+    command, one warning per cause (the watch's), naming no value of the file."""
+    from fr.triage.scope_config import load_scope_config, run_alert, scope_id
+
+    try:
+        sid: str | None = scope_id(scope)
+    except TriageError as exc:
+        _watch_say("transient", f"session watch: no notices, the scope has no id here: {exc}")
+        return None, None
+
+    def alert_command() -> Any:
+        try:
+            config = load_scope_config(target)
+        except TriageError as exc:  # its text may quote the file: a value may be a secret
+            raise TriageError(f"{target / 'scope.yaml'} is not usable") from exc
+        if not config.alert:
+            return None
+
+        def run(level: str, count: int, text: str) -> str | None:
+            return run_alert(scope, config, target, level=level, count=count, text=text)
+
+        return run
+
+    return sid, alert_command
+
+
+def _session_watch(driver: WaveDriver, target: Path, yes: bool) -> SessionWatch:
+    """The driver's session watch (spec 2026-12-batch-operator-wait-alerts): it reads each
+    runner through the drive's own loader, and without `--yes` it saves nothing and gives no
+    notice (R19). With no record it is seeded here, in the pass's thread, from the state on
+    disk."""
+    from fr.commands import triage_batch_cmd as batch
+    from fr.triage.session_watch import RunnerAccess, SessionWatch, seed
+
+    def access(name: str) -> RunnerAccess:
+        return triage_kanban_cmd.runner_access(name, batch.load_runner)
+
+    sid, alert = _notices(driver.scope, target) if yes else (None, None)
+    watch = SessionWatch(
+        target, batch._now, None, access, _watch_say, write=yes, scope_id=sid,
+        alert_command=alert,
+    )  # fmt: skip
+    seed(watch, target, prefix=driver.workspace_prefix, named=driver.named)
+    return watch
+
+
 def _restart_line(cause: RestartCause) -> str:
     """R3: the restart line, naming its cause and what changed."""
     if cause.kind == "post_merge":
@@ -635,25 +694,36 @@ def _run_driver(
     with batch.drive_lock(drive_lock_dir(scope, dir_override)), drive_log_attached(log):
         if log is not None:
             batch._driver_started(driver, supervised_by)
-        try:
-            with _sigterm_interrupts():
-                end = batch._host_loop(driver, once=once, interval=interval, pacer=pacer)
-        except KeyboardInterrupt:  # Ctrl-C or SIGTERM: a clean stop too (p4-r4)
-            driver.release_lease()
-            _log("stop", "interrupted: the driver stopped cleanly")
-            if supervised_by is not None:  # its supervisor reads this as deliberate (R11)
-                raise typer.Exit(code=130) from None
-            raise
-        finally:
-            batch._SUPERVISOR = None
+        # The watch lives inside drive.lock: started once it is taken, stopped on every way
+        # out before it is released, after the lease is (a stop may wait on a hung hc read).
+        # `--once` and plan mode look once, at the pass's end.
+        watch = driver.watch = _session_watch(driver, target, yes)
         if log is not None:
-            _log("stop", f"the driver stopped (exit {end.code})")
-        if once:
-            driver.warn_single_pass()
-        if end.code != 2:  # a clean stop; a refusal keeps what it found
-            driver.release_lease()
-        elif driver.yes:  # a refusal keeps its lease, but says what stayed local (R9)
-            driver.warn_unpushed_state()
+            watch.start()
+        try:
+            try:
+                with _sigterm_interrupts():
+                    end = batch._host_loop(driver, once=once, interval=interval, pacer=pacer)
+            except KeyboardInterrupt:  # Ctrl-C or SIGTERM: a clean stop too (p4-r4)
+                driver.release_lease()
+                watch.stop()
+                _log("stop", "interrupted: the driver stopped cleanly")
+                if supervised_by is not None:  # its supervisor reads this as deliberate (R11)
+                    raise typer.Exit(code=130) from None
+                raise
+            finally:
+                batch._SUPERVISOR = None
+            if end.code != 2:  # a clean stop; a refusal keeps what it found
+                driver.release_lease()
+            watch.stop()
+            if log is not None:
+                _log("stop", f"the driver stopped (exit {end.code})")
+            if once:
+                driver.warn_single_pass()
+            if end.code == 2 and driver.yes:  # a refusal keeps its lease: what stayed local (R9)
+                driver.warn_unpushed_state()
+        finally:
+            watch.stop()  # every other way out; a second stop waits no more
     if end.code:
         raise typer.Exit(code=end.code)
     restart = end.restart_to

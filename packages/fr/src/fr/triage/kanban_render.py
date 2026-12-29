@@ -31,7 +31,15 @@ from fr.triage.components import (
     stamp_text,
     when,
 )
-from fr.triage.dwell import Ledger, TimeRow, WaveTime, card_dwell, format_duration, wave_time
+from fr.triage.dwell import (
+    Ledger,
+    TimeRow,
+    WaveTime,
+    card_dwell,
+    column_dwell,
+    format_duration,
+    wave_time,
+)
 from fr.triage.kanban import (
     COLUMN_TITLES,
     NEEDS_YOU_COLUMNS,
@@ -754,6 +762,7 @@ def render_board(
     present: Sequence[str] = ("batches",),
     activity: Sequence[str] = (),
     dwell: Ledger | None = None,
+    doing: Mapping[str, str] | None = None,
 ) -> str:
     """The board page: same inputs, same bytes. *budget* is the drive's last recorded forge
     budget (quota-pacing R14): the footer says what it was and how old the facts are, so a
@@ -762,18 +771,20 @@ def render_board(
     commands carry; *refresh* is the reload interval in seconds, 0 for none. *activity* is the
     newest `drive.log` entries, newest first (batch-train-truth R23). *dwell* is the ledger
     `write_board` observed at *rendered_at* (board-session-state R6, R7): each card's dwell
-    line and the "Time per wave" section; None renders neither."""
+    line and the "Time per wave" section; None renders neither. *doing* is each batch in
+    flight's facts with their ages (`activity.card_lines`, wait-alerts R1): they take the
+    place of its dwell line's `waits for …`, so a card shows one age per fact."""
     hidden_waves = cutoff_hidden_waves((c for col in board.columns for c in col.cards), rendered_at)
-    lines = (
-        {}
-        if dwell is None
-        else {
-            c.batch.id: card_dwell(dwell.batches[c.batch.id], c, rendered_at)
-            for col in board.columns
-            for c in col.cards
-            if c.batch.id in dwell.batches
-        }
-    )
+    doing = doing or {}
+    lines = {}
+    for c in (c for col in board.columns for c in col.cards):
+        bid = c.batch.id
+        kept = dwell.batches.get(bid) if dwell is not None else None
+        if bid in doing and doing[bid]:
+            column = f"{column_dwell(kept, c, rendered_at)} · " if kept is not None else ""
+            lines[bid] = column + doing[bid]
+        elif kept is not None:
+            lines[bid] = card_dwell(kept, c, rendered_at)
     if board.batch_count or board.gated_count:
         body = (
             '<div class="toolbar" role="toolbar" aria-label="Which waves to show">'

@@ -17,14 +17,16 @@ from typing import Any
 
 import pytest
 from fr.cli import app
-from fr.commands import triage_batch_cmd
-from fr.triage import pacing_state
+from fr.commands import triage_batch_cmd, triage_cmd, triage_kanban_cmd
+from fr.triage import activity, pacing_state
 from fr.triage.model import FACTS_SCHEMA, Scope
 from fr.triage.pacing_state import PacingState
 from fr.triage.probe import QUOTA_HOLD, checks_probes, issues_probe, judgements_digest
+from fr.triage.session_watch import SessionWatch
 from fr.triage.wave_driver import WaveDriver
 from typer.testing import CliRunner
 
+from tests.unit.test_session_watch_drive import ASKS, Observing
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     NOW,
     REPO,
@@ -80,7 +82,10 @@ class Rig:
         monkeypatch.setattr(triage_batch_cmd, "recollect", self.recollect)
         monkeypatch.setattr(triage_batch_cmd, "_sleep", self.nap)
         monkeypatch.setattr(WaveDriver, "_write_board", lambda d: self.board())
-        monkeypatch.setattr(WaveDriver, "_write_pages", lambda d, w: self.page())
+        monkeypatch.setattr(WaveDriver, "_write_pages", lambda d, w, **kw: self.page())
+        # the session watch looks once when it starts, in this thread: what it saw is fixed
+        # before the first pass, so what the passes print does not race it
+        monkeypatch.setattr(SessionWatch, "start", lambda watch: watch.tick())
         real_take = WaveDriver.take_lease
 
         def take(driver: Any) -> None:
@@ -101,11 +106,13 @@ class Rig:
             raise triage_batch_cmd.ForgeReadError(self.fail_after_write.pop(0), code=2)
         return {}
 
-    def board(self) -> None:
+    def board(self) -> bool:
         self.boards += 1
+        return True
 
-    def page(self) -> None:
+    def page(self) -> bool:
         self.pages += 1
+        return True
 
     def nap(self, seconds: float) -> None:
         self.naps.append(seconds)
@@ -153,7 +160,9 @@ def test_a_quiet_pass_reads_nothing_plans_nothing_and_renews_the_lease(
     assert "pr_view 101" not in world.calls and world.merged == []
     assert rig.boards == 0 and rig.pages == 0
     assert rig.leases == 1, "the lease is still taken every pass"
-    assert "quiet: 3 probes unchanged" in out, out
+    # wait-alerts R3: the breakdown of the sessions now, not the last full pass's; with no
+    # record the watch was seeded from the state on disk, where b1's run delivered (p1-r2)
+    assert "quiet: 3 probes unchanged; in flight 1 (1 completed)" in out, out
     assert all(etag is not None for _, etag in rig.forge.probe_calls), "conditional probes"
     assert code != 3 and rig.naps == [120]
 
@@ -194,6 +203,90 @@ def test_a_changed_repo_is_collected_and_acted_on(
     assert _opened(world), out
     stored = pacing_state.load(tmp_path)[0]
     assert stored.etags[REPO][issues_probe(REPO)] == "E-new", "promoted after the facts"
+
+
+def _waiting(tmp_path: Path, monkeypatch: Any) -> None:
+    """b1's session waits for an answer, and the record already holds b1 from a full pass."""
+    item = f"{REPO}/run/batch-b1"
+    flight = activity.Flight(
+        batch="b1",
+        repo=REPO,
+        forge=activity.Forge(read_at=NOW),
+        items=(activity.Item(id=item, runner="fake", repo=REPO),),
+    )
+    activity.save(tmp_path, activity.Record(batches={"b1": activity.Entry(flight=flight)}))
+    runner = Observing()
+    runner.seen[item] = ASKS
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
+
+
+def test_a_quiet_pass_writes_the_pages_once_after_a_wait_opened(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any
+) -> None:
+    """wait-alerts R8: the wait that opened is on the pages after the next pass, a quiet one
+    too, and a quiet pass after that writes nothing again."""
+    _pr_open(world, tmp_path)
+    rig = Rig(monkeypatch, world, Meter())
+    rig.stop_after = 2
+    _settled(tmp_path, rig)
+    _waiting(tmp_path, monkeypatch)
+
+    code, out = rig.drive(tmp_path)
+
+    assert out.count("quiet: 3 probes unchanged; in flight 1 (1 wait for your answer") == 2, out
+    assert (rig.boards, rig.pages) == (1, 1), "the Batches and Backlog pages, once"
+
+
+@pytest.mark.parametrize("page", ["board", "backlog", "publish"])
+def test_a_page_a_quiet_pass_could_not_write_is_written_by_the_next(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any, page: str
+) -> None:
+    """l-errors-r9, r16: the page a wait owes stays owed until it holds the wait, and the
+    Batches page until it is published."""
+    method = "_write_pages" if page == "backlog" else "_write_board"
+    real = getattr(WaveDriver, method)
+    module, name = {
+        "board": (triage_kanban_cmd, "write_board"),
+        "backlog": (triage_cmd, "write_backlog"),
+        "publish": (triage_kanban_cmd, "publish_board"),
+    }[page]
+    real_write = getattr(module, name)
+    _pr_open(world, tmp_path)
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    rig = Rig(monkeypatch, world, Meter())
+    rig.stop_after = 3
+    _settled(tmp_path, rig)
+    _waiting(tmp_path, monkeypatch)
+    writes: list[int] = []
+
+    def write(*args: Any, **kw: Any) -> Any:
+        writes.append(1)
+        if len(writes) == 1:
+            raise OSError("no space left on device")
+        return real_write(*args, **kw)
+
+    monkeypatch.setattr(WaveDriver, method, real)
+    monkeypatch.setattr(module, name, write)
+
+    code, out = rig.drive(tmp_path)
+
+    assert out.count("quiet: 3 probes unchanged") == 3, out
+    assert len(writes) == 2, "tried again by the next pass, and once written not again"
+
+
+def test_below_the_floor_a_wait_writes_no_page(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any
+) -> None:
+    """wait-alerts R8: below the quota floor the pages wait, as today; the output does not."""
+    _pr_open(world, tmp_path)
+    rig = Rig(monkeypatch, world, Meter(LOW))
+    _settled(tmp_path, rig)
+    _waiting(tmp_path, monkeypatch)
+
+    code, out = rig.drive(tmp_path)
+
+    assert "quiet: 3 probes unchanged; in flight 1 (1 wait for your answer" in out, out
+    assert (rig.boards, rig.pages) == (0, 0)
 
 
 def _proposed(world: World, tmp_path: Path) -> None:

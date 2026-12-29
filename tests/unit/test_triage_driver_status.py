@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from fr.cli import app
 from fr.commands import triage_drive_cmd
+from fr.triage import activity
 from fr.triage.drive_log import DriveLog
 from fr.triage.driver_record import (
     DriverRecord,
@@ -111,6 +112,78 @@ def test_another_hosts_lease_is_not_probed_and_is_reported_as_held_elsewhere(
 def test_an_expired_lease_on_another_host_is_no_driver(tmp_path: Path) -> None:
     _lease(tmp_path, host="h-bbbb2222", expires=-timedelta(minutes=1))
     assert _status(tmp_path).exit_code == 3
+
+
+# ------------------------------- what the sessions do (spec 2026-12-batch-operator-wait-alerts)
+
+ITEM = "example-org/widgets/run/batch-b1"
+SESSION_LINES = (
+    "sessions: last read 2m ago\n"
+    "orchestrator: not looked up yet\n"  # wait-alerts p2-r9: before the first notice
+    "  b1 (example-org/widgets#4)\n"
+    '    waits for your answer (question) 9m; tab "drive-wave-2 / batch-b1"; '
+    "reach it: hc attach t3\n"
+)
+
+
+def _waiting(tmp: Path) -> None:
+    flight = activity.Flight(
+        batch="b1",
+        repo="example-org/widgets",
+        issues=("example-org/widgets#4",),
+        forge=activity.Forge(read_at=NOW),
+        items=(activity.Item(id=ITEM, runner="herdr-core"),),
+    )
+    asks = activity.Seen(
+        status="blocked", reason="question", changed_at=NOW - timedelta(minutes=9), handle="t3",
+        where="drive-wave-2 / batch-b1", reach="hc attach t3",
+    )  # fmt: skip
+    published = activity.Published((flight,), frozenset({"example-org/widgets"}))
+    record, _ = activity.observe(
+        activity.Record(), published, {ITEM: asks}, NOW - timedelta(minutes=2)
+    )
+    activity.save(tmp, record)
+
+
+def test_a_running_driver_lists_each_batch_in_flight_with_its_open_wait(tmp_path: Path) -> None:
+    _lease(tmp_path)
+    save_record(tmp_path, DriverRecord(pid=os.getpid(), started=NOW - timedelta(hours=1)))
+    _waiting(tmp_path)
+    result = _status(tmp_path)
+    assert result.exit_code == 0, result.output
+    assert result.output.endswith(SESSION_LINES), result.output
+
+
+def test_with_no_driver_the_record_is_still_listed_with_its_age(tmp_path: Path) -> None:
+    _waiting(tmp_path)
+    result = _status(tmp_path)
+    assert result.exit_code == 3
+    assert result.output.endswith(SESSION_LINES), result.output
+
+
+def test_another_hosts_driver_has_the_record(tmp_path: Path) -> None:
+    _lease(tmp_path, host="h-bbbb2222")
+    _waiting(tmp_path)  # an old one of this host's: not what the sessions do now
+    result = _status(tmp_path)
+    assert result.exit_code == 0
+    assert "sessions: recorded on the host that drives (" in result.output
+    assert "h-bbbb2222" in result.output.splitlines()[-1]
+    assert "waits for your answer" not in result.output
+
+
+def test_status_names_the_label_that_makes_a_terminal_the_orchestrator(tmp_path: Path) -> None:
+    """Wait-alerts R11, R20: the label a notice's orchestrator carries, with this scope's id."""
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import scope_id
+
+    result = _status(tmp_path)
+    sid = scope_id(Scope(kind="repo", target="example-org/widgets"))
+    assert f"notices: to the terminal labelled fr_orchestrator={sid} " in result.output
+
+
+def test_no_record_on_this_host_is_said(tmp_path: Path) -> None:
+    result = _status(tmp_path)
+    assert result.output.endswith("sessions: no record of them on this host\n")
 
 
 def test_status_writes_nothing(tmp_path: Path) -> None:
@@ -279,3 +352,10 @@ def test_a_closed_pipe_ends_log_follow_quietly(
     monkeypatch.setattr(triage_drive_cmd, "_quiet_stdout", lambda: None)
     result = _log(tmp_path, "-f")
     assert result.exit_code == 0, result.output
+
+
+def test_status_names_the_settings_a_notice_needs(tmp_path: Path) -> None:
+    """Review p2-r8: predictions hold notices back; the settings and `alert` are named."""
+    output = _status(tmp_path).output
+    assert "composer.predictions: false" in output and "promptSuggestionEnabled: false" in output
+    assert "set `alert` in scope.yaml" in output

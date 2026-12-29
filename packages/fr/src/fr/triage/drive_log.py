@@ -24,7 +24,7 @@ LOCK_FILE = "drive.log.lock"
 TRACEBACK_FILE = "drive-tracebacks.log"
 """The tracebacks of a looping driver's unexpected failures, one per cause per process
 (host-local like `drive.log`, which keeps one line per entry and so cannot hold them)."""
-KINDS = ("pass", "action", "transient", "refusal", "restart", "stop")
+KINDS = ("pass", "action", "transient", "refusal", "restart", "stop", "wait")
 LIMIT_BYTES = 5 * 1024 * 1024
 FOLLOW_POLL_S = 1.0
 
