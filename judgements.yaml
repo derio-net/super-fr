@@ -38619,6 +38619,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T12:48:43.885229Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -54860,6 +54867,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T12:48:51.738650Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -57994,6 +58008,22 @@ batches:
     head: 1edc7df3c41f836623ff33bafb9b87fda81c6e4c
     patch_id: eb28bd72dfb88156a851a4ec7e74312b7e46758b
     fragment: b4ef466aa15ddf575606e69bdae5529477cfe61e11b233d49802f5f1461fd0ee
+  - kind: handback_owed
+    at: '2026-12-29T12:48:07.737274Z'
+    pr: 2329
+    head: 1edc7df3c41f836623ff33bafb9b87fda81c6e4c
+    reason: red
+    detail: 'eject herdr-visible-workers: combination 011142d0017f failed twice (ci-ok)'
+    checks:
+    - ci-ok
+    decision: wait
+  - kind: red_handback
+    at: '2026-12-29T12:48:24.748238Z'
+    pr: 2329
+    head: 1edc7df3c41f836623ff33bafb9b87fda81c6e4c
+    checks:
+    - ci-ok
+    delivered: session
 - id: operator-wait-alerts
   title: Distinguish blocked workers from progress and escalate unanswered questions
   ids:
@@ -63251,6 +63281,18 @@ queues:
       version: 11.13.0
     retest_checks:
     - ci-ok
+  - kind: queue_eject
+    at: '2026-12-29T12:48:13.368328Z'
+    entry:
+      batch: herdr-visible-workers
+    reason: red
+    detail: 'eject herdr-visible-workers: combination 011142d0017f failed twice (ci-ok)'
+    head: 1edc7df3c41f836623ff33bafb9b87fda81c6e4c
+    checks:
+    - ci-ok
+  - kind: train_end
+    at: '2026-12-29T12:48:30.574510Z'
+    detail: 'the train ends: landed nothing, handed back herdr-visible-workers'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
