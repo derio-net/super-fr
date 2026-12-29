@@ -467,3 +467,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2306.
 ### wider-round-kept · decision · A voided round may still be replaced by one that also names a forgotten finding; supersedes no-wider-round-after-a-warning
 
 The fix of p1-r6 took away a way out that batch review-convergence built, reviewed and tests in test_review_honest_runs, test_review_last_round and test_review_broken_block; CI showed it. There the checker is right: the file belongs to a finding the round did not name, and in the new round a checker judges every file anew. It is restored as it was on main. A round that is only held never had it and has it not. ReviewerAfterLens, a fresh reviewer, read every change made after the lens review.
+
+<!-- fr:journal kind=finding scope=plan id=none-names-lose-warning created=2026-12-29T07:47:51+00:00 state=open review_scope=in -->
+### none-names-lose-warning · finding [open] (reviewer: in scope) · A warning about a changed file whose name looks like none is lost in a malformed block
+
+Raised on PR #2302 after delivery by the wave's orchestrator for a file named _none: called_unrelated stripped marks and dropped a plain none before it looked at the changed paths. The same held for None, none., .none, *none*, _none_ and _, inline and as list items.
