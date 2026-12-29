@@ -195,7 +195,59 @@ steps:
           findings: sentence-policy,d-r1,d-r2
           fix_checks: 2:PinnedReview:ce4b530b7a01..ace4d492b374
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-29T17:27:02+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-29T17:27:02+00:00'
+          ticket:
+            id: 33410fbe3a45df77de9613461b536bfd1f57b5382c2a6def0608c0fea9d851f8
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-docs-sentence-warnings
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-docs-sentence-warnings--docs-sentence-warnings
+              followup: followup:2026-12-docs-sentence-warnings
+            effect: agent
+            inputs:
+              debug: f8ae5995cd5e2cd87fe41c9f07ea10be8174bef9677cc849e428462a8a850643
+              followup: 74a63389e9161951f062d9b4173d7044fd6c79b04b451e65a7fe016e93f26f36
+            product_head: ace4d492b3749a5c7fe9cd3ad2d51cfad6666219
+            code_tree: 21fbe7c03bf3b4e4475da0a57558a5d20e9855558bd1a3bdddac6ec41be809fe
+            changes: []
+            predecessor: b0481682f1a7b62a509662f2a391fbdef2069e1cd7f1b8a07bcf59d95ae34fac
+            revision: e07929744cb587581832703dfd7fb357f4ff940bbe3fe7dce7721379db1b3e0e
+            transitions: []
+          harness: omp
+          session: 01a2c290-68b8-7316-ac04-51285c9e9e77
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
