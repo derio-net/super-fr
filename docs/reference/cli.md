@@ -260,7 +260,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage state import`: Copy <dir>/<scope>/ back into the state directory.
 - `fr usage`: What harness sessions and runs cost, split by activity and step (read-only).
   - `fr usage collect`: Normalize sessions into the usage cache (`$HOME/.cache/fr/usage/`).
-  - `fr usage report`: Render collected usage (reading live for any session not yet collected).
+  - `fr usage report`: Render collected usage (reading live any session not collected yet, or without a price).
   - `fr usage backfill`: Write a usage file for every archived run that has none: `implemented/usage/<run>.yaml` under repo, the merged feature's `after-merge/usage/<run>.yaml` under quiet and stealth.
   - `fr usage compare`: Compare two sets of runs: phases, turns, main/subagent tokens, cost, review findings per phase and re-opened findings (read-only, deterministic).
 - `fr debt`: What this repo owes: acceptance, plans and owed actions (read-only).

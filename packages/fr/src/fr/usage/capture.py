@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from fr.run.model import RunState
+from fr.run.telemetry import parse_timestamp
 from fr.usage.file import (
     NO_SESSION_FOUND,
     Capture,
@@ -104,12 +105,24 @@ def _external_marker(repo_root: Path) -> bool:
     return isinstance(data, dict) and data.get("mode") in ("external", "granted")
 
 
-def evidenced_sessions(state: RunState, repo_root: Path) -> list[tuple[str, str]]:
+def cursor_sessions(state: RunState) -> list[tuple[str, str]]:
+    """`(harness, session)` pairs the run's own cursor records, first-seen order."""
+    return list(dict.fromkeys(sessions_of(state.model_dump(mode="json"))))
+
+
+def evidenced_sessions(
+    state: RunState,
+    repo_root: Path,
+    *,
+    bound_since: _dt.datetime | None = None,
+    bound_by: _dt.datetime | None = None,
+) -> list[tuple[str, str]]:
     """`(harness, session)` pairs a run has POSITIVE evidence for, first-seen
     order: every session the cursor records on an attempt, and every session
     bound to the run's workspace — each with its own recorded harness (spec
-    2026-10-02-opencode-observe-2 §C, R3). Never the calling process's."""
-    found: list[tuple[str, str]] = list(sessions_of(state.model_dump(mode="json")))
+    2026-10-02-opencode-observe-2 §C, R3). Never the calling process's.
+    `bound_since` and `bound_by` leave out a session first bound outside them."""
+    found = cursor_sessions(state)
     try:
         from fr.isolation.types import load_state
 
@@ -117,6 +130,12 @@ def evidenced_sessions(state: RunState, repo_root: Path) -> list[tuple[str, str]
     except Exception:  # noqa: BLE001
         workspace = None
     for binding in workspace.sessions if workspace is not None else ():
+        if bound_since is not None or bound_by is not None:
+            bound = parse_timestamp(binding.first_attached_at or binding.attached_at)
+            if bound is None:
+                continue
+            if (bound_since and bound < bound_since) or (bound_by and bound > bound_by):
+                continue
         found.append(
             (_BINDING_TO_HARNESS.get(binding.harness, binding.harness), binding.session_id)
         )
@@ -291,7 +310,10 @@ def capture(
         from fr.artifacts.atomic import write_text_atomic
 
         target.parent.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(target, dump_usage(upsert_capture(existing, new)))
+        # A live file this fr writes into is its own version from then on: the
+        # capture may add an `unpriced` reason an older version cannot hold.
+        stamped = existing.model_copy(update={"schema_version": current_usage_schema_version()})
+        write_text_atomic(target, dump_usage(upsert_capture(stamped, new)))
         return target
     except Exception as e:  # noqa: BLE001 — capture never fails its step
         print(f"fr: usage not captured ({target.name}): {e}", file=sys.stderr)

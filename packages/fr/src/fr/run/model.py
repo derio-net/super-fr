@@ -1004,6 +1004,14 @@ def read_run_state(path: Path) -> RunState:
     return state
 
 
+def read_from(state: RunState, text: str) -> bool:
+    """Whether *state* was read from *text*, the bytes of a cursor decoded as they stand
+    (`read_run_state` reads every line end as one)."""
+    origin = state._read_from
+    said = text.replace("\r\n", "\n").replace("\r", "\n")
+    return origin is not None and origin[2] == _digest(said)
+
+
 def load_run_state(
     repo_root: Path, run_id: str, *, read_only: bool = False, layout: Layout | None = None
 ) -> RunState:

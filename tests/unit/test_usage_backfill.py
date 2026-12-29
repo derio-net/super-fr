@@ -112,7 +112,7 @@ def test_backfill_writes_one_new_file_per_archived_run_and_touches_no_run(repo: 
         usage = load_usage(archived_usage_path(repo, run))
         assert usage is not None, run
         assert [c.at for c in usage.captures] == [("backfill",)]
-        assert usage.schema_version == 2  # born stamped, never stale
+        assert usage.schema_version == 3  # born stamped, never stale
     text = archived_usage_path(repo, "2026-09-01-feat-old").read_text()
     assert "laptop.corp.example" not in text
 
@@ -147,6 +147,18 @@ def test_a_run_without_transcripts_keeps_its_cursor_figures_with_no_dollars(repo
     (model,) = figures[0].models.values()
     assert (model.cache_read, model.usd, model.usd_source) == (3, None, "none")
     assert figures[0].briefs == {"phase/1/implement-phase": 1234}
+
+
+def test_run_cost_does_not_offer_a_price_for_figures_a_cursor_kept(repo: Path) -> None:
+    """super-fr#2288 R10: an attempt's figures are no session anybody can price."""
+    _backfill(repo)
+    with chdir(repo):
+        result = CliRunner().invoke(app, ["run", "cost", "2026-09-01-feat-old"])
+    out = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert "a-gone: no price" not in out
+    assert "tokens but no dollars" not in out
+    assert "no-such-session: unavailable:" in out
 
 
 def test_rerunning_is_a_no_op(repo: Path) -> None:

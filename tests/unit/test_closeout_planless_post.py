@@ -64,11 +64,12 @@ _CURSOR = (
 
 
 def _planless(product: CleanProduct) -> Path:
-    """Feature `a`, merged, whose one run is a delivered schema-2 debug run with no plan."""
+    """Feature `a`, whose one run is a delivered schema-2 debug run with no plan, merged by a
+    fast-forward: git proves no landed head, so the forge is asked for it."""
     froot = merged(product, merge=False)
     Side(froot, "a").run.write_text(_CURSOR)
     product.fr_commit("a", "chore(fr): a planless run")
-    product.merge("a")
+    product.merge("a", ff=True)
     git(product.root, "fetch", "-q", "origin")
     return froot
 
@@ -145,10 +146,63 @@ def test_a_merged_head_that_cannot_be_told_holds_even_with_an_outcome(
 ) -> None:
     _planless(quiet)
     _outcome(journal, LAND)
-    held = _close(quiet, FakeForge())  # a git merge, and the forge names no PR
+    held = _close(quiet, FakeForge())  # a fast-forward, and the forge names no PR
     assert held.state == "held", held
     (hold,) = held.holds
     assert "tester step inspect" in hold.reason and "cannot be told" in hold.reason, hold
+
+
+class _Asked(FakeForge):
+    """A forge that fails the test when its merged PRs are read."""
+
+    def merged_prs(self, branch: str) -> list[MergedPr]:
+        raise AssertionError("the forge was asked for a head git proves")
+
+
+@pytest.mark.parametrize("forge", [_Asked(), None], ids=["a forge", "no forge"])
+def test_a_proven_landed_head_is_the_landing_and_no_forge_is_asked(
+    quiet: CleanProduct, forge: FakeForge | None
+) -> None:
+    from fr.closeout import _merged_landing
+
+    *_, third = quiet.three_heads("a")
+    quiet.merge("a")
+    (feature,) = quiet.view().features
+    assert _merged_landing(feature, forge, "feat/a", "why") == (third, "")
+
+
+def test_a_fast_forward_asks_the_forge_and_without_one_cannot_be_told(
+    quiet: CleanProduct,
+) -> None:
+    from fr.closeout import _merged_landing
+    from fr.tester.post import UNLANDED
+
+    quiet.feature("a")  # its one head is merely known
+    quiet.merge("a", ff=True)
+    git(quiet.root, "fetch", "-q", "origin")
+    (feature,) = quiet.view().features
+    assert _merged_landing(feature, _MergedForge(quiet), "feat/a", "") == (LAND, "")
+    said, why = _merged_landing(feature, None, "feat/a", "gh is not logged in")
+    assert said == UNLANDED
+    assert why == (
+        "the head feat/a's PR merged at cannot be told (no forge to ask: gh is not logged in)"
+    )
+
+
+def test_a_squash_merge_landed_its_pull_requests_head(quiet: CleanProduct) -> None:
+    from fr.closeout import _merged_landing
+    from fr.placement.merged import append_record
+
+    from tests.unit.placement_product import FakeForge as Prs
+
+    *_, third = quiet.three_heads("a")
+    squashed = quiet.merge("a", squash=True)
+    (feature,) = quiet.view(Prs({"feat/a": [MergedPr(7, third, squashed)]})).features
+    assert _merged_landing(feature, None, "feat/a", "") == (third, "")
+    append_record(quiet.feature_root("a"), squashed, head=third, pr=7)
+    (feature,) = quiet.view().features
+    assert feature.how == "record"
+    assert _merged_landing(feature, None, "feat/a", "") == (third, "")
 
 
 def test_an_unreadable_declaration_holds(
@@ -201,7 +255,7 @@ def test_a_known_open_defect_of_a_debug_review_is_filed_at_close_out(
     ):  # fmt: skip
         append_journal_entry(own, "bug", entry)
     quiet.fr_commit("a", "chore(fr): a planless run and its journal")
-    quiet.merge("a")
+    quiet.merge("a", ff=True)
     git(quiet.root, "fetch", "-q", "origin")
     forge = _MergedForge(quiet)
     closed = _close(quiet, forge)

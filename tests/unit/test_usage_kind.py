@@ -66,9 +66,9 @@ def _write(root: Path, rel: str, text: str) -> Path:
     return path
 
 
-def test_usage_is_a_registered_kind_at_version_two() -> None:
+def test_usage_is_a_registered_kind_at_version_three() -> None:
     kind = ARTIFACT_KINDS["usage"]
-    assert kind.current_version == 2
+    assert kind.current_version == 3
     assert kind.locator == f"{ARTIFACT_ROOT}/usage/*.yaml"
 
 
@@ -189,3 +189,71 @@ def test_at_is_a_non_empty_list_of_distinct_capture_events() -> None:
     for bad in ("at: deliver", "at: []", "at: [deliver, deliver]", "at: [deliver, nope]"):
         with pytest.raises(UsageFileError):
             parse_usage(SPEC_EXAMPLE.replace("at: [deliver]", bad))
+
+
+# --- the reason a session has no price (super-fr#2288, R3) -------------------
+
+
+def _unpriced_record(missing: str | None) -> UsageRecord:
+    return UsageRecord(
+        session="44444444-dddd",
+        harness="claude-code",
+        messages=(
+            Message(
+                ts="2019-03-04T00:30:00Z",
+                model="claude-opus-5-5",
+                tokens=Tokens(input=5, output=7, cache_read=11),
+            ),
+        ),
+        cost=Cost(missing=missing),
+    )
+
+
+def test_a_stored_reason_round_trips_and_is_the_only_new_content() -> None:
+    entry = session_entry(_unpriced_record("no-price-record"))
+    assert entry.unpriced == "no-price-record"
+    capture = Capture(
+        host=host_label(RUN, "a"),
+        harness="claude-code",
+        mode="host-worktree",
+        captured_at="2019-03-04T12:00:00+00:00",
+        at=("deliver",),
+        sessions=(entry,),
+    )
+    file = UsageFile(schema_version=3, run=RUN, captures=(capture,))
+    text = dump_usage(file)
+    assert parse_usage(text) == file
+
+    without = dump_usage(
+        file.model_copy(
+            update={
+                "captures": (
+                    capture.model_copy(
+                        update={"sessions": (session_entry(_unpriced_record(None)),)}
+                    ),
+                )
+            }
+        )
+    )
+    added = set(text.splitlines()) - set(without.splitlines())
+    assert added == {"    unpriced: no-price-record"}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"session": "s", "unavailable": "transcript pruned", "unpriced": "no-price-record"},
+        {
+            "session": "s",
+            "models": {"m": {"input": 1, "usd": 0.5, "usd_source": "exact"}},
+            "unpriced": "price-incomplete",
+        },
+        {"session": "s", "models": {"m": {"input": 1}}, "unpriced": "too-expensive"},
+    ],
+    ids=["unread", "priced", "unknown-word"],
+)
+def test_a_reason_is_refused_where_it_cannot_hold(entry: dict) -> None:
+    data = yaml.safe_load(SPEC_EXAMPLE)
+    data["captures"][0]["sessions"] = [entry]
+    with pytest.raises(UsageFileError):
+        parse_usage(yaml.safe_dump(data))

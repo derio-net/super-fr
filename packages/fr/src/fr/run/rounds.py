@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal
 
 from fr.git import GitUnavailableError
-from fr.run.check_block import FENCE, Changed, Round, return_problems
-from fr.run.checkers import read_returned, read_round, rounds_of, views_of
+from fr.run.check_block import FENCE, ONLY_ON_ITS_LINE, Answer, Changed, Round, amounts_to
+from fr.run.checkers import Claim, read_returned, read_round, rounds_of, views_of
 from fr.run.model import Attempt, RunState, RunStateError, Ticket, Transition
 
 if TYPE_CHECKING:
@@ -61,15 +61,16 @@ RULES: Final[Mapping[State, Rule]] = {
         "says that the change holds more than the named findings, which voids the review. "
         "{undo}bandon and reissue the review (`{abandon}`, then `{advance}`):",
         "Only when {agents} forgot to give a file to its finding: send it back to the round, "
-        "and fr takes its last answer.",
+        "and fr takes its last valid answer.",
     ),
     "unclear": Rule(
         False, False,
         "cannot be judged: {agents} calls something unrelated, and fr cannot tell which change "
         "that is.",
         "Send {agents} back to the round for a corrected answer (after `unrelated:` only changed "
-        "files as the brief lists them, or `none`): fr takes its last one, and nobody else's "
-        "stands in for it. {undo}bandon and reissue the review (`{abandon}`, then `{advance}`).",
+        "files as the brief lists them, or `none`): fr takes its last valid one, and nobody "
+        f"else's stands in for it. {ONLY_ON_ITS_LINE} "
+        "{undo}bandon and reissue the review (`{abandon}`, then `{advance}`).",
     ),
     "differing": Rule(
         True, True,
@@ -212,7 +213,8 @@ def classify(
     named finding's voids it, whoever else answered; then one a checker calls unrelated in
     words fr cannot match holds it, until that checker corrects them; then only whole answers
     are held against each other; and an answer that may have been given and cannot be read is
-    said to be so before one that is there and wrong."""
+    said to be so before one that is there and wrong. A checker's warning stands until its own
+    valid answer (spec 2026-12-batch-review-unrelated R3, `_decided`)."""
     from fr.run.code_tree import changed_between, has_commit, merges_between
     from fr.run.evidence.review import send_back
     from fr.run.telemetry import parse_timestamp
@@ -224,10 +226,8 @@ def classify(
     round_ = Round.of(ticket.pending_round)
     views = views_of(attempt, env)
     read = read_round(views, state, key, attempt, round_, target)
-    if not read.claims and not read.broken:
-        if read.unread:
-            return Standing("unreadable", round_, read.refused, read.unread)
-        return Standing("unanswered", round_, read.refused)
+    if not read.claims:
+        return _none(round_, read.refused, read.unread)
     try:
         code, own = changed_between(root, round_.start, round_.end)
         merges = merges_between(root, round_.start, round_.end)
@@ -246,22 +246,20 @@ def classify(
     findings = returned.findings.values() if returned else ()
     broken = returned.broken if returned else ()
     blocks = tuple(send_back(state, b) for b in broken if b.about(round_.start, round_.end))
-    judged = [(c, *return_problems(c.block, round_, changed)) for c in read.claims]
-    void = [(c.agent, f"{c.agent}: {why}") for c, whys, _u, _m in judged for why in whys]
+    judged = [d for c in read.claims if (d := _decided(c, round_, changed)) is not None]
+    if not judged:
+        return _none(round_, read.refused, read.unread)
+    void = [(a, f"{a}: {why}") for a, _b, (v, _u, _m), newer in judged for why in (*v, *newer) if v]
     unclear = [
-        (c.agent, f"{c.agent}: {why}")
-        for c, _v, whys, malformed in judged
-        if whys
-        for why in (*whys, *malformed)
+        (a, f"{a}: {why}")
+        for a, _b, (_v, u, malformed), newer in judged
+        if u
+        for why in (*u, *malformed, *newer)
     ]
-    for agent, why, apart in read.broken:
-        if named_apart := [a for a in apart if changed.apart(a)]:
-            calls = f"it calls this unrelated in that block: {'; '.join(named_apart)}"
-            unclear += [(agent, f"{agent}: {w}") for w in (why, calls)]
     if merges:
         named = ", ".join(m[:12] for m in merges)
         why = f"it holds merge commit(s) {named}: a merge brings in code no finding names"
-        void += [(a, why) for a in [*(c.agent for c in read.claims), *(a for a, *_ in read.broken)]]
+        void += [(a, why) for a, *_ in judged]
     raised = tuple((f.id, f.scope) for f in findings if f.check and f.check.opened == round_.opened)
     if void:
         # What another checker calls unrelated is that one's to correct, not a wider round's.
@@ -281,16 +279,15 @@ def classify(
             "unclear", round_, _once(w for _a, w in unclear), _once(a for a, _w in unclear),
             raised=raised, blocks=blocks,
         )  # fmt: skip
-    whole = [c for c, _v, _u, malformed in judged if not malformed]
-    if len({c.block.said(changed) for c in whole}) > 1:
-        agents = tuple(c.agent for c in whole)
+    whole = [(a, b.block) for a, b, (_v, _u, malformed), _n in judged if not malformed and b.block]
+    if len({block.said(changed) for _a, block in whole}) > 1:
+        agents = tuple(a for a, _b in whole)
         return Standing("differing", round_, agents=agents, raised=raised, blocks=blocks)
     if whole:
-        checker = whole[0]
-        said = checker.block.answers()
-        return Standing("answered", round_, (), (checker.agent,), said, raised, blocks=blocks)
-    wrong = [(c.agent, f"{c.agent}: {why}") for c, _v, _u, whys in judged for why in whys]
-    wrong += [(agent, f"{agent}: {why}") for agent, why, _apart in read.broken]
+        agent, block = whole[0]
+        said = block.answers()
+        return Standing("answered", round_, (), (agent,), said, raised, blocks=blocks)
+    wrong = [(a, f"{a}: {why}") for a, _b, (_v, _u, whys), _n in judged for why in whys]
     whys = _once(w for _a, w in wrong)
     if read.unread:
         return Standing("unreadable", round_, whys, read.unread, blocks=blocks)
@@ -299,6 +296,42 @@ def classify(
 
 def _once(items: Iterable[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(items))
+
+
+def _none(round_: Round, refused: tuple[str, ...], unread: tuple[str, ...]) -> Standing:
+    """No answer decides the round: none was given, or none that fr can read."""
+    if unread:
+        return Standing("unreadable", round_, refused, unread)
+    return Standing("unanswered", round_, refused)
+
+
+Said = tuple[list[str], list[str], list[str]]
+
+
+def _strays(answer: Answer, changed: Changed, void: list[str]) -> bool:
+    """Whether `answer` voids the round by calling a changed path unrelated, and not only by
+    forgetting to give one to a finding."""
+    return bool(void and answer.block and changed.stray(*answer.block.unrelated))
+
+
+def _decided(
+    claim: Claim, round_: Round, changed: Changed
+) -> tuple[str, Answer, Said, list[str]] | None:
+    """`(agent, answer, (void, unclear, malformed), newer)`: the answer of `claim` that decides
+    the round, what it amounts to, and what is wrong with each answer it gave after it. Its
+    newest warning, unless a valid answer came after it (R3); else its newest answer about the
+    round, as before any warning. None: no answer of its decides."""
+    newer: list[str] = []
+    for answer in claim.answers:
+        said = void, unclear, malformed = amounts_to(answer, round_, changed)
+        if unclear or _strays(answer, changed, void):
+            return claim.agent, answer, said, newer
+        if not void and not malformed:
+            break
+        newer += [f"its newer answer does not take that back: {w}" for w in (*void, *malformed)]
+    if claim.newest is None:
+        return None
+    return claim.agent, claim.newest, amounts_to(claim.newest, round_, changed), []
 
 
 def taken_back(root: Path, ticket: Ticket, tree: str, head: str) -> bool:

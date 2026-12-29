@@ -117,7 +117,6 @@ from fr.run.model import (
     current_run_schema_version,
     existing_run_id_colliding_with,
     load_run_state,
-    parse_run_state,
     read_run_state,
     run_path,
     validate_run_id,
@@ -1892,7 +1891,7 @@ def status_cmd(
         # the problem and still prints what it can read.
         err_console.print(f"[yellow]warning: {escape(str(e))}[/yellow]", soft_wrap=True)
 
-    if pending := publication.waiting(repo_root, state):
+    if pending := tickets.pending(repo_root, state):
         typer.echo(f"{state.run}: {pending}")
         return
     _render_cursor(state, console)
@@ -1901,21 +1900,6 @@ def status_cmd(
     _render_step_and_items(state, console, _unevidenced_units(repo_root, state))
     for line in _fix_check.standing_lines(repo_root, state, os.environ):
         console.print(line, markup=False, soft_wrap=True)
-
-
-def _cost_cursor(repo_root: Path, run_id: str) -> RunState | None:
-    """The run's cursor for `fr run cost` — live first, then archived, the
-    same fallback `load_run_usage` makes for the usage file (review p2-r1), so
-    a closed-out run keeps its per-phase table. `None` when neither reads: an
-    archived cursor older than the live model prints the step table only."""
-    from fr.run.model import run_paths
-
-    for path in run_paths(repo_root, run_id):
-        try:
-            return parse_run_state(path.read_text())
-        except OSError, RunStateError:
-            continue
-    return None
 
 
 @run_app.command("cost")
@@ -1942,12 +1926,15 @@ def cost_cmd(
         FIGURE_COLUMNS,
         PHASE_ROLES,
         STEP_ROLES,
+        cost_cursor,
         count_text,
         effective_entries,
         figure_cells,
         load_run_usage,
         phase_rows,
+        price_notice,
         ran_text,
+        recompute_cursor,
         recompute_entries,
         summarize,
         usd_text,
@@ -1959,9 +1946,12 @@ def cost_cmd(
     note = ""
     phase_state: RunState | None = None
     if recompute:
-        state = _load_or_exit(repo_root, run_id)
+        with _refusals():
+            found = recompute_cursor(repo_root, run_id)
+        state = found or _load_or_exit(repo_root, run_id)  # exits, saying where it may be
         phase_state = state
         entries = recompute_entries(repo_root, state, os.environ)
+        usage = None
         order = list(state.steps)
         note = "recomputed from this host's transcripts (not written)"
     else:
@@ -1982,7 +1972,7 @@ def cost_cmd(
             )
             raise typer.Exit(2)
         entries, replayed, ignored = effective_entries(usage)
-        phase_state = _cost_cursor(repo_root, run_id)
+        phase_state = cost_cursor(repo_root, run_id)
         order = list(phase_state.steps) if phase_state is not None else []
         captures = ", ".join(f"{'+'.join(c.at)}@{c.host}" for c in usage.captures) or "none"
         note = f"captures: {captures}"
@@ -1992,6 +1982,8 @@ def cost_cmd(
             note += f"; {ignored} migrated entries ignored (a live capture covers them)"
     summary = summarize(entries, order)
     usd, n = usd_text, count_text
+    known = (run_id, repo_root, phase_state, os.environ)
+    total, notice = price_notice(usage, entries, summary.total, *known)
 
     steps = Table(title=f"Cost — {run_id}")
     steps.add_column("step", overflow="fold", min_width=12)
@@ -2009,7 +2001,7 @@ def cost_cmd(
             *figure_cells(row.subagent),
         )
     steps.add_section()
-    steps.add_row("total", "", usd(summary.total))
+    steps.add_row("total", "", total)
     console.print(steps)
     phases = phase_rows(phase_state, entries) if phase_state is not None else []
     if phases:
@@ -2049,13 +2041,8 @@ def cost_cmd(
         f"sessions: {summary.read} read, {summary.unavailable} unavailable; {note}",
         soft_wrap=True,
     )
-    # Each unavailable session's reason, so `--recompute` reads exactly as the
-    # committed file does (`unavailable: no session found`, spec
-    # 2026-10-02-opencode-observe-2 §C).
-    for entry in entries:
-        if entry.unavailable is not None:
-            who = f"{entry.session}: " if entry.session else ""
-            console.print(f"  {who}unavailable: {entry.unavailable}", soft_wrap=True, markup=False)
+    for line in notice:  # unread sessions, then why the others have no price (#2288)
+        console.print(line, soft_wrap=True, markup=False)
 
 
 def _observed_holder(state: RunState, key: str) -> str | None:

@@ -90,7 +90,7 @@ def test_archive_branch_records_merged_and_moves_nothing(quiet: CleanProduct) ->
     assert sha[:12] in result.output
     cache = quiet.after("a", "merged")
     assert yaml.safe_load(cache.read_text()) == [
-        {"merged": sha, "head": git(quiet.root, "rev-parse", "feat/a").strip()}
+        {"merged": sha, "head": git(quiet.root, "rev-parse", "feat/a").strip(), "landed": True}
     ]
     # one commit on fr, touching only the cache, and pushed
     assert _files(fr_root, "HEAD") == [f"{A_ROOT}/after-merge/merged.yaml"]
@@ -102,6 +102,26 @@ def test_archive_branch_records_merged_and_moves_nothing(quiet: CleanProduct) ->
     # nothing on the product branch
     assert git(quiet.root, "rev-parse", "HEAD").strip() == product_head
     assert git(quiet.root, "status", "--porcelain", "--untracked-files=all").strip() == ""
+
+
+def test_archive_branch_records_the_head_that_landed_and_evidence_without_one(
+    quiet: CleanProduct,
+) -> None:
+    heads = quiet.three_heads("a")
+    sha = quiet.merge("a")
+    others = set(quiet.three_heads("b"))
+    quiet.merge("b", ff=True)
+    records = {}
+    for name in "ab":
+        done = _fr(quiet.root, "archive", "--branch", f"feat/{name}")
+        assert done.exit_code == 0, done.output
+        records[name] = quiet.after(name, "merged").read_bytes()
+        again = _fr(quiet.root, "archive", "--branch", f"feat/{name}")
+        assert again.exit_code == 0 and quiet.after(name, "merged").read_bytes() == records[name]
+    assert yaml.safe_load(records["a"]) == [{"merged": sha, "head": heads[-1], "landed": True}]
+    (unproven,) = yaml.safe_load(records["b"])
+    assert "head" not in unproven and "landed" not in unproven
+    assert set(unproven["evidence"]) == others
 
 
 def test_archive_branch_twice_writes_once(quiet: CleanProduct) -> None:
@@ -336,7 +356,7 @@ def test_archive_records_a_squash_merge_the_forge_reports(
     assert result.exit_code == 0, result.output
     assert f"merged at {squashed[:12]} (PR #7, by the forge)" in result.output
     record = yaml.safe_load((quiet.after("a", "merged")).read_text())
-    assert record == [{"merged": squashed, "head": head, "pr": 7}]
+    assert record == [{"merged": squashed, "head": head, "landed": True, "pr": 7}]
     monkeypatch.setattr(merged, "forge_for", lambda root: (None, "not read (offline)"))
     (a,) = quiet.view().features
     assert a.how == "record" and a.cached

@@ -212,7 +212,7 @@ def _record(part: Part, done: bool) -> str | None:
         return None
     mine = [_today(s) for s in part.sources.values()]
     return record_text(
-        part.head, (part.head,), closeout=done, moved=not done,
+        part.head, head=part.head, closeout=done, moved=not done,
         archived=() if done else move_paths.archived_plans(mine),
     )  # fmt: skip
 

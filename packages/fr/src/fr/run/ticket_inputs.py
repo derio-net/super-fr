@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +14,7 @@ from fr.artifacts.layout import Layout, held_here
 from fr.artifacts.view import ArtifactView, view_for
 from fr.git import GitUnavailableError, git_answer
 from fr.run.code_tree import code_tree
-from fr.run.model import RunState, RunStateError, Ticket, dump_run_state, workflow_schema
+from fr.run.model import RunState, RunStateError, Ticket, dump_run_state, read_from, workflow_schema
 from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
 from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
@@ -289,15 +289,8 @@ class Inputs:
             fid = view.feature_of(state.branch, commit=tip)
             if fid != ("" if self.layout.archives else self.feature):
                 return {**result, "publication": "feature not published"}
-            path = self.layout.path("run", state.run)
-            identity = self.layout.id_of(path)
-            if identity is None or not view.names_run(
-                identity[1], state.run, feature=fid, commit=tip
-            ):
-                return {**result, "publication": "unverified cursor owner"}
-            text = view.show("run", f"{identity[1]}.yaml", branch=state.branch, commit=tip)
-            if text != dump_run_state(state):
-                return {**result, "publication": "cursor not published"}
+            if why := self._unpushed(view, tip, state, fid, dump_run_state(state)):
+                return {**result, "publication": why}
             for name, entry in self.files.items():
                 if not entry.matches(view, tip, state.branch):
                     return {**result, "publication": f"{name} not published"}
@@ -308,6 +301,52 @@ class Inputs:
             why = cause(exc, root, self.layout.root)
             result["publication"] = f"unreadable placement or product ref: {why}"
         return result
+
+    def _unpushed(
+        self, view: ArtifactView, tip: str, state: RunState, feature: str, text: str
+    ) -> str | None:
+        """Why *text* is not the run's cursor in *feature* at the commit *tip* of *view*; None
+        when it is."""
+        identity = self.layout.id_of(self.layout.path("run", state.run))
+        if identity is None or not view.names_run(
+            identity[1], state.run, feature=feature, commit=tip
+        ):
+            return "unverified cursor owner"
+        pushed = view.show("run", f"{identity[1]}.yaml", branch=state.branch, commit=tip)
+        return None if pushed == text else "cursor not published"
+
+    def delivered(self, source: TicketSource, state: RunState) -> TicketSource | None:
+        """*source* as a checkout of the run's own branch and feature, when the finished cursor
+        *state* was read from is, byte for byte, the pushed one of the feature it is filed
+        under. None when it is not, when it changed since it was read, when no feature holds
+        it, or when it was recorded after a merge."""
+        from fr.artifacts.clean_layout import clean_over
+        from fr.placement.view import PlacementView
+
+        root, layout = source.root, self.layout
+        path = layout.path("run", state.run)
+        feature, theirs = "", layout
+        views: list[ArtifactView] = [source.view or view_for(root)]
+        if layout.archives:
+            branch = f"refs/remotes/origin/{state.branch}"
+            views.insert(0, ArtifactView("repo", root, branch, ""))
+        else:
+            home = layout.home_of(path)
+            if home is None or home.after_merge:
+                return None
+            feature = home.feature
+            theirs = clean_over(layout.root, layout.placement, feature, product=root)
+            views = [v.of_feature(feature) for v in views if isinstance(v, PlacementView)]
+        for view in views:
+            try:
+                text = path.read_bytes().decode("utf-8", "surrogateescape")
+                if not read_from(state, text):
+                    return None
+                if self._unpushed(view, view.tip(), state, feature, text) is None:
+                    return replace(source, layout=theirs, branch=state.branch)
+            except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:
+                source.failed.append(exc)
+        return None
 
     def _published(
         self, source: TicketSource, state: RunState, ticket: Ticket | None, result: dict[str, Any]
@@ -341,7 +380,11 @@ class Inputs:
         return result
 
 
-def collect(source: TicketSource, state: RunState, needs: tuple[str, ...]) -> Inputs:
+def collect(
+    source: TicketSource, state: RunState, needs: tuple[str, ...], *, delivered: bool = False
+) -> Inputs:
+    """What the unit takes, read from *source*. *delivered*: *source* is what `Inputs.delivered`
+    gave, whose product code is another checkout's and says nothing of the run's review."""
     root, layout, head = source.root, source.layout, source.head
     problems: list[str] = []
     if not layout.archives:
@@ -381,7 +424,7 @@ def collect(source: TicketSource, state: RunState, needs: tuple[str, ...]) -> In
                     state,
                     layout=layout,
                     reviewed=review is not None and review.state == "done",
-                    tree=tree,
+                    tree=None if delivered else tree,
                 )
                 if owed.source is None or owed.digest is None:
                     raise ValueError(f"{state.run}: no recorded followup declaration")

@@ -187,7 +187,7 @@ cursor_of() {   # <run id> <branch>: at the run kind's current version
   printf 'schema_version: 15\nrun: %s\nworkflow: fr-goal@1\nbranch: %s\nstarted: %s\ncursor: brainstorm\nsteps:\n  brainstorm:\n    state: pending\ndriver: standalone\n' \
     "$1" "$2" "'2026-10-01T00:00:00+00:00'"
 }
-usage_of() { printf 'schema_version: 2\nrun: %s\ncaptures: []\n' "$1"; }
+usage_of() { printf 'schema_version: 3\nrun: %s\ncaptures: []\n' "$1"; }
 cursor_of r-live feat/live-run > "${ART}/runs/r-live.yaml"
 usage_of r-live > "${ART}/usage/r-live.yaml"
 cursor_of r-old feat/old-run > "${ART}/implemented/runs/r-old.yaml"

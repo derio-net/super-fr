@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from fr.run.cost import PhaseRow, Summary
     from fr.run.model import RunState
     from fr.settings.model import Settings
+    from fr.usage.file import SessionEntry
     from fr.verification.exit import Exit
     from fr.verification.model import StrategyManifest
     from fr.verification.rows import SpecVerification
@@ -1665,7 +1666,7 @@ def _proportionality(repo_root: Path, state: RunState) -> str:
 
 
 def _cost(repo_root: Path, state: RunState) -> str:
-    from fr.run.cost import effective_entries, load_run_usage, phase_rows, summarize
+    from fr.run.cost import effective_entries, live_readings, load_run_usage, phase_rows, summarize
     from fr.usage.capture import live_usage
 
     try:
@@ -1674,11 +1675,12 @@ def _cost(repo_root: Path, state: RunState) -> str:
         usage = None
     # gh#680: `deliver` renders this before its own capture, so the file holds
     # only what the last capture on this host saw — fold a live reading over it.
-    entries, _replayed, _ignored = effective_entries(
-        live_usage(repo_root, state, "deliver", os.environ, usage, ambient=True)
-    )
+    live = live_usage(repo_root, state, "deliver", os.environ, usage, ambient=True)
+    entries, _replayed, _ignored = effective_entries(live)
     return cost_markdown(
-        summarize(entries, list(state.steps)), phase_rows(state, entries), state.run
+        summarize(entries, list(state.steps)),
+        phase_rows(state, entries),
+        [entry for _host, entry in live_readings(live)],
     )
 
 
@@ -1686,11 +1688,15 @@ def _md_row(cells: Iterable[str]) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
-def cost_markdown(summary: Summary, phases: Sequence[PhaseRow], run_id: str) -> str:
+def cost_markdown(
+    summary: Summary, phases: Sequence[PhaseRow], sessions: Sequence[SessionEntry]
+) -> str:
     """The `## Cost` body (spec 2026-10-06-cost-evidence §E, R9): the step
     table with main and subagent columns, then — when the run has agentic
     phases — the per-phase table. Same cells as `fr run cost`, through the
-    same formatters in `fr.run.cost`."""
+    same formatters in `fr.run.cost`. `sessions` are the run's live readings:
+    when some have no price, a note counts them per reason, naming none
+    (`fr.usage.unpriced`, super-fr#2288)."""
     from fr.run.cost import (
         DASH,
         FIGURE_COLUMNS,
@@ -1701,14 +1707,9 @@ def cost_markdown(summary: Summary, phases: Sequence[PhaseRow], run_id: str) -> 
         ran_text,
         usd_text,
     )
+    from fr.usage.unpriced import coverage, pr_note, total_text
 
-    note = ""
-    if summary.total is None and any(r.turns for r in summary.steps):
-        note = (
-            "\n\n_Dollars are `—`: no cost recorded yet. A harness may write a "
-            "session's cost only when the session ends (Claude Code does). "
-            f"`fr run cost {run_id}` reads it afterwards._"
-        )
+    total = total_text(usd_text(summary.total), coverage(sessions))
     role_columns = [f"{role} {c}" for role in STEP_ROLES for c in FIGURE_COLUMNS]
     rows = [
         _md_row(["step", "turns", "cost", *role_columns]),
@@ -1726,7 +1727,7 @@ def cost_markdown(summary: Summary, phases: Sequence[PhaseRow], run_id: str) -> 
         )
         for r in summary.steps
     ]
-    rows.append(f"| **total** | | {usd_text(summary.total)} |" + " |" * len(role_columns))
+    rows.append(f"| **total** | | {total} |" + " |" * len(role_columns))
     sections = ["\n".join(rows)]
     if phases:
         phase_columns = [f"{role} {c}" for role in PHASE_ROLES for c in FIGURE_COLUMNS]
@@ -1752,8 +1753,8 @@ def cost_markdown(summary: Summary, phases: Sequence[PhaseRow], run_id: str) -> 
             "\n".join(table) + "\n\n_`ran` is shown only for an attempt that recorded its "
             "bound model; `≠` marks a phase that ran on a different model family._"
         )
-    sessions = f"\n\nSessions: {summary.read} read, {summary.unavailable} unavailable."
-    return "\n\n".join(sections) + sessions + note
+    counts = f"\n\nSessions: {summary.read} read, {summary.unavailable} unavailable."
+    return "\n\n".join(sections) + counts + pr_note(sessions)
 
 
 def _historical(state: RunState) -> str | None:

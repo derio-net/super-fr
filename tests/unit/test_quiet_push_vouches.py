@@ -55,7 +55,7 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Pat
         (root / "spec.md").write_text("# A spec\n")
         if merged:
             (root / "after-merge").mkdir()
-            (root / "after-merge" / "merged.yaml").write_text(record_text(SHA, (SHA,)))
+            (root / "after-merge" / "merged.yaml").write_text(record_text(SHA, head=SHA))
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", "chore(fr): seed\n\nFr-Commit: bookkeeping")
     git(fr_root, "push", "-q", "origin", "fr")
@@ -428,7 +428,7 @@ def test_a_refusal_after_origin_moved_leaves_the_branch_as_it_was(
         if args and args[0] == "push" and not moved:
             moved.append(True)
             _other_feature_pushes(tmp_path, origin, "other", "after-merge/merged.yaml",
-                                  record_text(SHA, (SHA,)))  # fmt: skip
+                                  record_text(SHA, head=SHA))  # fmt: skip
         return recorder(cwd, args, env, stdin)
 
     monkeypatch.setattr(push_mod, "run_git", merging)

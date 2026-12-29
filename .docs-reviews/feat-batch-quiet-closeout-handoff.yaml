@@ -1,0 +1,4 @@
+reviewed: 2026-12-28
+pages:
+  docs/explainers/fr-progress.md: "still true after the quiet merge record names a head only when it is proven landed (#2286): the page names the merge record, not its keys"
+  docs/reference/cli.md: "still true after fr archive --branch records the landed head or the evidence of the merge (#2286): the command, its options and when it writes do not change"

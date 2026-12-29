@@ -601,12 +601,14 @@ def test_adoption_by_taking_over_a_converted_unmerged_branch(branch: Branch) -> 
     assert not after.contested and not after.pending
 
 
-def test_adoption_cannot_lose_debt_by_removing_the_late_head(branch: Branch) -> None:
+@pytest.mark.parametrize("key", ["head: {}", "evidence: [{}]"], ids=["head", "evidence"])
+def test_adoption_cannot_lose_debt_by_removing_the_late_head(branch: Branch, key: str) -> None:
     _waiting(branch)
     _add_debt(branch)
     facts = branch.facts["feat/c"]
     path = at(A, "after-merge/merged.yaml")
-    branch.write(T0 + 9 * DAY, {path: f"- head: {facts[1]}\n" + old.record(facts)})
+    record = f"- merged: {facts[2]}\n  {key.format(facts[1])}\n"
+    branch.write(T0 + 9 * DAY, {path: f"- head: {facts[1]}\n" + record})
     folded = branch.fold()
     assert {r.id for r in folded.matrix.rows} == {ROW, "added"} and not folded.contested
     branch.write(T0 + 10 * DAY, {path: None})

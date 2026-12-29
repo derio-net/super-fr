@@ -161,7 +161,8 @@ def test_status_shows_sessions(tmp_path: Path, repo: Path, fake_run: list) -> No
     rows = json.loads(res.stdout)
     by_branch = {r["branch"]: r for r in rows}
     assert by_branch["feat/x"]["sessions"][0]["session_id"] == "s1"
-    assert set(by_branch["feat/x"]["sessions"][0]) == {"session_id", "harness", "attached_at"}
+    keys = {"session_id", "harness", "attached_at", "first_attached_at"}
+    assert set(by_branch["feat/x"]["sessions"][0]) == keys
     assert by_branch["feat/y"]["sessions"] == []
 
     res = runner.invoke(app, ["isolation", "status", "--repo", str(repo)])

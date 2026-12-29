@@ -74,7 +74,7 @@ def test_converted_run_recovered_once_even_after_archive(quiet: Product, archive
         append_record(
             quiet.feature_root("a"),
             sha,
-            (git(quiet.root, "rev-parse", "feat/a").strip(),),
+            head=git(quiet.root, "rev-parse", "feat/a").strip(),
             closeout=True,
         )
         quiet.fr_commit("a")
@@ -104,7 +104,7 @@ def test_converted_run_recovered_once_even_after_archive(quiet: Product, archive
     assert again.exit_code == 0 and "not verified" in again.output, again.output
     assert git(quiet.wt, "rev-parse", "HEAD") == head
     if not archived:
-        append_record(quiet.feature_root("a"), sha, (), closeout=True)
+        append_record(quiet.feature_root("a"), sha, closeout=True)
         quiet.fr_commit("a")
     for name in (OLD, quiet.layout().id_of(cursor)[1]):
         pickup = _fr(quiet.root, "pickup", "--run", name)
@@ -258,8 +258,8 @@ def test_archive_rechecks_squash_record(
     head = git(p.root, "rev-parse", "feat/a").strip()
     sha = p.merge("a", squash=True)
     tick()
-    append_record(p.feature_root("a"), sha, (head,), pr=7)
-    append_record(p.feature_root("a"), sha, (), closeout=True)
+    append_record(p.feature_root("a"), sha, head=head, pr=7)
+    append_record(p.feature_root("a"), sha, closeout=True)
     p.fr_commit("a")
     assert _archive(p).exit_code == 2
     for tip in (sha, head):
@@ -438,7 +438,7 @@ def test_reused_branch_targets_only_the_older_feature(clean_quiet: CleanProduct)
     old = p.feature_id("a")
     landing = p.merge("a")
     tick()
-    append_record(p.feature_root("a"), landing, (git(p.root, "rev-parse", "feat/a").strip(),))
+    append_record(p.feature_root("a"), landing, head=git(p.root, "rev-parse", "feat/a").strip())
     p.fr_commit("a")
     p._book("a", landing, None)
     p.fr_commit("a")

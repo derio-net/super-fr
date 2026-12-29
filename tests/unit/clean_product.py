@@ -15,9 +15,9 @@ import yaml
 from fr.artifacts.clean_layout import CleanLayout, clean_over
 from fr.artifacts.paths import space_for
 from fr.placement.convert import build
-from fr.placement.merged import merged_features
+from fr.placement.merged import merged_features, record_head
 
-from tests.unit.placement_product import REPO, FakeForge, Product, stealthy
+from tests.unit.placement_product import REPO, FakeForge, Product, stealthy, tick
 from tests.unit.settings_repo import feature_id_of, git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
@@ -87,6 +87,32 @@ class CleanProduct(Product):
         if rows and not (root / "spec.md").exists():
             (root / "spec.md").write_text(f"# {name}\n")
         return root / "acceptance.yaml"
+
+    def push_more(self, name: str, text: str, *, record: bool = True) -> str:
+        """One more commit on `feat/<name>`, pushed; with *record* its head is recorded for the
+        feature, as `fr push` records it. The head."""
+        tick()
+        git(self.ops, "checkout", "-q", f"feat/{name}")
+        (self.ops / f"{name}.txt").write_text(f"{text}\n")
+        git(self.ops, "add", "-A")
+        git(self.ops, "commit", "-qm", f"feat({name}): {text}")
+        head = git(self.ops, "rev-parse", "HEAD").strip()
+        git(self.ops, "push", "-q", "origin", f"feat/{name}")
+        git(self.ops, "checkout", "-q", self.home)
+        if record:
+            self.record(name, head)
+        return head
+
+    def three_heads(self, name: str) -> tuple[str, str, str]:
+        """Feature *name* with three pushed and recorded heads, oldest first."""
+        self.feature(name)
+        first = git(self.ops, "rev-parse", f"feat/{name}").strip()
+        return first, self.push_more(name, "second"), self.push_more(name, "third")
+
+    def record(self, name: str, head: str) -> None:
+        """Record *head* for the feature, committed and pushed."""
+        record_head(self.feature_root(name), head)
+        self.fr_commit(name)
 
     def _book(self, name: str, base: str, head: str | None) -> None:
         layout = self.layout()

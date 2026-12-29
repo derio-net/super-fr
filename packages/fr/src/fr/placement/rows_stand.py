@@ -290,7 +290,7 @@ def _confirmed(
         return False
     live = () if then.fork else view.live(then.branch)
     read = parse_cache(records)[0]
-    confirmed = {r.head for r in read if r.merged == feature.sha}
+    confirmed = {h for r in read if r.merged == feature.sha for h in r.known}
     late = [h for h in late_heads(records) if h in confirmed]
     return view.landed(then.base, (*then.heads, *live, *late), read) == feature.position
 

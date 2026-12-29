@@ -262,9 +262,11 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "omp-extension",
         "omp-install",
         "omp-readers",
+        "usage-unpriced-reasons",
         "session-evidence",
         "review-fix-check",
         "review-fix-check-refused",
+        "review-unusual-unrelated",
         "review-rounds-limit",
         "review-resumed-reviewer",
         "review-upgrade-in-flight",
@@ -308,6 +310,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "wayfinding",
         "placement-merged-status",
         "quiet-closeout",
+        "quiet-closeout-handoff",
         "quiet-readers",
         "quiet-default",
         "placement-fr-enabled",
@@ -813,6 +816,12 @@ def test_quiet_closeout(installed: Path, tmp_path: Path) -> None:
     _scenario("quiet-closeout", installed, tmp_path)
 
 
+def test_quiet_closeout_handoff(installed: Path, tmp_path: Path) -> None:
+    """From a merged run to its close-out in a clone made afterwards (spec
+    2026-12-batch-quiet-closeout-handoff)."""
+    _scenario("quiet-closeout-handoff", installed, tmp_path)
+
+
 def test_quiet_readers(installed: Path, tmp_path: Path) -> None:
     _scenario("quiet-readers", installed, tmp_path)
 
@@ -1122,6 +1131,12 @@ def test_review_fix_check_refused(installed: Path, tmp_path: Path) -> None:
     _scenario("review-fix-check-refused", installed, tmp_path)
 
 
+def test_review_unusual_unrelated(installed: Path, tmp_path: Path) -> None:
+    """Rows review-unusual-unrelated-holds and review-slips-stay-curable (spec
+    2026-12-batch-review-unrelated R1 to R6)."""
+    _scenario("review-unusual-unrelated", installed, tmp_path)
+
+
 def test_review_rounds_limit(installed: Path, tmp_path: Path) -> None:
     """Row review-rounds-end-with-the-operator (spec 2026-12-batch-review-convergence R6-R8)."""
     _scenario("review-rounds-limit", installed, tmp_path)
@@ -1207,6 +1222,12 @@ def test_omp_readers(installed: Path, tmp_path: Path) -> None:
     """Rows omp-subagent-dispatch, omp-session-store-evidence, omp-usage-and-bindings (spec
     2026-12-15-omp-harness R12, R14-R16)."""
     _scenario("omp-readers", installed, tmp_path)
+
+
+def test_usage_unpriced_reasons(installed: Path, tmp_path: Path) -> None:
+    """Rows usage-missing-price-explained, usage-price-recoverable and
+    usage-partial-price-withheld (spec 2026-12-batch-cloud-cost-diagnostics R1-R10)."""
+    _scenario("usage-unpriced-reasons", installed, tmp_path)
 
 
 def test_session_evidence(installed: Path, tmp_path: Path) -> None:
