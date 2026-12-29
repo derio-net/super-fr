@@ -312,7 +312,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-29T10:19:36+00:00'
           ticket:
@@ -363,7 +363,7 @@ steps:
             code_tree: b0473d918616776e5ca210744c110954ae509f83a8758830abd3a615d78b1ba5
             changes: []
             predecessor: e619ebfd9ebdd3fa8d5219bcb49fad9d0fcf96bdf4ab856beef1d9e2e54d3be2
-            revision: fa328ead6c402c787dc47f0994588601187e11ab0ba6df65d0244205ee95e56c
+            revision: c9876da2dfd270f42f81155ce70b550158e5f82bb3999d0570c90999a241622f
             transitions:
             - predecessor: 609629b2eb339c6fe9ed42428fe949923cf737d6cd0d5ed2ea72c038b5fae3c1
               event: fix-check
@@ -392,9 +392,27 @@ steps:
                 findings: p1-r17,p1-r18
                 opened: '2026-12-29T11:28:05.134248+00:00'
                 session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
+            - predecessor: fa328ead6c402c787dc47f0994588601187e11ab0ba6df65d0244205ee95e56c
+              event: fix-checked
+              results:
+                round: '2'
+                checker: PhaseOneFixCheckTwo
+                answers: p1-r17=fixed,p1-r18=fixed
+            receipt: b0abcf7960d65a1c87b5e5406da07ae75a62ff2b8e43d1afd84302dbfb2bd202
+            results:
+              journal:plan: b123d65a799ef1bf413b4ac88535e636d3e7518d56726a20fb55c2406df5f2af
             journaled: 11
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
+          returned: '2026-12-29T11:30:05+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: PhaseOneReview
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18
+          fix_checks: 1:PhaseOneFixCheck:d53213278a61..48a4ac1458f6;2:PhaseOneFixCheckTwo:48a4ac1458f6..5fad77d7f846
   journal-check:
     state: pending
   lens-review:
