@@ -59153,14 +59153,17 @@ batches:
     harness: omp
     model: anthropic/claude-opus-5-6
 - id: epic-relationships
-  title: Preserve cross-epic relationships and the initiative overview
+  title: 'Epic discovery: initiative links and optional parent-only publication'
   ids:
   - super-fr#2322
-  rationale: 'Implement #2322 independently of the Operations UI. Distinguish membership, related work
-    and prerequisites, preserve discovery from a child and verify partial dependencies, unknowns, cycles
-    and private charts. Keep #2317 integration possible without implementing its UI. Coordinate shared
-    wayfinding text with #2325 and keep pre-merge verification separate from #2307. Leave the PR draft;
-    do not approve or merge.'
+  - super-fr#2325
+  rationale: 'One coherent wayfinding and discovery flow for #2322 and #2325. Preserve cross-epic relationships
+    and the initiative overview from a child, distinguish membership, related work and prerequisites,
+    and verify partial dependencies, unknowns, cycles and private charts. Coordinate with #2317 on the
+    contract, not its UI. Offer parent-only publication for validated charts with no children or parent;
+    cover decline, explicit consent, collection, reuse and stealth. Publication never implies rank or
+    readiness. Keep #2307 separate. Verify each issue independently in the same run and PR; include both
+    closing references. Leave the PR draft; do not approve or merge.'
   order: 2
   wave: 40
   bump: minor
