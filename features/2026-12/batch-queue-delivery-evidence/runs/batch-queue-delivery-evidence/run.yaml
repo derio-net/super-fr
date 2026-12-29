@@ -3,7 +3,7 @@ run: 2026-12-batch-queue-delivery-evidence
 workflow: fr-goal-light@2
 branch: feat/batch-queue-delivery-evidence
 started: '2026-12-29T22:38:50+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-29T23:03:25+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-29T23:04:12+00:00'
+    state: done
+    at: '2026-12-29T23:06:55+00:00'
+    emitted:
+      plan: plans/queue-delivery-evidence
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: b6dd6751624966371eb00bb5d9c066c93600209ad0a62d3a3a101ce517be4c56
+            receipt: 723d274e6819384016cee28bbb159b974e9b59d39994b383f683c82ad553c678
+            results:
+              spec: b6dd6751624966371eb00bb5d9c066c93600209ad0a62d3a3a101ce517be4c56
           harness: omp
           session: 175cd017-713d-43a6-9db1-e309859d47cf
+          returned: '2026-12-29T23:06:55+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
