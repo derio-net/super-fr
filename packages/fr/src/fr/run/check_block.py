@@ -119,15 +119,22 @@ class Changed:
         """The paths `text` names, less fr's own."""
         return [p for p in paths_in(text, (*self.code, *self.own)) if p not in self.own]
 
-    def apart(self, unrelated: str) -> list[str]:
-        """The paths an `unrelated:` line names, each with or without a reason after it, less
-        fr's own; what is no changed path comes as it is written."""
-        found = paths_in(unrelated, (*self.code, *self.own), reasons=True)
-        return [p for p in found if p not in self.own]
+    def apart(self, *unrelated: str) -> list[str]:
+        """The paths the values of `unrelated:` name, each with or without a reason after it,
+        less fr's own; what is no changed path comes as it is written. One that looks like
+        `none` names the changed file it spells, if there is one, and else nothing."""
+        known = (*self.code, *self.own)
+        found: list[str] = []
+        for value in unrelated:
+            if _plain(value):
+                found += [path for path in known if _spells(value, path)]
+            else:
+                found += paths_in(value, known, reasons=True)
+        return [p for p in dict.fromkeys(found) if p not in self.own]
 
-    def stray(self, unrelated: str) -> list[str]:
-        """The changed paths an `unrelated:` value names: each voids the review."""
-        return sorted(set(self.apart(unrelated)) & set(self.code))
+    def stray(self, *unrelated: str) -> list[str]:
+        """The changed paths values of `unrelated:` name: each voids the review."""
+        return sorted(set(self.apart(*unrelated)) & set(self.code))
 
 
 @dataclass(frozen=True)
@@ -137,8 +144,9 @@ class CheckBlock:
     lines: tuple[tuple[str, str, str], ...]
     """`(finding, fixed|open, files as written)` in the order given: only the changed paths
     say where one file name ends and the next begins (`paths_in`)."""
-    unrelated: str
-    """The files as written; empty for `none`."""
+    unrelated: tuple[str, ...]
+    """Each value as written, less the word `none` itself: whether another spelling of it
+    names a file only the changed paths say (`Changed.apart`)."""
     text: str = ""
     """The block's text (`block_text`)."""
 
@@ -155,7 +163,7 @@ class CheckBlock:
         lines = frozenset(
             (fid, state, frozenset(changed.named(files))) for fid, state, files in self.lines
         )
-        return lines, frozenset(changed.apart(self.unrelated))
+        return lines, frozenset(changed.apart(*self.unrelated))
 
 
 @dataclass(frozen=True)
@@ -249,7 +257,7 @@ def paths_in(text: str, known: Collection[str], *, reasons: bool = False) -> lis
     for path in known:
         for spelling in _spellings(path):
             spelled.setdefault(spelling, path)
-    if is_none(text) and text.strip() not in spelled:
+    if is_none(text) and spelled.keys().isdisjoint((text.strip(), text.strip(" \t`"))):
         return []
 
     def named(given: str) -> str | None:
@@ -287,9 +295,22 @@ def has_check(text: str) -> bool:
     return _OPENING.search(text) is not None
 
 
+_AROUND_NONE: Final = " \t`*_."
+
+
 def _plain(value: str) -> bool:
-    """An `unrelated:` value that names nothing: empty or `none`, in any case."""
-    return value.strip(" \t`*_.").casefold() in ("", "none")
+    """An `unrelated:` value that names nothing, unless a changed file is called that: empty or
+    `none`, in any case, whatever marks stand around it."""
+    return value.strip(_AROUND_NONE).casefold() in ("", "none")
+
+
+def _spells(value: str, path: str) -> bool:
+    """Whether a value that looks like `none` is the changed file `path`, with or without marks
+    around it. The bare word is `none` and not a file of that name, which the brief lists in
+    quotes (`printed`); in backticks it is the file."""
+    if path == "none" and "`none`" not in value:
+        return False
+    return path in value and path.strip(_AROUND_NONE) == value.strip(_AROUND_NONE)
 
 
 @dataclass(frozen=True)
@@ -361,12 +382,9 @@ def called_unrelated(text: str, changed: Changed) -> list[str]:
     for entry in _entries(text):
         over, above = above, None
         if entry.key == WORD:
-            given = [v for v in (entry.value, *entry.items) if v != "none"]
-            value = ", ".join(v.strip(" \t*_") for v in given if not _plain(v))
-            # A changed file may be called `_none` or `None`: its own name is no plain none.
-            bare = (re.sub(r"^\*{1,2}\s*", "", v) for v in given)  # after `**unrelated:**`
-            literal = any(changed.stray(v) for v in (*given, *bare))
-            if literal or any(path not in changed.own for path in paths_in(value, known)):
+            given = (entry.value, *entry.items)
+            named = [p for v in given if not _plain(v) for p in paths_in(v.strip(" \t*_"), known)]
+            if changed.stray(*given) or any(path not in changed.own for path in named):
                 found.append(" ".join((entry.line, *entry.listed)))
             else:
                 above = entry
@@ -435,7 +453,7 @@ def _parsed(body: str, closed: bool) -> CheckBlock:
     if not closed:
         raise FixCheckBlockError(f"{FENCE} block is not a closed ```{FENCE} fence")
     start = end = None
-    unrelated: str | None = None
+    unrelated: tuple[str, ...] | None = None
     lines: list[tuple[str, str, str]] = []
     for entry in _entries(body):
         line = entry.line
@@ -446,12 +464,8 @@ def _parsed(body: str, closed: bool) -> CheckBlock:
             elif entry.key == "to":
                 end = commit
             else:
-                # Only the word as the brief writes it is dropped here: `None` may be a file.
-                items = [item for item in entry.items if item != "none"]
-                value = entry.value
-                if value == "none" or (items and is_none(value)):
-                    value = ""
-                unrelated = ", ".join(filter(None, (unrelated, value, *items)))
+                values = (v for v in (entry.value, *entry.items) if v not in ("", "none"))
+                unrelated = (*(unrelated or ()), *values)
             continue
         parts = [p.strip() for p in line.split("|", 2)]
         parts[0] = parts[0].strip("`").strip()
@@ -489,14 +503,14 @@ def return_problems(
         malformed.append(f"lines for {', '.join(extra)}, which the round did not name")
     code = set(changed.code)
     given = {path for _fid, _s, files in block.lines for path in changed.named(files)}
-    apart = set(changed.apart(block.unrelated))
+    apart = set(changed.apart(*block.unrelated))
     if unchanged := sorted(given - code):
         malformed.append(f"files that did not change in {round_.commits()}: {', '.join(unchanged)}")
     unclear: list[str] = []
     if unknown := sorted(apart - code):
         what = f"which is no path that changed in {round_.commits()}"
         unclear.append(f"it calls this unrelated, {what}: {', '.join(unknown)}")
-    if stray := changed.stray(block.unrelated):
+    if stray := changed.stray(*block.unrelated):
         return [f"the checker calls changes unrelated: {', '.join(stray)}"], unclear, malformed
     if nobody := sorted(code - given):
         why = f"changed paths given to no finding: {', '.join(nobody)}"

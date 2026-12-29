@@ -311,7 +311,7 @@ Said = tuple[list[str], list[str], list[str]]
 def _strays(answer: Answer, changed: Changed, void: list[str]) -> bool:
     """Whether `answer` voids the round by calling a changed path unrelated, and not only by
     forgetting to give one to a finding."""
-    return bool(void and answer.block and changed.stray(answer.block.unrelated))
+    return bool(void and answer.block and changed.stray(*answer.block.unrelated))
 
 
 def _decided(

@@ -97,13 +97,13 @@ def test_the_lines_after_an_empty_unrelated_line_are_its_value(
     lines: list[str], unrelated: str
 ) -> None:
     block = parse_fix_check(_block(*lines))
-    assert block is not None and block.unrelated == unrelated
+    assert block is not None and ", ".join(block.unrelated) == unrelated
     assert block.answers() == "d-r1=fixed"
 
 
 def test_a_line_with_a_bar_ends_the_list_and_is_a_finding() -> None:
     block = parse_fix_check(_block("unrelated:", "- src/other.py", "d-r2 | open | src/two.py"))
-    assert block is not None and block.unrelated == "src/other.py"
+    assert block is not None and block.unrelated == ("src/other.py",)
     assert block.answers() == "d-r1=fixed,d-r2=open"
 
 
@@ -175,7 +175,7 @@ def test_a_changed_path_that_looks_like_none_is_named(path: str, bare: bool) -> 
             f"```fix-check\nfrom: a\nto: b\np1-r1 | fixed | src/fix.py\n{form}\n```\n"
         )
         assert block is not None
-        assert changed.stray(block.unrelated) == ([] if name == "none" else [path]), form
+        assert changed.stray(*block.unrelated) == ([] if name == "none" else [path]), form
     assert called_unrelated(f"**unrelated:** {name}", changed) or name == "none"
 
 
@@ -188,3 +188,43 @@ def test_a_plain_none_names_nothing(value: str) -> None:
         f"unrelated:\n- {value or 'none'}",
     ):
         assert not called_unrelated(form, changed), form
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        *(("None", v) for v in ("`None`", "**None**", "None.", "`None`.", "_None_")),
+        *(("_none", v) for v in ("**_none**", "_none.", "`_none`", "* _none", "**`_none`**")),
+        ("none.", "`none.`"),
+        ("_", "`_`"),
+        ("none", "`none`"),
+    ],
+)
+def test_marks_around_a_name_that_looks_like_none_hide_no_warning(path: str, value: str) -> None:
+    changed = Changed(("src/fix.py", path))
+    keys = ("unrelated:", "**unrelated:**", "**`unrelated:`**", "_unrelated:_", "__unrelated:__")
+    for form in (*(f"{key} {value}" for key in keys), f"unrelated:\n- {value}",
+                 f"unrelated: none\n- {value}", f"**unrelated: {value}**"):  # fmt: skip
+        assert called_unrelated(form, changed), form
+    for form in (f"unrelated: {value}", f"unrelated:\n- {value}\n- docs/own.yaml"):
+        block = parse_fix_check(f"```fix-check\nfrom: a\nto: b\nx | fixed | y\n{form}\n```\n")
+        assert block is not None and path in changed.stray(*block.unrelated), form
+
+
+@pytest.mark.parametrize(
+    "form",
+    ["unrelated:\n- None\n- None", "unrelated: none\n- None\n- `none`", "unrelated: _none_",
+     "unrelated:\n- None\n- docs/own.yaml", "unrelated: _none_\n- docs/own.yaml"],
+)  # fmt: skip
+def test_a_list_of_plain_nones_names_nothing(form: str) -> None:
+    changed = Changed(("src/fix.py", "_", "_none"), ("docs/own.yaml",))
+    block = parse_fix_check(f"```fix-check\nfrom: a\nto: b\nx | fixed | y\n{form}\n```\n")
+    assert block is not None
+    named = changed.apart(*block.unrelated)
+    assert named == (["_none"] if "_none_" in form else [])
+    assert bool(called_unrelated(form, changed)) is bool(named)
+
+
+def test_a_file_in_backticks_that_looks_like_none_is_given_to_its_finding() -> None:
+    assert paths_in("`None`", ["None"]) == ["None"]
+    assert paths_in("`None`", ["src/a.py"]) == []
