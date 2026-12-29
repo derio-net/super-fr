@@ -124,6 +124,9 @@ class StubDriver:
     yes = True
     restart_to: str | None = None
     failed_write = False
+    workspace_prefix = "drive"  # the session watch is seeded with these, as the driver's
+    named: list[str] | None = None
+    watch = None
 
     def __init__(self, target: Path) -> None:
         self.target = target
