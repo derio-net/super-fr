@@ -59214,6 +59214,24 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: wave-operations
+  title: 'Triage experience S3: Follow live waves in Operations'
+  ids:
+  - super-fr#2312
+  rationale: 'Deliver #2312 as the published triage-experience child S3 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Default to Flow by wave,
+    retain Kanban, identify wait owner, CI context, gates and dwell. Use the actual #2291 and #2292 session
+    evidence. Verify in a browser with realistic data and preserve existing links. Leave the PR draft;
+    do not approve or merge.'
+  order: 7
+  wave: 40
+  after:
+  - triage-interactions
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
