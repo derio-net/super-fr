@@ -15,15 +15,15 @@
   `--force`.
 
 The reply decides the outcome: `started: true` is delivered; a refusal of hc's (`blocked`,
-`status_mismatch`, `not_found`, `finished`) and every check before the send are undelivered,
-since nothing was typed; a timeout, another error or another reply is uncertain. A reason
-names terminals, statuses and hc's error kinds only, never what a terminal shows.
+`status_mismatch`, `not_found`, `finished`) and everything that fails before the send are
+undelivered, since nothing was typed; from the send on, a timeout, another error or another
+reply is uncertain. A reason names terminals, statuses and causes in fr's own words
+(`_hc.cause`) only, never what a terminal shows.
 """
 
 from __future__ import annotations
 
 import os
-import subprocess
 from typing import Any
 
 from fr_dispatch.protocols import AlertDelivery, AlertOutcome
@@ -45,7 +45,11 @@ SETTINGS = {
 setting that turns it off (R12)."""
 
 
-class NoTargetError(Exception):
+class NotTypedError(Exception):
+    """Nothing was typed into the orchestrator's terminal, and why: the notice is undelivered."""
+
+
+class NoTargetError(NotTypedError):
     """No terminal to type into, and why: the notice is undelivered. *gone*: the terminal is
     finished or hc has none by that address."""
 
@@ -62,7 +66,7 @@ def _get(address: str) -> dict[str, Any]:
     except _hc.HcError as exc:
         if exc.kind in ("not_found", "finished"):
             raise NoTargetError(f"hc has no terminal {address}", gone=True) from exc
-        why = f"hc could not read terminal {address} ({exc.kind or 'error'})"
+        why = f"hc could not read terminal {address} ({_hc.cause(exc)})"
         raise NoTargetError(why) from exc
     if info.get("state") != "live":
         raise NoTargetError(f"terminal {address} finished", gone=True)
@@ -88,7 +92,7 @@ def _labelled(scope_id: str) -> tuple[list[dict[str, Any]], str | None]:
     try:
         listed = _hc.terminals(_hc._run_hc(["ls", "--label", f"{LABEL}={scope_id}"]))
     except _hc.HcError as exc:
-        raise NoTargetError(f"hc could not list the terminals ({exc.kind or 'error'})") from exc
+        raise NoTargetError(f"hc could not list the terminals ({_hc.cause(exc)})") from exc
     found = []
     for entry in listed:
         address = str(entry.get("address") or "")
@@ -144,8 +148,8 @@ def _fallback(scope_id: str) -> dict[str, Any]:
     return info
 
 
-def _deliver(info: dict[str, Any], text: str) -> tuple[AlertOutcome, str | None]:
-    """R12, then the guarded send: the outcome and, unless delivered, why."""
+def _guarded(info: dict[str, Any], text: str) -> list[str]:
+    """R12: the guarded send's arguments once every check passed; raises `NotTypedError`."""
     address = str(info["address"])
     harness = _agent(info)
     if harness is None:
@@ -154,45 +158,56 @@ def _deliver(info: dict[str, Any], text: str) -> tuple[AlertOutcome, str | None]
     if status not in ("idle", "working", "done"):
         kind = (info.get("status") or {}).get("kind") if status == "blocked" else None
         said = f"{status} ({kind})" if kind else str(status)
-        return "undelivered", f"terminal {address} is {said}: nothing is typed there"
+        raise NotTypedError(f"terminal {address} is {said}: nothing is typed there")
     try:
         empty = hc_session.input_empty(harness, hc_session.read_text(address))
     except _hc.HcError as exc:
-        return "undelivered", f"the screen of terminal {address} could not be read ({exc.kind})"
+        why = f"the screen of terminal {address} could not be read ({_hc.cause(exc)})"
+        raise NotTypedError(why) from exc
     shown = f": a draft, or {SETTINGS[harness]}" if harness in SETTINGS else ""
     if empty is False:
-        return "undelivered", f"the input box of terminal {address} holds text{shown}"
+        raise NotTypedError(f"the input box of terminal {address} holds text{shown}")
     if empty is None:
-        return (
-            "undelivered",
-            f"fr cannot see that the input box of terminal {address} is empty{shown}",
-        )
+        why = f"fr cannot see that the input box of terminal {address} is empty{shown}"
+        raise NotTypedError(why)
     try:
-        guard, why = hc_session.send_guard(address, status, harness)
+        guard, refusal = hc_session.send_guard(address, status, harness)
     except _hc.HcError as exc:
-        return "undelivered", f"terminal {address} could not be read again ({exc.kind})"
-    if why:
-        return "undelivered", f"terminal {address} {why}"
-    args = ["send", address, text] + (["--if", guard] if guard else [])
+        why = f"terminal {address} could not be read again ({_hc.cause(exc)})"
+        raise NotTypedError(why) from exc
+    if refusal:
+        raise NotTypedError(f"terminal {address} {refusal}")
+    return ["send", address, text] + (["--if", guard] if guard else [])
+
+
+def _send(address: str, args: list[str]) -> tuple[AlertOutcome, str | None]:
+    """The send: the outcome and, unless delivered, why. Only a refusal of hc's says that
+    nothing was typed."""
     try:
         reply = _hc._run_hc(args, timeout=SEND_TIMEOUT)
-    except _hc.HcError as exc:
-        if exc.kind in _REFUSALS:
+    except Exception as exc:  # noqa: BLE001 - it may have typed: never sent again
+        if isinstance(exc, _hc.HcError) and exc.kind in _REFUSALS:
             return "undelivered", f"hc refused the send to terminal {address} ({exc.kind})"
-        if isinstance(exc.__cause__, subprocess.TimeoutExpired):
-            return "uncertain", f"hc send to terminal {address} gave no answer in time"
-        return "uncertain", f"hc send to terminal {address} failed ({exc.kind or 'no answer'})"
+        return "uncertain", f"hc send to terminal {address} failed ({_hc.cause(exc)})"
     if reply.get("started") is not True:
         return "uncertain", f"hc send to terminal {address} started no turn"
     return "delivered", None
 
 
 def alert(scope_id: str, text: str) -> AlertDelivery:
-    """Give *text* to scope *scope_id*'s orchestrator; never raises for a refusal."""
+    """Give *text* to scope *scope_id*'s orchestrator; never raises for a failure."""
+    address: str | None = None
     note: str | None = None
     try:
         info, note = target(scope_id)
-        outcome, why = _deliver(info, text)
+        address = str(info["address"])
+        args = _guarded(info, text)
     except NoTargetError as none:  # no valid orchestrator: no terminal is named as one (R14)
         return AlertDelivery("undelivered", str(none), None, none.note or note)
-    return AlertDelivery(outcome, why, str(info["address"]), note)
+    except NotTypedError as held:
+        return AlertDelivery("undelivered", str(held), address, note)
+    except Exception as exc:  # noqa: BLE001 - nothing was typed yet, so it is tried again
+        why = f"the notice was not sent ({_hc.cause(exc)})"
+        return AlertDelivery("undelivered", why, address, note)
+    outcome, failure = _send(address, args)
+    return AlertDelivery(outcome, failure, address, note)

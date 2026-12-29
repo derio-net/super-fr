@@ -519,3 +519,73 @@ def test_no_valid_target_names_no_terminal(
     _own(monkeypatch, "t9")
     got = hc_alert.alert(SCOPE, TEXT)
     assert (got.outcome, got.terminal) == ("undelivered", None)
+
+
+# --- a failure before the send, and its cause (l-errors-r4, r6) -----------------------------------
+
+
+def _breaks(hc: FakeHc, monkeypatch: pytest.MonkeyPatch, call: int, error: Exception) -> None:
+    """The *call*-th hc call of a notice to a done terminal raises *error*: ls, get, read, the
+    second get, send."""
+    real, made = hc.__call__, [0]
+
+    def spy(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        made[0] += 1
+        if made[0] == call:
+            raise error
+        return real(args, timeout=timeout)
+
+    monkeypatch.setattr(_hc, "_run_hc", spy)
+
+
+@pytest.mark.parametrize("call", [1, 2, 3, 4], ids=["ls", "get", "read", "get again"])
+@pytest.mark.parametrize(
+    ("error", "why"),
+    [
+        (BlockingIOError(35, "Resource temporarily unavailable"), "temporarily unavailable"),
+        (ValueError(QUESTION), "ValueError"),
+    ],
+)
+def test_any_failure_before_the_send_is_undelivered_with_its_cause(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch, call: int, error: Exception, why: str
+) -> None:
+    hc.add("t9", "omp-done.json", screen="omp-done.txt")
+    _own(monkeypatch, "t9")
+    _breaks(hc, monkeypatch, call, error)
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert got.outcome == "undelivered" and not hc.sends()
+    assert got.reason is not None and why in got.reason, got.reason
+    assert QUESTION not in got.reason  # an error may quote what a terminal shows (R17)
+
+
+def test_a_failure_of_the_send_itself_is_uncertain(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hc.add("t9", "omp-done.json", screen="omp-done.txt")
+    _own(monkeypatch, "t9")
+    _breaks(hc, monkeypatch, 5, BlockingIOError(35, "Resource temporarily unavailable"))
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert (got.outcome, got.terminal) == ("uncertain", "t9")
+    assert got.reason is not None and "temporarily unavailable" in got.reason
+
+
+@pytest.mark.parametrize("call", [1, 2, 3, 4], ids=["ls", "get", "read", "get again"])
+@pytest.mark.parametrize(
+    ("under", "why"),
+    [
+        (FileNotFoundError(2, "No such file or directory", "hc"), "hc is not on PATH"),
+        (subprocess.TimeoutExpired(["hc"], 60), "no answer in time"),
+    ],
+)
+def test_a_missing_or_silent_hc_is_named(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch, call: int, under: Exception, why: str
+) -> None:
+    """l-errors-r6: neither has a kind of hc's."""
+    hc.add("t9", "omp-done.json", screen="omp-done.txt")
+    _own(monkeypatch, "t9")
+    error = _hc.HcError("hc failed")
+    error.__cause__ = under
+    _breaks(hc, monkeypatch, call, error)
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert got.outcome == "undelivered"
+    assert got.reason is not None and why in got.reason, got.reason
