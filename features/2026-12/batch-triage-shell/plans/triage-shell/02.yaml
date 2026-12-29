@@ -1,0 +1,126 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Overview in place of the Backlog
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - triage-overview
+  - triage-shell-docs
+  - triage-folds-remembered
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - plugins/super-fr/skills/fr-audit/SKILL.md
+  - .opencode/skills/*/SKILL.md
+  - .hermes/skills/fr/*/SKILL.md
+  - docs/explainers/*.md
+  - docs/reference/cli.md
+  - README.md
+  - AGENTS.md
+  - .docs-reviews/*.yaml
+  estimate_lines: 1900
+tasks:
+- number: 1
+  title: The rename (R10, R16)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Red: the registry's `overview` page (title, file, directory, ordered lists of old files and directories); a render writes overview.html and deletes backlog.html and triage.html; the manifest comes from overview/, else backlog/, else board/, with the note; `fr triage backlog` and `render` say the new name and do the same; footer, help and `--open` name Overview; `overview/` is in REF_FILES and DURABLE_DIRS; an older History, Architecture or Issues manifest that names `waves` gives the moved note and no KeyError; the driver writes Overview on a pass and on a quiet pass that owes it. Extend test_tripwire_triage_page_names.py.
+  - id: P2.T1.S2
+    text: |-
+      Green: move the page key and every use the spec's design lists, `render_overview`, `write_overview`, the ports and `overview_only`. Move the unit tests, the seven scenarios and fixtures/epics/triage.py to the new names without weakening what they check.
+  - id: P2.T1.S3
+    text: |-
+      Refactor: no `backlog` is left that means the page; the issue stage and Backlog by tier keep theirs.
+- number: 2
+  title: What needs you and what is next (R11, R12)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Red: section order and default open states; groups by label with two kinds that share a label in one group, order by first row, 5 rows then `Show all <n>` holding the rest, no control at 5 or fewer; Next up at 10 and 11 rows; every row present once; empty states; a manifest that does not name `other-waves` puts it after its entries and the command says so.
+  - id: P2.T2.S2
+    text: |-
+      Green: `OVERVIEW_GENERATED`, the grouped section, the shared show-all control with its fixed ids and `data-remember`, and the `items` of the Overview folds in the spec's table.
+  - id: P2.T2.S3
+    text: |-
+      Refactor: `needs_you` is computed once per render; one function builds a list with a show-all control.
+- number: 3
+  title: Waves (R13, R14, R15)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Red: a wave with a dispatched batch is active, one with none and the no-wave group are not, a finished one is in neither; highest number first; the counts of each stage add up to the wave's batches, `partial` apart, zero counts left out; a batch needs you through its id, its PR and its issue key, once; `wave-panel-<key>` ids and links from History, Origins and Next up; the kind filter under node over both sections; no active wave says so and keeps the toolbar.
+  - id: P2.T3.S2
+    text: |-
+      Green: `active_waves` in views.py, the wave blocks in the folds `waves` and `other-waves`, KIND_FILTER_SCRIPT over both, All batches closed at the bottom.
+  - id: P2.T3.S3
+    text: |-
+      Refactor: the tab code only the waves used is gone from render.py; `tabs()` stays for its other users.
+- number: 4
+  title: Seen in a browser, and the docs (R17)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      Extend tests/scenarios/triage-shell.sh to the overview row and run it. Drive Overview in a real browser at 1440px and 390px wide: every state and interaction the linked rows name. Open every screenshot.
+  - id: P2.T4.S2
+    text: |-
+      Update the fr-triage and fr-audit skills, docs/explainers/fr-triage.md and fr-wave-driver.md, AGENTS.md; run scripts/sync-opencode.py, sync-hermes.py and sync-readme.py; stamp or edit each page `fr docs check --base origin/main` names; add the change fragment (minor) to the feature on the fr branch.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

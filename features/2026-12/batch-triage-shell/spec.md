@@ -219,3 +219,9 @@ ones; they are evidence for other rows, so what they check stays.
 ## Test Plan
 
 Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-triage-shell--triage-shell | `derio-net/super-fr` | `2026-12-batch-triage-shell--triage-shell` | — |

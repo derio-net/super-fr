@@ -1,0 +1,143 @@
+schema_version: 2
+phase:
+  number: 1
+  title: One shell for the six pages, with source dates and remembered sections
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - triage-shell-one-frame
+  - triage-shell-offline
+  - triage-shell-source-dates
+  - triage-folds-remembered
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/triage/fonts/*
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  estimate_lines: 1900
+tasks:
+- number: 1
+  title: The shell and its fonts (R1, R2, R4)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red (this is also the smoke: the first commit is pushed and its fast tier is green): tests/unit/test_triage_shell.py. `page_shell` over a minimal body gives one document with the bar (scope, then the one-line `<nav class="pages">` block), the masthead (title, goal, dates, counts, notes, banner), the body and a footer naming the command; every caller's text is escaped; same inputs give the same bytes; five `@font-face` rules carry `data:font/woff2` URLs whose bytes equal the shipped files; the licence ships beside them; nothing in the document loads from the network (`link`, `src`, `url(http`, `@import`).
+  - id: P1.T1.S2
+    text: |-
+      Green: add packages/fr/src/fr/triage/fonts/ (the five unmodified Latin1 WOFF2 files from the npm packages @ibm/plex-sans and @ibm/plex-mono, Regular, Medium and SemiBold for Sans, Regular and Medium for Mono, plus LICENSE.txt; record package versions in the module docstring) and shell.py (`page_shell`, `Source`, `SHELL_CSS`, the font rules read once through importlib.resources). Check a built wheel holds the fonts and the licence.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: shell.py depends on components.py for tokens, nav and scripts, and no renderer depends on another renderer for chrome.
+- number: 2
+  title: All six pages through the shell (R1, R2, R3)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: a parametrised test renders the six pages from the shared fixtures and asserts the same bar markup (but for the current link), one `<h1>`, the goal, one footer form, `data-scope` and `data-page` on `body`, the same shell CSS, and that no renderer module holds `<!DOCTYPE`, `<head>` or `fonts.googleapis`. The published Batches copy keeps a bar with no links. `refresh_navs` still updates a page an older fr wrote.
+  - id: P1.T2.S2
+    text: |-
+      Green: move render.py, kanban_render.py, history.py, origins.py and architecture.py to `page_shell`; delete `FONTS`, `BASE_CSS`, `CHROME_CSS`, `GUTTER_CSS`, `rendered_by` and each repeated base rule. Layout as the spec's design says: children capped at 1600px, `.wide` for the two boards, prose at 80 characters, `--bar` and `--local`, `overflow-x: clip`, page-own sticky bars one line high, `scroll-padding-top`, the phone bar on one line with the current link scrolled into view.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: what is left in each renderer's CSS is that page's own; a rule two pages repeat is in the shell or in components.py.
+- number: 3
+  title: Source dates and ages (R5, R6)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: each page's sources by their fixed names, in order, exact UTC text inside `<time datetime>`; `never` and an unreadable time as plain text with no `<time>`; `ranking` as a date. AGE_SCRIPT under node with a fixed clock: seconds, minutes, hours, days, a UTC day boundary, a time a minute and more in the future shows no age, and the text changes when the clock moves.
+  - id: P1.T3.S2
+    text: |-
+      Green: `Source` rendering and `AGE_SCRIPT` in shell.py; History takes its latest snapshot's time, Origins its own facts' time.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: one function spells a moment (`when`), and no page formats a masthead date itself.
+- number: 4
+  title: Remembered sections (R7, R8, R9)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: `fold(items=)` writes `data-rev`, equal for the same set in any order. FOLD_SCRIPT under node with stub elements and storage: closing and opening survive a reload; a rerender with another set marks a closed section and leaves it closed; opening clears the mark; the first visit marks nothing; a hash link opens a closed section and does not change what is stored; an inner section counts as seen only when what is around it is open; two scopes and two pages do not share a key; a storage that throws changes nothing.
+  - id: P1.T4.S2
+    text: |-
+      Green: the script and the `items` of the Issues, Origins and History folds in the spec's table; `data-remember` and the ids `wave-time-<wave key>` on the Batches page's blocks. The mark is the word `changed`.
+  - id: P1.T4.S3
+    text: |-
+      Refactor: FOLD_SCRIPT is one script for folds, remembered blocks and hash links; the Batches page's own storage code keeps only cards, cutoff and scroll.
+- number: 5
+  title: Seen in a browser
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Render the six pages from fixture state into a scratch directory and drive them in a real browser at 1440px, 2200px and 390px wide, light and dark: every state and interaction the four linked rows name. Open every screenshot. Fix what it shows and add a test for each defect a test can catch.
+  - id: P1.T5.S2
+    text: |-
+      Write tests/scenarios/triage-shell.sh for these four rows as the spec's Verification says, register it in tests/integration/test_scenarios.py and run it.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
