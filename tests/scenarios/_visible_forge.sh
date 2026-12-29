@@ -4,7 +4,9 @@
 # clone of a bare remote with batch b1's branch, and start the fake REST forge of
 # merge-train-label-gate (one issue, #1074, and b1's PR, #1080) in $FAKE_FORGE, so a real
 # `fr triage batch drive` pass runs against it. Sets `repo` and `state`; defines `drive`, which
-# runs one `--once --yes` pass into `out` (RC its exit code).
+# runs one `--once --yes` pass into `out` (RC its exit code), and `pass_ok`, which accepts only
+# a pass's documented codes (0 acted or done, 3 nothing to do but wait), with no traceback and
+# no failed show step: showing never changes a pass's result (R6, R8).
 visible_forge() {
   local world="$1" bare origin seed config
   repo=derio-net/super-fr
@@ -48,4 +50,14 @@ EOF
 drive() {
   run_fr out triage batch drive --once --yes --keep-sessions --repo "$repo" --dir "$state" \
     --checkout "$repo=$PWD"
+  pass_ok
+}
+
+pass_ok() {  # the last pass's RC and out
+  case "$RC" in
+    0 | 3) ;;
+    *) printf '%s\n' "$out" >&2; fail "a driver pass exited $RC (0 or 3 expected)" ;;
+  esac
+  refuse_grep "Traceback" "$out" "a driver pass printed a traceback"
+  refuse_grep "no worker was shown in a tab" "$out" "the show step failed"
 }

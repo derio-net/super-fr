@@ -57,7 +57,16 @@ mkdir -p "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME
 APP=""
 OURS=""  # set once the core is proven ours: only then is it stopped
 world=""  # set once the walk made it: an inherited `world` is never removed
+n=0  # the hidden runs so far: the last one's output is evidence when the walk fails
 cleanup() {
+  local rc=$?
+  if [ "$rc" -ne 0 ] && [ -d "$root" ]; then  # the evidence, before it is removed
+    for log in "$root/app.log" "$root/run.$n"; do
+      [ -s "$log" ] || continue
+      echo "--- the end of $(basename "$log"):" >&2
+      tail -n 30 "$log" | sed "s#$HOME#~#g" >&2
+    done
+  fi
   if [ -n "$OURS" ]; then
     for t in $(hc ls --json 2>/dev/null | jq -r '.terminals[].address' 2>/dev/null); do
       hc kill "$t" >/dev/null 2>&1
@@ -117,7 +126,6 @@ export FAKE_FORGE='$FAKE_FORGE' GIT_CONFIG_GLOBAL='$GIT_CONFIG_GLOBAL' COLUMNS=2
 export FR_SKIP_MIGRATION=1 GIT_TERMINAL_PROMPT=0 FRHV_MODEL='$MODEL'
 export FR_HERDR_CACHE_DIR='$root/cache' FR_TRIAGE_LOCK_DIR='$root/cache/locks' XDG_CACHE_HOME='$root/x'
 EOF
-n=0
 hidden() {  # hidden <command...>: run it in a new hidden child of $P; its output in `out`
   n=$((n + 1))
   local log="$root/run.$n" rc="$root/rc.$n" t
@@ -129,6 +137,11 @@ hidden() {  # hidden <command...>: run it in a new hidden child of $P; its outpu
   [ -f "$rc" ] || fail "the hidden driver $t did not end within 300 seconds"
   out="$(cat "$log")"; RC="$(cat "$rc")"
   hc rm "$t" >/dev/null 2>&1
+}
+walk_drive() {  # one real driver pass, hidden; only its documented exit codes pass (R6, R8)
+  hidden fr triage batch drive --once --yes --keep-sessions --repo "$repo" --dir "$state" \
+    --checkout "$repo=$fix"
+  pass_ok
 }
 cat > "$root/dispatch.py" <<'EOF'
 """Dispatch batches through the installed herdr-core runner, then show them together."""
@@ -224,7 +237,7 @@ batches:
   - {id: b2, title: b2, ids: ["super-fr#1075"], wave: 1, events: [{kind: dispatch, at: $(date -u +%FT%TZ), runner: herdr-core, handle: $B2, branch: feat/batch-b2}]}
   - {id: b3, title: b3, ids: ["super-fr#1076"], wave: 1, events: [{kind: dispatch, at: $(date -u +%FT%TZ), runner: herdr-core, handle: $B3, branch: feat/batch-b3}]}
 EOF
-hidden fr triage batch drive --once --yes --keep-sessions --repo "$repo" --dir "$state" --checkout "$repo=$fix"
+walk_drive
 echo "$out" | tail -5
 same_focus; unchanged
 [ "$(tabs)" = "$before_tabs" ] || fail "a driver pass opened or closed a tab"
@@ -240,7 +253,7 @@ herdr-app do terminal.park --terminal "$B1" >/dev/null || fail "park"
 sleep 2
 [ "$(tab_of "$B1")" = null ] || fail "the park left $B1 in a tab"
 FOCUS="$(focus)"
-hidden fr triage batch drive --once --yes --keep-sessions --repo "$repo" --dir "$state" --checkout "$repo=$fix"
+walk_drive
 [ "$(tab_of "$B1" | jq -r .name)" = "b1 #1074" ] || fail "the parked worker is not back in a named tab: $(tab_of "$B1")"
 same_focus; unchanged
 echo "check 5: the parked worker $B1 is back in $(tab_of "$B1"); checks 2 and 3 hold"
@@ -276,7 +289,7 @@ sleep 2
 FOCUS="$(focus)"
 printf '  - {id: b4, title: b4, ids: ["super-fr#1077"], wave: 1, events: [{kind: dispatch, at: %s, runner: herdr-core, handle: %s, branch: feat/batch-b4}]}\n' \
   "$(date -u +%FT%TZ)" "$B4" >> "$state/judgements.yaml"
-hidden fr triage batch drive --once --yes --keep-sessions --repo "$repo" --dir "$state" --checkout "$repo=$fix"
+walk_drive
 [ "$(tab_of "$B4" | jq -r .name)" = "b4 #1077" ] || fail "the next pass did not show $B4: $(tab_of "$B4")"
 same_focus; unchanged
 echo "check 7: with no window the dispatch said why with \`hc attach $B4\`; the window back, the next pass showed it in $(tab_of "$B4")"
