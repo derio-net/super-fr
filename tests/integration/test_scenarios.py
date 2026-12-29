@@ -147,6 +147,34 @@ def test_herdr_core_recover(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-core-recover", installed, tmp_path)
 
 
+def test_herdr_core_visible(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: workers shown in named tabs by dispatch and every driver pass, kept off,
+    parked and crashed, with no window, against a stub hc and a stub herdr-app."""
+    _scenario("herdr-core-visible", installed, tmp_path)
+
+
+def test_herdr_visible_live_without_herdr_app_is_owed_and_starts_nothing(tmp_path: Path) -> None:
+    """The live walk never passes without a window: with no herdr-app on PATH it says the walk
+    is owed, exits 3 and runs no hc (a stub hc here records any call)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "hc-calls"
+    for name in ("hc", "omp"):
+        stub = bin_dir / name
+        stub.write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\n')
+        stub.chmod(0o755)
+    env = {"PATH": f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin", "HOME": str(tmp_path)}
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "herdr-visible-live.sh")],
+        cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, start_new_session=True,
+        capture_output=True, text=True, timeout=30,
+    )  # fmt: skip
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert "OWED" in done.stdout and "no herdr-app on PATH" in done.stdout
+    assert "ok: herdr-visible-live" not in done.stdout
+    assert not calls.exists(), calls.read_text()
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -258,6 +286,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-core-sessions",
         "herdr-core-restart",
         "herdr-core-recover",
+        "herdr-core-visible",
+        "herdr-visible-live",
         "omp-stamps",
         "omp-extension",
         "omp-install",
