@@ -334,10 +334,14 @@ you start the workflow by hand. The script:
 CI runs the same build on every pull request (the `site-build` job). So a page that does not
 render, or that links to nothing, fails before merge.
 
-The job also checks the writing on every page. Long sentences, long steps and a high
-average sentence length produce warnings. They do not block a merge. Other errors still
-fail the check. When you next edit a page, look at its warnings in the job log and
-split sentences where that makes the page clearer.
+The job also checks the writing. Guides and reference pages get warnings for long
+sentences and steps. Explainers get warnings for long sentences and a high page
+average. The landing page skips the writing check. The essay `why-fr.md` follows
+a standard without length limits.
+
+Length warnings do not block a merge. Other errors still fail the check. When you
+next edit a page, look at its warnings in the job log and split sentences where that
+makes the page clearer.
 
 ### Article navigation and illustrations
 
