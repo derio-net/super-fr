@@ -222,9 +222,10 @@ def _git_quoted(path: str, *, ascii_only: bool) -> str:
 
 def printed(path: str) -> str:
     """`path` on a line of its own, in a spelling `paths_in` reads, and in quotes when a line
-    that names it could be read as calling something unrelated."""
+    that names it could be read as calling something unrelated, or its name as `none`."""
     plain = path.isprintable() and path == path.strip() and path[:1] not in ("-", '"', "`")
     plain = plain and (WORD not in path.lower() or _PLAIN_PATH.fullmatch(path) is not None)
+    plain = plain and not _plain(path)
     return path if plain else _git_quoted(path, ascii_only=False)
 
 
@@ -360,9 +361,12 @@ def called_unrelated(text: str, changed: Changed) -> list[str]:
     for entry in _entries(text):
         over, above = above, None
         if entry.key == WORD:
-            given = (entry.value.strip(" \t*_"), *entry.items)
-            value = ", ".join(v for v in given if not _plain(v))
-            if any(path not in changed.own for path in paths_in(value, known)):
+            given = [v for v in (entry.value, *entry.items) if v != "none"]
+            value = ", ".join(v.strip(" \t*_") for v in given if not _plain(v))
+            # A changed file may be called `_none` or `None`: its own name is no plain none.
+            bare = (re.sub(r"^\*{1,2}\s*", "", v) for v in given)  # after `**unrelated:**`
+            literal = any(changed.stray(v) for v in (*given, *bare))
+            if literal or any(path not in changed.own for path in paths_in(value, known)):
                 found.append(" ".join((entry.line, *entry.listed)))
             else:
                 above = entry
@@ -442,8 +446,11 @@ def _parsed(body: str, closed: bool) -> CheckBlock:
             elif entry.key == "to":
                 end = commit
             else:
-                items = [item for item in entry.items if not is_none(item)]
-                value = "" if items or entry.value == "none" else entry.value
+                # Only the word as the brief writes it is dropped here: `None` may be a file.
+                items = [item for item in entry.items if item != "none"]
+                value = entry.value
+                if value == "none" or (items and is_none(value)):
+                    value = ""
                 unrelated = ", ".join(filter(None, (unrelated, value, *items)))
             continue
         parts = [p.strip() for p in line.split("|", 2)]

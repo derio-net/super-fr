@@ -527,6 +527,31 @@ def test_a_warning_stands_until_its_checker_answers_validly(
     _ok(resolve())
 
 
+@pytest.mark.parametrize("name", ["_none", "None"])
+@pytest.mark.parametrize("form", ["unrelated: {name}", "unrelated:\n- {name}"])
+def test_a_changed_file_named_like_none_is_a_warning(phase: Flow, name: str, form: str) -> None:
+    start, end = _opened(phase, {FIX: "1\n", name: "1\n"})
+    head = (f"from: {start}", f"to: {end}")
+    said = form.format(name=name)
+    _wrote(phase, "checker-1", *head, f"{{first}} | done | {FIX}", said)
+    _wrote(phase, "checker-2", *head, f'{{first}} | fixed | {FIX}, "{name}"', "unrelated: none")
+    resolve = lambda: phase.resolve(findings=_fixed(phase))  # noqa: E731
+    _refused(phase, resolve, SAYS["unclear"], "checker-1", said.replace("\n", " "))
+    phase.session.resume("checker-1", "correct it")
+    line = f'{phase.first} | fixed | {FIX}, "{name}"'
+    phase.session.answer("checker-1", phase.check_return(start, end, [line]))
+    _ok(resolve())
+
+
+@pytest.mark.parametrize("form", ["unrelated: none", "unrelated:\n- none"])
+def test_a_plain_none_stays_one_beside_a_file_named_like_it(phase: Flow, form: str) -> None:
+    start, end = _opened(phase, {FIX: "1\n", "_none": "1\n"})
+    head = (f"from: {start}", f"to: {end}")
+    _wrote(phase, "checker-1", *head, f"{{first}} | done | {FIX}", form)
+    _wrote(phase, "checker-2", *head, f'{{first}} | fixed | {FIX}, "_none"', form)
+    _ok(phase.resolve(findings=_fixed(phase)))
+
+
 @pytest.mark.parametrize("where", ["never closed", "opening line", "closing line"])
 def test_a_warning_beside_a_fence_holds_the_round(phase: Flow, where: str) -> None:
     start, end = _with_other(phase)

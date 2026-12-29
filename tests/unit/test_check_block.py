@@ -155,7 +155,36 @@ def test_a_path_that_holds_the_word_is_taken_out_only_where_it_is_one(
 @pytest.mark.parametrize(
     "path",
     ["src/unrelated.py", "app/[unrelated]/page.tsx", "src/unrelated(1).py", "src/unrelated,x.py",
-     "unrelated-files", "src/my unrelated file.py", "is unrelated", "unrelated"],
+     "unrelated-files", "src/my unrelated file.py", "is unrelated", "unrelated", "_none", "None"],
 )  # fmt: skip
 def test_a_path_written_as_the_brief_lists_it_says_nothing(path: str) -> None:
     assert not called_unrelated(f"note | {printed(path)}", Changed((path,)))
+
+
+@pytest.mark.parametrize("bare", [False, True])
+@pytest.mark.parametrize(
+    "path", ["_none", "None", "_none_", "*none*", "none.", ".none", "_", "NONE", "none"]
+)
+def test_a_changed_path_that_looks_like_none_is_named(path: str, bare: bool) -> None:
+    """Written as the brief lists it, and bare too, unless that is the word `none` itself."""
+    name, changed = path if bare else printed(path), Changed(("src/fix.py", path))
+    forms = (f"unrelated: {name}", f"unrelated:\n- {name}", f"unrelated:\n{name}")
+    for form in (*forms, f"unrelated: none\n- {name}"):
+        assert bool(called_unrelated(form, changed)) is (name != "none"), form
+        block = parse_fix_check(
+            f"```fix-check\nfrom: a\nto: b\np1-r1 | fixed | src/fix.py\n{form}\n```\n"
+        )
+        assert block is not None
+        assert changed.stray(block.unrelated) == ([] if name == "none" else [path]), form
+    assert called_unrelated(f"**unrelated:** {name}", changed) or name == "none"
+
+
+@pytest.mark.parametrize("value", ["none", "None", "`none`", "NONE.", "_none_", ""])
+def test_a_plain_none_names_nothing(value: str) -> None:
+    changed = Changed(("src/fix.py", "src/other.py"))
+    for form in (
+        f"unrelated: {value}",
+        f"**unrelated:** {value}",
+        f"unrelated:\n- {value or 'none'}",
+    ):
+        assert not called_unrelated(form, changed), form
