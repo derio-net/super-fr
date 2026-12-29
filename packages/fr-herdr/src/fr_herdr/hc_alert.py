@@ -149,7 +149,7 @@ def _deliver(info: dict[str, Any], text: str) -> tuple[AlertOutcome, str | None]
     except _hc.HcError as exc:
         return "undelivered", f"the screen of terminal {address} could not be read ({exc.kind})"
     if empty is False:
-        return "undelivered", f"a draft is in the input box of terminal {address}"
+        return "undelivered", f"the input box of terminal {address} holds text (a draft or a prediction)"
     if empty is None:
         return "undelivered", f"fr cannot see that the input box of terminal {address} is empty"
     try:

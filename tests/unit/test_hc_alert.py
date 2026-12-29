@@ -245,6 +245,7 @@ def test_a_labelled_terminal_that_carries_a_batch_item_is_never_the_target(
         ("omp", "omp-question.txt", True),  # blank with a form open: the status decides
         ("omp", "omp-draft-box.txt", False),
         ("omp", "omp-draft.txt", False),
+        ("omp", "omp-prediction.txt", False),  # its prediction reads as text: never typed over
         ("omp", "omp-ready.txt", None),  # omp 19.7's hint, the same
         ("claude", "claude-empty-box.txt", True),
         ("claude", "claude-suggestion.txt", None),  # a suggestion reads as text

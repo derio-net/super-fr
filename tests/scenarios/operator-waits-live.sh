@@ -93,7 +93,12 @@ while read -r bid item name; do
   printf -v "t_$bid" %s "$name"
 done < <("$PY" "$HELPER" names)
 sleep 2
-for t in orch "$t_asks" "$t_allow" "$t_peer"; do
+# omp's composer predicts the next prompt into its box, and plain text cannot tell that from a
+# draft, so fr types nothing while one shows (R12). The walk's orchestrator runs with them off.
+printf 'composer:\n  predictions: false\n' > "$work/orchestrator.yml"
+hc send orch "omp --model $MODEL --config $work/orchestrator.yml" >/dev/null 2>&1 ||
+  fail "launch omp in orch"
+for t in "$t_asks" "$t_allow" "$t_peer"; do
   hc send "$t" "omp --model $MODEL" >/dev/null 2>&1 || fail "launch omp in $t"
 done
 for t in orch "$t_asks" "$t_allow" "$t_peer"; do waitfor "$t" idle 120; done
@@ -198,7 +203,7 @@ hc keys orch m y space d r a f t >/dev/null || fail "type the draft"
 sleep 1
 [ "$(box)" = False ] || fail "check 3: fr does not see the draft"
 at "$latest" 310
-said_for "reminder notice undelivered: a draft" 30
+said_for "reminder notice undelivered: the input box of terminal $orch holds text" 30
 sleep 4
 [ "$(notices)" = 1 ] || fail "check 3: a notice was typed over the draft"
 [ "$(box)" = False ] && hc read orch --json | field text | grep -q "my draft" ||

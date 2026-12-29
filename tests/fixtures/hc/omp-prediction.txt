@@ -1,0 +1,24 @@
+
+                                                                                    ████████████
+                                                                                       ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                                                       ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                                                       ▒▒  ██                  █
+                                                                                           ██       v19.8.16
+
+                                                                  Tip: Say `workflowz` in your message to drive the task with parallel
+                                                                             subagents in eval — watch it glow as you type
+
+ Connected to MCP server: context7.
+
+
+ You are a test orchestrator in a disposable walk. Each message that starts with 'fr driver' is a notice: reply to it with the single word noted. Never use a tool. Reply now with the single word
+ ready.
+
+
+ ready
+  713ms · 8 tok · <$0.01 this turn
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ fr driver: ready
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 󰵗 · 󰪣 Haiku 5.5 ·  owa-p2-p4/work ·  32.8%/100K 󰁨 · 󰙺 0.00
