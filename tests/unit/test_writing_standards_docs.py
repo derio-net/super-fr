@@ -287,8 +287,9 @@ def test_real_checker_fails_a_page_and_reads_the_terms_file(tmp_path: Path) -> N
             ("docs/guide.md", "5", "sentence_length"),
             ("docs/reference/ref.md", "5", "sentence_length"),
             ("docs/explainers/good.md", "1", "average_sentence_length"),
-            ("docs/explainers/good.md", "5", "long_sentence"),
         }
+        # The existing explainer suggestions stay in the log, not the annotations.
+        assert "WARN: docs/explainers/good.md:5: long_sentence:" in output
 
     (repo / ".writing-standard-terms").unlink()
     unlisted = _real_run(repo)

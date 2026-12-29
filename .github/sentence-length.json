@@ -5,7 +5,7 @@
       "severity": "warning",
       "pattern": [
         {
-          "regexp": "^WARN: (docs/.+\\.md):(\\d+): ((?:sentence_length|average_sentence_length|long_sentence): .+)$",
+          "regexp": "^WARN: (docs/.+\\.md):(\\d+): ((?:sentence_length|average_sentence_length): .+)$",
           "file": 1,
           "line": 2,
           "message": 3
