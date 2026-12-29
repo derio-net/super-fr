@@ -145,6 +145,13 @@ signer. Each line is in OpenSSH's allowed-signers form and limited to the grant 
 operator namespaces="fr-worker-grant" ssh-ed25519 AAAA…
 ```
 
+The line ends at the key. A `.pub` file adds a comment after it (`you@laptop`), and fr refuses
+a line that keeps it. This prints your line without the comment:
+
+```bash
+printf 'operator namespaces="fr-worker-grant" %s\n' "$(cut -d' ' -f1,2 ~/.ssh/id_ed25519.pub)"
+```
+
 Add your line through a reviewed pull request to `fr-config`. fr reads the list only while
 github.com enforces the pull-request rule on that branch. It reads it only at the tip github.com
 reports for it. So a proxy or an owner's local copy cannot add a signer. The rule is the limit,
