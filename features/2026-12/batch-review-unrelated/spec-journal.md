@@ -146,3 +146,10 @@ run_kind: candidate
 ### s6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2303] · resolves s6: An answer whose fix-check block names no round is read as the agent's whole review
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2303.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-29T01:38:07+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the candidate walk replays every reported form against the installed build before merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)

@@ -4,10 +4,13 @@ captures:
 - host: h-e07b64d9
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-28T17:56:48+00:00'
+  captured_at: '2026-12-29T01:38:07+00:00'
   at:
   - resolve:brainstorm
+  - deliver
   sessions:
+  - session: c3a22ece-62bc-47fe-bde1-de7f990511af
+    unavailable: reader failed
   - session: c3a22ece-62bc-47fe-bde1-de7f990511af
     role: main
     models:
