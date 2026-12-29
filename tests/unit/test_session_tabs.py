@@ -414,11 +414,13 @@ def test_an_adopt_whose_forge_write_fails_still_shows_its_worker(
     tmp_path, gh, _, checkout, rename = adopt_world
     runner = AdoptPresenting()
     monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
+    real = batch_adopt._forge_writes
     monkeypatch.setattr(batch_adopt, "_forge_writes", lambda *a: ["super-fr#577: HTTP 502"])
     gh.remote_branches.discard((REPO, "feat/hand-started"))
     code, out = _adopt(tmp_path, *_args("--yes"))
     assert code == 1 and "mark every member" in out, out
     assert runner.shown == [[(ITEM, "lifecycle #577 #575")]]
+    monkeypatch.setattr(batch_adopt, "_forge_writes", real)
     code, out = _adopt(tmp_path, *_args("--yes"))  # the re-run finishes it, and shows again
     assert code == 0, out
     assert len(runner.shown) == 2

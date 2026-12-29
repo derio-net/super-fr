@@ -722,6 +722,7 @@ def _record_missing(
     )
     after = _with_event(judgements, batch, event)
     ports.write(target, after, facts, read=judgements.batches)
+    show_batch(ports, runner, facts, _find(ports, after, batch.id))  # R9: the recorded run
     _report_forge_writes(
         ports,
         _forge_writes(ports, client, owner_repo, _find(ports, after, batch.id), probe.id),
@@ -980,11 +981,13 @@ def dispatch_batch(
             code=1,
         )
     dispatched = _after(event)
+    if not read_errors:  # `batch dispatch` itself: a driver pass shows its workers at its end
+        # R9: once the event is saved, before the forge writes, which may stop the command;
+        # showing is soft and changes neither them nor their exit code.
+        show_batch(ports, runner, facts, _find(ports, dispatched, batch.id))
     _report_forge_writes(
         ports,  # 6.7
         _forge_writes(ports, client, owner_repo, _find(ports, dispatched, batch.id), item.id),
         batch,
     )
     ports.console(f"dispatched batch {batch.id}", markup=False)
-    if not read_errors:  # `batch dispatch` itself: a driver pass shows its workers at its end
-        show_batch(ports, runner, facts, _find(ports, dispatched, batch.id))  # R9
