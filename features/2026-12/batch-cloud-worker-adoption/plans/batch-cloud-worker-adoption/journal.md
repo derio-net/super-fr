@@ -768,3 +768,11 @@ op: list-signer
 result: done
 reason: applied by fr ops apply; check passed after
 phase: pre-merge
+
+<!-- fr:journal kind=op scope=plan id=op-protect-signers-1 created=2026-12-29T12:42:21+00:00 -->
+### op-protect-signers-1 · op · op protect-signers: done
+
+op: protect-signers
+result: done
+reason: applied by fr ops apply; check passed after
+phase: pre-merge
