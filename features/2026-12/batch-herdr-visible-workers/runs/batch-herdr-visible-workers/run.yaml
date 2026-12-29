@@ -3,7 +3,7 @@ run: 2026-12-batch-herdr-visible-workers
 workflow: fr-goal-light@2
 branch: feat/batch-herdr-visible-workers
 started: '2026-12-29T07:23:26+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -468,8 +468,10 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10
           fix_checks: 1:FixCheckerOne:ae76ce38b155..7fdea9c5954f
   journal-check:
-    state: running
-    at: '2026-12-29T10:11:20+00:00'
+    state: done
+    at: '2026-12-29T10:11:30+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -514,6 +516,10 @@ steps:
             predecessor: 0cfc9bc5933269f19cfa6c87f9df1a41b5115c28d1d30df72c369cd77a80054b
             revision: 3706a8ca935da26719f475ad389904986709481a922f50d40f94fd501dcebbdd
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2026-12-29T10:11:30+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
