@@ -59337,6 +59337,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: history-comparison
+  title: 'Triage experience S10: Compare waves and search the archive'
+  ids:
+  - super-fr#2319
+  rationale: 'Deliver #2319 as the published triage-experience child S10 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Compare measured waves
+    or periods, retain coverage and context on return and do not read missing values as zero. Verify in
+    a browser with realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  order: 14
+  wave: 40
+  after:
+  - history-timeline
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
