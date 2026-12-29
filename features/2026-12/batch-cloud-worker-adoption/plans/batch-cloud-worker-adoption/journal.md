@@ -826,3 +826,8 @@ result: proof
 reason: Fresh session on the batch branch, fr 11.12.0 from the pre-release; isolation refused, worker ended BLOCKED with a grant request; one test Edit was refused by the hook; nothing changed
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=discovery scope=plan id=walk-1-main-hooks created=2026-12-29T16:04:11+00:00 -->
+### walk-1-main-hooks · discovery · First live walk: the Cloud session ran main's hooks, not the pre-release's
+
+The walk on 8b2ee14a31 stopped at observe-adoption. The grant was signed and adopted (mode granted), then the hooks refused every shell command and the edit. Claude Code had re-fetched the plugin marketplace from GitHub main at about the session's start, and main's hooks do not know grants. The setup script now registers the marketplace as the pre-release checkout (3fe94597b7), reproduced with the claude CLI; a real session start is still to be shown. The ops now prove the hooks before signing. A first session on another branch made an ordinary worktree and needed no grant, as designed. The product side is derio-net/super-fr#2331.
