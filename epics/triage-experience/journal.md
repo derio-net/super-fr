@@ -35,3 +35,8 @@ The operator resolved fr-operations Q3 (D3): initiatives can be prioritised befo
 ### import-discovery · decision · Automatic local initiative discovery
 
 The operator resolved fr-operations Q4 (D4): show new wayfinding charts automatically as unranked initiatives on the local Roadmap. This neither publishes issues nor authorises delivery.
+
+<!-- fr:journal kind=decision scope=epic id=import-dependencies created=2026-12-29T08:10:29+00:00 imported=epic:fr-operations#proposed-dependencies -->
+### import-dependencies · decision · Separate suggested and declared dependencies
+
+The operator resolved fr-operations Q5 (D5): the Product Owner, Architect and Orchestrator can suggest links. Keep them distinct with reasons and provenance; only confirmed, applicable prerequisites constrain execution.
