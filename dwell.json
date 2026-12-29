@@ -1,16 +1,6 @@
 {
   "schema": 1,
   "batches": {
-    "epic-parent-offer": {
-      "column": "proposed",
-      "column_since": "2026-12-29T21:54:51.650204Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-12-29T21:54:51.650204Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "epic-relationships": {
       "column": "proposed",
       "column_since": "2026-12-29T21:54:51.650204Z",
@@ -81,6 +71,76 @@
           "first_seen": false
         }
       ],
+      "truncated": false
+    },
+    "follow-delivery": {
+      "column": "waiting",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "history-comparison": {
+      "column": "waiting",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "history-timeline": {
+      "column": "waiting",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "issue-filters": {
+      "column": "waiting",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "origins-freshness": {
+      "column": "waiting",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "roadmap-lifecycle": {
+      "column": "waiting",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "roadmap-priority": {
+      "column": "waiting",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
       "truncated": false
     },
     "triage-interactions": {
@@ -7320,6 +7380,16 @@
       "intervals": [],
       "truncated": false
     },
+    "architecture-coverage": {
+      "column": "done",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": null,
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "archive-repair-scope": {
       "column": "done",
       "column_since": "2026-11-28T13:42:47.572419Z",
@@ -7468,6 +7538,24 @@
       "wait_since": "2026-11-28T13:42:47.572419Z",
       "wait_first_seen": true,
       "intervals": [],
+      "truncated": false
+    },
+    "epic-parent-offer": {
+      "column": "done",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": false,
+      "wait": null,
+      "wait_since": "2026-12-29T22:14:32.763471Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-29T21:54:51.650204Z",
+          "end": "2026-12-29T22:14:32.763471Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "forge-honesty": {
@@ -7804,6 +7892,16 @@
       "column_first_seen": true,
       "wait": null,
       "wait_since": "2026-11-28T13:42:47.572419Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "roadmap-dependencies": {
+      "column": "done",
+      "column_since": "2026-12-29T22:14:32.763471Z",
+      "column_first_seen": true,
+      "wait": null,
+      "wait_since": "2026-12-29T22:14:32.763471Z",
       "wait_first_seen": true,
       "intervals": [],
       "truncated": false
