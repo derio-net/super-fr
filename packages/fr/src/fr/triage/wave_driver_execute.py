@@ -61,7 +61,7 @@ from fr.triage.model import (
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
-from fr.triage.session_tabs import show_pass
+from fr.triage.session_tabs import failure, show_pass
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
 from fr.triage.wave_driver_reads import _closeout_head
@@ -177,7 +177,9 @@ class ExecuteMixin(DriverState):
                 self._tabs_said, self._report_once,
             )  # fmt: skip
         except Exception as exc:  # noqa: BLE001 - upkeep, never the pass's work
-            self._report_once(f"tabs\0{exc}", f"no worker was shown in a tab this pass: {exc}")
+            self._report_once(
+                f"tabs\0{exc}", f"no worker was shown in a tab this pass: {failure(exc)}"
+            )
 
     def _run_pass(self) -> tuple[bool, Summary, list[str]]:
         """One pass: re-collect, decide, act (with --yes) or print the plan.

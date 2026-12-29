@@ -121,6 +121,12 @@ def new_lines(views: Mapping[str, Any], said: Said) -> list[str]:
     return out
 
 
+def failure(exc: BaseException) -> str:
+    """An error as a warning says it: its type, then its words (`KeyError: 'address'` says
+    nothing without the type)."""
+    return f"{type(exc).__name__}: {exc}"
+
+
 def show(ports: DriverPorts, runner: object, items: Sequence[Any], said: Said) -> list[str] | None:
     """Ask *runner* to show *items*; the lines to say, or None when it has no protocol for it
     (silent). Raises what the runner raised."""
@@ -148,7 +154,8 @@ def show_pass(
             lines = show(ports, runner, items, said)
         except Exception as exc:  # noqa: BLE001 - showing is upkeep, never the pass's work
             report_once(
-                f"tabs\0{name}\0{exc}", f"runner `{name}` could not show its workers: {exc}"
+                f"tabs\0{name}\0{exc}",
+                f"runner `{name}` could not show its workers: {failure(exc)}",
             )
             continue
         for line in lines or ():
@@ -169,7 +176,9 @@ def show_batch(ports: DriverPorts, runner: object, facts: Facts, batch: Batch) -
             else None
         )
     except Exception as exc:  # noqa: BLE001 - the command's work is done and recorded
-        ports.err_console(f"warning: could not show batch {batch.id}'s worker: {exc}", markup=False)
+        ports.err_console(
+            f"warning: could not show batch {batch.id}'s worker: {failure(exc)}", markup=False
+        )
         return
     for view in (views or {}).values():
         if view.visible:
