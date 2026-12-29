@@ -262,8 +262,8 @@ def classify(
         void += [(a, why) for a, *_ in judged]
     raised = tuple((f.id, f.scope) for f in findings if f.check and f.check.opened == round_.opened)
     if void:
-        # What a checker calls unrelated is that one's to correct, not a wider round's.
-        warned = bool(unclear) or any(_strays(b, changed, v) for _a, b, (v, _u, _m), _n in judged)
+        # What another checker calls unrelated is that one's to correct, not a wider round's.
+        others = {a for a, _w in unclear} - {a for a, _w in void}
         unnamed = [
             f.id
             for f in findings
@@ -271,7 +271,7 @@ def classify(
         ]
         return Standing(
             "void", round_, _once(w for _a, w in void), _once(a for a, _w in void),
-            raised=raised, unnamed=() if merges or warned else tuple(sorted(unnamed)),
+            raised=raised, unnamed=() if merges or others else tuple(sorted(unnamed)),
             blocks=blocks,
         )  # fmt: skip
     if unclear:

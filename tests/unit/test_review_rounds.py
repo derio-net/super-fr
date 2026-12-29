@@ -65,9 +65,8 @@ def _in_state(flow: Flow, state: str) -> None:
         start, end = _opened(flow)
     if state == "unanswered":
         return
-    slip = {"malformed": f"still open | {FIX}", "void": "fixed | none"}.get(state)
-    line = f"{flow.first} | {slip}" if slip else ""
-    kw = {"unclear": {"unrelated": "the new flag"}}.get(state, {})
+    line = f"{flow.first} | still open | {FIX}" if state == "malformed" else ""
+    kw = {"void": {"unrelated": FIX}, "unclear": {"unrelated": "the new flag"}}.get(state, {})
     _check(flow, "checker-1", start, end, line, **kw)
     if state == "differing":
         _check(flow, "checker-2", start, end, f"{flow.first} | open | {FIX}")
@@ -430,14 +429,14 @@ def test_a_warning_in_any_form_holds_the_round(phase: Flow, form: str, commits: 
     _refused(phase, lambda: phase.fix_check(phase.first), SAYS["unclear"], quoted)
 
 
-def test_a_wider_round_does_not_release_a_warning(phase: Flow) -> None:
+def test_a_wider_round_does_not_release_a_held_warning(phase: Flow) -> None:
     phase.review("reviewer-1", f"{phase.first} | in | x", f"{_second(phase)} | in | y")
     start = phase.issue().product_head
     end = commit(phase.repo, {FIX: "1\n", OTHER: "retry = 1\n"})
     _ok(phase.fix_check(phase.first))
-    _check(phase, "checker-1", start, end, f"{phase.first} | fixed | {FIX}", unrelated=OTHER)
+    _wrote(phase, "checker-1", f"from: {start}", f"to: {end}", *WARNINGS["a dash"])
     both = f"{phase.first},{_second(phase)}"
-    said = _refused(phase, lambda: phase.fix_check(both), SAYS["void"], "--abandoned")
+    said = _refused(phase, lambda: phase.fix_check(both), SAYS["unclear"], "--abandoned")
     assert both not in said
 
 
