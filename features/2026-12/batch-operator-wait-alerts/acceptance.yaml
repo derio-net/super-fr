@@ -141,12 +141,22 @@ rows:
     - spec:2026-12-batch-operator-wait-alerts#R12
     - spec:2026-12-batch-operator-wait-alerts#R13
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: walked
+    notes: tests/scenarios/operator-waits-live.sh passed all six checks of the spec's
+      Verification on the installed candidate, in an hc core of its own
     scenario: tests/scenarios/operator-waits-live.sh
     issues:
     - derio-net/super-fr#2291
     - derio-net/super-fr#2292
+    walks:
+    - strategy: candidate
+      harness: omp
+      model: anthropic/claude-haiku-5-5
+      outcome: pass
+      at: '2026-12-29T12:28:41Z'
+      evidence: 'operator-waits-live.sh: ok, checks 1-6 and no question text, candidate
+        of the feature branch; omp 19.8.16, hc 0.1.23; log kept by the executor, redacted
+        summary in the phase 2 record'
   - id: operator-wait-docs
     capability: operator waits
     acceptance: The docs say what each activity means, when notices come, how to label
