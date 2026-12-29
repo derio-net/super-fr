@@ -59362,13 +59362,17 @@ batches:
     harness: omp
     model: anthropic/claude-opus-5-6
 - id: origins-freshness
-  title: 'Triage experience S11: Expose origins freshness and coverage'
+  title: 'Origins and Architecture: source dates, gaps and coverage'
   ids:
   - super-fr#2320
-  rationale: 'Deliver #2320 as the published triage-experience child S11 of #2309. Use epic child intake
-    and the published decisions; build on the shared shell and earlier children. Separate collection,
-    classification and render dates. Show unclassified work and the true refresh path. Verify in a browser
-    with realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  - super-fr#2321
+  rationale: 'These two report improvements share coverage and freshness conventions after S1. Check fr
+    epic child for both #2320 (S11) and #2321 (S12) before work; require both ready. Follow the published
+    triage-experience chart, cite both child anchors and cover both in the spec, acceptance and browser
+    walk. Separate collection, classification, authorship and render dates. Expose unclassified work,
+    refresh guidance, residual Other by path or component and taxonomy changes without rewriting history.
+    Verify each issue independently in the same run and PR; include both closing references. Leave the
+    PR draft; do not approve or merge.'
   order: 15
   wave: 40
   after:
