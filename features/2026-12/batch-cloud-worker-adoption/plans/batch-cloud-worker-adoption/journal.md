@@ -800,3 +800,12 @@ op: trial-batch
 result: done
 reason: found done by its check; apply not run
 phase: pre-merge
+
+<!-- fr:journal kind=op scope=plan id=op-cloud-environment-1 created=2026-12-29T14:09:13+00:00 -->
+### op-cloud-environment-1 · op · op cloud-environment: proof
+
+op: cloud-environment
+result: proof
+reason: Cloud environment created for the trial repo; its setup script installs rc/feat-batch-cloud-worker-adoption/8b2ee14a3192
+phase: pre-merge
+attested_by: operator
