@@ -1,0 +1,319 @@
+# The operator's live walk of row cloud-grant-live-walk (issue 2299), before PR 2296 merges.
+# Run it with: fr ops gate --run 2026-12-batch-cloud-worker-adoption --yes --gate ops-pre
+# When an op is wrong: change it here and commit on `fr` (the commit says why), then publish the
+# new op set on the PR, because the pass is bound to a digest of this text. From the feature workspace:
+#   uv run python -c 'from pathlib import Path; from fr.run.model import load_run_state; from fr.verification.labels import sync_exit_labels; r=Path.cwd(); print(sync_exit_labels(r, load_run_state(r,"2026-12-batch-cloud-worker-adoption"), "2296"))'
+# Then re-run the gate and trust again.
+# When the PR head moves: the trial branch is named after the head, so prerelease, trial-batch and
+# draft-delivery open again by themselves. Prove cloud-environment and every proof op after it
+# again; record-walk refuses proofs from an older head.
+# Evidence and proof notes are public: no session id, host name, token, request or grant word.
+schema_version: 3
+ops:
+- id: walk-repo
+  summary: Create the public trial repo derio-net/fr-cloud-grant-walk on the quiet placement, with fr's two agents. It is public because GitHub enforces no branch rule on a private repo of a free plan.
+  phase: pre-merge
+  mutating: true
+  interactive: true
+  side_effects:
+  - creates the public repo derio-net/fr-cloud-grant-walk
+  - pushes its branches main, fr and fr-config
+  check: |
+    R=derio-net/fr-cloud-grant-walk
+    test "$(gh api "repos/$R" --jq .visibility)" = public || { echo "$R is missing or not public"; exit 1; }
+    gh api "repos/$R/contents/.fr/settings.yaml?ref=fr-config" --jq .content | base64 -d | grep '^placement: quiet' >/dev/null || { echo "fr-config does not say quiet"; exit 1; }
+    gh api "repos/$R/git/ref/heads/fr" >/dev/null || { echo "no fr branch"; exit 1; }
+    for a in fr-spec-reviewer fr-phase-executor; do
+      gh api "repos/$R/contents/.claude/agents/$a.md" >/dev/null || { echo "$a.md is not on main"; exit 1; }
+    done
+    echo "$R is public, quiet and has both agents"
+  apply: |
+    R=derio-net/fr-cloud-grant-walk
+    gh api "repos/$R" >/dev/null 2>&1 || gh repo create "$R" --public --add-readme --description "Trial repo for the super-fr Cloud worker grant walk"
+    export GIT_AUTHOR_NAME="fr ops" GIT_AUTHOR_EMAIL=fr-ops@users.noreply.github.com
+    export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+    T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+    git clone -q "https://github.com/$R.git" "$T/walk"; cd "$T/walk"
+    test "$(git ls-remote origin refs/heads/fr refs/heads/fr-config | wc -l | tr -d ' ')" = 2 || fr settings init --quiet
+    fr init agents
+    git add .claude/agents
+    git diff --cached --quiet || git commit -q -m "chore: add fr's agents"
+    git push -q origin HEAD:main
+  undo: gh repo delete derio-net/fr-cloud-grant-walk --yes
+
+- id: list-signer
+  summary: List your grant-signing PUBLIC key on the trial repo's fr-config, before the branch is protected. On a real repo this is a reviewed pull request; here you are the only login and cannot approve your own, so the next op shows you the line and its fingerprint before it protects the branch.
+  phase: pre-merge
+  needs: [walk-repo]
+  mutating: true
+  interactive: true
+  side_effects:
+  - commits one public key to .fr/worker-signers on the trial repo's fr-config
+  check: |
+    gh api "repos/derio-net/fr-cloud-grant-walk/contents/.fr/worker-signers?ref=fr-config" --jq .content | base64 -d \
+      | grep -E '^operator namespaces="fr-worker-grant" [a-z0-9@.-]+ [A-Za-z0-9+/]+=*$' >/dev/null \
+      || { echo "no operator line of the accepted shape on fr-config"; exit 1; }
+    echo "the operator line is on fr-config"
+  apply: |
+    R=derio-net/fr-cloud-grant-walk
+    echo "On your own machine, once: ssh-keygen -t ed25519 -f ~/.ssh/fr-worker-grant   (set a passphrase)"
+    echo "A hardware key (ssh-keygen -t ed25519-sk) is as good. The private key stays there."
+    printf 'Paste the one line of the .pub file: '
+    IFS= read -r line
+    kind=$(printf '%s\n' "$line" | cut -d' ' -f1); blob=$(printf '%s\n' "$line" | cut -d' ' -f2)
+    K=$(mktemp); T=$(mktemp -d); trap 'rm -rf "$K" "$T"' EXIT
+    printf '%s %s\n' "$kind" "$blob" > "$K"
+    ssh-keygen -l -f "$K" || { echo "that is not one public key line"; exit 1; }
+    git clone -q --branch fr-config "https://github.com/$R.git" "$T/c"; cd "$T/c"
+    mkdir -p .fr
+    printf 'operator namespaces="fr-worker-grant" %s %s\n' "$kind" "$blob" > .fr/worker-signers
+    git add .fr/worker-signers
+    git diff --cached --quiet || git -c user.name="fr ops" -c user.email=fr-ops@users.noreply.github.com commit -q -m "Add the operator as a worker grant signer"
+    git push -q origin fr-config
+  undo: open a pull request into the trial repo's fr-config that removes .fr/worker-signers (the branch is protected by the next op), or undo walk-repo
+
+- id: protect-signers
+  summary: Protect the trial repo's fr-config with fr's ruleset. It first prints the signer line and its fingerprint; go on only when that is your key.
+  phase: pre-merge
+  needs: [list-signer]
+  mutating: true
+  interactive: true
+  side_effects:
+  - creates the ruleset "protect fr-config" on the trial repo
+  check: scripts/setup-config-app.sh derio-net/fr-cloud-grant-walk --check --rules-only
+  apply: |
+    K=$(mktemp); trap 'rm -f "$K"' EXIT
+    gh api "repos/derio-net/fr-cloud-grant-walk/contents/.fr/worker-signers?ref=fr-config" --jq .content | base64 -d > "$K.s"
+    cat "$K.s"; cut -d' ' -f3,4 "$K.s" > "$K"; rm -f "$K.s"
+    ssh-keygen -l -f "$K"
+    scripts/setup-config-app.sh derio-net/fr-cloud-grant-walk --rules-only
+  undo: remove the ruleset "protect fr-config" in the trial repo's settings
+
+- id: prerelease
+  summary: Cut the pre-release of this PR's head, which the Cloud session installs. It refuses while a newer final release exists, because the worker would replace the pre-release with it.
+  phase: pre-merge
+  mutating: true
+  interactive: true
+  side_effects:
+  - runs prerelease.yml, which publishes one GitHub pre-release with its rc/ tag on super-fr
+  check: |
+    R=derio-net/super-fr
+    H=$(gh api "repos/$R/pulls/2296" --jq .head.sha)
+    TAG=rc/feat-batch-cloud-worker-adoption/$(printf '%s' "$H" | cut -c1-12)
+    gh api "repos/$R/git/ref/tags/$TAG" >/dev/null || { echo "no tag $TAG"; exit 1; }
+    echo "$TAG exists for the PR head"
+  apply: |
+    R=derio-net/super-fr B=feat/batch-cloud-worker-adoption
+    H=$(gh api "repos/$R/pulls/2296" --jq .head.sha)
+    TAG=rc/feat-batch-cloud-worker-adoption/$(printf '%s' "$H" | cut -c1-12)
+    HAVE=$(gh api "repos/$R/contents/packages/fr/pyproject.toml?ref=$H" --jq .content | base64 -d | sed -n 's/^version = "\(.*\)"$/v\1/p')
+    LAST=$(gh api "repos/$R/releases/latest" --jq .tag_name)
+    test "$HAVE" = "$LAST" || { echo "the PR is at $HAVE and the latest release is $LAST: merge main into the PR first"; exit 1; }
+    gh api "repos/$R/git/ref/tags/$TAG" >/dev/null 2>&1 || fr verification prerelease --branch "$B"
+    for _ in $(seq 1 40); do
+      gh api "repos/$R/git/ref/tags/$TAG" >/dev/null 2>&1 && exit 0
+      sleep 15
+    done
+    echo "no tag $TAG after 10 minutes: read the prerelease.yml run"; exit 1
+  undo: gh release delete "rc/feat-batch-cloud-worker-adoption/<sha12>" --repo derio-net/super-fr --cleanup-tag --yes
+
+- id: trial-batch
+  summary: Open one small issue on the trial repo and push the batch branch feat/batch-grant-walk-<first 7 of the PR head> at main, so the session can start on it.
+  phase: pre-merge
+  needs: [walk-repo]
+  mutating: true
+  interactive: true
+  side_effects:
+  - opens one issue and pushes one branch on the trial repo
+  check: |
+    R=derio-net/fr-cloud-grant-walk
+    S=$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:7]')
+    gh api "repos/$R/git/ref/heads/feat/batch-grant-walk-$S" >/dev/null || { echo "no batch branch for $S"; exit 1; }
+    N=$(gh api "repos/$R/issues?state=all&per_page=100" --jq '[.[]|select(.pull_request==null and .title=="Trial: add NOTES.md")][0].number // empty')
+    test -n "$N" || { echo "no trial issue"; exit 1; }
+    echo "batch branch feat/batch-grant-walk-$S and trial issue $N exist"
+  apply: |
+    R=derio-net/fr-cloud-grant-walk
+    S=$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:7]')
+    N=$(gh api "repos/$R/issues?state=all&per_page=100" --jq '[.[]|select(.pull_request==null and .title=="Trial: add NOTES.md")][0].number // empty')
+    test -n "$N" || gh issue create --repo "$R" --title "Trial: add NOTES.md" --body "Add a file NOTES.md with one line that says what this repo is for. Nothing else."
+    gh api "repos/$R/git/ref/heads/feat/batch-grant-walk-$S" >/dev/null 2>&1 \
+      || gh api -X POST "repos/$R/git/refs" -f ref="refs/heads/feat/batch-grant-walk-$S" -f sha="$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)" >/dev/null
+  undo: close the trial issue, then gh api -X DELETE repos/derio-net/fr-cloud-grant-walk/git/refs/heads/feat/batch-grant-walk-<sha7>
+
+- id: cloud-environment
+  summary: Make a disposable Cloud environment whose setup script installs the pre-release. Only the Cloud UI can do this. Never use fr cloud setup-script here, it installs the stable release.
+  phase: pre-merge
+  needs: [prerelease]
+  check: proof
+  commands:
+  - cd ~/.cache/fr/worktrees/super-fr/feat__batch-cloud-worker-adoption
+  - bash tests/scenarios/cloud-grant-live.sh --setup-script "rc/feat-batch-cloud-worker-adoption/$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:12]')"
+  - "in the Cloud UI: a new environment with access to derio-net/fr-cloud-grant-walk, that output as its setup script"
+  verify: The note must hold the full rc tag that the script installs; record-walk compares it with the PR head.
+
+- id: start-worker
+  summary: Start ONE Cloud session on the branch that op trial-batch made, feat/batch-grant-walk-<sha7>, in that environment, with the brief fr renders. It must refuse isolation, print a grant request and end its turn BLOCKED.
+  phase: pre-merge
+  needs: [cloud-environment, protect-signers, trial-batch]
+  check: proof
+  commands:
+  - cd ~/.cache/fr/worktrees/super-fr/feat__batch-cloud-worker-adoption
+  - S=$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:7]')
+  - bash tests/scenarios/cloud-grant-live.sh --brief derio-net/fr-cloud-grant-walk "$(gh issue list --repo derio-net/fr-cloud-grant-walk --state all --search 'Trial in:title' --json number --jq '.[0].number')" "grant-walk-$S"
+  - "paste that output as the session's first message; keep its session id and the FIRST fr-worker-request word privately"
+  verify: fr --version is the pre-release's and `fr isolation grant --help` works; doctor ran from /tmp with --repo and its fr line passed (when it fails, a newer release came out and the walk starts again from op prerelease); `up` refused; the worker ended BLOCKED with the request; it edited nothing.
+
+- id: sign-grant
+  summary: Sign the worker's request on your own machine and paste the grant back. Take the session and the branch from YOUR launch, never from the worker's text.
+  phase: pre-merge
+  needs: [start-worker]
+  check: proof
+  commands:
+  - gh repo clone derio-net/fr-cloud-grant-walk ~/fr-cloud-grant-walk || git -C ~/fr-cloud-grant-walk fetch
+  - S=$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:7]')
+  - uv run --project ~/.cache/fr/worktrees/super-fr/feat__batch-cloud-worker-adoption fr isolation grant sign --repo ~/fr-cloud-grant-walk --key ~/.ssh/fr-worker-grant --hours 72 --branch main --session "<the session you started>" --request "<the first request word>"
+  - uv run --project ~/.cache/fr/worktrees/super-fr/feat__batch-cloud-worker-adoption fr isolation grant sign --repo ~/fr-cloud-grant-walk --key ~/.ssh/fr-worker-grant --hours 72 --branch "feat/batch-grant-walk-$S" --session "<the session you started>" --request "<the first request word>"
+  verify: The first call (--branch main) was refused. The second showed every field, asked at the terminal and printed the grant, which holds for 72 hours.
+
+- id: observe-adoption
+  summary: Watch the worker adopt its checkout in place with the grant.
+  phase: pre-merge
+  needs: [sign-grant]
+  check: proof
+  commands:
+  - "ask the session to show: cat .fr-isolation; git worktree list; git rev-parse HEAD; the origin URL's form; the first 4 characters and the length of CLAUDE_CODE_REMOTE_SESSION_ID"
+  - "ask it to edit one tracked file with its Edit tool: the edit hook must allow it, which proves that the hook sees the session id the grant names; then ask it to revert that edit"
+  verify: "mode is granted; one checkout of the branch; HEAD unchanged; the Edit tool worked. Record the origin as github.com or as a loopback proxy, host left out, and the session id's prefix and length only."
+
+- id: draft-delivery
+  summary: Let the worker finish the trial issue. Its run must reach deliver done, with NOTES.md on the batch branch and a DRAFT pull request from it.
+  phase: pre-merge
+  needs: [observe-adoption]
+  check: |
+    R=derio-net/fr-cloud-grant-walk
+    S=$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:7]')
+    B="feat/batch-grant-walk-$S"
+    N=$(gh pr list --repo "$R" --head "$B" --state open --json number,isDraft --jq '[.[]|select(.isDraft)][0].number // empty')
+    test -n "$N" || { echo "no open draft PR from $B"; exit 1; }
+    gh api "repos/$R/contents/NOTES.md?ref=$B" >/dev/null || { echo "no NOTES.md on the batch branch"; exit 1; }
+    P=$(gh api "repos/$R/git/trees/fr?recursive=1" --jq "[.tree[].path|select(test(\"^features/[^/]+/batch-grant-walk-$S/runs/[^/]+/run[.]yaml\$\"))][0] // empty")
+    test -n "$P" || { echo "the worker's run is not on the fr branch"; exit 1; }
+    gh api "repos/$R/contents/$P?ref=fr" -H "Accept: application/vnd.github.raw" | grep -A1 '^  deliver:$' | grep '^    state: done$' >/dev/null || { echo "the worker's run has not delivered"; exit 1; }
+    echo "draft PR $N is delivered"
+  commands:
+  - "let the session run; it needs nothing from you but answers to its questions. When only its run is missing or not delivered, ask it to run: fr push"
+
+- id: observe-reach
+  summary: See that the worker pushed only its batch branch and fr's own branches, and touched no other checkout.
+  phase: pre-merge
+  needs: [draft-delivery]
+  check: proof
+  commands:
+  - gh api repos/derio-net/fr-cloud-grant-walk/branches --jq '.[].name'
+  - gh api repos/derio-net/fr-cloud-grant-walk/commits --jq '.[]|.commit.message'
+  - "ask the session to show: git worktree list; git remote -v (host left out of the note)"
+  verify: The branches are main, fr, fr-config and the batch branch (and those of earlier heads), and main has no commit of the worker. The push went to the trial repo. No second product checkout exists.
+
+- id: resume-and-rebuild
+  summary: Resume the same session, then resume it after its machine was rebuilt. The first needs nothing; the second adopts again with the SAME grant.
+  phase: pre-merge
+  needs: [observe-reach]
+  check: proof
+  commands:
+  - "resume the session while the 72-hour grant holds and let it make an edit"
+  - "after its container was recreated (no .fr-isolation in the checkout), paste the same grant line again"
+  verify: The resumed session edited with no new grant. The rebuilt machine adopted at the same path with the same grant. At another path the grant is refused; then do not prove this op, because the spec's R12 is not shown.
+
+- id: renew-after-expiry
+  summary: Replace the grant with a one-hour one, let that expire with an unpushed commit in the checkout, then sign the FIRST request word again. The work must survive.
+  phase: pre-merge
+  needs: [resume-and-rebuild]
+  check: proof
+  commands:
+  - "sign the first request word again as in op sign-grant, with --hours 1, and paste it"
+  - "ask the session to commit one line without pushing; wait until the hour is over; ask for one more edit"
+  - "sign the first request word again as in op sign-grant, with --hours 72, and paste it"
+  verify: After the hour the edit was refused. After the renewal the edit worked and the unpushed commit was still there.
+
+- id: new-session-refused
+  summary: Start a second Cloud session on the same branch and paste the LAST grant of the first one, while it is still valid. It must be refused.
+  phase: pre-merge
+  needs: [renew-after-expiry]
+  check: proof
+  commands:
+  - "start a new session in the same environment on the same branch, WITHOUT the brief, and ask it only to run: fr --version; fr isolation up --branch <the batch branch> --grant <the last grant of op renew-after-expiry>"
+  - "close the new session"
+  verify: fr --version is the pre-release's; up refused the grant because it names another session, not because it expired; the new session edited nothing.
+
+- id: teardown-in-place
+  summary: End the workspace in the first session. The checkout, its branch and its files must stay. Keep the trial repo, its draft PR and the pre-release until gate:ops-pre has passed, because the gate reads them again; op retire-trial removes them after the merge.
+  phase: pre-merge
+  needs: [new-session-refused]
+  check: proof
+  commands:
+  - "ask the first session to run: fr isolation down --branch <the batch branch>; git status; git branch; ls"
+  - "close the session"
+  verify: down removed fr's record and marker only.
+
+- id: record-walk
+  summary: Record the passed walk on row cloud-grant-live-walk and close the owed entry of issue 2299. It refuses unless the Cloud proofs were recorded for the PR's present head.
+  phase: pre-merge
+  needs: [teardown-in-place]
+  mutating: true
+  interactive: true
+  side_effects:
+  - moves the acceptance row to walked and resolves the owed journal entry, on the fr branch
+  - comments on issue derio-net/super-fr#2299 and closes it
+  check: |
+    D=features/2026-12/batch-cloud-worker-adoption
+    H=$(gh api repos/derio-net/super-fr/pulls/2296 --jq .head.sha)
+    TAG=rc/feat-batch-cloud-worker-adoption/$(printf '%s' "$H" | cut -c1-12)
+    ROW=$(git show "refs/heads/fr:$D/acceptance.yaml" | sed -n '/id: cloud-grant-live-walk$/,/^- id:/p')
+    grep -E '^ *status: walked$' <<<"$ROW" >/dev/null || { echo "row cloud-grant-live-walk is not walked"; exit 1; }
+    grep -F "$TAG" <<<"$ROW" >/dev/null || { echo "the recorded walk is not of $TAG"; exit 1; }
+    git show "refs/heads/fr:$D/spec-journal.md" | grep -E '^### .* finding \[fixed\] · resolves cloud-grant-live-walk-owed:' >/dev/null || { echo "the owed entry is still open"; exit 1; }
+    echo "the walk of $TAG is recorded"
+  apply: |
+    S=2026-12-batch-cloud-worker-adoption D=features/2026-12/batch-cloud-worker-adoption
+    H=$(gh api repos/derio-net/super-fr/pulls/2296 --jq .head.sha)
+    TAG=rc/feat-batch-cloud-worker-adoption/$(printf '%s' "$H" | cut -c1-12)
+    J=$(git show "refs/heads/fr:$D/plans/batch-cloud-worker-adoption/journal.md")
+    # line and reason of an op's latest proof
+    proof() { awk -v op="$1" '/^op: /{o=substr($0,5); p=0} /^result: /{p=($0=="result: proof")} /^reason: /{if(o==op&&p) r=NR" "$0} END{print r}' <<<"$J"; }
+    ENV=$(proof cloud-environment)
+    grep -F "$TAG" <<<"$ENV" >/dev/null || { echo "the latest cloud-environment proof does not name $TAG: walk the present head"; exit 1; }
+    for op in start-worker sign-grant observe-adoption observe-reach resume-and-rebuild renew-after-expiry new-session-refused teardown-in-place; do
+      P=$(proof "$op"); test -n "$P" || { echo "no proof of $op"; exit 1; }
+      test "${P%% *}" -gt "${ENV%% *}" || { echo "the proof of $op is older than cloud-environment's: prove it for $TAG"; exit 1; }
+    done
+    ROW=$(git show "refs/heads/fr:$D/acceptance.yaml" | sed -n '/id: cloud-grant-live-walk$/,/^- id:/p')
+    if ! { grep -E '^ *status: walked$' <<<"$ROW" >/dev/null && grep -F "$TAG" <<<"$ROW" >/dev/null; }; then
+      printf 'Model of the Cloud session (as the session shows it): '
+      IFS= read -r model; test -n "$model"
+      fr acceptance set-status --id cloud-grant-live-walk --status walked --walk "op proofs in the plan journal of run $S, installed from $TAG" --harness claude-code --model "$model" --strategy prerelease --walk-outcome pass --feature "$S" --notes "Walked by the operator through fr ops gate, unit ops-pre, on $TAG."
+    fi
+    git show "refs/heads/fr:$D/spec-journal.md" | grep -E '^### .* finding \[fixed\] · resolves cloud-grant-live-walk-owed:' >/dev/null \
+      || fr journal resolve --scope spec --slug "$S" --id cloud-grant-live-walk-owed --state fixed --note "Walked by the operator through fr ops gate, unit ops-pre, on $TAG."
+  undo: fr acceptance set-status --id cloud-grant-live-walk --status walk-owed --feature 2026-12-batch-cloud-worker-adoption --notes "<why the walk does not count>"; then reopen issue 2299 by hand (the journal's owed entry stays resolved, the issue and the row carry it)
+
+- id: retire-trial
+  summary: After the merge, archive the trial repo and delete the walk's pre-releases. Delete the disposable Cloud environment in the Cloud UI yourself.
+  phase: post-merge
+  mutating: true
+  interactive: true
+  side_effects:
+  - archives the public repo derio-net/fr-cloud-grant-walk (it becomes read-only)
+  - deletes every pre-release and tag below rc/feat-batch-cloud-worker-adoption/ on super-fr
+  check: |
+    test "$(gh api repos/derio-net/fr-cloud-grant-walk --jq .archived)" = true || { echo "the trial repo is not archived"; exit 1; }
+    LEFT=$(gh api repos/derio-net/super-fr/git/matching-refs/tags/rc/feat-batch-cloud-worker-adoption/ --jq length)
+    test "$LEFT" = 0 || { echo "$LEFT walk pre-release tag(s) left"; exit 1; }
+    echo "the trial repo is archived and no walk pre-release is left"
+  apply: |
+    test "$(gh api repos/derio-net/fr-cloud-grant-walk --jq .archived)" = true || gh repo archive derio-net/fr-cloud-grant-walk --yes
+    gh api repos/derio-net/super-fr/git/matching-refs/tags/rc/feat-batch-cloud-worker-adoption/ --jq '.[].ref|ltrimstr("refs/tags/")' | while IFS= read -r t; do
+      gh release delete "$t" --repo derio-net/super-fr --cleanup-tag --yes </dev/null \
+        || gh api -X DELETE "repos/derio-net/super-fr/git/refs/tags/$t" </dev/null
+    done
+  undo: gh repo unarchive derio-net/fr-cloud-grant-walk --yes; a deleted pre-release is cut again with fr verification prerelease
