@@ -118,7 +118,7 @@ def dispatch_space() -> str | None:
         return None
     try:
         return driver_space(_app.window())[0]
-    except (_app.WindowError, _hc.HcError):
+    except _app.WindowError, _hc.HcError:
         return None
 
 
@@ -189,8 +189,7 @@ def show(wants: Sequence[tuple[str, str]]) -> dict[str, SessionView]:
             elif label := _labels(worker.info).get("herdr.space"):
                 if _now_ms() - int(worker.info.get("created_ms") or 0) >= YOUNG_MS:
                     worker.reason = (
-                        f"it carries herdr.space={label}, but the Herdr window lists no pane "
-                        "for it"
+                        f"it carries herdr.space={label}, but the Herdr window lists no pane for it"
                     )
             else:
                 if not target:
@@ -203,7 +202,7 @@ def show(wants: Sequence[tuple[str, str]]) -> dict[str, SessionView]:
                     worker.labelled = True
             workers.append(worker)
         except (_hc.HcError, _app.WindowError) as exc:
-            views[item] = SessionView(item, address, False, reason=str(exc))
+            views[item] = SessionView(item, address, False, reason=_reach(str(exc), address))
     _wait(spaces, [w for w in workers if w.where is None and not w.reason])
     _keep_off([w for w in workers if w.where is not None])
     _name([w for w in workers if w.where is not None])
@@ -212,9 +211,14 @@ def show(wants: Sequence[tuple[str, str]]) -> dict[str, SessionView]:
         views[w.item] = SessionView(
             w.item, w.address, w.where is not None,
             tab=tab.name if tab else None, space=space.name if space else None,
-            reason=w.reason, warnings=tuple(w.warnings),
+            reason=_reach(w.reason, w.address) if w.reason else "", warnings=tuple(w.warnings),
         )  # fmt: skip
     return views
+
+
+def _reach(reason: str, address: str | None) -> str:
+    """*reason*, and how the operator reaches the worker without a tab (R7)."""
+    return f"{reason}; reach terminal {address} with `hc attach {address}`" if address else reason
 
 
 def _wait(spaces: tuple[Space, ...] | None, waiting: list[_Worker]) -> None:
@@ -260,7 +264,9 @@ def _unnamed(w: _Worker) -> bool:
     assert w.where is not None
     _, tab = w.where
     mine = [p.terminal for p in tab.panes] == [w.address]
-    return (w.labelled or "fr_tab" not in _labels(w.info)) and tab.name == str(tab.position) and mine
+    return (
+        (w.labelled or "fr_tab" not in _labels(w.info)) and tab.name == str(tab.position) and mine
+    )
 
 
 def _name(shown: list[_Worker]) -> None:

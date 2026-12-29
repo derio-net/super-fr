@@ -61,6 +61,7 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import Batch, DispatchEvent, Facts, Judgements
+from fr.triage.session_tabs import show_batch
 from fr.triage.timestamps import parse_aware
 
 if TYPE_CHECKING:
@@ -432,6 +433,7 @@ def adopt_batch(
         ports, steps, batch=batch, tab=tab, old=old, checkout_path=checkout_path, hold=hold
     )
     ports.say(f"adopted tab {tab} as batch {batch.id} on {new}")
+    show_batch(ports, runner, facts, batch)  # R9: once its event is saved
 
 
 def _adopt_event(
@@ -761,3 +763,4 @@ def _adopt_from_default(
         ports, steps, batch=batch, tab=tab, old=default, checkout_path=checkout_path, hold=hold
     )
     ports.say(f"adopted tab {tab} as batch {batch.id} in workspace {state['workspace']} on {new}")
+    show_batch(ports, runner, facts, batch)  # R9: once its event is saved

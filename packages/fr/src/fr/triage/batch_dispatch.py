@@ -71,6 +71,7 @@ from fr.triage.path_match import Unread
 from fr.triage.plan_overlap import batch_plans
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
 from fr.triage.queue_handback import renewal
+from fr.triage.session_tabs import show_batch
 from fr.triage.wave_overlap import overlap_brief_lines
 
 if TYPE_CHECKING:
@@ -985,3 +986,5 @@ def dispatch_batch(
         batch,
     )
     ports.console(f"dispatched batch {batch.id}", markup=False)
+    if not read_errors:  # `batch dispatch` itself: a driver pass shows its workers at its end
+        show_batch(ports, runner, facts, _find(ports, dispatched, batch.id))  # R9

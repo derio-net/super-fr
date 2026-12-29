@@ -208,12 +208,14 @@ from fr.triage.readiness import merge_refusal
 from fr.triage.render import plural
 from fr.triage.replace_runner import continued_move, moved, replaced_sessions, runners_for
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
+from fr.triage.session_tabs import show_batch
 from fr.triage.wave_driver import WaveDriver
 from fr.triage.wave_driver_ports import (
     CloserLike,
     DriverPorts,
     InspectorLike,
     MessengerLike,
+    PresenterLike,
     RestarterLike,
     SessionKind,
     SessionSupports,
@@ -1350,6 +1352,8 @@ def _replacement_transaction(
                 code=1,
             )
         console.print(f"replacement {'reconciled' if repair else 'completed'}", markup=False)
+        if result.ok:  # R9: shown once its event is saved, a recovery's new terminal included
+            show_batch(command_ports(), runner, facts, batch)
 
 
 @batch_app.command("replace")
@@ -2194,6 +2198,8 @@ def session_supports(session: object, kind: Literal["inspector"], /) -> TypeIs[I
 def session_supports(session: object, kind: Literal["messenger"], /) -> TypeIs[MessengerLike]: ...
 @overload
 def session_supports(session: object, kind: Literal["restarter"], /) -> TypeIs[RestarterLike]: ...
+@overload
+def session_supports(session: object, kind: Literal["presenter"], /) -> TypeIs[PresenterLike]: ...
 def session_supports(session: object, kind: SessionKind, /) -> bool:
     """Whether *session* implements the named `fr_dispatch` session protocol (R1)."""
     from fr_dispatch import protocols
@@ -2203,6 +2209,7 @@ def session_supports(session: object, kind: SessionKind, /) -> bool:
         "inspector": protocols.SessionInspector,
         "messenger": protocols.SessionMessenger,
         "restarter": protocols.SessionRestarter,
+        "presenter": protocols.SessionPresenter,
     }[kind]
     return isinstance(session, wanted)
 
