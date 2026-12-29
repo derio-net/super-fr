@@ -1,0 +1,143 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Show, verify and keep interactive hc workers in named Herdr tabs
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - visible-worker-tab
+  - visible-worker-unverified
+  - visible-worker-reconcile
+  - visible-worker-board
+  - visible-worker-live
+  - hidden-worker-docs
+  tier: standard
+  files:
+  - packages/fr-dispatch/src/fr_dispatch/protocols.py
+  - packages/fr-dispatch/src/fr_dispatch/testing.py
+  - packages/fr-herdr/src/fr_herdr/*.py
+  - packages/fr-herdr/README.md
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/commands/triage_kanban_cmd.py
+  - docs/*.md
+  - docs/explainers/*.md
+  - .docs-reviews/*.yaml
+  - AGENTS.md
+  - tests/fixtures/herdr-app/*
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - tests/integration/test_scenarios.py
+  - tests/unit/test_*.py
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: The window seam and the rules (R1-R5, R10, R12-R14)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red: capture `herdr-app ls` and its three failure answers from a disposable core and window (HC_SESSION, scratch XDG_* and HERDR_APP_HOME), redacted, into tests/fixtures/herdr-app/ with a README that names hc 0.1.23 and herdr-app 0.1.21. Write tests/unit/test_hc_visible.py over fakes of `_hc._run_hc` and the new `_app` seam: the driver's space from its own label and from an ancestor's; a missing parent, a parent loop, an id listed zero or two times, an id on another machine; a listed terminal with the same address and another hc name is not visible; label then pane; label but never a pane (no second label, reason given); two live terminals with one item label (nothing changed); unnamed, person-named and shared tabs; the `fr_tab` label; a parked worker shown and named again; each window failure and the 5 second timeout.
+  - id: P1.T1.S2
+    text: |-
+      Green: write packages/fr-herdr/src/fr_herdr/_app.py (`window()`, `name_tab()`, `WindowError`) and packages/fr-herdr/src/fr_herdr/hc_visible.py (`driver_space`, `show`, `tab_name`) as the spec's Design says. The only app commands are `ls` and `do tab.rename`. Add `SessionView` and the optional `SessionPresenter` protocol to fr_dispatch/protocols.py.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: one reader for the window listing and one for the item's live terminals; no rule repeated in hc_runner.py.
+- number: 2
+  title: Dispatch, adopt, notes (R2, R3, R6, R7, R9, R11)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: in tests/unit/test_hc_runner.py: `hc run` carries `herdr.space` only with a verified space; the window is checked after uptake; no window, a rename that fails, and any error while showing leave the returned address, the descriptor and the terminal as they are, with one `hc attach <address>` line on stderr; a session kept after an error is shown; an interrupt while verifying keeps the worker and names the repair commands; adopt shows the terminal; `session_notes` adds the hidden state for a blocked worker, reads the window only when one is blocked and writes nothing.
+  - id: P1.T2.S2
+    text: |-
+      Green: wire `HerdrCoreRunner.dispatch`, `adopt`, `session_notes` and `show_sessions` to hc_visible; keep the conformance assignment for `SessionPresenter`.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: dispatch keeps one failure path; showing sits outside the block that removes a terminal.
+- number: 3
+  title: Driver passes and replace (R7, R8, R9)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: driver tests: every --yes pass, a quiet one and the first of a new process included, asks each runner that has the protocol for its batches' items with their issue numbers; a dry run does not; a cancelled, merged-and-closed or never dispatched batch is not asked for; a batch's fresh conflict session is; one line per distinct reason per worker, said again after the worker was visible in between; an error is one warning and the pass result is unchanged; a runner without the protocol is silent. Replace tests: a successful replacement, recovery and repair show the worker; a failure to show leaves exit 0.
+  - id: P1.T3.S2
+    text: |-
+      Green: add `PresenterLike` and the `presenter` session kind to wave_driver_ports.py and `session_supports`; add the soft last step to the driver from the state on disk; call it from the replace command. Keep the module budgets (tests/unit/test_tripwire_module_budget.py, test_triage_driver_layering.py): new logic goes in a new module under packages/fr/src/fr/triage/ when a file is near its cap.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: one builder of a batch's session items for the driver and the board, with the issue numbers in the payload.
+- number: 4
+  title: Scenarios, live walk and pages (R5, R15)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: tests/scenarios/herdr-core-visible.sh with a stub `herdr-app` that keeps the measured behaviour in the stub hc's state (a labelled terminal gets a tab, park drops the label, an unknown id makes a space): dispatch two batches, a new process, a parked worker, no window, a person's tab name. Register it, and a test that herdr-visible-live.sh without `herdr-app` exits non-zero, says the walk is owed and starts nothing, in tests/integration/test_scenarios.py.
+  - id: P1.T4.S2
+    text: |-
+      Green: write tests/scenarios/herdr-visible-live.sh for the six checks in the spec's Verification section, with its own core and window, real omp workers on a small model, and the operator's core refused by core id. It ends its own window, core and scratch folders on every exit. Run it on this host against the installed candidate and record what it printed, redacted.
+  - id: P1.T4.S3
+    text: |-
+      Update docs/herdr-control-sessions.md, packages/fr-herdr/README.md, the affected explainer and AGENTS.md; run `uv run fr docs check --base origin/main` and stamp or edit each page it names. Add a minor change fragment. Move the six acceptance rows to the status their evidence supports.
+  - id: P1.T4.S4
+    text: |-
+      Refactor: the stub herdr-app and the stub hc share one state file and one terminal model.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

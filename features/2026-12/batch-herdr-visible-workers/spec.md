@@ -166,3 +166,9 @@ Evidence that reaches the PR holds no host, user or path outside this repo.
 ## Test Plan
 
 Nothing to walk: the live walk runs before the merge, against the candidate build.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-herdr-visible-workers--visible-workers | `derio-net/super-fr` | `2026-12-batch-herdr-visible-workers--visible-workers` | — |
