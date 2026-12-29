@@ -73,10 +73,15 @@ class World:
                 raise _hc.HcError(f'no terminal "{args[1]}"', "not_found")
             return copy.deepcopy(self.terms[args[1]])
         if verb == "label":
-            key, _, value = args[2].partition("=")
-            self.terms[args[1]]["labels"][key] = value
-            if key == "herdr.space":
-                self.pending[args[1]] = self.show_after
+            labels = self.terms[args[1]]["labels"]
+            for pair in args[2:]:
+                key, _, value = pair.partition("=")
+                if value:
+                    labels[key] = value
+                else:
+                    labels.pop(key, None)  # `key=` removes it (measured, hc 0.1.23)
+                if key == "herdr.space":
+                    self.pending[args[1]] = self.show_after
             return copy.deepcopy(self.terms[args[1]])
         if verb == "keep":
             if self.keep_fails:
@@ -279,7 +284,7 @@ def test_a_hidden_worker_is_labelled_then_seen_then_named(world: World) -> None:
     view = views[item]
     assert view.visible and view.handle == "t20" and view.reason == ""
     assert view.tab == "b1 #7" and view.space == "ctl"
-    assert ["label", "t20", f"herdr.space={CTL}"] in world.hc_calls
+    assert ["label", "t20", f"herdr.space={CTL}", "fr_tab="] in world.hc_calls
     assert world.tab_of("t20")["name"] == "b1 #7"
     assert world.terms["t20"]["labels"]["fr_tab"] == "b1 #7"
     assert world.terms["t20"]["keep"] is False  # Herdr turned it on; fr turned it off (R6a)
@@ -309,7 +314,7 @@ def test_a_young_labelled_worker_is_waited_for(world: World) -> None:
     world.pending["t20"] = 2  # the tab of its `hc run` label is on its way
     view = hc_visible.show([(item, "b1")])[item]
     assert view.visible
-    assert ["label", "t20", f"herdr.space={CTL}"] not in world.hc_calls
+    assert ["label", "t20", f"herdr.space={CTL}", "fr_tab="] not in world.hc_calls
     assert ["keep", "t20", "--off"] in world.hc_calls
 
 
@@ -417,18 +422,57 @@ def test_a_tab_with_another_terminal_is_not_named(world: World) -> None:
     assert not [c for c in world.app_calls if c[0] == "do"]
 
 
-def test_a_parked_worker_comes_back_to_a_named_tab(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    item = "x/run/batch-a"
+def _parked(world: World, monkeypatch: pytest.MonkeyPatch) -> str:
+    """t13 parked by the operator after fr named its tab: no pane, no `herdr.space`, its
+    `fr_tab` kept (the park drops only Herdr's label)."""
     world.add("t1", None, {"herdr.space": CTL})  # the capture's tab `1` of ctl drives
     monkeypatch.setenv("HC_TERMINAL_ID", "t1")
     world.spaces = _fixture("ls-parked.json")["spaces"]
     world.terms["t13"] = _fixture("hc-get-parked.json")  # park dropped herdr.space
     world.terms["t13"]["labels"]["fr_tab"] = "batch-a #1"
+    return "x/run/batch-a"
+
+
+def test_a_parked_worker_comes_back_to_a_named_tab(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = _parked(world, monkeypatch)
     view = hc_visible.show([(item, "batch-a #1")])[item]
     assert view.visible and view.tab == "batch-a #1"
-    assert ["label", "t13", f"herdr.space={CTL}"] in world.hc_calls
+    assert ["label", "t13", f"herdr.space={CTL}", "fr_tab="] in world.hc_calls
+
+
+def test_a_parked_worker_whose_pane_comes_late_is_named_by_the_next_pass(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r4: fr clears the old `fr_tab` when it puts the worker back, so a pane listed only
+    after the call's deadline is still named by the next call."""
+    item = _parked(world, monkeypatch)
+    world.show_after = 60  # past the 10 seconds of the first call
+    first = hc_visible.show([(item, "batch-a #1")])[item]
+    assert not first.visible and "fr_tab" not in world.terms["t13"]["labels"]
+    world.show_after = 0
+    view = hc_visible.show([(item, "batch-a #1")])[item]
+    assert view.visible and view.tab == "batch-a #1"
+    assert world.terms["t13"]["labels"]["fr_tab"] == "batch-a #1"
+
+
+def test_a_parked_worker_whose_rename_failed_is_named_by_the_next_pass(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = _parked(world, monkeypatch)
+    world.rename_fails = True
+    first = hc_visible.show([(item, "batch-a #1")])[item]
+    assert first.visible and first.warnings and "fr_tab" not in world.terms["t13"]["labels"]
+    world.rename_fails = False
+    view = hc_visible.show([(item, "batch-a #1")])[item]
+    assert view.tab == "batch-a #1" and world.terms["t13"]["labels"]["fr_tab"] == "batch-a #1"
+
+
+def test_an_empty_fr_tab_reads_as_never_named(world: World) -> None:
+    item = "x/run/batch-a"
+    world.terms["t13"]["labels"]["fr_tab"] = ""
+    assert hc_visible.show([(item, "batch-a #1")])[item].tab == "batch-a #1"
 
 
 def test_a_failed_rename_is_a_warning_and_the_worker_is_visible(world: World) -> None:
