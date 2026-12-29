@@ -36,7 +36,7 @@ from fr_herdr import _app, _hc, hc_session
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from fr_herdr._app import Pane, Space, Tab
+    from fr_herdr._app import Space, Tab
 
 WAIT_SECONDS = 10.0
 """How long one call waits, in total, for the window to list the workers it may wait for."""
@@ -59,17 +59,16 @@ def _labels(info: dict[str, Any]) -> dict[str, Any]:
 
 def placement(spaces: Sequence[Space], address: str, name: object) -> tuple[Space, Tab] | None:
     """The space and tab of the pane that holds terminal *address*: the window lists it once,
-    by that address and by hc name *name*; else None."""
-    hits: list[tuple[Space, Tab, Pane]] = [
-        (space, tab, pane)
+    by that address and by hc name *name* together; else None. The same address under another
+    name (another core's terminal) is not this one."""
+    hits: list[tuple[Space, Tab]] = [
+        (space, tab)
         for space in spaces
         for tab in space.tabs
         for pane in tab.panes
-        if pane.terminal == address
+        if pane.terminal == address and pane.name == name
     ]
-    if len(hits) != 1 or hits[0][2].name != name:
-        return None
-    return hits[0][0], hits[0][1]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _pane_space(spaces: Sequence[Space], info: dict[str, Any]) -> Space | None:
