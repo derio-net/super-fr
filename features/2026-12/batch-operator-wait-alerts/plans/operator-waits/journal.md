@@ -631,3 +631,233 @@ Fixed in a9bb12423f with a test; confirmed by PhaseTwoFixCheckTwo, round 2.
 ### p2-r16-resolved · finding [fixed] · resolves p2-r16: A clock step back pauses the retry of an undelivered notice until the clock passes its last try time plus the interval (phase 2)
 
 Fixed in a9bb12423f with a test; confirmed by PhaseTwoFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · The pages and the skill say a quiet pass renders no page, but it now writes the Batches and Backlog pages after a wait or notice changed
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-triage.md still says every card's dwell line ends in "waits for ...", which the facts replace for a batch in flight
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The fr-triage skill and its two copies still say SIGKILL after 10 s; the supervisor now waits 80 s
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · The docs promise that a question's text never reaches the pages, but a cloud session's text is still shown on the Backlog
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · herdr-control-sessions.md says fr has no capture of omp's screen and cannot see a draft, against its own new section and the code
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · The fact table and the text disagree on a failed read, and the five-minute limit after which a fact becomes unknown is not documented
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · shape.md shows the notice thread saving the outcome and running the alert before waking the watcher; the watcher saves it and starts the alert as a later job
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · fr-wave-driver.md says drive status always lists each batch's activity, but with another host's lease it only names that host
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · The two guides describe activity.py, session_watch.py, supervise.py and the alert setting without covering those files, so fr docs check will not flag them
+
+Returned by LensDocs to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · A failed save while settling a cut intent at the driver's start leaves `sending` set, so that wait gets no further notice or alert until a restart
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · One unreadable terminal makes session_notes raise and discards the statuses already read for every other session on the pages
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r11 · finding [open] (reviewer: in scope) · The shape's sequence diagram says the notice thread saves the outcome and runs the alert, but the watcher's next tick does the save and starts the alert
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r12 · finding [open] (reviewer: in scope) · When the save of the last notice's outcome fails at the stop, stop() ignores it: the warning says no notice goes out, or nothing at all when that cause was already said, and the "last notice's outcome was not saved" branch can no longer run
+
+Returned by LensFixCheck to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · observe_sessions drops every HcError, so an hc that is down or missing gives no warning in the watcher and can go unmentioned on the pages
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · A runner that fails to load is skipped silently by the watch, with its reason cached and never retried
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · A non-HcError failure before the send is recorded as unsure, so a notice that was never typed is not sent again at its level
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · Watch warnings are never re-armed after a success, so later alert failures are silent, while a failed save warns on every tick because of its random temp name
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · Notice reasons for a timeout or a missing hc read "(error)" or "(None)" and hide the cause
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · The breakdown never says that no session was read for five minutes and shows old waits as current
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · A session watch thread that cannot start raises out of _run_driver and ends the driver
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · A failed page write on a pass clears pages_owed, so later quiet passes do not write the pages again
+
+Returned by LensErrors to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · The free-text `where` label reaches the orchestrator's prompt, the alert command and the terminal with newlines and control characters intact, so a worker can forge lines in fr's notice
+
+Returned by LensSecurity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-29T15:33:01+00:00 state=open review_scope=out -->
+### l-security-r2 · finding [open] (reviewer: out of scope) · A failed `publish` command still prints its full arguments, secrets included, to the console; only the new `alert` path names just the program and exit code
+
+Returned by LensSecurity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · SessionWatch.tick does seven jobs in one 60-line try with four linked locals, and _finish repeats its settle-save-say sequence
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r10 · finding [open] (reviewer: in scope) · _owes_from calls idle_session with a year-9999 clock and a made-up status, then adds the threshold back, instead of a shared owed-since function
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r11 · finding [open] (reviewer: in scope) · The operator-waits scenario fixture holds two copies of its setup, one per phase, and _until is copied into three test files
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r12 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r12 · finding [open] (reviewer: in scope) · The shape file's sequence diagram says the notice thread saves the outcome and runs the alert, but the watcher does the saving and starts a second thread
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · counted_ids re-implements drive_pass's in-flight rule, and the executor infers unstarted dispatches from a counter; return the id set on Pass
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · SessionWatch._read has an unreachable reader-load fallback that would load a runner in the watcher thread, against the recorded decision
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · Half of _closing is always true, since its only caller already requires a closeout or archive-conflict item
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · session_reader and orchestrator_alerter are parallel copies that give SessionWatch two loaders and two caches for one runner
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · The carried-repo flight merge rule is written twice, in session_watch._merged and activity._flown
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · Four builders describe the same wait, and notice_text rebuilds the tab and command wording instead of using locator
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · _completed_facts looks itself up in _FACTS and reruns every function above it, so table order is hidden logic
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · Misleading leftovers: a false import-cycle comment, the misnamed _never, a duplicate status set with a dead check, and two WorkItem builders
+
+Returned by LensSimplicity to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The driver's own wiring of the alert command, and its run in the watcher's thread, have no test: dropping it leaves the tests green
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r10 · finding [open] (reviewer: in scope) · No notice test uses two runners, so choosing the wrong runner's alerter passes
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r11 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r11 · finding [open] (reviewer: in scope) · operator-waits.sh runs no driver pass, though the spec says it covers a quiet pass
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Nothing tests that publish_pass marks unread, carried and refused repos as unread, so R4's rule can break unseen
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · No test has a shell in front while hc still reports an agent: without the foreground check a notice is typed into a shell
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · No test has a multi-line omp draft with a blank first row: a first-row-only check would type over it
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · Ages without a runner time are tested only at the first look: an age that resets on every tick passes
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · A notice outcome saved by stop(), and an alerter or alert command that raises, have no test
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · A block without a reason, a changed reason and which ended waits the cap keeps are untested
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · The finished labelled terminal test never reaches its branch, because the fake ls hides finished terminals
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2026-12-29T15:33:01+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · Nothing tests that a changed notice outcome makes a quiet pass rewrite the pages
+
+Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
