@@ -226,3 +226,97 @@ def test_a_post_merge_op_takes_env() -> None:
 def test_a_pre_merge_op_with_env_is_refused() -> None:
     with pytest.raises(ValidationError, match="pre-merge op .* env"):
         Op.model_validate({"id": "a", "summary": "s", "phase": "pre-merge", "env": "staging"})
+
+
+# --- the rows an op proves (spec 2026-12-batch-premerge-ops-coverage R1, R5) ---------------
+
+PRE = {"id": "walk-live", "summary": "Walk the live row", "phase": "pre-merge", "check": "proof"}
+
+
+def test_a_pre_merge_op_names_the_rows_it_proves() -> None:
+    from fr.ops.model import OpsFile
+
+    op = Op.model_validate({**PRE, "rows": ["live", "other"]})
+    assert op.rows == ("live", "other")
+    assert Op.model_validate(PRE).rows == ()
+    ops = OpsFile.model_validate({"schema_version": 4, "ops": [{**PRE, "rows": ["live"]}]})
+    assert ops.ops[0].rows == ("live",)
+
+
+def test_a_followup_op_names_the_rows_it_proves() -> None:
+    from fr.run.followup import Followup
+
+    data = Followup.model_validate({"schema_version": 2, "ops": [{**PRE, "rows": ["live"]}]})
+    assert data.ops[0].rows == ("live",)
+
+
+def test_a_post_merge_op_takes_no_rows() -> None:
+    with pytest.raises(ValidationError, match="post-merge op .* rows"):
+        Op.model_validate({**PRE, "phase": "post-merge", "rows": ["live"]})
+
+
+@pytest.mark.parametrize("rows", [["live", "live"], [""], [" "], ["a b"]])
+def test_a_duplicate_or_blank_row_id_is_refused(rows: list[str]) -> None:
+    with pytest.raises(ValidationError, match="row"):
+        Op.model_validate({**PRE, "rows": rows})
+
+
+def test_a_manual_operation_block_may_name_rows() -> None:
+    op, _ = LegacyOp.model_validate({**FRANK, "phase": "pre-merge", "rows": ["live"]}).to_op()
+    assert op.rows == ("live",)
+    assert LegacyOp.model_validate(FRANK).prose_keys == ()
+
+
+def test_an_ops_file_leaves_rows_out_by_a_reason() -> None:
+    from fr.ops.model import OpsFile
+
+    data = OpsFile.model_validate({"schema_version": 4, "ops": [], "rows_without_op": {"x": "r"}})
+    assert data.rows_without_op == {"x": "r"}
+    beside = OpsFile.model_validate(
+        {"schema_version": 4, "ops": [PRE], "rows_without_op": {"x": "r"}}
+    )
+    assert beside.rows_without_op == {"x": "r"}
+
+
+@pytest.mark.parametrize("reason", ["", "  "])
+def test_a_blank_reason_is_refused(reason: str) -> None:
+    from fr.ops.model import OpsFile
+    from fr.run.followup import Followup
+
+    with pytest.raises(ValidationError, match="reason"):
+        OpsFile.model_validate({"schema_version": 4, "rows_without_op": {"x": reason}})
+    with pytest.raises(ValidationError, match="reason"):
+        Followup.model_validate(
+            {"schema_version": 2, "ops": [PRE], "rows_without_op": {"x": reason}}
+        )
+
+
+def test_rows_without_op_beside_none_is_refused() -> None:
+    from fr.ops.model import OpsFile
+    from fr.run.followup import Followup
+
+    with pytest.raises(ValidationError, match="none"):
+        OpsFile.model_validate({"schema_version": 4, "none": "n", "rows_without_op": {"x": "r"}})
+    with pytest.raises(ValidationError, match="none"):
+        Followup.model_validate({"schema_version": 2, "none": "n", "rows_without_op": {"x": "r"}})
+
+
+def test_a_followup_leaves_rows_out_beside_its_ops_or_tester_steps() -> None:
+    from fr.run.followup import Followup
+
+    tester = {"id": "t", "phase": "pre-merge", "action": "connect", "expect": "online"}
+    for work in ({"ops": [PRE]}, {"tester": [tester]}):
+        data = Followup.model_validate(
+            {"schema_version": 2, **work, "rows_without_op": {"x": "no walk"}}
+        )
+        assert data.rows_without_op == {"x": "no walk"}
+
+
+def test_the_new_followup_keys_need_version_two() -> None:
+    from fr.run.followup import Followup
+
+    with pytest.raises(ValidationError, match="schema_version: 2"):
+        Followup.model_validate({"schema_version": 1, "ops": [{**PRE, "rows": ["live"]}]})
+    with pytest.raises(ValidationError, match="schema_version: 2"):
+        Followup.model_validate({"schema_version": 1, "ops": [PRE], "rows_without_op": {"x": "r"}})
+    assert Followup.model_validate({"schema_version": 1, "ops": [PRE]}).ops[0].rows == ()

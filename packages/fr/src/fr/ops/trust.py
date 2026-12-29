@@ -40,6 +40,7 @@ from fr.journal.model import (
     parse_journal,
 )
 from fr.ops.load import LoadedOp, OpsConfig
+from fr.ops.model import digest_fields
 
 CONFIG_KEY = "settings:.fr/ops.yaml"
 CODE_KEY = "code:tree"
@@ -181,7 +182,7 @@ def fingerprint(
     """`{op id: hash, CONFIG_KEY: hash, file:<path>: hash}` plus `CODE_KEY` when a
     `code_tree` is given (`tree_digest(head_tree(...))`), sorted. A token-referenced
     file is hashed even when it is one of `TRUST_EXCLUDED`."""
-    out: dict[str, str] = {lo.op.id: _sha(lo.op.model_dump(mode="json")) for lo in ops}
+    out: dict[str, str] = {lo.op.id: _sha(digest_fields(lo.op)) for lo in ops}
     out[CONFIG_KEY] = _sha(settings_dump(config))
     if code_tree is not None:
         out[CODE_KEY] = code_tree

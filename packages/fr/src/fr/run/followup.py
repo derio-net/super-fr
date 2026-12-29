@@ -14,7 +14,7 @@ from fr.artifacts.clean_layout import unlinked
 from fr.artifacts.layout import Layout, layout_for
 from fr.gates import parse_envs
 from fr.ops.load import LoadedOp, OpSet
-from fr.ops.model import OP_ID_PATTERN, TODO_CHECK, Op, OpPhase
+from fr.ops.model import OP_ID_PATTERN, TODO_CHECK, Op, OpPhase, check_left_out
 from fr.run import units
 from fr.run.model import RunState, RunStateError, Ticket, validate_run_id, workflow_schema
 from fr.run.ticket_inputs import content_digest
@@ -28,6 +28,23 @@ if TYPE_CHECKING:
 DEBUG = "fr-debugging@2"
 """The planless debug workflow: its `debug` step records the typed `followup` declaration."""
 Text = Annotated[StrictStr, Field(pattern=r"\S")]
+ROWS_VERSION = 2
+"""The followup version that first carries `rows:` on an op and `rows_without_op:` (spec
+2026-12-batch-premerge-ops-coverage, Artifact versions)."""
+
+
+def pinned_text(text: str) -> str:
+    """*text*, a followup declaration, as a run pins it: its stamp at the kind's `pinned_at`
+    (version 1), so the stamp-only hop to 2 moves no digest a delivered run holds."""
+    from fr.artifacts.registry import as_pinned
+
+    return as_pinned("followup", "followup", text)
+
+
+def followup_digest(text: str) -> str:
+    """The digest a run pins its followup declaration *text* by: every reader of the pin
+    (`pinned`, `resolve_proof`, the debug record's permit, the run source) asks this one."""
+    return content_digest(pinned_text(text))
 
 
 def is_debug(state: RunState) -> bool:
@@ -77,11 +94,14 @@ class HumanStep(BaseModel):
 
 class Followup(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]
     none: Text | None = None
     environments: tuple[StrictStr, ...] = ()
     ops: tuple[Op, ...] = ()
     tester: tuple[HumanStep, ...] = ()
+    rows_without_op: dict[StrictStr, StrictStr] = Field(default_factory=dict)
+    """The pre-merge, operator-driven rows of the run's feature nobody walks before this merge,
+    each with its reason (spec 2026-12-batch-premerge-ops-coverage R5)."""
 
     def work(self) -> Iterator[Op | HumanStep]:
         yield from self.ops
@@ -92,6 +112,13 @@ class Followup(BaseModel):
         from fr.ops.engine import OrderError, order
         from fr.ops.lint import print_only
 
+        check_left_out(self.rows_without_op)
+        if self.schema_version < ROWS_VERSION and (
+            self.rows_without_op or any(op.rows for op in self.ops)
+        ):
+            raise ValueError(
+                f"`rows:` and `rows_without_op:` need `schema_version: {ROWS_VERSION}`"
+            )
         if "none" in self.model_fields_set:
             if self.none is None or self.model_fields_set != {"schema_version", "none"}:
                 raise ValueError("none requires only a nonblank reason and schema_version")
@@ -230,7 +257,7 @@ def pinned(state: RunState, text: str, *, reviewed: bool, tree: str | None = Non
     ):
         raise ValueError(f"{state.run}: mixed or foreign followup carrier")
     data = parse_followup(text)
-    digest = content_digest(text)
+    digest = followup_digest(text)
     fix = _accepted(state, "debug")
     debug = state.steps["debug"]
     if units.evidence_of(debug, "step/debug").get("followup") != digest:
@@ -354,7 +381,7 @@ def resolve_proof(
                 raise ValueError("debug requires followup in its step record")
             layout = layout_for(root)
             path = declaration_path(layout, state.run)
-            if content_digest(path.read_bytes().decode()) != permit.followup:
+            if followup_digest(path.read_bytes().decode()) != permit.followup:
                 raise ValueError("followup changed during debug resolve")
             journal = emitted.get("debug") or (state.steps["debug"].emitted or {}).get("debug")
             if not journal:

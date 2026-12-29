@@ -13,6 +13,7 @@ strings; the engine runs them, this module only holds them.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Literal
 
 import yaml
@@ -32,6 +33,22 @@ wrote and nobody has given a real probe yet. `fr plan self-review` refuses it (R
 
 OP_ID_PATTERN = r"^[A-Za-z0-9][\w.-]*$"
 ENV_PATTERN = rf"^{ENV_RE.pattern}$"
+_ROW_ID_RE = re.compile(r"\S+")
+
+
+def _row_id_problem(row: str) -> str | None:
+    """Why *row* cannot name an acceptance row (blank, or with a space in it), or None."""
+    return None if _ROW_ID_RE.fullmatch(row) else f"row id {row!r} is blank or has a space"
+
+
+def check_left_out(left_out: Mapping[str, str]) -> None:
+    """`rows_without_op: {<row-id>: <reason>}` (spec 2026-12-batch-premerge-ops-coverage R5),
+    in `ops.yaml` and in a debug followup alike: every id a row id, every reason written."""
+    for row, reason in left_out.items():
+        if (problem := _row_id_problem(row)) is not None:
+            raise ValueError(f"rows_without_op: {problem}")
+        if not reason.strip():
+            raise ValueError(f"rows_without_op: row {row!r} needs a written reason")
 
 
 class UndoNone(BaseModel):
@@ -66,6 +83,19 @@ class _OpFields(BaseModel):
     env: StrictStr | None = None
     """The environment a post-merge op acts on (spec 2026-11-29-tester-gate-walker R2): it
     promotes the run's `ops-post@<env>` instead of the unscoped ops-post instance (R2a)."""
+    rows: tuple[StrictStr, ...] = ()
+    """The acceptance rows a pre-merge op proves (spec 2026-12-batch-premerge-ops-coverage R1):
+    once it closes, each is walked. Unset is left out of every digest (`digest_fields`)."""
+
+    @field_validator("rows", mode="after")
+    @classmethod
+    def _rows_are_row_ids(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        for row in v:
+            if (problem := _row_id_problem(row)) is not None:
+                raise ValueError(problem)
+        if len(set(v)) != len(v):
+            raise ValueError(f"a row is named twice in rows {list(v)}")
+        return v
 
     @field_validator("env", mode="after")
     @classmethod
@@ -84,6 +114,11 @@ class _OpFields(BaseModel):
                 f"{self.id}: a pre-merge op takes no env (env {self.env!r}): only a post-merge "
                 "op acts on an environment"
             )
+        if self.rows and getattr(self, "phase", None) == "post-merge":
+            raise ValueError(
+                f"{self.id}: a post-merge op takes no rows (rows {list(self.rows)}): only a "
+                "pre-merge op proves an acceptance row"
+            )
         return self
 
 
@@ -100,6 +135,13 @@ class Op(_OpFields):
     @property
     def is_proof(self) -> bool:
         return self.check == PROOF
+
+
+def digest_fields(op: Op) -> dict[str, object]:
+    """The op as every digest of it reads it (the published obligations, the trust grant):
+    its fields, with an unset `rows` left out, so an op that names no row digests as it did
+    before the key existed (spec 2026-12-batch-premerge-ops-coverage, Compatibility)."""
+    return op.model_dump(mode="json", exclude=None if op.rows else {"rows"})
 
 
 LegacyState = Literal["done", "n/a"]
@@ -195,9 +237,17 @@ class OpsFile(BaseModel):
     ops: tuple[Op, ...] = ()
     none: StrictStr | None = Field(default=None, min_length=1)
     """`none: <reason>`: no ops on purpose (spec 2026-11-01-ops-gate-probes R4)."""
+    rows_without_op: dict[StrictStr, StrictStr] = Field(default_factory=dict)
+    """`{<row-id>: <reason>}`: a row a person would walk before the merge that nobody walks
+    before this one, and why (spec 2026-12-batch-premerge-ops-coverage R5)."""
 
     @model_validator(mode="after")
     def _none_or_ops(self) -> OpsFile:
         if self.none is not None and self.ops:
             raise ValueError("`none:` says the plan has no ops, but `ops:` declares some")
+        check_left_out(self.rows_without_op)
+        if self.none is not None and self.rows_without_op:
+            raise ValueError(
+                "`none:` already leaves out every row; `rows_without_op:` beside it is refused"
+            )
         return self

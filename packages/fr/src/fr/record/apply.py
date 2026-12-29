@@ -2095,8 +2095,7 @@ def _apply_record(
     counts: dict[str, int] = {}
     if record.followup is not None:
         from fr.artifacts.layout import layout_for
-        from fr.run.followup import DEBUG, declaration_path, is_debug
-        from fr.run.ticket_inputs import content_digest
+        from fr.run.followup import DEBUG, declaration_path, followup_digest, is_debug
         from fr.settings import SettingsError
 
         if (
@@ -2122,7 +2121,7 @@ def _apply_record(
             text = record.followup.dump()
             from dataclasses import replace
 
-            permit = replace(permit, followup=content_digest(text))
+            permit = replace(permit, followup=followup_digest(text))
             overlay.put(path, text)
         except (ValueError, SettingsError, OSError) as exc:
             raise RecordRefusedError(str(exc)) from exc
