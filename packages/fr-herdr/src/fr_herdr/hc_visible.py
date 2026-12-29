@@ -127,12 +127,25 @@ def tab_name(item_id: str, payload: Mapping[str, object]) -> str:
 
 
 def live_terminals(item_id: str) -> list[str]:
-    """The addresses of the live terminals labelled `fr_item=<item id>` (one hc ls)."""
-    return [
-        str(entry["address"])
-        for entry in _hc.terminals(_hc._run_hc(["ls", "--label", f"fr_item={item_id}"]))
-        if entry.get("state") != "finished" and entry.get("address")
-    ]
+    """The addresses of the live terminals labelled `fr_item=<item id>` (one hc ls). A
+    terminal that is not finished and has no address is unreadable, as `find_terminal` reads
+    it: never "no session"."""
+    found = []
+    for entry in _hc.terminals(_hc._run_hc(["ls", "--label", f"fr_item={item_id}"])):
+        if entry.get("state") == "finished":
+            continue
+        if not entry.get("address"):
+            raise _hc.HcError(f"hc ls lists a terminal with no address: {entry!r}", "unreadable")
+        found.append(str(entry["address"]))
+    return found
+
+
+def _read(address: str) -> dict[str, Any]:
+    """`hc get` of *address*; an answer that names no address is unreadable."""
+    info = hc_session.get(address)
+    if not info.get("address"):
+        raise _hc.HcError(f"hc get {address} answered no address: {info!r}", "unreadable")
+    return info
 
 
 @dataclass
@@ -180,7 +193,7 @@ def show(wants: Sequence[tuple[str, str]]) -> dict[str, SessionView]:
                 )  # fmt: skip
                 continue
             address = live[0]
-            worker = _Worker(item, tab, hc_session.get(address))
+            worker = _Worker(item, tab, _read(address))
             if spaces is None:
                 worker.reason = unseen
             elif (where := placement(spaces, address, worker.info.get("name"))) is not None:
