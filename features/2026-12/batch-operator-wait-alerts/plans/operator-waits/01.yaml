@@ -1,0 +1,134 @@
+schema_version: 2
+phase:
+  number: 1
+  title: One evidence-based record of what each batch in flight does (#2291)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - operator-wait-activity
+  - operator-wait-age
+  - operator-wait-safe
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr-dispatch/src/fr_dispatch/protocols.py
+  - packages/fr-herdr/src/fr_herdr/*.py
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/fixtures/hc/*
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  estimate_lines: 1900
+tasks:
+- number: 1
+  title: What a runner can say (R2, R5, R17)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red (this is also the smoke: the first commit is pushed and CI is requested green on it): in tests/unit/test_hc_runner.py and tests/unit/test_fr_dispatch_session_protocols.py, `observe_sessions` returns per item status, reason (`question` or `permission` only), the time from `status_ms`, the handle, the `where` label, `hc attach <address>` and the background flag; a kindless block and `error` have no reason; an item whose `hc get` fails is left out and the others stay; `status.msg` appears nowhere in the result; `session_notes` gives the kind alone for a question and a permission prompt. Capture a blocked omp question from a disposable hc core of its own (HC_SESSION, scratch XDG_*), redacted, into tests/fixtures/hc/, and add it to that folder's README.
+  - id: P1.T1.S2
+    text: |-
+      Green: add `SessionObservation` and the optional `SessionObserver` protocol to fr_dispatch/protocols.py and implement it in `HerdrCoreRunner`, with the conformance assignment. Update tests/scenarios/fixtures/herdr-core.py, which asserts the old note text.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: `session_statuses`, `session_notes`, `session_background` and `observe_sessions` share one reading of `hc get`.
+- number: 2
+  title: The record and its rules (R1, R2, R5, R6, R7, R17)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: tests/unit/test_triage_activity.py over the pure module, clock passed in: every fact of the spec's table with its age and the order of `headline`; facts that hold together (a wait with CI running, with the PR in the queue, and the change from one to the other); a wait's identity (same status time keeps it, a new one is a second question, another handle is a replacement); a failed read, an unknown status and a runner that cannot be reached end nothing and show the last confirmation; `working`, `idle`, `done`, `absent` end it with the right reason; a wait that ended and comes back with the same identity keeps its age and its given level; no runner time gives `≥`; a time in the future counts as now; an unread repo keeps its batch; a batch read as not in flight ends its waits; ended waits capped at 20; an unreadable or newer-shaped file starts over with a warning; a round trip through the file, mode 0600, holds no message text.
+  - id: P1.T2.S2
+    text: |-
+      Green: write packages/fr/src/fr/triage/activity.py (`Record` and its parts as strict frozen models, `observe`, `activities`, `headline`, `breakdown`, `load`, `save`). It imports no command module, no fr_dispatch and no typer. Reuse `format_duration` from dwell.py, `idle_session`'s rule for the time from which an idle session owes work, and the state words of `wave_queue`.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: one function per fact, one table for the order; nothing in it repeats `idle_session`, `wait_of` or `state_kind`.
+- number: 3
+  title: The watcher and the driver (R3, R4, R16, R18, R19)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: tests/unit/test_session_watch.py with a fake clock, sleep and runner, and driver tests: `tick()` reads the items of every batch in flight in the scope (the batch's session, its fresh conflict and archive-conflict sessions, a close-out a runner started), one runner's failure leaves the others, an exception is one warning per cause; the watcher works from the saved record before the first pass and through a pass that fails or never ends; the pass publishes after the snapshot and after a dispatch, and keeps a batch whose repo it did not read; the breakdown adds up to `Summary.in_flight` on a full, partial, quiet and essential-only pass and names no old facts as current when no tick succeeded for five minutes; a wait that opens or ends is one line; the thread starts inside drive.lock and has stopped before it is released on the end of the work, a refusal, SIGTERM, a supervisor that is gone and a restart, within its limit when a read hangs; `--once --yes` ticks once with no thread; without `--yes` nothing is written; `Summary`, `cap_occupants` and the pass's actions are the same with and without a waiting session.
+  - id: P1.T3.S2
+    text: |-
+      Green: write packages/fr/src/fr/triage/session_watch.py (`SessionWatch(target, now, sleep, load_runner, say)`, `publish`, `tick`, `start`, `stop`), the projection of a snapshot to the published tuple (the run's step read by the batch's branch, also with no PR), and the calls in wave_driver_execute.py and triage_drive_loop.py. Add the entry kind `wait` to drive_log.py. Add session_watch.py to the sources test_tripwire_drive_pass_boundary.py checks. Keep the caps of test_tripwire_module_budget.py and test_triage_driver_layering.py by placing new logic in the new modules.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: one builder of a batch's session items for the watcher and the board's `_probes`.
+- number: 4
+  title: Pages and drive status (R1, R3, R8, R19)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: tests for `needs_you` (one `operator-wait` row per open wait with batch, issues, tab, `hc attach`, age; no `session-blocked` row for the same session; the cloud's row unchanged), the card (one age per fact, no second `waits for …` age for a batch in flight, dwell line unchanged elsewhere), `write_board` and the Backlog page (the record observed in memory with the page's own reads, the file untouched; the record with its age when no session can be read), a quiet pass that writes the pages once after a wait opened or ended and not again, no page write below the quota floor, and `fr triage drive status` with a running driver, none, and a lease held elsewhere.
+  - id: P1.T4.S2
+    text: |-
+      Green: wire views.py, kanban.py, kanban_render.py, render.py, triage_kanban_cmd.py, triage_cmd.py and triage_drive_cmd.py to the record.
+  - id: P1.T4.S3
+    text: |-
+      Start tests/scenarios/operator-waits.sh: the installed candidate against the stub hc, two forms and a working peer, driven through the candidate's Python with a clock the scenario sets. Cover the record, the breakdown, a restart, a failed read and a reconnect, a replaced session, a second question, CI and queue transitions, and that no question text is in any file or output. Register it in tests/integration/test_scenarios.py. Add a minor change fragment.
+  - id: P1.T4.S4
+    text: |-
+      Refactor: the summary, the row, the card and `drive status` print a fact and a locator through one function each.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

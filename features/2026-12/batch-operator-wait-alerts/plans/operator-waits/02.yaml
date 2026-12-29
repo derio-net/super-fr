@@ -1,0 +1,120 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Notices to the orchestrator at 0, 5 and 15 minutes (#2292)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - operator-wait-notices
+  - operator-wait-undelivered
+  - operator-wait-safe
+  - operator-wait-live
+  - operator-wait-docs
+  tier: standard
+  files:
+  - packages/fr-dispatch/src/fr_dispatch/protocols.py
+  - packages/fr-herdr/src/fr_herdr/*.py
+  - packages/fr-herdr/README.md
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/*.md
+  - docs/explainers/*.md
+  - .docs-reviews/*.yaml
+  - AGENTS.md
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/fixtures/hc/*
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: Reaching the orchestrator without touching a draft (R11, R12, R13)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Red: capture from a disposable hc core the omp screens the spec measured (done, working, a draft, a form open) and an empty Claude box, redacted, into tests/fixtures/hc/. Write tests/unit/test_hc_alert.py over the `_hc._run_hc` seam: the target is the one labelled terminal, the driver's own when an agent runs in front there, else its parent; two labels do not decide and are reported; no terminal, a finished one, a plain shell, one with an `fr_item` label is no target; `input_empty` says yes, no or unknown for each capture, unknown for a Claude box with text and for an unknown harness; only yes sends; the guard per status (`--if idle`, `--if working`, `done_still`); the reply's three outcomes, with hc's refusals undelivered and a timeout or another reply uncertain; no call ever types with `keys` or `--force`.
+  - id: P2.T1.S2
+    text: |-
+      Green: write packages/fr-herdr/src/fr_herdr/hc_alert.py, add `AlertDelivery` and the optional `OrchestratorAlerter` protocol, and implement it in `HerdrCoreRunner`.
+  - id: P2.T1.S3
+    text: |-
+      Refactor: `opencode_input_empty` and the new readers share one entry; `message` and the alert share the done guard.
+- number: 2
+  title: Notices, deadlines and repeats (R9, R10, R14, R15, R16)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Red: with a controlled clock: notices at 0, 5 and 15 minutes from the wait's age; two waits due together are one message naming both with batch, issues, tab, command and age; a wait first seen after 17 hours is one escalation; restarts just before and just after each deadline; a kill between the saved intent and the send is `uncertain` and is not sent again at that level; an undelivered notice is tried again each tick, said once per reason, replaced by a higher level, dropped when the wait ends; an answer ends the reminders of that wait only; a second question starts at the first level; duplicate events and a wait that comes back give nothing new; an unread session keeps its deadlines and the text says when it was last confirmed; the alert command runs for an escalation, an undelivered and an unsure notice once per wait and level, gets its words with no shell, and its failure or its 20 second limit is one warning; no notice, line, page or file holds question text; a worker's terminal gets no call but `get`.
+  - id: P2.T2.S2
+    text: |-
+      Green: add `due` and the delivery states to activity.py, giving notices to session_watch.py (intent saved, send, result saved), and `alert` to `ScopeConfig` with `run_publish` as its helper. Show the delivery state and the orchestrator's terminal, or why there is none, on the row, the card and in `drive status`.
+  - id: P2.T2.S3
+    text: |-
+      Refactor: one place decides that a notice is owed, one writes its text.
+- number: 3
+  title: Scenario, live walk and docs (R9-R20)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Extend tests/scenarios/operator-waits.sh with the rest of the spec's list: notices and restarts before and after each deadline, a kill between intent and send, a lost orchestrator, one with a draft, one with its own form open, two labels, an answer, a repo no pass could read.
+  - id: P2.T3.S2
+    text: |-
+      Write tests/scenarios/operator-waits-live.sh for the six checks in the spec's Verification section, with its own hc core, a refusal of the operator's core by core id before anything is created, real omp sessions on a small model, and a cleanup of its core and folders on every exit. In tests/integration/test_scenarios.py test only that it exits non-zero and says the walk is owed with no `hc`. Run it on this host against the installed candidate and record what it printed, redacted.
+  - id: P2.T3.S3
+    text: |-
+      Update docs/herdr-control-sessions.md (what fr can see of a draft, when it writes to a running harness, the label, the alert command, what is left), docs/explainers/fr-wave-driver.md, docs/explainers/fr-triage.md, packages/fr-herdr/README.md, the fr-triage skill with both mirror generators, and AGENTS.md. Run `uv run fr docs check --base origin/main` and edit or stamp each page it names. Move the acceptance rows to the status their evidence supports.
+  - id: P2.T3.S4
+    text: |-
+      Refactor: the two scenarios share one helper for sessions, the clock and the driver restart.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

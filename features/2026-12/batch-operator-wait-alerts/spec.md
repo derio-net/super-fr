@@ -313,3 +313,9 @@ form of a real batch. Evidence that reaches the PR holds no host, user or path o
 ## Test Plan
 
 Nothing to walk: the live walk runs before the merge, against the candidate build.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-operator-wait-alerts--operator-waits | `derio-net/super-fr` | `2026-12-batch-operator-wait-alerts--operator-waits` | — |
