@@ -234,3 +234,28 @@ def test_a_git_that_cannot_say_what_changed_refuses_and_keeps_the_copy(
 
     monkeypatch.setattr(root, "_git", failing)
     _refused(fixture, monkeypatch, copy, "the index is unreadable")
+
+
+RELATED = "| L1 | related | | #1730 | Existing owner. | |\n"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_save_raises_the_stamp_of_a_copy_that_holds_the_table(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-batch-epic-relationships R1: the text checked and written is at 2, the
+    copy on disk is not changed, and a chart without the table keeps its stamp."""
+    from tests.unit.epic_helpers import charted
+
+    fixture = placed(kind, tmp_path)
+    _seeded(fixture, monkeypatch)
+    copy = _edit(fixture, monkeypatch)
+    broken = charted(EPIC, RELATED + "| L2 | blocks | | #5 | Why. | |\n", stamp=1)
+    copy.write_text(broken)
+    _refused(fixture, monkeypatch, copy, "L2's Kind `blocks`")
+    assert "fr_schema" not in _fr(fixture, monkeypatch, "epic", "save", "demo").output
+    assert copy.read_text() == broken
+    copy.write_text(charted(EPIC, RELATED, stamp=1))
+    result = _fr(fixture, monkeypatch, "epic", "save", "demo")
+    assert result.exit_code == 0, result.output
+    assert fixture.show(fixture.rel(EPIC_REL)) == charted(EPIC, RELATED, stamp=2)
