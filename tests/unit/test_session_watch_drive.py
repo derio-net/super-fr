@@ -21,7 +21,8 @@ import pytest
 import typer
 from fr.commands import triage_batch_cmd, triage_drive_loop
 from fr.commands.triage_drive_loop import LoopEnd, SupervisorGone
-from fr.triage import activity
+from fr.triage import activity, scope_config, session_watch
+from fr.triage.errors import TriageError
 from fr.triage.model import Scope
 from fr.triage.scope_config import scope_id
 from fr.triage.session_watch import SessionWatch
@@ -155,6 +156,44 @@ def test_a_dispatch_is_published_and_read_before_the_next_snapshot(
     assert set(record.batches) == {"b1", "b2"}
 
 
+def test_a_pass_whose_batches_cannot_be_handed_on_still_ends_with_its_summary(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Observing, monkeypatch: Any
+) -> None:
+    """l-tests-r13, R18."""
+
+    def project(*args: Any, **kw: Any) -> Any:
+        raise RuntimeError("odd state")
+
+    _pr_open(world, tmp_path)
+    monkeypatch.setattr(session_watch, "project", project)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert out.count("the batches in flight were not handed on: odd state") == 1, out
+    assert _summary(out).startswith("in flight 1 (1 unknown), merged 0"), out
+
+
+def test_a_scope_with_no_id_here_is_watched_without_notices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner: Observing, capsys: Any
+) -> None:
+    """l-tests-r13, R18."""
+
+    def no_id(scope: Any) -> str:
+        raise TriageError("this host has no id")
+
+    monkeypatch.setattr(scope_config, "scope_id", no_id)
+    driver = SimpleNamespace(scope=Scope("repo", REPO), workspace_prefix="drive", named=None)
+    watch = triage_drive_loop._session_watch(driver, tmp_path, True)  # type: ignore[arg-type]
+    warned = " ".join(capsys.readouterr().err.split())
+    assert "no notices, the scope has no id here: this host has no id" in warned
+    runner.seen[ITEM] = ASKS
+    item = activity.Item(id=ITEM, runner="fake", repo=REPO)
+    flight = activity.Flight(
+        batch="b1", repo=REPO, forge=activity.Forge(read_at=NOW), items=(item,)
+    )
+    watch.publish(activity.Published((flight,), frozenset({REPO})))
+    assert "1 wait for your answer" in watch.breakdown({"b1"})
+    assert runner.notices == []
+
+
 def _plan_lines(out: str) -> list[str]:
     """The pass's output less what the sessions do: its actions and its counts."""
     return [
@@ -274,6 +313,16 @@ def test_a_refusal_stops_the_thread_before_the_lock_is_released(
     with pytest.raises(typer.Exit):
         _run(tmp_path, events=life)
     assert life == ["lock", "start", "stop", "unlock"]  # a refusal keeps its lease
+
+
+def test_an_unexpected_error_stops_the_thread_before_the_lock_is_released(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, life: list[str]
+) -> None:
+    """l-tests-r15: a thread that outlives `drive.lock` would write beside the next driver."""
+    _ends(monkeypatch, RuntimeError("boom"))
+    with pytest.raises(RuntimeError, match="boom"):
+        _run(tmp_path, events=life)
+    assert life == ["lock", "start", "stop", "unlock"]
 
 
 def test_a_supervisor_that_is_gone_stops_the_thread_first(

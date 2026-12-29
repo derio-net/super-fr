@@ -120,6 +120,31 @@ def test_with_no_record_a_quiet_pass_shows_the_wait_the_seeded_watch_found(
     assert out.count("quiet: 3 probes unchanged; in flight 1 (1 wait for your answer") == 2, out
 
 
+def test_a_seeded_watch_counts_the_selection_and_names_a_wait_outside_it(
+    tmp_path: Path, world: World, checkout: DriveCheckout, observing: Observing, monkeypatch: Any
+) -> None:
+    """l-tests-r16: no record, and `drive b2` whose first pass is quiet."""
+    world.issues[1] = "open"
+    world.issues[2] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    _state(
+        tmp_path, world,
+        _batch("b1", 1, events=_dispatch_event("b1")),
+        _batch("b2", 2, events=_dispatch_event("b2")),
+    )  # fmt: skip
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    rig = _rig(monkeypatch, world, Meter())
+    rig.scope_args = ["b2", "--repo", REPO]
+    _settled(tmp_path, rig)
+    observing.seen[B1] = ASKS
+    observing.seen[B2] = WORKS
+
+    code, out = rig.drive(tmp_path)
+
+    assert rig.collects == [], out
+    assert _summaries(out) == ["in flight 1 (1 working; also waiting for your answer: b1 7m)"], out
+
+
 def test_sessions_unread_for_five_minutes_are_unknown_not_working(
     tmp_path: Path, world: World, checkout: DriveCheckout, observing: Observing, monkeypatch: Any
 ) -> None:
