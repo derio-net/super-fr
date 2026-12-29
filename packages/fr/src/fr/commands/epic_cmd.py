@@ -14,6 +14,7 @@ forge client.
 from __future__ import annotations
 
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
@@ -333,26 +334,22 @@ def close_cmd(
 ) -> None:
     """Close a delivered epic: archive it under repo, record it closed under quiet and stealth."""
     root = resolve_repo_root()
-    if outside_repo(root) is not None:
-        # Judged on the fetched tip (R3, R8), never on the placement worktree as it stands:
-        # another host may have delivered the last sub-feature since it last fetched. With
-        # --yes the write itself judges the tip, each attempt.
-        if yes:
-            _close_off_repo(root, slug, yes, offline)
-            return
-        from fr.epic.root import to_tip
+    off_repo = outside_repo(root) is not None
+    if off_repo and yes:  # the write itself judges the tip, each attempt
+        _close_off_repo(root, slug, yes, offline)
+        return
+    from fr.epic.root import at_tip
 
-        try:
-            to_tip(root)
-        except SettingsError as e:
-            _die(str(e))
     try:
-        plan = close_plan(root, slug, _issues(root, offline))
+        # Judged on the fetched tip (R3, R8), never on the placement worktree as it stands:
+        # another host may have delivered the last sub-feature since it last fetched.
+        with at_tip(root) if off_repo else nullcontext():
+            plan = close_plan(root, slug, _issues(root, offline))
     except (EpicError, SettingsError) as e:
         _die(str(e))
     if plan.refusals:
         _die(f"cannot close {slug}:\n  " + "\n  ".join(plan.refusals))
-    if outside_repo(root) is not None:
+    if off_repo:
         _close_off_repo(root, slug, yes, offline)
         return
     for move in plan.moves:
@@ -404,7 +401,7 @@ def _close_off_repo(root: Path, slug: str, yes: bool, offline: bool) -> None:
     asks nothing of the product's default branch: the record lives on the placement branch."""
     from fr.epic.root import close as close_record
 
-    layout = layout_for(root)
+    layout = layout_for(root, read_only=True)
     where = layout.name_of(layout.path("epic-closed", slug))
     if not yes:
         typer.echo(f"would record {slug} closed in {where}")

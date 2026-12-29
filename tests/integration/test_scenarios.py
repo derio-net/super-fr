@@ -304,6 +304,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "alacarte-settings",
         "epics",
         "epics-quiet",
+        "epics-pending",
         "wayfinding",
         "placement-merged-status",
         "quiet-closeout",
@@ -743,6 +744,12 @@ def test_epics(installed: Path, tmp_path: Path) -> None:
 
 def test_epics_quiet(installed: Path, tmp_path: Path) -> None:
     _scenario("epics-quiet", installed, tmp_path)
+
+
+def test_epics_pending(installed: Path, tmp_path: Path) -> None:
+    """An epic is written, and read back at once, beside another session's unpublished work,
+    which that session then publishes itself (spec 2026-12-batch-epic-write-isolation)."""
+    _scenario("epics-pending", installed, tmp_path)
 
 
 def test_wayfinding(installed: Path, tmp_path: Path) -> None:

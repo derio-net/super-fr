@@ -195,3 +195,42 @@ def test_save_refuses_a_copy_whose_base_commit_is_unknown(
     assert "is not in" in result.output and "changed on the tip" not in result.output
     assert copy.read_text() == text
     assert _clean(fixture)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_save_does_not_depend_on_the_users_diff_configuration(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r1: git looks a relative order file up in each checkout, and fails where
+    it is not. That was read as "it changed nothing", and the copy was deleted."""
+    fixture = placed(kind, tmp_path)
+    _seeded(fixture, monkeypatch)
+    copy = _edit(fixture, monkeypatch)
+    copy.write_text(EPIC)
+    git(placement_worktree(fixture), "config", "diff.orderFile", "docs/none")
+    result = _fr(fixture, monkeypatch, "epic", "save", "demo")
+    assert result.exit_code == 0, result.output
+    assert fixture.show(fixture.rel(EPIC_REL)) == EPIC, result.output
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_git_that_cannot_say_what_changed_refuses_and_keeps_the_copy(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    from fr.epic import root
+
+    fixture = placed(kind, tmp_path)
+    _seeded(fixture, monkeypatch)
+    copy = _edit(fixture, monkeypatch)
+    copy.write_text(EPIC)
+    real = root._git
+
+    def failing(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        if "--cached" in args:
+            return subprocess.CompletedProcess(args, 128, "", "fatal: the index is unreadable")
+        return real(cwd, *args)
+
+    monkeypatch.setattr(root, "_git", failing)
+    _refused(fixture, monkeypatch, copy, "the index is unreadable")

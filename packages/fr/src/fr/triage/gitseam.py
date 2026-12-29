@@ -502,7 +502,10 @@ def push_ref_cas(cwd: Path, remote: str, sha: str, ref: str, *, expected_old: st
     refusal (`PushRefusedError`), as git's words say (gh#1959); both carry them."""
     lease = f"--force-with-lease={ref}:{expected_old or ''}"
     try:
-        git(["push", "--quiet", "--no-verify", lease, remote, f"{sha}:{ref}"], cwd)
+        try:
+            git(["push", "--quiet", "--no-verify", lease, remote, f"{sha}:{ref}"], cwd)
+        except UnicodeDecodeError as exc:  # a server's own words: only the ref says what became
+            raise GitError("the remote's words are not UTF-8") from exc
     except GitError as exc:
         if _STALE_LEASE in exc.output:
             return False

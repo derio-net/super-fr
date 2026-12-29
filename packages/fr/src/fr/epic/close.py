@@ -45,9 +45,9 @@ def close_plan(root: Path, slug: str, issues: IssueStates) -> ClosePlan:
     epic = loaded.epic
     refusals: list[str] = []
     if off_repo:  # the epic root is shared: only what is on the remote is closed (R8)
-        from fr.epic.root import pending_change
+        from fr.epic.root import pending_on
 
-        pending = pending_change(root, loaded.path)
+        pending = pending_on(root, slug)
         refusals += [pending] if pending is not None else []
     if not epic.sub_features:
         refusals.append("the epic has no sub-feature: there is nothing it delivered")

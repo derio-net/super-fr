@@ -683,6 +683,8 @@ def pushed_ref(feature_root: Path, placement: str) -> tuple[Path, str] | None:
     source = paths.snapshot_source(feature_root)
     if source is not None:  # a `read_space` copy: the repository it was read from
         return (source.repo, source.ref) if source.ref else None
+    if (moved := paths.moved_holding(feature_root)) is not None:
+        return moved.checkout, moved.ref
     top = _Git(feature_root).out("rev-parse", "--show-toplevel")
     if not top:
         return None

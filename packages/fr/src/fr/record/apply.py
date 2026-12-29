@@ -2312,14 +2312,14 @@ def _apply_epic(
     `fr.epic.root.commit_epic`: each attempt runs the verb's checks and builds the
     journal append (the validation and rendering `_journal_writes` gives every journal
     item) on the fetched tip, and lands it in one pushed commit (R3, R5)."""
-    from fr.epic.root import commit_epic
+    from fr.epic.root import branch_name, commit_epic
 
     if record.acceptance or record.ticks or record.refactor:
         raise RecordRefusedError("an epic's journal record holds journal entries only")
     ctx.journal_file = None  # the epic root's journal: no archive path off repo (R8)
     got: dict[str, Any] = {}
 
-    def build(_epic_root: Path) -> list[Path]:
+    def build(epic_root: Path) -> list[Path]:
         problem = target.checks() if target.checks is not None else None
         if problem is not None:
             raise RecordRefusedError(problem)
@@ -2327,7 +2327,8 @@ def _apply_epic(
         entries, counts, notices = _journal_writes(ctx, record, overlay, repo_root)
         overlay.write()
         written = [p for p, text in overlay.writes.items() if text is not None]
-        got.update(entries=entries, counts=counts, notices=notices, written=written)
+        named = [branch_name(epic_root, p) for p in written]
+        got.update(entries=entries, counts=counts, notices=notices, written=named)
         return written
 
     from fr.settings import SettingsError

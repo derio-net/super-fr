@@ -365,7 +365,10 @@ def add(
     _validate_answered_by(answered_by)
     root = resolve_repo_root()
     slug = _slug_to_write(root, scope, slug, is_input=is_input)
-    path = journal_write_path(root, scope, slug)  # type: ignore[arg-type]
+    # An epic's journal in the shared epic root is found, and checked, on the tip each write
+    # builds on (spec 2026-12-09-epics-off-repo R5), never in a worktree that may be behind it.
+    epic_root = scope == "epic" and outside_repo(root) is not None
+    path = (_path_to_close if epic_root else journal_write_path)(root, scope, slug)  # type: ignore[arg-type]
 
     stamp = _timestamp()
     eid = (
@@ -402,13 +405,11 @@ def add(
         raise typer.Exit(2) from e
 
     def checks() -> str | None:
+        there = journal_path(root, "epic", slug) if epic_root else path
         return _add_problem(
-            root, scope, slug, path, kind=kind, eid=eid, is_input=is_input, resolves=resolves
+            root, scope, slug, there, kind=kind, eid=eid, is_input=is_input, resolves=resolves
         )
 
-    # An epic's journal in the shared epic root is checked on the tip each write builds on
-    # (spec 2026-12-09-epics-off-repo R5), never on a worktree that may be behind it.
-    epic_root = scope == "epic" and outside_repo(root) is not None
     problem = None if epic_root else checks()
     if problem is not None:
         err_console.print(problem, soft_wrap=True, markup=False)
@@ -669,8 +670,6 @@ def resolve(
         )
         raise typer.Exit(2)
     epic_root = scope == "epic" and outside_repo(root) is not None
-    if epic_root:  # the shared epic root's journal: no archive, checked on the tip (R5)
-        path = journal_path(root, "epic", slug)
 
     tip_entries: list[JournalEntry] = []
 
@@ -678,10 +677,11 @@ def resolve(
         # Off repo this runs on each attempt's fetched tip (R5): the entries it read are the
         # ones the resolution lands on, so what is printed and discharged is read from them,
         # never from the worktree as it stood before the fetch (review p1-r1).
-        problem = _resolve_problem(root, scope, slug, path, entry_id, state)
+        there = journal_path(root, "epic", slug) if epic_root else path
+        problem = _resolve_problem(root, scope, slug, there, entry_id, state)
         if problem is None and epic_root:
             try:
-                tip_entries[:] = _load(path)
+                tip_entries[:] = _load(there)
             except JournalParseError:
                 tip_entries[:] = []
         return problem

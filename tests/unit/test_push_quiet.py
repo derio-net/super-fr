@@ -245,16 +245,34 @@ def test_a_rebase_in_progress_on_the_fr_worktree_is_reported_as_such(ws, tmp_pat
     assert "rebase in progress" in flat and "changed the same path" not in flat
 
 
-def test_a_dirty_fr_worktree_is_reported_as_such(ws, tmp_path) -> None:
+def test_a_replay_keeps_an_uncommitted_change_of_another_session(ws, tmp_path) -> None:
     wt, fr_root, origin = ws
     _code_commit(wt)
     _fr_commit(fr_root)
     _other_feature_pushes(tmp_path, origin, "other")
     (fr_root / "settings.yaml").write_text("edited by hand\n")
     result = _push(wt)
+    assert result.exit_code == 0, result.output
+    assert (fr_root / "settings.yaml").read_text() == "edited by hand\n"
+    assert _remote(origin, "refs/heads/fr") == git(fr_root, "rev-parse", "HEAD").strip()
+
+
+def test_a_replay_refuses_an_uncommitted_file_that_the_new_tip_changes(ws, tmp_path) -> None:
+    wt, fr_root, origin = ws
+    _code_commit(wt)
+    _fr_commit(fr_root)
+    _other_feature_pushes(tmp_path, origin, "other")
+    mine = fr_root / OTHER / "evidence/x.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("mine, nobody added it\n")
+    before, tip = git(fr_root, "rev-parse", "HEAD"), _remote(origin, "refs/heads/fr")
+    result = _push(wt)
     flat = " ".join(result.output.split())
     assert result.exit_code == 2, flat
-    assert "uncommitted changes" in flat and "changed the same path" not in flat
+    assert f"{OTHER}/evidence/x.md" in flat and "changed the same path" not in flat
+    assert git(fr_root, "rev-parse", "HEAD") == before
+    assert mine.read_text() == "mine, nobody added it\n"
+    assert _remote(origin, "refs/heads/fr") == tip
 
 
 def test_a_commit_is_not_blocked_by_an_unrelated_edit_in_the_fr_worktree(ws) -> None:

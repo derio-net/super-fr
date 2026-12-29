@@ -84,7 +84,9 @@ def load_epic(root: Path, slug: str) -> LoadedEpic:
     try:
         text = path.read_text()
     except (OSError, UnicodeError) as e:
-        raise EpicError(f"cannot read {path}: {e}") from e
+        # by its name on the branch: a reader's copy is gone when the command ends
+        named = layout_for(Path(root), read_only=True).name_of(path)
+        raise EpicError(f"cannot read {named}: {e}") from e
     return LoadedEpic(parse_epic(text), path, archived)
 
 
