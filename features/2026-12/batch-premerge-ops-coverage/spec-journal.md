@@ -383,3 +383,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p2 created=2026-12-29T23:22:44+00:00 -->
+### phase-split-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p2 · decision · risk-first: the refusal lands and is reviewed before the DevOps stage's trust rules change
