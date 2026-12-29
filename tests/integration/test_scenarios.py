@@ -175,6 +175,52 @@ def test_herdr_visible_live_without_herdr_app_is_owed_and_starts_nothing(tmp_pat
     assert not calls.exists(), calls.read_text()
 
 
+def test_herdr_visible_live_refusing_a_core_deletes_nothing_it_did_not_make(
+    tmp_path: Path,
+) -> None:
+    """p1-r6: a walk that refuses the core it reaches (not new and empty) stops nothing and
+    removes only its own scratch folder, never a folder an inherited `world` names."""
+    import shutil
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    status = '{"core": {"id": "c0ffee"}, "live": 3, "finished": 1, "uptime_ms": 86400000}'
+    stubs = {
+        "hc": f'echo "hc $*" >> "{calls}"\n[ "$1 $2" = "server status" ] && echo \'{status}\'',
+        "herdr-app": f'echo "herdr-app $*" >> "{calls}"',
+        "omp": "exit 0",
+        "fr": "exit 0",
+        "launchctl": "echo Aqua",
+    }
+    for name, body in stubs.items():
+        (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+        (bin_dir / name).chmod(0o755)
+    for tool in ("jq", "git"):
+        found = shutil.which(tool)
+        assert found, tool
+        (bin_dir / tool).symlink_to(found)
+    keep = tmp_path / "operators-world"
+    keep.mkdir()
+    (keep / "precious").write_text("x")
+    fixture = tmp_path / "fixture"
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin", "HOME": str(tmp_path),
+        "DISPLAY": ":0", "world": str(keep),
+    }  # fmt: skip
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "herdr-visible-live.sh")],
+        cwd=fixture, env=env, stdin=subprocess.DEVNULL, start_new_session=True,
+        capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "not new and empty" in done.stderr, done.stderr
+    assert (keep / "precious").exists(), "the walk removed a folder it did not make"
+    assert "hc server stop" not in calls.read_text()
+    assert "herdr-app" not in calls.read_text()
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
