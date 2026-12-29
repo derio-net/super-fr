@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2337":
+    tier: 3
+    theme: queue-delivery-evidence
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "On #2327, #2334 landing invalidated green PR evidence before admission. fr/run/ci_evidence.py requires both current merge parents and a matching reported base, so an unchanged PR can keep chasing main."
+    note: "Required in wave 40. An enforced queue proves the exact landing candidate; the worker proves the unchanged PR revision against the actual base CI tested. No weakening for standalone or unverifiable queues."
   "super-fr#2325":
     tier: 4
     theme: epic-publication
@@ -58852,6 +58861,24 @@ batches:
     runner: herdr-core
     handle: t1qm
     branch: feat/batch-operator-wait-alerts
+- id: queue-delivery-evidence
+  title: Preserve green PR evidence across main advances under enforced queue verification
+  ids:
+  - super-fr#2337
+  rationale: 'Required wave 40 work. Follow #2337 as clarified: freeze PR evidence for the unchanged revision
+    and target against the base actually tested when CI starts, not branch creation. No refresh solely
+    for main moving or stale metadata, including publication recovery. The enforced queue proves the exact
+    candidate including predecessors and release changes; reuse only a proven identical combination. A
+    worker may integrate main for an identified blocker and must reverify changed revisions. Preserve
+    standalone, policy, approvals and gates; fail closed if queue enforcement lapses or cannot be proven.
+    Cover the two-PR regression, repeated advances, interrupted delivery, stale metadata and changed inputs.
+    No live gate changes. Leave the PR draft; do not approve or merge.'
+  order: 5
+  wave: 40
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
