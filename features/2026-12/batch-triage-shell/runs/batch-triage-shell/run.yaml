@@ -126,7 +126,54 @@ steps:
           reviewer: SpecReview1
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15
   plan:
-    state: pending
+    state: running
+    at: '2026-12-29T23:14:50+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-29T23:14:50+00:00'
+          ticket:
+            id: 273459e4c6d98e2e4d30cea1e07502f8529b50a5f65cd8dee6d3438221a81ed8
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-shell
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-shell
+            effect: agent
+            inputs:
+              spec: 8d6cdda9afd6b9628e8d5908ba4c4a5df451c33f75acce4f96f68158489f97f7
+            product_head: 65b7673986badb3eb736a73bcf14736bdce6f6df
+            code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
+            changes: []
+            predecessor: 4e116f56683001145d86ba1ed44d801f38ec6aeea2e6a94838ddf00068b5fb3a
+            revision: 19fcb14bd6b08fbcdb7ae511d59dbbea514d6ffcc9eec5cc4740a43374e85529
+            transitions: []
+          harness: omp
+          session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
   plan-review:
     state: pending
   implement:
