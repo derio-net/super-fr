@@ -51,18 +51,25 @@ uv workspace monorepo, version lockstepped across every manifest (see
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/fr/epics/<slug>.md` under `repo`, the shared epic root's `epics/` on the placement
     branch under quiet and stealth; stamp `fr_schema` in the front matter, born
-    at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
+    at 1; 2 adds the optional `## Relationships` table, stamp-only hop
+    `fr.artifacts.epic_relationships`): `model.py` (`parse_epic`, `Epic`, the three tables
+    and the optional fourth, `needs_cycle`, the shared reference expressions), its
     structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
-    (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
-    rules, R9, one function per rule group; `check_spec_links`, the repo-wide spec keys,
-    read once per command; `Problem`), `ready.py` (`IssueStates`, the
+    (`check_epic`: the decisions and their journal entries, R6/R7, the cross-file
+    rules, R9, and the relationships, one function per rule group; `check_spec_links`, the
+    repo-wide spec keys, and `checkout_charts`, every chart, read once per command;
+    `Problem`), `links.py` (relationships across charts, spec
+    `2026-12-batch-epic-relationships`: `Charts` and its one constructor `charts_from`, the
+    states, `held` for readiness, `problems` for check, `view`/`document`/`lines` for
+    `fr epic links`), `ready.py` (`IssueStates`, the
     one port through which an issue's state enters, `OfflineIssues`, `delivered`,
     `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
     `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
     spec's `epic: <slug>#S<n>` key, R9), `intake.py` (which child an issue is, read from
     what landed, for `fr epic child` and `fr run start --issue`; `ForgeIssues` adapts the
     forge client to `IssueStates`) and `create.py`. `commands/epic_cmd.py` is the group
-    (`create`, `check`, `child`, `status`, `render`, `publish`, `close`, `edit`, `save`). Under quiet and stealth every epic is in the
+    (`create`, `check`, `child`, `links`, `status`, `render`, `publish`, `close`, `edit`, `save`;
+    `render` and `links` only read, so the trigger refuses them over stale artifacts). Under quiet and stealth every epic is in the
     shared epic root on the placement branch, written through `fr.epic.root` (spec
     `2026-12-09-epics-off-repo`; `edit` and `save` are for these alone): in a private checkout
     of the published tip (`fr.scratch`, `paths.moved_space`), never in the shared worktree,

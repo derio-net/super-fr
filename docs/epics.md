@@ -47,13 +47,14 @@ The slug has no date, because an epic lives for months.
 
 The file starts with front matter. `fr_schema` is the version stamp. `issue` is optional and
 names the epic's issue in this repo, written in full as `<owner>/<repo>#<n>`. Then comes a title, then six sections in this order:
-`Brief`, `Vocabulary`, `Decisions`, `Sub-features`, `Open questions` and `Non-goals`.
+`Brief`, `Vocabulary`, `Decisions`, `Sub-features`, `Open questions` and `Non-goals`. An
+optional seventh, `Relationships`, goes before `Non-goals` (see "Link one epic to another").
 
 Three of the sections hold a table. Every other section is free prose.
 
 ```markdown
 ---
-fr_schema: 1
+fr_schema: 2
 ---
 # Payments rework
 
@@ -175,6 +176,105 @@ refuses a child that another branch has started and not merged, and names that b
 
 A child whose `Issue` cell is empty cannot be found by its number. Name it by its epic and
 `S<n>` id.
+
+## Link one epic to another
+
+A big design can span several charts: an overview chart explains the split, and each part is
+a chart of its own. A chart names the others in one optional table, `## Relationships`,
+between `Open questions` and `Non-goals`:
+
+```markdown
+## Relationships
+| ID | Kind | From | To | Why | Decision |
+|----|------|------|----|-----|----------|
+| L1 | part-of | | epic:operations | The overview explains the split. | |
+| L2 | needs | S2 | epic:observability#S2 | Reads its observation contract. | D4 |
+| L3 | related | | #1730 | The orchestrator owns the queue today. | |
+```
+
+Each row has an id `L<n>`, a kind and a reason in `Why`. `From` is empty for the whole chart,
+or one `S<n>` of this chart. `To` is `epic:<slug>` or `epic:<slug>#S<n>`. A `related` row may
+also name an issue of this repo, `#<n>` or `<owner>/<repo>#<n>`. Everything stays in one
+repository.
+
+The three kinds stay apart:
+
+- `part-of` names the one overview chart this chart belongs to. `From` is empty, and a chart
+  has at most one such row.
+- `needs` names a prerequisite in another chart.
+- `related` names other work. It never holds anything.
+
+Being part of an overview, sharing a wave or importing a decision is no prerequisite. Inside
+one chart, keep using `Needs` and `Blocks`.
+
+### What binds
+
+A `needs` row binds when its `Decision` cell names a decision `D<n>` of the same chart that
+is not withdrawn. The journal already proves that the operator answered that decision, or that
+it was imported. A binding row names a child at both ends. With an empty `Decision` the row is
+a suggestion: it is shown with its reason and holds nothing. A suggestion may name a whole
+chart.
+
+`fr epic check --ready S<n>` and `fr run start --issue` hold a child while a binding
+prerequisite of that child is not delivered, by the same rule as inside a chart. A target that
+cannot be read is unknown, and holds too. A target in a closed chart counts as any other. The
+other children of the chart are free.
+
+Each `needs` link has a state:
+
+| State | Meaning |
+|-------|---------|
+| `satisfied` | The target child is delivered. |
+| `blocking` | The target child is not delivered. |
+| `unknown` | Its issue or its chart cannot be read, or the child is not there. |
+| `proposed` | The row is a suggestion. |
+
+`part-of` and `related` links have no state.
+
+`fr epic check` refuses a row whose chart or child does not exist, whose chart cannot be read,
+that names its own chart or repeats another row. It refuses a cycle of binding prerequisites
+across charts, also one that passes through `Needs`, and a cycle of overviews, and names the
+rows. It also refuses a chart that lacks a child which a row of another chart names, so
+`fr epic save` cannot remove that child first. A chart that cannot be read and is no target is
+not this chart's problem: `fr epic links` names it.
+
+### Read the links
+
+`fr epic links <slug>` prints, from any live chart: its overview, the other charts of that
+overview, the charts that are part of it, its prerequisites, the needs within the chart, its
+dependents and related work. Each link names the other chart's title, file and parent issue,
+and the reason, decision and state. An empty group is left out. With no slug it lists every
+live chart. It writes nothing, and it works for a chart with no issue under every placement.
+A chart it cannot read is named, with the warning that a relationship from it may be missing.
+`fr epic child <issue>` prints this command when the chart has relationships or another chart
+names it.
+
+`fr epic links --json` prints a versioned contract, for one chart or every live one:
+
+```json
+{"schema": 1, "charts": [], "links": [], "unread": []}
+```
+
+- `charts`: `slug`, `title`, `file`, `issue` (null when there is none), `closed` and
+  `overview`.
+- `links`: `id`, `kind`, `origin` (`relationship` for a row, `needs` for a `Needs` inside a
+  chart), `from` and `to` (each `epic`, `child`, `issue`), `state`, `why` and `decision`
+  (`id`, `text`, `journal`).
+- `unread`: the `slug` and `why` of each chart that cannot be read.
+
+With a slug, `charts` and `links` are those the text shows. The output names charts that have
+no issue. A tool that writes a page others read, such as a roadmap, must leave out every chart
+whose `issue` is null, and say how many it left out.
+
+### The stamp
+
+A chart that holds the table is at `fr_schema: 2`. `fr epic create` writes the current stamp,
+and `fr epic save` raises it when the copy holds the table. Under `repo`, set it yourself. A
+chart at 1 that holds the table is refused, and no migration certifies it.
+
+An older fr fails `fr validate artifacts` on a chart at 2. Its `fr run start` and
+`fr epic check --ready` read no stamp, though: they skip the table and call a held child
+ready. Upgrade fr on every host before a chart gets a binding row.
 
 ## Publish the chart as issues
 
@@ -335,6 +435,7 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 | `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, a slug that is taken, a title of more than one line, and a slug that already has a journal. |
 | `fr epic check [<slug>] [--ready S<n>] [--offline]` | Checks one epic, or every live epic with no slug. |
 | `fr epic child <issue> [--no-fetch]` | Prints the sub-feature an issue is, or says it is none. |
+| `fr epic links [<slug>] [--json] [--offline]` | Prints a chart's relationships with other charts, or every live chart's. Writes nothing. |
 | `fr epic render <slug>` | Prints the issue index without writing. |
 | `fr epic publish <slug> [--yes]` | Previews the issues, links and index. With `--yes`, publishes them. |
 | `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
@@ -346,7 +447,8 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 It exits 0 when the epic is clean and 2 for an unknown epic or `--ready` with no slug.
 
 `check --ready S<n>` adds the order rule. It exits 1 while a sub-feature that S<n> needs is
-not delivered, or while an open question blocks S<n>. A sub-feature is delivered when its
+not delivered, while an open question blocks S<n>, or while a binding prerequisite in another
+chart is not delivered (see "Link one epic to another"). A sub-feature is delivered when its
 issue is closed. With no issue, it is delivered when the spec that names it is archived
 under `repo`. Under quiet and stealth, that spec must be closed out (see "Delivered" below). With
 `--offline`, an issue cannot be read. The check then refuses, and says so, for each needed

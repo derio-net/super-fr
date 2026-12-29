@@ -8,8 +8,7 @@ description: >
 
 # fr-wayfinding
 
-Chart independent subsystems in one epic and journal, not specs, requirements, plans, acceptance rows, code or a run cursor.
-For one deliverable use `fr-brainstorming`. See the [epic guide](https://derio-net.github.io/super-fr/guides/epics.html).
+Chart independent subsystems in one epic and journal, not specs, requirements, plans, acceptance rows, code or a run cursor; for one deliverable use `fr-brainstorming`. See the [epic guide](https://derio-net.github.io/super-fr/guides/epics.html).
 
 ## Open or resume
 
@@ -22,7 +21,7 @@ For one deliverable use `fr-brainstorming`. See the [epic guide](https://derio-n
    If pending, report the cause, fix it and commit the existing journal change under repo policy before proceeding. Never repeat the append.
    Under quiet/stealth, edit only the copy from `fr epic edit "$slug"` and persist it with `fr epic save "$slug"`.
    Never edit the placement tree or open an empty product PR. On stale save, set local edits aside, get a fresh copy and reconcile chart and journal before saving.
-4. **Resume:** privately inspect the chart, `fr epic status "$slug" --offline` and `fr journal render --scope epic --slug "$slug"`.
+4. **Resume:** privately inspect the chart, `fr epic status "$slug" --offline`, `fr epic links "$slug" --offline` and `fr journal render --scope epic --slug "$slug"`.
    Refuse an archived or closed chart. Stop on unreadable state; a blank render alone does not establish an empty journal.
    Reconcile pending edits and interrupted writes before proceeding. Reuse existing input and rows; never recreate the chart.
 5. **Selective commit on omp (`repo`):** `eval` is blocked at base even with `commit.draft(repo=…)`. Finish open operator gates there or stop; answers do not transfer.
@@ -49,9 +48,10 @@ Use the scaffold's tables. Allocate stable positive ids from the chart **and its
 | Decisions | `D<n>`, current decision and the epic entry id in `Journal`. |
 | Sub-features | `S<n>`, unique slug, existing same-repo issue if any (stealth: see below), prerequisites as S ids in `Needs`, independent outcome in `Builds`. |
 | Open questions | `Q<n>`, one unresolved choice and affected S ids in `Blocks`. |
+| Relationships | Optional, before `Non-goals`, at `fr_schema: 2` (`fr epic save` raises it; under `repo` set it). `L<n>`; Kind `part-of` (From empty, To `epic:<overview>`, one per chart), `needs` (a prerequisite in another chart) or `related` (a chart, child or same-repo issue; holds nothing); From empty or an S id; To `epic:<slug>[#S<n>]`; a `Why`. A `needs` row binds only with an answered `D<n>` in `Decision`, child to child; empty is a suggestion. |
 
 **Stealth issue cells:** with a parent issue, checks run offline, where a needed child that has an issue is never proved delivered. Leave its `Issue` cell empty (its closed-out spec then proves it), or give the chart no parent and check online. Recover per the guide; never treat an unreadable issue as closed.
-Keep `Needs` acyclic. Related work, parents and waves are not prerequisites. Record resolved Q ids in their decision or disposition entries. Save the blocking Q row and settle earlier writes before asking. Ask **one consequential question** interactively, with options,
+Keep `Needs` and binding rows acyclic. Related work, parents, overviews, waves and imports are not prerequisites. Record resolved Q ids in their decision or disposition entries. Save the blocking Q row and settle earlier writes before asking. Ask **one consequential question** interactively, with options,
 tradeoffs and no preselection. On ambiguity, timeout, cancellation, relay or no observable answer, keep the Q open and say why.
 Never infer intent or count a default, prior reply, publication approval or unverifiable exchange as observed proof.
 
@@ -110,7 +110,7 @@ After review and landing, compare local chart and delivery evidence with the fre
 On stale, divergent or uncertain evidence, stop and reconcile with the owner. In `Needs` order read `fr epic status "$slug"`; skip delivered, frozen or closed targets.
 An empty Run cell misses pre-spec work: check active workspaces and pending cursors across branches by child issue and slug. Resume existing work; stop if unsure.
 A request that names only an issue: `fr epic child <issue>` finds its S id, says it is no child, or refuses (exit 2: stop). Immediately before `fr-brainstorming` run `fr epic check "$slug" --ready "$child"` (its S id). For stealth with a parent add `--offline`; require sufficient local proof.
-Stop on unknown issue state, blocking Q, open or unreadable need or any failure, even with other green checks. Never rewrite frozen specs.
+Stop on unknown issue state, blocking Q, open or unreadable need (in this chart or another) or any failure, even with other green checks. Never rewrite frozen specs.
 Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
 
 For board ranking, offer a Feature with the operator's rank, title, why and start and `epic: <repo-name>#N` (parent issue), not `ids`.
