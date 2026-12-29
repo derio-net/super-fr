@@ -139,3 +139,69 @@ def test_scope_yaml_is_not_durable_state(tmp_path: Path) -> None:
     report = export_state(state, dest.parent, dest.name, owner="s-11111111")
     assert "scope.yaml" not in report.copied
     assert not (dest / "scope.yaml").exists()
+
+
+# ------------------------------------------------------------ the alert command (wait-alerts R15)
+
+
+def test_the_alert_command_gets_its_words_with_no_shell_in_the_state_dir(
+    home: Path, tmp_path: Path
+) -> None:
+    import sys
+
+    out = tmp_path / "argv.txt"
+    code = (
+        "import os, sys, pathlib; "
+        "pathlib.Path(sys.argv[1]).write_text('\\n'.join([os.getcwd(), *sys.argv[2:]]))"
+    )
+    config = ScopeConfig(
+        alert=[
+            sys.executable,
+            "-c",
+            code,
+            str(out),
+            "{level}",
+            "n={count}",
+            "{text}",
+            "{scope_id}",
+            "$HOME `x`;",
+        ]
+    )
+    state = tmp_path / "state"
+    state.mkdir()
+    text = "fr driver: 2 workers wait for the operator.\n- a {level}"
+    assert (
+        scope_config.run_alert(REPO, config, state, level="escalation", count=2, text=text) is None
+    )
+    got = out.read_text(encoding="utf-8").split("\n")
+    assert got == [
+        str(state.resolve()),
+        "escalation",
+        "n=2",
+        "fr driver: 2 workers wait for the operator.",
+        "- a {level}",
+        scope_id(REPO),
+        "$HOME `x`;",
+    ]
+
+
+def test_no_alert_command_runs_nothing(home: Path, tmp_path: Path) -> None:
+    assert (
+        scope_config.run_alert(REPO, ScopeConfig(), tmp_path, level="new", count=1, text="x")
+        is None
+    )
+
+
+def test_the_alert_command_has_20_seconds_and_says_why_it_failed(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    assert scope_config.ALERT_TIMEOUT == 20.0
+    failing = ScopeConfig(alert=[sys.executable, "-c", "import sys; sys.exit(4)"])
+    cause = scope_config.run_alert(REPO, failing, tmp_path, level="new", count=1, text="x")
+    assert cause and "4" in cause
+    monkeypatch.setattr(scope_config, "ALERT_TIMEOUT", 0.3)
+    slow = ScopeConfig(alert=[sys.executable, "-c", "import time; time.sleep(30)"])
+    cause = scope_config.run_alert(REPO, slow, tmp_path, level="new", count=1, text="x")
+    assert cause and "timed out" in cause

@@ -23,9 +23,10 @@ from fr.commands import triage_batch_cmd, triage_drive_loop
 from fr.commands.triage_drive_loop import LoopEnd, SupervisorGone
 from fr.triage import activity
 from fr.triage.model import Scope
+from fr.triage.scope_config import scope_id
 from fr.triage.session_watch import SessionWatch
 from fr.triage.wave_driver_ports import RestartCause
-from fr_dispatch.protocols import SessionObservation
+from fr_dispatch.protocols import AlertDelivery, SessionObservation
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     NOW,
@@ -58,11 +59,17 @@ WORKS = SessionObservation(status="working", changed_at=NOW - timedelta(minutes=
 
 
 class Observing(FakeRunner):
-    """The drive's runner, reporting each session as this test sets it."""
+    """The drive's runner, reporting each session as this test sets it, and taking each notice
+    to the orchestrator (terminal t0)."""
 
     def __init__(self) -> None:
         super().__init__()
         self.seen: dict[str, SessionObservation] = {}
+        self.notices: list[tuple[str, str]] = []
+
+    def alert_orchestrator(self, scope_id: str, text: str) -> AlertDelivery:
+        self.notices.append((scope_id, text))
+        return AlertDelivery("delivered", terminal="t0")
 
     def session_statuses(self, items: Any) -> dict[str, str]:
         return {i.id: self.seen[i.id].status for i in items if i.id in self.seen}
@@ -114,8 +121,11 @@ def test_once_yes_looks_once_with_no_thread_and_keeps_the_record(
     (line,) = _lines(out, "wait:")
     assert line == (
         f"wait: b1 ({REPO}#1) waits for your answer (question) 7m; "
-        'tab "drive-wave-1 / batch-b1"; reach it: hc attach t12'
+        'tab "drive-wave-1 / batch-b1"; reach it: hc attach t12; reminder notice delivered to t0'
     )
+    ((scope, text),) = runner.notices  # the notice R19 gives at the end of a `--once --yes` pass
+    assert scope == scope_id(Scope(kind="repo", target=REPO))
+    assert f"- b1 ({REPO}#1): question, 7m, escalation at 15m." in text
     path = tmp_path / activity.ACTIVITY_FILE
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     record, _ = activity.load(tmp_path)
@@ -131,6 +141,7 @@ def test_without_yes_the_current_state_is_shown_and_nothing_is_written(
     code, out = _drive(tmp_path)
     assert "in flight 1 (1 wait for your answer, longest 7m)" in out, out
     assert not (tmp_path / activity.ACTIVITY_FILE).exists()
+    assert runner.notices == []  # R19: and gives no notice
 
 
 def test_a_dispatch_is_published_and_read_before_the_next_snapshot(

@@ -333,6 +333,28 @@ def session_reader(name: str, loader: Callable[[str], Any] | None = None) -> act
     return read
 
 
+def orchestrator_alerter(
+    name: str, loader: Callable[[str], Any] | None = None
+) -> Callable[[str, str], activity.Delivery] | str:
+    """Runner *name*'s notice to the orchestrator for the session watch, or why it has none
+    (spec 2026-12-batch-operator-wait-alerts R11). Loaded in the caller's thread."""
+    if importlib.util.find_spec("fr_dispatch") is None:
+        return "fr-dispatch is not installed"
+    from fr_dispatch.protocols import OrchestratorAlerter
+
+    runner, reason = try_load(name, loader)
+    if runner is None:
+        return f"runner `{name}` could not be loaded ({reason})"
+    if not isinstance(runner, OrchestratorAlerter):
+        return f"runner `{name}` cannot reach an orchestrator"
+
+    def alert(scope_id: str, text: str) -> activity.Delivery:
+        got = runner.alert_orchestrator(scope_id, text)
+        return activity.Delivery(got.outcome, got.reason, got.terminal, got.note)
+
+    return alert
+
+
 @dataclass(frozen=True)
 class SessionReads:
     """What the runners said about the scope's sessions: each status by item id, one page

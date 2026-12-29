@@ -40,6 +40,7 @@ Status = Literal["working", "blocked", "idle", "done", "unknown", "absent"]
 Reason = Literal["question", "permission"]
 Role = Literal["batch", "conflict", "archive-conflict", "closeout"]
 Level = Literal["new", "reminder", "escalation"]
+Outcome = Literal["delivered", "undelivered", "uncertain"]
 FactKind = Literal[
     "wait",
     "blocked",
@@ -137,8 +138,12 @@ class Session(_Strict):
 
 class Wait(_Strict):
     """A wait for an answer. Its identity is the item, the handle, the reason and the runner's
-    time of the change (`changed_at`, None without one). *level* and *delivery* are the notices
-    given; *ended* says how it ended."""
+    time of the change (`changed_at`, None without one); *ended* says how it ended.
+
+    Its notices (R9-R15): *sending* is the level of a notice whose intent was saved and whose
+    outcome was not yet; *level* the level of the last notice whose outcome is known, with
+    that outcome (*delivery*), the terminal it went to (*to*) and, unless delivered, why
+    (*why*); *alerted* the highest level the alert command ran for."""
 
     item: str
     handle: str | None
@@ -148,9 +153,18 @@ class Wait(_Strict):
     exact: bool
     confirmed_at: AwareDatetime
     level: Level | None = None
-    delivery: str | None = None
+    delivery: Outcome | None = None
+    to: str | None = None
+    why: str | None = None
+    sending: Level | None = None
+    alerted: Level | None = None
     ended_at: AwareDatetime | None = None
     ended: str | None = None
+
+    @property
+    def key(self) -> tuple[str, str | None, str, datetime | None, datetime]:
+        """The wait among its batch's: its identity and its start."""
+        return (self.item, self.handle, self.reason, self.changed_at, self.start)
 
     def same(self, seen: Seen, item: str) -> bool:
         return (self.item, self.handle, self.reason, self.changed_at) == (
@@ -179,6 +193,10 @@ class Record(_Strict):
     observed_at: AwareDatetime | None = None  # the last observation
     read_at: AwareDatetime | None = None  # the last good read of any session
     batches: dict[str, Entry] = Field(default_factory=dict)
+    # The last notice's orchestrator: its terminal, and what the runner said with it (why
+    # there was none, or that two terminals carry the label)
+    orchestrator: str | None = None
+    orchestrator_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -392,11 +410,198 @@ def observe(
     final = tuple(replace(c, entry=observed.get(c.batch, c.entry)) for c in changes)
     good = any(seen.status != "unknown" for seen in reads.values())
     read_at = now if good else record.read_at
-    return Record(observed_at=now, read_at=read_at, batches=observed), final
+    update = {"observed_at": now, "read_at": read_at, "batches": observed}
+    return record.model_copy(update=update), final
 
 
 def open_waits(entry: Entry) -> tuple[Wait, ...]:
     return tuple(w for w in entry.waits if w.ended is None)
+
+
+# ------------------------------------------------------------------ notices
+
+
+LEVELS: tuple[Level, ...] = ("new", "reminder", "escalation")
+LEVEL_AFTER: Mapping[Level, timedelta] = {
+    "new": timedelta(0),
+    "reminder": timedelta(minutes=5),
+    "escalation": timedelta(minutes=15),
+}
+"""When each notice of a wait is due, from the wait's own age (R9)."""
+LOST_INTENT = "the driver stopped while it sent this notice"
+
+
+def _rank(level: Level | None) -> int:
+    return -1 if level is None else LEVELS.index(level)
+
+
+def reached(wait: Wait, now: datetime) -> Level:
+    """The highest level *wait* has reached at *now*."""
+    age_now = now - wait.start
+    return [level for level in LEVELS if age_now >= LEVEL_AFTER[level]][-1]
+
+
+@dataclass(frozen=True)
+class Delivery:
+    """How a notice to the orchestrator went, as a runner's `AlertDelivery` says."""
+
+    outcome: Outcome
+    reason: str | None = None
+    terminal: str | None = None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class Owed:
+    """A notice owed now for *wait* of *batch* at *level*: a message to the orchestrator
+    (*send*), or with no message only the alert command (an unsure notice found again)."""
+
+    batch: str
+    wait: Wait
+    level: Level
+    send: bool = True
+
+
+def alert_owed(wait: Wait, level: Level, outcome: Outcome | None) -> bool:
+    """The alert command runs for an escalation and for a notice that did not arrive or may not
+    have, once per wait and level (R15)."""
+    wanted = level == "escalation" or outcome in ("undelivered", "uncertain")
+    return wanted and _rank(wait.alerted) < _rank(level)
+
+
+def due(record: Record, now: datetime) -> tuple[Owed, ...]:
+    """The one rule that a notice is owed (R9, R10, R14): per open wait, the highest level it
+    reached that no notice was given at, or the level of one that did not arrive (tried again
+    until it does, a higher level replaces it or the wait ends). An unsure notice is never sent
+    again at its level; one in flight (`sending`) owes nothing. The alert command of an unsure
+    notice found again is owed on its own."""
+    owed = []
+    for batch, entry in sorted(record.batches.items()):
+        for wait in open_waits(entry):
+            if wait.sending is not None:
+                continue
+            level = reached(wait, now)
+            if _rank(level) > _rank(wait.level):
+                owed.append(Owed(batch, wait, level))
+            elif wait.level is not None and wait.delivery == "undelivered":
+                owed.append(Owed(batch, wait, wait.level))
+            elif wait.level is not None and alert_owed(wait, wait.level, wait.delivery):
+                owed.append(Owed(batch, wait, wait.level, send=False))
+    return tuple(owed)
+
+
+def _with_waits(record: Record, change: Callable[[str, Wait], Wait]) -> Record:
+    batches = {
+        batch: entry.model_copy(update={"waits": tuple(change(batch, w) for w in entry.waits)})
+        for batch, entry in record.batches.items()
+    }
+    return record.model_copy(update={"batches": batches})
+
+
+def intend(record: Record, owed: Iterable[Owed]) -> Record:
+    """*record* with the intent of each notice to send saved before the send (R14)."""
+    levels = {(o.batch, o.wait.key): o.level for o in owed if o.send}
+    return _with_waits(
+        record,
+        lambda b, w: (
+            w.model_copy(update={"sending": levels[b, w.key]}) if (b, w.key) in levels else w
+        ),
+    )
+
+
+def given(
+    record: Record,
+    owed: Iterable[Owed],
+    delivery: Delivery | None,
+    alerted: Collection[tuple[str, tuple[object, ...]]],
+) -> Record:
+    """*record* once a notice's outcome is known: each wait sent to (*owed* with `send`) takes
+    the level, the outcome, the terminal and why; each of *alerted* (batch, wait key) the
+    level its alert command ran for. The orchestrator is the delivery's."""
+    owed = tuple(owed)
+    sent = {(o.batch, o.wait.key): o.level for o in owed if o.send}
+    ran = {(o.batch, o.wait.key): o.level for o in owed if (o.batch, o.wait.key) in alerted}
+
+    def change(batch: str, wait: Wait) -> Wait:
+        key = (batch, wait.key)
+        update: dict[str, object] = {}
+        if key in sent and delivery is not None:
+            delivered = delivery.outcome == "delivered"
+            update = {
+                "level": sent[key], "delivery": delivery.outcome, "to": delivery.terminal,
+                "why": None if delivered else delivery.reason, "sending": None,
+            }  # fmt: skip
+        if key in ran:
+            update["alerted"] = ran[key]
+        return wait.model_copy(update=update) if update else wait
+
+    record = _with_waits(record, change)
+    if delivery is None or not sent or delivery.reason == LOST_INTENT:
+        return record
+    note = delivery.note if delivery.terminal else (delivery.reason or delivery.note)
+    return record.model_copy(update={"orchestrator": delivery.terminal, "orchestrator_note": note})
+
+
+def lost(record: Record) -> tuple[Record, tuple[Owed, ...]]:
+    """A saved intent with no outcome (the driver died between the two): that notice is
+    unsure and never sent again at its level (R14)."""
+    found = tuple(
+        Owed(batch, wait, wait.sending)
+        for batch, entry in sorted(record.batches.items())
+        for wait in entry.waits
+        if wait.sending is not None
+    )
+    unsure = Delivery("uncertain", LOST_INTENT)
+    return given(record, found, unsure, ()), found
+
+
+_NEXT: Mapping[Level, str] = {
+    "new": "reminder at 5m",
+    "reminder": "escalation at 15m",
+    "escalation": "escalation",
+}
+
+
+def notice_text(scope_id: str, owed: Iterable[Owed], record: Record, now: datetime) -> str:
+    """The one text of a notice (R9, R17): each wait with its batch, issues, reason, age, level,
+    tab and command, and when it was last confirmed when its session's reads fail. Never a word
+    the session said."""
+    owed = tuple(owed)
+    workers = "1 worker waits" if len(owed) == 1 else f"{len(owed)} workers wait"
+    lines = [f"fr driver (scope {scope_id}): {workers} for the operator."]
+    for o in owed:
+        entry = record.batches.get(o.batch)
+        if entry is None:
+            continue
+        fact = wait_fact(entry, o.wait, now)
+        seen = _seen(entry, o.wait.item)
+        said = f"{o.wait.reason}, {age(fact.since, now, fact.at_least)}, {_NEXT[o.level]}"
+        if fact.last_seen is not None:
+            said += f", last confirmed {stamp(fact.last_seen, now)}"
+        tab = f'Tab: "{seen.where}"' if seen is not None and seen.where else "No tab"
+        reach = (
+            f"Reach it: {seen.reach}"
+            if seen is not None and seen.reach
+            else "No way to reach it known"
+        )
+        lines.append(f"- {o.batch} ({', '.join(entry.flight.issues)}): {said}. {tab}. {reach}")
+    lines.append(
+        "Tell the operator now. Do not answer, dismiss or type into these sessions yourself."
+    )
+    return "\n".join(lines)
+
+
+def notice_state(wait: Wait) -> str | None:
+    """How *wait*'s last notice went, as the row, the card and `drive status` show it (R14);
+    None before any notice."""
+    if wait.sending is not None:
+        return f"{wait.sending} notice being sent"
+    if wait.level is None or wait.delivery is None:
+        return None
+    if wait.delivery == "delivered":
+        return f"{wait.level} notice delivered" + (f" to {wait.to}" if wait.to else "")
+    word = "undelivered" if wait.delivery == "undelivered" else "unsure"
+    return f"{wait.level} notice {word}: {wait.why or 'no reason given'}"
 
 
 # ------------------------------------------------------------------ the facts
@@ -661,25 +866,43 @@ class WaitRow:
     text: str
 
 
+def _noticed(line: str, fact: Fact) -> str:
+    """*line* of a wait's fact with how its last notice went (R14)."""
+    state = notice_state(fact.wait) if fact.wait is not None else None
+    return f"{line}; {state}" if state else line
+
+
 def wait_rows(record: Record, now: datetime) -> tuple[WaitRow, ...]:
     """Each open wait of *record*: the batch, its issues, the fact with its age, the tab a
-    person reads and the command that reaches the session."""
+    person reads, the command that reaches the session and how its last notice went."""
     rows = []
     for batch, entry in sorted(record.batches.items()):
         for fact in activities(entry, now):
             if fact.kind == "wait" and fact.item is not None:
                 issues = ", ".join(entry.flight.issues)
                 text = f"batch {batch} ({issues}) {fact_line(fact, now)}; "
-                rows.append(WaitRow(batch, fact.item, text + locator(_seen(entry, fact.item))))
+                text += locator(_seen(entry, fact.item))
+                rows.append(WaitRow(batch, fact.item, _noticed(text, fact)))
     return tuple(rows)
 
 
 def card_lines(record: Record, now: datetime) -> dict[str, str]:
-    """Each batch's facts as its card shows them, one age per fact (R1, R8)."""
+    """Each batch's facts as its card shows them, one age per fact (R1, R8), a wait with how
+    its last notice went."""
     return {
-        batch: " · ".join(fact_line(f, now) for f in activities(entry, now))
+        batch: " · ".join(_noticed(fact_line(f, now), f) for f in activities(entry, now))
         for batch, entry in record.batches.items()
     }
+
+
+def orchestrator_line(record: Record) -> str | None:
+    """The orchestrator of the last notice, or why there was none (R14); None before any."""
+    if record.orchestrator is not None:
+        line = f"orchestrator: terminal {record.orchestrator}"
+        return line + (f" ({record.orchestrator_note})" if record.orchestrator_note else "")
+    if record.orchestrator_note is not None:
+        return f"orchestrator: none ({record.orchestrator_note})"
+    return None
 
 
 def status_lines(record: Record, now: datetime) -> list[str]:
@@ -689,12 +912,15 @@ def status_lines(record: Record, now: datetime) -> list[str]:
         return ["sessions: no record of them on this host"]
     when = "never" if record.read_at is None else f"{age(record.read_at, now)} ago"
     out = [f"sessions: last read {when}"]
+    orchestrator = orchestrator_line(record)
+    if orchestrator is not None:
+        out.append(orchestrator)
     for batch, entry in sorted(record.batches.items()):
         out.append(f"  {batch} ({', '.join(entry.flight.issues)})")
         for fact in activities(entry, now):
             line = f"    {fact_line(fact, now)}"
             if fact.kind == "wait":
-                line += f"; {locator(_seen(entry, fact.item))}"
+                line = _noticed(f"{line}; {locator(_seen(entry, fact.item))}", fact)
             out.append(line)
     return out
 

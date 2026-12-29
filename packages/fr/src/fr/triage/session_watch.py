@@ -1,10 +1,18 @@
 """The watcher that keeps `activity.json` while a driver runs (spec
-2026-12-batch-operator-wait-alerts R3, R4, R16, R18, R19).
+2026-12-batch-operator-wait-alerts R3, R4, R9-R16, R18, R19).
 
 `SessionWatch.tick()` reads the sessions of every batch in flight, runs `activity.observe`,
 saves, and says each wait that opened or ended on its own line. A looping `--yes` driver runs it
 in a thread every 15 seconds, inside `drive.lock`; `--once --yes` and plan mode tick once, at
 the end of the pass (`breakdown`), and plan mode saves nothing.
+
+With a scope id and `write`, a tick also gives the notices `activity.due` owes: it saves their
+intent with the observation, then hands them to the orchestrator through a runner's alerter
+and, when one is due, runs the scope's `alert` command. In the thread that happens in a sender
+thread of its own, so a send that hangs (hc holds one while a person types) delays no
+observation; its outcome is saved by the next tick, or by `stop` within its limit, never after.
+An intent found with no outcome at the start was cut by a stop or a crash: that notice is
+unsure, and never sent again at its level (R14).
 
 The pass and the thread share one value: after each snapshot and each dispatch the pass
 `publish`es the batches in flight (`project`) as an immutable `activity.Published`. The watcher
@@ -21,8 +29,9 @@ through the `activity.Reader` its loader gives.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Collection, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -64,9 +73,16 @@ SETTLE_S = 5.0  # how long a summary waits for the thread to take what the pass 
 _FAR = datetime.max.replace(tzinfo=UTC) - timedelta(days=2)
 
 Say = Callable[[str, str], None]
-"""`say(kind, line)`: `wait` for a wait that opened or ended, `transient` for a warning."""
+"""`say(kind, line)`: `wait` for a wait that opened or ended and for a notice, `transient` for
+a warning."""
 LoadReader = Callable[[str], "activity.Reader | str"]
 """A runner's reader by its name, or why it has none."""
+Alert = Callable[[str, str], activity.Delivery]
+"""`alert(scope_id, text)`: a runner's notice to the scope's orchestrator."""
+LoadAlerter = Callable[[str], "Alert | str"]
+"""A runner's alerter by its name, or why it has none."""
+AlertCommand = Callable[[activity.Level, int, str], "str | None"]
+"""`alert_command(level, count, text)`: the scope's `alert` command; the cause of its failure."""
 
 
 # ------------------------------------------------------------------ what a pass publishes
@@ -353,6 +369,34 @@ class _RepoPub:
     flights: tuple[activity.Flight, ...]
 
 
+WaitKey = tuple[str, tuple[object, ...]]
+"""A wait in the record: its batch and `Wait.key`."""
+
+
+@dataclass(frozen=True)
+class _Given:
+    """A notice's outcome: the delivery (None with nothing to send), the waits the alert
+    command ran for, and the causes of its failures."""
+
+    delivery: activity.Delivery | None
+    alerted: frozenset[WaitKey]
+    failures: tuple[str, ...] = ()
+
+
+@dataclass
+class _Notice:
+    """A notice being given: what is owed, the record and the time its text is written from,
+    the opened waits whose line is its line, and its outcome once known."""
+
+    owed: tuple[activity.Owed, ...]
+    record: activity.Record
+    now: datetime
+    opened: frozenset[WaitKey]
+    done: threading.Event = field(default_factory=threading.Event)
+    given: _Given | None = None
+    thread: threading.Thread | None = None
+
+
 def _merged(old: _RepoPub | None, new: _RepoPub) -> _RepoPub:
     """*new* over *old*: a read replaces it; a flight of a repo not read is added, or gives
     the flight already handed over its new sessions."""
@@ -387,9 +431,20 @@ class SessionWatch:
         interval: float | None = None,
         stop_limit: float = STOP_LIMIT_S,
         settle: float | None = None,
+        scope_id: str | None = None,
+        load_alerter: LoadAlerter | None = None,
+        alert_command: AlertCommand | None = None,
     ) -> None:
         self.target, self._now, self._load, self._say = target, now, load_runner, say
         self.write, self.stop_limit = write, stop_limit
+        self.scope_id, self._load_alerter, self._alert_command = (
+            scope_id,
+            load_alerter,
+            alert_command,
+        )
+        self.notices = write and scope_id is not None  # plan mode and pages give none (R19)
+        self._alerters: dict[str, Alert | str] = {}
+        self._notice: _Notice | None = None
         self.interval = INTERVAL_S if interval is None else interval
         self.settle = SETTLE_S if settle is None else settle
         self._stopping = threading.Event()
@@ -409,6 +464,8 @@ class SessionWatch:
             self._safe_say("transient", note)
         self.counted = activity.counted(self.record)  # the ids the last summary counted
         self._resolve(self.record.batches.values())
+        if self.notices:
+            self._found_lost()
 
     def now(self) -> datetime:
         return self._now()
@@ -416,12 +473,20 @@ class SessionWatch:
     # -- the pass's side
 
     def _resolve(self, entries: Iterable[activity.Entry | activity.Flight]) -> None:
-        """Load each runner's reader in the caller's thread (the pass's): a loader may print."""
+        """Load each runner's reader, and its alerter when notices are given, in the caller's
+        thread (the pass's): a loader may print."""
         for value in entries:
             flight = value.flight if isinstance(value, activity.Entry) else value
             for item in flight.items:
                 if item.runner is not None and item.runner not in self._readers:
                     self._readers[item.runner] = self._load(item.runner)
+                if (
+                    self.notices
+                    and self._load_alerter is not None
+                    and item.runner is not None
+                    and item.runner not in self._alerters
+                ):
+                    self._alerters[item.runner] = self._load_alerter(item.runner)
 
     def publish(self, published: activity.Published) -> None:
         """Hand the watcher the batches as the pass read them, merged per repo with what it
@@ -515,23 +580,174 @@ class SessionWatch:
                 reads = self._read(item for f in flights.values() for item in f.items)
                 now = self._now()
                 record, changes = activity.observe(self.record, published, reads, now)
+                settled = self._notice if self._notice and self._notice.done.is_set() else None
+                lines: list[str] = []
+                if settled is not None:
+                    record, lines = self._settle(record, settled, now)
+                owed: tuple[activity.Owed, ...] = ()
+                if self.notices and (self._notice is None or settled is not None):
+                    owed = activity.due(record, now)
+                    record = activity.intend(record, owed)  # saved before the send (R14)
                 if self._halted:
                     return False
                 if self.write:
                     activity.save(self.target, record)
                 self.record = record
+                if settled is not None:
+                    self._notice = None
                 with self._pub_lock:
                     for repo, pub in taken.items():
                         if self._pending.get(repo) is pub:
                             del self._pending[repo]
                     self._pub_lock.notify_all()
-                self.pages_owed = self.pages_owed or bool(changes)
+                self.pages_owed = self.pages_owed or bool(changes) or bool(lines)
+                sending = {(o.batch, o.wait.key) for o in owed if o.send}
+                opened = (
+                    frozenset((c.batch, c.wait.key) for c in changes if c.how == "opened") & sending
+                )
                 for change in changes:
-                    self._safe_say("wait", wait_line(change, now))
+                    if (change.batch, change.wait.key) not in opened:  # its notice's line
+                        self._safe_say("wait", wait_line(change, now))
+                for line in lines:
+                    self._safe_say("wait", line)
+                if owed:
+                    self._give(_Notice(owed, record, now, opened))
                 return True
             except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
                 self.warn(f"{_one_line(exc)}; it looks again in {int(self.interval)}s")
                 return False
+
+    # -- the notices (R9-R15)
+
+    def _found_lost(self) -> None:
+        """At the start: an intent saved with no outcome is an unsure notice (R14)."""
+        try:
+            record, found = activity.lost(self.record)
+            if not found:
+                return
+            if self.write:
+                activity.save(self.target, record)
+            self.record = record
+        except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
+            self.warn(f"the notices cut at the last stop were not read: {_one_line(exc)}")
+            return
+        now = self._now()
+        for o in found:
+            self._safe_say("wait", notice_line(o.batch, _wait_of(record, o), record, now))
+
+    def _give(self, notice: _Notice) -> None:
+        """Give *notice*: in a sender thread beside the watcher's, else here and at once."""
+        self._notice = notice
+        if self._thread is None:
+            notice.given = self._deliver(notice)
+            notice.done.set()
+            self._finish(notice)
+            return
+        notice.thread = threading.Thread(
+            target=self._send, args=(notice,), name="fr-session-notice", daemon=True
+        )
+        notice.thread.start()
+
+    def _send(self, notice: _Notice) -> None:
+        try:
+            notice.given = self._deliver(notice)
+        except BaseException as exc:  # noqa: BLE001 - the thread's end: unsure, never silent
+            unsure = activity.Delivery("uncertain", f"the notice failed ({type(exc).__name__})")
+            notice.given = _Given(unsure, frozenset())
+        notice.done.set()
+        self._wake.set()
+
+    def _alerter(self, owed: Iterable[activity.Owed], record: activity.Record) -> Alert | str:
+        """The alerter of the first runner of *owed*'s sessions that has one, else why none."""
+        why = "no runner of these sessions can reach an orchestrator"
+        for o in owed:
+            entry = record.batches.get(o.batch)
+            items = entry.flight.items if entry is not None else ()
+            runner = next((i.runner for i in items if i.id == o.wait.item), None)
+            found = self._alerters.get(runner) if runner is not None else None
+            if found is None:
+                continue
+            if not isinstance(found, str):
+                return found
+            why = found
+        return why
+
+    def _deliver(self, notice: _Notice) -> _Given:
+        """Send the message, then run the alert command where it is owed (R14, R15). Reads only
+        *notice*, never the record the watcher writes."""
+        sends = [o for o in notice.owed if o.send]
+        delivery: activity.Delivery | None = None
+        scope = self.scope_id or ""
+        if sends:
+            text = activity.notice_text(scope, sends, notice.record, notice.now)
+            alert = self._alerter(sends, notice.record)
+            if isinstance(alert, str):
+                delivery = activity.Delivery("undelivered", alert)
+            else:
+                try:
+                    delivery = alert(scope, text)
+                except Exception as exc:  # noqa: BLE001 - it may have typed: unsure
+                    why = f"the notice failed ({type(exc).__name__})"
+                    delivery = activity.Delivery("uncertain", why)
+        due = [
+            o
+            for o in notice.owed
+            if activity.alert_owed(
+                o.wait,
+                o.level,
+                delivery.outcome if o.send and delivery is not None else o.wait.delivery,
+            )
+        ]
+        failures = []
+        if due and self._alert_command is not None:
+            level = max((o.level for o in due), key=activity.LEVELS.index)
+            text = activity.notice_text(scope, due, notice.record, notice.now)
+            try:
+                cause = self._alert_command(level, len(due), text)
+            except Exception as exc:  # noqa: BLE001 - its failure is one warning (R15)
+                cause = _one_line(exc)
+            if cause:
+                failures.append(cause)
+        return _Given(delivery, frozenset((o.batch, o.wait.key) for o in due), tuple(failures))
+
+    def _settle(
+        self, record: activity.Record, notice: _Notice, now: datetime
+    ) -> tuple[activity.Record, list[str]]:
+        """*record* with *notice*'s outcome, and its lines: one per wait sent to, except an
+        undelivered one whose level and reason were said already (R14)."""
+        given = notice.given or _Given(None, frozenset())
+        delivery = given.delivery
+        before = {
+            (b, w.key): w for b, e in record.batches.items() for w in e.waits
+        }  # fmt: skip
+        record = activity.given(record, notice.owed, delivery, given.alerted)
+        lines = []
+        for o in notice.owed:
+            old = before.get((o.batch, o.wait.key))
+            if not o.send or delivery is None or old is None:
+                continue
+            said = (old.level, old.delivery, old.why) == (o.level, "undelivered", delivery.reason)
+            if delivery.outcome == "undelivered" and said:
+                continue
+            opened = (o.batch, o.wait.key) in notice.opened
+            wait = _wait_of(record, o)
+            lines.append(notice_line(o.batch, wait, record, now, opened, delivery.note))
+        for cause in given.failures:
+            self.warn(f"the alert command failed: {cause}")
+        return record, lines
+
+    def _finish(self, notice: _Notice) -> None:
+        """Save *notice*'s outcome and say its lines, with the tick's lock held."""
+        now = self._now()
+        record, lines = self._settle(self.record, notice, now)
+        if self._halted:
+            return
+        if self.write:
+            activity.save(self.target, record)
+        self.record, self._notice = record, None
+        self.pages_owed = self.pages_owed or bool(lines)
+        for line in lines:
+            self._safe_say("wait", line)
 
     def _run(self) -> None:
         while not self._stopping.is_set():
@@ -557,34 +773,85 @@ class SessionWatch:
         self._stopped = True
         if self._thread is None:
             return True
+        deadline = time.monotonic() + self.stop_limit
         self._thread.join(self.stop_limit)
         if self._thread.is_alive():
-            self._halted, self._stopped = True, False
-            self._safe_say(
-                "transient",
-                f"session watch: a read still runs after {int(self.stop_limit)}s; "
-                "it records nothing more",
-            )
-            return False
+            return self._abandon("a read still runs")
+        notice = self._notice
+        if notice is None:
+            return True
+        if notice.thread is not None:
+            notice.thread.join(max(0.0, deadline - time.monotonic()))
+        if not notice.done.is_set():
+            return self._abandon("a notice is still being sent")
+        with self._lock:
+            try:
+                self._finish(notice)
+            except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
+                self.warn(f"the last notice's outcome was not saved: {_one_line(exc)}")
         return True
+
+    def _abandon(self, what: str) -> bool:
+        """Past the stop limit: report it, and give and save nothing more."""
+        self._halted, self._stopped = True, False
+        self._safe_say(
+            "transient",
+            f"session watch: {what} after {int(self.stop_limit)}s; it records nothing more",
+        )
+        return False
 
 
 def _one_line(exc: BaseException) -> str:
     return " ".join(str(exc).split()) or type(exc).__name__
 
 
+def _wait_of(record: activity.Record, owed: activity.Owed) -> activity.Wait:
+    """*owed*'s wait as *record* holds it now."""
+    entry = record.batches.get(owed.batch)
+    waits = entry.waits if entry is not None else ()
+    return next((w for w in waits if w.key == owed.wait.key), owed.wait)
+
+
+def notice_line(
+    batch: str,
+    wait: activity.Wait,
+    record: activity.Record,
+    now: datetime,
+    opened: bool = False,
+    note: str | None = None,
+) -> str:
+    """The line of a notice to the orchestrator (R14, R15): the wait as its own line says it
+    (`wait:` for the first line of a wait that just opened), and how the notice went."""
+    entry = record.batches.get(batch)
+    head = "wait" if opened else "notice"
+    if entry is None:
+        return f"{head}: {batch}: {activity.notice_state(wait)}"
+    line = f"{head}: {_described(batch, entry, wait, now)}; {activity.notice_state(wait)}"
+    if wait.delivery == "undelivered":
+        line += "; fr tries again"
+    elif wait.delivery == "uncertain":
+        line += "; not sent again at this level"
+    return line + (f" ({note})" if note else "")
+
+
 def wait_line(change: activity.Change, now: datetime) -> str:
     """The one line of a wait that opened, came back or ended (R3, R16)."""
     wait, entry = change.wait, change.entry
-    what = f"{change.batch} ({', '.join(entry.flight.issues)})"
     if change.how == "ended":
         lasted = activity.age(wait.start, wait.ended_at or now, not wait.exact)
+        what = f"{change.batch} ({', '.join(entry.flight.issues)})"
         return f"wait ended: {what}: {wait.reason}, {wait.ended}, after {lasted}"
+    head = "wait" if change.how == "opened" else "wait again"
+    return f"{head}: {_described(change.batch, entry, wait, now)}"
+
+
+def _described(batch: str, entry: activity.Entry, wait: activity.Wait, now: datetime) -> str:
+    """A wait as its lines name it: the batch, its issues, the fact with its age, the tab and
+    the command that reaches the session."""
     session = entry.sessions.get(wait.item)
     seen = session.seen if session is not None else None
-    head = "wait" if change.how == "opened" else "wait again"
     fact = activity.fact_line(activity.wait_fact(entry, wait, now), now)
-    return f"{head}: {what} {fact}; {activity.locator(seen)}"
+    return f"{batch} ({', '.join(entry.flight.issues)}) {fact}; {activity.locator(seen)}"
 
 
 # ------------------------------------------------------------------ the pass's calls

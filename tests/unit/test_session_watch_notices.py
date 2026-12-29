@@ -1,0 +1,545 @@
+"""The session watch's notices to the orchestrator: at 0, 5 and 15 minutes from a wait's age,
+in one message for every wait due at once, an intent saved before each send, a notice that did
+not arrive tried again, and the alert command (spec 2026-12-batch-operator-wait-alerts R9-R17).
+
+The clock, the runner reader, the orchestrator and the alert command are the watch's
+arguments: every test passes fakes, and no runner, hc or forge is reached.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Iterable, Mapping
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.triage import activity as act
+from fr.triage.session_watch import SessionWatch
+
+from tests.unit.test_session_watch import ITEM_A, REPO, T0, Clock, Runner, Said, _asks, _flight
+
+SCOPE = "s-1a2b3c4d"
+ITEM_B = f"{REPO}/run/batch-b"
+HC = Path(__file__).resolve().parent.parent / "fixtures" / "hc"
+DELIVERED = act.Delivery("delivered", terminal="t5")
+
+
+class Orchestrator:
+    """The alerter: each text it was given, and the outcomes it answers in turn (the last one
+    repeats)."""
+
+    def __init__(self, *outcomes: act.Delivery | BaseException) -> None:
+        self.outcomes = list(outcomes) or [DELIVERED]
+        self.texts: list[str] = []
+
+    def __call__(self, scope_id: str, text: str) -> act.Delivery:
+        assert scope_id == SCOPE
+        self.texts.append(text)
+        outcome = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+
+class AlertCommand:
+    """The scope's `alert` command: each run's level, count and text, and its answer."""
+
+    def __init__(self, fails: str | None = None) -> None:
+        self.runs: list[tuple[str, int, str]] = []
+        self.fails = fails
+
+    def __call__(self, level: act.Level, count: int, text: str) -> str | None:
+        self.runs.append((level, count, text))
+        return self.fails
+
+
+def _watch(
+    tmp_path: Path,
+    hc: Runner,
+    orch: Orchestrator,
+    clock: Clock | None = None,
+    alert: AlertCommand | None = None,
+    **kw: Any,
+) -> tuple[SessionWatch, Clock, Said]:
+    clock, said = clock or Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, clock.sleep, lambda name: hc, said, scope_id=SCOPE,
+        load_alerter=lambda name: orch, alert_command=alert, **kw,
+    )  # fmt: skip
+    return watch, clock, said
+
+
+def _both() -> act.Published:
+    return act.Published((_flight("a"), _flight("b")), frozenset({REPO}))
+
+
+def _b_asks(at: Any = T0) -> act.Seen:
+    return act.Seen(
+        status="blocked", reason="permission", changed_at=at, handle="t2",
+        where="drive-wave-3 / batch-b", reach="hc attach t2",
+    )  # fmt: skip
+
+
+def _at(clock: Clock, minutes: float) -> None:
+    clock.now = T0 + timedelta(minutes=minutes)
+
+
+def _levels(watch: SessionWatch) -> dict[str, act.Level | None]:
+    return {
+        b: w.level for b, e in watch.record.batches.items() for w in act.open_waits(e)
+    }  # fmt: skip
+
+
+# ------------------------------------------------------------------ the deadlines (R9, R10)
+
+
+def test_notices_come_at_0_5_and_15_minutes_of_the_waits_age(tmp_path: Path) -> None:
+    hc, orch = Runner({ITEM_A: _asks(T0 - timedelta(minutes=1))}), Orchestrator()
+    watch, clock, said = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    for minutes, sent in [(0, 1), (3, 1), (3.99, 1), (4, 2), (13.99, 2), (14, 3), (60, 3)]:
+        _at(clock, minutes)
+        assert watch.tick()
+        assert len(orch.texts) == sent, minutes
+    assert ["new", "reminder", "escalation"] == [
+        line.rsplit("; ", 1)[1].split()[0] for line in said.kinds("wait")
+    ]
+    assert "escalation at 15m" in orch.texts[1] and "question, 5m" in orch.texts[1]
+
+
+def test_two_waits_due_together_are_one_message_naming_both(tmp_path: Path) -> None:
+    hc = Runner({ITEM_A: _asks(T0 - timedelta(minutes=2)), ITEM_B: _b_asks()})
+    orch = Orchestrator()
+    watch, _, said = _watch(tmp_path, hc, orch)
+    watch.publish(_both())
+    watch.tick()
+    (text,) = orch.texts
+    assert text.splitlines()[0] == f"fr driver (scope {SCOPE}): 2 workers wait for the operator."
+    assert (
+        f'- a ({REPO}#1): question, 2m, reminder at 5m. Tab: "drive-wave-3 / batch-a". '
+        "Reach it: hc attach t1"
+    ) in text
+    assert f"- b ({REPO}#1): permission, 0m, reminder at 5m." in text
+    assert text.splitlines()[-1] == (
+        "Tell the operator now. Do not answer, dismiss or type into these sessions yourself."
+    )
+    assert len(said.kinds("wait")) == 2  # a line each, the line of the opened wait
+
+
+def test_a_wait_whose_level_comes_due_with_anothers_keeps_its_own(tmp_path: Path) -> None:
+    """Coalescing loses no wait due in the same tick, and gives none a notice another earned."""
+    hc = Runner({ITEM_A: _asks(T0 - timedelta(minutes=1))})
+    orch = Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(_both())
+    watch.tick()
+    _at(clock, 4)
+    hc.answers[ITEM_B] = _b_asks(clock.now)
+    watch.tick()
+    assert len(orch.texts) == 2
+    assert "- a (" in orch.texts[1] and "- b (" in orch.texts[1]
+    assert _levels(watch) == {"a": "reminder", "b": "new"}
+
+
+def test_a_wait_first_seen_after_17_hours_is_one_escalation(tmp_path: Path) -> None:
+    hc, orch, alert = (
+        Runner({ITEM_A: _asks(T0 - timedelta(hours=17))}),
+        Orchestrator(),
+        AlertCommand(),
+    )
+    watch, clock, _ = _watch(tmp_path, hc, orch, alert=alert)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    _at(clock, 1)
+    watch.tick()
+    assert len(orch.texts) == 1 and "question, 17h 0m, escalation." in orch.texts[0]
+    assert [run[:2] for run in alert.runs] == [("escalation", 1)]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "sent"),
+    [(4.98, 1), (5.02, 2), (14.98, 2), (15.02, 3)],
+)
+def test_a_restart_just_before_or_after_a_deadline_gives_each_notice_once(
+    tmp_path: Path, minutes: float, sent: int
+) -> None:
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    if minutes > 15:  # the reminder was given before the restart
+        _at(clock, 5)
+        watch.tick()
+    _at(clock, minutes)
+    for _ in range(2):  # a restart, then another
+        again, _, _ = _watch(tmp_path, hc, orch, clock=clock)
+        assert again.tick()
+    assert len(orch.texts) == sent
+
+
+def test_a_restart_after_a_gap_gives_one_message_at_the_highest_level(tmp_path: Path) -> None:
+    hc = Runner({ITEM_A: _asks(), ITEM_B: _b_asks()})
+    orch = Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(_both())
+    watch.tick()
+    _at(clock, 40)
+    again, _, _ = _watch(tmp_path, hc, orch, clock=clock)
+    again.tick()
+    assert len(orch.texts) == 2 and orch.texts[1].count("escalation.") == 2
+    assert _levels(again) == {"a": "escalation", "b": "escalation"}
+
+
+# ------------------------------------------------------------------ the intent (R14)
+
+
+def test_a_kill_between_the_intent_and_the_send_is_unsure_and_never_sent_again(
+    tmp_path: Path,
+) -> None:
+    hc, alert = Runner({ITEM_A: _asks()}), AlertCommand()
+    dying = Orchestrator(KeyboardInterrupt())
+    watch, clock, _ = _watch(tmp_path, hc, dying, alert=alert)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    with pytest.raises(KeyboardInterrupt):
+        watch.tick()
+    saved = json.loads((tmp_path / act.ACTIVITY_FILE).read_text())
+    assert saved["batches"]["a"]["waits"][0]["sending"] == "new"  # the intent was saved first
+    orch = Orchestrator()
+    again, _, said = _watch(tmp_path, hc, orch, clock=clock, alert=alert)
+    (line,) = said.kinds("wait")
+    assert "new notice unsure" in line and "not sent again" in line
+    _at(clock, 1)
+    again.tick()
+    again.tick()
+    assert orch.texts == []
+    assert [run[:2] for run in alert.runs] == [("new", 1)]  # once for the unsure notice
+    _at(clock, 5)
+    again.tick()
+    assert len(orch.texts) == 1 and "reminder at" not in orch.texts[0]
+
+
+# ------------------------------------------------------------------ undelivered (R14)
+
+
+def test_an_undelivered_notice_is_tried_each_tick_and_said_once_per_reason(
+    tmp_path: Path,
+) -> None:
+    draft = act.Delivery("undelivered", "a draft is in the input box of terminal t5", "t5")
+    form = act.Delivery("undelivered", "terminal t5 is blocked (question): nothing is typed", "t5")
+    hc, alert = Runner({ITEM_A: _asks()}), AlertCommand()
+    orch = Orchestrator(draft, draft, draft, form, DELIVERED)
+    watch, clock, said = _watch(tmp_path, hc, orch, alert=alert)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    for _ in range(5):
+        watch.tick()
+        clock.sleep(15)
+    assert len(orch.texts) == 5
+    lines = said.kinds("wait")
+    assert len(lines) == 3, lines
+    assert lines[0].startswith("wait: a") and "new notice undelivered: a draft" in lines[0]
+    assert "new notice undelivered: terminal t5 is blocked" in lines[1]
+    assert "new notice delivered to t5" in lines[2]
+    assert [run[:2] for run in alert.runs] == [("new", 1)]  # once per wait and level
+    assert watch.record.batches["a"].waits[0].delivery == "delivered"
+
+
+def test_an_undelivered_notice_is_replaced_by_a_higher_level_and_dropped_when_it_ends(
+    tmp_path: Path,
+) -> None:
+    lost = act.Delivery("undelivered", "no live terminal is labelled", None)
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator(lost)
+    watch, clock, said = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    _at(clock, 5)
+    watch.tick()
+    assert "reminder at" not in orch.texts[-1] and "escalation at 15m" in orch.texts[-1]
+    assert _levels(watch) == {"a": "reminder"}
+    hc.answers[ITEM_A] = act.Seen(status="working", changed_at=clock.now)
+    tried = len(orch.texts)
+    for _ in range(3):
+        clock.sleep(15)
+        watch.tick()
+    assert len(orch.texts) == tried
+    assert said.kinds("wait")[-1].startswith("wait ended: a")
+
+
+def test_no_runner_that_reaches_an_orchestrator_is_an_undelivered_notice(tmp_path: Path) -> None:
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, clock.sleep, lambda name: Runner({ITEM_A: _asks()}), said,
+        scope_id=SCOPE, load_alerter=lambda name: "runner `hc` cannot reach an orchestrator",
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    (line,) = said.kinds("wait")
+    assert "new notice undelivered: runner `hc` cannot reach an orchestrator" in line
+
+
+# ------------------------------------------------------------------ the waits' lives
+
+
+def test_an_answer_ends_the_reminders_of_that_wait_only(tmp_path: Path) -> None:
+    hc, orch = Runner({ITEM_A: _asks(), ITEM_B: _b_asks()}), Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(_both())
+    watch.tick()
+    _at(clock, 2)
+    hc.answers[ITEM_A] = act.Seen(status="working", changed_at=clock.now)
+    watch.tick()
+    _at(clock, 5)
+    watch.tick()
+    assert len(orch.texts) == 2
+    assert "- b (" in orch.texts[1] and "- a (" not in orch.texts[1]
+
+
+def test_a_second_question_starts_at_the_first_level(tmp_path: Path) -> None:
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    _at(clock, 6)
+    watch.tick()  # the reminder
+    hc.answers[ITEM_A] = _asks(clock.now)  # answered, and at once asked again
+    watch.tick()
+    assert len(orch.texts) == 3 and "question, 0m, reminder at 5m." in orch.texts[2]
+
+
+def test_duplicate_reads_and_a_wait_that_comes_back_give_nothing_new(tmp_path: Path) -> None:
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    for _ in range(3):
+        watch.tick()
+        clock.sleep(15)
+    asks = hc.answers.pop(ITEM_A)
+    hc.answers[ITEM_A] = act.Seen(status="absent")
+    watch.tick()
+    hc.answers[ITEM_A] = asks
+    clock.sleep(15)
+    watch.tick()
+    assert len(orch.texts) == 1
+
+
+def test_an_unread_session_keeps_its_deadlines_and_says_when_it_was_confirmed(
+    tmp_path: Path,
+) -> None:
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    hc.fail = RuntimeError("hc is not on PATH")
+    _at(clock, 5)
+    watch.tick()
+    assert len(orch.texts) == 2
+    assert "question, 5m, escalation at 15m, last confirmed 10:00 UTC." in orch.texts[1]
+
+
+def test_a_wait_outside_the_counted_set_gets_notices(tmp_path: Path) -> None:
+    closing = _flight().model_copy(update={"counted": False})
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    watch, _, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((closing,), frozenset({REPO})))
+    watch.tick()
+    assert len(orch.texts) == 1
+
+
+def test_without_write_or_a_scope_id_no_notice_is_given(tmp_path: Path) -> None:
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    plan, _, plan_said = _watch(tmp_path, hc, orch, write=False)
+    plan.publish(act.Published((_flight(),), frozenset({REPO})))
+    plan.tick()
+    clock, said = Clock(), Said()
+    bare = SessionWatch(tmp_path, clock, clock.sleep, lambda name: hc, said)
+    bare.publish(act.Published((_flight(),), frozenset({REPO})))
+    bare.tick()
+    assert orch.texts == []
+    assert said.kinds("wait")[0].startswith("wait: a") and plan_said.kinds("wait")
+
+
+# ------------------------------------------------------------------ the alert command (R15)
+
+
+def test_the_alert_command_runs_for_an_escalation_and_a_failure_is_one_warning(
+    tmp_path: Path,
+) -> None:
+    hc = Runner({ITEM_A: _asks(), ITEM_B: _b_asks()})
+    alert = AlertCommand(fails="exit 3: no notifier")
+    watch, clock, said = _watch(tmp_path, hc, Orchestrator(), alert=alert)
+    watch.publish(_both())
+    watch.tick()
+    _at(clock, 5)
+    watch.tick()
+    assert alert.runs == []  # delivered, below escalation
+    _at(clock, 15)
+    watch.tick()
+    _at(clock, 16)
+    watch.tick()
+    ((level, count, text),) = alert.runs
+    assert (level, count) == ("escalation", 2) and "2 workers wait" in text
+    assert said.kinds("transient") == [
+        "session watch: the alert command failed: exit 3: no notifier"
+    ]
+
+
+def test_an_unsure_notice_runs_the_alert_command_once(tmp_path: Path) -> None:
+    unsure = act.Delivery("uncertain", "hc send to terminal t5 gave no answer in time", "t5")
+    hc, alert = Runner({ITEM_A: _asks()}), AlertCommand()
+    watch, clock, said = _watch(tmp_path, hc, Orchestrator(unsure), alert=alert)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    for _ in range(3):
+        watch.tick()
+        clock.sleep(15)
+    assert [run[:2] for run in alert.runs] == [("new", 1)]
+    assert (
+        "new notice unsure: hc send to terminal t5 gave no answer in time" in said.kinds("wait")[0]
+    )
+
+
+# ------------------------------------------------------------------ no text (R17)
+
+
+def test_no_notice_line_or_file_holds_the_question_text(tmp_path: Path) -> None:
+    from fr.commands.triage_kanban_cmd import seen_of
+    from fr_herdr.hc_runner import observation_of
+
+    info = json.loads((HC / "omp-blocked-question.json").read_text())
+    question = info["status"]["msg"]
+    seen = seen_of(observation_of(info))
+    hc, orch = Runner({ITEM_A: seen}), Orchestrator()
+    alert = AlertCommand()
+    watch, clock, said = _watch(tmp_path, hc, orch, alert=alert)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    assert seen.changed_at is not None
+    for minutes in (0, 5, 15):  # from the time the capture's form opened
+        clock.now = seen.changed_at + timedelta(minutes=minutes)
+        watch.tick()
+    record = act.load(tmp_path)[0]
+    shown = [
+        *orch.texts, *(line for _, line in said), *(r[2] for r in alert.runs),
+        (tmp_path / act.ACTIVITY_FILE).read_text(),
+        *(row.text for row in act.wait_rows(record, clock.now)),
+        *act.card_lines(record, clock.now).values(), *act.status_lines(record, clock.now),
+    ]  # fmt: skip
+    assert len(orch.texts) == 3
+    assert all(question not in text for text in shown)
+
+
+# ------------------------------------------------------------------ a send that hangs
+
+
+def test_a_send_that_hangs_stops_no_observation_nor_outlives_the_stop(tmp_path: Path) -> None:
+    entered, release = threading.Event(), threading.Event()
+
+    class Hangs(Orchestrator):
+        def __call__(self, scope_id: str, text: str) -> act.Delivery:
+            self.texts.append(text)
+            entered.set()
+            release.wait(5)
+            return DELIVERED
+
+    reads: list[int] = []
+    answers = {ITEM_A: _asks()}
+
+    def reader(items: Iterable[act.Item]) -> Mapping[str, act.Seen]:
+        reads.append(1)
+        return {i.id: answers[i.id] for i in items if i.id in answers}
+
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, None, lambda name: reader, said, scope_id=SCOPE,
+        load_alerter=lambda name: Hangs(), interval=0.01, stop_limit=0.2,
+    )  # fmt: skip
+    watch.publish(_both())
+    watch.start()
+    assert entered.wait(5)
+    answers[ITEM_B] = _b_asks()  # a second wait while the first notice hangs
+    assert _until(lambda: "b" in _levels_or_none(tmp_path))
+    assert watch.stop() is False
+    assert "a notice is still being sent" in said.kinds("transient")[-1]
+    saved = (tmp_path / act.ACTIVITY_FILE).read_text()
+    release.set()
+    threading.Event().wait(0.1)
+    assert (tmp_path / act.ACTIVITY_FILE).read_text() == saved  # nothing given or saved after
+    assert all("delivered to" not in line for line in said.kinds("wait"))
+
+
+def _levels_or_none(tmp_path: Path) -> dict[str, Any]:
+    record, _ = act.load(tmp_path)
+    return {
+        b: [w.sending for w in act.open_waits(e)]
+        for b, e in record.batches.items()
+        if act.open_waits(e)
+    }
+
+
+def _until(done: Any, timeout: float = 5.0) -> bool:
+    event = threading.Event()
+    for _ in range(int(timeout / 0.01)):
+        if done():
+            return True
+        event.wait(0.01)
+    return bool(done())
+
+
+def test_once_the_sent_notice_finishes_in_the_thread_its_result_is_saved(tmp_path: Path) -> None:
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, None, lambda name: hc, said, scope_id=SCOPE,
+        load_alerter=lambda name: orch, interval=0.01,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+
+    def delivered() -> bool:
+        entry = act.load(tmp_path)[0].batches.get("a")
+        return entry is not None and entry.waits[0].delivery == "delivered"
+
+    assert _until(delivered)
+    assert watch.stop()
+    assert len(orch.texts) == 1 and "new notice delivered to t5" in said.kinds("wait")[0]
+
+
+# ------------------------------------------------------------------ where it shows (R14)
+
+
+def test_the_row_the_card_and_drive_status_show_the_notice_and_the_orchestrator(
+    tmp_path: Path,
+) -> None:
+    lost = act.Delivery("undelivered", "no live terminal is labelled fr_orchestrator=s-1a2b3c4d")
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator(lost, DELIVERED)
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    record = act.load(tmp_path)[0]
+    state = "new notice undelivered: no live terminal is labelled fr_orchestrator=s-1a2b3c4d"
+    (row,) = act.wait_rows(record, clock.now)
+    assert row.text.endswith(f"; {state}")
+    assert act.card_lines(record, clock.now)["a"].endswith(f"; {state}")
+    lines = act.status_lines(record, clock.now)
+    assert (
+        lines[1] == "orchestrator: none (no live terminal is labelled fr_orchestrator=s-1a2b3c4d)"
+    )
+    assert lines[-1].endswith(f"; {state}")
+    clock.sleep(15)
+    watch.tick()
+    record = act.load(tmp_path)[0]
+    assert act.status_lines(record, clock.now)[1] == "orchestrator: terminal t5"
+    assert act.wait_rows(record, clock.now)[0].text.endswith("; new notice delivered to t5")
+
+
+def test_two_labelled_orchestrators_are_said_with_each_notice(tmp_path: Path) -> None:
+    note = "2 terminals are labelled fr_orchestrator=s-1a2b3c4d (t5, t6): the label does not decide"
+    hc = Runner({ITEM_A: _asks()})
+    orch = Orchestrator(act.Delivery("delivered", terminal="t7", note=note))
+    watch, clock, said = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    _at(clock, 5)
+    watch.tick()
+    assert all(line.endswith(f"delivered to t7 ({note})") for line in said.kinds("wait"))
+    assert act.status_lines(watch.record, clock.now)[1] == f"orchestrator: terminal t7 ({note})"

@@ -605,17 +605,50 @@ def _watch_say(kind: str, line: str) -> None:
     _log("transient", line)
 
 
+def _notices(scope: Scope, target: Path) -> tuple[str | None, Any]:
+    """The scope id a notice names and the scope's `alert` command (wait-alerts R9-R15): no
+    scope id is no notice, an unreadable `scope.yaml` no alert command, each with a warning."""
+    from fr.triage.errors import ConfigError
+    from fr.triage.scope_config import load_scope_config, run_alert, scope_id
+
+    try:
+        sid: str | None = scope_id(scope)
+    except TriageError as exc:
+        _watch_say("transient", f"session watch: no notices, the scope has no id here: {exc}")
+        return None, None
+    try:
+        config = load_scope_config(target)
+    except (ConfigError, TriageError) as exc:
+        _watch_say("transient", f"session watch: the alert command was not read: {exc}")
+        return sid, None
+    if not config.alert:
+        return sid, None
+
+    def alert(level: str, count: int, text: str) -> str | None:
+        return run_alert(scope, config, target, level=level, count=count, text=text)
+
+    return sid, alert
+
+
 def _session_watch(driver: WaveDriver, target: Path, yes: bool) -> SessionWatch:
     """The driver's session watch (spec 2026-12-batch-operator-wait-alerts): it reads each
-    runner through the drive's own loader, and without `--yes` it saves nothing (R19). With
-    no record it is seeded here, in the pass's thread, from the state on disk."""
+    runner through the drive's own loader, and without `--yes` it saves nothing and gives no
+    notice (R19). With no record it is seeded here, in the pass's thread, from the state on
+    disk."""
     from fr.commands import triage_batch_cmd as batch
     from fr.triage.session_watch import SessionWatch, seed
 
     def reader(name: str) -> Any:
         return triage_kanban_cmd.session_reader(name, batch.load_runner)
 
-    watch = SessionWatch(target, batch._now, None, reader, _watch_say, write=yes)
+    def alerter(name: str) -> Any:
+        return triage_kanban_cmd.orchestrator_alerter(name, batch.load_runner)
+
+    sid, alert = _notices(driver.scope, target) if yes else (None, None)
+    watch = SessionWatch(
+        target, batch._now, None, reader, _watch_say, write=yes, scope_id=sid,
+        load_alerter=alerter, alert_command=alert,
+    )  # fmt: skip
     seed(watch, target, prefix=driver.workspace_prefix, named=driver.named)
     return watch
 

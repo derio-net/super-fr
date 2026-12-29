@@ -13,6 +13,7 @@ import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.triage.driver_record import load_record
+from fr.triage.model import Scope
 from typer.testing import CliRunner
 
 NOW = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
@@ -127,6 +128,7 @@ class StubDriver:
     workspace_prefix = "drive"  # the session watch is seeded with these, as the driver's
     named: list[str] | None = None
     watch = None
+    scope = Scope(kind="repo", target="example-org/widgets")  # the scope a notice names
 
     def __init__(self, target: Path) -> None:
         self.target = target
