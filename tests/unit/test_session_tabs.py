@@ -374,6 +374,56 @@ def test_a_failure_to_show_never_fails_the_dispatch(
     assert runner.calls.count("dispatch") == 1
 
 
+def test_a_dispatch_whose_forge_write_fails_still_shows_its_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r5: the worker is shown once its dispatch event is saved; a failed member label
+    after it keeps its own exit code and message."""
+    from fr.triage import batch_dispatch
+
+    runner = _dispatch_world(tmp_path, monkeypatch)
+    monkeypatch.setattr(batch_dispatch, "_forge_writes", lambda *a: ["super-fr#577: HTTP 502"])
+    code, out = _dispatch(tmp_path)
+    assert code == 1 and "HTTP 502" in out, out
+    assert runner.shown == [[(f"{REPO}/run/batch-lifecycle", "lifecycle #577 #575")]]
+
+
+def test_a_repair_that_records_a_live_dispatch_shows_its_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_triage_batch_dispatch import _dispatch as dispatch
+
+    runner = _dispatch_world(tmp_path, monkeypatch)
+    runner.live = {f"{REPO}/run/batch-lifecycle"}
+    code, out = dispatch(tmp_path, "lifecycle", "--repair", "--yes", "--handle", "w2:p1K")
+    assert code == 0, out
+    assert "dispatch" not in runner.calls
+    assert runner.shown == [[(f"{REPO}/run/batch-lifecycle", "lifecycle #577 #575")]]
+
+
+def test_an_adopt_whose_forge_write_fails_still_shows_its_worker(
+    monkeypatch: pytest.MonkeyPatch, adopt_world: Any
+) -> None:
+    from fr.triage import batch_adopt
+
+    from tests.unit.test_triage_batch_adopt import ITEM, AdoptRunner, _adopt, _args
+
+    class AdoptPresenting(AdoptRunner, Presenting):
+        pass
+
+    tmp_path, gh, _, checkout, rename = adopt_world
+    runner = AdoptPresenting()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
+    monkeypatch.setattr(batch_adopt, "_forge_writes", lambda *a: ["super-fr#577: HTTP 502"])
+    gh.remote_branches.discard((REPO, "feat/hand-started"))
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 1 and "mark every member" in out, out
+    assert runner.shown == [[(ITEM, "lifecycle #577 #575")]]
+    code, out = _adopt(tmp_path, *_args("--yes"))  # the re-run finishes it, and shows again
+    assert code == 0, out
+    assert len(runner.shown) == 2
+
+
 def test_batch_adopt_shows_the_adopted_worker(
     monkeypatch: pytest.MonkeyPatch, adopt_world: Any
 ) -> None:
