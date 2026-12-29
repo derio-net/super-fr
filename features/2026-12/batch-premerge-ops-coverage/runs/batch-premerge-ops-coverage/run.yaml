@@ -3,7 +3,7 @@ run: 2026-12-batch-premerge-ops-coverage
 workflow: fr-goal@2
 branch: feat/batch-premerge-ops-coverage
 started: '2026-12-29T22:38:26+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -189,8 +189,12 @@ steps:
           returned: '2026-12-29T23:26:52+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-29T23:27:11+00:00'
+    state: done
+    at: '2026-12-29T23:29:34+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-premerge-ops-coverage--premerge-ops-coverage'\
+      \ is 63 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -235,6 +239,10 @@ steps:
             predecessor: 1a13bd683242a004b2d0311eae6c0bf53d0195533228648071d088e85ac637c1
             revision: f83c92feaf23387579cdf663e70dccecbc1107be0094d1ba5e2f442005ba5d85
             transitions: []
+            receipt: cdf8d90529c4e2d25fc904229d7487859b3fff7cfc8edc114610b8fe16fdea90
+            results: {}
+          returned: '2026-12-29T23:29:34+00:00'
+          outcome: done
   implement:
     state: pending
     members:
