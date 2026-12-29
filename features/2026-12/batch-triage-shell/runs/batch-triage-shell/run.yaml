@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-shell
 workflow: fr-goal@2
 branch: feat/batch-triage-shell
 started: '2026-12-29T22:37:34+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -126,8 +126,10 @@ steps:
           reviewer: SpecReview1
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15
   plan:
-    state: running
-    at: '2026-12-29T23:14:50+00:00'
+    state: done
+    at: '2026-12-29T23:18:37+00:00'
+    emitted:
+      plan: plans/triage-shell
     units:
       step/plan:
         attempts:
@@ -176,8 +178,13 @@ steps:
               event: plan-table
               results:
                 spec: 7e60d569d0d490cb26beea971b2da8d14ea85641af2bb5ec1b8b69433963435c
+            receipt: 51ca55d0fb9f565cdfc15ac5f96c1e34012a503a9dd137014b4a6c4133a97d5c
+            results:
+              spec: 7e60d569d0d490cb26beea971b2da8d14ea85641af2bb5ec1b8b69433963435c
           harness: omp
           session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
+          returned: '2026-12-29T23:18:37+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
