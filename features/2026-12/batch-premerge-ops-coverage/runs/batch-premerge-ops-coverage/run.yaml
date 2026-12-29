@@ -3,7 +3,7 @@ run: 2026-12-batch-premerge-ops-coverage
 workflow: fr-goal@2
 branch: feat/batch-premerge-ops-coverage
 started: '2026-12-29T22:38:26+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -129,8 +129,10 @@ steps:
           reviewer: SpecReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
-    state: running
-    at: '2026-12-29T23:17:19+00:00'
+    state: done
+    at: '2026-12-29T23:26:52+00:00'
+    emitted:
+      plan: plans/premerge-ops-coverage
     units:
       step/plan:
         attempts:
@@ -179,8 +181,13 @@ steps:
               event: plan-table
               results:
                 spec: 32bfd2d65c453252bd329dfca726c8ada44c64dec09a7105e103e376ee4d790a
+            receipt: fa873c3ee20e337be8d92512241419455ea26622725dc254767f22c5d1d7c9b2
+            results:
+              spec: 32bfd2d65c453252bd329dfca726c8ada44c64dec09a7105e103e376ee4d790a
           harness: omp
           session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+          returned: '2026-12-29T23:26:52+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
