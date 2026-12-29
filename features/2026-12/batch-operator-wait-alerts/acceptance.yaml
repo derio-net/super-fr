@@ -91,9 +91,19 @@ rows:
     - spec:2026-12-batch-operator-wait-alerts#R12
     - spec:2026-12-batch-operator-wait-alerts#R14
     - spec:2026-12-batch-operator-wait-alerts#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_alert.py#test_only_an_empty_box_is_typed_into
+      - super-fr:tests/unit/test_hc_alert.py#test_hcs_refusals_are_undelivered
+      - super-fr:tests/unit/test_session_watch_notices.py#test_an_undelivered_notice_is_tried_each_tick_and_said_once_per_reason
+      - super-fr:tests/unit/test_session_watch_notices.py#test_the_alert_command_runs_for_an_escalation_and_a_failure_is_one_warning
+      - super-fr:tests/unit/test_triage_scope_config.py#test_the_alert_command_gets_its_words_with_no_shell_in_the_state_dir
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_operator_waits
+    status: ci
+    notes: unit tests of the target, the box and hc's replies, and of retries said once
+      per reason and the alert command once per wait and level; the candidate scenario
+      puts a draft, a form, two labels and no orchestrator before the stub hc
     scenario: tests/scenarios/operator-waits.sh
     issues:
     - derio-net/super-fr#2292
