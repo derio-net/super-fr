@@ -234,6 +234,24 @@ def test_every_way_out_of_a_yes_pass_shows_and_keeps_its_own_error(
     assert len(presenter.shown) == 1
 
 
+def test_a_drive_of_named_batches_shows_only_their_workers(
+    tmp_path: Path, world: World, checkout: DriveCheckout, presenter: Presenting
+) -> None:
+    """p1-r7: `fr triage batch drive b1` shows b1's workers, never another batch's."""
+    for n in (1, 2):
+        world.issues[n] = "open"
+    _state(tmp_path, world,
+           _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, events=_dispatch_event("b2")))  # fmt: skip
+    for named, want in ((["b1"], ["b1"]), (None, ["b1", "b2"])):
+        presenter.shown.clear()
+        driver = make_driver(triage_batch_cmd._scope(REPO, None), tmp_path, named=named,
+                             checkouts={}, max_inflight=4, yes=True)  # fmt: skip
+        driver._run_pass = lambda: (False, None, [])  # type: ignore[method-assign,assignment]
+        driver.run_pass()
+        assert [i.rsplit("-", 1)[1] for i, _ in presenter.shown[0]] == want
+
+
 def test_a_runner_without_the_protocol_is_silent(
     tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
