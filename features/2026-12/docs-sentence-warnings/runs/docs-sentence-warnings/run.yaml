@@ -3,7 +3,7 @@ run: 2026-12-docs-sentence-warnings
 workflow: fr-debugging@2
 branch: fix/docs-sentence-warnings
 started: '2026-12-29T17:07:17+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 74a63389e9161951f062d9b4173d7044fd6c79b04b451e65a7fe016e93f26f36
   review:
-    state: running
-    at: '2026-12-29T17:22:58+00:00'
+    state: done
+    at: '2026-12-29T17:26:43+00:00'
     units:
       step/review:
         attempts:
@@ -163,7 +163,7 @@ steps:
             code_tree: a3fcb00654daf29308f16f601cc4666b393e67a7291ff58fd979e2cf35af3043
             changes: []
             predecessor: 03c0be90c2afaf70e4de4bdb26df53e960053786254ef9097ed44ff5eb19fd63
-            revision: 77099be3ed5cf15067ee384c4e1aafad0a388fb35c41b3d5a0a894793943919c
+            revision: b1d83db0e8cceacefcfb418e3fe4a32ca91f183d2f1298da4c67aa35a56bd0f3
             transitions:
             - predecessor: 86120059064b45a2faa2801580e2d724a951cfdba84b7d5112ffcc56b7af3354
               event: fix-check
@@ -175,9 +175,25 @@ steps:
                 findings: d-r2
                 opened: '2026-12-29T17:25:01.263989+00:00'
                 session: 01a2c290-68b8-7316-ac04-51285c9e9e77
+            - predecessor: 77099be3ed5cf15067ee384c4e1aafad0a388fb35c41b3d5a0a894793943919c
+              event: fix-checked
+              results:
+                round: '2'
+                checker: PinnedReview
+                answers: d-r2=fixed
+            receipt: f6ab8f284526c87e57d8b92854ca879fc7bbae0e16ee483d0662a4e8ef976bc9
+            results:
+              debug: f8ae5995cd5e2cd87fe41c9f07ea10be8174bef9677cc849e428462a8a850643
             journaled: 4
           harness: omp
           session: 01a2c290-68b8-7316-ac04-51285c9e9e77
+          returned: '2026-12-29T17:26:43+00:00'
+          outcome: done
+        evidence:
+          review: debug-review
+          reviewer: PinnedReview
+          findings: sentence-policy,d-r1,d-r2
+          fix_checks: 2:PinnedReview:ce4b530b7a01..ace4d492b374
   deliver:
     state: pending
 execution:

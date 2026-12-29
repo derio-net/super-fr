@@ -20,3 +20,23 @@ The checker uses its existing severity overrides with a corrected upstream split
 ### d-r1 · finding [open] (reviewer: in scope) · Lowercase lookahead splits single-quoted known abbreviations because the abbreviation guard retains the opening single quote.
 
 Returned by SplitterReview to a review that was abandoned (ticket b02b03b867e2); kept by fr at the abandon.
+
+<!-- fr:journal kind=review scope=debug id=debug-review created=2026-12-29T17:26:38+00:00 -->
+### debug-review · review · Independent documentation policy review
+
+PinnedReview confirmed the upstream abbreviation correction and raised d-r2 on the guide's page coverage.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-29T17:26:38+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · Document the two writing standard exceptions
+
+The guide needs to differentiate between the unscanned landing page and the essay without length limits.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-29T17:26:38+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: Lowercase lookahead splits single-quoted known abbreviations because the abbreviation guard retains the opening single quote.
+
+PinnedReview confirmed that the pinned checker recognizes quoted abbreviations before lowercase text.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-29T17:26:38+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: Document the two writing standard exceptions
+
+PinnedReview confirmed that the guide now distinguishes page groups and names both exceptions.
