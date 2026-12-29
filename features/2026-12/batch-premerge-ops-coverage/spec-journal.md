@@ -389,3 +389,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p2 created=2026-12-29T23:23:03+00:00 -->
 ### tier-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p2 · decision · hard: it changes which evidence the ops-pre gate accepts, a commit path every op record uses, and an artifact kind
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p3 created=2026-12-29T23:23:33+00:00 -->
+### phase-split-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p3 · decision · ask: ops that change after delivery reach the open PR with one command, and the pages and skills say so
