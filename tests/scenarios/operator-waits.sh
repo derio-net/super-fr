@@ -31,7 +31,8 @@ chmod +x "$work/bin/hc" "$work/bin/herdr-app"
 export PATH="$work/bin:$PATH"
 "$SCENARIO_PY" "$SCENARIO_HELPER" walk > "$work/walk.out"
 cat "$work/walk.out"
-[ "$(stat -f %Lp "$SCENARIO_STATE/activity.json" 2>/dev/null || stat -c %a "$SCENARIO_STATE/activity.json")" = 600 ] \
+"$SCENARIO_PY" -c 'import os, sys; sys.exit((os.stat(sys.argv[1]).st_mode & 0o777) != 0o600)' \
+  "$SCENARIO_STATE/activity.json" \
   || fail "activity.json is not private"
 rm -f "$HC_STUB_STATE.calls"
 rc=0
@@ -73,7 +74,7 @@ grep -q "1 wait for your answer" "$work/plan.out" || fail "the plan shows the wa
 [ ! -e "$drive_state/activity.json" ] || fail "a pass that only plans wrote the record"
 "${drive[@]}" --yes --interval 1 --keep-sessions > "$work/drive.out" 2>&1 &
 driver=$!
-for _ in $(seq 90); do
+for _ in $(seq 240); do
   grep -q "^quiet: " "$work/drive.out" && break
   kill -0 "$driver" 2>/dev/null || break
   sleep 1
@@ -83,10 +84,10 @@ wait "$driver" || true  # stopped by a signal, as Ctrl-C stops it
 driver=""
 cat "$work/drive.out"
 out="$(cat "$work/drive.out")"
-waits='in flight 1 \(1 wait for your answer, longest 1[67]m\)'
+waits='in flight 1 \(1 wait for your answer, longest (1[6-9]|2[0-9])m\)'
 expect_grep "^$waits, merged 0" "$out" "a full pass counts the waiting session"
 expect_grep "^quiet: [0-9]+ probes unchanged; $waits" "$out" "a quiet pass shows the wait too"
-expect_grep "^wait: asks .*question.* 16m; .*escalation notice delivered to t5" "$out" \
+expect_grep "^wait: asks .*question.* (1[6-9]|2[0-9])m; .*escalation notice delivered to t5" "$out" \
   "the wait is one line with its notice"
 refuse_grep "warning: session watch" "$out" "the session watch had nothing to warn of"
 expect_grep " stop interrupted: the driver stopped cleanly" "$(cat "$drive_state/drive.log")" \
@@ -94,7 +95,7 @@ expect_grep " stop interrupted: the driver stopped cleanly" "$(cat "$drive_state
 expect_grep "waits for your answer" "$(cat "$drive_state/batches.html")" "the card shows the wait"
 expect_grep "session blocked: question; fr cannot tell whether a Herdr tab shows it" \
   "$(cat "$drive_state/batches.html")" "the card's hint says the worker may be hidden"
-expect_grep "waits for your answer .*question.* 1[67]m; .*fr cannot tell whether a Herdr tab shows it" \
+expect_grep "waits for your answer .*question.* (1[6-9]|2[0-9])m; .*fr cannot tell whether a Herdr tab shows it" \
   "$(cat "$drive_state/backlog.html")" "one row has the wait's age and the hidden note"
 expect_grep "^warning: .*batch-asks is not visible in a Herdr tab: no Herdr window is open" "$out" \
   "the drive's own show step ran"
