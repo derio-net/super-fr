@@ -509,8 +509,8 @@ def test_forge_writes_run_before_the_show_and_an_interrupt_there_shows_nothing(
     runner.raises = KeyboardInterrupt()
     args = ["triage", "batch", "dispatch", "lifecycle", "--yes", "--repo", REPO,
             "--dir", str(tmp_path)]  # fmt: skip
-    with pytest.raises(KeyboardInterrupt):
-        CliRunner().invoke(app, args, catch_exceptions=False)
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 130, result.output  # fr exits 130 on Ctrl-C
     for n in MEMBERS:
         assert "fr:in-progress" in gh.issues[(REPO, n)].labels
     assert len(runner.shown) == 1
@@ -522,8 +522,8 @@ def test_forge_writes_run_before_the_show_and_an_interrupt_there_shows_nothing(
         raise KeyboardInterrupt
 
     monkeypatch.setattr(batch_dispatch, "_forge_writes", interrupted)
-    with pytest.raises(KeyboardInterrupt):
-        CliRunner().invoke(app, [*args[:-1], str(tmp_path / "again")], catch_exceptions=False)
+    result = CliRunner().invoke(app, [*args[:-1], str(tmp_path / "again")])
+    assert result.exit_code == 130, result.output
     assert runner2.shown == []
 
 
