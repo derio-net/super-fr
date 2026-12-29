@@ -341,10 +341,12 @@ def _entries(text: str) -> Iterator[_Entry]:
         if key not in ("from", "to", WORD):
             keyed.append((line, "", ""))
             continue
-        # `**unrelated:** x`: the marks that close the key are no part of its value.
-        opened = re.sub(r"[\s-]", "", head[: len(head) - len(head.lstrip(_MARKS))])
-        if head.rstrip()[-1] not in _MARKS:
-            value = value.strip().removeprefix(opened[::-1])
+        # `**unrelated:** x`: the marks that close the key, right after its colon, are no part
+        # of its value. A list bullet before the key opens nothing.
+        head = head[2:] if head[:2] in ("- ", "* ") else head
+        opened = head[: len(head) - len(head.lstrip(_MARKS))]
+        if opened and head[-1] not in _MARKS:
+            value = value.removeprefix(opened[::-1])
         keyed.append((line, key, value.strip()))
     at = 0
     while at < len(keyed):
