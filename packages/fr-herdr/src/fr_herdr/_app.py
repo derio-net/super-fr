@@ -80,7 +80,7 @@ def _run_app(args: list[str]) -> dict[str, Any]:
             raise WindowError(f"{what} refused: {error}", "refused")
         detail = " ".join((done.stderr or done.stdout or "").split())[:300]
         if "no Herdr window" in detail:
-            raise WindowError("no Herdr window is open", "no-window")
+            raise WindowError(f"no Herdr window is open ({detail})", "no-window")
         raise WindowError(f"{what} failed (exit {done.returncode}): {detail}", "unreadable")
     if not isinstance(parsed, dict):
         raise WindowError(f"{what} printed no JSON object: {done.stdout[:200]!r}", "unreadable")
