@@ -38,10 +38,13 @@ print("" if d is None else d)' "$1"
 }
 
 # --- an hc core of the walk's own, never the operator's ---------------------------------------
-op_id="$(hc server status --json 2>/dev/null | field core.id)"
-op_pid="$(hc server status --json 2>/dev/null | field pid)"
+op="$(hc server status --json 2>/dev/null)"
+op_id="$(printf '%s' "$op" | field core.id 2>/dev/null)"
+op_pid="$(printf '%s' "$op" | field pid 2>/dev/null)"
+[ -n "$op_id" ] && [ -n "$op_pid" ] ||
+  fail "REFUSED: the operator's hc core cannot be identified, so the walk's own cannot be told apart from it; nothing was created"
 work="$(mktemp -d /tmp/owa-live.XXXXXX)"
-mine=0
+mine=0  # 1 only once the core is known to be the walk's own and empty: never clean up another
 watcher=""
 cleanup() {
   if [ -n "$watcher" ]; then kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null; fi
@@ -51,6 +54,9 @@ print(" ".join(t["address"] for t in json.load(sys.stdin).get("terminals", [])))
       hc kill "$t" >/dev/null 2>&1
     done
     hc server stop --json >/dev/null 2>&1
+    # omp keeps a session folder per working directory: remove the walk's own, no other
+    sessions="$HOME/.omp/agent/sessions/--$(cd "$work/w" && pwd -P | sed 's|^/||; s|/|-|g')--"
+    case "$sessions" in */--*owa-live.*-w--) rm -rf "$sessions" ;; esac
   fi
   rm -rf "$work"
 }
@@ -70,9 +76,11 @@ my_pid="$(printf '%s' "$status" | field pid)"
 if [ "$my_id" = "$op_id" ] || [ "$my_pid" = "$op_pid" ]; then
   fail "REFUSED: the hc core reached is the operator's ($my_id); nothing was created"
 fi
+listed="$(hc ls --json 2>/dev/null)" ||
+  fail "REFUSED: the walk's hc core could not list its terminals; nothing was created"
+[ "$(printf '%s' "$listed" | field terminals)" = "[]" ] ||
+  fail "REFUSED: the walk's hc core already holds terminals; nothing was created"
 mine=1
-[ "$(hc ls --json | field terminals | grep -c address)" = 0 ] ||
-  fail "REFUSED: the walk's own hc core already holds terminals; nothing was created"
 echo "core: the walk's own (not the operator's); model $MODEL"
 
 # --- the sessions: an orchestrator, two workers that ask, a working peer ----------------------
@@ -267,7 +275,7 @@ watcher=""
 hc read orch --lines 5000 --json | field text > "$work/orchestrator.txt"
 for f in "$work"/text-*; do
   text="$(cat "$f")"
-  [ -n "$text" ] || continue
+  [ -n "$text" ] || fail "no question's text was captured from ${f##*/text-}: the check would prove nothing"
   if grep -rqF -- "$text" "$SCENARIO_STATE" "$SCENARIO_OUT" "$work/watch.out" "$work/orchestrator.txt"; then
     fail "a question's text left its session"
   fi

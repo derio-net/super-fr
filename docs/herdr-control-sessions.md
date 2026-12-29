@@ -213,6 +213,20 @@ in-place replacement never changes the runner.
 
 ## Waits and notices
 
+**Before you rely on notices**, do three things:
+
+1. Label the orchestrator's terminal: `hc label <terminal> fr_orchestrator=<scope id>`.
+   `fr triage drive status` prints the label with your scope's id.
+2. Turn off its prompt predictions. For omp, set `composer.predictions: false` in its
+   settings. For Claude Code, set `promptSuggestionEnabled: false`. fr types nothing into a
+   box that shows text, and it cannot tell a prediction from a draft.
+3. Set the `alert` command in `scope.yaml` (see below), so you hear of a wait that the
+   orchestrator does not get.
+
+With the default settings a prediction can stay in the box for hours. A wait then never reaches
+the orchestrator, for a whole night if no one types. Only the `alert` command, the driver's
+output, the pages and `fr triage drive status` show it.
+
 The driver's session watch reads each batch session with `hc get`, every 15 seconds. It reads
 the status, its kind and `status_ms`. It does not read `status.msg`: that is the text of the
 question. A session waits for your answer only when hc reports it `blocked` with the kind
@@ -255,8 +269,8 @@ What fr can see of the box, in `hc read`'s plain text:
   notices into an omp orchestrator, turn the predictions off in its settings:
   `composer.predictions: false`. A fresh omp shows a hint far to the right. fr types nothing
   there until omp's first turn has ended.
-- Claude: `❯` alone is an empty box. Right after the start, Claude shows a suggestion there.
-  fr cannot tell it from a draft, so it types nothing.
+- Claude: `❯` alone is an empty box. Claude suggests a next prompt there right after the
+  start and after its replies. fr cannot tell that from a draft, so it types nothing.
 - OpenCode: the `┃` rows of its box.
 
 What is left: you start to type after fr looked. Then hc holds the send for up to 60 seconds
@@ -265,7 +279,7 @@ your draft and submits both.
 
 **When a notice does not arrive.** fr saves its intent before the send, then the outcome.
 A notice that hc refused, or that fr did not send, is undelivered. fr says why once, and tries
-again on each read, until it arrives, a later notice replaces it, or the wait ends. When fr
+again 15 seconds after each try, until it arrives, a later notice replaces it, or the wait ends. When fr
 cannot tell whether a notice arrived (a timeout, or a driver that stopped during the send), it
 is unsure. fr never sends it again at that level.
 
@@ -273,7 +287,10 @@ is unsure. fr never sends it again at that level.
 `publish`. fr runs it with no shell, in the scope's state folder, with a limit of 20 seconds.
 `{level}` (`new`, `reminder`, `escalation`), `{count}`, `{text}` (the notice) and `{scope_id}`
 are filled in each word. It runs for an escalation, and for a notice that did not arrive or may
-not have, once per wait and level. A failure is one warning.
+not have, once per wait and level. fr reads `scope.yaml` for each notice, so a command you add
+while the driver runs counts. fr saves the notice's outcome before the command runs; a command cut by a
+stop or a crash is not run again. A failure is one warning that names the program and its exit
+code, never its arguments.
 
 ```yaml
 alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-message", "{text}"]
