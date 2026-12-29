@@ -572,11 +572,21 @@ steps:
             code_tree: 167de16da8f8f3e136a2d048e594471f96f8aabaa0d4d1fbcd7edb448cd91393
             changes: []
             predecessor: 71957f7119ba8f6961b955979e75a631910f5b14b0f9d00ee05b3a106bfc9ff8
-            revision: 329d319a3bf4f80036feb72e032c30aae1d39cea194d42f748e4bd60a9da5e2d
+            revision: 2045e1f60502ef61265515abc624084862168765292df01db028dfe6e8452079
             transitions:
             - predecessor: e68e3556268f8b7c242cbc72b5118b535cbeb3d15111cfcd350ac04e6fd73e25
               event: claim
               results: {}
+            - predecessor: 329d319a3bf4f80036feb72e032c30aae1d39cea194d42f748e4bd60a9da5e2d
+              event: fix-check
+              results:
+                round: '1'
+                from: 7fdea9c5954f1d09e017d6fbd312616cb063217f
+                to: 4bc55298df35e9a3a3c19c2a0b25a920d86368a7
+                tree: 0a48d27bd766938fa5ad016ef0db77d984ad18d65a7389cef5d8ed5e1fad35fb
+                findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8
+                opened: '2026-12-29T10:31:53.784091+00:00'
+                session: 7c57baa9-1ef0-4d69-a134-1171b88204dc
             journaled: 30
           agent: LensErrors
           harness: omp
