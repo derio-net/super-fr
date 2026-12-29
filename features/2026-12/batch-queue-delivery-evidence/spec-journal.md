@@ -94,3 +94,6 @@ The ask is one contract: evidence kept by the worker needs the admission hold be
 
 <!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-29T23:02:29+00:00 lens=tests step=brainstorm -->
 ### lens-tests-1 · lens · The issue asks for named regression cases and preserved standalone protection
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-queue-delivery-evidence--queue-delivery-evidence-p1 created=2026-12-29T23:06:41+00:00 -->
+### tier-2026-12-batch-queue-delivery-evidence--queue-delivery-evidence-p1 · decision · The phase changes the delivery gate and the queue's admission, which every batch relies on
