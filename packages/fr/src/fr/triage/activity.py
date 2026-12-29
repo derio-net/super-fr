@@ -132,6 +132,7 @@ class Session(_Strict):
     since: AwareDatetime | None = None
     exact: bool = False
     failing_since: AwareDatetime | None = None
+    first_read_at: AwareDatetime | None = None  # its first good read
 
 
 class Wait(_Strict):
@@ -161,14 +162,16 @@ class Wait(_Strict):
 
 
 class Entry(_Strict):
-    """A batch in the record. *first_at* is fr's first look at it: a fact that already held
-    then is first seen at the earliest then (`≥`). A first-seen time of None is not known."""
+    """A batch in the record. *forge_at* is the first live read of its forge side (a read
+    repo's flight; seeded or carried state is none): a forge fact that already held then is
+    first seen at the earliest then (`≥`), as a session's fact at its first good read. A
+    first-seen time of None is not known."""
 
     flight: Flight
     sessions: dict[str, Session] = Field(default_factory=dict)
     waits: tuple[Wait, ...] = ()
     first_seen: dict[str, AwareDatetime | None] = Field(default_factory=dict)
-    first_at: AwareDatetime | None = None
+    forge_at: AwareDatetime | None = None
 
 
 class Record(_Strict):
@@ -208,7 +211,8 @@ def _session(old: Session | None, seen: Seen, now: datetime, unknown: bool = Fal
         since, is_exact = exact, True
     elif same and old is not None:
         since, is_exact = old.since, old.exact
-    return Session(seen=seen, seen_at=now, since=since, exact=is_exact)
+    first = old.first_read_at if old is not None and old.first_read_at is not None else now
+    return Session(seen=seen, seen_at=now, since=since, exact=is_exact, first_read_at=first)
 
 
 def _ended_how(wait: Wait, seen: Seen) -> str | None:
@@ -319,11 +323,14 @@ def _observed(
     return entry.model_copy(update={"first_seen": _first_seen(entry, now, unknown)})
 
 
-def _flown(old: Entry | None, flight: Flight, read: bool, now: datetime) -> Entry:
-    """*old* as *flight* says it is now: a read repo's flight replaces it; another repo's keeps
-    the old forge side and takes the new sessions; a batch the record lacks is added."""
+def _flown(
+    batch: str, old: Entry | None, flight: Flight, read: bool, now: datetime, changes: list[Change]
+) -> Entry:
+    """*old* as *flight* says it is now: a read repo's flight replaces it, and ends the open
+    waits of the sessions it no longer lists (none of them is read again); another repo's
+    keeps the old forge side and takes the new sessions; a batch the record lacks is added."""
     if old is None:
-        return Entry(flight=flight, first_at=now)
+        return Entry(flight=flight, forge_at=now if read else None)
     if read:
         if flight.forge.step is None and old.flight.forge.step is not None:  # a hint unread
             forge = flight.forge.model_copy(
@@ -333,7 +340,17 @@ def _flown(old: Entry | None, flight: Flight, read: bool, now: datetime) -> Entr
                 }
             )
             flight = flight.model_copy(update={"forge": forge})
-        return old.model_copy(update={"flight": flight})
+        listed = {item.id for item in flight.items}
+        waits = []
+        for wait in old.waits:
+            if wait.ended is None and wait.item not in listed:
+                wait = wait.model_copy(update={"ended_at": now, "ended": "no longer watched"})
+                changes.append(Change(batch, "ended", wait, old))
+            waits.append(wait)
+        forge_at = old.forge_at or now
+        return old.model_copy(
+            update={"flight": flight, "waits": tuple(waits), "forge_at": forge_at}
+        )
     kept = old.flight.model_copy(update={"items": flight.items, "counted": flight.counted})
     return old.model_copy(update={"flight": kept})
 
@@ -367,7 +384,7 @@ def observe(
         for batch, flight in flown.items():
             new |= {batch} if batch not in entries else set()
             read = flight.repo in published.read_repos
-            entries[batch] = _flown(entries.get(batch), flight, read, now)
+            entries[batch] = _flown(batch, entries.get(batch), flight, read, now, changes)
     observed = {
         b: _observed(b, e, reads, now, changes, unknown_ages and b in new)
         for b, e in entries.items()
@@ -440,9 +457,13 @@ def _of(kind: FactKind, text: str, item: Item, session: Session, now: datetime) 
 
 
 def _first(entry: Entry, key: str, kind: FactKind, text: str, item: str | None = None) -> Fact:
-    """A first-seen fact: `≥` when it already held at fr's first look at the batch."""
+    """A first-seen fact: `≥` when it already held at its side's first live read, the forge's
+    (`forge_at`) or, for a session's, that session's first good read. A fact seen only in
+    state that was never read live is at least as old as that state."""
     since = entry.first_seen.get(key)
-    first = entry.first_at is not None and since is not None and since <= entry.first_at
+    session = entry.sessions.get(item) if item is not None else None
+    look = session.first_read_at if session is not None else entry.forge_at
+    first = since is not None and (look is None or since <= look)
     return Fact(kind, text, since, first, item)
 
 

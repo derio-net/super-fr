@@ -389,6 +389,55 @@ def test_a_flight_of_a_repo_not_read_keeps_its_forge_and_takes_its_new_sessions(
     assert set(record.batches) == {"a", "b"}
 
 
+def test_a_read_flight_that_no_longer_lists_a_session_ends_its_wait() -> None:
+    """p1-r17: a batch kept after landing for its close-out lists that session alone; the
+    batch's own session is read no more, so its open wait ends instead of staying forever."""
+    closeout = act.Item(id="o/r/run/closeout-a", role="closeout")
+    record = _start(_flight(items=(act.Item(id=ITEM), closeout)), reads={ITEM: _asks(T0)})
+    record, changes = _observe(record, {}, _at(1), _published(_flight(items=(closeout,))))
+    assert [(c.how, c.wait.item, c.wait.ended) for c in changes] == [
+        ("ended", ITEM, "no longer watched")
+    ]
+    assert act.open_waits(record.batches["a"]) == ()
+
+
+def test_a_flight_of_a_repo_not_read_ends_no_wait_of_a_session_it_does_not_list() -> None:
+    """p1-r17: a carried or unread repo's flight says nothing of what the batch still runs."""
+    closeout = act.Item(id="o/r/run/closeout-a", role="closeout")
+    record = _start(_flight(items=(act.Item(id=ITEM), closeout)), reads={ITEM: _asks(T0)})
+    published = _published(_flight(items=(closeout,)), read=())
+    record, changes = _observe(record, {}, _at(1), published)
+    assert changes == ()
+    assert len(act.open_waits(record.batches["a"])) == 1
+
+
+def test_a_forge_fact_holding_at_the_first_live_read_is_at_least() -> None:
+    """p1-r18: a batch seeded from the state on disk (no live read) whose first live read
+    finds CI running at a new head: since then at least, never an exact 0m."""
+    record, _ = _observe(act.Record(), {}, T0, _published(_flight(head="h0"), read=()))
+    live = _published(_flight(head="h1", ci_running=True))
+    record, _ = _observe(record, {}, _at(40), live)
+    (ci,) = [f for f in act.activities(record.batches["a"], _at(41)) if f.kind == "ci"]
+    assert act.fact_line(ci, _at(41)) == "CI running ≥1m"
+    record, _ = _observe(record, {}, _at(50), _published(_flight(head="h2", ci_running=True)))
+    (ci,) = [f for f in act.activities(record.batches["a"], _at(51)) if f.kind == "ci"]
+    assert act.fact_line(ci, _at(51)) == "CI running 1m"  # began between two live reads
+
+
+def test_a_session_gone_at_its_first_good_read_is_at_least() -> None:
+    """p1-r18: hc was down when the batch entered the record; the first good read, hours
+    later, finds the session gone: since then at least."""
+    record = _start()
+    record, _ = _observe(record, {ITEM: _seen("absent")}, _at(180))
+    (gone,) = act.activities(record.batches["a"], _at(181))
+    assert act.fact_line(gone, _at(181)) == "session gone ≥1m"
+    record, _ = _observe(record, {ITEM: _seen("absent")}, _at(182))
+    other = _start(reads={ITEM: _seen("working", T0)})
+    other, _ = _observe(other, {ITEM: _seen("absent")}, _at(2))
+    (gone,) = act.activities(other.batches["a"], _at(3))
+    assert act.fact_line(gone, _at(3)) == "session gone 1m"  # gone between two good reads
+
+
 def test_a_page_with_no_record_of_a_batch_knows_no_ages() -> None:
     """p1-r8: a page that observes a batch no driver recorded cannot say since when."""
     record, _ = act.observe(

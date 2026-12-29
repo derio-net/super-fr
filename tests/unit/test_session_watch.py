@@ -273,6 +273,15 @@ def test_a_landed_batch_with_a_runner_closeout_is_watched_and_never_counted() ->
     assert counted_ids(snap, None) == frozenset()
 
 
+def test_a_landed_batch_with_only_a_fresh_conflict_session_is_not_watched() -> None:
+    """p1-r17: a fresh conflict session ends with the batch's landing; such a batch is no
+    longer published, so its waits end as no longer in flight."""
+    conflicted = _batch(
+        "a", {"kind": "conflict", "at": AT, "head": "h1", "paths": ["x"], "delivered": "fresh"}
+    )
+    assert _project(_snap(conflicted, stages={"a": "merged"})).flights == ()
+
+
 def test_counted_ids_are_the_ones_the_summary_counts() -> None:
     """p1-r6: the selection's batches in flight outside a refused repo, and planned dispatches."""
     from fr.triage.batch_drive import drive_pass

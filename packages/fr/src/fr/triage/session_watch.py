@@ -219,8 +219,8 @@ def project(
         if repo is None or repo in skipped:
             continue
         if stage not in IN_FLIGHT:
-            if _closing(b, repo, stage, snap):
-                items = tuple(i for i in session_items(repo, b, prefix) if i.role in _AFTER_LANDING)
+            items = tuple(i for i in session_items(repo, b, prefix) if i.role in _AFTER_LANDING)
+            if items and _closing(b, repo, stage, snap):  # a fresh conflict ends with landing
                 flights.append(
                     activity.Flight(batch=b.id, repo=repo, issues=_issues(repo, b),
                                     forge=activity.Forge(read_at=now), items=items, counted=False)
