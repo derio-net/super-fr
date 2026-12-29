@@ -46,6 +46,9 @@ class World:
         self.rename_ignored = False
         self.keep_fails = False
         self.on_ls: dict[int, Any] = {}  # nth `ls` -> what a person does just before it
+        self.ls_extra: list[dict[str, Any]] = []  # more `hc ls` entries (`_item`: whose)
+        self.get_empty: set[str] = set()  # addresses whose `hc get` answers nothing
+        self.label_fails: set[str] = set()  # addresses whose `hc label` fails
         self.ls_reads = 0
         self.now_ms = shown["created_ms"] + 10 * 60_000  # both captures are minutes old
 
@@ -67,11 +70,16 @@ class World:
                     for a, i in self.terms.items()
                     if i["labels"].get(key) == value
                 ]
+                + [e for e in self.ls_extra if e.pop("_item", None) in (value, None)]
             }
         if verb == "get":
+            if args[1] in self.get_empty:
+                return {}  # hc exited 0 with no output: `_run_hc` answers {}
             if args[1] not in self.terms:
                 raise _hc.HcError(f'no terminal "{args[1]}"', "not_found")
             return copy.deepcopy(self.terms[args[1]])
+        if verb == "label" and args[1] in self.label_fails:
+            raise _hc.HcError(f"hc label {args[1]} failed", "boom")
         if verb == "label":
             labels = self.terms[args[1]]["labels"]
             for pair in args[2:]:
@@ -510,6 +518,91 @@ def test_an_hc_error_for_one_item_is_its_reason(world: World) -> None:
     _hc._run_hc = failing  # type: ignore[assignment]
     view = hc_visible.show([(item, "b1")])[item]
     assert not view.visible and view.handle == "t20" and "hc label failed" in view.reason
+
+
+def test_a_finished_terminal_with_the_label_is_no_worker(world: World) -> None:
+    """l-tests-r1: a recovered batch has a finished old terminal and a live new one with one
+    `fr_item`; only the live one counts, and the finished one is never touched (R10)."""
+    item = _worker(world, "t20", state="finished")
+    assert hc_visible.show([(item, "b1")]) == {}
+    _worker(world, "t21", item)
+    view = hc_visible.show([(item, "b1")])[item]
+    assert view.visible and view.handle == "t21"
+    assert not [c for c in world.writes() if c[1] == "t20"]
+
+
+def test_one_workers_hc_failure_leaves_the_others_shown(world: World) -> None:
+    """l-tests-r7: one worker's failed `hc label` is its reason only."""
+    first, second = _worker(world, "t20", "acme/app/run/batch-b1"), _worker(
+        world, "t21", "acme/app/run/batch-b2"
+    )
+    world.label_fails.add("t20")
+    views = hc_visible.show([(first, "b1"), (second, "b2")])
+    assert not views[first].visible and "hc label t20 failed" in views[first].reason
+    assert views[second].visible and views[second].tab == "b2"
+
+
+def test_an_hc_get_with_no_address_is_that_workers_reason_only(world: World) -> None:
+    """l-errors-r2: hc answering nothing for one terminal makes that item unreadable, with the
+    address `hc ls` gave and `hc attach`; the other worker is still shown."""
+    first, second = _worker(world, "t20", "acme/app/run/batch-b1"), _worker(
+        world, "t21", "acme/app/run/batch-b2"
+    )
+    world.get_empty.add("t20")
+    views = hc_visible.show([(first, "b1"), (second, "b2")])
+    assert not views[first].visible and views[first].handle == "t20"
+    assert "unreadable" in views[first].reason or "no address" in views[first].reason
+    assert "`hc attach t20`" in views[first].reason
+    assert views[second].visible
+
+
+def test_a_live_ls_entry_with_no_address_is_unreadable_not_absent(world: World) -> None:
+    """l-errors-r3: as `find_terminal` reads it, never as "no session"."""
+    item = "acme/app/run/batch-b1"
+    world.ls_extra.append({"_item": item, "name": "w", "state": "live"})
+    view = hc_visible.show([(item, "b1")])[item]
+    assert not view.visible and "no address" in view.reason
+
+
+def test_the_no_space_reason_names_a_missing_or_stale_label(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r4: the driver IS in a pane; the reason says its label is the problem."""
+    del world.terms["t13"]["labels"]["herdr.space"]
+    space, why = hc_visible.driver_space(_spaces(world))
+    assert space is None and "t13" in why and "no herdr.space label" in why
+    world.terms["t13"]["labels"]["herdr.space"] = "sp-closed"
+    space, why = hc_visible.driver_space(_spaces(world))
+    assert space is None and "herdr.space=sp-closed" in why
+
+
+@pytest.mark.parametrize("gone_at", [2, 3])  # the read before the rename, or the confirming one
+def test_a_worker_whose_pane_goes_while_fr_names_it_is_not_visible(
+    world: World, gone_at: int
+) -> None:
+    """l-errors-r5: R3 believes the newest listing; a pane gone by then is no pane."""
+    item = "x/run/batch-a"
+
+    def park() -> None:
+        for space in world.spaces:
+            space["tabs"] = [
+                t for t in space["tabs"] if all(p["terminal"] != "t13" for p in t["terminals"])
+            ]
+        world.terms["t13"]["labels"].pop("herdr.space", None)
+
+    world.on_ls[gone_at] = park
+    view = hc_visible.show([(item, "batch-a #1")])[item]
+    assert not view.visible and view.tab is None
+    assert "went away" in view.reason and "`hc attach t13`" in view.reason
+
+
+def test_no_window_keeps_herdr_apps_own_words(stub: Path) -> None:
+    """l-errors-r6: the socket and the OS error show a HERDR_APP_HOME mismatch."""
+    _answer(stub, "", (FIXTURES / "error-no-window.txt").read_text(), 2)
+    with pytest.raises(_app.WindowError) as caught:
+        _app.window()
+    assert caught.value.kind == "no-window"
+    assert "herdr-app.sock" in str(caught.value) and "Connection refused" in str(caught.value)
 
 
 def test_hidden_notes(world: World) -> None:
