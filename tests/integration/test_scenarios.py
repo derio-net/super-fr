@@ -353,6 +353,10 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "run-leftovers",
         "s1-followups",
         "quiet-config-trust",
+        "cloud-grant-sign",
+        "cloud-grant-adopt",
+        "cloud-grant-refuse",
+        "cloud-grant-live",
         "acceptance-reports-derived-published",
         "consumer-ci-pin",
         "herdr-closed-recovery-live",
@@ -540,6 +544,311 @@ def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
     computed from the fragments on `fr` (the clean layout's, spec
     2026-12-12-fr-branch-layout R25)."""
     _scenario("cutover-rehearsal", installed, tmp_path)
+
+
+def test_cloud_grant_sign(installed: Path, tmp_path: Path) -> None:
+    """Row cloud-grant-operator-signs: only a person at a terminal, with a key listed on the
+    protected fr-config, signs a worker grant, for the session and branch they launched
+    (spec 2026-12-batch-cloud-worker-adoption R2, R3, R5)."""
+    _scenario("cloud-grant-sign", installed, tmp_path)
+
+
+def test_cloud_grant_adopt(installed: Path, tmp_path: Path) -> None:
+    """Rows cloud-grant-adopts-checkout and cloud-grant-teardown-ownership: a Cloud worker
+    adopts its own checkout in place with a grant, fresh and resumed, through a github.com
+    origin and a loopback proxy; gc and down leave the checkout (spec R6, R10, R12-R14)."""
+    _scenario("cloud-grant-adopt", installed, tmp_path)
+
+
+def test_cloud_grant_refuse(installed: Path, tmp_path: Path) -> None:
+    """Row cloud-grant-refuses-unproven: the real edit guard and `fr run start` refuse every
+    checkout a grant does not prove, each naming the mismatch (spec R7-R10)."""
+    _scenario("cloud-grant-refuse", installed, tmp_path)
+
+
+def test_cloud_grant_live_instructions() -> None:
+    """Row cloud-grant-live-walk: only the walk's instruction/verdict contract, never a live
+    pass; the walk starts and removes nothing itself."""
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "cloud-grant-live.sh")],
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert done.returncode == 3, done.stderr
+    assert "OWED" in done.stdout and "disposable" in done.stdout
+    assert "ok: cloud-grant-live" not in done.stdout
+    out = done.stdout
+    assert out.index(
+        "fr ops gate --run 2026-12-batch-cloud-worker-adoption --yes --gate ops-pre"
+    ) < (out.index("1. Fresh worker:")), "the ops command comes first"
+    for part in ("fresh worker", "sign", "adoption", "draft pr", "resume", "rebuild", "expiry"):
+        assert part in out.lower(), part
+    assert "FIRST request word" in out and "new session" in out.lower() and "down" in out
+    part1 = out[out.index("1. Fresh worker") : out.index("2. Sign")]
+    part3 = out[out.index("3. Adoption") : out.index("4. Draft PR")]
+    assert "before the first message" in part1 and "_fr_grant_check" in part1
+    assert "ONE test edit" in part1 and "refused" in part1
+    assert "same test edit" in part3 and "allowed" in part3
+    import re
+
+    command = re.compile(r"(?:^|[\s`(])(?:gh |git push|apt-get|curl)")
+    for line in out.splitlines():  # observations only: the ops hold every command
+        assert not command.search(line), line
+
+
+def _live(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(SCENARIOS / "cloud-grant-live.sh"), *args],
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+TAG = "rc/feat-batch-cloud-worker-adoption/0123456789ab"
+
+
+def test_cloud_grant_live_setup_script(tmp_path: Path) -> None:
+    """`--setup-script <tag>`: the Cloud environment's setup script, alone on stdout, runnable."""
+    done = _live("--setup-script", TAG)
+    assert done.returncode == 0, done.stderr
+    script = done.stdout
+    assert script.startswith("#!/usr/bin/env bash\n")
+    assert f"TAG='{TAG}'" in script.splitlines()
+    assert "FR_INSTALL_SKIP_PREFLIGHT=1" in script
+    assert "_fr_grant_check" in script.rstrip("\n").splitlines()[-2]
+    (tmp_path / "setup.sh").write_text(script)
+    assert subprocess.run(["bash", "-n", str(tmp_path / "setup.sh")]).returncode == 0
+
+
+def test_cloud_grant_live_setup_script_is_safe_to_run_again() -> None:
+    """A second run finds the clone in place: it fetches the tag instead of cloning again."""
+    script = _live("--setup-script", TAG).stdout
+    clone = next(line for line in script.splitlines() if "git clone" in line)
+    assert clone.startswith('[ -d "$src/.git" ] || git clone '), clone
+
+
+_PIN_START = "# >>> marketplace pin"
+_PIN_END = "# <<< marketplace pin"
+_GITHUB = {"source": "github", "repo": "derio-net/super-fr"}
+
+
+def _pin_block(*, check_only: bool = False) -> str:
+    script = _live("--setup-script", TAG).stdout
+    block = script[script.index(_PIN_START) : script.index(_PIN_END)]
+    if check_only:  # the proof alone, as if the pin had never been written
+        block = block[block.index("# The proof") :]
+    return block
+
+
+def _pin_home(tmp_path: Path, *, known: dict[str, object] | None, grant: bool = True) -> Path:
+    """A HOME as install.sh leaves it in a Cloud container: the marketplace registered from
+    GitHub, the plugin installed, and `src` the pre-release checkout."""
+    import json
+
+    home = tmp_path / "home"
+    src = home / ".cache/fr/src/super-fr-rc"
+    plugins = home / ".claude/plugins"
+    installed = plugins / "cache/derio-net--super-fr/super-fr/current"
+    for root in (src / "plugins/super-fr", installed):
+        (root / "hooks/lib").mkdir(parents=True)
+        text = "_fr_grant_check() { :; }\n" if grant else "# stable hooks\n"
+        (root / "hooks/lib/fr-isolation-decision.sh").write_text(text)
+    settings = {
+        "enabledPlugins": {"super-fr@derio-net--super-fr": True},
+        "extraKnownMarketplaces": {
+            "derio-net--super-fr": {"source": _GITHUB},
+            "other": {"source": {"source": "github", "repo": "someone/other"}},
+        },
+    }
+    (home / ".claude/settings.json").write_text(json.dumps(settings))
+    record = {"scope": "user", "installPath": str(installed), "version": "11.12.0"}
+    (plugins / "installed_plugins.json").write_text(
+        json.dumps({"version": 2, "plugins": {"super-fr@derio-net--super-fr": [record]}})
+    )
+    if known is not None:
+        (plugins / "known_marketplaces.json").write_text(json.dumps(known))
+    return home
+
+
+def _run_pin(home: Path, block: str) -> subprocess.CompletedProcess[str]:
+    src = home / ".cache/fr/src/super-fr-rc"
+    return subprocess.run(
+        ["bash", "-c", f"set -euo pipefail\nsrc={str(src)!r}\n{block}"],
+        env={**os.environ, "HOME": str(home)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+_OTHER = {
+    "source": {"source": "github", "repo": "someone/other"},
+    "installLocation": "/elsewhere",
+    "lastUpdated": "2026-12-01T00:00:00.000Z",
+}
+
+
+@pytest.mark.parametrize(
+    "known",
+    [
+        None,  # a fresh container: install.sh writes known_marketplaces.json only if it exists
+        {
+            "derio-net--super-fr": {
+                "source": _GITHUB,
+                "installLocation": "/home/user/.claude/plugins/marketplaces/derio-net--super-fr",
+                "lastUpdated": "2026-12-29T00:00:00.000Z",
+            },
+            "other": _OTHER,
+        },
+    ],
+    ids=["no-known-file", "github-entry"],
+)
+def test_cloud_grant_live_setup_script_pins_the_marketplace_to_the_checkout(
+    tmp_path: Path, known: dict[str, object] | None
+) -> None:
+    """Pinned to the checkout (a directory source) in both registrations, Claude Code never
+    re-fetches main over the pre-release's hooks; a second run converges on the same pin."""
+    import json
+
+    home = _pin_home(tmp_path, known=known)
+    src = str(home / ".cache/fr/src/super-fr-rc")
+    pin = {"source": "directory", "path": src}
+    for _ in range(2):
+        done = _run_pin(home, _pin_block())
+        assert done.returncode == 0, done.stderr
+        settings = json.loads((home / ".claude/settings.json").read_text())
+        assert settings["extraKnownMarketplaces"]["derio-net--super-fr"] == {"source": pin}
+        assert settings["extraKnownMarketplaces"]["other"]["source"]["repo"] == "someone/other"
+        assert settings["enabledPlugins"] == {"super-fr@derio-net--super-fr": True}
+        entries = json.loads((home / ".claude/plugins/known_marketplaces.json").read_text())
+        ours = entries["derio-net--super-fr"]
+        assert ours["source"] == pin and ours["installLocation"] == src
+        assert ours["lastUpdated"].endswith("Z") and len(ours["lastUpdated"]) == 24
+        if known is not None:
+            assert entries["other"] == _OTHER
+
+
+def test_cloud_grant_live_setup_script_proof_fails_without_the_pin(tmp_path: Path) -> None:
+    """The script's last check proves the pin: with the GitHub registration left in place it
+    stops the script."""
+    home = _pin_home(tmp_path, known={"derio-net--super-fr": {"source": _GITHUB}})
+    assert _run_pin(home, _pin_block(check_only=True)).returncode != 0
+
+
+def test_cloud_grant_live_setup_script_proof_fails_on_stable_hooks(tmp_path: Path) -> None:
+    """Pinned, but the hook library Claude Code loads has no grant check: the script stops."""
+    home = _pin_home(tmp_path, known=None, grant=False)
+    assert _run_pin(home, _pin_block()).returncode != 0
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "",
+        "v11.10.1",
+        "rc/feat-x/0123456789a",
+        "rc/feat-x/0123456789abc",
+        "rc/feat-x/0123456789AB",
+        "rc/feat x/0123456789ab",
+        "rc//0123456789ab",
+        "rc/feat-x'; id; '/0123456789ab",
+        "rc/feat/x/0123456789ab",
+        "rc/feat-x/0123456789ab\n",
+    ],
+)
+def test_cloud_grant_live_setup_script_refuses_a_bad_tag(tag: str) -> None:
+    done = _live("--setup-script", tag)
+    assert done.returncode == 2 and done.stdout == "", (done.stdout, done.stderr)
+
+
+def test_cloud_grant_live_setup_script_takes_exactly_one_tag() -> None:
+    assert _live("--setup-script").returncode == 2
+    assert _live("--setup-script", TAG, TAG).returncode == 2
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("derio-net/fr-cloud-grant-walk", "1"),
+        ("derio-net/fr-cloud-grant-walk", "1", "grant-walk", "extra"),
+        ("derio-net", "1", "grant-walk"),
+        ("derio-net/fr cloud", "1", "grant-walk"),
+        ("derio-net/x;id", "1", "grant-walk"),
+        ("-derio/x", "1", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "0", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "01", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "1x", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "-1", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "Grant-Walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "grant walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "1walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "__import__('os')"),
+    ],
+)
+def test_cloud_grant_live_brief_refuses_bad_arguments(args: tuple[str, ...]) -> None:
+    done = _live("--brief", *args)
+    assert done.returncode == 2 and done.stdout == "", (done.stdout, done.stderr)
+
+
+def test_cloud_grant_live_brief_is_the_one_fr_renders() -> None:
+    """`--brief`: the claude-cloud worker brief `render_brief` gives for a one-issue goal
+    batch, alone on stdout."""
+    from fr.real_ghclient import RealGhClient
+    from fr.triage.batch_dispatch import render_brief, worker_remedy
+    from fr.triage.model import Facts, Issue, Judgements, issue_key
+
+    repo, number, batch_id = "derio-net/fr-cloud-grant-walk", 7, "grant-walk"
+    done = _live("--brief", repo, str(number), batch_id)
+    assert done.returncode == 0, done.stderr
+    key = issue_key(repo, number)
+    title = "Cloud worker grant walk"
+    judgements = Judgements.model_validate(
+        {
+            "schema": 2,
+            "tiers": [{"n": 1, "title": "Now"}],
+            "issues": {key: {"tier": 1}},
+            "batches": [{"id": batch_id, "title": title, "ids": [key], "skill": "goal"}],
+        }
+    )
+    facts = Facts(
+        viewer="operator",
+        schema=22,
+        scope=repo.replace("/", "--"),
+        kind="repo",
+        collected_at="2026-12-29T00:00:00+00:00",
+        repos=[repo],
+        issues=[
+            Issue(
+                repo=repo,
+                number=number,
+                title=title,
+                state="open",
+                url=f"https://github.com/{repo}/issues/{number}",
+                author_association="OWNER",
+            )
+        ],
+    )
+    closing = RealGhClient().closing_ref(repo, number)
+    expected = render_brief(
+        judgements.batches[0],
+        judgements,
+        facts,
+        repo=repo,
+        closing_refs=[closing],
+        reserved_version=None,
+        runner="claude-cloud",
+        remedy=worker_remedy(),
+    )
+    assert done.stdout == expected + "\n"
+    assert f"/fr-goal batch {batch_id}" in done.stdout.splitlines()[0]
+    assert f"feat/batch-{batch_id}" in done.stdout and closing in done.stdout
+    assert "## Before anything else (this is a cloud session)" in done.stdout
 
 
 def test_quiet_config_trust(installed: Path, tmp_path: Path) -> None:

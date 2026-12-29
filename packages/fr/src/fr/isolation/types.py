@@ -26,7 +26,7 @@ def _home() -> Path:
     return Path(os.environ.get("HOME", str(Path.home())))
 
 
-IsolationMode = Literal["devcontainer", "worktree", "external"]
+IsolationMode = Literal["devcontainer", "worktree", "external", "granted"]
 """Which isolation target owns a workspace (spec 2026-09-23 §3.C, gh#569)."""
 
 
@@ -140,6 +140,21 @@ def _git_common_dir(repo_root: Path) -> Path:
         return repo_root / ".git"
     p = Path(out)
     return p if p.is_absolute() else (repo_root / p)
+
+
+MARKER_NAME = ".fr-isolation"
+"""The isolation marker's file name (`fr.isolation.marker.MARKER` reads it)."""
+
+
+def exclude_marker(repo_root: Path) -> None:
+    """Git-exclude the `.fr-isolation` marker of an adopted checkout, so nothing commits it in
+    a repo whose `.gitignore` lacks it (the local targets append the same line)."""
+    exclude = _git_common_dir(repo_root) / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing = exclude.read_text().splitlines() if exclude.is_file() else []
+    if MARKER_NAME not in existing:
+        with exclude.open("a") as fh:
+            fh.write(f"{MARKER_NAME}\n")
 
 
 def repo_cache_name(repo_root: Path) -> str:
@@ -326,12 +341,27 @@ def list_states(repo_root: Path) -> list[IsolationState]:
         return []
     states: list[IsolationState] = []
     for f in sorted(d.glob("*.json")):
+        raw = b""
         try:
-            states.append(IsolationState.model_validate_json(f.read_text()))
-        except ValidationError as err:
+            raw = f.read_bytes()
+            states.append(IsolationState.model_validate_json(raw.decode("utf-8")))
+        except (ValidationError, OSError, ValueError) as err:
+            why = (
+                f"{err.error_count()} validation error(s)"
+                if isinstance(err, ValidationError)
+                else type(err).__name__
+            )
+            # A record fr cannot read may be the one that adopted a checkout: say so.
+            adopted = b"granted" in raw
+            tail = (
+                " — it may record a checkout adopted with a worker grant, which fr cannot see "
+                "until the record is repaired or removed"
+                if adopted
+                else ""
+            )
             print(
-                f"warning: skipping unreadable isolation state {f} "
-                f"({err.error_count()} validation error(s)) — written by a newer fr?",
+                f"warning: skipping unreadable isolation state {f} ({why}) — written by a "
+                f"newer fr?{tail}",
                 file=sys.stderr,
             )
     return states

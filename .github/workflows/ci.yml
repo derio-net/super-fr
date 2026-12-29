@@ -165,8 +165,9 @@ jobs:
   # Shard weights (spec 2026-11-01-ci-speed §3.B). ONE durations file is chosen
   # per run and uploaded, so a cache save landing mid-run cannot make two
   # shards split differently: the newest `test-durations-*` cache entry (saved
-  # by `split-check` from main's own CI measurements), else the committed
-  # `.test_durations`.
+  # by `split-check` from main's own CI measurements), unless the committed
+  # `.test_durations` holds more tests: a push to main that the queue already
+  # tested runs no shards, so the cache can stay weeks behind the suite.
   plan:
     needs: classify
     if: needs.classify.outputs.lane == 'full'
@@ -182,7 +183,8 @@ jobs:
       - name: Choose the durations file for this run
         run: |
           mkdir -p plan
-          if [ -f cache/test-durations.json ]; then
+          if [ -f cache/test-durations.json ] &&
+            [ "$(jq length cache/test-durations.json)" -ge "$(jq length .test_durations)" ]; then
             cp cache/test-durations.json plan/durations-plan.json
           else
             cp .test_durations plan/durations-plan.json

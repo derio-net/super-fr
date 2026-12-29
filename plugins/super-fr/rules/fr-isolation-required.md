@@ -68,6 +68,17 @@ pipeline skill ran this session.
      `$KUBERNETES_SERVICE_HOST`. A marker forged on a bare host never
      validates; a marker copied to the Mac base clone fails the toplevel match
      (the container checkout path can't equal the base-clone path).
+   - `granted` (a Claude Code Cloud worker's own checkout, adopted with a signed
+     grant) → only the Claude Code edit, shell and approval guards accept it, and only while the grant
+     holds, offline: a primary checkout; the signature (`ssh-keygen -Y verify`,
+     namespace `fr-worker-grant`) by a signer whose line is identical in the list
+     fr verified with github.com (`refs/fr/worker-signers`) and in the last fetched
+     `origin/fr-config:.fr/worker-signers`; inside its life; this Cloud session,
+     origin repo, checkout path and the marker's branch. No Cloud variable or
+     container file stands in for it. Drift (another branch, or HEAD not descending
+     from the grant's revision) refuses edits and keeps the shell open. The
+     library turns the case off whenever it loads, and each hook that judges a marker
+     chooses after loading it; OpenCode, omp and Hermes refuse it.
    - any other `mode` → fail closed.
 4. **The placement's own write target → allow** (quiet and stealth keep fr's
    artifacts outside the workspace). Recognised by structure, never by name:
@@ -182,7 +193,7 @@ after its workspace is reaped it stays locked out of the base clone until
 inactivity. Failing closed there is deliberate; the alternative is a guard that
 switches itself off.
 
-## Three isolation modes
+## Four isolation modes
 
 The marker's `mode` records who owns the environment; the edit-gate only cares
 that the workspace is a genuine isolation, per the checks above.
@@ -198,6 +209,12 @@ that the workspace is a genuine isolation, per the checks above.
   for fr." `fr isolation up --branch` adopts it (no second isolation). Container
   evidence in the hook is corroboration only, never a trigger: an unprepared
   container is never silently treated as isolated.
+- **granted** (`mode: granted`, Claude Code only): a Cloud worker whose only
+  checkout is already on its batch branch. `fr isolation up --branch <b> --grant
+  <grant>` records that checkout in place, with a grant the operator signed for
+  that session, repo, checkout, revision and branch (`fr isolation grant sign`,
+  at a terminal). A grant is authority, not confinement; it ends at its expiry
+  or when its signer leaves `.fr/worker-signers` (docs/cloud-setup.md).
 
 ## Escapes
 

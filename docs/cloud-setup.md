@@ -6,6 +6,10 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/cloud.py
   - packages/fr/src/fr/commands/cloud_cmd.py
+  - packages/fr/src/fr/commands/isolation_grant_cmd.py
+  - packages/fr/src/fr/isolation/grant.py
+  - packages/fr/src/fr/isolation/grant_signers.py
+  - packages/fr/src/fr/isolation/granted.py
 ---
 
 # fr in a Claude Code cloud session
@@ -38,7 +42,8 @@ Or make a new environment with it. fr never runs the script, because it is envir
 configuration. This document intentionally has no copy of it, so the two cannot drift.
 In this order, the script:
 
-1. installs `rsync` and `jq` (`apt-get`), and `uv` when it is not there;
+1. installs `rsync` and `jq` (`apt-get`). It installs `openssh-client` when `ssh-keygen` is not
+   there, because ssh-keygen checks a worker grant. Then it installs `uv` when it is not there;
 2. seeds `~/.claude/plugins/installed_plugins.json` (`{"version":2,"plugins":{}}`) and
    `~/.claude/settings.json` (`{}`) when they are absent. A fresh container has neither file.
    `scripts/install.sh` now **fails** and names the absent file. It does not warn
@@ -55,7 +60,9 @@ Then start a new session. The new session runs the script; the session you are i
 
 `fr cloud doctor` lists every prerequisite above with its state. It prints the fix for each
 one that fails, and exits 1 when any fails. In a cloud session it then prints the remedy
-block for the failed ones other than the merge method.
+block for the failed ones other than the merge method. `--repo <checkout>` checks that
+checkout's repo from any directory; it exits 2 when the path is no git repository. Without it,
+run outside a repo, the `agents` and `merge_method` checks pass unread.
 
 In a cloud session, `CLAUDE_CODE_REMOTE=true` is set in every shell by the harness. There,
 some fr commands fail for one of these reasons: a GraphQL 403 under `forge.api: graphql`, or a run
@@ -81,12 +88,14 @@ changes either agent moves the kind's version. The repo's CI then stays red unti
 does no harm, because fr's gates accept either.
 
 A worker session (a batch dispatched through the `claude-cloud` runner) checks this
-first. It runs `fr --version`, then reads the `fr` line of `fr cloud doctor`. It runs the setup
-script again when `fr` is not there or is older than the latest release (as on a pre-warmed
-spare). Then it checks that it can run the batch's skill (`/fr-goal`, or `/fr-debugging` for
-a debug batch). It reads the skill from the plugin's installed copy when the session did not
-load it. Then it checks that both agent types are dispatchable (a file under
-`.claude/agents/` is not proof).
+first. Its skill has already armed fr's shell guard, so every command leads with `cd /tmp`
+or is one the guard allows. It runs `fr --version`, then reads the `fr` line of
+`cd /tmp && fr cloud doctor --repo <checkout>`. When `fr` is not there, or is older than the
+latest release (as on a pre-warmed spare), it runs the setup script. It saves the script to
+`/tmp/fr-cloud-setup.sh` and runs it with `cd /tmp && bash fr-cloud-setup.sh`. Then it checks
+that it can run the batch's skill (`/fr-goal`, or `/fr-debugging` for a debug batch). It reads
+the skill from the plugin's installed copy when the session did not load it. Then it checks
+that both agent types are dispatchable (a file under `.claude/agents/` is not proof).
 
 In the `fr` check, a release candidate is older than its final, and a version that `fr` cannot
 read is never current.
@@ -100,6 +109,133 @@ The worker enters isolation through the CLI (`fr isolation up`), so isolation ne
 depends on the plugin's hooks. In a cloud session (`CLAUDE_CODE_REMOTE=true`), `fr
 isolation up` selects the docker-less host-worktree mode by default, as
 `FR_ISOLATION_TARGET=worktree` does. An `isolation:` in the host file wins over that default.
+When the session started on its batch branch, that branch is its only checkout. Git cannot
+make a second one, so `up` (and `fr run start`) refuse.
+
+In a repo under the quiet placement, on GitHub, they print a request for a worker grant. The
+worker ends its turn BLOCKED with that text as its `needs_action`. The next section is what the
+operator does then.
+
+Under `repo` or stealth, or with an origin that is not GitHub, no grant can adopt the checkout,
+and the refusal says why. Start such a session on another branch (the default branch, say), so
+that `up` makes the batch branch its own worktree.
+
+## Authorize a worker to use its own checkout
+
+A **grant** is a short statement, signed with your SSH key, that one Cloud session may use one
+checkout. It names the session, the repo, the checkout's absolute path, the revision the worker
+was assigned and the branch. With it, `fr isolation up` records that checkout, in place, as the
+branch's workspace (`mode: granted`). It makes no second worktree and never switches, resets or
+creates a branch. Grants work only under the quiet placement, on GitHub; the section above says
+what to do otherwise. Only the three Claude Code hooks that judge a marker accept one: the edit
+guard, the shell guard and the approval guard.
+
+**You sign.** `grant sign` reads its confirmation from the terminal and refuses without one.
+That guards against habit, not against an agent on your machine: a process that opens a
+pseudo-terminal can answer it. Your key is the boundary, so sign with a key that has a
+passphrase, or a hardware key (`sk-ssh-ed25519@openssh.com`) that needs a touch. Nothing in
+fr's grants signs without a person, starts a session or runs a standing service.
+
+### List a signer, once
+
+Who may sign is the file `.fr/worker-signers` on the repo's `fr-config` branch, one line per
+signer. Each line is in OpenSSH's allowed-signers form and limited to the grant namespace:
+
+```text
+operator namespaces="fr-worker-grant" ssh-ed25519 AAAA…
+```
+
+The line ends at the key. A `.pub` file adds a comment after it (`you@laptop`), and fr refuses
+a line that keeps it. This prints your line without the comment:
+
+```bash
+printf 'operator namespaces="fr-worker-grant" %s\n' "$(cut -d' ' -f1,2 ~/.ssh/id_ed25519.pub)"
+```
+
+Add your line through a reviewed pull request to `fr-config`. fr reads the list only while
+github.com enforces the pull-request rule on that branch. It reads it only at the tip github.com
+reports for it. So a proxy or an owner's local copy cannot add a signer. The rule is the limit,
+and fr cannot check all of it:
+
+- fr cannot see who may bypass the ruleset: keep its bypass list empty.
+- fr trusts what `fr-config` held before you added the rule: check that content once.
+- the rule asks for one approval and not whose: any login with write access can give it,
+  the sessions' own login included.
+
+[Who approves a merge](merge-protection.md#who-approves-a-merge) says how to set up the logins.
+
+One bad line refuses the whole list. A bad line has any other shape, or a character outside
+printable ASCII (a CR, a CRLF, a tab, U+2028 and the like). A wildcard name, or a name listed
+twice, refuses the whole list too. Another signer, a future router say, is one more reviewed
+line.
+
+### Request, sign, paste
+
+1. **The request.** The blocked worker's `needs_action` holds a `fr-worker-request:` word and
+   what it names (session, repo, checkout, HEAD commit, branch). `fr isolation grant request`
+   in the session prints the same; it gives no authority.
+2. **Sign it** on your own machine, from a clone of the repo:
+
+        fr isolation grant sign --request <word> --key <your private key> \
+          --session <the session you started> --branch <the branch you launched> \
+          --signer <your name in the list>
+
+    Take the session and the branch from your own launch, never from the worker's text. The
+    command the worker prints leaves them for you to fill in. `sign` refuses them unfilled. Add
+    `--signer` when your name in `.fr/worker-signers` is not `operator`. The confirmation shows
+    the name it signs as.
+
+    `sign` refuses a request for another session, branch or repo than yours. It also refuses a
+    commit that no branch on the origin contains. It shows every field, signs after you
+    confirm, and prints one line. A grant lasts 24 hours; `--hours` names another life, never
+    more than 72.
+
+3. **Paste** that line into the session. The worker runs
+   `fr isolation up --branch <branch> --grant <that line>` and goes on in its checkout.
+
+A resumed session needs nothing while its grant holds. When its machine was rebuilt and the
+marker is gone, the same grant adopts the new checkout at the same path. A new session needs a
+new grant.
+
+### Renew, and how a grant ends
+
+A grant ends in one of two ways: it **expires**, or you **remove its signer** from
+`.fr/worker-signers`. That ends every grant of that signer at the worker's next fetch. There is
+no revocation of one grant alone. To renew, sign a new grant for the same checkout and paste it;
+no work is lost.
+
+**Sign the request word the worker first sent again.** A grant holds while HEAD descends from
+its revision, so the first request still fits a worker that has committed since. A new request
+names the worker's current HEAD. `grant sign` refuses a commit that no branch on the origin
+holds. That is the case for commits the worker made after its grant expired and could not
+push. Keep the first request word for this.
+
+Offline, the guards count a signer only while its line is identical in two lists. They are the
+list fr verified with github.com and the last fetched `fr-config`. A fetch can remove a signer
+at once, never add one.
+
+### What it does not protect against
+
+A grant is authority, not confinement. A process that controls the machine can go around every
+fr guard, with or without one. A process on your own machine can sign a grant if it can reach
+your terminal and a key with no passphrase. `sign`'s terminal check is no boundary.
+
+What a grant stops is a session that silently works in a checkout nobody gave it. None of these
+get write authority, whatever Cloud variable or container file is present: an ordinary clone,
+another session or a driver. Nor does a marker or grant copied to another checkout, repo or
+session, an expired grant, or one from an unlisted signer.
+
+### What is refused in a granted checkout
+
+- Edits while the checkout has **drifted** (another branch, or HEAD not descending from the
+  assigned revision); the shell stays open, so `git switch <branch>` brings it back.
+- Edits, and shell commands while a pipeline is live, once the grant no longer holds;
+  `fr isolation up` stays allowed so a new grant can be pasted.
+- `fr isolation up` and `fr run start` for another branch.
+- `fr isolation restart`, `stop`, `rebuild`, `status --stats`, `status --push-check` and
+  `verify-merge`, each with the reason. `gc` reports the checkout and never removes it;
+  `down` removes fr's record and marker and leaves the checkout, its branch and its files.
+- The granted mode in OpenCode, omp and Hermes, which refuse it.
 
 ## The cloud driver
 

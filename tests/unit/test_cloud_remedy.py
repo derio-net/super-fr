@@ -278,6 +278,51 @@ def test_doctor_exits_1_naming_each_failure(
     assert "forge.api" in out and "plugin" in out and "agents" in out
 
 
+def test_doctor_with_repo_checks_that_repo_from_another_directory(
+    home: Path, repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-batch-cloud-worker-adoption R15: the worker runs the doctor from /tmp,
+    which the shell guard allows during a pipeline; `--repo` keeps the repo's own checks."""
+    from fr.cli import app
+
+    _healthy(home, repo)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(cloud.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+    monkeypatch.setattr(cloud, "_latest_release", lambda: "v5.17.1")
+    monkeypatch.setattr(cloud, "_installed_fr", lambda: "5.17.1")
+    seen: list[Path | None] = []
+    monkeypatch.setattr(cloud, "_merge_methods", lambda root: seen.append(root) or None)
+    result = CliRunner().invoke(app, ["cloud", "doctor", "--repo", str(repo)])
+    assert result.exit_code == 0, result.output
+    assert "ok   agents: both agents at version" in result.output
+    assert "ok   merge_method" in result.output
+    assert [Path(p).resolve() for p in seen if p is not None] == [repo.resolve()]
+    # Without --repo, from elsewhere, both pass unread.
+    bare = CliRunner().invoke(app, ["cloud", "doctor"])
+    assert "agents: not in a git repository" in bare.output
+
+
+def test_doctor_with_a_repo_that_is_no_repository_exits_2(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.cli import app
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(app, ["cloud", "doctor", "--repo", str(plain)])
+    assert result.exit_code == 2, result.output
+    assert "not a git repository" in result.output
+
+
+def test_the_setup_script_installs_ssh_keygen_when_it_is_absent() -> None:
+    """A worker grant is checked with ssh-keygen (spec R1): openssh-client provides it."""
+    body = cloud.setup_script()
+    assert "command -v ssh-keygen" in body and "openssh-client" in body
+
+
 def test_setup_script_prints_the_template(monkeypatch: pytest.MonkeyPatch) -> None:
     from fr.cli import app
 

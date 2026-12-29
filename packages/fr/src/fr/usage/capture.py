@@ -90,6 +90,8 @@ def isolation_mode(repo_root: Path, state: RunState, previous: Mode | None = Non
             return "external"
         return previous or "host-worktree"
     mode = recorded_mode(workspace)
+    if mode == "granted":
+        return "external"  # the usage vocabulary is closed; someone else owns the checkout
     return "host-worktree" if mode == "worktree" else mode
 
 
@@ -100,7 +102,7 @@ def _external_marker(repo_root: Path) -> bool:
         data = json.loads((repo_root / ".fr-isolation").read_text())
     except OSError, ValueError:
         return False
-    return isinstance(data, dict) and data.get("mode") == "external"
+    return isinstance(data, dict) and data.get("mode") in ("external", "granted")
 
 
 def cursor_sessions(state: RunState) -> list[tuple[str, str]]:

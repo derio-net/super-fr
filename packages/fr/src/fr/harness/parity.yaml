@@ -192,7 +192,10 @@ surfaces:
       The placement's own write targets are allowed by structure: the repo's
       quiet `fr` worktree (a linked worktree at the path fr computes, on branch
       `fr`, the switch canonically quiet) and a stealth tracking clone a valid
-      stealth workspace's marker names (review pr1431-r6).
+      stealth workspace's marker names (review pr1431-r6). A `mode: granted`
+      marker (a Cloud worker's own checkout, spec 2026-12-batch-cloud-worker-adoption)
+      is accepted by the Claude Code edit, shell and approval guards alone, while its signed grant holds;
+      OpenCode, omp and Hermes refuse it (tests/fixtures/isolation-decision-cases.json).
     harnesses:
       claude-code: {state: enforced}
       opencode:

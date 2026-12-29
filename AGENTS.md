@@ -296,7 +296,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
     (stages, open-batch rule, the one writer, the §3.F merge order),
     `batch_dispatch.py` (brief, marker comment, and since #1520 step 5 the verb's body,
-    `dispatch_batch`), `batch_version.py` (reservations) and `batch_merge.py` (reconcile,
+    `dispatch_batch`; a Cloud worker's first step is `batch_cloud_brief.py`),
+    `batch_version.py` (reservations) and `batch_merge.py` (reconcile,
     refusals, execution).
     `dispatch`, `merge` and `cancel` write the forge only with `--yes`, only
     through the `GhClient` adapter (§3.J; glab/tea raise
@@ -1116,7 +1117,10 @@ for one deliberate base-clone edit. Two docker-less modes now exist alongside
 the default devcontainer mode: **host-worktree** (`FR_ISOLATION_TARGET=worktree`,
 else `isolation: worktree` in the host's `hosts.yaml`, the one answer being
 `fr.isolation.mode.creation_mode` — fr worktree in the host env, no profile) and **external** (a preparer-written
-`mode: external` marker fr adopts, validated by container evidence). Full
+`mode: external` marker fr adopts, validated by container evidence). A fourth, **granted**
+(`fr isolation up --branch <b> --grant <grant>`), adopts a Claude Code Cloud worker's own checkout
+in place with a grant the operator signed; only the Claude Code edit, shell and approval guards
+accept it. Full
 decision tree in `plugins/super-fr/rules/fr-isolation-required.md`. (On both
 harnesses the shell is judged by the bash guard's decision while a pipeline is
 live — the OpenCode port judges the `shell` tool's whole command line in

@@ -244,12 +244,16 @@ def test_the_json_parser_never_imports_from_the_hook_cwd(world: dict, script: st
 
 # --- tripwire --------------------------------------------------------------------------
 
-_BARE = re.compile(r"(?:^|[;&|(]|\$\(|\b(?:if|then|do|!|&&|\|\|))\s*(jq|gh)(?:\s|$)")
-_COMMAND_V = re.compile(r"command\s+-v\s+(jq|gh|python3)\b")
+_BARE = re.compile(r"(?:^|[;&|(]|\$\(|\b(?:if|then|do|!|&&|\|\|))\s*(jq|gh|ssh-keygen)(?:\s|$)")
+_COMMAND_V = re.compile(r"command\s+-v\s+(jq|gh|python3|ssh-keygen)\b")
 
 
 def _scripts() -> list[Path]:
-    return sorted([*HOOKS_DIR.glob("*.sh"), *HOOKS_DIR.glob("hermes/*.sh")])
+    # The library too: the worker-grant check runs ssh-keygen (spec
+    # 2026-12-batch-cloud-worker-adoption), only as FR_SSH_KEYGEN_BIN.
+    return sorted(
+        [*HOOKS_DIR.glob("*.sh"), *HOOKS_DIR.glob("hermes/*.sh"), *HOOKS_DIR.glob("lib/*.sh")]
+    )
 
 
 def test_no_hook_script_runs_a_bare_jq_or_gh() -> None:

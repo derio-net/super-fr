@@ -21,6 +21,7 @@ NAMED = (
     "operator_entries.py",
     "batch_preflight.py",
     "batch_dispatch.py",
+    "batch_cloud_brief.py",
     "batch_adopt.py",
     "session_tabs.py",
 )
@@ -70,6 +71,7 @@ def test_the_driver_modules_import_no_command_layer() -> None:
     assert TRIAGE_DIR / "operator_entries.py" in modules
     assert TRIAGE_DIR / "batch_preflight.py" in modules  # #1520 step 5: the shared preflight
     assert TRIAGE_DIR / "batch_dispatch.py" in modules
+    assert TRIAGE_DIR / "batch_cloud_brief.py" in modules  # the Cloud worker's first step
     assert TRIAGE_DIR / "batch_adopt.py" in modules  # #1520 step 6: `batch adopt`
     assert TRIAGE_DIR / "session_tabs.py" in modules  # #2290: the show step the driver runs
     found = [

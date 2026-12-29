@@ -21,6 +21,10 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPT_DIR/lib/fr-isolation-decision.sh"
 # shellcheck source=lib/fr-approval-command.sh
 . "$SCRIPT_DIR/lib/fr-approval-command.sh"
+# A Cloud worker's checkout adopted with a worker grant is a workspace here, so a session in
+# one works on a run (the library resets this on load; only an entry script chooses).
+# shellcheck disable=SC2034  # read by the sourced library
+FR_GRANTS_ACCEPTED=1
 
 input=$(cat)
 

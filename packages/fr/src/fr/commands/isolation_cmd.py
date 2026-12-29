@@ -16,9 +16,11 @@ from typing import Any, Protocol, cast
 import typer
 
 from fr.artifacts.paths import KIND_DIRS
+from fr.commands.isolation_grant_cmd import grant_app
 from fr.isolation import sessions as _sessions
 from fr.isolation.branchrefs import _main_worktree_root, current_default
 from fr.isolation.external import ExternalTarget
+from fr.isolation.granted import GrantedTarget, claim, require_grant
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
 from fr.isolation.mode import WORKTREE, creation_mode
@@ -42,6 +44,7 @@ isolation_app = typer.Typer(
     help="Isolated workspaces: git worktree + devcontainer.",
     no_args_is_help=True,
 )
+isolation_app.add_typer(grant_app, name="grant")
 
 # Module-level runner seam so tests can monkeypatch every external call.
 _runner = subprocess_runner
@@ -58,6 +61,8 @@ def _target(repo: Path) -> Target:
     (gh#569): the workspace's recorded mode, never this env. Precedence (spec
     §A Selection):
 
+    0. the repo's primary checkout adopted with a grant (`granted.adoption`: its marker or
+       a record, valid or not) → `GrantedTarget`: it never falls through (R6);
     1. a valid `external` marker at `repo`'s toplevel → `ExternalTarget`,
        regardless of any other configuration — a prepared container is a
        recognize-and-adopt, not a second isolation attempt;
@@ -68,6 +73,9 @@ def _target(repo: Path) -> Target:
        host env, no docker); anything else fails closed so a broken docker can't be
        silently routed around."""
     root = repo.resolve()
+    adopted = GrantedTarget.select(root, runner=_runner)
+    if adopted is not None:
+        return adopted
     external = ExternalTarget.detect(root, runner=_runner)
     if external is not None:
         return external
@@ -171,16 +179,28 @@ def _target_or_exit(repo: Path) -> Target:
         raise typer.Exit(2) from err
 
 
-def _up_target(repo: Path, branch: str) -> Target:
-    """The backend `up` runs: a workspace already recorded for *branch* is a resume,
-    so its recorded mode owns it (`_target_for`, gh#1166); only a new workspace is
-    selected by `_target`. An unreadable record is no workspace to route by, so `up`
-    takes the env's target and `carried_state` replaces the record with a warning."""
+def _up_target(repo: Path, branch: str, grant: str | None = None, no_fetch: bool = False) -> Target:
+    """The backend `up` runs. A worker grant given, or an adopted primary checkout
+    (`granted.claim`, which refuses any other branch, R10), is `GrantedTarget` (a given
+    grant may replace an expired one). A workspace
+    already recorded for *branch* is a resume, so its recorded mode owns it (`_target_for`,
+    gh#1166). A new one in a Cloud session whose primary checkout is on *branch* refuses
+    with a grant request before git is asked (R14), unless a preparer's external marker
+    adopts it; any other is selected by `_target`. An unreadable record is no workspace to
+    route by, so `up` takes the env's target and `carried_state` replaces the record with a
+    warning."""
+    root = repo.resolve()
+    adopted = claim(root, branch, _runner, grant)
+    if adopted is not None:
+        return adopted
     try:
-        existing = load_state(repo.resolve(), branch)
+        existing = load_state(root, branch)
     except ValueError, OSError:
         existing = None
-    return _target(repo) if existing is None else _target_for(repo, existing)
+    if existing is not None:
+        return _target_for(repo, existing)
+    require_grant(root, branch, _runner, os.environ, fetch=not no_fetch)
+    return _target(repo)
 
 
 def _resolve_single(root: Path, branch: str | None) -> IsolationState:
@@ -227,12 +247,18 @@ def _resolve_by_worktree(worktree: Path) -> IsolationState:
     return matches[0]
 
 
+def _granted(target: Target) -> bool:
+    return getattr(target, "mode", None) == "granted"
+
+
 def _refuse_external(target: Target, op: str) -> None:
-    """External mode adopts a preparer-managed containment — the worktree-ops
+    """External and granted modes adopt a checkout fr does not own — the worktree-ops
     subcommands (push-check / verify-merge / gc) do not apply. Refuse cleanly
     (exit 2) instead of AttributeError-ing through the `_worktree_ops` cast."""
     if isinstance(target, ExternalTarget):
         _fail(IsolationError(f"{op} not supported in external mode — externally managed."))
+    if _granted(target):
+        _fail(IsolationError(f"{op} not supported in granted mode — a Cloud worker's checkout."))
 
 
 def _refuse_no_docker_status_extras(target: Target) -> None:
@@ -244,6 +270,13 @@ def _refuse_no_docker_status_extras(target: Target) -> None:
         _fail(
             IsolationError(
                 "--stats / --push-check not supported in external mode — externally managed."
+            )
+        )
+    if _granted(target):
+        _fail(
+            IsolationError(
+                "--stats / --push-check not supported in granted mode — a Cloud worker's "
+                "checkout has no devcontainer."
             )
         )
     if isinstance(target, HostWorktreeTarget):
@@ -385,6 +418,12 @@ def up(
         help="Make this gate workspace (chore/ops-<slug> or chore/archive-<slug>, under "
         "quiet or stealth) read and write the artifacts of the feature this branch owns.",
     ),
+    grant: str | None = typer.Option(
+        None,
+        "--grant",
+        help="A worker grant (`fr-worker-grant:...`, from `fr isolation grant sign`): adopt "
+        "this Cloud session's own checkout in place, on the branch it names.",
+    ),
 ) -> None:
     """Create worktree + start the profile's devcontainer against it.
 
@@ -410,7 +449,7 @@ def up(
 
             _acts_for.check(repo, branch, acts_for, extra.get("stealth"))
             extra["acts_for"] = acts_for  # written with the state and the marker (p3-r1)
-        state = _up_target(repo, branch).up(
+        state = _up_target(repo, branch, grant, no_fetch).up(
             profile=profile, branch=branch, path=path, base=base, no_fetch=no_fetch, **extra
         )
         if resumed is not None and resume is not None:
@@ -641,6 +680,8 @@ def status(
                 f" stats=cpu={st['cpu']} mem={st['mem']} ({st['mem_perc']})" if st else " stats=n/a"
             )
         line += f" sessions={','.join(b['session_id'] for b in r['sessions']) or 'none'}"
+        if "grant" in r:
+            line += f" mode=granted {r['grant']}"
         typer.echo(line)
         if push_check:
             pc = r.get("push_check")

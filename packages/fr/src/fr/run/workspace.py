@@ -23,11 +23,15 @@ never the first action.
 
 from __future__ import annotations
 
+import os
+import shlex
 from pathlib import Path
 from typing import Any
 
+from fr.isolation.granted import claim, require_grant
 from fr.isolation.marker import MARKER as MARKER
-from fr.isolation.marker import marker_at, marker_mode_holds
+from fr.isolation.marker import marker_at, marker_mode_holds, valid_workspace
+from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationError, load_state
 
 __all__ = ["RunWorkspaceError", "ensure_run_workspace"]
@@ -55,8 +59,11 @@ def ensure_run_workspace(
 ) -> Path:
     """The workspace root this run must be born in. Idempotent.
 
-    Three cases, in order:
+    Four cases, in order:
 
+    0. **The repo's primary checkout is adopted with a grant** (`granted.claim`, from
+       anywhere in the repo, marker or record) — use it only for its branch, and only while
+       its marker and grant hold; otherwise refuse with the way back (R7, R10).
     1. **Already inside a workspace** (a valid marker at `repo_root`) — use
        it. This is the normal fr-goal case: the pipeline is already in
        isolation before a run exists. A marker naming a DIFFERENT branch is
@@ -68,12 +75,37 @@ def ensure_run_workspace(
        containers; "ensure" must not mean "restart".
     3. **Otherwise** — enter isolation for `branch` (`fr isolation up
        --branch <b>`, whichever backend `fr.isolation.mode` selects) and use
-       the worktree it returns.
+       the worktree it returns. In a Cloud session whose primary checkout is on
+       `branch`, that refuses with a grant request (R14), before git is asked.
 
     With *stealth* (a `fr.placement.stealth.StealthRef`, R24 "chosen per run"), an
     existing workspace must already record that tracking ref (a workspace never changes
     placement, R23 "sticky"); a new one is entered with it.
     """
+    try:
+        adopted = claim(repo_root, branch, subprocess_runner)
+    except IsolationError as e:
+        raise RunWorkspaceError(str(e)) from e
+    if adopted is not None:
+        # A granted record is never trusted alone: a `granted` marker and its grant must
+        # hold (R7); a marker of any other mode satisfies nothing here.
+        held = marker_at(adopted.repo_root)
+        mode = held.get("mode") if held is not None else None
+        if held is not None and mode != "granted":
+            raise RunWorkspaceError(
+                f"{adopted.repo_root} is recorded as adopted with a worker grant but carries a "
+                f"`mode: {mode}` marker; fr will not start a run there"
+            )
+        verdict = valid_workspace(adopted.repo_root, branch)
+        if not verdict.ok:
+            raise RunWorkspaceError(
+                f"{verdict.reason}; with the operator's grant, `fr isolation up --branch "
+                f"{shlex.quote(branch)} --grant <grant>` adopts the checkout again"
+            )
+        if stealth is not None:  # a granted workspace is always quiet
+            _same_stealth("quiet", None, stealth, adopted.repo_root)
+        return adopted.repo_root
+
     marker = marker_at(repo_root)
     if marker is not None:
         recorded = marker.get("branch")
@@ -97,6 +129,7 @@ def ensure_run_workspace(
         return Path(state.worktree)
 
     try:
+        require_grant(repo_root, branch, subprocess_runner, os.environ, fetch=not no_fetch)  # R14
         extra = {"stealth": stealth} if stealth is not None else {}
         new_state = _select_target(repo_root).up(
             profile=None, branch=branch, no_fetch=no_fetch, **extra

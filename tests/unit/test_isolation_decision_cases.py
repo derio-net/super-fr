@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 
+from tests.unit import granted_world
 from tests.unit.hooks_tree import ENDED_VERSION, hooks_tree, open_hooks, side_env
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -132,5 +133,103 @@ def test_stealth_head(case: dict[str, Any]) -> None:
 
 
 def test_every_category_has_cases() -> None:
-    assert {"switch", "allowlist", "config_tree", "stealth_head"} <= set(CASES)
-    assert all(CASES[k] for k in ("switch", "allowlist", "config_tree", "stealth_head"))
+    kinds = ("switch", "allowlist", "config_tree", "stealth_head", "granted")
+    assert set(kinds) <= set(CASES)
+    assert all(CASES[k] for k in kinds)
+
+
+# ---------- granted: a Cloud worker's checkout (spec 2026-12-batch-cloud-worker-adoption) ---
+
+_AMBIENT = ("CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID", "KUBERNETES_SERVICE_HOST")
+
+
+@pytest.fixture(scope="module")
+def keys(tmp_path_factory: pytest.TempPathFactory) -> granted_world.Keys:
+    return granted_world.Keys.make(tmp_path_factory.mktemp("keys"))
+
+
+def _granted_shell(built: granted_world.Built, *, claude: bool) -> tuple[bool, str, str]:
+    """(marker valid, drift reason, grant reason) from the shell library. `claude`: the entry
+    script turns grants on after sourcing; otherwise (Hermes) only the environment says so."""
+    env = {k: v for k, v in side_env(NO_FR).items() if k not in (*_AMBIENT, "FR_GRANTS_ACCEPTED")}
+    env.update(built.env, GIT_CONFIG_NOSYSTEM="1")
+    env["FR_PYTHON_CANDIDATES"] = shutil.which("python3") or "python3"
+    if not claude:
+        env["FR_GRANTS_ACCEPTED"] = "1"
+    top = shlex.quote(str(built.root))
+    file = shlex.quote(str(built.root / "work.txt"))
+    done = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'. "{LIB}"; {"FR_GRANTS_ACCEPTED=1; " if claude else ""}'
+            f"if fr_isolation_marker_valid {top}; then v=1; else v=0; fi; "
+            f"d=$(fr_isolation_drift_reason {file}); r=$(fr_isolation_grant_reason {file}); "
+            'printf "%s\\n%s\\n%s\\n" "$v" "$d" "$r"',
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    valid, drift, reason = (done.stdout.split("\n") + ["", "", ""])[:3]
+    return valid == "1", drift, reason
+
+
+def _granted_python(built: granted_world.Built) -> tuple[str | None, str | None]:
+    from fr.isolation import granted
+    from fr.isolation import marker as m
+
+    data = m._read(built.root)
+    if isinstance(data, str):
+        return data, None
+    if data.get("mode") != "granted":
+        return m.marker_mode_holds(built.root, data) or "not granted", None
+    return granted.held(built.root, data, built.env)
+
+
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs ssh-keygen")
+@pytest.mark.parametrize("case", CASES["granted"], ids=lambda c: c["id"])
+def test_granted(
+    tmp_path: Path, case: dict[str, Any], keys: granted_world.Keys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in (*_AMBIENT, "FR_GRANTS_ACCEPTED"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    built = granted_world.build(case, keys, tmp_path)
+    names = case.get("names")
+    for name, value in built.env.items():
+        monkeypatch.setenv(name, value)
+
+    if built.keygen is not None:
+        from fr.isolation import grant as g
+
+        monkeypatch.setattr(g, "_ssh_keygen", lambda: str(built.keygen))
+    py = {**case, **case.get("python", {})}
+    authority, drift = _granted_python(built)
+    assert (authority is None) == py["holds"], (case["id"], authority)
+    if py["holds"]:
+        assert (drift is not None) == py["drift"], (case["id"], drift)
+    if py.get("names"):
+        assert py["names"] in (authority or drift or ""), (case["id"], authority, drift)
+
+    valid, drift_reason, reason = _granted_shell(built, claude=True)
+    assert valid == case["holds"], (case["id"], reason)
+    assert bool(drift_reason) == (case["holds"] and case["drift"]), (case["id"], drift_reason)
+    if names:
+        assert names in (drift_reason if case["holds"] else reason), (case["id"], reason)
+
+    valid, drift_reason, reason = _granted_shell(built, claude=False)
+    assert not valid and not drift_reason, case["id"]
+    if case.get("marker", {}) is not None:
+        assert "Claude Code" in reason, reason
+    if built.lazy_mark is not None:
+        assert not built.lazy_mark.exists(), built.lazy_mark.read_text()
+
+
+def test_the_shell_drops_the_variables_python_drops() -> None:
+    """p2-r5: the library's repository-selecting GIT_* list is `fr.git._REPO_ENV`."""
+    from fr.git import _REPO_ENV
+
+    out = _bash('printf "%s" "$_FR_GIT_REPO_ENV"')
+    assert out.split() == list(_REPO_ENV)

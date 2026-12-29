@@ -1,0 +1,8 @@
+reviewed: 2026-12-28
+pages:
+  docs/explainers/fr-audit.md: "a granted Cloud checkout is recorded in usage as `external` (the closed mode vocabulary); the page names no isolation mode in usage, so it still holds"
+  docs/reference/workflow-shapes.md: "fr run start now uses a Cloud worker's granted checkout or refuses with a grant request; `ensure the workspace` and the isolation link still describe it"
+  docs/explainers/fr-triage.md: "the claude-cloud brief's preflight now runs the doctor and setup script from /tmp and stops blocked on a grant request; the page does not describe the preflight"
+  docs/explainers/fr-wave-driver.md: "the claude-cloud worker brief's preflight changed (doctor --repo from /tmp, a grant request ends the turn blocked); the driver the page describes is unchanged"
+  docs/herdr-control-sessions.md: "only the claude-cloud runner's brief preflight changed; herdr sessions get no preflight, so the page still holds"
+  docs/omp.md: "the shared decision table gained granted cases; the omp extension refuses a granted checkout as it refuses any unknown mode, unchanged"

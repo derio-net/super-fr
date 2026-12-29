@@ -5,11 +5,13 @@
 # first turn; a running session does not. Spec 2026-10-07-cloud-triage §H, R19, R23.
 set -euo pipefail
 
-# 1. rsync and jq (install.sh copies the plugin with them), and uv (it installs fr).
+# 1. rsync and jq (install.sh copies the plugin with them), ssh-keygen (it checks a
+#    worker grant) and uv (it installs fr).
 missing=""
 for cmd in rsync jq; do
   command -v "$cmd" >/dev/null 2>&1 || missing="$missing $cmd"
 done
+command -v ssh-keygen >/dev/null 2>&1 || missing="$missing openssh-client"
 if [ -n "$missing" ]; then
   apt-get update -qq
   # shellcheck disable=SC2086  # one word per package

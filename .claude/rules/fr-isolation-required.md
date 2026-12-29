@@ -24,6 +24,11 @@ repo toplevel, checked by the marker's `mode`:
 - `external` (preparer-adopted container) → toplevel match **plus** container
   evidence (`/.dockerenv`, `/run/.containerenv`, or `$KUBERNETES_SERVICE_HOST`),
   so a marker forged on a bare host or copied to the base clone never validates.
+- `granted` (a Claude Code Cloud worker's own checkout) → the Claude Code edit,
+  shell and approval guards only, while the operator's signed grant holds for this session, repo, checkout
+  and branch, from a signer listed in both the verified and the last fetched
+  `.fr/worker-signers`; drift refuses edits and keeps the shell open. OpenCode,
+  omp and Hermes refuse it; no Cloud variable or container file stands in for it.
 
 **Harness — edit gate:** Claude Code runs it as the PreToolUse hook
 `fr-isolation-required.sh` on Edit / Write / MultiEdit / NotebookEdit (Bash is
@@ -42,7 +47,8 @@ is live. Outside a live pipeline, shell writes are the gap on every harness: mak
 with the edit tools.
 
 `fr isolation up` selects the mode (`FR_ISOLATION_TARGET=worktree`, or `worktree` as
-the `isolation` key of `~/.config/fr/hosts.yaml`, for a docker-less host; a preparer-written `external` marker is adopted as-is) and
+the `isolation` key of `~/.config/fr/hosts.yaml`, for a docker-less host; a preparer-written `external` marker is adopted as-is;
+`--grant <grant>` adopts a Cloud worker's checkout in place) and
 writes the marker; devcontainer mode is the default.
 
 **Scope.** fr-isolation answers one question — *is this fr work happening in an

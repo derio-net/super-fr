@@ -36,6 +36,10 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/fr-isolation-decision.sh
 . "$SCRIPT_DIR/lib/fr-isolation-decision.sh"
+# A Cloud worker's checkout adopted with a worker grant is a workspace here, drift or not
+# (the library resets this on load, so only an entry script can turn it on).
+# shellcheck disable=SC2034  # read by the sourced library
+FR_GRANTS_ACCEPTED=1
 
 input=$(cat)
 
@@ -396,6 +400,9 @@ if [ -n "${cd_target:-}" ] && ! [ -d "$cd_target" ]; then
   # `$VAR` lands here too, which is honest enough (the hook performs no shell
   # expansion, so that path really is not a directory it can see).
   reason="fr-isolation: \`$cd_target\` no longer exists, so this \`cd\` cannot succeed — an fr workspace is removed once its branch merges, and unused ones are GC'd after 48h. Where are this session's live workspaces? \`fr isolation status\`. Start a fresh one with \`fr isolation up --branch <name>\` (prefix \`FR_ISOLATION_TARGET=worktree\` if this repo has no devcontainer profile) and work from the path it reports; \`fr isolation exec -- …\` runs a one-off there. A live pipeline still gates base-repo commands — that part is unchanged. See plugins/super-fr/rules/fr-isolation-required.md (#432)."
+elif grant=$(fr_isolation_grant_reason "$rroot/.fr-isolation") && [ -n "$grant" ]; then
+  # A worker's own checkout whose grant no longer holds: name why, and the way back.
+  reason="fr-isolation: this checkout is adopted with a worker grant that gives no authority now — $grant. Ask the operator for a new grant: the operator can sign the request word this worker first sent again (\`fr isolation grant sign --request <that word> ...\`), which holds while HEAD descends from its revision, unpushed commits included; a new request names an unpushed HEAD, which \`grant sign\` refuses. \`fr isolation up --branch <branch> --grant <grant>\` is allowed from here. See plugins/super-fr/rules/fr-isolation-required.md."
 elif [ -n "${cd_same_repo_worktree:-}" ]; then
   # Same repository, different linked worktree — NOT "another repo". Naming it
   # one, and recommending `fr isolation up` inside it, is incoherent (rev2-f4).

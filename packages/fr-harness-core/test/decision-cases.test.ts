@@ -1,7 +1,7 @@
 // The shared behavioural table of the edit gate (review p2-r6): the cases in
 // tests/fixtures/isolation-decision-cases.json, which tests/unit/test_isolation_decision_cases.py
 // drives through the bash library. A logic edit to one engine alone fails one of the two suites.
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ import {
   placementEnabled,
   readSwitch,
   resetFrPaths,
+  resolveMarker,
   setReleaseSource,
   stealthHeadMatches,
   switchIsQuiet,
@@ -119,5 +120,101 @@ describe("shared cases: configuration tree", () => {
 describe("shared cases: stealth clone naming", () => {
   for (const c of CASES.stealth_head as { id: string; clone: string; branch: string; head: string; ok: boolean }[]) {
     test(c.id, () => expect(stealthHeadMatches(c.clone, c.branch, c.head)).toBe(c.ok));
+  }
+});
+
+// A Cloud worker's checkout adopted with a grant (spec 2026-12-batch-cloud-worker-adoption R11):
+// OpenCode and omp refuse it, so marker.ts answers "no valid marker" for every case, even one whose
+// grant is signed by a listed throwaway key and holds for Python and the Claude Code hooks.
+type GrantedCase = {
+  id: string;
+  marker?: Record<string, unknown> | null;
+  env?: Record<string, string | null>;
+  checkout?: string;
+};
+
+describe("shared cases: granted checkouts are refused", () => {
+  let keys = "";
+  beforeAll(() => {
+    keys = mkdtempSync(join(tmpdir(), "fr-cases-keys-"));
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "", "-f", join(keys, "operator")]);
+  });
+  afterAll(() => rmSync(keys, { recursive: true, force: true }));
+  for (const c of CASES.granted as GrantedCase[]) {
+    test(c.id, () => {
+      const root = realpathSync(mkdtempSync(join(tmpdir(), "fr-cases-granted-")));
+      const saved = { ...process.env };
+      try {
+        const repo = join(root, "widgets");
+        mkdirSync(repo);
+        git(repo, ["init", "-q", "-b", "main"]);
+        writeFileSync(join(repo, "README.md"), "x\n");
+        git(repo, ["add", "-A"]);
+        git(repo, ["commit", "-qm", "seed"]);
+        git(repo, ["remote", "add", "origin", "https://github.com/Derio-Net/Widgets.git"]);
+        git(repo, ["checkout", "-q", "-b", "feat/x"]);
+        const revision = git(repo, ["rev-parse", "HEAD"]);
+        const pub = readFileSync(join(keys, "operator.pub"), "utf-8").split(" ").slice(0, 2).join(" ");
+        const list = `operator namespaces="fr-worker-grant" ${pub}\n`;
+        const listBlob = git(repo, ["hash-object", "-w", "--stdin"], list);
+        const switchBlob = git(repo, ["hash-object", "-w", "--stdin"], "schema: 1\nplacement: quiet\n");
+        const inner = git(repo, ["mktree"], `100644 blob ${switchBlob}\tsettings.yaml\n100644 blob ${listBlob}\tworker-signers\n`);
+        const tree = git(repo, ["mktree"], `040000 tree ${inner}\t.fr\n`);
+        const config = git(repo, ["commit-tree", tree, "-m", "fr-config"]);
+        git(repo, ["update-ref", "refs/remotes/origin/fr-config", config]);
+        git(repo, ["update-ref", "refs/fr/worker-signers", config]);
+        let top = repo;
+        if (c.checkout === "linked") {
+          git(repo, ["checkout", "-q", "main"]);
+          top = join(root, "linked");
+          git(repo, ["worktree", "add", "-q", top, "feat/x"]);
+        }
+        const now = Math.floor(Date.now() / 1000);
+        const text = JSON.stringify({
+          branch: "feat/x",
+          checkout: top,
+          expires: now + 86400,
+          id: "0123456789abcdef",
+          issued: now,
+          repo: "derio-net/widgets",
+          revision,
+          role: "worker",
+          session: "worker1",
+          v: 1,
+        });
+        const signature = execFileSync("ssh-keygen", ["-Y", "sign", "-f", join(keys, "operator"), "-n", "fr-worker-grant"], {
+          input: text,
+        }).toString();
+        if (c.marker !== null) {
+          const marker: Record<string, unknown> = {
+            toplevel: top,
+            branch: "feat/x",
+            mode: "granted",
+            placement: "quiet",
+            grant: { text, signer: "operator", signature },
+          };
+          for (const [k, v] of Object.entries(c.marker ?? {})) {
+            if (v === null) delete marker[k];
+            else marker[k] = v;
+          }
+          writeFileSync(join(top, ".fr-isolation"), JSON.stringify(marker));
+        }
+        process.env.CLAUDE_CODE_REMOTE = "true";
+        process.env.CLAUDE_CODE_REMOTE_SESSION_ID = "cse_worker1";
+        process.env.FR_GRANTS_ACCEPTED = "1";
+        for (const [k, v] of Object.entries(c.env ?? {})) {
+          if (v === null) delete process.env[k];
+          else process.env[k] = v;
+        }
+        withoutFr(() => {
+          const verdict = resolveMarker(join(top, "work.txt"));
+          expect([verdict.frEnabled, verdict.hasValidMarker]).toEqual([true, false]);
+        });
+      } finally {
+        for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+        Object.assign(process.env, saved);
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   }
 });

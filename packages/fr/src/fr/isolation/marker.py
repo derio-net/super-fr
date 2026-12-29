@@ -27,9 +27,8 @@ from pathlib import Path
 from typing import Any
 
 from fr.git import git_env
+from fr.isolation.types import MARKER_NAME as MARKER
 from fr.isolation.where import container_evidence
-
-MARKER = ".fr-isolation"
 
 __all__ = [
     "MARKER",
@@ -78,6 +77,9 @@ def marker_mode_holds(repo_root: Path, marker: dict[str, Any]) -> str | None:
       edit gate reads a missing mode as worktree — → must BE a linked worktree.
     - `external` (a preparer-adopted container) → the toplevel match plus
       container evidence, so a marker forged on a bare host never validates.
+    - `granted` (a Cloud worker's own checkout) → its grant holds (R7,
+      `fr.isolation.granted.held_problem`), drift included: no Python caller
+      needs the shell guard's split, which keeps a drifted shell open.
     - anything else → fail closed.
     """
     mode = marker.get("mode") or "worktree"
@@ -97,6 +99,10 @@ def marker_mode_holds(repo_root: Path, marker: dict[str, Any]) -> str | None:
             "$KUBERNETES_SERVICE_HOST) — an external marker is a preparer's hand-off, "
             "not something a bare host can claim"
         )
+    if mode == "granted":
+        from fr.isolation.granted import held_problem
+
+        return held_problem(repo_root, marker)
     return f"{repo_root} carries an isolation marker with unknown mode {mode!r}"
 
 
@@ -147,8 +153,9 @@ def valid_workspace(root: Path, branch: str | None) -> WorkspaceVerdict:
     `branch` is the CURRENT branch, `None` for a detached HEAD. Drift is a
     present, non-empty `marker["branch"]` that differs from a non-None current
     branch (gh#553); a marker with no branch, or a detached HEAD, is not drift.
-    Drift is checked only for worktree (or empty) mode, as the edit gate's
-    `fr_isolation_drift_reason` does: an external marker belongs to its preparer.
+    Drift is checked here only for worktree (or empty) mode, as the edit gate's
+    `fr_isolation_drift_reason` does: an external marker belongs to its preparer,
+    and a granted marker's drift is part of `marker_mode_holds`.
     """
     data = _read(root)
     if isinstance(data, str):

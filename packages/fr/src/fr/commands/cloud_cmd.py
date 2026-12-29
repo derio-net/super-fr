@@ -8,6 +8,8 @@ the environment is not yet fit for fr, stale artifacts included.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import typer
 
 from fr import cloud
@@ -20,12 +22,25 @@ cloud_app = typer.Typer(
 
 
 @cloud_app.command("doctor")
-def doctor() -> None:
-    """Print every cloud prerequisite and its state; exits 1 when any fails.
+def doctor(
+    repo: Path | None = typer.Option(
+        None,
+        "--repo",
+        help="Check this checkout's repo (default: the working directory's). A Cloud "
+        "worker runs `cd /tmp && fr cloud doctor --repo <checkout>`, which its shell guard "
+        "allows before isolation is entered.",
+    ),
+) -> None:
+    """Print every cloud prerequisite and its state; exits 1 when any fails, 2 when --repo
+    names no git repository.
 
     The prerequisites are forge.api, the plugin, the repo's agents artifact, a current
     fr, rsync, and a merge method the driver may use."""
-    checks = cloud.check(repo_root=cloud.repo_root_of())
+    root = cloud.repo_root_of(repo)
+    if repo is not None and root is None:
+        typer.echo(f"error: --repo {repo} is not a git repository", err=True)
+        raise typer.Exit(2)
+    checks = cloud.check(repo_root=root)
     for c in checks:
         mark = "ok  " if c.ok else "FAIL"
         typer.echo(f"{mark} {c.name}: {c.detail}")

@@ -30,6 +30,17 @@ def target_for_state(state: IsolationState, runner: Runner, gc_spawner: GcSpawne
     not build is how a preparer's checkout gets torn down.
     """
     mode = recorded_mode(state)
+    if mode == "granted":
+        # A Cloud worker's own checkout: only GrantedTarget, which never removes it, may
+        # own the record; each of its operations checks the grant again.
+        if not state.repo_root.is_dir():
+            raise IsolationError(
+                f"workspace {state.branch!r} was adopted with a grant but its checkout is "
+                f"gone ({state.repo_root}) — fr will not guess a backend"
+            )
+        from fr.isolation.granted import GrantedTarget
+
+        return GrantedTarget(state.repo_root, runner=runner)
     if mode == "worktree":
         return HostWorktreeTarget(state.repo_root, runner=runner, gc_spawner=gc_spawner)
     if mode == "external":

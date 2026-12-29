@@ -63,7 +63,8 @@ learn whether fr 9.2 has ended the old forms (the old allowlist and the old swit
 The approval guard (`hermes/fr-approval-guard.sh`) refuses some `gh` commands to a session on
 an fr run. These merge a PR, mark one ready, add `approved-fr`, `preapproved-fr` or a gate's pass
 label, or remove a gate's hold. The guard refuses when the session's directory lies in an fr
-workspace, or when any line of the command starts with a `cd` into one. Hermes records no pipeline or binding per session, so where a command runs is how the
+workspace, or when any line of the command starts with a `cd` into one. A Cloud worker's
+checkout adopted with a worker grant is no workspace on Hermes, which refuses that mode. Hermes records no pipeline or binding per session, so where a command runs is how the
 guard tells a session on a run. It does not work out which directory each line runs in: with one
 workspace among them, it refuses. It reads a `cd` to a plain or quoted path, also with a leading `~`
 or `$HOME`. It does not see one with an option (`cd -P`, `cd --`), an escaped space or another

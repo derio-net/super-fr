@@ -142,12 +142,15 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr isolation detach`: Unbind a session (idempotent; exit 0 when nothing was bound).
   - `fr isolation verify-merge`: Verify a merged branch's changes actually reached the base branch.
   - `fr isolation gc`: Reconcile isolation workspaces host-wide.
+  - `fr isolation grant`: Worker grants: a signed statement that one Cloud session may use its checkout.
+    - `fr isolation grant request`: Print what a grant for this checkout would name; it gives no authority.
+    - `fr isolation grant sign`: Sign a worker's request at your terminal and print the one line to paste back.
 - `fr init`: Repo initialization: devcontainer profile scaffolding (driven by fr-init).
   - `fr init scaffold`: Write `.devcontainer/<profile>/`, its profile declaration entry and host secrets placeholders.
   - `fr init agents`: Render fr's two dispatched agents into .claude/agents/.
   - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it; refused under stealth.
 - `fr cloud`: Claude Code cloud sessions: check the environment, print its setup script.
-  - `fr cloud doctor`: Print every cloud prerequisite and its state; exits 1 when any fails.
+  - `fr cloud doctor`: Print every cloud prerequisite and its state; exits 1 when any fails, 2 when --repo names no git repository.
   - `fr cloud setup-script`: Print the cloud environment setup script (paste it into the environment's Setup script; new sessions run it).
 - `fr repos`: Instrument locally-checked-out repos (driven by the operator's collection).
   - `fr repos sync`: Write .fr/plan-config.yaml into each checked-out repo (a pull request to the configuration branch under quiet and stealth).

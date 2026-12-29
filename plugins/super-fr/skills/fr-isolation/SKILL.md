@@ -10,7 +10,7 @@ description: >
 
 # fr-isolation
 
-A workspace contract, not just a worktree: a git worktree OUTSIDE the repo (`~/.cache/fr/worktrees/<main-checkout>/<branch>`),
+A workspace contract, not just a worktree: a git worktree OUTSIDE the repo (`~/.cache/fr/worktrees/<main-checkout>/<branch>`; granted mode: the Cloud worker's own checkout, in place),
 commands in the profile's devcontainer, base repo untouched while the run is live. Plain shell, any agent or human.
 
 **Announce at start:** "I'm using fr-isolation to run this work isolated."
@@ -22,6 +22,7 @@ commands in the profile's devcontainer, base repo untouched while the run is liv
 - **host-worktree** (`FR_ISOLATION_TARGET=worktree`, else `worktree` as the `isolation` key of the host's `~/.config/fr/hosts.yaml`, which refuses a named `--profile`; docker-less; the default in a Claude Code cloud session): host env as-is, NO profile/secrets; restart/stats refuse, stop/rebuild no-op.
 - **external** mode (valid preparer-written `.fr-isolation` marker, `mode:external`): fr adopts the container's checkout — `up --branch`
   ensures the branch in place; restart/stop/rebuild/stats refuse, gc reports (the container's owner runs them).
+- **granted** mode (`up --branch <b> --grant <grant>`; a Claude Code Cloud worker whose only checkout is on `<b>`, quiet placement on GitHub only: under repo/stealth or another forge `up` refuses naming why, so start the session on another branch): adopts that checkout in place with the operator's signed grant (`fr isolation grant request` / `grant sign`); without one, `up` and `fr run start` refuse with the request (end the turn BLOCKED with it). restart/stop/rebuild/stats/push-check/verify-merge refuse, gc reports, `down` keeps the checkout; only the Claude Code edit, shell and approval guards accept it (docs/cloud-setup.md).
 - Any other `FR_ISOLATION_TARGET` value fails closed (`devcontainer|worktree`). **It selects the mode at `up` only:** every later command
   follows the workspace's recorded mode, so agents, hooks and fresh shells need no env (a host file reaches a dispatched session, a variable does not); only `up`, `gc`'s sweep and a reaped `verify-merge` read it.
 
@@ -36,7 +37,7 @@ fr isolation restart [--branch ...] [--force]                                   
 fr isolation stop [--branch ...]                                                  # free a container's resources; everything else kept
 fr isolation rebuild [--branch ...] [--no-cache]                                  # recreate the container from the (changed) profile
 fr isolation down --branch <b> | --worktree <path> | --all [--dry-run] [--yes] [--force] [--no-preserve]  # teardown; --all lists blast radius first
-fr isolation gc [--repo <path>] [--dry-run] [--format json]                       # reconcile fr-owned workspaces, ALL three modes
+fr isolation gc [--repo <path>] [--dry-run] [--format json]                       # reconcile fr-owned workspaces, ALL four modes (external, granted: report only)
 ```
 
 - `up` (devcontainer mode) resolves the profile (flag → repo default from `.fr/profiles.yaml` in the configuration space → sole profile), creates the
@@ -98,12 +99,12 @@ scripts). **OpenCode:** no status-line hook (anomalyco/opencode#37464); run `--f
 
 ## Cleanup contract — worktree + container PERSIST after PR creation (back-loaded manual phases push there)
 
-- **gc auto-reconciles merged work, in every mode.** Fires detached on every `up`/`down` (host-wide, no daemon, ≤1 stale): tears down MERGED-PR and content-merged
+- **gc auto-reconciles merged work, in every mode fr owns.** Fires detached on every `up`/`down` (host-wide, no daemon, ≤1 stale): tears down MERGED-PR and content-merged
   workspaces, retires state records whose worktree is gone, removes empty repo folders + stale session indexes, and (devcontainer only) reaps orphaned containers / `vsc-*` images.
-  Never touched: open-PR, dirty or no-PR work, a branch that only moved along main, a workspace reopened after its branch landed (until new work in it lands), a quiet/stealth feature root no finished run covers, and (even merged) a workspace whose bound session was active in the last 48 h (`down` removes it). The background sweep names each workspace in `~/.cache/fr/isolation-gc.log` before removing it. **external** only reports.
+  Never touched: open-PR, dirty or no-PR work, a branch that only moved along main, a workspace reopened after its branch landed (until new work in it lands), a quiet/stealth feature root no finished run covers, and (even merged) a workspace whose bound session was active in the last 48 h (`down` removes it). The background sweep names each workspace in `~/.cache/fr/isolation-gc.log` before removing it. **external** and **granted** only report.
 - **Ownership boundary.** gc acts only where fr ownership is provable (state record, cache, label); a foreign `git worktree add` is invisible.
 - **Post-merge cleanup is `fr pickup --branch <b>`'s brief** (verify-merge, archive, commit/push, PR; built from git alone), ending in **`down`, the immediate lever — never run alone in its place**: it verifies container + worktree gone before dropping state (never leaked);
-  refuses an open PR, a dirty worktree (#435), content not on `origin/<default>` (#467).
+  refuses an open PR, a dirty worktree (#435), content not on `origin/<default>` (#467). Granted: `down` removes only fr's record and marker, refusing nothing.
 - **`--force` is operator-requested-and-informed only.** It bypasses all three. An agent must never reach for it on its own initiative — only after
   the operator asks — and first names what would be destroyed: `git worktree remove --force` drops the worktree and fr's record; the branch
   and its commits stay; uncommitted changes do not, except fr's records under `docs/fr/` (run cursor, journals), preserved unless
