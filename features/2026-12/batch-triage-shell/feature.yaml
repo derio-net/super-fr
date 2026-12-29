@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-triage-shell
 base: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
+heads:
+- 65b7673986badb3eb736a73bcf14736bdce6f6df
