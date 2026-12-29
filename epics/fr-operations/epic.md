@@ -28,14 +28,32 @@ the selection and distinguishes recorded events from reconstruction and gaps.
 Explore continuous work from a prioritised backlog within operator limits. Keep release
 safety visible even if planning no longer happens one wave at a time. Distinguish code
 landing, release eligibility, a published stable version and completion of outstanding
-verification. Consider event delivery and remote access separately from the local view,
-including cost, privacy and authority. The delivery boundaries are still open.
-Explore per-repository limits within shared host capacity and independent release
-progress across a scope unless repositories have an explicit dependency.
+verification. Explore per-repository limits within shared host capacity and independent
+release progress across a scope unless repositories have an explicit dependency.
 
 Keep the local pages useful without event-driven execution, a webhook relay,
 remote identity infrastructure or a hosted deployment. Separate observation
 from remote delivery and from authority to act.
+
+This chart preserves the original choices. Three independent charts carry the work:
+
+- `triage-experience` goes first: twelve local improvements using evidence already
+  available. The shortest route to a whole-wave view is the shell, shared interactions
+  and Operations. A live service is not on that path.
+- `operational-observability` covers read-only queries for any fr workflow, observation
+  quality, local events and history. Detailed collection needs repository permission.
+- `remote-operations` covers explicitly authorised replication, scoped access and
+  eventually remote requests. Observing a host grants no permission to operate it.
+
+Leave the latter two charts at their design boundaries until their own wayfinding
+resumes. These are separate efforts, not children to dispatch from this chart.
+
+Supervision belongs with the existing work, not a fourth epic. The Router (#1656)
+assigns tickets within shared host capacity. The Orchestrator (#1730) handles
+exceptions, escalation and notifications, not a second merge loop. Reconcile
+D1 and D2 with the driver and release owner: checking outstanding gates alone
+does not confirm that a stable tag was published. Distinguish the notification
+that code landed from the one that Tester and DevOps obligations closed.
 
 
 ## Vocabulary
@@ -62,6 +80,7 @@ from remote delivery and from authority to act.
 | D5 | The Product Owner, Architect or Orchestrator can suggest dependencies during regular work. Show suggestions separately with reasons and provenance. Only confirmed, applicable prerequisites may constrain execution. | proposed-dependencies |
 | D6 | Lifecycle shows each initiative once in its principal stage, with a breakdown of parallel work. The optional Expand workstreams view shows each workstream in its own stage under the same initiative. | lifecycle-workstreams |
 | D7 | Keep the generated reports usable offline. An optional, read-only local reader supplies fresh observations and on-demand details to the same UI independently of the driver, including for manual runs. Keep logs and transcripts out of the reports. On disconnection show the last observation as stale. | optional-live-reader |
+| D8 | Opening triage starts or reuses the live reader on demand by default. A host may prefer offline or persistent operation. | host-reader-lifecycle |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -70,7 +89,6 @@ from remote delivery and from authority to act.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q8 | Should opening triage through the CLI start the live reader on demand by default, or should live access require explicit opt-in? | |
 
 ## Non-goals
 
