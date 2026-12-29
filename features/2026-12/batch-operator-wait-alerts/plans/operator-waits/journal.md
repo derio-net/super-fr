@@ -1404,3 +1404,8 @@ Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
 ### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2332] · resolves l-security-r3: A failed `publish` command still prints its full arguments, secrets included, to the console; only the new `alert` path names just the program and exit code (same as l-security-r2)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2332.
+
+<!-- fr:journal kind=finding scope=plan id=handback-r1 created=2026-12-29T20:10:04+00:00 state=open review_scope=in -->
+### handback-r1 · finding [open] (reviewer: in scope) · With fr's own omp extension active its footer is a second line below the box, so an empty box read as unknown and no notice could reach the orchestrator
+
+Found by the orchestrator's review of PR #2327 at 6dc46fd522: input_empty wanted exactly one line below omp's box.
