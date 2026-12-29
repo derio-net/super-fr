@@ -1,0 +1,111 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Closing an op walks its row, and a proof is bound to what it proved (R10
+    to R16, R21)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - op-closes-with-its-row
+  - op-proof-bound-to-build
+  tier: hard
+  files:
+  - packages/fr/src/fr/ops/*.py
+  - packages/fr/src/fr/journal/model.py
+  - packages/fr/src/fr/run/dod.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/acceptance/*.py
+  - packages/fr/src/fr/commands/ops_cmd.py
+  - packages/fr/src/fr/commands/ops_gate_cmd.py
+  - packages/fr/src/fr/commands/closeout_cmd.py
+  - packages/fr/src/fr/tester/*.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*.sh
+  - docs/**
+  - .docs-reviews/*
+  - README.md
+  - AGENTS.md
+  - .test_durations
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: The evidence keys and the one predicate (R15)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: `op_body` and `op_fields` carry `head`, `text`, `harness` and `model`; `journal` 8 with its stamp-only hop, a write with a new key stamps the journal. In `tests/unit/test_ops_prove.py` and `test_ops_engine.py`: for an op that names rows, a proof whose `text` differs, or that has no `text` or no `head`, reads OPEN in `engine.status`, `recorded_close`, `fr ops status`, `fr gate pass` and `fr run dod` alike; an op that names no row is unchanged in each.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: `journal/model.py`, `ops/evidence.py`, `ops/engine.py`. `head` is the merge base of the workspace's HEAD and the feature's branch, read inside the ops workspace; when it cannot be told, `attest` and `prove` refuse. Commit.
+- number: 2
+  title: One commit for the op and its walk (R10, R11, R13)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: new `tests/unit/test_ops_row_walks.py` under quiet, `repo` and stealth: `prove`, `attest` and a passing check each write the op entry and the walk in one commit; the walker is `operator`/`human`, or `fr-ops-probe`/`op:<id>`; two ops on one row give the walk only when both are closed, naming both entries; `--harness` and `--model` reach the walk, and a row that names two harnesses stays owed on the other; a row merged by an earlier feature is amended into the branch's fragment; a debug run's row too. A later `failed` or `open` record writes a failing walk and `walk-owed`, and nothing on a row no op walked.
+  - id: P2.T2.S2
+    text: |-
+      RED: the failure paths: an unknown row, an unreadable fragment and a dirty fragment refuse before the op runs; a failed commit leaves both files on disk and is said, and the op's own result stands; under stealth a refused push takes back both. An op that its check closed before it named the row gets the walk from `fr ops apply` with its `apply` not run.
+  - id: P2.T2.S3
+    text: |-
+      GREEN: `ops/row_walks.py` takes the walk builder out of `closeout_cmd._row_walks`, whose tests stay green; `ops/record_commit.py`, `ops/apply.py`, `ops/attest.py`, `commands/ops_cmd.py`. Commit.
+- number: 3
+  title: The ops-pre unit (R14, R15, R16, R21)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: in the `test_ops_gate*.py` files: stage 2 refuses while a named row has no walk outside the PR head and the artifact pin, whatever its status says, and names what is missing; a proof from a head with other product code does not count, one from a head with the same code tree or a clean succession does; the stage's text says whether the build or the op moved and prints the full `prove` or `attest` command; the DoD's `ops-pre` group lists the rows; a delivered run with an uncovered row gets a warning and passes.
+  - id: P2.T3.S2
+    text: |-
+      RED: `tests/unit/test_ops_refresh.py` and `test_ops_refresh_quiet.py`: an op added, removed or changed after stage 1 was recorded is announced, asked about and reopened, and the unit goes back to stage 1; declining stops it; nothing changed prints nothing. Under `repo` a moved head still asks for the workspace to be cut again, and the proof made before it still counts.
+  - id: P2.T3.S3
+    text: |-
+      GREEN: `ops/gate.py`, `ops/holds.py`, `ops/refresh.py`, `ops/placement.py`, `run/dod.py`. The post-merge unit's tests stay unchanged. Commit.
+  - id: P2.T3.S4
+    text: |-
+      REFACTOR: one place decides which records count inside the stage, and the refresh of the two units shares its code. Fast tier, format, lint, types. Set both rows to `ci` once phase 3's scenario carries them, else leave them for it and say so. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

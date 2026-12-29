@@ -1,0 +1,96 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Late ops reach the open PR, and the pages and skills say how (R17 to R20,
+    R22, R26, R27)
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - late-ops-published
+  - ops-answer-with-the-op
+  - op-closes-with-its-row
+  - op-proof-bound-to-build
+  tier: standard
+  files:
+  - packages/fr/src/fr/ops/*.py
+  - packages/fr/src/fr/verification/*.py
+  - packages/fr/src/fr/commands/ops_cmd.py
+  - plugins/super-fr/skills/**
+  - .opencode/skills/**
+  - .hermes/skills/**
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*.sh
+  - docs/**
+  - .docs-reviews/*
+  - README.md
+  - AGENTS.md
+  - .test_durations
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: '`fr ops publish` (R17 to R20, R22)'
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: new `tests/unit/test_ops_publish.py` over a fake forge: an op added after `deliver` puts `gate:ops-pre` on the open PR and replaces the marker in place; a second run writes nothing; the output names the labels and the old and new digest. `gate:ops-pre-passed` is removed when the obligations changed or a pre-merge op or row is open, for a schema-1 and a schema-2 run, and stays when the pass still covers everything; no pass label is ever added and no owed hold removed.
+  - id: P3.T1.S2
+    text: |-
+      RED: each refusal of R18 and R20 writes nothing: `deliver` not done, PR closed or merged, unreadable ops, an uncovered row, a TODO check, ops not committed, ops not pushed, an unreadable exit, labels off, a forge that cannot label, stealth, a debug declaration that changed. The digest refusal in `run_binding` names `fr ops publish`, the review route, or the re-cut.
+  - id: P3.T1.S3
+    text: |-
+      GREEN: `ops/publish.py` over `sync_exit_labels`, the command in `commands/ops_cmd.py`, the message in `ops/gate.py`. `scripts/sync-readme.py` for the command tree. Commit.
+- number: 2
+  title: The second scenario (R10 to R22)
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      `tests/scenarios/ops-premerge-publish.sh` with its test and its name in the list, built on the fake forge of `ops-gate-split.sh`: an op published after delivery, the queue holding the PR, the pass, op and walk in one commit, a changed op that withdraws the pass, a moved head that asks for the proof again, a merge of the default branch that does not, and one part under `repo`. Where the credential-free fixture cannot run a step, drive the candidate's own engine, as that scenario does, and say so in its header. Set the rows' status and level refs. Commit.
+- number: 3
+  title: The pages and the five skills (R26, R27)
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED: a unit test that each of the five canonical skills says an agent asked how to do a manual step answers with the op and its `fr ops` command, corrects the op when it is wrong, and hands over no loose commands.
+  - id: P3.T3.S2
+    text: |-
+      GREEN: `docs/ops.md`: the link, the reason, what a proof is bound to, `fr ops publish`, the loop with each step recorded, and that a check should read what the op did. Update every page `uv run fr docs check --base origin/main` names (the verification strategies, the exit gates explainer) or stamp it in `.docs-reviews/feat-batch-premerge-ops-coverage.yaml`. In the skills add one short paragraph each, in a place super-fr#2322's work on fr-wayfinding and epic intake does not touch; run `scripts/sync-opencode.py` and `scripts/sync-hermes.py`. Correct what `AGENTS.md` says of the kinds' versions and of `fr ops`. Follow the plain-English rules the docs already keep. Commit.
+  - id: P3.T3.S3
+    text: |-
+      Write the change fragment where this placement keeps it (`bump: minor`), run the fast tier, format, lint, types, `bump-version.py --check`, both sync scripts with `--check`, and `fr docs check`. Set the last row's status. Commit.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -1,0 +1,162 @@
+schema_version: 2
+phase:
+  number: 1
+  title: A row that a person walks before the merge needs an op or a reason (R1 to
+    R9, R12, R23 to R25)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - premerge-row-needs-op
+  - premerge-row-left-out-with-reason
+  - debug-premerge-row-needs-op
+  - premerge-steps-not-prose
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/ops/*.py
+  - packages/fr/src/fr/run/followup.py
+  - packages/fr/src/fr/run/deliver.py
+  - packages/fr/src/fr/run/ticket_inputs.py
+  - packages/fr/src/fr/plan_review/*.py
+  - packages/fr/src/fr/record/*.py
+  - packages/fr/src/fr/verification/*.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/commands/run_cmd.py
+  - packages/fr/src/fr/commands/ops_cmd.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*.sh
+  - docs/**
+  - .docs-reviews/*
+  - README.md
+  - AGENTS.md
+  - .test_durations
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: 'Smoke: the fixture run shaped like #2296 drives the candidate fr'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: `tests/scenarios/ops-premerge-coverage.sh` with its test in `tests/integration/test_scenarios.py`, its name in the list there. It builds a fixture planned run: a spec with a `prerelease` row, that row in the acceptance fragment with a `scenario:` that prints a heredoc of instructions, a plan with no `ops.yaml`. First assertion only: the candidate `fr` reads the run (`fr verification exit --run`), kind `prerelease`, no ops gate. Take the shape from the committed #2296 artifacts on `fr` (`features/2026-12/batch-cloud-worker-adoption/`), copied and redacted, never the PR.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: the scenario passes on the installed candidate; `uv run pytest tests/integration/test_scenarios.py -m '' -k ops_premerge_coverage` is green. Commit.
+- number: 2
+  title: The keys, their digests and the stamps (R1, R5, Artifact versions)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: `tests/unit/test_ops_model.py`: `rows` on a pre-merge op of `ops.yaml` and of a followup; refused on a post-merge op; duplicates and blank ids refused; a `# manual-operation` block may carry it. `rows_without_op` on `OpsFile` and on `Followup`, blank reason refused, refused beside `none:`, allowed with an empty `ops:` in `ops.yaml` and beside ops or tester steps in a followup.
+  - id: P1.T2.S2
+    text: |-
+      RED: digests. An op with no `rows` gives the same `run_owed` digest, the same per-op trust digest and the same trust set hash as before the change: hold literal digests computed on `main` for one fixture plan. A debug run pinned at followup version 1 still reads as pinned, its trust key unchanged, after its file is migrated to 2.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: `ops/model.py`, `ops/trust.py`, `verification/lifecycle.py`, `run/followup.py`; an unset `rows` is left out of each digest by one helper. `ops` 4, `followup` 2 with `pinned_at: 1` and a stamp span, `record` 16, in `artifacts/registry.py`, with stamp-only hops in `artifacts/ops_rows.py` that refuse the new key under the old stamp, imported by `artifacts/__init__.py`. Migration tests after `test_migration_ops_env.py`. Read `.claude/rules/artifact-versioning.md` first. Commit.
+- number: 3
+  title: One module decides coverage (R2, R5, R6, R8, R12)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: new `tests/unit/test_ops_coverage.py` over data only: `owed_rows` keeps rows whose effective strategy is pre-merge and operator-driven, by `verify:`, by the section line and by the section default; an agent-driven, post-merge or `none` row is not one; a repo-authored operator strategy is. `coverage`: covered by one op and by several; left out per row and by `none:`; missing; a walked row is never missing and may keep its op; an unknown id, a row both covered and left out, an op with a check on a row that names harnesses. The message names each row, its strategy, `ops.yaml` (or the debug followup) and `fr ops stub`.
+  - id: P1.T3.S2
+    text: |-
+      RED: `run_coverage(repo_root, state)`: a planned run; a debug run whose feature adds a row and one whose feature amends an earlier feature's row, under quiet and under `repo` (against the merge base); acceptance off and gates off give nothing to check; an unreadable fragment, spec section, plan ops or merge base raises with the read error, never an empty answer.
+  - id: P1.T3.S3
+    text: |-
+      GREEN: `ops/coverage.py`. Commit.
+- number: 4
+  title: The refusals (R3, R4, R7)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: `fr plan self-review` gives an error for a missing row, for each R6 and R12 problem, and none for a covered or left-out one (`tests/unit/test_plan_self_review_verification.py` or beside it). The spec-review resolve warns, as rows that will need ops. A debug run is refused when `debug` resolves, before anything is written, and at `deliver`. A planned run is refused at `deliver`, before the PR body is rendered. A run already delivered is not asked.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: `plan_review/checks.py`; one new function in `run/deliver.py` beside `deliver_prose_gate`, called in `run_cmd.py`'s fixed order; the debug refusal in `followup.resolve_proof` or beside it. Do not touch `run/ci_evidence.py`. `run_cmd.py` stays inside its line budget. Commit.
+- number: 5
+  title: The stub, the PR body and the text checks (R9, R23, R24, R25)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: `fr ops stub` proposes `walk-<row-id>` with `check: TODO`, `rows:` and the walk's commands, previews without `--yes`, appends without rewriting existing bytes, and leaves a declared id alone; self-review then refuses the TODO. `fr ops stub --run` lists the uncovered rows of a debug run.
+  - id: P1.T5.S2
+    text: |-
+      RED: `## Pre-merge verification owed`: a covered row names `fr ops gate --run <id> --gate ops-pre` and its op ids; a left-out row says it was not walked before this merge and gives the reason; no install line and no checkbox. The same section lists a debug run's rows. Update the tests that pin the old line.
+  - id: P1.T5.S3
+    text: |-
+      RED: `tests/unit/test_ops_prose.py` and `test_pr_body_after_merge.py`: a heading such as `### Before merging`, `## Operator walk` or a bold `**Manual steps**` lead with a command under it is refused; with no command, or with only `fr ops`/`fr tester` calls, it is not; fr's own headings are allowed; the words for work after the merge behave as before. `tests/unit/test_ops_lint.py`: a script that sets shell options, prints a heredoc from a function and exits non-zero is print-only; one that runs `fr`, `git`, a function that acts or a sourced file is not; anything unbalanced is not.
+  - id: P1.T5.S4
+    text: |-
+      GREEN: `ops/stub.py`, `ops/debug_stub.py`, `record/pr_body.py`, `ops/prose.py`, `ops/lint.py`, the self-review warning. Dead helpers in `pr_body.py` go; `walk_command` and `prerelease_route` stay only where the stub uses them. Extend the scenario: self-review error, `deliver` refusal, stub, reason, wrong ids, the spec section, the print-only warning, and a debug run with a `client-live` row. Commit.
+  - id: P1.T5.S5
+    text: |-
+      REFACTOR: the readers of `ops.yaml` keys and of the section scan each exist once. Run the fast tier, `ruff format`, `ruff check` and `mypy` as `AGENTS.md` lists them. Set the four rows to `ci` with their level refs. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

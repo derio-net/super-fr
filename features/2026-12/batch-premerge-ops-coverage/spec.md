@@ -283,3 +283,9 @@ earlier version and of a debug run pinned at followup version 1.
 ## Test Plan
 
 Nothing to walk: both scenarios run before the merge against the candidate build.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-premerge-ops-coverage--premerge-ops-coverage | `derio-net/super-fr` | `2026-12-batch-premerge-ops-coverage--premerge-ops-coverage` | — |
