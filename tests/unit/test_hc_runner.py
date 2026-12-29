@@ -1308,6 +1308,7 @@ class FakeApp:
             if info.get("labels", {}).get("herdr.space") == "sp1" and address not in listed:
                 if info["state"] == "live":
                     self.show(address, info["name"])
+                    info["keep"] = True  # Herdr turns keep on for a terminal it shows
         return {"spaces": [{"id": "sp1", "name": "main", "tabs": self.tabs}]}
 
 
