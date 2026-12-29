@@ -1,18 +1,25 @@
 """SYNTHETIC hc state for the operator-waits scenario; every terminal answer replays
 tests/fixtures/hc.
 
-Run with hc's arguments by the stub `hc` on PATH, it answers `get` and `ls` from the live
-captures (`omp-blocked-question.json`, `omp-working.json`, `omp-done.json`) with only the
-address, name, labels and status put in, and fails every `get` while `fail` is set in the state
-file. Run with `walk`, it drives the INSTALLED fr's session watch (spec
+Run with hc's arguments by the stub `hc` on PATH, it answers `get`, `ls`, `read` and `send`
+from the live captures (`omp-blocked-question.json`, `omp-working.json`, `omp-done.json`,
+`shell.json`, and the screens `omp-done.txt` and `omp-draft-box.txt`) with only the address,
+name, labels, parent and status put in. It fails every `get` while `fail` is set in the state
+file, refuses a send to a terminal with a form open as hc does (`error-blocked.json`), kills
+its caller on a send while `kill_on_send` is set, and logs each call's verb and terminal.
+
+Run with `walk`, it drives the INSTALLED fr's session watch (spec
 2026-12-batch-operator-wait-alerts R1-R7, R17) through its seam: a clock this file sets, no
-thread, the `herdr-core` runner reading the stub. No real hc, harness or forge runs.
+thread, the `herdr-core` runner reading the stub. `notices` and `after-kill` do the same with
+notices to the orchestrator (R9-R17); `notices` ends killed between a saved intent and its
+send, and `after-kill` starts from what it left. No real hc, harness or forge runs.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import signal
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -45,6 +52,11 @@ CAPTURES = {
 
 
 def _info(term: dict) -> dict:
+    if "capture" in term:  # the orchestrator's side: a terminal as captured
+        out = json.loads((HC / term["capture"]).read_text())
+        out.update(address=term["address"], name=term["address"], state="live")
+        out.update(labels=term.get("labels", {}), parent=term.get("parent"))
+        return out
     out = json.loads((HC / CAPTURES[term["phase"]]).read_text())
     out.update(address=term["address"], name=term["name"], state="live", status_ms=term["ms"])
     out["labels"] = {"fr_item": term["item"], "where": term["where"]}
@@ -53,9 +65,24 @@ def _info(term: dict) -> dict:
     return out
 
 
+def _refuse(capture: str, code: int) -> None:
+    print(json.dumps(json.loads((HC / capture).read_text())), file=sys.stderr)
+    sys.exit(code)
+
+
+def _all(data: dict) -> list[dict]:
+    return [*data["terminals"], *data.get("others", [])]
+
+
+def _find(data: dict, ref: str) -> dict | None:
+    return next((t for t in _all(data) if ref in (t["address"], t.get("name"))), None)
+
+
 def hc(args: list[str]) -> None:
     data = _state()
     verb = args[0]
+    with Path(f"{_state_file()}.calls").open("a") as log:
+        log.write(f"{verb} {args[1] if len(args) > 1 else ''}\n")
     if verb == "get":
         if data.get("fail"):
             print(
@@ -63,22 +90,39 @@ def hc(args: list[str]) -> None:
                 file=sys.stderr,
             )
             sys.exit(1)
-        ref = args[1]
-        for term in data["terminals"]:
-            if ref in (term["address"], term["name"]):
-                print(json.dumps(_info(term)))
-                return
-        envelope = json.loads((HC / "error-not-found.json").read_text())
-        print(json.dumps(envelope), file=sys.stderr)
-        sys.exit(3)
+        term = _find(data, args[1])
+        if term is None:
+            _refuse("error-not-found.json", 3)
+        print(json.dumps(_info(term)))
+        return
     if verb == "ls":
-        want = next(a.split("=", 1)[1] for a in args if a.startswith("fr_item="))
+        key, _, want = args[args.index("--label") + 1].partition("=")
         listed = [
-            {"address": t["address"], "name": t["name"], "state": "live"}
-            for t in data["terminals"]
-            if t["item"] == want
+            {"address": t["address"], "name": t.get("name", t["address"]), "state": "live"}
+            for t in _all(data)
+            if _info(t)["labels"].get(key) == want
         ]
         print(json.dumps({"terminals": listed}))
+        return
+    if verb == "read":
+        term = _find(data, args[1])
+        if term is None or "screen" not in term:
+            _refuse("error-not-found.json", 3)
+        print(json.dumps({"text": (HC / term["screen"]).read_text()}))
+        return
+    if verb == "send":
+        assert "--force" not in args, args
+        term = _find(data, args[1])
+        if term is None:
+            _refuse("error-not-found.json", 3)
+        if (_info(term).get("status") or {}).get("state") == "blocked":
+            _refuse("error-blocked.json", 9)
+        if data.get("kill_on_send"):
+            os.kill(os.getppid(), signal.SIGKILL)  # the driver dies before anything is typed
+            sys.exit(1)
+        data.setdefault("sent", []).append({"to": args[1], "text": args[2]})
+        _save(data)
+        print((HC / "send-started-omp.json").read_text())
         return
     raise SystemExit(f"the operator-waits stub hc takes no `{verb}`")
 
@@ -243,8 +287,289 @@ def walk() -> None:
     print("\n".join(said))
 
 
+# ------------------------------------------------------------------ the notices (R9-R17)
+
+ALERT_CODE = (
+    "import sys; names = [x.split()[1] for x in sys.argv[4].splitlines() if x.startswith('- ')]; "
+    "open(sys.argv[1], 'a').write(' '.join([sys.argv[2], sys.argv[3], *names]) + '\\n')"
+)
+
+
+class Notices:
+    """The notices walk's world: the clock at *minutes* after T0, the output, the stub's state,
+    and the session watch built as the driver builds it, with the scope's `alert` command."""
+
+    def __init__(self, minutes: float) -> None:
+        from fr.triage import scope_config
+        from fr.triage.model import Scope
+
+        self.state_dir = Path(os.environ["SCENARIO_STATE"]) / "notices"
+        self.out_log = Path(os.environ["SCENARIO_OUT"])
+        self.clock = [T0 + timedelta(minutes=minutes)]
+        self.said: list[str] = []
+        scope = Scope(kind="repo", target=REPO)
+        self.scope_id = scope_config.scope_id(scope)
+        alerts = os.environ["SCENARIO_ALERTS"]
+        argv = [sys.executable, "-c", ALERT_CODE, alerts, "{level}", "{count}", "{text}"]
+        config = scope_config.ScopeConfig(alert=argv)
+
+        def alert(level: str, count: int, text: str) -> str | None:
+            return scope_config.run_alert(
+                scope, config, self.state_dir, level=level, count=count, text=text
+            )
+
+        self.alert = alert
+
+    def say(self, kind: str, line: str) -> None:
+        self.said.append(f"{kind} {line}")
+        with self.out_log.open("a") as f:
+            f.write(f"{kind} {line}\n")
+
+    def at(self, minutes: float) -> None:
+        self.clock[0] = T0 + timedelta(minutes=minutes)
+
+    def watcher(self):  # noqa: ANN201 - the installed fr's SessionWatch
+        from fr.commands import triage_kanban_cmd
+        from fr.triage.session_watch import SessionWatch
+
+        return SessionWatch(
+            self.state_dir, lambda: self.clock[0], None,
+            lambda name: triage_kanban_cmd.session_reader(name), self.say, scope_id=self.scope_id,
+            load_alerter=lambda name: triage_kanban_cmd.orchestrator_alerter(name),
+            alert_command=self.alert,
+        )  # fmt: skip
+
+    def restart(self) -> object:
+        watch = self.watcher()
+        self.check(watch.tick(), "a tick after a restart")
+        return watch
+
+    def sent(self) -> list[dict]:
+        return _state().get("sent", [])
+
+    def lines(self) -> list[str]:
+        return [x for x in self.said if x.startswith("wait ")]
+
+    def check(self, ok: bool, what: str) -> None:
+        if not ok:
+            raise SystemExit(f"FAIL: {what}\nsaid: {self.said}\nsent: {self.sent()}")
+
+
+def _orchestrator(scope_id: str, capture: str = "omp-done.json", **kw: object) -> dict:
+    return {
+        "address": "t5", "capture": capture, "screen": "omp-done.txt",
+        "labels": {"fr_orchestrator": scope_id}, **kw,
+    }  # fmt: skip
+
+
+def _flights(published_at: datetime) -> object:
+    from fr.triage import activity
+
+    def flight(bid: str) -> activity.Flight:
+        return activity.Flight(
+            batch=bid, repo=REPO, issues=(f"{REPO}#{len(bid)}",),
+            forge=activity.Forge(read_at=published_at),
+            items=(activity.Item(id=f"{REPO}/run/batch-{bid}", runner="herdr-core", repo=REPO),),
+        )  # fmt: skip
+
+    return activity.Published(
+        tuple(flight(b) for b in ("asks", "allow", "peer")), frozenset({REPO})
+    )
+
+
+def _worker(bid: str, phase: str, at: datetime, address: str) -> dict:
+    from fr_herdr.runner import agent_name
+
+    item = f"{REPO}/run/batch-{bid}"
+    return {
+        "address": address, "name": agent_name(item), "item": item,
+        "where": f"drive-wave-1 / batch-{bid}", "phase": phase, "ms": _ms(at),
+    }  # fmt: skip
+
+
+def notices() -> None:
+    """Notices at 0, 5 and 15 minutes over restarts just before and after each deadline, a draft
+    and a form in the orchestrator's box, an answer; ends killed between an intent and its
+    send."""
+    w = Notices(0)
+    data = {
+        "terminals": [
+            _worker("asks", "question", T0 - timedelta(minutes=1), "t11"),
+            _worker("allow", "permission", T0, "t12"),
+            _worker("peer", "working", T0 - timedelta(minutes=9), "t13"),
+        ],
+        "others": [_orchestrator(w.scope_id), {"address": "t0", "capture": "shell.json"}],
+    }
+    _save(data)
+    watch = w.watcher()
+    watch.publish(_flights(w.clock[0]))  # type: ignore[arg-type]
+    w.check(watch.tick(), "the first look")
+    (first,) = (s["text"] for s in w.sent())
+    w.check("- asks (" in first and "- allow (" in first, "one message names both waits")
+    w.check("- peer (" not in first and "2 workers wait" in first, "and not the working peer")
+    w.check(
+        len(w.lines()) == 2 and all("new notice delivered to t5" in x for x in w.lines()),
+        "each new wait's line is its notice's",
+    )
+    for minutes, count, what in [
+        (3.98, 1, "just before the reminder"),
+        (4.02, 2, "just after the reminder"),
+        (4.98, 2, "just before the second reminder"),
+        (5.02, 3, "just after the second reminder"),
+    ]:
+        w.at(minutes)
+        w.restart()
+        w.check(len(w.sent()) == count, f"a restart {what}")
+    w.check("- asks (" in w.sent()[1]["text"] and "- allow (" not in w.sent()[1]["text"], "own")
+    w.check("escalation at 15m" in w.sent()[1]["text"], "the reminder says when it escalates")
+
+    # a draft in the orchestrator's box: nothing typed, said once, sent once it is gone
+    data = _state()
+    data["others"][0]["screen"] = "omp-draft-box.txt"
+    _save(data)
+    w.at(13.98)
+    watch = w.restart()
+    said = len(w.lines())
+    w.at(14.02)
+    watch.tick()  # type: ignore[attr-defined]
+    w.check(len(w.sent()) == 3, "a draft gets nothing typed")
+    w.check("escalation notice undelivered: a draft" in w.lines()[-1], "a draft is said")
+    w.at(14.3)
+    watch.tick()  # type: ignore[attr-defined]
+    w.check(len(w.lines()) == said + 1, "the same reason is said once")
+    data = _state()
+    data["others"][0]["screen"] = "omp-done.txt"
+    _save(data)
+    w.at(14.5)
+    watch.tick()  # type: ignore[attr-defined]
+    w.check(len(w.sent()) == 4 and "escalation notice delivered" in w.lines()[-1], "then sent")
+
+    # the orchestrator's own form open: nothing typed, its screen not even read
+    data = _state()
+    data["others"][0]["capture"] = "omp-blocked-question.json"
+    _save(data)
+    reads = _calls().count("read t5")
+    w.at(15.02)
+    watch = w.restart()
+    w.check(len(w.sent()) == 4 and "is blocked (question)" in w.lines()[-1], "its own form")
+    w.check(_calls().count("read t5") == reads, "a blocked orchestrator's screen is not read")
+    data = _state()
+    data["others"][0]["capture"] = "omp-done.json"
+    _save(data)
+    w.at(15.3)
+    watch.tick()  # type: ignore[attr-defined]
+    w.check(len(w.sent()) == 5 and "- allow (" in w.sent()[4]["text"], "sent once it is answered")
+
+    # an answer ends that wait's reminders
+    data = _state()  # the sends so far are in it
+    data["terminals"][0] = _worker("asks", "working", T0 + timedelta(minutes=16), "t11")
+    _save(data)
+    w.at(16)
+    watch.tick()  # type: ignore[attr-defined]
+    w.check(w.lines()[-1].startswith("wait wait ended: asks"), "the answer ends the wait")
+
+    # a second question, and the driver killed between its saved intent and the send
+    data = _state()
+    data["terminals"][0] = _worker("asks", "question", T0 + timedelta(minutes=17), "t11")
+    data["kill_on_send"] = True
+    _save(data)
+    w.at(17)
+    watch.tick()  # type: ignore[attr-defined]
+    raise SystemExit("FAIL: the send was to kill this process")
+
+
+def after_kill() -> None:
+    """The start after the kill: the cut notice is unsure and never sent again at its level;
+    then two labels, a lost orchestrator and a repo no pass could read."""
+    from fr.triage import activity
+
+    w = Notices(17.5)
+    data = _state()
+    data["kill_on_send"] = False
+    _save(data)
+    watch = w.watcher()
+    w.check(
+        len(w.lines()) == 1
+        and "new notice unsure" in w.lines()[0]
+        and "not sent again" in w.lines()[0],
+        "the notice the kill cut is unsure",
+    )
+    watch.tick()
+    w.check(len(w.sent()) == 5, "and not sent again at its level")
+    w.at(22.1)
+    watch.tick()
+    w.check(len(w.sent()) == 6 and "- asks (" in w.sent()[5]["text"], "the next level is sent")
+
+    # two labelled orchestrators: the label does not decide; the driver's parent does
+    data = _state()
+    data["others"] = [
+        _orchestrator(w.scope_id),
+        {**_orchestrator(w.scope_id), "address": "t6"},
+        {"address": "t0", "capture": "shell.json", "parent": "t5"},
+    ]
+    data["terminals"][2] = _worker("peer", "question", T0 + timedelta(minutes=23), "t13")
+    _save(data)
+    w.at(23)
+    watch.tick()
+    w.check(len(w.sent()) == 7 and w.sent()[6]["to"] == "t5", "sent to the driver's parent")
+    w.check("the label does not decide" in w.lines()[-1], "two labels are said with the notice")
+
+    # a lost orchestrator, then a repo no pass could read: the deadlines go on
+    data = _state()
+    data["others"] = []
+    _save(data)
+    w.at(28.1)
+    watch.tick()
+    w.check(len(w.sent()) == 7 and "hc has no terminal t0" in w.lines()[-1], "no orchestrator")
+    watch.publish(activity.Published((), frozenset()))
+    w.at(32.2)
+    watch.tick()
+    w.at(38.1)
+    watch.tick()
+    record, _ = activity.load(w.state_dir)
+    w.check(set(record.batches) == {"asks", "allow", "peer"}, "an unread repo keeps its batches")
+    w.check(len(w.sent()) == 7, "nothing is typed with no orchestrator")
+    data = _state()
+    data["others"] = [_orchestrator(w.scope_id), {"address": "t0", "capture": "shell.json"}]
+    _save(data)
+    w.at(38.5)
+    watch.tick()
+    last = w.sent()[-1]["text"]
+    w.check(len(w.sent()) == 8 and last.count("escalation.") == 2, "both escalations, at once")
+    w.check("- asks (" in last and "- peer (" in last, "the message names both")
+
+    # a worker's terminal gets no call but `get`; the alert command ran once per wait and level
+    workers = {ref for t in data["terminals"] for ref in (t["address"], t["name"])}
+    for line in _calls():
+        verb, _, ref = line.partition(" ")
+        w.check(ref not in workers or verb == "get", f"a worker got `{line}`")
+    runs = Path(os.environ["SCENARIO_ALERTS"]).read_text().splitlines()
+    w.check(
+        runs
+        == [
+            "escalation 1 asks",  # undelivered for a draft, then delivered: once
+            "escalation 1 allow",  # undelivered for the orchestrator's own form
+            "new 1 asks",  # the unsure notice the kill cut
+            "reminder 1 peer",  # undelivered with no orchestrator, tried each tick
+            "escalation 1 asks",  # the second question's own
+            "escalation 1 peer",
+        ],
+        f"the alert command runs once per wait and level: {runs}",
+    )
+    print("\n".join(w.said))
+
+
+def _calls() -> list[str]:
+    path = Path(f"{_state_file()}.calls")
+    return path.read_text().splitlines() if path.exists() else []
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["walk"]:
         walk()
+    elif sys.argv[1:] == ["notices"]:
+        notices()
+    elif sys.argv[1:] == ["after-kill"]:
+        after_kill()
     else:
         hc(sys.argv[1:])
