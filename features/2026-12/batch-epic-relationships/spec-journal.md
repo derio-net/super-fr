@@ -368,3 +368,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-epic-relationships--epic-relationships-p2 created=2026-12-29T23:07:28+00:00 -->
+### phase-split-2026-12-batch-epic-relationships--epic-relationships-p2 · decision · review-size: phase 1 is near 2000 lines, and the published index is the part that leaves the repository
