@@ -540,7 +540,7 @@ def _adopt_tail_steps(
         ports.save(target, state["after"], facts, read=judgements.batches)
         # R9: shown once the event is saved, before the forge marks, which may stop adopt;
         # showing is soft and never fails a step.
-        show_batch(ports, runner, facts, batch)
+        show_batch(ports, runner, facts, _find(ports, state["after"], batch.id))
 
     steps: list[tuple[str, Callable[[], object]]] = [(f"adopt tab {tab}", _adopt)]
     if not recorded:

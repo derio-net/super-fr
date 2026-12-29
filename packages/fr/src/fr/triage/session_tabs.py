@@ -18,7 +18,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from fr.triage.batch import batch_item_id, batch_repo, batch_workflow, derive_batch_stage
+from fr.triage.batch import (
+    batch_item_id,
+    batch_repo,
+    batch_workflow,
+    derive_batch_stage,
+    effective_handle,
+)
 from fr.triage.batch import last_dispatch as _last_dispatch
 from fr.triage.batch_drive import closeout_event, event_item_id
 from fr.triage.handback_rules import fresh_sessions
@@ -189,3 +195,12 @@ def show_batch(ports: DriverPorts, runner: object, facts: Facts, batch: Batch) -
             )
     for line in new_lines(views or {}, {}):
         ports.err_console(f"warning: {line}", markup=False, soft_wrap=True)
+    if views is not None and ref.item not in views:  # R7: the worst case, said too
+        ports.err_console(
+            f"warning: runner `{getattr(runner, 'name', '?')}` reports no live session for "
+            f"{ref.item} (recorded handle {effective_handle(batch) or ref.item}); if it "
+            f"ended, recover it with `fr triage batch replace {batch.id} --recover --harness "
+            "<harness> --model <model> --reason <why>`",
+            markup=False,
+            soft_wrap=True,
+        )
