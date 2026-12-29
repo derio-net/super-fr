@@ -35,16 +35,17 @@ One function decides R1's forge and configuration facts, for the worker and the 
 
 `unenforced(client, repo, base, block, versioned, gates, default) -> str | None`
 
-It has three outcomes. A fact that is false or cannot be proven (a hidden bypass list, a malformed
-reply, `UnsupportedForgeOperation`) is returned as text. A forge read that failed for now raises
+It has three outcomes. A fact that is false or cannot be proven is returned as text: a hidden
+bypass list, a malformed reply, `UnsupportedForgeOperation`, and the free-plan 403 that
+`_plan_lacks_rulesets` recognises, which means the repo has no rulesets. A forge read that failed for now raises
 the forge's own error. `None` means proven. The worker turns the raised error into the pending
 exit 75 with nothing recorded, never into the current-base rule: that would send it to merge
 `main` over a blip. The worker's configuration read follows the same split: `ProtectionReadError`
 and `UncheckedTipError` are failed reads and stay pending; any other `SettingsError`, a
 configuration branch that is not protected and an absent or malformed `queue:` block are reasons.
-The function is pure given the client. The callers read `block` and `gates`:
-the worker through `read_checked` on the configuration space and `ci_evidence._gate_names`, the driver through the facts it already holds
-and `required_names`. Checks, in order:
+The function is pure given the client. The callers read `block` and `gates`: the worker through
+`read_checked` on the configuration space and `ci_evidence._gate_names`, the driver through the
+facts it already holds and `required_names`. Checks, in order:
 
 1. `base` is `default`, and `queue_refusal(block, ci_none=False, versioned=...)` is `None` with
    `ci: push` and `land: push`. Under `land: merge` the forge judges the PR's own head, so it
@@ -59,8 +60,10 @@ and `required_names`. Checks, in order:
    absent key is unproven, so such a worker keeps the current-base rule.
 
 Classic branch protection does not count: its administrator exemption is not in these reads.
-`blocks_force_push` of `fr.config.protection` answers the force-push rule and refuses a malformed
-list; that module is used as it is, not edited.
+Steps 2 to 4 parse the replies in this module, which names a malformed one. It uses
+`blocks_force_push` of `fr.config.protection` only for the force-push answer, because that
+function reads a malformed list as "no". `protection.py` is not edited. This settles how plan step
+P1.T2.S4 is read: one reader of the force-push rule, and the shape check here.
 
 The worker first asks whether the branch is a batch branch, by the two prefixes of
 `fr.triage.batch` (`BRANCH_PREFIX`, `FIX_BRANCH_PREFIX`) through one new predicate beside
@@ -108,7 +111,12 @@ No cursor field changes, so the `run` kind keeps its version.
 Recovery and reuse choose the rule from the recorded witness. With `landing=queue` they require A
 to hold now and then apply R5, passing the recorded merge commit to `_tested_merge`, so a rebuilt
 merge ref does not lose the proof. Without it they apply today's rule. A lapse of A refuses with
-the missing fact. `delivery_pr` uses `queue_base` under the same condition.
+the missing fact.
+
+`delivery_pr` never asks A. It takes the rule from a witness that was proven moments before: the
+`tests` evidence the same resolve just verified, or in recovery the recorded one, which `_check`
+then verifies with A. With `landing=queue` it uses `queue_base`, otherwise `proof_base`. So a
+failed enforcement read cannot surface in `deliver` as a PR that could not be read.
 
 Four places compare the recorded base with the present one today: the recovery check at the top
 of `verify_ci`, `_confirmed_proof` (the lost acknowledgement, where the receipt commit is already
@@ -128,7 +136,11 @@ older file reads `True`, as `pre_ops` does: what is not known holds until it is 
 Several cursors fold to true when any of them is.
 
 The pass asks A once for each repo with such a batch, before any of `_wave_queue_reads`' early
-exits, so a repo with no queue record yet is asked too. `Snapshot` and `QueueSnapshot` carry the
+exits, so a repo with no queue record yet is asked too. The inputs the driver feeds A follow the
+same split. A repo collect skipped this pass, a default branch that could not be read, and a
+`required_names` or `_queue_refusal` failure caused by `ProtectionReadError` or `UncheckedTipError`
+are `unread`; `required_names` keeps that cause on the `TriageError` it raises. Only a disproved
+fact is `lapsed`. `Snapshot` and `QueueSnapshot` carry the
 answer as a positive fact, `enforcement`: `proven`, `lapsed` with the reason, or `unread` with the
 cause. The default is `unread`.
 
@@ -179,6 +191,9 @@ trust rules. No migration of evidence recorded by an older fr.
       wave_driver_queue.py       # reads enforcement once per repo and pass
       batch_drive.py, views.py   # carry the answer from the driver and the board
       wave_queue.py              # an unread answer makes an open train wait
+      queue_exec.py              # required_names keeps the cause of a failed read
+      batch_dispatch.py          # briefs say when to merge the target (R12)
+      queue_handback.py          # hand-back briefs say the same
       board_reads.py             # the same answer for the board
       readiness.py               # + verdict "queue-unproven", refused admission
   scripts/ci_lane.py             # record prints fr-tested-merge beside ci-lane
@@ -206,7 +221,9 @@ strategy: candidate
 - queue-evidence-standalone: candidate — the same walk repeats the advance on an unmanaged branch
 
 Unit tests cover each refusal of R1, R3 and R5, the two-PR queue regression of R8 with a reused
-exact proof and a changed predecessor, and the driver's hold. This repo's `ci-ok` notice is
+exact proof and a changed predecessor, and the driver's hold. They also cover the free-plan 403 as
+a reason, each driver input that means `unread` rather than `lapsed` (an open train waits), and a
+`deliver` whose forge fails while the PR exists. This repo's `ci-ok` notice is
 visible on this PR's own checks before merge.
 
 ## Test Plan

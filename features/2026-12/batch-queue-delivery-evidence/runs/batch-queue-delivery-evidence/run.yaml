@@ -3,7 +3,7 @@ run: 2026-12-batch-queue-delivery-evidence
 workflow: fr-goal-light@2
 branch: feat/batch-queue-delivery-evidence
 started: '2026-12-29T22:38:50+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-29T23:36:07+00:00'
+    state: done
+    at: '2026-12-29T23:46:16+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -290,12 +290,22 @@ steps:
             - predecessor: f582a7f212f1d21696ff34cd648491d5d032b7b6128429a725f916ff3422d9ab
               event: claim
               results: {}
+            receipt: d833e2c80e7d0ab1c87d17883a408bc969c06d4064412f357c119d71653c5a80
+            results:
+              spec: b5f4c17f0ad7d920dd85156210e8e7abd10a03c6f6c2186d1dcc4fa9937fc618
           agent: SpecPlanReview3
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 175cd017-713d-43a6-9db1-e309859d47cf
+          returned: '2026-12-29T23:45:26+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review-3
+          reviewer: SpecPlanReview3
+          findings: earlier-review-s1,earlier-review-s2,earlier-review-s3,earlier-review-s4,earlier-review-s5,earlier-review-s6,earlier-review-s7,earlier-review-s8,earlier-review-s9,earlier-review-s10,earlier-review-s11,earlier-review-s12,earlier-review-s13,earlier-review-s14,earlier-review-s15,s16,s17,s18,s19,s20
   plan-review:
     state: pending
   implement:
