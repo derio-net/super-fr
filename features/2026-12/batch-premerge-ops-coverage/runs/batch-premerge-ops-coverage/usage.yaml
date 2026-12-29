@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2026-12-batch-premerge-ops-coverage
+captures:
+- host: h-ef0b3994
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-29T22:58:56+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+    unavailable: reader failed

@@ -1,0 +1,112 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-premerge-ops-coverage
+repo: derio-net/super-fr
+rows:
+  - id: premerge-row-needs-op
+    capability: Manual operations
+    acceptance: A planned run whose acceptance row a person must walk before the merge
+      cannot pass plan self-review or deliver until a tracked op names that row or a
+      written reason leaves it out; the refusal names the row and what to add.
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R1
+    - spec:2026-12-batch-premerge-ops-coverage#R2
+    - spec:2026-12-batch-premerge-ops-coverage#R3
+    - spec:2026-12-batch-premerge-ops-coverage#R4
+    - spec:2026-12-batch-premerge-ops-coverage#R6
+    - spec:2026-12-batch-premerge-ops-coverage#R8
+    - spec:2026-12-batch-premerge-ops-coverage#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/ops-premerge-coverage.sh
+  - id: premerge-row-left-out-with-reason
+    capability: Manual operations
+    acceptance: A row left without an op shows its written reason beside the row in
+      the PR body, and a covered row shows the one gate command that walks it.
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R5
+    - spec:2026-12-batch-premerge-ops-coverage#R23
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/ops-premerge-coverage.sh
+  - id: debug-premerge-row-needs-op
+    capability: Manual operations
+    acceptance: A debug run that adds or changes such a row is held to the same rule
+      through its reviewed followup.
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R7
+    - spec:2026-12-batch-premerge-ops-coverage#R20
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/ops-premerge-coverage.sh
+  - id: premerge-steps-not-prose
+    capability: Manual operations
+    acceptance: A spec or PR body that writes the commands of a person's work before
+      the merge as text is refused, and a scenario script that only prints instructions
+      is reported.
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R24
+    - spec:2026-12-batch-premerge-ops-coverage#R25
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/ops-premerge-coverage.sh
+  - id: op-closes-with-its-row
+    capability: Manual operations
+    acceptance: Closing an op that proves a row and recording that row's walk are one
+      action, so the op and the row never disagree, and the walk says whether a person
+      or a check closed it.
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R10
+    - spec:2026-12-batch-premerge-ops-coverage#R11
+    - spec:2026-12-batch-premerge-ops-coverage#R12
+    - spec:2026-12-batch-premerge-ops-coverage#R13
+    - spec:2026-12-batch-premerge-ops-coverage#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/ops-premerge-publish.sh
+  - id: op-proof-bound-to-build
+    capability: Manual operations
+    acceptance: A proof of a row given for one build does not pass the gate for a build
+      whose diff or op text has changed since, and the operator is told which moved
+      and how to prove it again.
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R15
+    - spec:2026-12-batch-premerge-ops-coverage#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/ops-premerge-publish.sh
+  - id: late-ops-published
+    capability: Manual operations
+    acceptance: 'Ops added or corrected after delivery reach the open PR with one command,
+      with no new delivery: the gate holds the PR, the merge queue waits, and an earlier
+      pass that no longer covers them is withdrawn.'
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R17
+    - spec:2026-12-batch-premerge-ops-coverage#R18
+    - spec:2026-12-batch-premerge-ops-coverage#R19
+    - spec:2026-12-batch-premerge-ops-coverage#R21
+    - spec:2026-12-batch-premerge-ops-coverage#R22
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/ops-premerge-publish.sh
+  - id: ops-answer-with-the-op
+    capability: Manual operations
+    acceptance: An agent asked how to do a manual step answers with the op and its fr
+      ops command and corrects the op when it is wrong, never with loose commands.
+    origin:
+    - spec:2026-12-batch-premerge-ops-coverage#R26
+    - spec:2026-12-batch-premerge-ops-coverage#R27
+    levels: {}
+    status: not-implemented
+    notes: ''
