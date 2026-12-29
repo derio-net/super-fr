@@ -31,6 +31,7 @@ sequenceDiagram
   W->>N: one message for all waits due
   N->>H: alert_orchestrator (sends only into an empty box)
   H-->>N: delivered, undelivered or unsure, with the reason
-  N->>N: save the outcome, then run the alert command if owed
-  N->>W: wake
+  N->>W: the outcome, in memory, and a wake
+  W->>W: settle and save (the only writer of activity.json)
+  W->>N: a second job, if owed: the alert command
 ```
