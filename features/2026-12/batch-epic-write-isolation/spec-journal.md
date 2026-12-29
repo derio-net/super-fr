@@ -190,3 +190,10 @@ run_kind: candidate
 ### tier-2026-12-batch-epic-write-isolation--epic-write-isolation-p1 · decision · hard: it replaces the one writer of a directory every session of a host shares, and changes the push replay
 
 Concurrency, git worktree state of other sessions and the reader layout are all touched; a wrong step can lose somebody else's unpublished work.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-29T00:29:26+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: every behaviour shows on disposable repositories before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)

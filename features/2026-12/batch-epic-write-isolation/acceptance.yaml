@@ -22,9 +22,21 @@ rows:
     - spec:2026-12-batch-epic-write-isolation#R7
     - spec:2026-12-batch-epic-write-isolation#R10
     - spec:2026-12-batch-epic-write-isolation#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_publish.py#test_publication_lands_beside_another_sessions_unpublished_work
+      - super-fr:tests/unit/test_epic_root_migration.py#test_the_epic_root_is_migrated_beside_another_sessions_unpublished_work
+      - super-fr:tests/unit/test_push_quiet.py#test_a_replay_keeps_an_uncommitted_change_of_another_session
+      int:
+      - super-fr:tests/integration/test_epic_root_writer.py#test_it_lands_one_commit_beside_unpublished_work_and_leaves_that_alone
+      - super-fr:tests/integration/test_epic_root_writer.py#test_a_write_that_does_not_land_leaves_no_trace
+      - super-fr:tests/integration/test_epic_root_writer.py#test_unpublished_work_on_the_same_epic_refuses_by_name
+      - super-fr:tests/integration/test_epic_write_then_publish.py#test_the_owners_push_lands_both_beside_an_uncommitted_file
+      - super-fr:tests/integration/test_epic_write_then_publish.py#test_a_runs_boundary_is_published_by_its_run
+      - super-fr:tests/integration/test_scenarios.py#test_epics_pending
+    status: ci
+    notes: 'Its level tests run in CI''s full suite on PR #2300, and the installed candidate
+      walked tests/scenarios/epics-pending.sh under quiet and stealth.'
     verify: candidate
     scenario: tests/scenarios/epics-pending.sh
     issues:
@@ -38,9 +50,18 @@ rows:
     - spec:2026-12-batch-epic-write-isolation#R3
     - spec:2026-12-batch-epic-write-isolation#R6
     - spec:2026-12-batch-epic-write-isolation#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_edit_save.py#test_save_refuses_when_the_epic_moved_on_the_tip
+      int:
+      - super-fr:tests/integration/test_epic_write_races.py#test_two_local_writers_take_turns
+      - super-fr:tests/integration/test_epic_write_races.py#test_a_remote_that_moves_once_is_built_on_again
+      - super-fr:tests/integration/test_epic_write_races.py#test_a_remote_that_moves_three_times_refuses
+      - super-fr:tests/integration/test_epic_write_races.py#test_a_stale_save_refuses_and_keeps_the_copy
+      - super-fr:tests/integration/test_epic_write_races.py#test_the_journal_commands_build_again_when_the_remote_moved
+    status: ci
+    notes: 'Its level tests run in CI''s full suite on PR #2300, on real git fixtures
+      under quiet and stealth.'
     verify: none
     issues:
     - derio-net/super-fr#2285
@@ -52,9 +73,16 @@ rows:
     origin:
     - spec:2026-12-batch-epic-write-isolation#R8
     - spec:2026-12-batch-epic-write-isolation#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_reads_published.py#test_every_reader_shows_the_fetched_epic
+      - super-fr:tests/unit/test_epic_reads_published.py#test_an_epic_with_an_unpublished_change_is_read_as_it_is_here
+      - super-fr:tests/unit/test_epic_reads_published.py#test_the_close_preview_is_judged_beside_unpublished_work
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_epics_pending
+    status: ci
+    notes: 'Its level tests run in CI''s full suite on PR #2300, and the installed candidate
+      walked tests/scenarios/epics-pending.sh under quiet and stealth.'
     verify: candidate
     scenario: tests/scenarios/epics-pending.sh
     issues:

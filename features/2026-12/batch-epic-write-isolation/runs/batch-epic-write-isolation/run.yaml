@@ -677,8 +677,10 @@ steps:
           lenses: docs-accuracy=19:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=15:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6;tests=31:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
           fix_checks: 1:FixCheckerLens:266359217d10..82a7ddfc1d3e;2:FixCheckerLensTwo:82a7ddfc1d3e..b7a7f2ac1284;3:FixCheckerLensThree:b7a7f2ac1284..8ed24f609fda
   deliver:
-    state: running
-    at: '2026-12-28T23:26:57+00:00'
+    state: done
+    at: '2026-12-29T00:29:24+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2300
     units:
       step/deliver:
         attempts:
@@ -790,8 +792,19 @@ steps:
             predecessor: f6908cfcf053a101b91883c5f15aaae92aab86bf90d42a3165292fa82fb8fee4
             revision: afbc71c4016b5b90d7729725360d366e9304235ab1d167b9df865cde99f337a4
             transitions: []
+            receipt: 41cd729d8a15f8c5bc0c3f57d88de2c63ea41947b31e4cef4ddf1aaa57117641
+            results: {}
           harness: omp
           session: ec0ec8f7-daa1-44a5-a2a4-373b3f212b8b
+          returned: '2026-12-29T00:24:25+00:00'
+          outcome: done
+        evidence:
+          tests: ci:2adc10b7f7b933cc327e67c8c60babd8f7a44a46+7f94aefe2f0cafd13518730b0772748c96baed89;proof=834664076eb721916b69cd14499ed2361fe8421e.17bdc2ae97185003342360806629aa8e2b09bc283db47e58c65ebbcba8403ff0;tree=b9d1d7d93e7d04413b9af4fc8b788ff6442b86fb0c2dbb1c012e3d760e1effe8
+          walk: 20261229T001612Z.log@040290037152
+          proportionality: 7f94aefe2f0cafd13518730b0772748c96baed89:ccb75c8dd8e4de27f1060e46a5f7894fdc200cf1644aba204e52561ebb7eac71
+          docs: 7f94aefe2f0cafd13518730b0772748c96baed89:e22b03d7121255f6783ea94857fc5a17ee3cd26a81b61d5875b5f68292e56654
+          visual: none
+          settle: managed
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
