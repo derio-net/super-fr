@@ -3,11 +3,13 @@ run: 2026-12-docs-sentence-warnings
 workflow: fr-debugging@2
 branch: fix/docs-sentence-warnings
 started: '2026-12-29T17:07:17+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-29T17:07:46+00:00'
+    state: done
+    at: '2026-12-29T17:19:28+00:00'
+    emitted:
+      debug: debug/docs-sentence-warnings.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: 7aaa3d0596baf67dca50a08716b7747f80260a2c9da893c0dc6653af23500bdf
             revision: dd2b2086d5180ccc868a5815dfddda56e5e9e1bdbd66497cb02ad1202b4a6954
             transitions: []
+            receipt: 6858a6d9497851851118fbc2ad3fc2c2234fd0d6bc6bf5e550d99b65f2057ce6
+            results: {}
           harness: omp
           session: 01a2c290-68b8-7316-ac04-51285c9e9e77
+          returned: '2026-12-29T17:19:28+00:00'
+          outcome: done
+        evidence:
+          followup: 74a63389e9161951f062d9b4173d7044fd6c79b04b451e65a7fe016e93f26f36
   review:
     state: pending
   deliver:

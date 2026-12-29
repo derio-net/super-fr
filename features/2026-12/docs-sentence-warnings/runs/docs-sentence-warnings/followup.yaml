@@ -1,0 +1,3 @@
+schema_version: 1
+none: Automated CI and writing checks only. The upstream pin should land first; no
+  manual setup or live environment checks.
