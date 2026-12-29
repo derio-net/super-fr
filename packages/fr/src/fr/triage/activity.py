@@ -592,11 +592,11 @@ def lost(record: Record) -> tuple[Record, tuple[Owed, ...], tuple[Owed, ...]]:
     return alerting(record, alerts, "ran"), sent, alerts
 
 
-_NEXT: Mapping[Level, str] = {
-    "new": "reminder at 5m",
-    "reminder": "escalation at 15m",
-    "escalation": "escalation",
-}
+def _next(level: Level) -> str:
+    """What a notice at *level* says comes next: the next level and its time, by the rule's
+    own `LEVEL_AFTER`; at the last one, that level."""
+    after = LEVELS[LEVELS.index(level) + 1 :]
+    return f"{after[0]} at {span(LEVEL_AFTER[after[0]].total_seconds(), False)}" if after else level
 
 
 def notice_text(scope_id: str, owed: Iterable[Owed], record: Record, now: datetime) -> str:
@@ -611,7 +611,7 @@ def notice_text(scope_id: str, owed: Iterable[Owed], record: Record, now: dateti
         if entry is None:
             continue
         fact = wait_fact(entry, o.wait, now)
-        said = f"{o.wait.reason}, {age(fact.since, now, fact.at_least)}, {_NEXT[o.level]}"
+        said = f"{o.wait.reason}, {age(fact.since, now, fact.at_least)}, {_next(o.level)}"
         if fact.last_seen is not None:
             said += f", last confirmed {stamp(fact.last_seen, now)}"
         place = locator(_seen(entry, o.wait.item), sentences=True)
@@ -642,7 +642,8 @@ def notice_state(wait: Wait) -> str | None:
 @dataclass(frozen=True)
 class Fact:
     """One fact of a batch: its kind, its words, since when it holds (None: not known) and
-    whether that is a first look (`at_least`); *last_seen* when reads of its session fail."""
+    whether that is a first look (`at_least`); *step_read_at* when its words name a run's step
+    that is old; *last_seen* when reads of its session fail."""
 
     kind: FactKind
     text: str
@@ -651,6 +652,7 @@ class Fact:
     item: str | None = None
     last_seen: datetime | None = None
     wait: Wait | None = None
+    step_read_at: datetime | None = None
 
 
 def _step_word(step: str | None) -> str:
@@ -729,10 +731,13 @@ def _blocked_facts(entry: Entry, now: datetime) -> list[Fact]:
 
 
 def _working_facts(entry: Entry, now: datetime) -> list[Fact]:
-    """`working`, and idle with background work, with the run's step when it is known."""
-    word = _step_word(entry.flight.forge.step)
+    """`working`, and idle with background work, with the run's step when it is known, and
+    when that was read once the forge was read again `STALE_AFTER` later without it."""
+    forge = entry.flight.forge
+    word, read_at = _step_word(forge.step), forge.step_read_at
+    old = read_at if read_at is not None and forge.read_at - read_at > STALE_AFTER else None
     return [
-        _of("working", word, item, s, now)
+        replace(_of("working", word, item, s, now), step_read_at=old)
         for item, s, seen in _read(entry, now)
         if seen.status == "working" or (seen.status in ("idle", "done") and seen.background)
     ]
@@ -883,11 +888,14 @@ def locator(seen: Seen | None, sentences: bool = False) -> str:
 
 
 def fact_line(fact: Fact, now: datetime) -> str:
-    """`<words> <age>`, and `last seen <time>` when the reads of its session fail."""
+    """`<words> <age>`, `step read <age> ago` when the step it names is old, and `last seen
+    <time>` when the reads of its session fail."""
     if fact.since is None:
         line = f"{fact.text}, {age(None, now)}"
     else:
         line = f"{fact.text} {age(fact.since, now, fact.at_least)}"
+    if fact.step_read_at is not None:
+        line += f", step read {age(fact.step_read_at, now)} ago"
     return line if fact.last_seen is None else f"{line}, last seen {stamp(fact.last_seen, now)}"
 
 

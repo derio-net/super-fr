@@ -26,7 +26,7 @@ from fr.triage.errors import ForgeError
 from fr.triage.model import Scope, load_facts, load_judgements
 from fr.triage.scope_config import ScopeConfig, publish_board
 from fr.triage.wave_driver import WaveDriver
-from fr_dispatch.protocols import Observations, SessionObservation
+from fr_dispatch.protocols import SessionObservation
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import (
@@ -203,9 +203,9 @@ def test_a_failing_runner_is_unknown_with_one_note_and_nothing_printed(
 class _OneUnread(_Inspector):
     """b1's session is read as working, its close-out's is not; its notes read raises."""
 
-    def observe_sessions(self, items: Any) -> dict[str, SessionObservation]:
-        seen = {f"{REPO}/run/batch-b1": SessionObservation(status="working")}
-        return Observations(seen, {f"{REPO}/run/closeout-b1": "no answer in time"})
+    def observe_sessions(self, items: Any) -> dict[str, SessionObservation | str]:
+        works = SessionObservation(status="working")
+        return {f"{REPO}/run/batch-b1": works, f"{REPO}/run/closeout-b1": "no answer in time"}
 
     def session_notes(self, items: Any) -> dict[str, str]:
         raise RuntimeError("the notes broke")

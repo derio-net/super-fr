@@ -148,6 +148,39 @@ def test_working_names_the_runs_step_when_it_is_known(step: str | None, word: st
     assert act.headline(record.batches["a"], T0).text == word
 
 
+def test_a_step_no_later_pass_could_read_says_when_it_was_read() -> None:
+    """l-errors-r18: the forge was read again and the step was not, for longer than 5 minutes."""
+    record = _start(_flight(step="implement-phase", step_read_at=T0), reads={ITEM: _asks(T0)})
+    works = {ITEM: _seen("working", T0)}
+    for minute, line in (
+        (5, "working: implementing 5m"),
+        (600, "working: implementing 10h 0m, step read 10h 0m ago"),
+    ):
+        forge = act.Forge(read_at=_at(minute))  # a pass that read no step
+        flight = _flight().model_copy(update={"forge": forge})
+        record, _ = _observe(record, works, _at(minute), _published(flight))
+        assert act.card_lines(record, _at(minute)) == {"a": line}
+        assert act.status_lines(record, _at(minute))[-1] == f"    {line}"
+    record, _ = _observe(_start(_flight(step="deliver", step_read_at=T0)), works, _at(600))
+    assert act.card_lines(record, _at(600)) == {"a": "working: deliver 10h 0m"}  # no later pass
+
+
+def test_a_notice_names_the_next_level_at_the_rules_own_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-simplicity-r14."""
+    times = {**act.LEVEL_AFTER, "escalation": timedelta(minutes=10)}
+    monkeypatch.setattr(act, "LEVEL_AFTER", times)
+    record = _start(reads={ITEM: _asks(T0)})
+    (wait,) = act.open_waits(record.batches["a"])
+    for level, said in (
+        ("new", "question, 0m, reminder at 5m."),
+        ("reminder", "question, 0m, escalation at 10m."),
+        ("escalation", "question, 0m, escalation."),
+    ):
+        assert said in act.notice_text("s-1", [act.Owed("a", wait, level)], record, T0)  # type: ignore[arg-type]
+
+
 def test_the_forge_facts_and_their_first_seen_ages() -> None:
     record = _start(_flight(head="h1", ci_running=True))
     record, _ = _observe(record, {}, _at(5), _published(_flight(head="h1", ci_running=True)))

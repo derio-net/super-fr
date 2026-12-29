@@ -57,6 +57,7 @@ from fr.triage.batch_drive import (
     wave_group,
 )
 from fr.triage.cursor import cursor_position, fold_positions
+from fr.triage.drift import branch_cursors
 from fr.triage.handback_rules import fresh_sessions
 from fr.triage.model import load_judgements
 from fr.triage.wave_queue import state_kind
@@ -157,21 +158,19 @@ def _issues(repo: str, batch: Batch) -> tuple[str, ...]:
 def read_step(view: ArtifactView | None, batch: Batch) -> str | None:
     """The run's cursor step, found by the batch's branch, so it is known before there is a
     PR: under `repo` at the branch as fetched, under quiet and stealth on the placement branch.
-    None when it cannot be told: a step is a hint, never a reason to fail."""
+    None when it cannot be told: a step is a hint, never a reason to fail. Another run's file
+    that cannot be parsed hides nothing (`branch_cursors`)."""
     dispatch = last_dispatch(batch)
     if view is None or dispatch is None:
         return None
     branch = dispatch.branch
     try:
         commit = f"origin/{branch}" if view.placement == REPO else None
-        files = view.files("run", branch=branch, commit=commit)
-        found = []
-        for name, text in sorted(files.items()):
-            if "/" in name or not name.endswith(".yaml"):
-                continue
-            position = cursor_position(yaml.load(text, Loader=StrictLoader), branch)
-            if position is not None:
-                found.append(position)
+        found = [
+            position
+            for _, text in sorted(branch_cursors(view, branch, commit).items())
+            if (position := cursor_position(yaml.load(text, Loader=StrictLoader), branch))
+        ]
     except Exception:  # noqa: BLE001 - an unread step is an unknown step
         return None
     folded = fold_positions(found)
@@ -212,10 +211,13 @@ def project(
         if repo is None or repo in skipped:
             continue
         archives = snap.archives.get(repo, ())
+        threshold = facts.config_for(repo).idle_session_minutes
         if stage not in IN_FLIGHT:
             if stage not in LANDED or is_finished(b, stage, archives):
                 continue
-            items = tuple(i for i in session_items(repo, b, prefix) if i.role in _AFTER_LANDING)
+            owes = partial(_owes_from, b, stage, archives, threshold)
+            sessions = session_items(repo, b, prefix, owes)
+            items = tuple(i for i in sessions if i.role in _AFTER_LANDING)
             if items:  # a fresh conflict session ends with the landing
                 flights.append(
                     activity.Flight(batch=b.id, repo=repo, issues=_issues(repo, b),
@@ -226,7 +228,6 @@ def project(
         position = snap.cursors.get(b.id, ("", None, None))[1]
         delivered = position is not None and position.kind == "deliver-done"
         step = position.step if position is not None else step_of(repo, b)
-        threshold = facts.config_for(repo).idle_session_minutes
         owes = partial(_owes_from, b, stage, archives, threshold)
         verdict = snap.approvals.get(b.id)
         unapproved = b.id in plan.awaiting and (verdict is None or not is_approved(verdict))
@@ -325,10 +326,20 @@ def page_record(
     page's own facts (`offline_flights`, *reads* the page's inputs to the board's snapshot)
     and its own session reads, never saved. A batch the record lacks has no known ages. When a
     session read was tried here and *failed*, a page note says how old the driver's record is:
-    its facts stand, each with when it was last seen."""
+    its facts stand, each with when it was last seen. A page reads no run's step, so the forge
+    side of a batch on record keeps the time of the driver's read: a step is as old here as in
+    `drive status`."""
     record, note = activity.load(target)
     notes = [note] if note is not None else []
     published, _ = offline_flights(facts, judgements, prefix=prefix, now=now, **reads)
+    read_at = {b: e.flight.forge.read_at for b, e in record.batches.items()}
+    flights = tuple(
+        f.model_copy(
+            update={"forge": f.forge.model_copy(update={"read_at": read_at.get(f.batch, now)})}
+        )
+        for f in published.flights
+    )
+    published = replace(published, flights=flights)
     seen, _ = activity.observe(record, published, observed, now, unknown_ages=True)
     if failed and record.read_at is not None:
         notes.append(
@@ -441,8 +452,10 @@ class SessionWatch:
         self._halted = False  # a thread still busy past its stop: it gives and saves nothing
         self._runners: dict[str, RunnerAccess] = {}
         self._warned: dict[str, set[str]] = {}  # operation -> the causes said since it worked
-        self.pages_owed = False  # a wait opened or ended since the pages were written
         self.record, note = activity.load(target)
+        # a wait or its notice changed since the pages were written; what the last driver
+        # still owed them is not on record, so a start with batches owes them too
+        self.pages_owed = bool(self.record.batches)
         if note is not None:
             self._safe_say("transient", note)
         self.counted = activity.counted(self.record)  # the ids the last summary counted
@@ -609,8 +622,9 @@ class SessionWatch:
         return _Step(record, lines, settled=settled, moved=moved, start=start, opened=early)
 
     def _commit(self, step: _Step) -> bool:
-        """The one way the record moves on: save it, then take the finished job away, owe the
-        pages and say the lines. Whether it did; past a stop that gave up it does nothing."""
+        """The one way a look or a finished job moves the record on (`_found_lost` settles the
+        loaded one before either): save it, then take the finished job away, owe the pages and
+        say the lines. Whether it did; past a stop that gave up it does nothing."""
         if self._halted or not self._save(step.record):
             return False
         if step.settled:
@@ -634,8 +648,9 @@ class SessionWatch:
 
     def _found_lost(self) -> None:
         """At the start: a notice's intent saved with no outcome is an unsure notice (R14); an
-        alert command's is not run again (R15). Each is said once. The record goes on from
-        there even when it cannot be saved now: the next tick saves it."""
+        alert command's is not run again (R15). Each is said once. Unlike `_commit`, the record
+        goes on from there even when it cannot be saved now: the next tick saves it. The pages
+        are owed already, since this record holds batches."""
         record, sent, alerts = activity.lost(self.record)
         if not sent and not alerts:
             return
@@ -860,22 +875,22 @@ class SessionWatch:
 
     def stop(self) -> bool:
         """Stop the thread, waiting up to `stop_limit` for a tick in progress; whether it
-        stopped. One still busy is reported, and gives and saves nothing more. A second stop
-        waits no more and says nothing again."""
+        stopped. One still busy is reported, and gives and saves nothing more. With a thread or
+        without, an outcome known and not saved yet is saved now, or said to be lost. A second
+        stop waits no more and says nothing again."""
         if self._stopped is not None:
             return self._stopped
         self._stopping.set()
         self._wake.set()
         self._stopped = True
-        if self._thread is None:
-            return True
         deadline = time.monotonic() + self.stop_limit
-        self._thread.join(self.stop_limit)
-        if self._thread.is_alive():
-            return self._abandon("a read still runs")
+        if self._thread is not None:
+            self._thread.join(self.stop_limit)
+            if self._thread.is_alive():
+                return self._abandon("a read still runs")
         job = self._job
-        if job is None:
-            return True
+        if job is None or (self._thread is None and not job.done.is_set()):
+            return True  # with no thread, a job not done was killed in this one: its intent stays
         if job.thread is not None:
             job.thread.join(max(0.0, deadline - time.monotonic()))
         if not job.done.is_set():

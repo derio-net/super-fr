@@ -207,6 +207,28 @@ def test_the_alert_command_has_20_seconds_and_says_why_it_failed(
     assert cause and "timed out" in cause
 
 
+def test_an_alert_command_that_cannot_start_says_why(home: Path, tmp_path: Path) -> None:
+    """l-errors-r17: a wrong name and a wrong mode are told apart, and no argument is said."""
+    script = tmp_path / "notify.sh"
+    script.write_text("#!/bin/sh\n")
+    script.chmod(0o644)
+    for program, why in (
+        (str(tmp_path / "missing"), "missing could not be started (No such file or directory)"),
+        (str(script), "notify.sh could not be started (Permission denied)"),
+    ):
+        config = ScopeConfig(alert=[program, "SECRET"])
+        assert scope_config.run_alert(REPO, config, tmp_path, level="new", count=1, text="x") == why
+
+
+def test_an_alert_command_may_print_any_bytes(home: Path, tmp_path: Path) -> None:
+    """l-errors-r17: a command that worked is no failure for what it printed."""
+    import sys
+
+    code = "import sys; sys.stdout.buffer.write(b'\\xff'); sys.stderr.buffer.write(b'\\xff')"
+    config = ScopeConfig(alert=[sys.executable, "-c", code])
+    assert scope_config.run_alert(REPO, config, tmp_path, level="new", count=1, text="x") is None
+
+
 def test_a_failed_alert_command_names_its_program_and_exit_only(home: Path, tmp_path: Path) -> None:
     """Review p2-r6: an argument may hold a secret, and the cause reaches drive.log."""
     import sys

@@ -291,14 +291,13 @@ def seen_of(observation: Any) -> activity.Seen:
 
 def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen | str]:
     """What *runner* says of *probes*, as an `activity.Reader` answers: each observation from
-    a `SessionObserver`, and why a session was not read when it says so, else each status with
-    no reason and no time. Raising is a failed read."""
-    from fr_dispatch.protocols import Observations, SessionObserver
+    a `SessionObserver`, or why it could not read the session, else each status with no reason
+    and no time. Raising is a failed read."""
+    from fr_dispatch.protocols import SessionObserver
 
     if isinstance(runner, SessionObserver):
         got = runner.observe_sessions(probes)
-        unread = got.unread if isinstance(got, Observations) else {}
-        return {**{k: seen_of(v) for k, v in got.items()}, **unread}
+        return {k: v if isinstance(v, str) else seen_of(v) for k, v in got.items()}
     return {
         k: activity.Seen(status=v if v in _STATUSES else "unknown")
         for k, v in runner.session_statuses(probes).items()
@@ -351,8 +350,11 @@ class SessionReads:
     # the record with these, in memory
     observed: dict[str, activity.Seen] = field(default_factory=dict)
     # A session asked for here was not read: its runner could not be loaded, refused, raised
-    # or left it out with a cause
+    # or gave a cause instead
     failed: bool = False
+    # The entries of `notes` that say a read failed and why: the Backlog, which shows no
+    # statuses, gives these alone
+    failures: list[str] = field(default_factory=list)
 
 
 def session_statuses(
@@ -393,7 +395,7 @@ def read_sessions(
         return SessionReads({}, [], {})
     if importlib.util.find_spec("fr_dispatch") is None:
         unavailable = ["fr-dispatch is not installed; session status is unavailable"]
-        return SessionReads({}, unavailable, {}, failed=True)
+        return SessionReads({}, unavailable, {}, failed=True, failures=unavailable)
     from fr_dispatch.protocols import (
         SessionActivity,
         SessionInspector,
@@ -407,13 +409,17 @@ def read_sessions(
     background: set[str] = set()
     observed: dict[str, activity.Seen] = {}
     failed = False
+    failures: list[str] = []
+
+    def fail(note: str) -> None:
+        notes.append(note)
+        failures.append(note)
+
     for name, probes in sorted(by_runner.items()):
         runner, reason = try_load(name, loader)
         if runner is None:
             failed = True
-            notes.append(
-                f"runner `{name}` could not be loaded ({reason}); its sessions show unknown"
-            )
+            fail(f"runner `{name}` could not be loaded ({reason}); its sessions show unknown")
             continue
         if notes_only and not isinstance(runner, SessionNotes | SessionObserver):
             continue  # an observer's waits are Needs you now rows (wait-alerts R8)
@@ -426,7 +432,7 @@ def read_sessions(
             refusal = runner.preflight(probes)
             if refusal:
                 failed = True
-                notes.append(
+                fail(
                     f"runner `{name}` cannot report sessions: {' '.join(refusal.split())}; "
                     "its sessions show unknown"
                 )
@@ -434,7 +440,7 @@ def read_sessions(
             got = _observe(runner, probes)
         except Exception as exc:  # noqa: BLE001 - a failed read is `unknown`, never a failed render
             failed = True
-            notes.append(
+            fail(
                 f"runner `{name}` failed to report sessions: {one_line(exc)}; "
                 "its sessions show unknown"
             )
@@ -447,7 +453,7 @@ def read_sessions(
         if unread:
             failed = True
             causes = "; ".join(sorted(set(unread.values())))
-            notes.append(
+            fail(
                 f"runner `{name}` could not read {len(unread)} of {len(probes)} sessions: "
                 f"{causes}; they show unknown"
             )
@@ -457,9 +463,7 @@ def read_sessions(
                 noted = runner.session_notes(asked)
                 said.update({k: " ".join(str(v).split()) for k, v in noted.items()})
             except Exception as exc:  # noqa: BLE001 - a lost note, never a failed render
-                notes.append(
-                    f"runner `{name}` could not read its blocked sessions' notes: {one_line(exc)}"
-                )
+                fail(f"runner `{name}` could not read its blocked sessions' notes: {one_line(exc)}")
         if (
             not notes_only
             and isinstance(runner, SessionActivity)
@@ -469,7 +473,7 @@ def read_sessions(
                 background |= set(runner.session_background(probes))
             except Exception as exc:  # noqa: BLE001 - no background is a lost hint, never a failed render
                 notes.append(f"runner `{name}` could not read background work: {one_line(exc)}")
-    return SessionReads(statuses, notes, said, frozenset(background), observed, failed)
+    return SessionReads(statuses, notes, said, frozenset(background), observed, failed, failures)
 
 
 def local_ci_none(facts: Facts) -> tuple[frozenset[str], list[str]]:
@@ -790,10 +794,11 @@ def _no_driver_anywhere(target: Path, now: datetime, notes: list[str]) -> bool:
     return held is None or held.expired(now)
 
 
-def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> None:
-    """Run the scope's configured `publish` command for *board* (R14). A failure is one
-    warning per distinct cause (*failures* remembers them; a success forgets) and never
-    changes an exit code, and a broken scope.yaml is the same kind of warning."""
+def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> bool:
+    """Run the scope's configured `publish` command for *board* (R14); whether it worked, or
+    there is none. A failure is one warning per distinct cause (*failures* remembers them; a
+    success forgets) and never changes an exit code, and a broken scope.yaml is the same kind
+    of warning."""
     try:
         # The siblings are not published, so the copy handed over carries no nav (R10).
         with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
@@ -810,6 +815,7 @@ def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> None
             f"[yellow]warning:[/yellow] could not publish the board: {escape(cause)}",
             soft_wrap=True,
         )
+    return cause is None
 
 
 def recollect(

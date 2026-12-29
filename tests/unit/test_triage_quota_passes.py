@@ -237,15 +237,18 @@ def test_a_quiet_pass_writes_the_pages_once_after_a_wait_opened(
     assert (rig.boards, rig.pages) == (1, 1), "the Batches and Backlog pages, once"
 
 
-@pytest.mark.parametrize("page", ["board", "backlog"])
+@pytest.mark.parametrize("page", ["board", "backlog", "publish"])
 def test_a_page_a_quiet_pass_could_not_write_is_written_by_the_next(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any, page: str
 ) -> None:
-    """l-errors-r9: the page a wait owes stays owed until it holds the wait."""
-    real = {"board": WaveDriver._write_board, "backlog": WaveDriver._write_pages}
+    """l-errors-r9, r16: the page a wait owes stays owed until it holds the wait, and the
+    Batches page until it is published."""
+    method = "_write_pages" if page == "backlog" else "_write_board"
+    real = getattr(WaveDriver, method)
     module, name = {
         "board": (triage_kanban_cmd, "write_board"),
         "backlog": (triage_cmd, "write_backlog"),
+        "publish": (triage_kanban_cmd, "publish_board"),
     }[page]
     real_write = getattr(module, name)
     _pr_open(world, tmp_path)
@@ -262,8 +265,7 @@ def test_a_page_a_quiet_pass_could_not_write_is_written_by_the_next(
             raise OSError("no space left on device")
         return real_write(*args, **kw)
 
-    monkeypatch.setattr(WaveDriver, "_write_board" if page == "board" else "_write_pages",
-                        real[page])  # fmt: skip
+    monkeypatch.setattr(WaveDriver, method, real)
     monkeypatch.setattr(module, name, write)
 
     code, out = rig.drive(tmp_path)

@@ -166,6 +166,51 @@ def test_with_no_session_read_the_page_shows_the_record_with_its_age(
     assert "they show the driver's record, last read 5m ago" in backlog
 
 
+@pytest.mark.parametrize("recorded", [False, True])
+def test_the_backlog_says_why_no_session_could_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded: bool
+) -> None:
+    """l-errors-r13: with hc down and no record, an empty list is not "nothing waits"."""
+    facts, judgements = _one_dispatched(tmp_path)
+    if recorded:
+        activity.save(tmp_path, _record(at=NOW - timedelta(minutes=5)))
+
+    class Down(Observing):
+        def observe_sessions(self, items: Any) -> dict[str, SessionObservation]:
+            raise RuntimeError("hc is not on PATH")
+
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Down({}))
+    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    assert "failed to report sessions: hc is not on PATH" in backlog
+    assert ("they show the driver's record, last read 5m ago" in backlog) is recorded
+
+
+@pytest.mark.parametrize(
+    ("hours", "said"), [(0, ""), (10, ", step read 10h 0m ago")], ids=["as read", "old"]
+)
+def test_a_card_says_a_steps_age_as_drive_status_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hours: int, said: str
+) -> None:
+    """l-errors-r18: a page reads no step, so it judges the step by the driver's last read."""
+    facts, judgements = _one_dispatched(tmp_path)
+    works = SessionObservation(status="working", changed_at=NOW - timedelta(minutes=7))
+    record = _record(activity.Seen(**vars(works)))
+    read = NOW if hours else NOW - timedelta(minutes=20)  # quiet passes since
+    forge = activity.Forge(
+        read_at=read, step="implement-phase", step_read_at=read - timedelta(hours=hours)
+    )
+    entry = record.batches["b1"]
+    flight = entry.flight.model_copy(update={"forge": forge})
+    entry = entry.model_copy(update={"flight": flight})
+    record = record.model_copy(update={"batches": {"b1": entry}})
+    activity.save(tmp_path, record)
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Observing({B1: works}))
+    out, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    line = f"working: implementing 7m{said}"
+    assert _card_line(out.read_text()).endswith(f" · {line}")
+    assert activity.status_lines(record, NOW)[-1] == f"    {line}"
+
+
 def test_with_no_record_the_card_has_the_pages_own_forge_facts_and_no_ages(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

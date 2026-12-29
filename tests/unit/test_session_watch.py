@@ -279,6 +279,18 @@ def test_a_landed_batch_with_a_runner_closeout_is_watched_and_never_counted() ->
     assert drive_pass(snap).in_flight == frozenset()
 
 
+def test_an_idle_closeout_session_owes_its_archive_pr_a_threshold_after_it_started() -> None:
+    """l-tests-r14: so a close-out that stops without its archive PR shows as stalled."""
+    closing = _batch("a", {"kind": "closeout", "at": AT, "runner": "hc", "handle": "t5"})
+    snap = _snap(closing, stages={"a": "merged"})
+    (flight,) = _project(snap).flights
+    assert [i.owes_from for i in flight.items] == [datetime(2026, 12, 29, 10, 0, tzinfo=UTC)]
+    archive = LivePr(number=9, state="OPEN", draft=False, head="h9", trusted=True,
+                     head_ref="chore/closeout-feat-a")  # fmt: skip
+    (flight,) = _project(replace(snap, archives={REPO: (archive,)})).flights
+    assert [i.owes_from for i in flight.items] == [None]
+
+
 def test_a_landed_batch_with_only_a_fresh_conflict_session_is_not_watched() -> None:
     """p1-r17: a fresh conflict session ends with the batch's landing; such a batch is no
     longer published, so its waits end as no longer in flight."""
@@ -307,10 +319,8 @@ def test_read_step_finds_the_runs_cursor_step_by_the_batchs_branch() -> None:
     other = "run: r2\nbranch: feat/other\ncursor: deliver\nsteps: {}\n"
 
     class View:
-        placement = "repo"
-
-        def __init__(self, files: dict[str, str] | Exception) -> None:
-            self.got = files
+        def __init__(self, files: dict[str, str] | Exception, placement: str = "repo") -> None:
+            self.got, self.placement = files, placement
             self.asked: list[tuple[str, str | None]] = []
 
         def files(self, kind: str, *, branch: str, commit: str | None = None) -> dict[str, str]:
@@ -322,6 +332,13 @@ def test_read_step_finds_the_runs_cursor_step_by_the_batchs_branch() -> None:
     view = View({"r1.yaml": cursor, "r2.yaml": other})
     assert read_step(view, _batch("a")) == "review-impl"  # type: ignore[arg-type]
     assert view.asked == [("feat/a", "origin/feat/a")]
+    for placement in ("quiet", "stealth"):  # l-tests-r12: on the placement branch, no commit
+        view = View({"r1.yaml": cursor}, placement)
+        assert read_step(view, _batch("a")) == "review-impl"  # type: ignore[arg-type]
+        assert view.asked == [("feat/a", None)]
+    # l-simplicity-r15: another run's broken file hides no step
+    view = View({"r0.yaml": "a: [", "r1.yaml": cursor})
+    assert read_step(view, _batch("a")) == "review-impl"  # type: ignore[arg-type]
     assert read_step(View({"r2.yaml": other}), _batch("a")) is None  # type: ignore[arg-type]
     assert read_step(View(OSError("no clone")), _batch("a")) is None  # type: ignore[arg-type]
     assert read_step(None, _batch("a")) is None
@@ -393,16 +410,46 @@ def test_two_publications_before_a_tick_are_merged_per_repo(tmp_path: Path) -> N
     assert set(watch.record.batches) == {"a", "b", "c"}
 
 
-def test_an_exception_in_tick_is_one_warning_and_the_next_tick_runs(tmp_path: Path) -> None:
-    blocked = tmp_path / "state"
-    blocked.write_text("a file where the state directory should be")
-    watch, _, said = _watch(blocked, {"hc": Runner({ITEM_A: _asks()})})
+def test_a_batch_handed_over_again_unread_keeps_its_forge_and_takes_its_sessions(
+    tmp_path: Path,
+) -> None:
+    """l-tests-r17: a session started before the next tick, its repo carried, is watched."""
+    conflict = act.Item(id=f"{REPO}/run/conflict-a-1", role="conflict", runner="hc", repo=REPO)
+    first = _flight("a", head="h1", ci_running=True)
+    again = _flight("a")
+    again = again.model_copy(update={"items": (*again.items, conflict), "counted": False})
+    hc = Runner()
+    watch, _, _ = _watch(tmp_path, {"hc": hc})
+    watch.publish(act.Published((first,), frozenset({REPO})))
+    watch.publish(act.Published((again,), frozenset()))
+    assert watch.tick()
+    assert hc.asked == [[ITEM_A, conflict.id]]
+    flight = watch.record.batches["a"].flight
+    assert (flight.forge.head, flight.forge.ci_running, flight.counted) == ("h1", True, False)
+    assert flight.items == again.items
+    watch.publish(act.Published((_flight("a"),), frozenset()))  # and over the record
+    assert watch.tick()
+    flight = watch.record.batches["a"].flight
+    assert (flight.forge.head, flight.counted, len(flight.items)) == ("h1", True, 1)
+
+
+def test_an_exception_in_tick_is_one_warning_and_the_next_tick_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real, broken = act.observe, [True]
+
+    def observe(*args: Any, **kw: Any) -> Any:
+        if broken[0]:
+            raise RuntimeError("odd state")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(act, "observe", observe)
+    watch, _, said = _watch(tmp_path, {"hc": Runner({ITEM_A: _asks()})})
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     assert not watch.tick() and not watch.tick()
-    assert len(said.kinds("transient")) == 2  # the unreadable record, then one save failure
-    blocked.unlink()
-    blocked.mkdir()
-    assert watch.tick()
+    assert said.kinds("transient") == ["session watch: odd state; it looks again in 15s"]
+    broken[0] = False
+    assert watch.tick() and act.open_waits(watch.record.batches["a"])
 
 
 def test_the_watch_works_from_the_saved_record_before_the_first_pass(tmp_path: Path) -> None:
@@ -460,6 +507,22 @@ def test_a_wait_that_opens_or_ends_is_one_line_and_owes_the_pages(tmp_path: Path
     hc.answers[ITEM_A] = act.Seen(status="working", changed_at=clock.now)
     watch.tick()
     assert len(said.kinds("wait")) == 2 and watch.take_pages_owed()
+
+
+def test_a_restart_with_batches_on_record_owes_the_pages(tmp_path: Path) -> None:
+    """l-errors-r15: what the last driver owed the pages died with it."""
+    hc = Runner({ITEM_A: _asks()})
+    fresh, _, _ = _watch(tmp_path, {"hc": hc})
+    assert not fresh.take_pages_owed(), "nothing on record, nothing to show"
+    fresh.publish(act.Published((_flight(),), frozenset({REPO})))
+    fresh.tick()
+    hc.answers[ITEM_A] = act.Seen(status="working", changed_at=T0)
+    fresh.tick()  # the wait ended, and the driver restarts before its next pass
+    again, _, _ = _watch(tmp_path, {"hc": hc})
+    again.tick()
+    assert again.take_pages_owed()
+    again.tick()
+    assert not again.take_pages_owed()
 
 
 def test_wait_line_of_a_wait_that_came_back() -> None:
@@ -581,17 +644,15 @@ def test_a_read_that_fails_is_said_again_once_it_worked_in_between(tmp_path: Pat
 def test_a_session_left_unread_is_named_with_its_cause_and_the_others_stay(tmp_path: Path) -> None:
     """l-errors-r2: the watch says which session its runner could not read, and why, once."""
     from fr.commands.triage_kanban_cmd import runner_access
-    from fr_dispatch.protocols import Observations, SessionObservation
+    from fr_dispatch.protocols import SessionObservation
 
     item_b = f"{REPO}/run/batch-b"
     broken = [True]
 
     class Observer:
-        def observe_sessions(self, items: Any) -> dict[str, SessionObservation]:
+        def observe_sessions(self, items: Any) -> dict[str, SessionObservation | str]:
             seen = {i.id: SessionObservation(status="working", changed_at=T0) for i in items}
-            if not broken[0]:
-                return seen
-            return Observations({ITEM_A: seen[ITEM_A]}, {item_b: "no answer in time"})
+            return {**seen, item_b: "no answer in time"} if broken[0] else {**seen}
 
     clock, said = Clock(), Said()
     watch = SessionWatch(

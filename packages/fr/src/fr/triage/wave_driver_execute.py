@@ -409,8 +409,8 @@ class ExecuteMixin(DriverState):
 
     def _write_owed(self, *, backlog_only: bool = False) -> None:
         """Write the board and the pages: they show what the record says now, so a wait owes
-        them no more, unless one that shows waits could not be written: then the next pass,
-        a quiet one too, tries again (wait-alerts R8)."""
+        them no more, unless one that shows waits could not be written or published: then the
+        next pass, a quiet one too, tries again (wait-alerts R8)."""
         owed = self.watch is not None and self.watch.take_pages_owed()
         board = self._write_board()
         backlog = self._write_pages(False, backlog_only=backlog_only)
@@ -469,8 +469,8 @@ class ExecuteMixin(DriverState):
 
     def _write_board(self) -> bool:
         """Render the Batches page from what this pass left on disk (R11); whether it was
-        written. A board that cannot be written is one warning per distinct cause and never
-        changes the pass."""
+        written, and published where the scope publishes it. A board that cannot be written is
+        one warning per distinct cause and never changes the pass."""
         try:
             out, _ = self.ports.write_board(
                 self.scope,
@@ -494,8 +494,7 @@ class ExecuteMixin(DriverState):
                 )
             return False
         self.board_failures.clear()
-        self.ports.publish(self.scope, self.target, out, self.publish_failures)
-        return True
+        return self.ports.publish(self.scope, self.target, out, self.publish_failures)
 
     def _page_failed(self, key: str, exc: BaseException) -> None:
         """A page that cannot be written is one warning per distinct cause, and never changes

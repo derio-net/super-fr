@@ -1487,7 +1487,8 @@ def write_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=ci_none, stops=load_stops(target), present=present,
-        notes=[*backlog_notes, *reads.notes, *record_notes], rendered_at=now,
+        notes=[*backlog_notes, *reads.notes, *session_reads.failures, *record_notes],
+        rendered_at=now,
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
         gated=gated, reads=reads, waits=wait_rows(record, now),
     )  # fmt: skip

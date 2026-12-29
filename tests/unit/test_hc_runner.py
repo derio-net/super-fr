@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr_dispatch.protocols import Observations
 from fr_dispatch.registry import runner_units
 from fr_dispatch.testing import check_constructible, check_run_unit_contract, run_item
 from fr_herdr import _hc, hc_session, managed
@@ -1371,13 +1370,14 @@ def test_a_kindless_or_unknown_block_and_an_error_have_no_reason(
     assert (seen.status, seen.reason) == ("blocked", None)
 
 
-def test_an_item_whose_read_fails_is_left_out_and_the_others_stay(hc: FakeHc) -> None:
+def test_an_item_whose_read_fails_has_its_cause_and_the_others_stay(hc: FakeHc) -> None:
     broken, fine = _item(run_id="batch-broken"), _item(run_id="batch-fine")
     hc.get_errors[hcr.agent_name(broken.id)] = "timeout"
     _put(hc, fine, "omp-working.json")
     seen = HerdrCoreRunner().observe_sessions([broken, fine])
-    assert set(seen) == {fine.id}
-    assert isinstance(seen, Observations) and seen.unread == {broken.id: "hc error timeout"}
+    assert seen[broken.id] == "hc error timeout"
+    assert seen[fine.id].status == "working"
+    assert set(seen) == {broken.id, fine.id}
 
 
 @pytest.mark.parametrize(

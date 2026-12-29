@@ -586,24 +586,22 @@ class HerdrCoreRunner:
             item.id for item in items if observation_of(find_terminal(item.id)).background
         )
 
-    def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation]:
+    def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation | str]:
         """One `hc get` per item, read by `observation_of`; an item hc could not be asked
-        about is left out with its cause, so the others stay (spec
+        about has its cause instead, so the others stay (spec
         2026-12-batch-operator-wait-alerts). None read at all is a failed read: it raises."""
-        from fr_dispatch.protocols import Observations
-
-        seen: dict[str, SessionObservation] = {}
-        unread: dict[str, str] = {}
+        out: dict[str, SessionObservation | str] = {}
         for item in items:
             try:
                 info = find_terminal(item.id)
             except _hc.HcError as exc:
-                unread[item.id] = _hc.cause(exc)
+                out[item.id] = _hc.cause(exc)
                 continue
-            seen[item.id] = observation_of(info)
-        if unread and not seen:
-            raise _hc.HcError("; ".join(sorted(set(unread.values()))))
-        return Observations(seen, unread)
+            out[item.id] = observation_of(info)
+        causes = {v for v in out.values() if isinstance(v, str)}
+        if causes and all(isinstance(v, str) for v in out.values()):
+            raise _hc.HcError("; ".join(sorted(causes)))
+        return out
 
     def alert_orchestrator(self, scope_id: str, text: str) -> AlertDelivery:
         """Give *text* to scope *scope_id*'s orchestrator (`hc_alert`, spec

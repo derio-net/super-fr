@@ -540,6 +540,33 @@ def test_a_stop_that_cannot_save_the_last_outcome_says_so(
     assert "the outcome of the last notice was not saved" in said.kinds("transient")[-1]
 
 
+@pytest.mark.parametrize("saved", [False, True], ids=["still full", "room again"])
+def test_a_stop_with_no_thread_settles_an_outcome_that_was_not_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, saved: bool
+) -> None:
+    """l-errors-r14: `--once --yes`, the disk full between the send and its outcome's save."""
+    real, saves, room = act.save, [0], [False]
+
+    def save(state_dir: Path, record: act.Record) -> None:
+        saves[0] += 1
+        if saves[0] > 1 and not room[0]:
+            raise OSError(28, "No space left on device")
+        real(state_dir, record)
+
+    monkeypatch.setattr(act, "save", save)
+    hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
+    watch, _, said = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    assert len(orch.texts) == 1 and said.kinds("wait") == []
+    room[0] = saved
+    assert watch.stop()
+    warned = "the outcome of the last notice was not saved" in said.kinds("transient")[-1]
+    assert warned is not saved
+    wait = act.load(tmp_path)[0].batches["a"].waits[0]
+    assert (wait.delivery, wait.sending) == (("delivered", None) if saved else (None, "new"))
+
+
 def test_a_notice_that_arrives_while_the_stop_waits_is_saved_as_delivered(tmp_path: Path) -> None:
     """The watcher's thread has ended: the stop itself records the outcome, so the next start
     neither calls it unsure nor runs the alert command for it."""
@@ -802,6 +829,41 @@ def test_a_sender_thread_that_cannot_start_is_an_undelivered_notice(
     assert _until(lambda: len(orch.texts) == 1)  # tried again, in a thread that started
     assert watch.stop()
     assert "its thread did not start" in said.kinds("wait")[0]
+
+
+def test_an_alert_command_whose_thread_cannot_start_did_not_run_and_runs_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r18: the clock stands, so the thread after the send's is the command's."""
+    real, notices = threading.Thread.start, [0]
+
+    def start(self: threading.Thread) -> None:
+        if self.name == "fr-session-notice":
+            notices[0] += 1
+            if notices[0] == 2:
+                raise RuntimeError("can't start new thread")
+        real(self)
+
+    monkeypatch.setattr(threading.Thread, "start", start)
+    lost = act.Delivery("undelivered", "no live terminal is labelled", None)
+    hc, orch, alert = Runner({ITEM_A: _asks()}), Orchestrator(lost), AlertCommand()
+    said = Said()
+    watch = SessionWatch(
+        tmp_path, Clock(), None, _access(hc, orch), said, scope_id=SCOPE, interval=0.01,
+        alert_command=lambda: alert,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+
+    def alerted() -> bool:
+        entry = act.load(tmp_path)[0].batches.get("a")
+        return entry is not None and entry.waits[0].alerted == "new"
+
+    assert _until(alerted)
+    assert watch.stop()
+    assert [run[0] for run in alert.runs] == ["new"], "owed again, and run once"
+    (line,) = said.kinds("transient")
+    assert "the alert command did not run: its thread did not start" in line
 
 
 def test_a_clock_behind_a_waits_start_gives_the_first_level(tmp_path: Path) -> None:
