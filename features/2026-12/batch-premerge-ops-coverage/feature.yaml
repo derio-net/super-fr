@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: feat/batch-premerge-ops-coverage
+base: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
