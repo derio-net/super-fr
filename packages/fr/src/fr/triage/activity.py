@@ -20,7 +20,7 @@ no fact and ends no wait (R6). No field holds anything a session says (R17).
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -70,6 +70,7 @@ class Item(_Strict):
     id: str
     role: Role = "batch"
     runner: str | None = None
+    repo: str = ""
     workflow: str = ""
     group: str | None = None
     owes_from: AwareDatetime | None = None
@@ -325,7 +326,8 @@ def observe(
                 Entry(flight=flight) if old is None else old.model_copy(update={"flight": flight})
             )
     observed = {b: _observed(b, e, reads, now, changes) for b, e in entries.items()}
-    return Record(observed_at=now, batches=observed), tuple(changes)
+    final = tuple(replace(c, entry=observed.get(c.batch, c.entry)) for c in changes)
+    return Record(observed_at=now, batches=observed), final
 
 
 def open_waits(entry: Entry) -> tuple[Wait, ...]:
@@ -528,6 +530,14 @@ def stamp(at: datetime, now: datetime) -> str:
     """A time a person reads beside an age: the time of day, with the date when not today."""
     fmt = "%H:%M UTC" if at.date() == now.date() else "%Y-%m-%d %H:%M UTC"
     return at.strftime(fmt)
+
+
+def locator(seen: Seen | None) -> str:
+    """Where a person reads a session and the command that reaches it (R8)."""
+    if seen is None:
+        return "no tab known; no way to reach it known"
+    tab = f'tab "{seen.where}"' if seen.where else "no tab"
+    return f"{tab}; reach it: {seen.reach}" if seen.reach else f"{tab}; no way to reach it known"
 
 
 def fact_line(fact: Fact, now: datetime) -> str:

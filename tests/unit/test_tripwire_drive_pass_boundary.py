@@ -24,6 +24,9 @@ SOURCES = (
     COMMANDS / "triage_drive_loop.py",
     *sorted(TRIAGE.glob("wave_driver*.py")),
     TRIAGE / "operator_entries.py",
+    # the session watch runs beside the pass, inside drive.lock (wait-alerts R18): it never
+    # ends the driver, and reads its clock from its argument
+    TRIAGE / "session_watch.py",
 )
 # The driver's own modules: every time they write comes from the clock port.
 CLOCKED = tuple(s for s in SOURCES if s.parent == TRIAGE)
@@ -57,6 +60,7 @@ GUARDED_CLASSES = frozenset(
         "ExecuteMixin",
         "RecoveryMixin",
         "QueueMixin",
+        "SessionWatch",
     }
 )
 

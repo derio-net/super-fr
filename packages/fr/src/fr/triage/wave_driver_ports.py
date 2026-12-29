@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from fr.triage.queue_comment import CommentBook
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
+    from fr.triage.session_watch import SessionWatch
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
     from fr.triage.wave_queue import QueueAction, QueuePlan
     from fr.verification.lifecycle import Lifecycle
@@ -234,6 +235,7 @@ class DriverState(Protocol):
     fr_release: str | None
     pacer: Pacer | None
     pace: Pace | None
+    watch: SessionWatch | None
     _probed: dict[tuple[str, int, str, str, tuple[str, ...], bool], list[str]]
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...

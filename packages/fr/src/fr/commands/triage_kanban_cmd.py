@@ -17,8 +17,8 @@ import importlib.util
 import tempfile
 import time
 import webbrowser
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, get_args
@@ -50,7 +50,7 @@ from fr.commands.triage_cmd import (
     warn_nav,
 )
 from fr.commands.triage_cmd import fail as _fail
-from fr.triage import dwell, gitseam, pacing_state
+from fr.triage import activity, dwell, gitseam, pacing_state
 from fr.triage.batch import batch_item_id, batch_repo, batch_workflow, last_dispatch
 from fr.triage.batch_drive import (
     DEFAULT_WORKSPACE_PREFIX,
@@ -87,6 +87,7 @@ from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_c
 from fr.triage.quota import budget_from_json
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
+from fr.triage.session_watch import session_items
 from fr.triage.views import gated_unread_needs
 from fr.triage.waits import Role
 
@@ -253,23 +254,83 @@ def scope_args(
     return args
 
 
+def work_item(item: activity.Item) -> WorkItem:
+    """The run item a runner finds a session of `session_items` by."""
+    from fr_dispatch.work_item import WorkItem
+
+    return WorkItem(
+        id=item.id,
+        unit="run",
+        workflow=item.workflow,
+        repo=item.repo,
+        parent=None,
+        inputs=(),
+        payload={"group": item.group},
+        tracking=None,
+    )
+
+
 def _probes(judgements: Judgements, facts: Facts, prefix: str) -> dict[str, list[WorkItem]]:
-    """Each batch's session (its latest dispatch's runner) and each runner-started
-    close-out's (its own), as probe items grouped by runner name. A `hand` close-out
-    has no session and is never probed."""
+    """Every session of every batch (`session_watch.session_items`: its own, its fresh
+    conflict and archive-conflict sessions and a runner-started close-out's), as probe items
+    grouped by runner name. A `hand` close-out has no session and is never probed."""
     by_runner: dict[str, list[WorkItem]] = {}
     for batch in judgements.batches:
         repo = batch_repo(batch, facts)
         if repo is None:
             continue
-        dispatch, closeout = last_dispatch(batch), closeout_event(batch)
-        wanted = [(False, dispatch.runner)] if dispatch else []
-        if closeout is not None and closeout.runner != "hand":
-            wanted.append((True, closeout.runner))
-        for is_closeout, name in wanted:
-            probe = probe_item(repo, batch, closeout=is_closeout, prefix=prefix)
-            by_runner.setdefault(str(name), []).append(probe)
+        for item in session_items(repo, batch, prefix):
+            by_runner.setdefault(str(item.runner), []).append(work_item(item))
     return by_runner
+
+
+def seen_of(observation: Any) -> activity.Seen:
+    """A runner's `SessionObservation` as the record keeps it."""
+    return activity.Seen(
+        status=observation.status,
+        reason=observation.reason,
+        changed_at=observation.changed_at,
+        handle=observation.handle,
+        where=observation.where,
+        reach=observation.reach,
+        background=observation.background,
+    )
+
+
+_SEEN_STATUSES = frozenset(get_args(activity.Status))
+
+
+def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen]:
+    """What *runner* says of *probes*: each observation from a `SessionObserver`, else each
+    status with no reason and no time. Raising is a failed read."""
+    from fr_dispatch.protocols import SessionObserver
+
+    if isinstance(runner, SessionObserver):
+        return {k: seen_of(v) for k, v in runner.observe_sessions(probes).items()}
+    return {
+        k: activity.Seen(status=v if v in _SEEN_STATUSES else "unknown")
+        for k, v in runner.session_statuses(probes).items()
+    }
+
+
+def session_reader(name: str, loader: Callable[[str], Any] | None = None) -> activity.Reader | str:
+    """Runner *name*'s sessions for the session watch, or why it cannot say (spec
+    2026-12-batch-operator-wait-alerts). Loaded here, in the caller's thread; the reader
+    itself prints nothing and asks no preflight, as the driver's own status reads do."""
+    if importlib.util.find_spec("fr_dispatch") is None:
+        return "fr-dispatch is not installed"
+    from fr_dispatch.protocols import SessionInspector, SessionObserver
+
+    runner, reason = try_load(name, loader)
+    if runner is None:
+        return f"runner `{name}` could not be loaded ({reason})"
+    if not isinstance(runner, SessionObserver | SessionInspector):
+        return f"runner `{name}` cannot report session status"
+
+    def read(items: Iterable[activity.Item]) -> dict[str, activity.Seen]:
+        return _observe(runner, [work_item(i) for i in items])
+
+    return read
 
 
 @dataclass(frozen=True)
@@ -284,6 +345,9 @@ class SessionReads:
     # Item ids whose session is idle with background work (`SessionActivity`, spec
     # 2026-11-27-board-session-state R3); empty from a runner that cannot say
     background: frozenset[str] = frozenset()
+    # Each read session as the activity record keeps it (wait-alerts R8): the pages observe
+    # the record with these, in memory
+    observed: dict[str, activity.Seen] = field(default_factory=dict)
 
 
 def session_statuses(
@@ -321,12 +385,18 @@ def read_sessions(
         return SessionReads({}, [], {})
     if importlib.util.find_spec("fr_dispatch") is None:
         return SessionReads({}, ["fr-dispatch is not installed; session status is unavailable"], {})
-    from fr_dispatch.protocols import SessionActivity, SessionInspector, SessionNotes
+    from fr_dispatch.protocols import (
+        SessionActivity,
+        SessionInspector,
+        SessionNotes,
+        SessionObserver,
+    )
 
     statuses: dict[str, BoardStatus] = {}
     notes: list[str] = []
     said: dict[str, str] = {}
     background: set[str] = set()
+    observed: dict[str, activity.Seen] = {}
     for name, probes in sorted(by_runner.items()):
         runner, reason = try_load(name, loader)
         if runner is None:
@@ -349,7 +419,10 @@ def read_sessions(
                     "its sessions show unknown"
                 )
                 continue
-            found = runner.session_statuses(probes)
+            seen = _observe(runner, probes)
+            observed.update(seen)
+            found = {k: v.status for k, v in seen.items()}
+            background |= {k for k, v in seen.items() if v.background}
             if isinstance(runner, SessionNotes):
                 said.update(
                     {k: " ".join(str(v).split()) for k, v in runner.session_notes(probes).items()}
@@ -362,12 +435,16 @@ def read_sessions(
             continue
         for key, value in found.items():
             statuses[key] = value if value in _STATUSES else "unknown"
-        if not notes_only and isinstance(runner, SessionActivity):
+        if (
+            not notes_only
+            and isinstance(runner, SessionActivity)
+            and not isinstance(runner, SessionObserver)
+        ):  # an observer said it with each observation
             try:
                 background |= set(runner.session_background(probes))
             except Exception as exc:  # noqa: BLE001 - no background is a lost hint, never a failed render
                 notes.append(f"runner `{name}` could not read background work: {one_line(exc)}")
-    return SessionReads(statuses, notes, said, frozenset(background))
+    return SessionReads(statuses, notes, said, frozenset(background), observed)
 
 
 def local_ci_none(facts: Facts) -> tuple[frozenset[str], list[str]]:

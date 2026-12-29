@@ -60,6 +60,7 @@ from fr.triage.model import (
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
+from fr.triage.session_watch import publish_pass, summary_breakdown
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
 from fr.triage.wave_driver_reads import _closeout_head
@@ -275,6 +276,7 @@ class ExecuteMixin(DriverState):
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions if a.kind in ("held", "blocked", "warn")))  # fmt: skip
         self.last_queues, self.last_pass = list(plan.queues), plan
+        publish_pass(self, snap, plan, facts, carried)  # what the sessions do (wait-alerts R4)
         if carried:  # nothing was read live for them: no merge, close-out or archive (R10)
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions
@@ -337,6 +339,8 @@ class ExecuteMixin(DriverState):
                     continue
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
+                if did and action.kind == "dispatch":
+                    publish_pass(self, snap, plan, facts, carried, after_dispatch=True)
                 if self._cap_refused:  # refused before any write: a warning
                     action = replace(action, kind="warn")
                 self._cap_refused = False
@@ -359,13 +363,17 @@ class ExecuteMixin(DriverState):
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
-            self.ports.emit("pass", summary_line(summary))
+            self.ports.emit(
+                "pass", summary_line(summary, summary_breakdown(self, summary.in_flight))
+            )
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
         self._record_pass(paced, summary, releasing, unread)
         if self.yes:
             if paced is None or paced.kind != "essential":
+                if self.watch is not None:
+                    self.watch.take_pages_owed()  # these pages show what the record says now
                 self._write_board()  # an essential-only pass keeps the last board (R14)
                 self._write_pages(False)  # nor does it write the pages (R6)
         else:
@@ -388,11 +396,20 @@ class ExecuteMixin(DriverState):
 
     def _quiet_pass(self, paced: PassPlan) -> tuple[bool, Summary, list[str]]:
         """R9: nothing changed since the last planned pass, so nothing is collected,
-        read, planned or rendered; that pass's summary stands for this one."""
+        read or planned; that pass's summary stands for this one, with the breakdown of what
+        the sessions do now. A wait that opened or ended since the pages were written has them
+        written once, above the quota floor (wait-alerts R3, R8)."""
         self.failed_write = False
-        self.ports.emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged")
         assert self.pacer is not None and self.pacer.state.summary is not None
-        return False, Summary(**self.pacer.state.summary), []
+        summary = Summary(**self.pacer.state.summary)
+        now = summary_breakdown(self, summary.in_flight)
+        flight = f"; in flight {summary.in_flight} ({now})" if now else ""
+        self.ports.emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged{flight}")
+        essential = self.pace is not None and self.pace.essential
+        if self.yes and self.watch is not None and not essential and self.watch.take_pages_owed():
+            self._write_board()
+            self._write_pages(False, backlog_only=True)
+        return False, summary, []
 
     def _restart_sessions(self, facts: Facts, snap: Snapshot) -> None:
         """Restart idle sessions once per recorded runner, after every session this pass
@@ -507,7 +524,7 @@ class ExecuteMixin(DriverState):
                 )
         return self._pages_clone
 
-    def _write_pages(self, wave_finished: bool) -> None:
+    def _write_pages(self, wave_finished: bool, *, backlog_only: bool = False) -> None:
         """Re-render, after the board, every page whose inputs are on disk, in registry order
         (R6): Backlog and Issues, Origins (when `origins-facts.json` exists), Architecture
         (when `subsystems.yaml` exists) and History. A page that cannot be written is one
@@ -595,7 +612,7 @@ class ExecuteMixin(DriverState):
             ("history", write_history, True),
         ]
         for key, write, wanted in due:
-            if not wanted:
+            if not wanted or (backlog_only and key != "backlog"):
                 continue
             try:
                 write()

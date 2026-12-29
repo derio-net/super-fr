@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 from rich.markup import escape
@@ -64,6 +64,7 @@ from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
 
 if TYPE_CHECKING:
     from fr.triage.pacing import Pacer
+    from fr.triage.session_watch import SessionWatch
     from fr.triage.wave_driver import WaveDriver
 
 
@@ -595,6 +596,27 @@ def _supervise_drive(
     )
 
 
+def _watch_say(kind: str, line: str) -> None:
+    """The session watch's output: a wait's line, or a warning, each in the drive log too."""
+    if kind == "wait":
+        _emit("wait", line)
+        return
+    err_console.print(f"[yellow]warning:[/yellow] {escape(line)}", soft_wrap=True)
+    _log("transient", line)
+
+
+def _session_watch(target: Path, yes: bool) -> SessionWatch:
+    """The driver's session watch (spec 2026-12-batch-operator-wait-alerts): it reads each
+    runner through the drive's own loader, and without `--yes` it saves nothing (R19)."""
+    from fr.commands import triage_batch_cmd as batch
+    from fr.triage.session_watch import SessionWatch
+
+    def reader(name: str) -> Any:
+        return triage_kanban_cmd.session_reader(name, batch.load_runner)
+
+    return SessionWatch(target, batch._now, None, reader, _watch_say, write=yes)
+
+
 def _restart_line(cause: RestartCause) -> str:
     """R3: the restart line, naming its cause and what changed."""
     if cause.kind == "post_merge":
@@ -635,10 +657,16 @@ def _run_driver(
     with batch.drive_lock(drive_lock_dir(scope, dir_override)), drive_log_attached(log):
         if log is not None:
             batch._driver_started(driver, supervised_by)
+        # The watch lives inside drive.lock: started once it is taken, stopped on every way
+        # out before it is released. `--once` and plan mode look once, at the pass's end.
+        watch = driver.watch = _session_watch(target, yes)
+        if log is not None:
+            watch.start()
         try:
             with _sigterm_interrupts():
                 end = batch._host_loop(driver, once=once, interval=interval, pacer=pacer)
         except KeyboardInterrupt:  # Ctrl-C or SIGTERM: a clean stop too (p4-r4)
+            watch.stop()
             driver.release_lease()
             _log("stop", "interrupted: the driver stopped cleanly")
             if supervised_by is not None:  # its supervisor reads this as deliberate (R11)
@@ -646,6 +674,7 @@ def _run_driver(
             raise
         finally:
             batch._SUPERVISOR = None
+            watch.stop()
         if log is not None:
             _log("stop", f"the driver stopped (exit {end.code})")
         if once:

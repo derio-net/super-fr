@@ -786,7 +786,7 @@ def test_without_yes_a_pass_prints_its_plan_and_writes_nothing(
     code, out = _drive(tmp_path)  # loop mode, no --yes: one pass, then exit
     assert code == 0, out
     assert _lines(out, "dispatch") == ["dispatch b1: wave 1", "dispatch b2: wave 1"]
-    assert "in flight 2, merged 0, pending 0, closing 0" in out
+    assert "in flight 2 (2 unknown), merged 0, pending 0, closing 0" in out
     assert "re-run with --yes" in out
     assert runner.dispatched == [] and sleeps == []
     assert (tmp_path / "judgements.yaml").read_text() == before
@@ -807,7 +807,7 @@ def test_once_yes_dispatches_up_to_the_cap_with_one_line_each(
     assert "brief:" not in out  # dispatch_batch's own plan is not echoed
     assert _events(tmp_path, "b1") == ["dispatch"]
     assert _events(tmp_path, "b3") == []
-    assert _summary(out) == "in flight 2, merged 0, pending 1, closing 0"
+    assert _summary(out) == "in flight 2 (2 unknown), merged 0, pending 1, closing 0"
 
 
 def test_a_driven_dispatch_carries_its_waves_group(
@@ -2468,7 +2468,7 @@ def test_yes_pass_with_unreachable_origin_holds_the_repo_and_finishes(
     # too, and the pass reached its summary; a dispatch is not the probe here, because
     # it fetches and a failed fetch is fatal to the pass by design (gh#1025).
     assert not _opened(world), out  # the held repo's queue plans nothing
-    assert "in flight 2, merged 0, pending 0, closing 0" in out
+    assert "in flight 2 (2 wait for your approval), merged 0, pending 0, closing 0" in out
     assert out.count(f"held: {REPO} default branch unknown (") == 1, out
 
 
@@ -3974,7 +3974,7 @@ def test_a_dispatch_dropped_for_a_lost_claim_is_not_counted_in_flight(
     _state(tmp_path, world, _batch("b1", 1), _batch("b2", 2))
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b2"]
-    assert _summary(out) == "in flight 1, merged 0, pending 1, closing 0", out
+    assert _summary(out) == "in flight 1 (1 unknown), merged 0, pending 1, closing 0", out
     assert code == 0
 
 

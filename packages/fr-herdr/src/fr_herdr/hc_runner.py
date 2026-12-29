@@ -554,7 +554,7 @@ class HerdrCoreRunner:
         """What a blocked session needs: the kind alone for a question or a permission prompt,
         whose text never leaves the session (spec 2026-12-batch-operator-wait-alerts R17);
         else `status.kind` (or its state) and `status.msg`."""
-        notes = {}
+        notes: dict[str, str] = {}
         for item in items:
             info = find_terminal(item.id)
             seen = observation_of(info)

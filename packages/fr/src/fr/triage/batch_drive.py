@@ -1410,10 +1410,11 @@ def action_line(action: Action, outcome: str | None = None) -> str:
     return f"{action.kind} {action.batch}: {outcome or action.detail}"
 
 
-def summary_line(summary: Summary) -> str:
+def summary_line(summary: Summary, breakdown: str = "") -> str:
+    """The counts, the in-flight one with *breakdown*, what its sessions do (wait-alerts R3)."""
+    flight = f"in flight {summary.in_flight}" + (f" ({breakdown})" if breakdown else "")
     line = (
-        f"in flight {summary.in_flight}, merged {summary.merged}, "
-        f"pending {summary.pending}, closing {summary.closing}"
+        f"{flight}, merged {summary.merged}, pending {summary.pending}, closing {summary.closing}"
     )
     if summary.queued:
         line += f", queued {summary.queued}"
