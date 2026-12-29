@@ -269,12 +269,27 @@ def _unnamed(w: _Worker) -> bool:
 
 
 def _name(shown: list[_Worker]) -> None:
-    """Name the tab of each worker R4 allows, confirm it in the window, record `fr_tab`."""
+    """Name the tab of each worker R4 allows, confirm it in the window, record `fr_tab`.
+
+    The rule is checked again on a listing read just before the renames: a person may have
+    named the tab while fr waited for another worker. With no such read, nothing is renamed."""
+    candidates = [w for w in shown if _unnamed(w)]
+    if not candidates:
+        return
+    try:
+        now = _app.window()
+    except _app.WindowError as exc:
+        for w in candidates:
+            w.warnings.append(f"fr did not name its tab {w.tab!r}: {exc}")
+        return
     renamed: list[_Worker] = []
-    for w in shown:
+    for w in candidates:
+        fresh = placement(now, w.address, w.info.get("name"))
+        if fresh is None:
+            continue
+        w.where = fresh
         if not _unnamed(w):
             continue
-        assert w.where is not None
         try:
             _app.name_tab(w.where[1].id, w.tab)
         except _app.WindowError as exc:
