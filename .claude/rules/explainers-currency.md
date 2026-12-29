@@ -98,8 +98,12 @@ root; add one there only when no plainer word would do.
 
 `scripts/check-writing-standards.sh <blog-craft-dir>` holds the mapping and runs the
 checker over every page `.fr/docs.yaml` names; a FAIL fails it, warnings do not. CI's
-`site-build` job runs it against its pinned checkout. To run it locally, check out the
-pinned blog-craft as in the preview recipe below, then:
+`site-build` job runs it against its pinned checkout. Sentence length (including steps
+and page averages) is advisory. When you edit a page, check its warnings and split long
+sentences where that helps the reader. Leave unrelated pages alone. The next check
+reports any remaining warnings again, even on unchanged pages.
+
+To run it locally, check out the pinned blog-craft as in the preview recipe below, then:
 
 ```bash
 bash scripts/check-writing-standards.sh /tmp/bc

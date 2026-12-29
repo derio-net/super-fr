@@ -1,0 +1,3 @@
+reviewed: 2026-12-29
+pages:
+  docs/merge-protection.md: "The site-build job annotates sentence length warnings; CI triggers, request labels and required checks are unchanged."
