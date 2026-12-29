@@ -8,6 +8,8 @@ the requires-python floor (#1589).
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +47,26 @@ def test_plan_job_restores_the_cache_falls_back_and_uploads_one_artifact() -> No
     assert ".test_durations" in _steps_text("plan")
     upload = next(s for s in plan["steps"] if "upload-artifact" in str(s.get("uses", "")))
     assert upload["with"]["name"] == "durations-plan"
+
+
+@pytest.mark.parametrize(
+    ("cached", "chosen"),
+    [(None, "committed"), (1, "committed"), (2, "cached"), (3, "cached"), ("torn", "committed")],
+)
+def test_plan_job_takes_the_cache_unless_the_committed_file_holds_more_tests(
+    tmp_path: Path, cached: int | str | None, chosen: str
+) -> None:
+    """The cache stood still for days while main's pushes ran no shards; the split it gave
+    pushed one shard over its time limit."""
+    step = next(s for s in JOBS["plan"]["steps"] if "durations-plan.json" in str(s.get("run", "")))
+    (tmp_path / ".test_durations").write_text(json.dumps({"committed::0": 1.0, "committed::1": 1}))
+    if cached is not None:
+        (tmp_path / "cache").mkdir()
+        text = json.dumps({f"cached::{i}": 1.0 for i in range(cached)}) if cached != "torn" else "{"
+        (tmp_path / "cache" / "test-durations.json").write_text(text)
+    subprocess.run(["bash", "-e", "-o", "pipefail", "-c", step["run"]], cwd=tmp_path, check=True)
+    plan = json.loads((tmp_path / "plan" / "durations-plan.json").read_text())
+    assert {k.split("::")[0] for k in plan} == {chosen}
 
 
 def test_test_job_splits_seven_ways_by_the_plans_file() -> None:
