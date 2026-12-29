@@ -879,3 +879,12 @@ result: proof
 reason: mode granted; one checkout of the batch branch; HEAD unchanged; shell ran; the Edit refused before is now allowed, then undone; origin github.com; session id prefix 01Rr, length 32
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-start-worker-2 created=2026-12-29T19:21:29+00:00 -->
+### op-start-worker-2 · op · op start-worker: proof
+
+op: start-worker
+result: proof
+reason: New session on the batch branch, fr 11.13.0 from the pre-release; ended BLOCKED with a grant request; all 3 hook copies have the grant check; test Edit refused; nothing changed
+phase: pre-merge
+attested_by: operator
