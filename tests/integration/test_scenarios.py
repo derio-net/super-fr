@@ -231,6 +231,80 @@ def test_operator_waits_live_refuses_and_touches_no_core_it_did_not_create(
     assert not [c for c in calls if c.split()[:1] in (["run"], ["send"], ["keys"], ["label"])]
 
 
+def test_herdr_core_visible(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: workers shown in named tabs by dispatch and every driver pass, kept off,
+    parked and crashed, with no window, against a stub hc and a stub herdr-app."""
+    _scenario("herdr-core-visible", installed, tmp_path)
+
+
+def test_herdr_visible_live_without_herdr_app_is_owed_and_starts_nothing(tmp_path: Path) -> None:
+    """The live walk never passes without a window: with no herdr-app on PATH it says the walk
+    is owed, exits 3 and runs no hc (a stub hc here records any call)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "hc-calls"
+    for name in ("hc", "omp"):
+        stub = bin_dir / name
+        stub.write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\n')
+        stub.chmod(0o755)
+    env = {"PATH": f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin", "HOME": str(tmp_path)}
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "herdr-visible-live.sh")],
+        cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, start_new_session=True,
+        capture_output=True, text=True, timeout=30,
+    )  # fmt: skip
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert "OWED" in done.stdout and "no herdr-app on PATH" in done.stdout
+    assert "ok: herdr-visible-live" not in done.stdout
+    assert not calls.exists(), calls.read_text()
+
+
+def test_herdr_visible_live_refusing_a_core_deletes_nothing_it_did_not_make(
+    tmp_path: Path,
+) -> None:
+    """p1-r6: a walk that refuses the core it reaches (not new and empty) stops nothing and
+    removes only its own scratch folder, never a folder an inherited `world` names."""
+    import shutil
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    status = '{"core": {"id": "c0ffee"}, "live": 3, "finished": 1, "uptime_ms": 86400000}'
+    stubs = {
+        "hc": f'echo "hc $*" >> "{calls}"\n[ "$1 $2" = "server status" ] && echo \'{status}\'',
+        "herdr-app": f'echo "herdr-app $*" >> "{calls}"',
+        "omp": "exit 0",
+        "fr": "exit 0",
+        "launchctl": "echo Aqua",
+    }
+    for name, body in stubs.items():
+        (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+        (bin_dir / name).chmod(0o755)
+    for tool in ("jq", "git"):
+        found = shutil.which(tool)
+        assert found, tool
+        (bin_dir / tool).symlink_to(found)
+    keep = tmp_path / "operators-world"
+    keep.mkdir()
+    (keep / "precious").write_text("x")
+    fixture = tmp_path / "fixture"
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin", "HOME": str(tmp_path),
+        "DISPLAY": ":0", "world": str(keep),
+    }  # fmt: skip
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "herdr-visible-live.sh")],
+        cwd=fixture, env=env, stdin=subprocess.DEVNULL, start_new_session=True,
+        capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "not new and empty" in done.stderr, done.stderr
+    assert (keep / "precious").exists(), "the walk removed a folder it did not make"
+    assert "hc server stop" not in calls.read_text()
+    assert "herdr-app" not in calls.read_text()
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -342,15 +416,19 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-core-sessions",
         "herdr-core-restart",
         "herdr-core-recover",
+        "herdr-core-visible",
+        "herdr-visible-live",
         "operator-waits",
         "operator-waits-live",
         "omp-stamps",
         "omp-extension",
         "omp-install",
         "omp-readers",
+        "usage-unpriced-reasons",
         "session-evidence",
         "review-fix-check",
         "review-fix-check-refused",
+        "review-unusual-unrelated",
         "review-rounds-limit",
         "review-resumed-reviewer",
         "review-upgrade-in-flight",
@@ -1032,6 +1110,12 @@ def test_review_fix_check_refused(installed: Path, tmp_path: Path) -> None:
     _scenario("review-fix-check-refused", installed, tmp_path)
 
 
+def test_review_unusual_unrelated(installed: Path, tmp_path: Path) -> None:
+    """Rows review-unusual-unrelated-holds and review-slips-stay-curable (spec
+    2026-12-batch-review-unrelated R1 to R6)."""
+    _scenario("review-unusual-unrelated", installed, tmp_path)
+
+
 def test_review_rounds_limit(installed: Path, tmp_path: Path) -> None:
     """Row review-rounds-end-with-the-operator (spec 2026-12-batch-review-convergence R6-R8)."""
     _scenario("review-rounds-limit", installed, tmp_path)
@@ -1117,6 +1201,12 @@ def test_omp_readers(installed: Path, tmp_path: Path) -> None:
     """Rows omp-subagent-dispatch, omp-session-store-evidence, omp-usage-and-bindings (spec
     2026-12-15-omp-harness R12, R14-R16)."""
     _scenario("omp-readers", installed, tmp_path)
+
+
+def test_usage_unpriced_reasons(installed: Path, tmp_path: Path) -> None:
+    """Rows usage-missing-price-explained, usage-price-recoverable and
+    usage-partial-price-withheld (spec 2026-12-batch-cloud-cost-diagnostics R1-R10)."""
+    _scenario("usage-unpriced-reasons", installed, tmp_path)
 
 
 def test_session_evidence(installed: Path, tmp_path: Path) -> None:

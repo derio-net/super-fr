@@ -69,14 +69,15 @@ if TYPE_CHECKING:
     from fr.triage.wave_queue import QueueAction, QueuePlan
     from fr.verification.lifecycle import Lifecycle
 
-SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
+SessionKind = Literal["closer", "inspector", "messenger", "restarter", "presenter"]
 
 
 class RunnerLike(Protocol):
     """The runner methods the driver calls on every runner; a work item is `Any` here,
     because the runner's own type for it lives in `fr_dispatch`. The session methods
     are called only after `DriverPorts.session_supports` answered yes, which narrows the
-    runner to `CloserLike`, `InspectorLike`, `MessengerLike` or `RestarterLike`."""
+    runner to `CloserLike`, `InspectorLike`, `MessengerLike`, `RestarterLike` or
+    `PresenterLike`."""
 
     name: str
 
@@ -113,6 +114,13 @@ class RestarterLike(Protocol):
     def restart_idle(self, *, exclude: Sequence[str] = ()) -> Any: ...
 
 
+class PresenterLike(Protocol):
+    """`fr_dispatch.protocols.SessionPresenter`, as the driver calls it: each item's
+    `SessionView` (visible, handle, tab, space, reason, warnings) by item id."""
+
+    def show_sessions(self, items: Sequence[Any]) -> Mapping[str, Any]: ...
+
+
 class SessionSupports(Protocol):
     """Whether a session object implements the named `fr_dispatch` protocol; a yes
     narrows it to that protocol's structural copy above."""
@@ -125,6 +133,8 @@ class SessionSupports(Protocol):
     def __call__(self, session: object, kind: Literal["messenger"], /) -> TypeIs[MessengerLike]: ...
     @overload
     def __call__(self, session: object, kind: Literal["restarter"], /) -> TypeIs[RestarterLike]: ...
+    @overload
+    def __call__(self, session: object, kind: Literal["presenter"], /) -> TypeIs[PresenterLike]: ...
     def __call__(self, session: object, kind: SessionKind, /) -> bool: ...
 
 
@@ -212,6 +222,7 @@ class DriverState(Protocol):
     _restart: dict[str, Any]
     _pass_started: datetime
     _queue_warned: dict[str, set[tuple[str, str]]]
+    _tabs_said: dict[str, set[str]]
     queue_only: bool
     _queue_admitted: dict[str, Admitted]
     last_queues: list[QueuePlan]

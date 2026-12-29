@@ -84,7 +84,7 @@ steps:
   deliver: {state: pending}
 driver: standalone
 YAML
-  printf 'schema_version: 2\nrun: %s\ncaptures: []\n' "$1" > "$ART/usage/$1.yaml"
+  printf 'schema_version: 3\nrun: %s\ncaptures: []\n' "$1" > "$ART/usage/$1.yaml"
 }
 land() {      # what is in the tree, as the merge of a pull request from <branch>
   git checkout -q -b "$1" && git add -A && git commit -qm "$1" && git checkout -q main \

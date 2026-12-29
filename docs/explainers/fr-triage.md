@@ -436,7 +436,8 @@ each with its age: it waits for your answer, works (with the run's step), runs C
 merge queue, and so on. Each open wait for your answer is a row under **Needs you now**, with the
 batch, its issues, the tab to read, the command that reaches the session, its age, and the
 last notice to the orchestrator. When the scope's `alert` command failed for the wait, the row
-and the card end with `; the alert command failed: <cause>`. The driver tells the orchestrator
+and the card end with `; the alert command failed: <cause>`. On herdr-core, the row also says
+when no Herdr tab shows the worker, or when fr cannot tell. The driver tells the orchestrator
 at once, after 5 minutes and after 15 minutes.
 [fr-wave-driver](fr-wave-driver.md#what-does-each-batch-in-flight-do) lists the facts, and
 [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how a notice is given.

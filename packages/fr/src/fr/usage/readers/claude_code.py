@@ -8,8 +8,19 @@ records still contribute their tool_use blocks) and `_is_real_model` (a
 
 Dollars are the harness's own: the LAST `cost-state` record of the main
 transcript (`totalCostUSD`, `modelUsage[*].costUSD`), which covers the whole
-session, subagents included. A session with no `cost-state` has `source:
-none` — its tokens are real, its dollars unknown.
+session, subagents included. Claude Code writes one when a session exits and
+another after each resume. A price record carries no time, so "last" and
+"after" are file order.
+
+A session without such a price has `source: none` and names why
+(`Cost.missing`, super-fr#2288): no `cost-state` at all (`no-price-record`);
+a last one whose total is not a number (`price-unusable`); a new main-thread
+message by a real model after it (`price-incomplete`: the record covers only
+part of the session, and the next exit may price it); or the harness flagged a
+model it could not price (`hasUnknownModelCost`, `model-unpriced`). A message id
+first seen before the record is a copy, and a `<synthetic>` filler served
+nothing: neither is work. Work only a subagent did after the record, with no
+main-thread message after it, is not seen. Tokens are kept in full either way.
 """
 
 from __future__ import annotations
@@ -97,14 +108,33 @@ def _messages(
     return out
 
 
+def _work_after(records: list[dict[str, Any]], index: int) -> bool:
+    """Does a new message by a real model start after `records[index]`?
+
+    The same grouping and model test the token count uses: a group's first
+    record is where its message id was first seen."""
+    position = {id(record): i for i, record in enumerate(records)}
+    return any(
+        position[id(first)] > index and telemetry._is_real_model(first["message"].get("model"))
+        for first, _usage, _blocks in telemetry.message_groups(records)
+    )
+
+
 def _cost(records: list[dict[str, Any]]) -> Cost:
-    states = [r for r in records if r.get("type") == "cost-state"]
-    if not states:
-        return Cost()
-    state = states[-1]
+    last = next(
+        (i for i in range(len(records) - 1, -1, -1) if records[i].get("type") == "cost-state"),
+        None,
+    )
+    if last is None:
+        return Cost(missing="no-price-record")
+    state = records[last]
     total = state.get("totalCostUSD")
     if not isinstance(total, int | float) or isinstance(total, bool):
-        return Cost()
+        return Cost(missing="price-unusable")
+    if _work_after(records, last):
+        return Cost(missing="price-incomplete")
+    if state.get("hasUnknownModelCost") is True:
+        return Cost(missing="model-unpriced")
     by_model: dict[str, float] = {}
     usage = state.get("modelUsage")
     for model, figures in usage.items() if isinstance(usage, Mapping) else ():

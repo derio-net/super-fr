@@ -299,11 +299,49 @@ resolve. It records a finding as fixed only when a checker said so.
 - **A `review-findings` block that fr cannot parse:** fr names it, and refuses another round over
   the same commits. That checker must give its whole answer again. If you cannot resume it,
   abandon and reissue the review.
-- **A changed file that belongs to no named finding:** this voids the review. Take the change
-  back, or abandon and reissue the review.
-- **A change called unrelated, when fr cannot tell which file is meant:** the round is held until
-  that same checker corrects its answer. No other checker's answer replaces it. The other ways on
-  are the same two.
+- **A changed file given to no finding:** this voids the review. When the checker only forgot
+  the file, send it back to the round for a corrected answer. When the change also fixes a finding
+  the round did not name, open a round that names that one too; fr prints the command. Otherwise
+  take the change back, or abandon and reissue the review.
+- **A changed file called unrelated:** when fr can read the block and `unrelated:` names the file,
+  this voids the review. When fr cannot tell which file is meant, or cannot read the block, the
+  round is held. Both are a warning, see below.
+
+The value of `unrelated:` is on its line, or on the lines after it:
+
+- after an empty `unrelated:`, one path or a comma-separated list per line, with or without a
+  list dash;
+- after `unrelated: none`, list items only.
+
+It ends at a line with a `|` and at the next `from:`, `to:` or `unrelated:`.
+
+The word "unrelated" belongs only on that line. Anywhere else in a block that is no valid answer,
+it holds the round. A block that fr cannot parse is no valid answer. Neither is one that leaves out
+a commit of the round or misspells it. A block that fr cannot parse is
+about this round when it names the last commit of the round. Without that commit, it is about
+another round when its `from:`, `to:` or `commits:` line, or a range, names another commit. Then it
+does not hold this round.
+
+A changed file whose path holds the word, such as `src/unrelated.py`, does not hold the round.
+Write it as the brief lists it. The brief uses double quotes where the bare name could be read as
+words, as in `"src/my unrelated file.py"`.
+
+A warning stands until one of these happens:
+
+- the same checker gives a valid answer to the round;
+- the change is taken back;
+- the review is reissued.
+
+A newer answer of that checker does not take it back when it is malformed or about another commit.
+Another checker's answer does not take it back either. fr reads warnings from the checker's
+transcript. When that is lost, the warning is lost too. For a checker that warned of nothing, its
+newest answer decides.
+
+One case is different. The checker may call a file unrelated because the round did not name the
+finding that the file fixes. When that voids the review, fr prints the command for a round that
+names it too. In that round a checker judges every file again. fr does not offer this for a round
+that is only held. It also does not offer it when another checker's warning holds the round, or
+when the change holds a merge commit.
 
 fr must be able to read the checker's return. On Hermes, and wherever fr can read no session
 of the review, `fr run fix-check` is refused. Changed code then needs a whole new review:

@@ -1,0 +1,4 @@
+reviewed: 2026-12-28
+pages:
+  docs/reference/workflow-shapes.md: "still true after fr run cost says why a price is missing; the page describes no cost output, and no step, shape or cursor field changed"
+  docs/explainers/fr-isolation.md: "still true after a session binding also keeps when it was first made: gc still reads the latest activity, and no command or boundary changed"

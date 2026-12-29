@@ -119,7 +119,10 @@ def session_items(
     owes_from: Callable[[bool], datetime | None] = lambda closeout: None,
 ) -> tuple[Item, ...]:
     """Every session of *batch*: its own (its latest dispatch's runner), its fresh conflict
-    and archive-conflict sessions, and a close-out a runner started (a `hand` one has none).
+    and archive-conflict sessions, and a close-out a runner started (a `hand` one has none):
+    the sessions `session_tabs.pass_items` shows, on the same runners, so a fresh session
+    whose event names no runner (an archive conflict after a `hand` close-out) is on the
+    dispatch's.
     *owes_from(closeout)* is when an idle one of them owes work."""
     group = wave_group(prefix, batch.wave)
     workflow = batch_workflow(batch)
@@ -136,13 +139,15 @@ def session_items(
         )
 
     out: list[Item] = []
-    if (dispatch := last_dispatch(batch)) is not None:
+    dispatch = last_dispatch(batch)
+    if dispatch is not None:
         out.append(item(batch_item_id(repo, batch.id), "batch", dispatch.runner, owes_from(False)))
     event = closeout_event(batch)
     if event is not None and event.runner != "hand":
         closeout = event_item_id(repo, batch.id, event)
         out.append(item(closeout, "closeout", event.runner, owes_from(True)))
-    for item_id, runner in fresh_sessions(repo, batch):
+    for item_id, recorded in fresh_sessions(repo, batch):
+        runner = recorded or (dispatch.runner if dispatch is not None else None)
         if runner is not None:
             role: activity.Role = "conflict" if "/run/conflict-" in item_id else "archive-conflict"
             out.append(item(item_id, role, runner, None))

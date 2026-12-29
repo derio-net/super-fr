@@ -658,6 +658,40 @@ def test_a_last_commit_that_only_took_a_file_away_is_expected(repo: Path) -> Non
     assert "dates each file the plan still has by its own last commit" in line
 
 
+def _journaled(repo: Path, at: int) -> None:
+    """The open plan's journal, written at *at*: outside the plan's directory in the old
+    layout, inside it after the conversion."""
+    path = f"features/feat__open/{FR}/journals/plans/{OPEN}.md"
+    sha = old.commits(
+        repo, "refs/heads/journal", [(at, {path: old.journal(OPEN, "one")})], parent=tip(repo)
+    )
+    git(repo, "update-ref", "refs/remotes/origin/fr", sha)
+    git(repo, "update-ref", "-d", "refs/heads/journal")
+
+
+def test_a_journal_that_joins_the_plans_directory_dates_it_later(repo: Path) -> None:
+    """The conversion puts the plan's journal in the plan's directory, so an entry written
+    after the plan's own last commit is the directory's last change."""
+    journaled_at = FILES_AT + 3600
+    _journaled(repo, journaled_at)
+
+    said = asked(repo, made(repo))
+
+    assert said.problems == ()
+    (line,) = [e for e in said.expected if OPEN in e]
+    assert _active(FILES_AT) in line and _active(journaled_at) in line
+
+
+@pytest.mark.parametrize("off", [900, -900], ids=["later", "earlier"])
+def test_a_journal_explains_no_other_date_than_its_own(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, off: int
+) -> None:
+    _journaled(repo, FILES_AT + 3600)
+    _activity(monkeypatch, FILES_AT, FILES_AT + 3600 + off)
+    said = asked(repo, made(repo), "_debts", monkeypatch)
+    assert len(said.problems) == 1 and OPEN in said.problems[0], said.problems
+
+
 @pytest.mark.parametrize("new_at", [FILES_AT + 1800, FILES_AT - 1800], ids=["later", "earlier"])
 def test_a_conversion_that_dates_the_plan_otherwise_than_its_files_is_a_difference(
     repo: Path, monkeypatch: pytest.MonkeyPatch, new_at: int

@@ -24,7 +24,7 @@ The numbers are not yours to compute. `fr usage` reads the harness store, classi
 | `fr usage compare --before <date\|timestamp\|run> --after <date\|timestamp\|run>` | two sets of runs from the committed usage files, cursors and plan journals: phases, turns, main and subagent cache-read and output, cost (and how many runs were priced), review findings per phase, re-opened findings; per-run rows plus per-set medians and `n`; `--steps` adds the main session's per-step turns, tokens, cost and $/turn |
 
 `collect` and `report` read a run cursor and the harness store and write only under
-the cache; `report` reads any uncollected session live. `compare` reads committed
+the cache; `report` reads live any session not collected yet, or collected without a price. `compare` reads committed
 files and writes nothing. Pass `--repo <path>` when the cursor lives in another checkout.
 
 ## Choosing what to compare

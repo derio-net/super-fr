@@ -313,6 +313,10 @@ question or a permission prompt, and since when. It never reports what the sessi
 `OrchestratorAlerter` gives a notice to the orchestrator when a worker waits for an answer.
 The `herdr-core` runner implements both (see
 [Waits and notices](../herdr-control-sessions.md#waits-and-notices)).
+`SessionPresenter` puts each session where the operator can see it and says whether that
+worked (`show_sessions(items)`, a `SessionView` for each). The herdr-core runner shows its
+workers in Herdr tabs ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)).
+Showing never changes a dispatch, an adoption or a replacement.
 
 [`fr hosts check`](../stations.md) reads a runner without starting it. So a runner declares
 `capabilities` on its class, and may declare `harnesses` there: the harnesses it can start,

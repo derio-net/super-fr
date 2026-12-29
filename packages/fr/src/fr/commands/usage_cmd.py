@@ -145,13 +145,21 @@ def collect(
 
 
 def _load(harness: str, session: str, env: Mapping[str, str]) -> UsageRecord:
-    cached = cache_root(env) / harness / f"{session}.json"
-    if cached.is_file():
+    """The cached copy when it has dollars. Otherwise a live reading, priced or
+    not: a cache written by an older fr has no reason, and one taken before a
+    resume has an old one (super-fr#2288, R7). The cache is kept only when the
+    session can no longer be read."""
+    path = cache_root(env) / harness / f"{session}.json"
+    cached: UsageRecord | None = None
+    if path.is_file():
         try:
-            return UsageRecord.model_validate_json(cached.read_text())
+            cached = UsageRecord.model_validate_json(path.read_text())
         except ValueError:
-            pass
-    return read_session(harness, session, env)
+            cached = None
+    if cached is not None and cached.unavailable is None and cached.cost.usd is not None:
+        return cached
+    live = read_session(harness, session, env)
+    return cached if cached is not None and live.unavailable is not None else live
 
 
 @usage_app.command("report")
@@ -165,7 +173,7 @@ def report(
         Path | None, typer.Option("--output", "-o", help="Write here instead of stdout.")
     ] = None,
 ) -> None:
-    """Render collected usage (reading live for any session not yet collected)."""
+    """Render collected usage (reading live any session not collected yet, or without a price)."""
     _require_host(repo)
     _check_harness(harness)
     if fmt not in ("table", "html"):

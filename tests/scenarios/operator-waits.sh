@@ -24,7 +24,10 @@ scenario_require_fresh_repo
 mkdir -p "$work/bin" "$SCENARIO_STATE"
 export SCENARIO_PY="$(candidate_python)" SCENARIO_HELPER="$here/fixtures/operator-waits.py"
 printf '#!/bin/sh\nexec "$SCENARIO_PY" "$SCENARIO_HELPER" "$@"\n' > "$work/bin/hc"
-chmod +x "$work/bin/hc"
+# The stub herdr-app: a window that is never open, so no test reaches the operator's own.
+printf '#!/bin/sh\necho "herdr-app $*" >> "$HC_STUB_STATE.app"\necho "herdr-app: no Herdr window at stub" >&2\nexit 1\n' \
+  > "$work/bin/herdr-app"
+chmod +x "$work/bin/hc" "$work/bin/herdr-app"
 export PATH="$work/bin:$PATH"
 "$SCENARIO_PY" "$SCENARIO_HELPER" walk > "$work/walk.out"
 cat "$work/walk.out"
@@ -61,6 +64,7 @@ git checkout -q -B main && git add -A && git commit -qm seed && git push -q orig
   git fetch -q origin && git remote set-head origin main || fail "seed main"
 git push -q origin main:feat/batch-asks || fail "the batch branch"
 quiet_clone "$config"   # the batch engine serves only a repo off the `repo` placement
+[ ! -e "$HC_STUB_STATE.app" ] || fail "the session watch alone asked the Herdr window"
 rm -f "$HC_STUB_STATE" "$HC_STUB_STATE.calls"
 "$SCENARIO_PY" "$SCENARIO_HELPER" drive-world "$drive_state" "$bare" "$config"
 drive=(fr triage batch drive --repo "$repo" --dir "$drive_state" --checkout "$repo=$PWD")
@@ -88,6 +92,12 @@ refuse_grep "warning: session watch" "$out" "the session watch had nothing to wa
 expect_grep " stop interrupted: the driver stopped cleanly" "$(cat "$drive_state/drive.log")" \
   "the driver's own stop"
 expect_grep "waits for your answer" "$(cat "$drive_state/batches.html")" "the card shows the wait"
+expect_grep "session blocked: question; fr cannot tell whether a Herdr tab shows it" \
+  "$(cat "$drive_state/batches.html")" "the card's hint says the worker may be hidden"
+expect_grep "waits for your answer .*question.* 1[67]m; .*fr cannot tell whether a Herdr tab shows it" \
+  "$(cat "$drive_state/backlog.html")" "one row has the wait's age and the hidden note"
+expect_grep "^warning: .*batch-asks is not visible in a Herdr tab: no Herdr window is open" "$out" \
+  "the drive's own show step ran"
 "$SCENARIO_PY" "$SCENARIO_HELPER" drive-check "$drive_state"
 
 if grep -rqF "$text" "$work/state" "$work/walk.out" "$work/out.log" "$work/notices.out" \

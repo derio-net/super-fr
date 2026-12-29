@@ -343,6 +343,53 @@ def test_the_watch_works_through_a_pass_that_fails(
     assert seen_during_backoff == [True]
 
 
+class Showing(Observing):
+    """A runner that is watched and also shows its workers, which fails each time."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.shown: list[list[str]] = []
+
+    def show_sessions(self, items: Any) -> dict[str, Any]:
+        self.shown.append([i.id for i in items])
+        raise RuntimeError("no window")
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["quiet", "failing"])
+def test_every_pass_shows_its_workers_beside_the_watch(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: Any,
+    monkeypatch: Any,
+    fails: bool,
+) -> None:
+    """Both steps run on a quiet pass and after one that failed, each soft: a show that fails
+    costs one warning and takes away neither the breakdown, the owed pages nor the pass's own
+    error."""
+    showing = Showing()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: showing)
+    _pr_open(world, tmp_path)
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    rig = _rig(monkeypatch, world, Meter())
+    rig.stop_after = 2
+    if fails:
+        rig.fail_after_write = ["the forge broke"]
+    else:
+        _settled(tmp_path, rig)
+    showing.seen[B1] = ASKS
+
+    _, out = rig.drive(tmp_path)
+
+    assert showing.shown == [[B1], [B1]], out
+    assert " ".join(out.split()).count("could not show its workers: RuntimeError: no window") == 1
+    assert _open_wait(tmp_path, "b1")
+    assert ("the forge broke" in out) is fails
+    waits = [f"in flight 1 (1 wait for your answer, longest {n}m)" for n in (7, 9)]
+    assert _summaries(out) == (waits[1:] if fails else waits), out
+    assert rig.boards == rig.pages >= 1, out  # the notice's outcome may owe them once more
+
+
 def test_the_watch_works_through_a_pass_that_never_ends(
     tmp_path: Path, world: World, checkout: DriveCheckout, observing: Observing, monkeypatch: Any
 ) -> None:

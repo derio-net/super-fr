@@ -342,10 +342,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     its one runner loader are arguments, the seam the tests and both operator-waits
     scenarios use. It reads runners through the optional `SessionObserver` and
     `OrchestratorAlerter` (`fr_dispatch.protocols`), converted at the soft point in
-    `triage_kanban_cmd`; `fr_herdr.hc_alert` finds the orchestrator and types only into an empty
-    box. The record, the notices and the log hold no session's text, nor do the pages for a
-    herdr-core question; a cloud session's **Session blocked** row on the Backlog does hold the
-    text the cloud gives (`session_notes`).
+    `triage_kanban_cmd`; that read never runs `herdr-app` (only a page's `session_notes` reads
+    the window, and a wait's row takes the hidden note from it). `session_items` and
+    `session_tabs.batch_sessions` must name the same sessions. `fr_herdr.hc_alert` finds the
+    orchestrator and types only into an empty box. The record, the notices and the log hold no
+    session's text, nor do the pages for a herdr-core question; a cloud session's **Session
+    blocked** row on the Backlog does hold the text the cloud gives (`session_notes`).
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
     `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
     `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads
@@ -812,6 +814,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
   managed OpenCode lifecycle/restart adapter as well as Claude resume. Host-local
   descriptors/locks live in `fr_herdr.managed`, safe input in `fr_herdr.opencode`.
   Operator notes: `docs/herdr-control-sessions.md`, `packages/fr-herdr/README.md`.
+  `fr_herdr._app` is the one `herdr-app` seam (only `ls` and `do tab.rename`); tests never
+  reach the real window (`tests/conftest.py` points `_app.PROGRAM` nowhere). A live walk
+  against real hc and Herdr (`tests/scenarios/herdr-visible-live.sh`) starts its own core and
+  window and refuses the operator's.
   Optional `SessionReplacer` supports in-place Claude/OpenCode and model-only
   fresh replacement. Pending checkpoints exclude restart until explicit repair;
    installed synthetic scenarios are not evidence of the operator-owned live walk.

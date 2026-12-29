@@ -256,6 +256,17 @@ Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-aler
   `delivered`, `undelivered` with a reason, or `uncertain` with a reason. It never raises for
   a refusal.
 
+`SessionPresenter` has one method, `show_sessions(items)`. It puts each item's live session
+where the operator can see it and returns a `SessionView` for each. The view has the handle,
+whether the session is visible, and its tab and space. It gives the reason when the session is
+not visible. An item with no live session is left out, and a command says so for its own
+batch. `batch dispatch`, `adopt` and `replace` call it after they save their event. The wave
+driver calls it at the end of every `--yes` pass that holds the lease. A pass that cannot
+fetch the state or take the lease shows nothing. A failure to show never changes what the
+command or the pass did. The herdr-core
+runner implements it with Herdr tabs
+([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)).
+
 `fr hosts check` reads three things off the runner's class. It does not build the runner.
 
 - `capabilities`, which every runner declares.

@@ -650,7 +650,11 @@ first resolve a new host makes. fr commits the file beside the cursor. Under
 `repo` it archives it with the cursor; under quiet the close-out writes the
 repriced figures to the feature's `after-merge/` directory. It holds figures per
 session, per model and per step,
-with dollars where the harness reports them. It holds no hostname, path or
+with dollars where the harness reports them. When a Claude Code session has
+tokens but no dollars, the file also keeps the reason: for example, the
+transcript held no price record, or more work followed the last one. Files
+written by an older fr hold none. `fr run cost` explains what it knows and says
+whether the price can still be found. The file holds no hostname, path or
 message content.
 
 `fr run

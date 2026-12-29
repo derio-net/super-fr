@@ -1,0 +1,4 @@
+reviewed: 2026-12-29
+pages:
+  docs/explainers/fr-triage.md: "#2290: batch dispatch, adopt and replace now show the worker in a Herdr tab after their event is saved (herdr-control-sessions describes it); the triage flow the page describes is unchanged"
+  docs/reference/cli.md: "#2290: no command, option or help line changed; dispatch, adopt and replace only print whether the worker is in a Herdr tab"

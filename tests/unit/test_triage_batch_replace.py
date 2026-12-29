@@ -396,3 +396,54 @@ def test_replace_serves_a_quiet_repo(env, monkeypatch):
     result = invoke(env, "--model", "new", "--reason", "cost")
     assert result.exit_code == 0, result.output
     assert env[3].calls == ["inspect"]
+
+
+# --- the worker is shown once the event is saved (visible-workers R9) -------------------
+
+
+def _presents(env):
+    """Make the env's runner a `SessionPresenter`; each show records the batch's last event."""
+    from fr_dispatch.protocols import SessionView
+
+    shown = []
+
+    def show_sessions(items):
+        events = load_judgements(env[0] / "judgements.yaml").batches[0].events
+        shown.append(([(i.id, i.payload["tab"]) for i in items], events[-1].kind,
+                      getattr(events[-1], "result", None)))  # fmt: skip
+        return {i.id: SessionView(i.id, "t9", True, tab="lifecycle", space="main") for i in items}
+
+    env[2].show_sessions = show_sessions
+    return shown
+
+
+ITEM = f"{REPO}/run/batch-lifecycle"
+
+
+def test_a_successful_replacement_shows_its_worker_after_the_event(env):
+    shown = _presents(env)
+    result = invoke(env, "--model", "new", "--reason", "change", "--yes")
+    assert result.exit_code == 0, result.output
+    assert shown == [([(ITEM, "lifecycle #577 #575")], "replacement", "success")]
+    assert "shown: batch lifecycle in tab 'lifecycle'" in result.output
+
+
+def test_a_recovery_into_a_new_terminal_shows_it(env):
+    shown = _presents(env)
+    env[3].result = ReplacementResult(True, "uptake-confirmed", "target", pane="t9", session="s9")
+    result = invoke(
+        env, "--recover", "--harness", "omp", "--model", "anthropic/claude-haiku-4-5", "--reason",
+        "gone", "--yes",
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert [s[0] for s in shown] == [[(ITEM, "lifecycle #577 #575")]]
+
+
+def test_a_failed_replacement_shows_nothing_and_a_repair_shows_it(env):
+    shown = _presents(env)
+    env[3].result = ReplacementResult(False, "source-exited", "shell", "startup failure")
+    assert invoke(env, "--model", "new", "--reason", "change", "--yes").exit_code == 1
+    assert shown == []
+    env[3].result = ReplacementResult(True, "uptake-confirmed", "target")
+    assert invoke(env, "--repair", "--reason", "inspected", "--yes").exit_code == 0
+    assert [s[0] for s in shown] == [[(ITEM, "lifecycle #577 #575")]]

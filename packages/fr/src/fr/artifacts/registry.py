@@ -825,8 +825,9 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # What a run cost, persisted beside its cursor (spec
             # `2026-09-25-lean-cost-aware-process-design` §5.B). Born at 1;
             # 1 -> 2 for `steps_by_role` and `units` (spec
-            # `2026-10-06-cost-evidence-design` §C), stamp only.
-            current_version=2,
+            # `2026-10-06-cost-evidence-design` §C), stamp only; 2 -> 3 for a
+            # session's `unpriced` reason (super-fr#2288), stamp only.
+            current_version=3,
             locator=repo_glob("usage", "*.yaml"),
             clean=("usage",),
             stamp="`schema_version` in the usage yaml",

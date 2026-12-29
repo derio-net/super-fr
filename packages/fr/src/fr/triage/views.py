@@ -483,6 +483,14 @@ def gated_unread_needs(facts: Facts) -> list[Need]:
     return out
 
 
+def _wait_text(wait: WaitRow, note: str) -> str:
+    """The row of *wait*, with what its session's *note* says after the kind: no window shows
+    it, and how to reach it (visible-workers R11). A note that does not start with this
+    wait's own kind is of a later state and adds nothing."""
+    beyond = note.removeprefix(f"{wait.reason}; ")
+    return f"{wait.text}; {beyond}" if beyond != note else wait.text
+
+
 def needs_you(
     facts: Facts,
     judgements: Judgements,
@@ -501,7 +509,7 @@ def needs_you(
     """Everything waiting on the operator, from the facts the driver reads. *waits* are the
     open waits for an answer of the activity record (`activity.wait_rows`, wait-alerts R8):
     one `operator-wait` row each, after a stopped driver's, and no `session-blocked` row for
-    the same session. *session_notes*
+    the same session, whose note's part after the kind it carries (`_wait_text`). *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
     (`SessionNotes`, cloud-triage R15); each is one row, and without them nothing is.
     *stops* are the driver's recorded merge stops (`merge_stops.load_stops`): a
@@ -530,7 +538,11 @@ def needs_you(
     out: list[Need] = []
     if (refusal := stopped(driver, last_pass)) is not None:
         out.append(Need("driver-stopped", refusal.cause, stopped_line(refusal), None))
-    out.extend(Need("operator-wait", w.batch, w.text, f"#batch-{w.batch}") for w in waits)
+    noted = session_notes or {}
+    out.extend(
+        Need("operator-wait", w.batch, _wait_text(w, noted.get(w.item, "")), f"#batch-{w.batch}")
+        for w in waits
+    )
     waiting = {w.item for w in waits}
 
     # The approval gate (merge-train-safety §A, R5): a green batch PR, draft or not,

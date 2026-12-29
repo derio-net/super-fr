@@ -158,6 +158,23 @@ def test_a_closeout_by_hand_has_no_session() -> None:
     assert [i.role for i in session_items(REPO, batch, "drive")] == ["batch"]
 
 
+@pytest.mark.parametrize("closeout", ["cloud", "hand"])
+def test_the_watch_reads_the_sessions_the_driver_shows_on_the_same_runners(closeout: str) -> None:
+    """A session shown in a tab and not watched could ask with no notice. After a close-out by
+    hand, a fresh archive-conflict session's events name no runner."""
+    from fr.triage.session_tabs import batch_sessions
+
+    batch = _batch(
+        "a",
+        {"kind": "conflict", "at": AT, "head": "h2", "paths": ["x"], "delivered": "fresh"},
+        {"kind": "closeout", "at": AT, "runner": closeout, "handle": "t5"},
+        {"kind": "archive_conflict", "at": AT, "head": "h3", "pr": 9, "delivered": "fresh"},
+    )
+    watched = [(i.id, i.runner) for i in session_items(REPO, batch, "drive")]
+    assert watched == [(r.item, r.runner or "hc") for r in batch_sessions(REPO, batch)]
+    assert (f"{REPO}/run/archive-conflict-a-1", "hc" if closeout == "hand" else "cloud") in watched
+
+
 # ------------------------------------------------------------------ what a pass publishes
 
 

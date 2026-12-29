@@ -18,6 +18,7 @@ covers:
   - packages/fr/src/fr/commands/triage_batch_cmd.py
   - packages/fr/src/fr/commands/triage_queue_cmd.py
   - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/session_tabs.py
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - packages/fr/src/fr/triage/pacing.py
@@ -426,8 +427,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
     the first pass after a low quota held the dispatches. After a pass that failed once it had read the
     forge, the next one reads every repo again, or, while the quota is low, those with
-    open work. A pass that finds none of this is quiet: it reads no repo and plans nothing.
-    On your machine, a looping driver still prints what the sessions do on a quiet pass. It also
+    open work. A pass that finds none of this is quiet: it reads no repo, plans nothing and acts
+    on no batch. With `--yes` it still shows workers that have no tab (see below).
+    On your machine, a looping driver also prints what the sessions do on a quiet pass. It also
     writes the Batches and Backlog pages once when a wait for your answer or its notice changed,
     or when the driver has just started with batches in flight, unless the quota is low. It
     tries again on the next pass when a page could not be written or published. The cloud driver
@@ -582,6 +584,16 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     ([herdr control sessions](../herdr-control-sessions.md)). Under herdr-core it restarts no
     session at all, because hc cannot show a draft that a restart would discard, and it says
     once how many it left alone.
+
+    Once the driver holds its lease, at the end of every `--yes` pass, also a quiet pass, an
+    essential-only pass and one that a forge error or a refusal cut short, the driver asks each
+    runner that can show its sessions to show the live workers of its batches. With no batch
+    ids, these are the workers of every dispatched batch of the scope, also one with no wave.
+    A pass that cannot fetch the state or take the lease shows nothing, because a driver
+    without the lease must not act. Under herdr-core a worker with no Herdr tab and no
+    `herdr.space` label gets one, and the driver says once why it cannot confirm one
+    ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)). This reads
+    no forge and never changes the pass. A pass stopped by Ctrl-C or a signal shows nothing.
 
     A batch held by an unpassed `gate:tester` or `gate:ops-post` (or an environment instance of
     either, such as `gate:tester@prod`) waits, and so does one with a mistyped gate label such as

@@ -921,6 +921,7 @@ class WaitRow:
 
     batch: str
     item: str
+    reason: str
     text: str
 
 
@@ -938,7 +939,12 @@ def wait_rows(record: Record, now: datetime) -> tuple[WaitRow, ...]:
     """Each open wait of *record*: the batch, its issues, the fact with its age, the tab a
     person reads, the command that reaches the session and how its last notice went."""
     return tuple(
-        WaitRow(batch, wait.item, _noticed(f"batch {describe_wait(batch, entry, wait, now)}", wait))
+        WaitRow(
+            batch,
+            wait.item,
+            wait.reason,
+            _noticed(f"batch {describe_wait(batch, entry, wait, now)}", wait),
+        )
         for batch, entry in sorted(record.batches.items())
         for wait in open_waits(entry)
     )

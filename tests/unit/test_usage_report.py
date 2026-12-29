@@ -384,3 +384,83 @@ def test_a_sub_cent_figure_is_not_rendered_as_zero() -> None:
     assert _usd(0.0012) == "<$0.01"
     assert _usd(None) == "—"
     assert _usd(1.234) == "$1.23"
+
+
+# --- why a session has no price (super-fr#2288, R7) ---------------------------
+
+
+def test_the_report_shows_the_reason_and_marks_a_partial_total() -> None:
+    priced = _rec("priced-1", [_msg("m", input=10)], {"m": 1.0})
+    flagged = UsageRecord(
+        session="flagged-1",
+        harness="claude-code",
+        messages=(_msg("m", input=10),),
+        cost=Cost(missing="model-unpriced"),
+    )
+    old = _rec("older-1", [_msg("m", input=10)], None)
+    result = rollup([priced, flagged, old])
+    for text in (render_table(result), render_html(result)):
+        assert "model the harness could not price" in text
+        assert "no reason recorded" in text
+        assert "$1.00 (partial)" in text
+        assert "No price for 2 of 3 sessions" in " ".join(text.split())
+        assert "$0" not in text
+    whole = render_table(rollup([priced]))
+    assert "partial" not in whole and "no reason recorded" not in whole
+
+
+def test_an_unpriced_coarse_session_shows_the_reason_and_the_coarse_mark() -> None:
+    record = _rec("s1", [_msg("m", input=1)], None).model_copy(update={"attribution": "coarse"})
+    text = " ".join(render_table(rollup([record])).split())
+    assert "no reason recorded; coarse attribution" in text
+
+
+def _strip_prices(transcripts: Path) -> tuple[Path, str]:
+    path = transcripts / "projects" / "-work-example" / f"{CC_SESSION}.jsonl"
+    full = path.read_text()
+    path.write_text("".join(x for x in full.splitlines(True) if '"cost-state"' not in x))
+    return path, full
+
+
+def _report(*extra: str) -> str:
+    result = CliRunner().invoke(app, ["usage", "report", "--session", CC_SESSION, *extra])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def _collect() -> Path:
+    assert CliRunner().invoke(app, ["usage", "collect", "--session", CC_SESSION]).exit_code == 0
+    return Path(os.environ["FR_USAGE_CACHE"]) / "claude-code" / f"{CC_SESSION}.json"
+
+
+def test_an_unpriced_cache_gives_way_to_a_priced_live_reading(transcripts: Path) -> None:
+    path, full = _strip_prices(transcripts)
+    _collect()
+    path.write_text(full)  # the session exits
+
+    out = _report()
+
+    assert "$" in out and "no price record" not in out
+
+
+def test_a_reasonless_cache_gives_way_to_an_unpriced_live_reading(transcripts: Path) -> None:
+    _strip_prices(transcripts)
+    cached = _collect()
+    data = json.loads(cached.read_text())
+    data["cost"].pop("missing")  # written by an fr that stored no reason
+    cached.write_text(json.dumps(data))
+
+    out = _report()
+
+    assert "no price record" in out and "no reason recorded" not in out
+
+
+def test_the_cache_is_kept_when_the_session_can_no_longer_be_read(transcripts: Path) -> None:
+    path, _ = _strip_prices(transcripts)
+    _collect()
+    path.unlink()
+
+    out = _report()
+
+    assert "no price record" in out
+    assert "no transcript found" not in out

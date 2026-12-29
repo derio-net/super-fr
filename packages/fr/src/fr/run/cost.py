@@ -26,12 +26,16 @@ A figure nobody observed stays `None` and prints `—`, never `0`.
 
 from __future__ import annotations
 
+import datetime as _dt
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import yaml
+
+from fr.run.verdict import RunRefusal, Say
 from fr.usage.file import (
     Capture,
     Figure,
@@ -39,6 +43,17 @@ from fr.usage.file import (
     UsageFile,
     load_usage,
     usage_paths,
+)
+from fr.usage.unpriced import (
+    Gap,
+    Recovery,
+    coverage,
+    is_unpriced,
+    recovery,
+    report_lines,
+    total_text,
+    transcript_here,
+    unread_line,
 )
 
 if TYPE_CHECKING:
@@ -117,17 +132,107 @@ def _covers(figure: Figure) -> bool:
     return bool(figure.turns) or bool(figure.usd)
 
 
+def carried_over(capture: Capture, entry: SessionEntry) -> bool:
+    """`entry` holds an old run cursor's figures, not a reading of a session
+    (super-fr#2288, R10), judged by what wrote its capture: the run 7 migration,
+    or `fr usage backfill` with no transcript left. A backfill stores its own
+    readings too, and those have `activity` figures. A later capture keeps what a
+    backfill wrote, so the FIRST event says who began the entry's capture (a
+    refresh appends `backfill`). Any other entry is a session, whatever it lacks."""
+    if replayed_capture(capture):
+        return True
+    return capture.at[0] == "backfill" and entry.unavailable is None and not entry.activity
+
+
+def live_readings(file: UsageFile) -> list[tuple[str, SessionEntry]]:
+    """`(host label, entry)`, one per session the run's captures read or could
+    not read, without the figures carried over from a cursor (`carried_over`)."""
+    return _best(file, lambda capture, entry: not carried_over(capture, entry))
+
+
+def _best(
+    file: UsageFile, counts: Callable[[Capture, SessionEntry], bool]
+) -> list[tuple[str, SessionEntry]]:
+    """One entry per session among those that count, by the rules above: a
+    reading beats an absence, and among readings the later capture wins."""
+    best: dict[str, tuple[str, SessionEntry]] = {}
+    for capture in file.captures:
+        for entry in (e for e in capture.sessions if counts(capture, e)):
+            held = best.get(entry.session)
+            if held is None or entry.unavailable is None or held[1].unavailable is not None:
+                best[entry.session] = (capture.host, entry)
+    return list(best.values())
+
+
+def price_gaps(
+    readings: Iterable[tuple[str | None, SessionEntry]],
+    here: str,
+    named: Collection[str],
+    env: Mapping[str, str],
+) -> list[Gap]:
+    """Each unpriced session with its stored reason and whether its price can
+    still be found. A host of `None` is a reading just taken on this host
+    (`--recompute`), where a later capture is always the answer (R5). `here` is
+    this host's label; `named` holds the sessions `--recompute` would read."""
+    gaps: list[Gap] = []
+    for host, entry in readings:
+        if not is_unpriced(entry):
+            continue
+        answer: Recovery = "later-capture"
+        harness: str | None = None
+        if host is not None:
+            harness = transcript_here(entry.session, env)
+            answer = recovery(
+                same_host=host == here,
+                transcript_here=harness is not None,
+                run_names_it=entry.session in named,
+            )
+        gaps.append(Gap(entry.session, entry.unpriced, answer, harness))
+    return gaps
+
+
+def price_notice(
+    file: UsageFile | None,
+    recomputed: Sequence[SessionEntry],
+    total: float | None,
+    run_id: str,
+    repo_root: Path,
+    state: RunState | None,
+    env: Mapping[str, str],
+) -> tuple[str, list[str]]:
+    """`fr run cost`'s total cell, marked partial when it covers only some
+    sessions, and the lines it prints after its tables: each unread session's
+    line as before (so `--recompute` reads as the committed file does), then
+    each unpriced session with its reason and recovery, the count and the
+    budget line. `fr.usage.unpriced` owns the words.
+
+    The sessions are `file`'s live readings, or, with no file, `recomputed`:
+    readings just taken on this host. `state` is the run's cursor, when it reads."""
+    from fr.usage.capture import this_host
+
+    named: set[str] = set()
+    if file is not None and state is not None:
+        named = {s for _, s in run_evidence(state, repo_root)}
+    readings: list[tuple[str | None, SessionEntry]] = (
+        [(None, e) for e in recomputed] if file is None else list(live_readings(file))
+    )
+    entries = [entry for _host, entry in readings]
+    cov = coverage(entries)
+    lines = [unread_line(e) for e in entries if e.unavailable is not None]
+    # the label a capture here gets: hashed from the file's own run id, which an
+    # older name of the run (`run_id`) need not equal
+    here = this_host(file.run if file is not None else run_id, env)
+    gaps = price_gaps(readings, here, named, env)
+    return total_text(usd_text(total), cov), lines + report_lines(gaps, cov, run_id)
+
+
 def effective_entries(file: UsageFile) -> tuple[list[SessionEntry], bool, int]:
     """`(entries, replayed, ignored)` — each session counted once, by the rules
     above. `replayed` is True when no live capture read anything, so only
     migrated figures are shown; `ignored` counts the migrated entries a live
     reading wholly superseded."""
-    best: dict[str, SessionEntry] = {}
-    for capture in (c for c in file.captures if not replayed_capture(c)):
-        for entry in capture.sessions:
-            held = best.get(entry.session)
-            if held is None or entry.unavailable is None or held.unavailable is not None:
-                best[entry.session] = entry
+    live = _best(file, lambda capture, _entry: not replayed_capture(capture))
+    best = {entry.session: entry for _host, entry in live}
     readings = [e for e in best.values() if e.unavailable is None]
     covered = {name for e in readings for name, f in e.steps.items() if _covers(f)}
     read_sessions = {e.session for e in readings}
@@ -357,6 +462,106 @@ STEP_ROLES = ("main", "subagent")
 PHASE_ROLES = ("executor", "reviewer", "orchestrator")
 
 
+def cost_cursor(repo_root: Path, run_id: str) -> RunState | None:
+    """The run's cursor for `fr run cost`, live or archived, so a closed-out run
+    keeps its per-phase table. `None` when none reads, or it says it is another
+    run (`fr.run.cursors.find_run`, #2046): the step table is printed alone."""
+    from fr.run.cursors import RunLookupError, find_run
+
+    try:
+        return find_run(repo_root, run_id)
+    except RunLookupError:
+        return None
+
+
+def recompute_cursor(repo_root: Path, run_id: str) -> RunState | None:
+    """The cursor `--recompute` reads, live or archived; `None` when there is
+    none. One that cannot be read or says it is another run is refused: its
+    sessions would be charged to this run."""
+    from fr.run.cursors import RunLookupError, RunNotFoundError, find_run
+
+    try:
+        return find_run(repo_root, run_id)
+    except RunNotFoundError:
+        return None
+    except RunLookupError as e:
+        raise RunRefusal((Say(str(e), markup=False, soft_wrap=True),)) from e
+
+
+def run_evidence(state: RunState, repo_root: Path) -> list[tuple[str, str]]:
+    """The `(harness, session)` pairs `--recompute` reads: what the cursor
+    records, and what was bound to the run's workspace while that was the run's
+    own. A workspace is found by branch name alone, and a name is used again: so
+    a run whose branch is no longer its own (`_branch_runs`) counts its cursor
+    only, and any other no session first bound after its last step, after a later
+    run of the branch started, or, when the branch had an earlier run, before
+    this one started. What the cursor records always counts."""
+    from fr.run.telemetry import parse_timestamp
+    from fr.usage.capture import cursor_sessions, evidenced_sessions
+
+    siblings = _branch_runs(state, repo_root)
+    if siblings is None:
+        return cursor_sessions(state)
+    bounds: list[_dt.datetime] = []
+    if state.cursor in state.steps and all(s.state == "done" for s in state.steps.values()):
+        times = [t for s in state.steps.values() if (t := parse_timestamp(s.at))]
+        if not times:
+            return cursor_sessions(state)  # finished, and nothing says when
+        bounds.append(max(times))
+    started, since = parse_timestamp(state.started), None
+    for other in siblings:
+        at = parse_timestamp(other)
+        if started is None or at is None or at == started:
+            return cursor_sessions(state)  # which run came first cannot be told
+        if at > started:
+            bounds.append(at)
+        else:
+            since = started
+    return evidenced_sessions(
+        state, repo_root, bound_since=since, bound_by=min(bounds, default=None)
+    )
+
+
+def _branch_runs(state: RunState, repo_root: Path) -> list[object] | None:
+    """When each other run of *state*'s branch started, or `None` when the
+    branch is not the run's any more, or fr cannot tell: the run is archived, its
+    feature is merged, or the branch is another feature's now."""
+    from fr.artifacts.layout import layout_for
+    from fr.placement.merged import merged_features
+    from fr.run.model import run_path
+    from fr.settings import SettingsError
+
+    try:
+        path = run_path(repo_root, state.run)
+        if not path.exists():
+            return None
+        layout = layout_for(repo_root, read_only=True)
+        home = layout.home_of(path)
+        feature = home.feature if home is not None else ""
+        if not layout.archives:
+            view = merged_features(layout, repo_root)
+            if home is None or view.ref is None or view.get(feature) is not None:
+                return None
+            if layout.feature_of_branch(state.branch) not in (None, feature):
+                return None
+        others = {
+            other
+            for kind in ("run", "run-archived")[: 2 if layout.archives else 1]
+            for other in layout.held(kind, feature=feature).values()
+            if other != path and other.is_file()
+        }
+        # the two keys every cursor version has: an old one need not parse as a run
+        texts = [text for other in sorted(others) if state.branch in (text := other.read_text())]
+        docs = [yaml.safe_load(text) for text in texts]
+    except OSError, ValueError, SettingsError, yaml.YAMLError:
+        return None  # ValueError: bytes that are no text, a date that is none
+    return [
+        doc.get("started")
+        for doc in docs
+        if isinstance(doc, dict) and doc.get("branch") == state.branch
+    ]
+
+
 def recompute_entries(
     repo_root: Path, state: RunState, env: Mapping[str, str]
 ) -> list[SessionEntry]:
@@ -364,7 +569,6 @@ def recompute_entries(
     transcripts — what a capture here would record, without writing it. Never
     the session of whoever runs it (spec 2026-10-02-opencode-observe-2 §C,
     #848); with none, the `NO_SESSION_FOUND` placeholder a capture writes."""
-    from fr.usage.capture import candidates
     from fr.usage.file import NO_SESSION_FOUND, session_entry, unit_index
     from fr.usage.model import unavailable
     from fr.usage.rollup import windows_from_cursor
@@ -375,7 +579,7 @@ def recompute_entries(
     )
     index = unit_index(state.model_dump(mode="json"))
     out: list[SessionEntry] = []
-    for harness, session in candidates(state, env, repo_root, ambient=False):
+    for harness, session in run_evidence(state, repo_root):
         try:
             record = read_session(harness, session, env)
         except Exception as e:  # noqa: BLE001 — one bad reader is one unavailable session
@@ -402,8 +606,15 @@ __all__ = [
     "ModelRow",
     "StepRow",
     "Summary",
+    "carried_over",
+    "cost_cursor",
     "effective_entries",
+    "live_readings",
     "load_run_usage",
+    "price_gaps",
+    "price_notice",
+    "recompute_cursor",
     "recompute_entries",
+    "run_evidence",
     "summarize",
 ]

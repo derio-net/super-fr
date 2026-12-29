@@ -12,6 +12,7 @@ import html
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import fr.cli  # noqa: F401 - the command modules load in the CLI's order
@@ -23,8 +24,17 @@ from fr.triage import activity
 from fr.triage.model import load_facts
 from fr.triage.views import needs_you
 from fr_dispatch.protocols import SessionObservation
+from fr_herdr.hc_runner import HerdrCoreRunner
 
 from tests.unit.test_claude_cloud_status import SCOPE_OF, _one_dispatched
+from tests.unit.test_hc_runner import (  # noqa: F401 - fixtures
+    FakeApp,
+    FakeHc,
+    _fixture,
+    _put,
+    app,
+    hc,
+)
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401
     REPO,
     World,
@@ -91,6 +101,62 @@ def test_one_operator_wait_row_per_open_wait_and_no_blocked_row_for_its_session(
     (wait,) = [n for n in needs if n.kind == "operator-wait"]
     assert (wait.ref, wait.text, wait.href) == ("b1", ROW, "#batch-b1")
     assert [n for n in needs if n.kind == "session-blocked"] == []
+
+
+@pytest.mark.parametrize(
+    ("note", "added"),
+    [
+        ("question", ""),
+        ("question; hidden, in no Herdr tab", "; hidden, in no Herdr tab"),
+        ("error: crashed; hidden, in no Herdr tab", ""),  # read after the wait was: not its own
+    ],
+)
+def test_a_waits_row_adds_its_sessions_note_after_the_kind(
+    tmp_path: Path, note: str, added: str
+) -> None:
+    facts, judgements = _one_dispatched(tmp_path)
+    rows = activity.wait_rows(_record(), NOW)
+    needs = needs_you(facts, judgements, session_notes={B1: note}, waits=rows)
+    (wait,) = [n for n in needs if n.kind in ("operator-wait", "session-blocked")]
+    assert wait.text == ROW + added
+
+
+@pytest.mark.parametrize("window", ["tab", "no tab", "closed"])
+def test_a_waiting_herdr_core_worker_says_its_age_and_whether_a_tab_shows_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hc: FakeHc, app: FakeApp, window: str
+) -> None:
+    """Both features on the pages, through the real runner: one row with the wait's age and,
+    only when no tab shows the worker or fr cannot tell, the hidden note; the card's hint too;
+    and the question's text nowhere."""
+    facts, _ = _one_dispatched(tmp_path)
+    asked = int((NOW - timedelta(minutes=7)).timestamp() * 1000)
+    worker = SimpleNamespace(id=B1)
+    address = _put(hc, worker, "omp-blocked-question.json", status_ms=asked)
+    if window == "tab":
+        app.show(address, hc.terminals[address]["name"])
+    app.closed = window == "closed"
+    monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: HerdrCoreRunner())
+
+    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    board, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    card = html.unescape(board.read_text())
+
+    hidden = {
+        "tab": None,
+        "no tab": "hidden, in no Herdr tab; reach it with `hc attach",
+        "closed": "fr cannot tell whether a Herdr tab shows it",
+    }[window]
+    row = f"batch b1 ({REPO}#1) waits for your answer (question) 7m; "
+    (line,) = [x for x in backlog.splitlines() if row in x]
+    assert "session is blocked" not in backlog
+    assert f"reach it: hc attach {address}" in line
+    if hidden is None:
+        assert "Herdr tab" not in backlog + card
+    else:
+        assert hidden in line and f"session blocked: question; {hidden}" in card
+    text = _fixture("omp-blocked-question.json")["status"]["msg"]
+    assert text not in backlog + card
 
 
 def test_a_cloud_sessions_blocked_row_is_unchanged(tmp_path: Path) -> None:
