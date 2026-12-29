@@ -113,7 +113,7 @@ def test_once_yes_looks_once_with_no_thread_and_keeps_the_record(
     assert re.search(r"^in flight 1 \(1 wait for your answer, longest 7m\), merged 0", out, re.M)
     (line,) = _lines(out, "wait:")
     assert line == (
-        f"wait: b1 ({REPO}#1) waits for your answer (question, 7m); "
+        f"wait: b1 ({REPO}#1) waits for your answer (question) 7m; "
         'tab "drive-wave-1 / batch-b1"; reach it: hc attach t12'
     )
     path = tmp_path / activity.ACTIVITY_FILE

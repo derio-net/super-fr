@@ -147,6 +147,13 @@ def test_herdr_core_recover(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-core-recover", installed, tmp_path)
 
 
+def test_operator_waits(installed: Path, tmp_path: Path) -> None:
+    """The installed session watch against a stub hc: the activity record, the breakdown, a
+    restart, a failed read, a replaced session, a second question, CI and the queue, and no
+    question text anywhere (spec 2026-12-batch-operator-wait-alerts)."""
+    _scenario("operator-waits", installed, tmp_path)
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -258,6 +265,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-core-sessions",
         "herdr-core-restart",
         "herdr-core-recover",
+        "operator-waits",
         "omp-stamps",
         "omp-extension",
         "omp-install",

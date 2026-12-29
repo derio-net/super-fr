@@ -229,7 +229,7 @@ def test_tick_reads_every_item_of_every_flight_once_per_runner(tmp_path: Path) -
     assert act.open_waits(watch.record.batches["a"])
     (line,) = said.kinds("wait")
     assert line == (
-        f'wait: a ({REPO}#1) waits for your answer (question, 0m); tab "drive-wave-3 / batch-a"; '
+        f'wait: a ({REPO}#1) waits for your answer (question) 0m; tab "drive-wave-3 / batch-a"; '
         "reach it: hc attach t1"
     )
     assert act.load(tmp_path)[0] == watch.record  # saved
@@ -305,7 +305,7 @@ def test_wait_line_of_a_wait_that_came_back() -> None:
         confirmed_at=T0,
     )  # fmt: skip
     line = wait_line(act.Change("a", "reopened", wait, entry), T0 + timedelta(minutes=3))
-    assert line.startswith(f"wait: a ({REPO}#1) waits again for your answer (permission, ≥3m)")
+    assert line.startswith(f"wait again: a ({REPO}#1) waits for your answer (permission) ≥3m")
 
 
 # ------------------------------------------------------------------ the thread

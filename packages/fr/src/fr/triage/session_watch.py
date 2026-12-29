@@ -426,9 +426,9 @@ def wait_line(change: activity.Change, now: datetime) -> str:
         return f"wait ended: {what}: {wait.reason}, {wait.ended}, after {lasted}"
     session = entry.sessions.get(wait.item)
     seen = session.seen if session is not None else None
-    verb = "waits" if change.how == "opened" else "waits again"
-    age = activity.age(wait.start, now, not wait.exact)
-    return f"wait: {what} {verb} for your answer ({wait.reason}, {age}); " + activity.locator(seen)
+    head = "wait" if change.how == "opened" else "wait again"
+    fact = activity.fact_line(activity.wait_fact(entry, wait), now)
+    return f"{head}: {what} {fact}; {activity.locator(seen)}"
 
 
 # ------------------------------------------------------------------ the pass's calls

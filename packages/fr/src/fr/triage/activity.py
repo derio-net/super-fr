@@ -379,15 +379,18 @@ def _idle_now(seen: Seen) -> bool:
     return seen.status in ("idle", "done") and not seen.background
 
 
+def wait_fact(entry: Entry, wait: Wait) -> Fact:
+    """*wait* as a fact of *entry*: its age from its start, and when the reads of its session
+    fail, the time it was last confirmed."""
+    session = entry.sessions.get(wait.item)
+    failing = session is not None and session.failing_since is not None
+    text = f"waits for your answer ({wait.reason})"
+    last = wait.confirmed_at if failing else None
+    return Fact("wait", text, wait.start, not wait.exact, wait.item, last, wait)
+
+
 def _wait_facts(entry: Entry, now: datetime) -> list[Fact]:
-    out = []
-    for wait in open_waits(entry):
-        session = entry.sessions.get(wait.item)
-        failing = session is not None and session.failing_since is not None
-        text = f"waits for your answer ({wait.reason})"
-        last = wait.confirmed_at if failing else None
-        out.append(Fact("wait", text, wait.start, not wait.exact, wait.item, last, wait))
-    return out
+    return [wait_fact(entry, wait) for wait in open_waits(entry)]
 
 
 def _blocked_facts(entry: Entry, now: datetime) -> list[Fact]:
