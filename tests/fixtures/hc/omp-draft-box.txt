@@ -1,0 +1,40 @@
+
+                                                                                    ████████████
+                                                                                       ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                                                       ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                                                       ▒▒  ██                  █
+                                                                                           ██       v19.8.16
+
+                                                                Tip: Start your prompt with `!` to run it as bash — `!!` runs it without
+                                                                                      adding the output to context
+
+ Connected to MCP server: context7.
+
+
+ Reply with the single word ok.
+
+
+ ok
+  904ms · 33K tok · $0.01 this turn
+
+
+ Reply with the single word yes.
+ This second line is part of the same message.
+
+
+ yes
+  1.6s · 66 tok · <$0.01 this turn
+
+
+ Run the shell command: sleep 25 ; then reply with the word done.
+
+
+12:35:48  bash Waiting 25 seconds 25.0s
+
+ done
+  28.0s · 259 tok · <$0.01 this turn
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ my draft
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 󰵗 · 󰪣 Haiku 5.5 ·  owa-p2-cap/work ·  32.9%/100K 󰁨 · 󰙺 0.01                                                                                                           󰒲 SLEEP: Run a 25 second sleep

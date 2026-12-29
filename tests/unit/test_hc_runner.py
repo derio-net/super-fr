@@ -477,18 +477,17 @@ def test_opencode_waits_for_the_prefilled_brief_not_an_empty_box(hc: FakeHc) -> 
 
 
 def test_opencode_draft_and_ready_screens() -> None:
-    assert hc_session.opencode_input_empty((FIXTURES / "opencode-ready.txt").read_text()) is True
-    assert hc_session.opencode_input_empty((FIXTURES / "opencode-draft.txt").read_text()) is False
-    assert hc_session.opencode_input_empty("no box here") is None
+    read = hc_session.input_empty
+    assert read("opencode", (FIXTURES / "opencode-ready.txt").read_text()) is True
+    assert read("opencode", (FIXTURES / "opencode-draft.txt").read_text()) is False
+    assert read("opencode", "no box here") is None
 
 
 @pytest.mark.parametrize("screen", ["claude-draft.txt", "omp-draft.txt", "omp-ready.txt"])
-def test_only_opencodes_box_is_read_so_a_claude_or_omp_draft_is_not_observable(
-    screen: str,
-) -> None:
-    """The box reader knows OpenCode's `┃` rows alone: on Claude's and omp's captured screens,
-    a draft and an empty box both read as no box. Hence the draft rule (R7) for every hc session."""
-    assert hc_session.opencode_input_empty((FIXTURES / screen).read_text()) is None
+def test_opencodes_box_reader_finds_no_box_on_a_claude_or_omp_screen(screen: str) -> None:
+    """OpenCode's `┃` rows are its own: read as OpenCode, Claude's and omp's captured screens
+    hold no box."""
+    assert hc_session.input_empty("opencode", (FIXTURES / screen).read_text()) is None
 
 
 def test_a_stalled_start_is_an_error_with_the_terminals_tail_and_no_terminal_left(

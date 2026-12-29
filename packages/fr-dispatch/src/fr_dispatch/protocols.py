@@ -202,6 +202,36 @@ class SessionObserver(Protocol):
         ...
 
 
+AlertOutcome = Literal["delivered", "undelivered", "uncertain"]
+"""How a notice to the orchestrator went (spec 2026-12-batch-operator-wait-alerts R14):
+`undelivered` when nothing was typed, `uncertain` when the runner cannot tell."""
+
+
+@dataclass(frozen=True)
+class AlertDelivery:
+    """The outcome of one notice to the orchestrator: `reason` says why it was not
+    delivered or why the runner is unsure, `terminal` names the terminal it went to (or was
+    meant for), and `note` what the runner says with each notice (two terminals carry the
+    orchestrator's label). No field holds anything a session says."""
+
+    outcome: AlertOutcome
+    reason: str | None = None
+    terminal: str | None = None
+    note: str | None = None
+
+
+@runtime_checkable
+class OrchestratorAlerter(Protocol):
+    """An optional protocol beside `Runner`, never part of it: tell the orchestrator of a
+    scope that workers wait for the operator (spec 2026-12-batch-operator-wait-alerts R11-R14).
+    It types only where it can see that nothing a person wrote is lost."""
+
+    def alert_orchestrator(self, scope_id: str, text: str) -> AlertDelivery:
+        """Give *text* to scope *scope_id*'s orchestrator. Never raises for a refusal: an
+        outcome says it."""
+        ...
+
+
 @runtime_checkable
 class SessionNotes(Protocol):
     """An optional protocol beside `Runner`, never part of it: why a session is blocked

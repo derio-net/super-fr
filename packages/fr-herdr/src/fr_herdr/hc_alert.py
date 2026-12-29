@@ -1,0 +1,182 @@
+"""A notice to the orchestrator over hc (spec 2026-12-batch-operator-wait-alerts R11-R14, R17).
+
+`alert(scope_id, text)` finds the orchestrator, reads it, and only then calls `hc send`:
+
+- **The target (R11)**, looked up for each notice: the one live terminal labelled
+  `fr_orchestrator=<scope id>`, else the driver's own terminal (`HC_TERMINAL_ID`) when a coding
+  agent runs in front there, else that terminal's `parent`. Two or more labelled terminals do
+  not decide, and the outcome says so (`note`). A terminal that carries a batch item
+  (`fr_item`) is never a target: fr types into no worker's terminal (R13).
+- **Only into an empty box (R12)**: a coding agent fr knows runs in front, it is idle, done or
+  working, and `hc_session.input_empty` sees the box empty. A draft, a form, an error, a screen
+  fr cannot read or a harness it does not know types nothing.
+- **The guard**: `--if idle` or `--if working`, so hc refuses a status that changed in
+  between; a done terminal is read again first (`hc_session.send_guard`). Never `keys`, never
+  `--force`.
+
+The reply decides the outcome: `started: true` is delivered; a refusal of hc's (`blocked`,
+`status_mismatch`, `not_found`, `finished`) and every check before the send are undelivered,
+since nothing was typed; a timeout, another error or another reply is uncertain. A reason
+names terminals, statuses and hc's error kinds only, never what a terminal shows.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from typing import Any
+
+from fr_dispatch.protocols import AlertDelivery, AlertOutcome
+
+from fr_herdr import _hc, hc_session
+
+LABEL = "fr_orchestrator"
+SEND_TIMEOUT = 62.0
+"""Seconds a send may take: hc holds one up to 60 s while a person types in the box."""
+_REFUSALS = frozenset({"blocked", "status_mismatch", "not_found", "finished"})
+"""hc's refusals of a send: nothing was typed."""
+
+
+class NoTargetError(Exception):
+    """No terminal to type into, and why: the notice is undelivered."""
+
+    def __init__(self, why: str, terminal: str | None = None) -> None:
+        super().__init__(why)
+        self.terminal = terminal
+        self.note: str | None = None
+
+
+def _get(address: str) -> dict[str, Any]:
+    """hc's answer for *address*, live; a terminal that is gone is no target."""
+    try:
+        info = hc_session.get(address)
+    except _hc.HcError as exc:
+        if exc.kind in ("not_found", "finished"):
+            raise NoTargetError(f"hc has no terminal {address}", address) from exc
+        why = f"hc could not read terminal {address} ({exc.kind or 'error'})"
+        raise NoTargetError(why) from exc
+    if info.get("state") != "live":
+        raise NoTargetError(f"terminal {address} finished", address)
+    return info
+
+
+def _item_of(info: dict[str, Any]) -> str | None:
+    labels = info.get("labels")
+    return str(labels.get("fr_item") or "") or None if isinstance(labels, dict) else None
+
+
+def _agent(info: dict[str, Any]) -> str | None:
+    """The coding agent fr knows that runs in front in the terminal, else None."""
+    harness = hc_session.reported_harness(info)
+    if harness is None or not hc_session.harness_in_foreground(info, harness):
+        return None
+    return harness
+
+
+def _labelled(scope_id: str) -> tuple[list[dict[str, Any]], str | None]:
+    """The live terminals labelled for *scope_id* that carry no batch item, and the note when
+    two or more of them leave the label undecided."""
+    try:
+        listed = _hc.terminals(_hc._run_hc(["ls", "--label", f"{LABEL}={scope_id}"]))
+    except _hc.HcError as exc:
+        raise NoTargetError(f"hc could not list the terminals ({exc.kind or 'error'})") from exc
+    found = []
+    for entry in listed:
+        address = str(entry.get("address") or "")
+        if not address or entry.get("state") not in (None, "live"):
+            continue
+        try:
+            info = _get(address)
+        except NoTargetError:
+            continue
+        if _item_of(info) is None:
+            found.append(info)
+    if len(found) < 2:
+        return found, None
+    named = ", ".join(str(i["address"]) for i in found)
+    note = f"{len(found)} terminals are labelled {LABEL}={scope_id} ({named}): "
+    note += "the label does not decide"
+    return [], note
+
+
+def target(scope_id: str) -> tuple[dict[str, Any], str | None]:
+    """The orchestrator's terminal (hc's answer for it) and the note to give with the notice;
+    raises `NoTargetError` when there is none, with that note."""
+    found, note = _labelled(scope_id)
+    if found:
+        return found[0], None
+    try:
+        return _fallback(scope_id), note
+    except NoTargetError as none:
+        none.note = note
+        raise
+
+
+def _fallback(scope_id: str) -> dict[str, Any]:
+    """The driver's own terminal when a coding agent runs in front there, else its parent."""
+    own = os.environ.get("HC_TERMINAL_ID")
+    if not own:
+        raise NoTargetError(
+            f"no live terminal is labelled {LABEL}={scope_id} and the driver runs in no hc "
+            "terminal (HC_TERMINAL_ID is unset)"
+        )
+    info = _get(own)
+    if _agent(info) is None or _item_of(info) is not None:
+        parent = str(info.get("parent") or "")
+        if not parent:
+            why = f"the driver's terminal {own} has no coding agent in front, and no parent"
+            raise NoTargetError(why)
+        info = _get(parent)
+    if _item_of(info) is not None:
+        why = f"terminal {info['address']} carries a batch item: no notice goes there"
+        raise NoTargetError(why)
+    return info
+
+
+def _deliver(info: dict[str, Any], text: str) -> tuple[AlertOutcome, str | None]:
+    """R12, then the guarded send: the outcome and, unless delivered, why."""
+    address = str(info["address"])
+    harness = _agent(info)
+    if harness is None:
+        return "undelivered", f"no coding agent fr knows runs in front in terminal {address}"
+    status = hc_session.status_state(info)
+    if status not in ("idle", "working", "done"):
+        kind = (info.get("status") or {}).get("kind") if status == "blocked" else None
+        said = f"{status} ({kind})" if kind else str(status)
+        return "undelivered", f"terminal {address} is {said}: nothing is typed there"
+    try:
+        empty = hc_session.input_empty(harness, hc_session.read_text(address))
+    except _hc.HcError as exc:
+        return "undelivered", f"the screen of terminal {address} could not be read ({exc.kind})"
+    if empty is False:
+        return "undelivered", f"a draft is in the input box of terminal {address}"
+    if empty is None:
+        return "undelivered", f"fr cannot see that the input box of terminal {address} is empty"
+    try:
+        guard, why = hc_session.send_guard(address, status, harness)
+    except _hc.HcError as exc:
+        return "undelivered", f"terminal {address} could not be read again ({exc.kind})"
+    if why:
+        return "undelivered", f"terminal {address} {why}"
+    args = ["send", address, text] + (["--if", guard] if guard else [])
+    try:
+        reply = _hc._run_hc(args, timeout=SEND_TIMEOUT)
+    except _hc.HcError as exc:
+        if exc.kind in _REFUSALS:
+            return "undelivered", f"hc refused the send to terminal {address} ({exc.kind})"
+        if isinstance(exc.__cause__, subprocess.TimeoutExpired):
+            return "uncertain", f"hc send to terminal {address} gave no answer in time"
+        return "uncertain", f"hc send to terminal {address} failed ({exc.kind or 'no answer'})"
+    if reply.get("started") is not True:
+        return "uncertain", f"hc send to terminal {address} started no turn"
+    return "delivered", None
+
+
+def alert(scope_id: str, text: str) -> AlertDelivery:
+    """Give *text* to scope *scope_id*'s orchestrator; never raises for a refusal."""
+    try:
+        info, note = target(scope_id)
+    except NoTargetError as none:
+        return AlertDelivery("undelivered", str(none), none.terminal, none.note)
+    outcome, why = _deliver(info, text)
+    return AlertDelivery(outcome, why, str(info["address"]), note)

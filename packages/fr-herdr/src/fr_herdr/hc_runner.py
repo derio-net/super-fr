@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fr_dispatch.protocols import (
+        AlertDelivery,
         CloseOutcome,
         ReplacementOperation,
         ReplacementRequest,
@@ -587,6 +588,13 @@ class HerdrCoreRunner:
             seen[item.id] = observation_of(info)
         return seen
 
+    def alert_orchestrator(self, scope_id: str, text: str) -> AlertDelivery:
+        """Give *text* to scope *scope_id*'s orchestrator (`hc_alert`, spec
+        2026-12-batch-operator-wait-alerts R11-R14)."""
+        from fr_herdr import hc_alert
+
+        return hc_alert.alert(scope_id, text)
+
     def message(self, item: WorkItem, text: str) -> None:
         """Submit *text* to the item's session, only while it is idle or done (R6); a
         conflict hand-back is saved on the descriptor first, as under classic herdr.
@@ -613,18 +621,19 @@ class HerdrCoreRunner:
             if d is not None and d.item == item.id:
                 if d.checkpoint != "active":
                     raise hc_session.SessionError("managed message has an unresolved operation")
-            if status == "done":
-                # The harness must still be in front too: hc has no `--if done` (t8 R2).
-                ours = d is not None and d.item == item.id
-                harness = d.harness if ours and d else hc_session.reported_harness(info)
-                why = hc_session.done_still(address, harness, d.session if ours and d else None)
-                if why:
-                    raise hc_session.SessionError(
-                        f"{item.id} {why}: a message goes only to an idle or done session"
-                    )
+            # A done one must still have the harness in front too: hc has no `--if done` (t8 R2).
+            ours = d is not None and d.item == item.id
+            harness = d.harness if ours and d else hc_session.reported_harness(info)
+            guard, why = hc_session.send_guard(
+                address, status, harness, d.session if ours and d else None
+            )
+            if why:
+                raise hc_session.SessionError(
+                    f"{item.id} {why}: a message goes only to an idle or done session"
+                )
             if d is not None and d.item == item.id and managed.is_handback(text):
                 managed.save(managed.handback(d, text))
-            hc_session.submit(address, text, if_status="idle" if status == "idle" else None)
+            hc_session.submit(address, text, if_status=guard)
 
     def close(self, item: WorkItem) -> CloseOutcome:
         """Kill and remove the item's terminal, unless it is working or blocked (R6).
@@ -722,6 +731,7 @@ class HerdrCoreRunner:
 
 if TYPE_CHECKING:
     from fr_dispatch.protocols import (
+        OrchestratorAlerter,
         Runner,
         SessionActivity,
         SessionAdopter,
@@ -743,6 +753,7 @@ if TYPE_CHECKING:
     _activity: SessionActivity = HerdrCoreRunner()
     _messages: SessionMessenger = HerdrCoreRunner()
     _observes: SessionObserver = HerdrCoreRunner()
+    _alerts: OrchestratorAlerter = HerdrCoreRunner()
     _adopts: SessionAdopter = HerdrCoreRunner()
     _restarts: SessionRestarter = HerdrCoreRunner()
     _replaces: SessionReplacer = HerdrCoreRunner()
