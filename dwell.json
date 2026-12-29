@@ -53,38 +53,6 @@
       ],
       "truncated": false
     },
-    "epic-write-isolation": {
-      "column": "pr-open",
-      "column_since": "2026-12-28T23:31:11.335338Z",
-      "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-28T17:59:30.811595Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-28T17:43:19.369889Z",
-          "end": "2026-12-28T17:54:23.748205Z",
-          "first_seen": true
-        },
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-12-28T17:54:23.748205Z",
-          "end": "2026-12-28T17:59:30.811595Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-28T17:59:30.811595Z",
-          "end": "2026-12-28T23:31:11.335338Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
     "review-unrelated": {
       "column": "pr-open",
       "column_since": "2026-12-28T23:51:56.949581Z",
@@ -225,6 +193,45 @@
           "wait": "agent",
           "start": "2026-12-28T21:46:23.606034Z",
           "end": "2026-12-28T23:19:41.173983Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "epic-write-isolation": {
+      "column": "needs-reviewer",
+      "column_since": "2026-12-29T00:34:08.607018Z",
+      "column_first_seen": false,
+      "wait": "you",
+      "wait_since": "2026-12-29T00:34:08.607018Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-28T17:43:19.369889Z",
+          "end": "2026-12-28T17:54:23.748205Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-28T17:54:23.748205Z",
+          "end": "2026-12-28T17:59:30.811595Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-28T17:59:30.811595Z",
+          "end": "2026-12-28T23:31:11.335338Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-28T23:31:11.335338Z",
+          "end": "2026-12-29T00:34:08.607018Z",
           "first_seen": false
         }
       ],
