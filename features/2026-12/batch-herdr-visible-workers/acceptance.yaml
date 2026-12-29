@@ -17,9 +17,15 @@ rows:
     - spec:2026-12-batch-herdr-visible-workers#R3
     - spec:2026-12-batch-herdr-visible-workers#R4
     - spec:2026-12-batch-herdr-visible-workers#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_visible.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_visible
+    status: ci
+    notes: 'tests/scenarios/herdr-core-visible.sh (CI candidate scenario) and the unit
+      tests of hc_visible and session_tabs: tabs named in the driver''s space, visible
+      only once the window lists them'
     scenario: tests/scenarios/herdr-core-visible.sh
     issues:
     - derio-net/super-fr#2290
