@@ -59320,6 +59320,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: history-timeline
+  title: 'Triage experience S9: Replay scoped execution history'
+  ids:
+  - super-fr#2318
+  rationale: 'Deliver #2318 as the published triage-experience child S9 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Show recorded parallel
+    intervals, the inspector, gaps and folded changes across Flow and Kanban. Verify in a browser with
+    realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  order: 13
+  wave: 40
+  after:
+  - wave-operations
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
