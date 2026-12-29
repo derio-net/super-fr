@@ -300,8 +300,9 @@ _AROUND_NONE: Final = " \t`*_."
 
 def _plain(value: str) -> bool:
     """An `unrelated:` value that names nothing, unless a changed file is called that: empty or
-    `none`, in any case, whatever marks stand around it."""
-    return value.strip(_AROUND_NONE).casefold() in ("", "none")
+    `none`, in any case, whatever marks stand around it. Marks alone are neither: `*` may
+    stand for every file."""
+    return not value.strip() or value.strip(_AROUND_NONE).casefold() == "none"
 
 
 def _spells(value: str, path: str) -> bool:
@@ -337,7 +338,14 @@ def _entries(text: str) -> Iterator[_Entry]:
     for line in lines:
         head, sep, value = line.partition(":")
         key = head.strip(_MARKS).lower() if sep else ""
-        keyed.append((line, key, value.strip()) if key in ("from", "to", WORD) else (line, "", ""))
+        if key not in ("from", "to", WORD):
+            keyed.append((line, "", ""))
+            continue
+        # `**unrelated:** x`: the marks that close the key are no part of its value.
+        opened = re.sub(r"[\s-]", "", head[: len(head) - len(head.lstrip(_MARKS))])
+        if head.rstrip()[-1] not in _MARKS:
+            value = value.strip().removeprefix(opened[::-1])
+        keyed.append((line, key, value.strip()))
     at = 0
     while at < len(keyed):
         line, key, value = keyed[at]
@@ -345,7 +353,7 @@ def _entries(text: str) -> Iterator[_Entry]:
         listed: list[str] = []
         items: list[str] = []
         if key == WORD and _plain(value):
-            empty = not value.strip(" \t`*_.")
+            empty = not value
             while at < len(keyed) and not keyed[at][1] and "|" not in keyed[at][0]:
                 under = keyed[at][0]
                 bullet = under[:2] in ("- ", "* ")
@@ -383,7 +391,12 @@ def called_unrelated(text: str, changed: Changed) -> list[str]:
         over, above = above, None
         if entry.key == WORD:
             given = (entry.value, *entry.items)
-            named = [p for v in given if not _plain(v) for p in paths_in(v.strip(" \t*_"), known)]
+            named = [
+                path
+                for value in given
+                if not _plain(value)
+                for path in paths_in(value.strip(" \t*_") or value, known)
+            ]
             if changed.stray(*given) or any(path not in changed.own for path in named):
                 found.append(" ".join((entry.line, *entry.listed)))
             else:

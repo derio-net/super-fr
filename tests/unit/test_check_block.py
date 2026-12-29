@@ -228,3 +228,31 @@ def test_a_list_of_plain_nones_names_nothing(form: str) -> None:
 def test_a_file_in_backticks_that_looks_like_none_is_given_to_its_finding() -> None:
     assert paths_in("`None`", ["None"]) == ["None"]
     assert paths_in("`None`", ["src/a.py"]) == []
+
+
+@pytest.mark.parametrize("value", ["*", "**", ".", "...", "`*`", "`.`", "_"])
+def test_marks_alone_are_no_plain_none(value: str) -> None:
+    """`*` or `.` may stand for every file: fr cannot tell, so the round is held."""
+    changed = Changed(("src/fix.py",))
+    for form in (f"unrelated: {value}", f"unrelated:\n- {value}", f"unrelated: none\n- {value}"):
+        block = parse_fix_check(f"```fix-check\nfrom: a\nto: b\nx | fixed | y\n{form}\n```\n")
+        assert block is not None and changed.apart(*block.unrelated), form
+        assert called_unrelated(form, changed), form
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["**unrelated:**", "*unrelated:*", "_unrelated:_", "__unrelated:__", "- **`unrelated:`**",
+     "**unrelated**:"],
+)  # fmt: skip
+def test_the_marks_around_the_key_are_no_part_of_its_value(key: str) -> None:
+    changed = Changed(("src/fix.py", "src/other.py", "_", "*", "__", "**", "none"))
+    for rest in ("", " none", "\n- none"):
+        assert not called_unrelated(key + rest, changed), rest
+    for rest in (" src/other.py", "\n- src/other.py", " _", " *"):
+        assert called_unrelated(key + rest, changed), rest
+
+
+@pytest.mark.parametrize("path", ["none", "None", "_none", "none."])
+def test_the_brief_quotes_a_file_that_looks_like_none(path: str) -> None:
+    assert printed(path) == f'"{path}"'
