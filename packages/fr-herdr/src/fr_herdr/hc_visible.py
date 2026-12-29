@@ -292,6 +292,9 @@ def _unnamed(w: _Worker) -> bool:
     return (w.labelled or never_named) and tab.name == str(tab.position) and mine
 
 
+_GONE_WHILE_NAMING = "its pane went away while fr checked its tab"
+
+
 def _name(shown: list[_Worker]) -> None:
     """Name the tab of each worker R4 allows, confirm it in the window, record `fr_tab`.
 
@@ -309,7 +312,8 @@ def _name(shown: list[_Worker]) -> None:
     renamed: list[_Worker] = []
     for w in candidates:
         fresh = placement(now, w.address, w.info.get("name"))
-        if fresh is None:
+        if fresh is None:  # R3: the newest listing decides
+            w.where, w.reason = None, _GONE_WHILE_NAMING
             continue
         w.where = fresh
         if not _unnamed(w):
@@ -330,7 +334,10 @@ def _name(shown: list[_Worker]) -> None:
         return
     for w in renamed:
         where = placement(spaces, w.address, w.info.get("name"))
-        if where is None or where[1].name != w.tab:
+        if where is None:
+            w.where, w.reason = None, _GONE_WHILE_NAMING
+            continue
+        if where[1].name != w.tab:
             w.warnings.append(f"fr could not confirm the name of its tab {w.tab!r}")
             continue
         w.where = where
