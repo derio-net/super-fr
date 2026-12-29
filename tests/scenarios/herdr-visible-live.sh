@@ -56,6 +56,7 @@ export HC_SESSION="frhvl$$" XDG_STATE_HOME="$root/s" XDG_CONFIG_HOME="$root/c" \
 mkdir -p "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$HERDR_APP_HOME"
 APP=""
 OURS=""  # set once the core is proven ours: only then is it stopped
+world=""  # set once the walk made it: an inherited `world` is never removed
 cleanup() {
   if [ -n "$OURS" ]; then
     for t in $(hc ls --json 2>/dev/null | jq -r '.terminals[].address' 2>/dev/null); do
@@ -65,7 +66,7 @@ cleanup() {
   for pid in $APP; do kill "$pid" 2>/dev/null; done
   for pid in $APP; do wait "$pid" 2>/dev/null; done
   [ -n "$OURS" ] && hc server stop >/dev/null 2>&1
-  rm -rf "$root" "${world:-}"
+  rm -rf "$root" ${world:+"$world"}
 }
 trap cleanup EXIT
 
