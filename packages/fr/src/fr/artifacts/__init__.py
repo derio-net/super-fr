@@ -60,6 +60,7 @@ from fr.artifacts import run_omp_harness as _run_omp_harness  # noqa: F401  (iso
 from fr.artifacts import run_solo as _run_solo  # noqa: F401  (isort: skip)
 from fr.artifacts import run_fix_check as _run_fix_check  # noqa: F401  (isort: skip)
 from fr.artifacts import usage_split_v2 as _usage_split_v2  # noqa: F401  (isort: skip)
+from fr.artifacts import usage_unpriced_v3 as _usage_unpriced_v3  # noqa: F401  (isort: skip)
 from fr.artifacts import record_questions as _record_questions  # noqa: F401  (isort: skip)
 from fr.artifacts import record_input_unconfirmed as _record_input_unconfirmed  # noqa: F401  (isort: skip)
 from fr.artifacts import record_visual as _record_visual  # noqa: F401  (isort: skip)

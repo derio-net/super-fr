@@ -183,7 +183,7 @@ def test_capture_records_each_dispatch_brief_under_the_unit_that_claimed_it(
 
     usage = load_usage(usage_path(repo, RUN))
     assert usage is not None
-    assert usage.schema_version == 2  # a fresh capture is born at the current version
+    assert usage.schema_version == 3  # a fresh capture is born at the current version
     entry = next(s for s in usage.captures[0].sessions if s.session == CC_SESSION)
     assert entry.briefs == {unit: 2480, "toolu_01UnnGBPuZbTDsutzsmhochi": 96}
     # a live capture also carries the main/subagent split and the per-unit one (R2, R3)
@@ -452,3 +452,97 @@ def test_a_placeholder_round_trips_and_costs_nothing(
     assert two is not None and len(two.captures) == 2
     summary2 = summarize(effective_entries(two)[0])
     assert summary2.read == 1 and summary2.unavailable == 1 and summary2.total is not None
+
+
+# --- the reason a session has no price is stored (super-fr#2288, R3) ---------
+
+
+def _main_transcript(transcripts: Path) -> Path:
+    return transcripts / "-work-example" / f"{CC_SESSION}.jsonl"
+
+
+def _strip_prices(transcripts: Path) -> None:
+    path = _main_transcript(transcripts)
+    kept = (line for line in path.read_text().splitlines(True) if '"cost-state"' not in line)
+    path.write_text("".join(kept))
+
+
+def _cc_env(**extra: str) -> dict[str, str]:
+    return _bare_env(CLAUDE_CODE_SESSION_ID=CC_SESSION, FR_HARNESS="claude-code", **extra)
+
+
+def _entry(repo: Path):
+    _usage, sessions = _sessions(repo)
+    return next(s for s in sessions if s.session == CC_SESSION)
+
+
+def test_a_session_without_a_price_record_is_stored_with_its_reason(
+    tmp_path: Path, transcripts: Path
+) -> None:
+    from fr.artifacts.structure import validate_usage
+
+    _strip_prices(transcripts)
+    repo, _shipped = _setup(tmp_path)
+    assert _direct_capture(repo, "resolve:a", _cc_env()) is not None
+
+    entry = _entry(repo)
+    assert entry.unpriced == "no-price-record"
+    assert entry.models and all(m.usd is None for m in entry.models.values())
+    assert "unpriced: no-price-record" in usage_path(repo, RUN).read_text()
+    assert validate_usage(usage_path(repo, RUN)) == []
+
+
+def test_a_capture_into_a_version_2_file_stamps_it_3(tmp_path: Path, transcripts: Path) -> None:
+    _strip_prices(transcripts)
+    repo, _shipped = _setup(tmp_path)
+    assert _direct_capture(repo, "resolve:a", _cc_env()) is not None
+    path = usage_path(repo, RUN)
+    path.write_text(path.read_text().replace("schema_version: 3", "schema_version: 2"))
+
+    assert _direct_capture(repo, "deliver", _cc_env()) is not None
+
+    usage, _ = _sessions(repo)
+    assert usage.schema_version == 3
+
+
+def test_a_capture_after_the_transcript_is_gone_keeps_tokens_and_reason(
+    tmp_path: Path, transcripts: Path
+) -> None:
+    _strip_prices(transcripts)
+    repo, _shipped = _setup(tmp_path)
+    assert _direct_capture(repo, "resolve:a", _cc_env()) is not None
+    before = _entry(repo)
+    _main_transcript(transcripts).unlink()
+
+    assert _direct_capture(repo, "deliver", _cc_env()) is not None
+
+    after = _entry(repo)
+    assert after == before
+    assert after.unpriced == "no-price-record"
+
+
+def test_a_priced_session_that_is_resumed_becomes_unpriced_with_its_reason(
+    tmp_path: Path, transcripts: Path
+) -> None:
+    import json
+
+    repo, _shipped = _setup(tmp_path)
+    assert _direct_capture(repo, "resolve:a", _cc_env()) is not None
+    assert _entry(repo).unpriced is None
+    resumed = {
+        "type": "assistant",
+        "message": {
+            "id": "msg_after_resume",
+            "model": "claude-fable-5-1",
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+            "content": [],
+        },
+    }
+    with _main_transcript(transcripts).open("a") as f:
+        f.write(json.dumps(resumed) + "\n")
+
+    assert _direct_capture(repo, "deliver", _cc_env()) is not None
+
+    entry = _entry(repo)
+    assert entry.unpriced == "price-incomplete"
+    assert all(m.usd is None for m in entry.models.values())

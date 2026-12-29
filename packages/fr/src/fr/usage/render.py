@@ -15,6 +15,23 @@ from rich.console import Console
 from rich.table import Table
 
 from fr.usage.rollup import Rollup, SessionRow
+from fr.usage.unpriced import Coverage, coverage_text, reason_label, total_text
+
+
+def _coverage(result: Rollup) -> Coverage:
+    rows = result.sessions
+    return Coverage(
+        priced=sum(1 for s in rows if s.usd is not None),
+        unpriced=sum(1 for s in rows if s.unavailable is None and s.usd is None and s.messages),
+        unread=sum(1 for s in rows if s.unavailable is not None),
+    )
+
+
+def _coverage_note(result: Rollup) -> str:
+    """How many sessions have no price, or nothing (super-fr#2288)."""
+    cov = _coverage(result)
+    return "" if cov.complete else coverage_text(cov)
+
 
 DASH = "—"
 ACTIVITIES = ("paperwork", "implementation", "other")
@@ -36,7 +53,10 @@ def _pct(part: float | None, whole: float | None) -> str:
 
 
 def _session_cells(row: SessionRow) -> list[str]:
-    note = row.unavailable or ("coarse attribution" if row.attribution == "coarse" else "")
+    coarse = "coarse attribution" if row.attribution == "coarse" else ""
+    note = row.unavailable or coarse
+    if row.unavailable is None and row.usd is None and row.messages:
+        note = "; ".join(filter(None, (reason_label(row.missing), coarse)))
     shares = [
         _pct(row.by_activity.get(a, 0.0), row.usd) if row.usd is not None else DASH
         for a in ACTIVITIES
@@ -113,7 +133,10 @@ def render_table(result: Rollup) -> str:
         console.print(
             _table("By step", ["step", "usd", "turns", *ACTIVITIES], _step_rows(result, bar=False))
         )
-    console.print(f"Total: {_usd(total)} (harness-reported; split by fixed price ratios)")
+    total_cell = total_text(_usd(total), _coverage(result))
+    console.print(f"Total: {total_cell} (harness-reported; split by fixed price ratios)")
+    if note := _coverage_note(result):
+        console.print(note)
     return buffer.getvalue()
 
 
@@ -137,6 +160,7 @@ price-weighted tokens (fixed ratios input 1, cache write 5m 1.25 / 1h 2,
 cache read 0.1, output 5). <span class="paperwork">&nbsp;&nbsp;</span> paperwork
 <span class="implementation">&nbsp;&nbsp;</span> implementation
 <span class="other">&nbsp;&nbsp;</span> other. — means no figure, never zero.</p>
+<p class="note">{coverage}</p>
 <h2>Sessions</h2>
 <table><tr><th>session</th><th>harness</th><th>usd</th><th>source</th><th>paperwork</th>
 <th>implementation</th><th>other</th><th>split</th><th>note</th></tr>
@@ -188,7 +212,8 @@ def render_html(result: Rollup) -> str:
             + "</table>"
         )
     return _PAGE.format(
-        total=_usd(total),
+        total=html.escape(total_text(_usd(total), _coverage(result))),
+        coverage=html.escape(_coverage_note(result)),
         sessions=_rows(sessions),
         activities=_rows(_escaped(_activity_rows(result, total))),
         subs=_rows(_escaped(_dollar_rows(result.by_sub, total))),

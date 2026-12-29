@@ -262,6 +262,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "omp-extension",
         "omp-install",
         "omp-readers",
+        "usage-unpriced-reasons",
         "session-evidence",
         "review-fix-check",
         "review-fix-check-refused",
@@ -1038,6 +1039,12 @@ def test_omp_readers(installed: Path, tmp_path: Path) -> None:
     """Rows omp-subagent-dispatch, omp-session-store-evidence, omp-usage-and-bindings (spec
     2026-12-15-omp-harness R12, R14-R16)."""
     _scenario("omp-readers", installed, tmp_path)
+
+
+def test_usage_unpriced_reasons(installed: Path, tmp_path: Path) -> None:
+    """Rows usage-missing-price-explained, usage-price-recoverable and
+    usage-partial-price-withheld (spec 2026-12-batch-cloud-cost-diagnostics R1-R10)."""
+    _scenario("usage-unpriced-reasons", installed, tmp_path)
 
 
 def test_session_evidence(installed: Path, tmp_path: Path) -> None:

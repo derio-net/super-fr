@@ -52,6 +52,8 @@ class SessionRow:
     attribution: str
     messages: int
     by_activity: dict[str, float]
+    missing: str | None = None
+    """Why a read session has no dollars (`Cost.missing`), when the reader said."""
 
 
 @dataclass
@@ -216,6 +218,7 @@ def rollup(
                 attribution=record.attribution,
                 messages=len(record.messages),
                 by_activity=dict(activity),
+                missing=record.cost.missing,
             )
         )
     return result

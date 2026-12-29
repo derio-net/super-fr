@@ -355,24 +355,41 @@ def test_nothing_moved_means_no_refresh_call(tmp_path, monkeypatch):
     assert calls == []
 
 
-def test_the_unpriced_note_promises_the_next_archive_will_price_it(capsys, tmp_path, monkeypatch):
+def test_the_unpriced_note_promises_the_next_archive_will_price_it(capsys, tmp_path):
     import os
 
-    import fr.usage.capture as cap
-    import fr.usage.file as uf
     from fr.archive import _note_unpriced
     from fr.run.model import RunState
+    from fr.usage.capture import this_host
+    from fr.usage.file import (
+        Capture,
+        Figure,
+        ModelFigures,
+        SessionEntry,
+        UsageFile,
+        dump_usage,
+    )
 
-    class _Usage:
-        def host(self, label):
-            return object()
-
-    monkeypatch.setattr(uf, "load_usage", lambda p: _Usage())
-    monkeypatch.setattr(cap, "unpriced_sessions", lambda mine: ["s-1"])
-    _note_unpriced(tmp_path / "x.yaml", RunState.model_construct(run="r1"), os.environ)
+    unpriced = SessionEntry(
+        session="s-1",
+        models={"m": ModelFigures(input=1)},
+        activity={"other": Figure(turns=1)},
+        unpriced="no-price-record",
+    )
+    capture = Capture(
+        host=this_host("r1", os.environ),
+        harness="claude-code",
+        mode="host-worktree",
+        captured_at="2026-12-28T00:00:00+00:00",
+        at=("closeout",),
+        sessions=(unpriced,),
+    )
+    path = tmp_path / "x.yaml"
+    path.write_text(dump_usage(UsageFile(schema_version=3, run="r1", captures=(capture,))))
+    _note_unpriced(path, RunState.model_construct(run="r1"), os.environ)
     err = capsys.readouterr().err
-    assert "s-1" in err
-    assert "The next `fr archive` here will price it" in err
+    assert "s-1 (no price record)" in err
+    assert "the next `fr archive` here will price it" in err
     assert "`fr usage backfill`" in err
     assert "commit" not in err
 

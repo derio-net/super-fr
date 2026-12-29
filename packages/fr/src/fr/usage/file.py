@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, mo
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS
 from fr.run.telemetry import parse_timestamp
-from fr.usage.model import UsageRecord
+from fr.usage.model import MissingPrice, UsageRecord
 from fr.usage.readers.hermes import ACP_ZERO_TOKENS
 from fr.usage.rollup import Window, rollup
 from fr.usage.split import (
@@ -106,6 +106,10 @@ class SessionEntry(BaseModel):
     briefs: dict[str, int] = {}
     """Dispatch-brief sizes in characters, keyed by unit."""
     unavailable: str | None = None
+    unpriced: MissingPrice | None = None
+    """Why a session read for tokens has no dollars (version 3, super-fr#2288):
+    the reader's fixed word, never text from the transcript. Absent means no
+    reason was recorded (an older fr, or a harness that names none)."""
 
     @field_validator("role")
     @classmethod
@@ -120,6 +124,23 @@ class SessionEntry(BaseModel):
             self.models or self.activity or self.steps or self.steps_by_role or self.units
         ):
             raise ValueError("an `unavailable` session carries no figures")
+        return self
+
+    @model_validator(mode="after")
+    def _unpriced_has_no_dollars(self) -> SessionEntry:
+        if self.unpriced is None:
+            return self
+        if self.unavailable is not None:
+            raise ValueError("an `unavailable` session has no `unpriced` reason")
+        figures: list[ModelFigures | Figure] = [
+            *self.models.values(),
+            *self.activity.values(),
+            *self.steps.values(),
+            *(f for steps in self.steps_by_role.values() for f in steps.values()),
+            *(f for roles in self.units.values() for f in roles.values()),
+        ]
+        if any(f.usd is not None for f in figures):
+            raise ValueError("an `unpriced` session carries no dollars")
         return self
 
 
@@ -404,6 +425,7 @@ def session_entry(
         steps_by_role=_figures_by_role(record, windows) if index is not None else {},
         units=_figures_by_unit(record, index) if index is not None else {},
         briefs=briefs,
+        unpriced=None if priced else record.cost.missing,
     )
 
 
@@ -481,6 +503,8 @@ def _session(entry: SessionEntry) -> dict[str, Any]:
         }
     if entry.briefs:
         out["briefs"] = dict(entry.briefs)
+    if entry.unpriced is not None:
+        out["unpriced"] = entry.unpriced
     return out
 
 

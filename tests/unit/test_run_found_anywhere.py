@@ -392,3 +392,35 @@ def test_a_walk_counts_by_the_pull_request_of_its_features_branch(
     assert _st(folded) == ("not-implemented" if delivered else "walked")
     if delivered:
         assert any("b delivered the spec of" in n for n in folded.notices), folded.notices
+
+
+def test_recomputing_a_runs_cost_finds_it_by_either_name(converted: CleanProduct) -> None:
+    """Its cursor still says the old id, which is a name of that file (#2046)."""
+    for name in (OLD_RUN, converted.feature_id("a")):
+        assert "recomputed" in _fr(converted.root, "run", "cost", name, "--recompute")
+
+
+@pytest.mark.parametrize("merged", [False, True])
+def test_a_merged_features_run_counts_its_cursor_only(quiet: CleanProduct, merged: bool) -> None:
+    """Nothing is archived under quiet: the merge is what gives the branch name back."""
+    from fr.isolation.types import IsolationState, SessionBinding, save_state
+    from fr.run.cost import run_evidence
+    from fr.run.cursors import find_run
+
+    at = "2026-12-01T10:00:00+00:00"
+    if merged:
+        quiet.merge("a")
+    save_state(
+        IsolationState(
+            repo_root=quiet.root,
+            branch="feat/a",
+            worktree=quiet.root,
+            profile="dev",
+            created_at=at,
+            sessions=[SessionBinding(session_id="s-later", harness="claude", attached_at=at)],
+        )
+    )
+    state = find_run(quiet.root, quiet.feature_id("a"))
+
+    found = [session for _harness, session in run_evidence(state, quiet.root)]
+    assert found == ([] if merged else ["s-later"])

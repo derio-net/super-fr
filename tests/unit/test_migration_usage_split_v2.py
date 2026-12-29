@@ -37,21 +37,21 @@ def _seed(root: Path, text: str) -> Path:
     return path
 
 
-def test_the_usage_kind_is_at_two_and_one_hop_reaches_it() -> None:
-    assert ARTIFACT_KINDS["usage"].current_version == 2
+def test_the_first_hop_of_the_usage_chain_is_one_to_two() -> None:
     chain = MIGRATIONS.chain("usage", 1)
-    assert [(m.from_version, m.to_version) for m in chain] == [(1, 2)]
-    assert [m.to_version for m in chain] == [2]
+    assert (chain[0].from_version, chain[0].to_version) == (1, 2)
+    assert chain[-1].to_version == ARTIFACT_KINDS["usage"].current_version
 
 
-def test_a_v1_file_is_stamped_two_and_its_body_is_untouched(tmp_path: Path) -> None:
+def test_a_v1_file_is_restamped_and_its_body_is_untouched(tmp_path: Path) -> None:
     path = _seed(tmp_path, V1)
 
     report = run_migrations(tmp_path, dry_run=False)
 
+    current = ARTIFACT_KINDS["usage"].current_version
     assert report.failed == (), report.failed
-    assert read_version("usage", path) == 2
-    assert path.read_text() == V1.replace("schema_version: 1", "schema_version: 2")
+    assert read_version("usage", path) == current
+    assert path.read_text() == V1.replace("schema_version: 1", f"schema_version: {current}")
     assert parse_usage(path.read_text()).captures[0].sessions[0].steps_by_role == {}
 
 
