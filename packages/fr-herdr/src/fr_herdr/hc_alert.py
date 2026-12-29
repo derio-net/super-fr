@@ -37,12 +37,21 @@ _REFUSALS = frozenset({"blocked", "status_mismatch", "not_found", "finished"})
 """hc's refusals of a send: nothing was typed."""
 
 
-class NoTargetError(Exception):
-    """No terminal to type into, and why: the notice is undelivered."""
+SETTINGS = {
+    "omp": "omp's prediction (set `composer.predictions: false` in its settings)",
+    "claude": "Claude Code's prompt suggestion (set `promptSuggestionEnabled: false`)",
+}
+"""What a harness may show in an empty box that plain text cannot tell from a draft, and the
+setting that turns it off (R12)."""
 
-    def __init__(self, why: str, terminal: str | None = None) -> None:
+
+class NoTargetError(Exception):
+    """No terminal to type into, and why: the notice is undelivered. *gone*: the terminal is
+    finished or hc has none by that address."""
+
+    def __init__(self, why: str, gone: bool = False) -> None:
         super().__init__(why)
-        self.terminal = terminal
+        self.gone = gone
         self.note: str | None = None
 
 
@@ -52,11 +61,11 @@ def _get(address: str) -> dict[str, Any]:
         info = hc_session.get(address)
     except _hc.HcError as exc:
         if exc.kind in ("not_found", "finished"):
-            raise NoTargetError(f"hc has no terminal {address}", address) from exc
+            raise NoTargetError(f"hc has no terminal {address}", gone=True) from exc
         why = f"hc could not read terminal {address} ({exc.kind or 'error'})"
         raise NoTargetError(why) from exc
     if info.get("state") != "live":
-        raise NoTargetError(f"terminal {address} finished", address)
+        raise NoTargetError(f"terminal {address} finished", gone=True)
     return info
 
 
@@ -87,8 +96,10 @@ def _labelled(scope_id: str) -> tuple[list[dict[str, Any]], str | None]:
             continue
         try:
             info = _get(address)
-        except NoTargetError:
-            continue
+        except NoTargetError as none:
+            if none.gone:  # a finished or removed orchestrator: the label no longer names it
+                continue
+            raise  # one that cannot be read may be the orchestrator: no other decides
         if _item_of(info) is None:
             found.append(info)
     if len(found) < 2:
@@ -138,7 +149,7 @@ def _deliver(info: dict[str, Any], text: str) -> tuple[AlertOutcome, str | None]
     address = str(info["address"])
     harness = _agent(info)
     if harness is None:
-        return "undelivered", f"no coding agent fr knows runs in front in terminal {address}"
+        raise NoTargetError(f"no coding agent fr knows runs in front in terminal {address}")
     status = hc_session.status_state(info)
     if status not in ("idle", "working", "done"):
         kind = (info.get("status") or {}).get("kind") if status == "blocked" else None
@@ -148,13 +159,14 @@ def _deliver(info: dict[str, Any], text: str) -> tuple[AlertOutcome, str | None]
         empty = hc_session.input_empty(harness, hc_session.read_text(address))
     except _hc.HcError as exc:
         return "undelivered", f"the screen of terminal {address} could not be read ({exc.kind})"
+    shown = f": a draft, or {SETTINGS[harness]}" if harness in SETTINGS else ""
     if empty is False:
+        return "undelivered", f"the input box of terminal {address} holds text{shown}"
+    if empty is None:
         return (
             "undelivered",
-            f"the input box of terminal {address} holds text (a draft or a prediction)",
+            f"fr cannot see that the input box of terminal {address} is empty{shown}",
         )
-    if empty is None:
-        return "undelivered", f"fr cannot see that the input box of terminal {address} is empty"
     try:
         guard, why = hc_session.send_guard(address, status, harness)
     except _hc.HcError as exc:
@@ -177,9 +189,10 @@ def _deliver(info: dict[str, Any], text: str) -> tuple[AlertOutcome, str | None]
 
 def alert(scope_id: str, text: str) -> AlertDelivery:
     """Give *text* to scope *scope_id*'s orchestrator; never raises for a refusal."""
+    note: str | None = None
     try:
         info, note = target(scope_id)
-    except NoTargetError as none:
-        return AlertDelivery("undelivered", str(none), none.terminal, none.note)
-    outcome, why = _deliver(info, text)
+        outcome, why = _deliver(info, text)
+    except NoTargetError as none:  # no valid orchestrator: no terminal is named as one (R14)
+        return AlertDelivery("undelivered", str(none), None, none.note or note)
     return AlertDelivery(outcome, why, str(info["address"]), note)

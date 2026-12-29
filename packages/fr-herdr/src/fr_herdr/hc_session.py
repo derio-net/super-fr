@@ -256,8 +256,12 @@ def input_empty(harness: str | None, screen: str) -> bool | None:
     if harness not in ("omp", "claude"):
         return None
     lines = screen.splitlines()
-    rules = [i for i, line in enumerate(lines) if _is_rule(line)]
+    width = max((len(line.rstrip()) for line in lines), default=0)
+    rules = [i for i, line in enumerate(lines) if _is_rule(line, width)]
     if len(rules) < 2:
+        return None
+    below = [line for line in lines[rules[-1] + 1 :] if line.strip()]
+    if harness == "omp" and len(below) != 1:  # its box sits directly above its status line
         return None
     rows = [line.replace("\u00a0", " ").rstrip() for line in lines[rules[-2] + 1 : rules[-1]]]
     if harness == "omp":
@@ -270,10 +274,11 @@ def input_empty(harness: str | None, screen: str) -> bool | None:
     return True if written[0] == "❯" else None
 
 
-def _is_rule(line: str) -> bool:
-    """A full-width rule of `─`, as omp and Claude draw above and below their box."""
-    drawn = line.strip()
-    return len(drawn) >= 20 and set(drawn) == {"─"}
+def _is_rule(line: str, width: int) -> bool:
+    """A rule of `─` from column 0 across the screen's full *width*, as omp and Claude draw
+    above and below their box: a rule pasted into a draft starts further in."""
+    drawn = line.rstrip()
+    return len(drawn) == width and width >= 20 and set(drawn) == {"─"}
 
 
 def _opencode_box(screen: str) -> bool | None:
