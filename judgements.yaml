@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2325":
+    tier: 4
+    theme: epic-publication
+    cx: S-M
+    severity: med
+    kind: feature
+    verified: true
+    detail: "fr-wayfinding explains how to publish a chart but does not offer a tracking parent when a validated chart has no children. Publication must stay optional, separate from rank and readiness, and unavailable under stealth."
+    note: "Open wave 40 alongside #2310, #2322 and #2307. Coordinate the publication section of fr-wayfinding with #2322. Verify decline, explicit approval, collection and later reuse of the same parent without publishing unintended children."
   "super-fr#2307":
     tier: 2
     theme: pre-merge-ops
@@ -38386,6 +38395,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T09:09:57.841580Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -54403,6 +54419,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T09:10:05.211161Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -57366,6 +57389,15 @@ batches:
     head: 34cbd09b090972b1b68eb575f6e3d293ec8da289
     patch_id: f6247a103d4346aa84e2e39011d20a6691738628
     fragment: 50cdd1344ba0e41a7aaf22c7e4ef4ea051d5f4dbf663b22a3c9c5155d07a7a09
+  - kind: closeout
+    at: '2026-12-29T09:10:47.050426Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-review-unrelated
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-29T09:11:26.525251Z'
+    keys:
+    - super-fr#2281
 - id: quiet-closeout-handoff
   title: Identify the landed head and give fresh sessions the right close-out action
   ids:
@@ -57427,6 +57459,15 @@ batches:
     head: 5f186d0207f82e2aee83d791cd050ed458b70f2f
     patch_id: 12bf26f5649a382500f8f1ee3c76391ee5bbbcfe
     fragment: b994f633405724b554ff8a4062cae985fe1aba4be1098c0395e9296245c231b2
+  - kind: closeout
+    at: '2026-12-29T09:11:19.022333Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-cloud-cost-diagnostics
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-29T09:11:26.525251Z'
+    keys:
+    - super-fr#2288
 - id: cloud-worker-adoption
   title: Adopt a disposable Cloud worker checkout only with explicit authority
   ids:
@@ -57545,6 +57586,11 @@ features:
   ids: ["super-fr#2307"]
   why: "An operator checklist can bypass the pre-merge gate and leave no recorded proof. Corrections after delivery must also reach the open PR."
   start: "Wave 40 opening group alongside #2310 and #2322. Use #2296 as the regression case, not a prerequisite or a reason to release its hold."
+- rank: 1
+  title: "Offer a tracking parent before an epic has children"
+  ids: ["super-fr#2325"]
+  why: "Make an undecomposed initiative discoverable for triage without implying it is ready, ranked or complete."
+  start: "Wave 40 opening group alongside #2310, #2322 and #2307. Independent of the Roadmap UI and cross-epic relationship model."
 - rank: 1
   title: "Keep interactive batch workers visible in Herdr"
   ids: ["super-fr#2290"]
@@ -62720,6 +62766,9 @@ queues:
   - kind: train_end
     at: '2026-12-29T09:03:06.780000Z'
     detail: 'the train ends: landed review-unrelated, cloud-cost-diagnostics'
+  - kind: queue_merged
+    at: '2026-12-29T09:09:33.661619Z'
+    main: 35f159085c728a8fc46bb87f49d52dcdd0e7d4d4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
