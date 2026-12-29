@@ -186,7 +186,52 @@ steps:
           returned: '2026-12-29T09:22:12+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-29T09:22:26+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-29T09:22:26+00:00'
+          ticket:
+            id: af537b6e3b77d03b115aea20ebcba2a45241c6c78a4844097a21e89c6d6c3eea
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-operator-wait-alerts
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-operator-wait-alerts
+              plan: plan:2026-12-batch-operator-wait-alerts--operator-waits
+            effect: command
+            inputs:
+              spec: 7e69a152b49e39ebbc1bec2c30d75843b0db754ad63f8d73d0ae5ca39d5bfe38
+              plan: de7468f20ea17f28bd6984001e42605739fe7a547499e271927d9d949c644e15
+            product_head: bd26d55389564627ed314e3095a3567d28245cb6
+            code_tree: 1890fe45cbdd119429f5fe700b4c07636cc69bafedcc8f9374ab7fcba7605e95
+            changes: []
+            predecessor: 8572ae541ae7f0865c572fd62c1a85345c92792dd6d8e0a2cd666ca1f8606782
+            revision: c9ef4ff74fd53f9c0196af631d026ca5f34505ae1701de3dd1ffb520c589a0b2
+            transitions: []
   implement:
     state: pending
     members:
