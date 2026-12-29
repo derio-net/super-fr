@@ -187,38 +187,6 @@
       ],
       "truncated": false
     },
-    "triage-shell": {
-      "column": "running",
-      "column_since": "2026-12-29T22:37:02.181820Z",
-      "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-29T23:00:50.207354Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-12-29T21:54:51.650204Z",
-          "end": "2026-12-29T22:37:02.181820Z",
-          "first_seen": true
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-29T22:37:02.181820Z",
-          "end": "2026-12-29T22:42:37.855254Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-12-29T22:42:37.855254Z",
-          "end": "2026-12-29T23:00:50.207354Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
     "epic-relationships": {
       "column": "pr-open",
       "column_since": "2026-12-29T22:55:19.397539Z",
@@ -253,6 +221,45 @@
           "wait": "agent",
           "start": "2026-12-29T22:46:35.347077Z",
           "end": "2026-12-29T22:55:19.397539Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "triage-shell": {
+      "column": "pr-open",
+      "column_since": "2026-12-29T23:10:24.084961Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-29T23:00:50.207354Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-29T21:54:51.650204Z",
+          "end": "2026-12-29T22:37:02.181820Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-29T22:37:02.181820Z",
+          "end": "2026-12-29T22:42:37.855254Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-29T22:42:37.855254Z",
+          "end": "2026-12-29T23:00:50.207354Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-29T23:00:50.207354Z",
+          "end": "2026-12-29T23:10:24.084961Z",
           "first_seen": false
         }
       ],
