@@ -760,3 +760,11 @@ op: walk-repo
 result: done
 reason: applied by fr ops apply; check passed after
 phase: pre-merge
+
+<!-- fr:journal kind=op scope=plan id=op-list-signer-1 created=2026-12-29T10:23:28+00:00 -->
+### op-list-signer-1 · op · op list-signer: done
+
+op: list-signer
+result: done
+reason: applied by fr ops apply; check passed after
+phase: pre-merge
