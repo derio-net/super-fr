@@ -237,6 +237,7 @@ of its batches that has no pane. This includes the batch's session, its fresh co
 archive-conflict sessions and a close-out session that a runner started. It also includes a
 worker that you parked. A worker that has a pane stays where it is. The pass reads no forge
 for this. When it fails, the pass says so once and goes on. Its own result does not change.
+A pass that you stop, with Ctrl-C or a signal, shows nothing, so the driver ends at once.
 
 The pass leaves out a batch that was never dispatched, a cancelled or obsolete batch, a batch
 whose repo left the scope, and a batch whose close-out is archived. A batch whose pull request
@@ -248,7 +249,9 @@ you start for named batches shows only the workers of those batches.
 session adds `archive conflict 1`, and a close-out session adds `close-out`. A close-out of
 several batches has the name of its own run, for example `closeout-2026-12-29-1`. fr names a
 tab only when nobody named it, when the worker is the only terminal in it, and when fr put
-the worker there or never named it. fr records its name in the label `fr_tab`. fr never
+the worker there or never named it. fr records its name in the label `fr_tab`. When fr puts a
+worker in a new tab, it removes the old `fr_tab` in the same `hc label` call. fr checks the
+tab once more just before it names it, so a name that you gave while fr waited stays. fr never
 renames a tab that you named or moved. fr finds a worker only by its `fr_item` label and
 its hc name, never by a tab or a space.
 

@@ -580,7 +580,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     to show the live workers of its batches. Under herdr-core a worker with no Herdr tab gets
     one, and the driver says once why it cannot confirm one
     ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)). This reads
-    no forge and never changes the pass.
+    no forge and never changes the pass. A pass stopped by Ctrl-C or a signal shows nothing.
 
     A batch held by an unpassed `gate:tester` or `gate:ops-post` (or an environment instance of
     either, such as `gate:tester@prod`) waits, and so does one with a mistyped gate label such as

@@ -24,6 +24,9 @@ name reads `user@host`.
 | `hc-get-child.json` | `hc get t14 --json`: a hidden helper, `parent: t13` |
 | `hc-get-parked.json` | `hc get t13 --json` after the park: `herdr.space` is gone, `keep` stays off |
 
+`hc label <t> herdr.space=<id> fr_tab=` (measured 2026-12-29 in a disposable core, hc 0.1.23)
+sets the one label and removes the other: `key=` removes a label, as `hc label --help` says.
+
 `hc` rewrites the `where` label as the tab is named (`ctl / batch-a #1`); fr never reads it to
 find a worker. The tests read these files through fakes of `fr_herdr._app._run_app` and
 `fr_herdr._hc._run_hc` (tests/unit/test_hc_visible.py), and the herdr-core-visible scenario's
