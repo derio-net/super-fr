@@ -150,3 +150,4 @@ Nothing to walk: the candidate scenarios and the suite exercise the commands bef
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-12-batch-epic-relationships--epic-relationships | `derio-net/super-fr` | `2026-12-batch-epic-relationships--epic-relationships` | — |

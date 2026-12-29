@@ -1,0 +1,156 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Relationships in a chart, their states, readiness and discovery (#2322)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - epic-links-discovery
+  - epic-links-readiness
+  - epic-links-integrity
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/epic/*.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/commands/epic_cmd.py
+  - packages/fr/src/fr/commands/skills_cmd.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - plugins/super-fr/skills/fr-wayfinding/SKILL.md
+  - .opencode/skills/fr-wayfinding/SKILL.md
+  - .hermes/skills/fr/fr-wayfinding/SKILL.md
+  - docs/epics.md
+  - docs/reference/cli.md
+  - docs/explainers/*.md
+  - .docs-reviews/*.yaml
+  - README.md
+  - AGENTS.md
+  - .claude/rules/artifact-versioning.md
+  estimate_lines: 2000
+tasks:
+- number: 1
+  title: The table and its stamp (R1, R2, R3)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red (the smoke too: the first commit is pushed so CI can run on it). In tests/unit/test_epic_model.py and test_epic_validate.py: a chart without the table parses to no relationships and gives the same problems as before; a table between Open questions and Non-goals parses to rows with id, kind, from, to, why, decision and line; each refusal of the spec's "What the file alone shows" paragraph names its line. In a new tests/unit/test_epic_relationships_migration.py: epic 1 -> 2 is stamp only, runs through `migrate_text`, and refuses a stamp-1 chart that holds the table with a message that says to set `fr_schema: 2`; `fr validate artifacts --allow-migratable` fails that chart and passes a plain stamp-1 chart as stale, migratable.
+  - id: P1.T1.S2
+    text: |-
+      Green: `Relationship` and the optional section in epic/model.py (`parse_epic` stays grammar only, `SECTIONS` stays the six required ones); the rules in `validate_epic`; artifacts/epic_relationships.py with the hop, imported by artifacts/__init__.py; `current_version` 2 for `epic` in registry.py. Update the tests and fixtures that pin version 1 only where behaviour is new. Never run `fr migrate artifacts --yes`, `fr epic create|save|publish|close` or `fr journal add --scope epic` against this repo: the shared epic root must stay at stamp 1 until the merge.
+  - id: P1.T1.S3
+    text: |-
+      Red then green: `fr epic save` in epic/root.py raises the stamp in the text it checks and writes when the copy holds the table, leaves the copy on disk unchanged, and leaves the stamp alone for a chart without the table.
+  - id: P1.T1.S4
+    text: |-
+      Refactor: one regular expression per reference form, shared with the Issue cell rules and the logical grammar where they mean the same thing.
+- number: 2
+  title: The engine (R3, R4, R5, R6, R8)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: tests/unit/test_epic_links.py over the pure module with in-memory charts and a counting IssueStates. States: proposed, satisfied by a closed issue, satisfied by an archived spec with no issue, blocking, unknown for an unreadable issue, an unreadable chart, a missing child and `--offline`; each issue read once and only for prerequisites. Binding is any non-empty Decision cell; malformed ends hold. Overview, siblings, parts, dependents and related work from each chart. Cycles through two and three charts, also through same-chart Needs; a suggestion in a cycle is no problem; an overview cycle. Missing target chart, missing child, unreadable target, own missing child named by another chart. An unrelated unreadable chart is no problem of this chart and is listed.
+  - id: P1.T2.S2
+    text: |-
+      Green: epic/links.py: the frozen input (charts by slug, unread slugs with why, closed slugs, spec links), the links with states, the reasons for one child, the problems for one chart, and the JSON document of the spec. No typer, no console, no `fr.commands` (tests/unit/test_epic_layering.py holds it).
+  - id: P1.T2.S3
+    text: |-
+      Refactor: `delivered` in ready.py is the only delivery rule and one function builds the graph for both cycle checks.
+- number: 3
+  title: Check, readiness and run start (R4, R8)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: tests/unit/test_epic_check.py, test_epic_ready.py, test_epic_intake.py, test_epic_edit_save.py and test_epic_cmd.py under repo, quiet and stealth fixtures. `check` refuses each broken reference and cycle; `check --ready S8` holds while its sibling S3 passes; `check` of all live charts builds the input once; `save` judges its edited copy and refuses the removal of a child that another chart names; `run_intake` judges what landed, not an unlanded edit in the checkout, holds on an unknown target, accepts a delivered target in a closed chart (an archived one under repo), and an unreadable closed chart holds only the child whose row names it.
+  - id: P1.T3.S2
+    text: |-
+      Green: the relationship group in check.py, the added reasons in `_readiness` and `run_intake`, the landed input in intake.py. Same-chart refusals keep their texts and order.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: the checkout reader and the landed reader build the same input type through one constructor.
+- number: 4
+  title: The verb, the hint, the scenario and the guide (R5, R6, R7)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: CLI tests for `fr epic links [<slug>] [--json] [--offline]`: the text groups, no empty group, exit 2 for an unknown slug, a closed chart, no slug only with `--json` or as a listing of all live charts, the unread-chart warning, the JSON document pinned key by key; the verb writes nothing and does not migrate under repo with a stale chart, as `epic render` (trigger tests). `fr epic child` prints the links command when the chart has relationships or another chart names it, and its old output otherwise.
+  - id: P1.T4.S2
+    text: |-
+      Green: the command in epic_cmd.py, the classification in artifacts/trigger.py, the hint in `child_cmd`.
+  - id: P1.T4.S3
+    text: |-
+      Write tests/scenarios/epic-links.sh for the local half (three charts and an overview, from a child's issue to the overview and reasons, the held and the free child, a delivered target in a closed chart, an unreadable target, a cycle, a broken reference) and register it in tests/integration/test_scenarios.py.
+  - id: P1.T4.S4
+    text: |-
+      Documentation: a "Link one epic to another" section in docs/epics.md (the three kinds, what binds, the states, the JSON contract and the duty of a shared page towards charts with no issue, the limit of an older fr), its command table, the example stamp; the wayfinding skill reads `fr epic links` on resume and says how to record each kind and that a binding row needs an answered decision. The skill is at its 120-line limit: shorten existing text without losing a rule. Update the `fr skills` summary, AGENTS.md, the version rule's text if it names epic's version, then run scripts/sync-opencode.py, scripts/sync-hermes.py and scripts/sync-readme.py, and stamp or edit each page `fr docs check --base origin/main` names. Add the minor change fragment.
+  - id: P1.T4.S5
+    text: |-
+      Refactor: the text output and the JSON come from one structure.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

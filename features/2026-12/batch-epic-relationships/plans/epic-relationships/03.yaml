@@ -1,0 +1,83 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Publishing a tracking parent before the split (#2325)
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - epic-parent-only-publication
+  tier: standard
+  files:
+  - packages/fr/src/fr/epic/*.py
+  - packages/fr/src/fr/commands/epic_cmd.py
+  - packages/fr/src/fr/commands/skills_cmd.py
+  - packages/fr/src/fr/triage/render.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*
+  - plugins/super-fr/skills/fr-wayfinding/SKILL.md
+  - .opencode/skills/fr-wayfinding/SKILL.md
+  - .hermes/skills/fr/fr-wayfinding/SKILL.md
+  - docs/*.md
+  - docs/reference/cli.md
+  - docs/explainers/*.md
+  - .docs-reviews/*.yaml
+  - README.md
+  estimate_lines: 600
+tasks:
+- number: 1
+  title: The parent-only action (R14, R15)
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      Red: tests/unit/test_epic_publish.py and test_epic_cmd.py: `publish --parent-only` previews and creates one parent with an empty index and no child; refuses a chart with any child in the preview and with `--yes`, also when the child was added in between, before any forge write; stealth still refuses; an interrupted creation is recovered by its marker with no second parent; after the split the ordinary publication keeps the parent and creates only the children. `fr epic status` of a chart with no child prints `no sub-features yet: awaiting design`. A ranked feature whose collected epic is open, complete and empty shows `awaiting design`; an incomplete one shows what it shows today. Collecting the parent lists it under open epics without a feature and never under parents whose children are all closed.
+  - id: P3.T1.S2
+    text: |-
+      Green: the option and the refusal in publish.py and epic_cmd.py, the status line, the state cell in triage/render.py `_features_table` alone (batch triage-shell edits other parts of that file).
+  - id: P3.T1.S3
+    text: |-
+      Write tests/scenarios/epic-parent-only.sh with the scripted forge as the spec's Verification lists it, the decline recorded as a `discovery` named `parent-unpublished`, and register it.
+  - id: P3.T1.S4
+    text: |-
+      Refactor: the refusal stands in one place that the preview and the write both pass.
+- number: 2
+  title: The offer in the skill and the guide (R12, R13)
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      Edit plugins/super-fr/skills/fr-wayfinding/SKILL.md within 120 lines: after the offline review of a saved, valid chart with no child, no `issue:` and no recorded decline, and not under stealth, offer to publish a tracking parent or keep the chart unpublished. State what collection then sees, that a ranked feature needs its own judgement, that an overview can stay a chart only, and that unpublished is not private under quiet. Show `fr epic render` and `fr epic publish <slug> --parent-only`; run `--yes` only after explicit approval of creation, saving the number and the empty index. No answer publishes nothing. Record a decline as `parent-unpublished`. On resume use the recorded parent; after the split use the ordinary preview and approval. Publication implies no rank, readiness, batch or run, and an epic with no children is awaiting design.
+  - id: P3.T2.S2
+    text: |-
+      The same in docs/epics.md ("Publish a parent before the split") and its command table; run the three sync scripts and settle `fr docs check --base origin/main`; tests/unit/test_skill_validation.py and the mirror tripwires pass.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

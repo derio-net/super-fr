@@ -1,0 +1,108 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Relationships in the published index and in collected facts (#2322)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - epic-links-public-index
+  tier: standard
+  files:
+  - packages/fr/src/fr/epic/*.py
+  - packages/fr/src/fr/triage/*.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*
+  - docs/*.md
+  - docs/explainers/*.md
+  - .docs-reviews/*.yaml
+  - AGENTS.md
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: Disclosure and the machine line (R9, R10)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Red: tests/unit/test_epic_index.py: a chart without relationships renders byte for byte as today (pin one golden block); a disclosed row prints its issue numbers, reason and whether it is a prerequisite or a suggestion; rows to charts with no parent issue are one count, and neither the slug, the title, the reason nor the child id of such a chart is anywhere in the block, decoded machine line included; the `links` fields per kind and their null patterns; every malformed `links` list is refused, an empty one in a block too, while the facts form accepts an empty list.
+  - id: P2.T1.S2
+    text: |-
+      Green: the disclosure type and its computation from the engine's input in epic/links.py; `render_index`, `index_data` and `find_index` in index.py; `Source.render` in publish.py and the caller in publication.py.
+  - id: P2.T1.S3
+    text: |-
+      Refactor: text and machine line are built from the same row of data.
+- number: 2
+  title: Behind, not drift (R11)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Red: tests/unit/test_epic_publish.py: after a related chart gets its parent, or a target child gets its issue, `check` reports `index-behind` with a message about a changed related issue and `publish --yes` refreshes; an older chart version with an older disclosure is still proven; a block whose target number was edited in text and machine line to a number the chart does not hold stays drift; publication under repo and quiet ends with nothing left to do.
+  - id: P2.T2.S2
+    text: |-
+      Green: `Source.superseded` renders with the bounded disclosure of the published block, the current version included; the message in `check_published`.
+  - id: P2.T2.S3
+    text: |-
+      Refactor: one place decides whether a recorded disclosure is acceptable.
+- number: 3
+  title: Facts and the order warning (R10)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Red: tests/unit/test_triage_epics.py, test_triage_collect.py and the model tests: facts schema 28 keeps `links`; schemas 26 and 27 load with none, and a file below 28 that holds links is refused; the order warning names an open disclosed prerequisite in another chart, is covered by `after`, ignores a suggestion, and says that a prerequisite in another chart cannot be judged when its issue is null.
+  - id: P2.T3.S2
+    text: |-
+      Green: `EpicIndex.links` and `FACTS_SCHEMA` 28 with its comment in triage/model.py; `batch_warnings` in triage/epics.py; `epic_order_warning` in triage/render.py. No other board change.
+  - id: P2.T3.S3
+    text: |-
+      Extend tests/scenarios/epic-links.sh: publish a chart related to an unpublished overview on the scripted forge, read text and decoded machine line, publish the overview, see `index-behind`, refresh. Update the publication and board sections of docs/epics.md (what an index discloses, that unpublished is not private in the repository, that an older fr cannot read an index with relationships) and the pages `fr docs check` names.
+  - id: P2.T3.S4
+    text: |-
+      Refactor: same-chart and cross-chart needs enter the warning through one loop.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
