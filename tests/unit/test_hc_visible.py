@@ -227,6 +227,18 @@ def test_the_same_address_with_another_hc_name_is_not_in_a_pane(world: World) ->
     assert hc_visible.driver_space(_spaces(world))[0] is None
 
 
+def test_the_same_address_under_another_name_elsewhere_does_not_hide_a_pane(world: World) -> None:
+    """p1-r8: R1 counts a pane by address AND hc name; another space listing the same address
+    under another name (another machine's t13) is not this terminal and hides nothing."""
+    world.spaces.append(
+        {"id": "sp-remote", "name": "vps", "tabs": [{"id": "tb-r", "name": "1", "terminals": [
+            {"terminal": "t13", "pane": "p-r", "name": "someone-else"}]}]}
+    )  # fmt: skip
+    assert hc_visible.driver_space(_spaces(world)) == (CTL, "")
+    view = hc_visible.show([("x/run/batch-a", "batch-a #1")])["x/run/batch-a"]
+    assert view.visible and view.space == "ctl"
+
+
 def test_no_hc_terminal_gives_no_space(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HC_TERMINAL_ID")
     assert hc_visible.driver_space(_spaces(world))[0] is None
