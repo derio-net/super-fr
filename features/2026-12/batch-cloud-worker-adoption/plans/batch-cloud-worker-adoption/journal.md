@@ -784,3 +784,11 @@ op: prerelease
 result: done
 reason: applied by fr ops apply; check passed after
 phase: pre-merge
+
+<!-- fr:journal kind=op scope=plan id=op-trial-batch-1 created=2026-12-29T13:01:11+00:00 -->
+### op-trial-batch-1 · op · op trial-batch: open
+
+op: trial-batch
+result: open
+reason: no trial issue
+phase: pre-merge
