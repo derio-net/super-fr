@@ -430,11 +430,21 @@ steps:
             code_tree: a3d42687ecc12fc20c1d672d5f3f4b3e4c8e5a248638d5844f5ed4b62f06a35f
             changes: []
             predecessor: 847d9070ea966af6d7b9d60f091c34f45677dd385dc9e49c12277719fa6f5fb6
-            revision: ff2ae096e6bd30e12afc1d616534bbf9c9d7dd00e152b40631f3bb7ea70b323a
+            revision: 3164bb5553608c7d2a4c8d2aca38deb32c2c21c35e27706715157436fb933ab0
             transitions:
             - predecessor: ec1faf9c8a896558324ec945afb018b349854c479136a7acfbbccd09c66de22b
               event: claim
               results: {}
+            - predecessor: ff2ae096e6bd30e12afc1d616534bbf9c9d7dd00e152b40631f3bb7ea70b323a
+              event: fix-check
+              results:
+                round: '1'
+                from: ae76ce38b155453e1334442056d307d4ed30794d
+                to: 7fdea9c5954f1d09e017d6fbd312616cb063217f
+                tree: 167de16da8f8f3e136a2d048e594471f96f8aabaa0d4d1fbcd7edb448cd91393
+                findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10
+                opened: '2026-12-29T10:08:19.303961+00:00'
+                session: 7c57baa9-1ef0-4d69-a134-1171b88204dc
             journaled: 8
           agent: PhaseOneReviewer
           harness: omp
