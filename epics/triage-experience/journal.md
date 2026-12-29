@@ -30,3 +30,8 @@ Agreed, let's go with the 12-feature split. Let's continue.
 ### import-roadmap · decision · One ranked Roadmap
 
 The operator resolved fr-operations Q3 (D3): initiatives can be prioritised before issue publication or decomposition. Use one Roadmap with visible lifecycle stages from exploration to delivery.
+
+<!-- fr:journal kind=decision scope=epic id=import-discovery created=2026-12-29T08:10:19+00:00 imported=epic:fr-operations#automatic-roadmap-discovery -->
+### import-discovery · decision · Automatic local initiative discovery
+
+The operator resolved fr-operations Q4 (D4): show new wayfinding charts automatically as unranked initiatives on the local Roadmap. This neither publishes issues nor authorises delivery.
