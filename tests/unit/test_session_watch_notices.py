@@ -19,7 +19,18 @@ import pytest
 from fr.triage import activity as act
 from fr.triage.session_watch import SessionWatch
 
-from tests.unit.test_session_watch import ITEM_A, REPO, T0, Clock, Runner, Said, _asks, _flight
+from tests.unit.test_session_watch import (
+    ITEM_A,
+    REPO,
+    T0,
+    Clock,
+    Runner,
+    Said,
+    _access,
+    _asks,
+    _flight,
+    _until,
+)
 
 SCOPE = "s-1a2b3c4d"
 ITEM_B = f"{REPO}/run/batch-b"
@@ -66,8 +77,8 @@ def _watch(
 ) -> tuple[SessionWatch, Clock, Said]:
     clock, said = clock or Clock(), Said()
     watch = SessionWatch(
-        tmp_path, clock, clock.sleep, lambda name: hc, said, scope_id=SCOPE,
-        load_alerter=lambda name: orch, alert_command=lambda: alert, **kw,
+        tmp_path, clock, clock.sleep, _access(hc, orch), said, scope_id=SCOPE,
+        alert_command=lambda: alert, **kw,
     )  # fmt: skip
     return watch, clock, said
 
@@ -270,8 +281,9 @@ def test_an_undelivered_notice_is_replaced_by_a_higher_level_and_dropped_when_it
 def test_no_runner_that_reaches_an_orchestrator_is_an_undelivered_notice(tmp_path: Path) -> None:
     clock, said = Clock(), Said()
     watch = SessionWatch(
-        tmp_path, clock, clock.sleep, lambda name: Runner({ITEM_A: _asks()}), said,
-        scope_id=SCOPE, load_alerter=lambda name: "runner `hc` cannot reach an orchestrator",
+        tmp_path, clock, clock.sleep,
+        _access(Runner({ITEM_A: _asks()}), "runner `hc` cannot reach an orchestrator"), said,
+        scope_id=SCOPE,
     )  # fmt: skip
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.tick()
@@ -353,7 +365,7 @@ def test_without_write_or_a_scope_id_no_notice_is_given(tmp_path: Path) -> None:
     plan.publish(act.Published((_flight(),), frozenset({REPO})))
     plan.tick()
     clock, said = Clock(), Said()
-    bare = SessionWatch(tmp_path, clock, clock.sleep, lambda name: hc, said)
+    bare = SessionWatch(tmp_path, clock, clock.sleep, _access(hc, orch), said)
     bare.publish(act.Published((_flight(),), frozenset({REPO})))
     bare.tick()
     assert orch.texts == []
@@ -450,8 +462,8 @@ def test_a_send_that_hangs_stops_no_observation_nor_outlives_the_stop(tmp_path: 
 
     clock, said = Clock(), Said()
     watch = SessionWatch(
-        tmp_path, clock, None, lambda name: reader, said, scope_id=SCOPE,
-        load_alerter=lambda name: Hangs(), interval=0.01, stop_limit=0.2,
+        tmp_path, clock, None, _access(reader, Hangs()), said, scope_id=SCOPE,
+        interval=0.01, stop_limit=0.2,
     )  # fmt: skip
     watch.publish(_both())
     watch.start()
@@ -476,21 +488,11 @@ def _levels_or_none(tmp_path: Path) -> dict[str, Any]:
     }
 
 
-def _until(done: Any, timeout: float = 5.0) -> bool:
-    event = threading.Event()
-    for _ in range(int(timeout / 0.01)):
-        if done():
-            return True
-        event.wait(0.01)
-    return bool(done())
-
-
 def test_once_the_sent_notice_finishes_in_the_thread_its_result_is_saved(tmp_path: Path) -> None:
     hc, orch = Runner({ITEM_A: _asks()}), Orchestrator()
     clock, said = Clock(), Said()
     watch = SessionWatch(
-        tmp_path, clock, None, lambda name: hc, said, scope_id=SCOPE,
-        load_alerter=lambda name: orch, interval=0.01,
+        tmp_path, clock, None, _access(hc, orch), said, scope_id=SCOPE, interval=0.01,
     )  # fmt: skip
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.start()
@@ -558,8 +560,8 @@ def test_an_undelivered_notice_is_tried_again_only_an_interval_later_in_the_thre
     orch = Orchestrator(lost)
     said = Said()
     watch = SessionWatch(
-        tmp_path, lambda: datetime.now(UTC), None, lambda name: Runner({ITEM_A: _asks()}), said,
-        scope_id=SCOPE, load_alerter=lambda name: orch, interval=0.3,
+        tmp_path, lambda: datetime.now(UTC), None, _access(Runner({ITEM_A: _asks()}), orch),
+        said, scope_id=SCOPE, interval=0.3,
     )  # fmt: skip
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.start()
@@ -614,8 +616,7 @@ def test_a_wait_that_ends_during_its_first_send_is_said_open_before_it_ends(
     hc = Runner({ITEM_A: _asks()})
     clock, said = Clock(), Said()
     watch = SessionWatch(
-        tmp_path, clock, None, lambda name: hc, said, scope_id=SCOPE,
-        load_alerter=lambda name: Holds(), interval=0.01,
+        tmp_path, clock, None, _access(hc, Holds()), said, scope_id=SCOPE, interval=0.01,
     )  # fmt: skip
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.start()
@@ -647,8 +648,8 @@ def test_a_sender_thread_that_cannot_start_is_an_undelivered_notice(
 
     orch, said = Orchestrator(), Said()
     watch = SessionWatch(
-        tmp_path, lambda: datetime.now(UTC), None, lambda name: Runner({ITEM_A: _asks()}),
-        said, scope_id=SCOPE, load_alerter=lambda name: orch, interval=0.05,
+        tmp_path, lambda: datetime.now(UTC), None, _access(Runner({ITEM_A: _asks()}), orch),
+        said, scope_id=SCOPE, interval=0.05,
     )  # fmt: skip
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.start()
@@ -679,8 +680,7 @@ def test_no_notice_starts_once_the_stop_was_asked_for(tmp_path: Path) -> None:
 
     clock = Clock()
     watch = SessionWatch(
-        tmp_path, clock, clock.sleep, lambda name: reads, Said(), scope_id=SCOPE,
-        load_alerter=lambda name: orch,
+        tmp_path, clock, clock.sleep, _access(reads, orch), Said(), scope_id=SCOPE,
     )  # fmt: skip
     holder.append(watch)
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
@@ -703,8 +703,8 @@ def test_with_no_alert_command_no_level_counts_as_alerted_and_a_later_one_runs(
 
     clock, said = Clock(), Said()
     watch = SessionWatch(
-        tmp_path, clock, clock.sleep, lambda name: hc, said, scope_id=SCOPE,
-        load_alerter=lambda name: Orchestrator(lost), alert_command=loader,
+        tmp_path, clock, clock.sleep, _access(hc, Orchestrator(lost)), said, scope_id=SCOPE,
+        alert_command=loader,
     )  # fmt: skip
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.tick()
@@ -743,8 +743,7 @@ def test_a_late_undelivered_outcome_of_an_ended_wait_says_it_ended_and_no_retry(
     hc, orch = Runner({ITEM_A: _asks()}), Holds()
     clock, said = Clock(), Said()
     watch = SessionWatch(
-        tmp_path, clock, None, lambda name: hc, said, scope_id=SCOPE,
-        load_alerter=lambda name: orch, interval=0.01,
+        tmp_path, clock, None, _access(hc, orch), said, scope_id=SCOPE, interval=0.01,
     )  # fmt: skip
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.start()

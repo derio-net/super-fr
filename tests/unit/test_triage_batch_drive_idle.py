@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from fr.commands import triage_batch_cmd, triage_drive_loop
-from fr.triage.session_watch import SessionWatch
+from fr.triage.session_watch import RunnerAccess, SessionWatch
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
@@ -57,7 +57,8 @@ def _idle_probe_reads_alone(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def watch(driver: object, target: Path, yes: bool) -> SessionWatch:
         return SessionWatch(
-            target, triage_batch_cmd._now, None, lambda name: "not read here",
+            target, triage_batch_cmd._now, None,
+            lambda name: RunnerAccess("not read here", "not reached here"),
             lambda kind, line: None, write=yes,
         )  # fmt: skip
 

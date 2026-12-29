@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import re
-import threading
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -25,6 +24,7 @@ from fr.triage.probe import issues_probe
 from fr.triage.session_watch import SessionWatch
 from fr_dispatch.protocols import SessionObservation
 
+from tests.unit.test_session_watch import _until
 from tests.unit.test_session_watch_drive import ASKS, WORKS, Observing
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     NOW,
@@ -59,15 +59,6 @@ def _rig(monkeypatch: pytest.MonkeyPatch, world: World, meter: Meter) -> Rig:
     monkeypatch.setattr(SessionWatch, "start", real_start)
     monkeypatch.setattr(session_watch, "INTERVAL_S", 0.01)
     return rig
-
-
-def _until(done: Any, timeout: float = 5.0) -> bool:
-    pause = threading.Event()
-    for _ in range(int(timeout / 0.01)):
-        if done():
-            return True
-        pause.wait(0.01)
-    return bool(done())
 
 
 def _summaries(out: str) -> list[str]:

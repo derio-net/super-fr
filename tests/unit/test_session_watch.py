@@ -17,12 +17,12 @@ from typing import Any
 
 import pytest
 from fr.triage import activity as act
-from fr.triage.batch_drive import Pass, Snapshot, Summary
+from fr.triage.batch_drive import Pass, Snapshot, Summary, drive_pass
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.model import Batch, CursorPosition
 from fr.triage.session_watch import (
+    RunnerAccess,
     SessionWatch,
-    counted_ids,
     project,
     read_step,
     session_items,
@@ -83,6 +83,11 @@ class Runner:
         return {k: v for k, v in self.answers.items() if k in wanted}
 
 
+def _access(read: Any, alert: Any = "no orchestrator here") -> Any:
+    """A runner loader that gives every runner *read* and *alert*."""
+    return lambda name: RunnerAccess(read, alert)
+
+
 class Said(list[tuple[str, str]]):
     def __call__(self, kind: str, line: str) -> None:
         self.append((kind, line))
@@ -99,7 +104,7 @@ def _watch(
 
     def load(name: str) -> Any:
         loads[name] = loads.get(name, 0) + 1
-        return runners.get(name, f"no runner {name}")
+        return RunnerAccess(runners.get(name, f"no runner {name}"), "no orchestrator here")
 
     watch = SessionWatch(tmp_path, clock, clock.sleep, load, said, **kw)
     watch.loads = loads  # type: ignore[attr-defined]
@@ -187,8 +192,8 @@ def _project(
 ) -> act.Published:
     kw.setdefault("unread", ())
     kw.setdefault("step_of", lambda repo, b: None)
-    kw.setdefault("counted", counted_ids(snap, plan))
-    return project(snap, plan or _plan(), facts, prefix="drive", now=T0, **kw)
+    plan = replace(plan or _plan(), in_flight=drive_pass(snap).in_flight)
+    return project(snap, plan, facts, prefix="drive", now=T0, **kw)
 
 
 def test_project_publishes_the_batches_in_flight_with_their_forge_side() -> None:
@@ -270,7 +275,7 @@ def test_a_landed_batch_with_a_runner_closeout_is_watched_and_never_counted() ->
     (flight,) = _project(snap).flights
     assert (flight.batch, flight.counted) == ("a", False)
     assert [i.role for i in flight.items] == ["closeout", "archive-conflict"]
-    assert counted_ids(snap, None) == frozenset()
+    assert drive_pass(snap).in_flight == frozenset()
 
 
 def test_a_landed_batch_with_only_a_fresh_conflict_session_is_not_watched() -> None:
@@ -282,18 +287,16 @@ def test_a_landed_batch_with_only_a_fresh_conflict_session_is_not_watched() -> N
     assert _project(_snap(conflicted, stages={"a": "merged"})).flights == ()
 
 
-def test_counted_ids_are_the_ones_the_summary_counts() -> None:
+def test_the_pass_names_the_batches_its_summary_counts() -> None:
     """p1-r6: the selection's batches in flight outside a refused repo, and planned dispatches."""
-    from fr.triage.batch_drive import drive_pass
-
     a, b, c = _batch("a"), _batch("b"), _batch("c").model_copy(update={"events": []})
     snap = _snap(
         a, b, c, stages={"a": "dispatched", "b": "pr-open", "c": "proposed"},
         selected=frozenset({"a", "c"}),
     )  # fmt: skip
     plan = drive_pass(snap)
-    assert counted_ids(snap, plan) == {"a", "c"}
-    assert len(counted_ids(snap, plan)) == plan.summary.in_flight
+    assert plan.in_flight == {"a", "c"}
+    assert len(plan.in_flight) == plan.summary.in_flight
 
 
 def test_read_step_finds_the_runs_cursor_step_by_the_batchs_branch() -> None:
@@ -428,7 +431,7 @@ def test_an_output_that_fails_ends_neither_the_tick_nor_the_pages_owed(tmp_path:
     def say(kind: str, line: str) -> None:
         raise OSError("no space left on device")
 
-    watch = SessionWatch(tmp_path, clock, clock.sleep, lambda name: Runner({ITEM_A: _asks()}), say)
+    watch = SessionWatch(tmp_path, clock, clock.sleep, _access(Runner({ITEM_A: _asks()})), say)
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     assert watch.tick()
     assert watch.take_pages_owed()
@@ -465,7 +468,7 @@ def test_wait_line_of_a_wait_that_came_back() -> None:
 def test_the_thread_ticks_until_it_is_stopped_and_not_after(tmp_path: Path) -> None:
     hc = Runner({ITEM_A: _asks()})
     clock = Clock()
-    watch = SessionWatch(tmp_path, clock, None, lambda n: hc, Said(), interval=0.01)
+    watch = SessionWatch(tmp_path, clock, None, _access(hc), Said(), interval=0.01)
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
     watch.start()
     assert _until(lambda: len(hc.asked) >= 3)
@@ -491,7 +494,7 @@ def test_the_thread_takes_publications_and_the_summary_waits_for_it(tmp_path: Pa
     seen[ITEM_A] = _asks()
     seen[f"{REPO}/run/batch-b"] = act.Seen(status="working", changed_at=T0, handle="t2")
     clock = Clock()
-    watch = SessionWatch(tmp_path, clock, None, lambda n: reader, Said(), interval=60)
+    watch = SessionWatch(tmp_path, clock, None, _access(reader), Said(), interval=60)
     watch.publish(act.Published((_flight("a"),), frozenset({REPO})))
     watch.start()
     assert entered.wait(5)  # the first tick hangs in its read

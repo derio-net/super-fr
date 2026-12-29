@@ -471,6 +471,8 @@ class Pass:
     # The batches that held an in-flight slot when this pass planned its dispatches (before
     # them): the executor counts the cap from this set, never from the stages (R2).
     occupants: frozenset[str] = frozenset()
+    # The batches `summary.in_flight` counts, the dispatches this pass orders included
+    in_flight: frozenset[str] = frozenset()
 
 
 # ------------------------------------------------------- idle sessions (R7, R8)
@@ -488,6 +490,24 @@ class IdleSession:
     status: str = "idle"
 
 
+def owed_since(
+    batch: Batch, *, closeout: bool, stage: BatchStage, archives: Sequence[LivePr]
+) -> datetime | None:
+    """When the session that owes work now was started, None when it owes none. A batch session
+    is owed a PR only while the batch is `dispatched` (no PR yet; a cancelled, proposed or
+    PR-carrying batch owes it nothing), and a close-out session only once the batch has landed
+    and the close-out is not finished (`is_finished`: its archive PR merged, or recorded). An
+    archive PR in *archives*, open or merged, attributed to the close-out is its product."""
+    if not closeout:
+        dispatch = dispatch_start(batch)  # a move's dispatch keeps the batch's age (R11)
+        return dispatch.at if dispatch is not None and stage == "dispatched" else None
+    event = closeout_event(batch)
+    if event is None or stage not in LANDED or is_finished(batch, stage, archives):
+        return None
+    made = event.archived is not None or any(attributed(p, batch, event) for p in archives)
+    return None if made else event.at
+
+
 def idle_session(
     batch: Batch,
     *,
@@ -500,34 +520,17 @@ def idle_session(
     threshold: int,
 ) -> IdleSession | None:
     """The one definition of an idle session (driver-sessions R7): the runner reports the
-    item `idle` or `done`, it is owed work, and its last dispatch (the close-out: its
-    event) is at least *threshold* minutes old.
-
-    Owed work is a function of *stage* (`derive_batch_stage`): a batch session is owed a PR
-    only while the batch is `dispatched` (no PR yet; a cancelled, proposed or PR-carrying
-    batch owes it nothing), and a close-out session only once the batch has landed and the
-    close-out is not finished (`is_finished`: its archive PR merged, or recorded). An
-    archive PR in *archives*, open or merged, attributed to the close-out is its product.
+    item `idle` or `done`, it is owed work (`owed_since`), and its last dispatch (the
+    close-out: its event) is at least *threshold* minutes old.
     Pure and stateless, so the driver and the board read the same rule."""
-    if status not in ("idle", "done"):
+    since = owed_since(batch, closeout=closeout, stage=stage, archives=archives)
+    if status not in ("idle", "done") or since is None:
         return None
-    if closeout:
-        event = closeout_event(batch)
-        if event is None or stage not in LANDED or is_finished(batch, stage, archives):
-            return None
-        if event.archived is not None or any(attributed(p, batch, event) for p in archives):
-            return None
-        since = event.at
-        item = event_item_id(repo, batch.id, event)
-    else:
-        dispatch = dispatch_start(batch)  # a move's dispatch keeps the batch's age (R11)
-        if dispatch is None or stage != "dispatched":
-            return None
-        since = dispatch.at
-        item = batch_item_id(repo, batch.id)
     age = now - since
     if age < timedelta(minutes=threshold):  # "at least the threshold" is idle
         return None
+    event = closeout_event(batch) if closeout else None
+    item = event_item_id(repo, batch.id, event) if event else batch_item_id(repo, batch.id)
     return IdleSession(item, batch.id, closeout, since, int(age.total_seconds() // 60), status)
 
 
@@ -1265,7 +1268,8 @@ def drive_pass(snap: Snapshot) -> Pass:
     before = frozenset(occupants)
     driven = {b.id for b in chosen}
     # A refused repo is operator work, not a reason to poll forever.
-    in_flight = sum(stages.get(b) in IN_FLIGHT and snap.repos.get(b) not in refused for b in driven)
+    in_flight = {b for b in driven
+                 if stages.get(b) in IN_FLIGHT and snap.repos.get(b) not in refused}  # fmt: skip
     by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
     pending, blocked = 0, archives_blocked + closeouts_held + queue_needs + len(placed)
@@ -1324,7 +1328,7 @@ def drive_pass(snap: Snapshot) -> Pass:
             actions.append(Action("held", batch.id, snap.dispatch_held))
             continue
         occupants.add(batch.id)
-        in_flight += 1
+        in_flight.add(batch.id)
         actions.append(
             Action("dispatch", batch.id, f"wave {batch.wave if batch.wave is not None else '-'}")
         )
@@ -1374,7 +1378,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     return Pass(
         actions=tuple(actions),
         summary=Summary(
-            in_flight=in_flight,
+            in_flight=len(in_flight),
             merged=merged,
             pending=pending,
             closing=closing,
@@ -1384,6 +1388,7 @@ def drive_pass(snap: Snapshot) -> Pass:
             gated=gated,
         ),
         occupants=before,
+        in_flight=frozenset(in_flight),
         awaiting=frozenset(awaiting),
         ready=frozenset(ready_members),
         admitted={a.key: a for a in admitted},

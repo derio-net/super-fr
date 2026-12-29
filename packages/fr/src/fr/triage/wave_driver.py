@@ -114,7 +114,7 @@ class WaveDriver(
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules
         self._unknown_said: set[str] = set()  # per pass: repos whose hold was said (R13)
-        self._held = 0  # per pass: planned dispatches that did not start
+        self._unstarted: set[str] = set()  # per pass: batches whose planned dispatch did not start
         # per pass: repo -> the conflicts its queue handed back, (batch, refused paths) in order
         self._conflicts: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
         self._clients: dict[str, GhClient] = {}

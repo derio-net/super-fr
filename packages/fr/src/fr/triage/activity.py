@@ -28,6 +28,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 from fr.artifacts.atomic import write_text_atomic
+from fr.triage.dwell import span
 
 ACTIVITY_FILE = "activity.json"
 SCHEMA: Literal[1] = 1
@@ -343,6 +344,12 @@ def _observed(
     return entry.model_copy(update={"first_seen": _first_seen(entry, now, unknown)})
 
 
+def carried(old: Flight, new: Flight) -> Flight:
+    """*old* once a pass that did not read its repo handed over *new*: what the last read saw
+    of the forge stays, and the sessions and whether it counts are the pass's."""
+    return old.model_copy(update={"items": new.items, "counted": new.counted})
+
+
 def _flown(
     batch: str, old: Entry | None, flight: Flight, read: bool, now: datetime, changes: list[Change]
 ) -> Entry:
@@ -371,8 +378,7 @@ def _flown(
         return old.model_copy(
             update={"flight": flight, "waits": tuple(waits), "forge_at": forge_at}
         )
-    kept = old.flight.model_copy(update={"items": flight.items, "counted": flight.counted})
-    return old.model_copy(update={"flight": kept})
+    return old.model_copy(update={"flight": carried(old.flight, flight)})
 
 
 def observe(
@@ -576,13 +582,9 @@ def lost(record: Record) -> tuple[Record, tuple[Owed, ...], tuple[Owed, ...]]:
         for wait in entry.waits
         if wait.alerting is not None
     )
-    record = given(record, sent, Delivery("uncertain", LOST_INTENT), _never(record))
+    tried = record.observed_at or datetime.min.replace(tzinfo=UTC)  # the last it can have been
+    record = given(record, sent, Delivery("uncertain", LOST_INTENT), tried)
     return alerting(record, alerts, "ran"), sent, alerts
-
-
-def _never(record: Record) -> datetime:
-    """The try time of a notice the driver lost: its last observation."""
-    return record.observed_at or datetime.min.replace(tzinfo=UTC)
 
 
 _NEXT: Mapping[Level, str] = {
@@ -604,17 +606,11 @@ def notice_text(scope_id: str, owed: Iterable[Owed], record: Record, now: dateti
         if entry is None:
             continue
         fact = wait_fact(entry, o.wait, now)
-        seen = _seen(entry, o.wait.item)
         said = f"{o.wait.reason}, {age(fact.since, now, fact.at_least)}, {_NEXT[o.level]}"
         if fact.last_seen is not None:
             said += f", last confirmed {stamp(fact.last_seen, now)}"
-        tab = f'Tab: "{seen.where}"' if seen is not None and seen.where else "No tab"
-        reach = (
-            f"Reach it: {seen.reach}"
-            if seen is not None and seen.reach
-            else "No way to reach it known"
-        )
-        lines.append(f"- {o.batch} ({', '.join(entry.flight.issues)}): {said}. {tab}. {reach}")
+        place = locator(_seen(entry, o.wait.item), sentences=True)
+        lines.append(f"- {named(o.batch, entry)}: {said}. {place}")
     lines.append(
         "Tell the operator now. Do not answer, dismiss or type into these sessions yourself."
     )
@@ -758,11 +754,8 @@ def _approval_facts(entry: Entry, now: datetime) -> list[Fact]:
 
 
 def _completed_facts(entry: Entry, now: datetime) -> list[Fact]:
-    """The run delivered, and no fact above this one in the table holds."""
+    """The run delivered; `activities` drops it when a fact above it holds."""
     if not entry.flight.forge.delivered:
-        return []
-    above = list(_FACTS)[: list(_FACTS).index("completed")]
-    if any(_FACTS[kind](entry, now) for kind in above):
         return []
     return [_first(entry, "delivered", "completed", "completed")]
 
@@ -838,8 +831,13 @@ ORDER: tuple[FactKind, ...] = tuple(_FACTS)
 
 
 def activities(entry: Entry, now: datetime) -> tuple[Fact, ...]:
-    """Every fact of *entry* at *now*, in `ORDER`."""
-    return tuple(fact for find in _FACTS.values() for fact in find(entry, now))
+    """Every fact of *entry* at *now*, in `ORDER`. A delivered run is `completed` only when no
+    fact above that one holds."""
+    found: list[Fact] = []
+    for kind, find in _FACTS.items():
+        if kind != "completed" or not found:
+            found += find(entry, now)
+    return tuple(found)
 
 
 def headline(entry: Entry, now: datetime) -> Fact:
@@ -853,11 +851,7 @@ def headline(entry: Entry, now: datetime) -> Fact:
 
 def age(since: datetime | None, now: datetime, at_least: bool = False) -> str:
     """`5m`, `≥5m` from fr's first look, `age unknown` when the time is not known."""
-    from fr.triage.dwell import format_duration  # dwell reads the board, which reads this
-
-    if since is None:
-        return "age unknown"
-    return ("≥" if at_least else "") + format_duration((now - since).total_seconds())
+    return "age unknown" if since is None else span((now - since).total_seconds(), at_least)
 
 
 def stamp(at: datetime, now: datetime) -> str:
@@ -866,12 +860,21 @@ def stamp(at: datetime, now: datetime) -> str:
     return at.strftime(fmt)
 
 
-def locator(seen: Seen | None) -> str:
-    """Where a person reads a session and the command that reaches it (R8)."""
-    if seen is None:
-        return "no tab known; no way to reach it known"
-    tab = f'tab "{seen.where}"' if seen.where else "no tab"
-    return f"{tab}; reach it: {seen.reach}" if seen.reach else f"{tab}; no way to reach it known"
+def named(batch: str, entry: Entry) -> str:
+    """A batch with its issues: `a (o/r#1)`."""
+    return f"{batch} ({', '.join(entry.flight.issues)})"
+
+
+def locator(seen: Seen | None, sentences: bool = False) -> str:
+    """Where a person reads a session and the command that reaches it (R8); as *sentences* in
+    a notice: `Tab: "…". Reach it: …`."""
+    tab, reach = "no tab known", "no way to reach it known"
+    if seen is not None:
+        tab = f'tab{":" if sentences else ""} "{seen.where}"' if seen.where else "no tab"
+        reach = f"reach it: {seen.reach}" if seen.reach else reach
+    if not sentences:
+        return f"{tab}; {reach}"
+    return ". ".join(part[0].upper() + part[1:] for part in (tab, reach))
 
 
 def fact_line(fact: Fact, now: datetime) -> str:
@@ -883,9 +886,20 @@ def fact_line(fact: Fact, now: datetime) -> str:
     return line if fact.last_seen is None else f"{line}, last seen {stamp(fact.last_seen, now)}"
 
 
-def _seen(entry: Entry, item: str | None) -> Seen | None:
-    session = entry.sessions.get(item) if item is not None else None
+def _seen(entry: Entry, item: str) -> Seen | None:
+    session = entry.sessions.get(item)
     return session.seen if session is not None else None
+
+
+def _wait_text(entry: Entry, wait: Wait, now: datetime) -> str:
+    """*wait*'s fact with its age, the tab a person reads and the command that reaches it."""
+    return f"{fact_line(wait_fact(entry, wait, now), now)}; {locator(_seen(entry, wait.item))}"
+
+
+def describe_wait(batch: str, entry: Entry, wait: Wait, now: datetime) -> str:
+    """The one description of a wait, in a row, a line and the log: its batch, its issues and
+    `_wait_text`."""
+    return f"{named(batch, entry)} {_wait_text(entry, wait, now)}"
 
 
 @dataclass(frozen=True)
@@ -897,31 +911,30 @@ class WaitRow:
     text: str
 
 
-def _noticed(line: str, fact: Fact) -> str:
-    """*line* of a wait's fact with how its last notice went (R14)."""
-    state = notice_state(fact.wait) if fact.wait is not None else None
+def _noticed(line: str, wait: Wait) -> str:
+    """*line* of *wait* with how its last notice went (R14)."""
+    state = notice_state(wait)
     return f"{line}; {state}" if state else line
 
 
 def wait_rows(record: Record, now: datetime) -> tuple[WaitRow, ...]:
     """Each open wait of *record*: the batch, its issues, the fact with its age, the tab a
     person reads, the command that reaches the session and how its last notice went."""
-    rows = []
-    for batch, entry in sorted(record.batches.items()):
-        for fact in activities(entry, now):
-            if fact.kind == "wait" and fact.item is not None:
-                issues = ", ".join(entry.flight.issues)
-                text = f"batch {batch} ({issues}) {fact_line(fact, now)}; "
-                text += locator(_seen(entry, fact.item))
-                rows.append(WaitRow(batch, fact.item, _noticed(text, fact)))
-    return tuple(rows)
+    return tuple(
+        WaitRow(batch, wait.item, _noticed(f"batch {describe_wait(batch, entry, wait, now)}", wait))
+        for batch, entry in sorted(record.batches.items())
+        for wait in open_waits(entry)
+    )
 
 
 def card_lines(record: Record, now: datetime) -> dict[str, str]:
     """Each batch's facts as its card shows them, one age per fact (R1, R8), a wait with how
     its last notice went."""
     return {
-        batch: " · ".join(_noticed(fact_line(f, now), f) for f in activities(entry, now))
+        batch: " · ".join(
+            _noticed(fact_line(f, now), f.wait) if f.wait is not None else fact_line(f, now)
+            for f in activities(entry, now)
+        )
         for batch, entry in record.batches.items()
     }
 
@@ -945,12 +958,13 @@ def status_lines(record: Record, now: datetime) -> list[str]:
     out = [f"sessions: last read {when}"]
     out.append(orchestrator_line(record))
     for batch, entry in sorted(record.batches.items()):
-        out.append(f"  {batch} ({', '.join(entry.flight.issues)})")
+        out.append(f"  {named(batch, entry)}")
         for fact in activities(entry, now):
-            line = f"    {fact_line(fact, now)}"
-            if fact.kind == "wait":
-                line = _noticed(f"{line}; {locator(_seen(entry, fact.item))}", fact)
-            out.append(line)
+            wait = fact.wait
+            line = fact_line(fact, now)
+            if wait is not None:
+                line = _noticed(_wait_text(entry, wait, now), wait)
+            out.append(f"    {line}")
     return out
 
 

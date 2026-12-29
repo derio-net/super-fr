@@ -640,18 +640,15 @@ def _session_watch(driver: WaveDriver, target: Path, yes: bool) -> SessionWatch:
     notice (R19). With no record it is seeded here, in the pass's thread, from the state on
     disk."""
     from fr.commands import triage_batch_cmd as batch
-    from fr.triage.session_watch import SessionWatch, seed
+    from fr.triage.session_watch import RunnerAccess, SessionWatch, seed
 
-    def reader(name: str) -> Any:
-        return triage_kanban_cmd.session_reader(name, batch.load_runner)
-
-    def alerter(name: str) -> Any:
-        return triage_kanban_cmd.orchestrator_alerter(name, batch.load_runner)
+    def access(name: str) -> RunnerAccess:
+        return triage_kanban_cmd.runner_access(name, batch.load_runner)
 
     sid, alert = _notices(driver.scope, target) if yes else (None, None)
     watch = SessionWatch(
-        target, batch._now, None, reader, _watch_say, write=yes, scope_id=sid,
-        load_alerter=alerter, alert_command=alert,
+        target, batch._now, None, access, _watch_say, write=yes, scope_id=sid,
+        alert_command=alert,
     )  # fmt: skip
     seed(watch, target, prefix=driver.workspace_prefix, named=driver.named)
     return watch

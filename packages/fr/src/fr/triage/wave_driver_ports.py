@@ -207,7 +207,7 @@ class DriverState(Protocol):
     _owed: bool
     _paged_unfinished: frozenset[str] | None = None
     read_failures: set[str]
-    _held: int
+    _unstarted: set[str]
     _conflicts: dict[str, list[tuple[str, tuple[str, ...]]]]
     _restart: dict[str, Any]
     _pass_started: datetime

@@ -138,153 +138,109 @@ def _ms(at: datetime) -> int:
 
 
 def walk() -> None:
-    from fr.commands import triage_kanban_cmd
+    """The record and the output with no notice given: the waits, the ages, the breakdown."""
     from fr.triage import activity
-    from fr.triage.session_watch import SessionWatch
-    from fr_herdr.runner import agent_name
 
-    state_dir = Path(os.environ["SCENARIO_STATE"])
-    out_log = Path(os.environ["SCENARIO_OUT"])
-    clock = [T0]
-    said: list[str] = []
-
-    def say(kind: str, line: str) -> None:
-        said.append(f"{kind} {line}")
-        with out_log.open("a") as f:
-            f.write(f"{kind} {line}\n")
-
-    def item(bid: str) -> str:
-        return f"{REPO}/run/batch-{bid}"
-
-    def term(bid: str, phase: str, at: datetime, address: str) -> dict:
-        return {
-            "address": address, "name": agent_name(item(bid)), "item": item(bid),
-            "where": f"drive-wave-1 / batch-{bid}", "phase": phase, "ms": _ms(at),
-        }  # fmt: skip
-
+    w = Notices(state_dir=Path(os.environ["SCENARIO_STATE"]), notices=False)
     hc_state = {
         "terminals": [
-            term("asks", "question", T0 - timedelta(minutes=3), "t11"),
-            term("allow", "permission", T0 - timedelta(minutes=1), "t12"),
-            term("peer", "working", T0 - timedelta(minutes=9), "t13"),
+            _worker("asks", "question", T0 - timedelta(minutes=3), "t11"),
+            _worker("allow", "permission", T0 - timedelta(minutes=1), "t12"),
+            _worker("peer", "working", T0 - timedelta(minutes=9), "t13"),
         ]
     }
     _save(hc_state)
 
-    def flight(bid: str, **forge: object) -> activity.Flight:
-        return activity.Flight(
-            batch=bid, repo=REPO, issues=(f"{REPO}#{len(bid)}",),
-            forge=activity.Forge(read_at=clock[0], **forge),  # type: ignore[arg-type]
-            items=(activity.Item(id=item(bid), runner="herdr-core", repo=REPO),),
-        )  # fmt: skip
-
-    def published(**forge: dict) -> activity.Published:
-        flights = tuple(flight(b, **forge.get(b, {})) for b in ("asks", "allow", "peer"))
-        return activity.Published(flights, frozenset({REPO}))
-
-    def watcher() -> SessionWatch:
-        return SessionWatch(
-            state_dir, lambda: clock[0], None,
-            lambda name: triage_kanban_cmd.session_reader(name), say,
-        )  # fmt: skip
-
-    def waits(lines: list[str]) -> list[str]:
-        return [x for x in lines if x.startswith("wait ")]
-
-    def check(ok: bool, what: str) -> None:
-        if not ok:
-            raise SystemExit(f"FAIL: {what}\nsaid: {said}")
-
     # two forms and a working peer
-    watch = watcher()
-    watch.publish(published())
-    check(watch.tick(), "the first look")
-    check(len(waits(said)) == 2, "one line for each form that opened")
-    check(
+    watch = w.watcher()
+    watch.publish(_flights(w.now()))
+    w.check(watch.tick(), "the first look")
+    w.check(len(w.lines()) == 2, "one line for each form that opened")
+    w.check(
         watch.breakdown(ALL) == "1 working, 2 wait for your answer, longest 3m",
         f"the breakdown: {watch.breakdown(ALL)}",
     )
-    record, _ = activity.load(state_dir)
-    starts = sorted(w.start for e in record.batches.values() for w in activity.open_waits(e))
-    check(starts == [T0 - timedelta(minutes=3), T0 - timedelta(minutes=1)], "ages from hc")
+    record, _ = activity.load(w.state_dir)
+    starts = sorted(x.start for e in record.batches.values() for x in activity.open_waits(e))
+    w.check(starts == [T0 - timedelta(minutes=3), T0 - timedelta(minutes=1)], "ages from hc")
 
     # a restart: the record carries the waits; nothing is said again and the ages go on
-    clock[0] = T0 + timedelta(minutes=2)
-    before = len(said)
-    watch = watcher()
-    check(watch.tick() and len(said) == before, "a restart says no wait again")
-    check("longest 5m" in watch.breakdown(ALL), "the age goes on over a restart")
+    w.at(2)
+    before = len(w.said)
+    watch = w.watcher()
+    w.check(watch.tick() and len(w.said) == before, "a restart says no wait again")
+    w.check("longest 5m" in watch.breakdown(ALL), "the age goes on over a restart")
 
     # a failed read ends nothing and shows when the wait was last confirmed; a reconnect
     hc_state["fail"] = True
     _save(hc_state)
-    clock[0] = T0 + timedelta(minutes=4)
+    w.at(4)
     watch.tick()
-    entry = activity.load(state_dir)[0].batches["asks"]
-    line = activity.fact_line(activity.headline(entry, clock[0]), clock[0])
-    check(line == "waits for your answer (question) 7m, last seen 10:02 UTC", line)
-    check(len(said) == before, "a failed read ends no wait")
+    entry = activity.load(w.state_dir)[0].batches["asks"]
+    line = activity.fact_line(activity.headline(entry, w.now()), w.now())
+    w.check(line == "waits for your answer (question) 7m, last seen 10:02 UTC", line)
+    w.check(len(w.lines()) == 2, "a failed read ends no wait")
     hc_state["fail"] = False
     _save(hc_state)
-    clock[0] = T0 + timedelta(minutes=5)
+    w.at(5)
     watch.tick()
-    check(len(waits(said)) == 2, "a reconnect finds the same waits")
+    w.check(len(w.lines()) == 2, "a reconnect finds the same waits")
 
     # a repo no pass could read keeps its batches and their waits
     watch.publish(activity.Published((), frozenset()))
     watch.tick()
-    check(set(activity.load(state_dir)[0].batches) == {"asks", "allow", "peer"}, "unread repo")
-    watch.publish(published())
+    w.check(set(activity.load(w.state_dir)[0].batches) == {"asks", "allow", "peer"}, "unread repo")
+    watch.publish(_flights(w.now()))
 
     # CI runs while the question waits, then the PR is in the queue: the wait stays first
-    watch.publish(published(asks={"head": "h1", "ci_running": True}))
+    watch.publish(_flights(w.now(), asks={"head": "h1", "ci_running": True}))
     watch.tick()
-    facts = [f.kind for f in activity.activities(watch.record.batches["asks"], clock[0])]
-    check(facts == ["wait", "ci"], f"a wait with CI: {facts}")
-    watch.publish(published(asks={"head": "h1", "queue": "ready"}))
+    facts = [f.kind for f in activity.activities(watch.record.batches["asks"], w.now())]
+    w.check(facts == ["wait", "ci"], f"a wait with CI: {facts}")
+    watch.publish(_flights(w.now(), asks={"head": "h1", "queue": "ready"}))
     watch.tick()
-    facts = [f.kind for f in activity.activities(watch.record.batches["asks"], clock[0])]
-    check(facts == ["wait", "queue"], f"a wait in the queue: {facts}")
-    check(len(waits(said)) == 2, "the forge moving ends no wait")
+    facts = [f.kind for f in activity.activities(watch.record.batches["asks"], w.now())]
+    w.check(facts == ["wait", "queue"], f"a wait in the queue: {facts}")
+    w.check(len(w.lines()) == 2, "the forge moving ends no wait")
 
     # a replaced session: another terminal for the same item is a new wait
-    clock[0] = T0 + timedelta(minutes=6)
-    hc_state["terminals"][1] = term("allow", "permission", clock[0], "t22")
+    w.at(6)
+    hc_state["terminals"][1] = _worker("allow", "permission", w.now(), "t22")
     _save(hc_state)
     watch.tick()
-    check(any("allow" in x and "replaced" in x for x in waits(said)), "the replacement ends it")
+    w.check(any("allow" in x and "replaced" in x for x in w.lines()), "the replacement ends it")
 
     # an answer, then a second question in the same session: a new wait with its own age
-    clock[0] = T0 + timedelta(minutes=7)
-    hc_state["terminals"][0] = term("asks", "working", clock[0], "t11")
+    w.at(7)
+    hc_state["terminals"][0] = _worker("asks", "working", w.now(), "t11")
     _save(hc_state)
     watch.tick()
-    check(waits(said)[-1].startswith("wait wait ended: asks"), f"answered: {waits(said)[-1]}")
-    clock[0] = T0 + timedelta(minutes=8)
-    hc_state["terminals"][0] = term("asks", "question", clock[0], "t11")
+    w.check(w.lines()[-1].startswith("wait wait ended: asks"), f"answered: {w.lines()[-1]}")
+    w.at(8)
+    hc_state["terminals"][0] = _worker("asks", "question", w.now(), "t11")
     _save(hc_state)
     watch.tick()
-    check("asks" in waits(said)[-1] and "(question) 0m;" in waits(said)[-1], "a second question")
+    w.check("asks" in w.lines()[-1] and "(question) 0m;" in w.lines()[-1], "a second question")
 
     # the same wait seen again after its session looked gone keeps its age
-    clock[0] = T0 + timedelta(minutes=9)
+    w.at(9)
     kept = hc_state["terminals"][0]
     hc_state["terminals"] = hc_state["terminals"][1:]
     _save(hc_state)
     watch.tick()
     hc_state["terminals"].insert(0, kept)
     _save(hc_state)
-    clock[0] = T0 + timedelta(minutes=10)
+    w.at(10)
     watch.tick()
-    check(waits(said)[-1].startswith("wait wait again: asks"), "seen again")
-    check("(question) 2m;" in waits(said)[-1], "seen again with its age")
+    w.check(w.lines()[-1].startswith("wait wait again: asks"), "seen again")
+    w.check("(question) 2m;" in w.lines()[-1], "seen again with its age")
 
     # the text of the question is nowhere: not in a file, not in what was said
-    for path in state_dir.rglob("*"):
+    for path in w.state_dir.rglob("*"):
         if path.is_file():
-            check(QUESTION_TEXT not in path.read_text(errors="replace"), f"text in {path}")
-    check(all(QUESTION_TEXT not in x for x in said), "text in the output")
-    print("\n".join(said))
+            w.check(QUESTION_TEXT not in path.read_text(errors="replace"), f"text in {path}")
+    w.check(all(QUESTION_TEXT not in x for x in w.said), "text in the output")
+    print("\n".join(w.said))
 
 
 # ------------------------------------------------------------------ the notices (R9-R17)
@@ -296,12 +252,14 @@ ALERT_CODE = (
 
 
 class Notices:
-    """The notices walk's world, shared by both scenarios: the clock (`now`; here *minutes*
-    after T0), the output, the stub's state, and the session watch built as the driver builds
-    it, with the scope's `alert` command when *alerts* names a log. Each `watcher()` is the
-    driver started again on the same record."""
+    """The walks' world, shared by every scenario: the clock (`now`; here *minutes* after T0),
+    the output, the stub's state, and the session watch built as the driver builds it, with
+    the scope's `alert` command when *alerts* names a log. Without *notices* it gives none.
+    Each `watcher()` is the driver started again on the same record."""
 
-    def __init__(self, minutes: float = 0, state_dir: Path | None = None) -> None:
+    def __init__(
+        self, minutes: float = 0, state_dir: Path | None = None, notices: bool = True
+    ) -> None:
         from fr.triage import scope_config
         from fr.triage.model import Scope
 
@@ -311,6 +269,7 @@ class Notices:
         self.said: list[str] = []
         scope = Scope(kind="repo", target=REPO)
         self.scope_id = scope_config.scope_id(scope)
+        self.notices = notices
         self.alert = None
         alerts = os.environ.get("SCENARIO_ALERTS")
         if alerts:
@@ -340,9 +299,8 @@ class Notices:
         from fr.triage.session_watch import SessionWatch
 
         return SessionWatch(
-            self.state_dir, self.now, None,
-            lambda name: triage_kanban_cmd.session_reader(name), self.say, scope_id=self.scope_id,
-            load_alerter=lambda name: triage_kanban_cmd.orchestrator_alerter(name),
+            self.state_dir, self.now, None, triage_kanban_cmd.runner_access, self.say,
+            scope_id=self.scope_id if self.notices else None,
             alert_command=lambda: self.alert, **kw,
         )  # fmt: skip
 
@@ -369,13 +327,14 @@ def _orchestrator(scope_id: str, capture: str = "omp-done.json", **kw: object) -
     }  # fmt: skip
 
 
-def _flights(published_at: datetime) -> object:
+def _flights(published_at: datetime, **forge: dict):  # noqa: ANN202 - the installed fr's Published
+    """The three batches as a pass publishes them, with the *forge* side given by batch."""
     from fr.triage import activity
 
     def flight(bid: str) -> activity.Flight:
         return activity.Flight(
             batch=bid, repo=REPO, issues=(f"{REPO}#{len(bid)}",),
-            forge=activity.Forge(read_at=published_at),
+            forge=activity.Forge(read_at=published_at, **forge.get(bid, {})),
             items=(activity.Item(id=f"{REPO}/run/batch-{bid}", runner="herdr-core", repo=REPO),),
         )  # fmt: skip
 
@@ -409,7 +368,7 @@ def notices() -> None:
     }
     _save(data)
     watch = w.watcher()
-    watch.publish(_flights(w.clock[0]))  # type: ignore[arg-type]
+    watch.publish(_flights(w.now()))
     w.check(watch.tick(), "the first look")
     (first,) = (s["text"] for s in w.sent())
     w.check("- asks (" in first and "- allow (" in first, "one message names both waits")
@@ -591,7 +550,7 @@ def live_watch() -> None:
     SIGTERM (a clean stop) or a SIGKILL (the walk's kill)."""
     w = LiveNotices(state_dir=Path(os.environ["SCENARIO_STATE"]))
     watch = w.watcher(interval=2.0)
-    watch.publish(_flights(w.now()))  # type: ignore[arg-type]
+    watch.publish(_flights(w.now()))
     stopped: list[int] = []
     signal.signal(signal.SIGTERM, lambda *_: stopped.append(1))
     watch.start()

@@ -21,7 +21,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, get_args
+from typing import TYPE_CHECKING, Annotated, Any, cast, get_args
 
 import typer
 from rich.markup import escape
@@ -87,7 +87,7 @@ from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_c
 from fr.triage.quota import budget_from_json
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
-from fr.triage.session_watch import page_record, session_items
+from fr.triage.session_watch import RunnerAccess, page_record, session_items
 from fr.triage.views import gated_unread_needs
 from fr.triage.waits import Role
 
@@ -151,28 +151,36 @@ def try_load(name: str, loader: Callable[[str], Any] | None = None) -> tuple[Run
     return None, reason or "no reason given"
 
 
+def work_item(item: activity.Item) -> WorkItem:
+    """The run item a runner finds a session by: the one builder, for the driver's, the
+    board's and the watch's reads."""
+    from fr_dispatch.work_item import WorkItem
+
+    return WorkItem(
+        id=item.id,
+        unit="run",
+        workflow=item.workflow,
+        repo=item.repo,
+        parent=None,
+        inputs=(),
+        payload={"group": item.group},
+        tracking=None,
+    )
+
+
 def probe_item(
     scope_repo: str, batch: Batch, *, closeout: bool, prefix: str = DEFAULT_WORKSPACE_PREFIX
 ) -> WorkItem:
     """The batch's (or its close-out's) run item identity: what a runner matches a session by."""
-    from fr_dispatch.work_item import WorkItem
-
     event = closeout_event(batch) if closeout else None
     item_id = (
         event_item_id(scope_repo, batch.id, event)  # a collected close-out's own item (R15)
         if event is not None
         else (closeout_item_id if closeout else batch_item_id)(scope_repo, batch.id)
     )
-    return WorkItem(
-        id=item_id,
-        unit="run",
-        workflow=batch_workflow(batch),
-        repo=scope_repo,
-        parent=None,
-        inputs=(),
-        payload={"group": wave_group(prefix, batch.wave)},
-        tracking=None,
-    )
+    group = wave_group(prefix, batch.wave)
+    workflow = batch_workflow(batch)
+    return work_item(activity.Item(id=item_id, repo=scope_repo, workflow=workflow, group=group))
 
 
 def _runner_name(batch: Batch, *, closeout: bool) -> str:
@@ -254,22 +262,6 @@ def scope_args(
     return args
 
 
-def work_item(item: activity.Item) -> WorkItem:
-    """The run item a runner finds a session of `session_items` by."""
-    from fr_dispatch.work_item import WorkItem
-
-    return WorkItem(
-        id=item.id,
-        unit="run",
-        workflow=item.workflow,
-        repo=item.repo,
-        parent=None,
-        inputs=(),
-        payload={"group": item.group},
-        tracking=None,
-    )
-
-
 def _probes(judgements: Judgements, facts: Facts, prefix: str) -> dict[str, list[WorkItem]]:
     """Every session of every batch (`session_watch.session_items`: its own, its fresh
     conflict and archive-conflict sessions and a runner-started close-out's), as probe items
@@ -297,9 +289,6 @@ def seen_of(observation: Any) -> activity.Seen:
     )
 
 
-_SEEN_STATUSES = frozenset(get_args(activity.Status))
-
-
 def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen]:
     """What *runner* says of *probes*: each observation from a `SessionObserver`, else each
     status with no reason and no time. Raising is a failed read."""
@@ -308,51 +297,39 @@ def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen
     if isinstance(runner, SessionObserver):
         return {k: seen_of(v) for k, v in runner.observe_sessions(probes).items()}
     return {
-        k: activity.Seen(status=v if v in _SEEN_STATUSES else "unknown")
+        k: activity.Seen(status=v if v in _STATUSES else "unknown")
         for k, v in runner.session_statuses(probes).items()
     }
 
 
-def session_reader(name: str, loader: Callable[[str], Any] | None = None) -> activity.Reader | str:
-    """Runner *name*'s sessions for the session watch, or why it cannot say (spec
-    2026-12-batch-operator-wait-alerts). Loaded here, in the caller's thread; the reader
-    itself prints nothing and asks no preflight, as the driver's own status reads do."""
+def runner_access(name: str, loader: Callable[[str], Any] | None = None) -> RunnerAccess:
+    """Runner *name* as the session watch asks it (spec 2026-12-batch-operator-wait-alerts):
+    its sessions, and the notice to the orchestrator (R11), or why it has none. Loaded here,
+    in the caller's thread; reading prints nothing and asks no preflight, as the driver's own
+    status reads do."""
     if importlib.util.find_spec("fr_dispatch") is None:
-        return "fr-dispatch is not installed"
-    from fr_dispatch.protocols import SessionInspector, SessionObserver
+        why = "fr-dispatch is not installed"
+        return RunnerAccess(why, why)
+    from fr_dispatch.protocols import OrchestratorAlerter, SessionInspector, SessionObserver
 
     runner, reason = try_load(name, loader)
     if runner is None:
-        return f"runner `{name}` could not be loaded ({reason})"
-    if not isinstance(runner, SessionObserver | SessionInspector):
-        return f"runner `{name}` cannot report session status"
+        why = f"runner `{name}` could not be loaded ({reason})"
+        return RunnerAccess(why, why)
 
     def read(items: Iterable[activity.Item]) -> dict[str, activity.Seen]:
         return _observe(runner, [work_item(i) for i in items])
 
-    return read
-
-
-def orchestrator_alerter(
-    name: str, loader: Callable[[str], Any] | None = None
-) -> Callable[[str, str], activity.Delivery] | str:
-    """Runner *name*'s notice to the orchestrator for the session watch, or why it has none
-    (spec 2026-12-batch-operator-wait-alerts R11). Loaded in the caller's thread."""
-    if importlib.util.find_spec("fr_dispatch") is None:
-        return "fr-dispatch is not installed"
-    from fr_dispatch.protocols import OrchestratorAlerter
-
-    runner, reason = try_load(name, loader)
-    if runner is None:
-        return f"runner `{name}` could not be loaded ({reason})"
-    if not isinstance(runner, OrchestratorAlerter):
-        return f"runner `{name}` cannot reach an orchestrator"
-
     def alert(scope_id: str, text: str) -> activity.Delivery:
-        got = runner.alert_orchestrator(scope_id, text)
+        got = cast(OrchestratorAlerter, runner).alert_orchestrator(scope_id, text)
         return activity.Delivery(got.outcome, got.reason, got.terminal, got.note)
 
-    return alert
+    reads = isinstance(runner, SessionObserver | SessionInspector)
+    alerts = isinstance(runner, OrchestratorAlerter)
+    return RunnerAccess(
+        read if reads else f"runner `{name}` cannot report session status",
+        alert if alerts else f"runner `{name}` cannot reach an orchestrator",
+    )
 
 
 @dataclass(frozen=True)
@@ -463,8 +440,7 @@ def read_sessions(
                 "its sessions show unknown"
             )
             continue
-        for key, value in found.items():
-            statuses[key] = value if value in _STATUSES else "unknown"
+        statuses.update(found)
         if (
             not notes_only
             and isinstance(runner, SessionActivity)

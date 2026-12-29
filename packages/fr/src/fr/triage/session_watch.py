@@ -23,7 +23,7 @@ the seam the tests and the scenario use.
 
 `session_items` is the one list of a batch's sessions: the watcher's, and the board's probes.
 This module imports no command module, no `fr_dispatch` and no `typer`; a runner is read
-through the `activity.Reader` its loader gives.
+through the `RunnerAccess` its loader gives.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import threading
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -50,9 +50,10 @@ from fr.triage.batch_drive import (
     Pass,
     Snapshot,
     closeout_event,
+    drive_pass,
     event_item_id,
-    idle_session,
     is_finished,
+    owed_since,
     wave_group,
 )
 from fr.triage.cursor import cursor_position, fold_positions
@@ -70,17 +71,25 @@ if TYPE_CHECKING:
 INTERVAL_S = 15.0
 STOP_LIMIT_S = 65.0  # one hc call may take 60 seconds
 SETTLE_S = 5.0  # how long a summary waits for the thread to take what the pass published
-_FAR = datetime.max.replace(tzinfo=UTC) - timedelta(days=2)
 
 Say = Callable[[str, str], None]
 """`say(kind, line)`: `wait` for a wait that opened or ended and for a notice, `transient` for
 a warning."""
-LoadReader = Callable[[str], "activity.Reader | str"]
-"""A runner's reader by its name, or why it has none."""
 Alert = Callable[[str, str], activity.Delivery]
 """`alert(scope_id, text)`: a runner's notice to the scope's orchestrator."""
-LoadAlerter = Callable[[str], "Alert | str"]
-"""A runner's alerter by its name, or why it has none."""
+
+
+@dataclass(frozen=True)
+class RunnerAccess:
+    """What the watch asks of one runner: *read* its sessions, and *alert* the scope's
+    orchestrator; each what does it, or why the runner has none."""
+
+    read: activity.Reader | str
+    alert: Alert | str
+
+
+LoadRunner = Callable[[str], RunnerAccess]
+"""A runner's access by its name."""
 AlertRun = Callable[[activity.Level, int, str], "str | None"]
 """`run(level, count, text)`: the scope's `alert` command; the cause of its failure."""
 AlertCommand = Callable[[], "AlertRun | None"]
@@ -92,21 +101,12 @@ one."""
 
 
 def _owes_from(
-    batch: Batch, repo: str, stage: BatchStage, archives: Any, threshold: int, closeout: bool
+    batch: Batch, stage: BatchStage, archives: Any, threshold: int, closeout: bool
 ) -> datetime | None:
-    """When an idle session of *batch* starts to owe work: `idle_session`'s own rule, asked
-    with a clock far ahead, plus its threshold; None when the session owes none."""
-    idle = idle_session(
-        batch,
-        repo=repo,
-        closeout=closeout,
-        status="idle",
-        stage=stage,
-        archives=archives,
-        now=_FAR,
-        threshold=threshold,
-    )
-    return None if idle is None else idle.since + timedelta(minutes=threshold)
+    """When an idle session of *batch* starts to owe work, by `idle_session`'s own rule: its
+    threshold after `owed_since`; None when the session owes none."""
+    since = owed_since(batch, closeout=closeout, stage=stage, archives=archives)
+    return None if since is None else since + timedelta(minutes=threshold)
 
 
 def session_items(
@@ -176,34 +176,7 @@ def read_step(view: ArtifactView | None, batch: Batch) -> str | None:
     return folded.step if folded is not None else None
 
 
-def counted_ids(snap: Snapshot, plan: Pass | None) -> frozenset[str]:
-    """The batches `drive_pass` counts in `Summary.in_flight`: the selection's batches in
-    flight outside a refused repo, and the dispatches *plan* orders (a caller takes away those
-    that did not start, as `settle` does)."""
-    from fr.triage.placement_gate import refused_repos
-
-    refused = refused_repos(snap)
-    base = {
-        b.id
-        for b in snap.batches
-        if (snap.selected is None or b.id in snap.selected)
-        and snap.stages.get(b.id) in IN_FLIGHT
-        and snap.repos.get(b.id) not in refused
-    }
-    planned = {a.batch for a in plan.actions if a.kind == "dispatch"} if plan is not None else ()
-    return frozenset({*base, *planned})
-
-
 _AFTER_LANDING: frozenset[activity.Role] = frozenset({"closeout", "archive-conflict"})
-
-
-def _closing(b: Batch, repo: str, stage: BatchStage | None, snap: Snapshot) -> bool:
-    """A landed batch whose close-out or archive conflict a runner's session still works on."""
-    if stage not in LANDED or is_finished(b, stage, snap.archives.get(repo, ())):
-        return False
-    event = closeout_event(b)
-    runner_closeout = event is not None and event.runner != "hand"
-    return runner_closeout or any(runner for _, runner in fresh_sessions(repo, b))
 
 
 def project(
@@ -212,16 +185,15 @@ def project(
     facts: Facts,
     *,
     prefix: str,
-    counted: Collection[str],
     unread: Iterable[str],
     step_of: Callable[[str, Batch], str | None],
     now: datetime,
 ) -> activity.Published:
     """The batches of *snap* the watch keeps, with their forge side as this pass read it: those
-    in flight (*counted*: the ids the summary counts), and a landed batch whose close-out or
-    archive conflict a runner's session works on (never counted). The repos read are the
-    scope's repos less *unread* (carried or not read live by this pass) and those collect
-    skipped; a batch of a skipped repo is not published at all, since its facts are not read.
+    in flight (counted as the summary counts them, `Pass.in_flight`), and a landed batch whose
+    close-out or archive conflict a runner's session works on (never counted). The repos read
+    are the scope's repos less *unread* (carried or not read live by this pass) and those
+    collect skipped; a batch of a skipped repo is not published at all: its facts are not read.
     The run's step comes from the cursor at the PR's head when the pass read one, else from
     *step_of* (the batch's branch)."""
     skipped = {s.repo for s in facts.skipped}
@@ -237,9 +209,12 @@ def project(
         repo, stage = snap.repos.get(b.id), snap.stages.get(b.id)
         if repo is None or repo in skipped:
             continue
+        archives = snap.archives.get(repo, ())
         if stage not in IN_FLIGHT:
+            if stage not in LANDED or is_finished(b, stage, archives):
+                continue
             items = tuple(i for i in session_items(repo, b, prefix) if i.role in _AFTER_LANDING)
-            if items and _closing(b, repo, stage, snap):  # a fresh conflict ends with landing
+            if items:  # a fresh conflict session ends with the landing
                 flights.append(
                     activity.Flight(batch=b.id, repo=repo, issues=_issues(repo, b),
                                     forge=activity.Forge(read_at=now), items=items, counted=False)
@@ -250,7 +225,7 @@ def project(
         delivered = position is not None and position.kind == "deliver-done"
         step = position.step if position is not None else step_of(repo, b)
         threshold = facts.config_for(repo).idle_session_minutes
-        owes = partial(_owes_from, b, repo, stage, snap.archives.get(repo, ()), threshold)
+        owes = partial(_owes_from, b, stage, archives, threshold)
         verdict = snap.approvals.get(b.id)
         unapproved = b.id in plan.awaiting and (verdict is None or not is_approved(verdict))
         forge = activity.Forge(
@@ -270,7 +245,7 @@ def project(
                 issues=_issues(repo, b),
                 forge=forge,
                 items=session_items(repo, b, prefix, owes),
-                counted=b.id in counted,
+                counted=b.id in plan.in_flight,
             )
         )
     return activity.Published(flights=tuple(flights), read_repos=read)
@@ -289,18 +264,18 @@ def offline_flights(
     """The batches the watch keeps as `facts.json` and `judgements.yaml` alone say, through the
     board's offline snapshot (`views.drive_snapshot`, *reads* its inputs) and the counted ids.
     *read* False publishes them as additions only: nothing the record holds is removed."""
-    from fr.triage.batch_drive import drive_pass
     from fr.triage.views import drive_snapshot
 
     snap = drive_snapshot(facts, judgements, **reads)
     if named:
         snap = replace(snap, selected=frozenset(n.lower() for n in named))
-    ids = counted_ids(snap, None)
+    plan = drive_pass(snap)
     published = project(
-        snap, drive_pass(snap), facts, prefix=prefix, counted=ids,
+        snap, plan, facts, prefix=prefix,
         unread=() if read else facts.repos, step_of=lambda repo, batch: None, now=now,
     )  # fmt: skip
-    return published, ids
+    planned = {a.batch for a in plan.actions if a.kind == "dispatch"}  # none starts here
+    return published, plan.in_flight - planned
 
 
 def seed(watch: SessionWatch, target: Path, *, prefix: str, named: Collection[str] | None) -> None:
@@ -396,6 +371,19 @@ class _Job:
     thread: threading.Thread | None = None
 
 
+@dataclass
+class _Step:
+    """The next state of the record and what follows once it is saved (`_commit`): the lines to
+    say, whether it holds the running job's outcome (*settled*), whether a wait opened or ended
+    in it (*moved*), and the job whose intent it holds (*start*), to be given then."""
+
+    record: activity.Record
+    lines: list[str] = field(default_factory=list)
+    settled: bool = False
+    moved: bool = False
+    start: _Job | None = None
+
+
 def _merged(old: _RepoPub | None, new: _RepoPub) -> _RepoPub:
     """*new* over *old*: a read replaces it; a flight of a repo not read is added, or gives
     the flight already handed over its new sessions."""
@@ -404,9 +392,7 @@ def _merged(old: _RepoPub | None, new: _RepoPub) -> _RepoPub:
     flights = {f.batch: f for f in old.flights}
     for f in new.flights:
         kept = flights.get(f.batch)
-        flights[f.batch] = (
-            f if kept is None else kept.model_copy(update={"items": f.items, "counted": f.counted})
-        )
+        flights[f.batch] = f if kept is None else activity.carried(kept, f)
     return _RepoPub(old.read, tuple(flights.values()))
 
 
@@ -423,7 +409,7 @@ class SessionWatch:
         target: Path,
         now: Callable[[], datetime],
         sleep: Callable[[float], None] | None,
-        load_runner: LoadReader,
+        load_runner: LoadRunner,
         say: Say,
         *,
         write: bool = True,
@@ -431,18 +417,12 @@ class SessionWatch:
         stop_limit: float = STOP_LIMIT_S,
         settle: float | None = None,
         scope_id: str | None = None,
-        load_alerter: LoadAlerter | None = None,
         alert_command: AlertCommand | None = None,
     ) -> None:
         self.target, self._now, self._load, self._say = target, now, load_runner, say
         self.write, self.stop_limit = write, stop_limit
-        self.scope_id, self._load_alerter, self._alert_command = (
-            scope_id,
-            load_alerter,
-            alert_command,
-        )
+        self.scope_id, self._alert_command = scope_id, alert_command
         self.notices = write and scope_id is not None  # plan mode and pages give none (R19)
-        self._alerters: dict[str, Alert | str] = {}
         self._job: _Job | None = None
         self.interval = INTERVAL_S if interval is None else interval
         self.settle = SETTLE_S if settle is None else settle
@@ -455,14 +435,14 @@ class SessionWatch:
         self._thread: threading.Thread | None = None
         self._stopped: bool | None = None
         self._halted = False  # a thread still busy past its stop: it gives and saves nothing
-        self._readers: dict[str, activity.Reader | str] = {}
+        self._runners: dict[str, RunnerAccess] = {}
         self._warned: set[str] = set()
         self.pages_owed = False  # a wait opened or ended since the pages were written
         self.record, note = activity.load(target)
         if note is not None:
             self._safe_say("transient", note)
         self.counted = activity.counted(self.record)  # the ids the last summary counted
-        self._resolve(self.record.batches.values())
+        self._resolve(e.flight for e in self.record.batches.values())
         if self.notices:
             self._found_lost()
 
@@ -471,21 +451,12 @@ class SessionWatch:
 
     # -- the pass's side
 
-    def _resolve(self, entries: Iterable[activity.Entry | activity.Flight]) -> None:
-        """Load each runner's reader, and its alerter when notices are given, in the caller's
-        thread (the pass's): a loader may print."""
-        for value in entries:
-            flight = value.flight if isinstance(value, activity.Entry) else value
-            for item in flight.items:
-                if item.runner is not None and item.runner not in self._readers:
-                    self._readers[item.runner] = self._load(item.runner)
-                if (
-                    self.notices
-                    and self._load_alerter is not None
-                    and item.runner is not None
-                    and item.runner not in self._alerters
-                ):
-                    self._alerters[item.runner] = self._load_alerter(item.runner)
+    def _resolve(self, flights: Iterable[activity.Flight]) -> None:
+        """Load each runner of *flights* once, in the caller's thread (the pass's): a loader
+        may print. Every flight the watcher sees came through here."""
+        for name in {i.runner for f in flights for i in f.items if i.runner is not None}:
+            if name not in self._runners:
+                self._runners[name] = self._load(name)
 
     def publish(self, published: activity.Published) -> None:
         """Hand the watcher the batches as the pass read them, merged per repo with what it
@@ -545,9 +516,7 @@ class SessionWatch:
                 by_runner.setdefault(item.runner, []).append(item)
         out: dict[str, Seen] = {}
         for name, wanted in sorted(by_runner.items()):
-            reader = self._readers.get(name)
-            if reader is None:
-                reader = self._readers[name] = self._load(name)
+            reader = self._runners[name].read
             if isinstance(reader, str):
                 continue  # a runner that cannot say: its sessions stay unknown
             try:
@@ -566,61 +535,70 @@ class SessionWatch:
             try:
                 with self._pub_lock:
                     taken = dict(self._pending)
-                published = (
-                    activity.Published(
-                        flights=tuple(f for p in taken.values() for f in p.flights),
-                        read_repos=frozenset(r for r, p in taken.items() if p.read),
-                    )
-                    if taken
-                    else None
-                )
-                flights = {b: e.flight for b, e in self.record.batches.items()}
-                flights.update({f.batch: f for f in published.flights} if published else {})
-                reads = self._read(item for f in flights.values() for item in f.items)
-                now = self._now()
-                record, changes = activity.observe(self.record, published, reads, now)
-                job = self._job
-                settled = job if job is not None and job.done.is_set() else None
-                lines: list[str] = []
-                early: set[WaitKey] = set()
-                if settled is not None:
-                    record, lines = self._settle(record, settled, now)
-                elif job is not None and job.kind == "send":
-                    lines, early = self._opened_first(job, changes, now)
-                start: _Job | None = None
-                if self.notices and (job is None or settled) and not self._stopping.is_set():
-                    record, start = self._next_job(record, now)  # its intent saved first
-                if self._halted:
+                step = self._observe_and_plan(taken)
+                if not self._commit(step):
                     return False
-                if self.write:
-                    activity.save(self.target, record)
-                self.record = record
-                if settled is not None:
-                    self._job = None
-                with self._pub_lock:
-                    for repo, pub in taken.items():
-                        if self._pending.get(repo) is pub:
-                            del self._pending[repo]
-                    self._pub_lock.notify_all()
-                self.pages_owed = self.pages_owed or bool(changes) or bool(lines)
-                if start is not None and start.kind == "send":
-                    sending = {(o.batch, o.wait.key) for o in start.owed}
-                    start.opened = {
-                        (c.batch, c.wait.key) for c in changes if c.how == "opened"
-                    } & sending
-                for line in lines:  # what came before this tick's changes
-                    self._safe_say("wait", line)
-                for change in changes:
-                    key = (change.batch, change.wait.key)
-                    if (start is not None and key in start.opened) or key in early:
-                        continue  # its notice's line, or said with its opening line
-                    self._safe_say("wait", wait_line(change, now))
-                if start is not None:
-                    self._give(start)
+                self._taken(taken)
+                if step.start is not None:
+                    self._give(step.start)
                 return True
             except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
                 self.warn(f"{_one_line(exc)}; it looks again in {int(self.interval)}s")
                 return False
+
+    def _observe_and_plan(self, taken: Mapping[str, _RepoPub]) -> _Step:
+        """The record after the publications *taken* and one read of every session, with the
+        finished job's outcome and the next job's intent in it, and the lines in the order
+        they happened."""
+        published = None
+        if taken:
+            published = activity.Published(
+                flights=tuple(f for p in taken.values() for f in p.flights),
+                read_repos=frozenset(r for r, p in taken.items() if p.read),
+            )
+        flights = {b: e.flight for b, e in self.record.batches.items()}
+        flights.update({f.batch: f for f in published.flights} if published else {})
+        reads = self._read(item for f in flights.values() for item in f.items)
+        now = self._now()
+        record, changes = activity.observe(self.record, published, reads, now)
+        job = self._job
+        lines: list[str] = []
+        said: set[WaitKey] = set()  # the changes another line says
+        settled = job is not None and job.done.is_set()
+        if job is not None and settled:
+            record, lines = self._settle(record, job, now)
+        elif job is not None:
+            lines, said = self._opened_first(job, changes, now)
+        start: _Job | None = None
+        if self.notices and (job is None or settled) and not self._stopping.is_set():
+            record, start = self._next_job(record, now)
+        if start is not None and start.kind == "send":
+            opened = {(c.batch, c.wait.key) for c in changes if c.how == "opened"}
+            start.opened = opened & {(o.batch, o.wait.key) for o in start.owed}
+            said = said | start.opened  # each one's line is its notice's
+        lines += [wait_line(c, now) for c in changes if (c.batch, c.wait.key) not in said]
+        return _Step(record, lines, settled=settled, moved=bool(changes), start=start)
+
+    def _commit(self, step: _Step) -> bool:
+        """The one way the record moves on: save it, then take the finished job away, owe the
+        pages and say the lines. Whether it did; past a stop that gave up it does nothing."""
+        if self._halted:
+            return False
+        self._save(step.record)
+        if step.settled:
+            self._job = None
+        self.pages_owed = self.pages_owed or step.moved or bool(step.lines)
+        for line in step.lines:
+            self._safe_say("wait", line)
+        return True
+
+    def _taken(self, taken: Mapping[str, _RepoPub]) -> None:
+        """Take away the publications the saved record holds, unless a newer one came."""
+        with self._pub_lock:
+            for repo, pub in taken.items():
+                if self._pending.get(repo) is pub:
+                    del self._pending[repo]
+            self._pub_lock.notify_all()
 
     # -- the notices (R9-R15)
 
@@ -631,9 +609,7 @@ class SessionWatch:
             record, sent, alerts = activity.lost(self.record)
             if not sent and not alerts:
                 return
-            if self.write:
-                activity.save(self.target, record)
-            self.record = record
+            self._save(record)
         except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
             self.warn(f"the notices cut at the last stop were not read: {_one_line(exc)}")
             return
@@ -698,8 +674,7 @@ class SessionWatch:
         self._job = job
         if self._thread is None:
             self._execute(job)
-            self._finish(job)
-            if job.kind == "send" and not self._halted:  # `--once`: its alert command too
+            if self._finish(job) and job.kind == "send":  # `--once`: its alert command too
                 record, start = self._next_job(self.record, self._now())
                 if start is not None and start.kind == "alert":
                     self._save(record)
@@ -753,9 +728,9 @@ class SessionWatch:
             entry = record.batches.get(o.batch)
             items = entry.flight.items if entry is not None else ()
             runner = next((i.runner for i in items if i.id == o.wait.item), None)
-            found = self._alerters.get(runner) if runner is not None else None
-            if found is None:
+            if runner is None:
                 continue
+            found = self._runners[runner].alert
             if not isinstance(found, str):
                 return found
             why = found
@@ -809,17 +784,10 @@ class SessionWatch:
             lines.append(notice_line(o.batch, wait, shown, now, opened, delivery.note, left))
         return record, lines
 
-    def _finish(self, job: _Job) -> None:
-        """Save *job*'s outcome and say its lines, with the tick's lock held."""
-        now = self._now()
-        record, lines = self._settle(self.record, job, now)
-        if self._halted:
-            return
-        self._save(record)
-        self._job = None
-        self.pages_owed = self.pages_owed or bool(lines)
-        for line in lines:
-            self._safe_say("wait", line)
+    def _finish(self, job: _Job) -> bool:
+        """Commit *job*'s outcome with no new look, with the tick's lock held."""
+        record, lines = self._settle(self.record, job, self._now())
+        return self._commit(_Step(record, lines, settled=True))
 
     def _run(self) -> None:
         while not self._stopping.is_set():
@@ -909,7 +877,8 @@ def notice_line(
         head = "notice for a wait that ended"
     if entry is None:
         return f"{head}: {batch}: {activity.notice_state(wait)}"
-    line = f"{head}: {_described(batch, entry, wait, now)}; {activity.notice_state(wait)}"
+    line = f"{head}: {activity.describe_wait(batch, entry, wait, now)}"
+    line += f"; {activity.notice_state(wait)}"
     if wait.delivery == "undelivered" and not ended:
         line += "; fr tries again"
     elif wait.delivery == "uncertain":
@@ -922,19 +891,10 @@ def wait_line(change: activity.Change, now: datetime) -> str:
     wait, entry = change.wait, change.entry
     if change.how == "ended":
         lasted = activity.age(wait.start, wait.ended_at or now, not wait.exact)
-        what = f"{change.batch} ({', '.join(entry.flight.issues)})"
+        what = activity.named(change.batch, entry)
         return f"wait ended: {what}: {wait.reason}, {wait.ended}, after {lasted}"
     head = "wait" if change.how == "opened" else "wait again"
-    return f"{head}: {_described(change.batch, entry, wait, now)}"
-
-
-def _described(batch: str, entry: activity.Entry, wait: activity.Wait, now: datetime) -> str:
-    """A wait as its lines name it: the batch, its issues, the fact with its age, the tab and
-    the command that reaches the session."""
-    session = entry.sessions.get(wait.item)
-    seen = session.seen if session is not None else None
-    fact = activity.fact_line(activity.wait_fact(entry, wait, now), now)
-    return f"{batch} ({', '.join(entry.flight.issues)}) {fact}; {activity.locator(seen)}"
+    return f"{head}: {activity.describe_wait(change.batch, entry, wait, now)}"
 
 
 # ------------------------------------------------------------------ the pass's calls
@@ -946,14 +906,13 @@ def publish_pass(
     plan: Pass,
     facts: Facts,
     carried: Iterable[str],
-    counted: Collection[str],
     *,
     after_dispatch: bool = False,
 ) -> None:
     """Publish the batches of this pass to the driver's watch, after its snapshot and,
-    *after_dispatch*, from the batches as now recorded; *counted* are the ids its summary
-    counts (`counted_ids`). A repo this pass did not read live (carried, unread, refused) is
-    not read for the watch either: its batches keep their forge side and new ones are added.
+    *after_dispatch*, from the batches as now recorded. A repo this pass did not read live
+    (carried, unread, refused) is not read for the watch either: its batches keep their forge
+    side and new ones are added.
     Never fails the pass (R18): a failure is one warning per cause, and the watcher works
     from what it had."""
     watch = driver.watch
@@ -972,8 +931,8 @@ def publish_pass(
 
         unread = {*driver._unread, *carried, *facts.release_refusals()}
         watch.publish(
-            project(snap, plan, facts, prefix=driver.workspace_prefix, counted=counted,
-                    unread=unread, step_of=step_of, now=driver.ports.now())
+            project(snap, plan, facts, prefix=driver.workspace_prefix, unread=unread,
+                    step_of=step_of, now=driver.ports.now())
         )  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - the watch is a view of the pass
         cause = _one_line(exc)

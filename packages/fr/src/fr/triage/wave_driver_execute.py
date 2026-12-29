@@ -60,7 +60,7 @@ from fr.triage.model import (
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
-from fr.triage.session_watch import counted_ids, publish_pass, summary_breakdown
+from fr.triage.session_watch import publish_pass, summary_breakdown
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
 from fr.triage.wave_driver_reads import _closeout_head
@@ -224,7 +224,7 @@ class ExecuteMixin(DriverState):
                 )
             if wrote:
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
-        self._ci, self._ci_unread, self._held = {}, {}, 0
+        self._ci, self._ci_unread, self._unstarted = {}, {}, set()
         self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
         self._rules = {}
         self._policies = {}
@@ -259,8 +259,6 @@ class ExecuteMixin(DriverState):
                 + (f", so no close-out is planned for {', '.join(mine)}" if mine else ""),
             )  # fmt: skip
         plan = self.ports.drive_pass(snap)
-        counted = counted_ids(snap, plan)  # the ids its summary counts in flight (wait-alerts R3)
-        unstarted: set[str] = set()  # planned dispatches that did not start: `settle`'s held
         # R32: the entries' PRs, and the batch each archive PR is about (for `_queue_landed`)
         self._queue_live = {**self._queue_live, **{k: a.pr for k, a in plan.admitted.items()}}
         self._queue_admitted = dict(plan.admitted)
@@ -278,7 +276,7 @@ class ExecuteMixin(DriverState):
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions if a.kind in ("held", "blocked", "warn")))  # fmt: skip
         self.last_queues, self.last_pass = list(plan.queues), plan
-        publish_pass(self, snap, plan, facts, carried, counted)  # what sessions do (R4)
+        publish_pass(self, snap, plan, facts, carried)  # what sessions do (wait-alerts R4)
         if carried:  # nothing was read live for them: no merge, close-out or archive (R10)
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions
@@ -339,13 +337,10 @@ class ExecuteMixin(DriverState):
                 if not self.yes:
                     self.ports.say(action_line(action))
                     continue
-                held = self._held
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
-                if action.kind == "dispatch" and self._held > held:
-                    unstarted.add(action.batch)
-                elif did and action.kind == "dispatch":
-                    publish_pass(self, snap, plan, facts, carried, counted, after_dispatch=True)
+                if did and action.kind == "dispatch":
+                    publish_pass(self, snap, plan, facts, carried, after_dispatch=True)
                 if self._cap_refused:  # refused before any write: a warning
                     action = replace(action, kind="warn")
                 self._cap_refused = False
@@ -368,7 +363,7 @@ class ExecuteMixin(DriverState):
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
-            doing = summary_breakdown(self, counted - unstarted)
+            doing = summary_breakdown(self, plan.in_flight - self._unstarted)
             self.ports.emit("pass", summary_line(summary, doing))
         finally:
             if self.yes:
@@ -691,7 +686,7 @@ class ExecuteMixin(DriverState):
             return line, did, in_flight
         if action.batch in self._held_now:  # a claim write found it held: leave it alone (R6)
             if action.kind == "dispatch":
-                self._held += 1  # planned in flight, did not start: still pending
+                self._unstarted.add(action.batch)  # planned in flight: still pending
             return f"held: {self._held_now[action.batch]}", False, in_flight
         if not action.batch and action.kind in ("awaiting-live", "gate-pass"):
             return self.ports.act_loose(self, action, facts, in_flight)  # a PR outside every batch
@@ -743,7 +738,7 @@ class ExecuteMixin(DriverState):
             )  # fmt: skip
             return action.detail, True, in_flight
         if in_flight >= self.max_inflight:  # the cap fills within a pass (the queue's merge
-            self._held += 1  # lands on a later one, so a slot frees only then)
+            self._unstarted.add(action.batch)  # lands on a later one, so a slot frees only then)
             self._cap_refused = True  # the plan ordered it: a disagreement, never a plain hold
             return (f"planned, but the executor counts {in_flight} in flight against the cap "
                     f"{self.max_inflight} (plan: {', '.join(sorted(self._plan_occupants))})",

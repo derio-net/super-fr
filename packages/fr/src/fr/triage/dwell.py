@@ -174,14 +174,14 @@ def format_duration(seconds: float) -> str:
     return f"{days}d {hours}h"
 
 
-def _span(seconds: float, at_least: bool) -> str:
+def span(seconds: float, at_least: bool) -> str:
     return ("≥" if at_least else "") + format_duration(seconds)
 
 
 def column_dwell(entry: Entry, card: Card, now: datetime) -> str:
     """`in <column> <d>`: the first part of the dwell line, `≥` when first-seen."""
     column = (now - entry.column_since).total_seconds()
-    return f"in {COLUMN_TITLES[card.column]} {_span(column, entry.column_first_seen)}"
+    return f"in {COLUMN_TITLES[card.column]} {span(column, entry.column_first_seen)}"
 
 
 def card_dwell(entry: Entry, card: Card, now: datetime) -> str:
@@ -191,7 +191,7 @@ def card_dwell(entry: Entry, card: Card, now: datetime) -> str:
     if card.wait is None:
         return line
     waited = (now - entry.wait_since).total_seconds()
-    return f"{line} · waits for {card.wait.party} {_span(waited, entry.wait_first_seen)}"
+    return f"{line} · waits for {card.wait.party} {span(waited, entry.wait_first_seen)}"
 
 
 @dataclass(frozen=True)
