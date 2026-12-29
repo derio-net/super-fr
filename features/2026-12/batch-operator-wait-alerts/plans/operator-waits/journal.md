@@ -1399,3 +1399,8 @@ Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
 ### l-tests-r18-resolved · finding [fixed] · resolves l-tests-r18: An alert command whose thread cannot start has no test: counting it as run passes, and the alarm is lost
 
 Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2026-12-29T16:35:50+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/2332 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2332] · resolves l-security-r3: A failed `publish` command still prints its full arguments, secrets included, to the console; only the new `alert` path names just the program and exit code (same as l-security-r2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2332.
