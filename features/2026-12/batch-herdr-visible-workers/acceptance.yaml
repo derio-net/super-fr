@@ -127,9 +127,14 @@ rows:
       a hidden worker's does, so the driver reports it and --recover can replace it.
     origin:
     - spec:2026-12-batch-herdr-visible-workers#R6a
-    levels: {}
-    status: not-implemented
-    notes: 'Found in the spec review: Herdr turns hc keep on for a shown terminal.'
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_visible.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_visible
+    status: ci
+    notes: 'herdr-core-visible scenario step 4 and test_hc_visible: keep is turned off
+      for a worker in a pane, so its crashed terminal is finished'
     scenario: tests/scenarios/herdr-core-visible.sh
     issues:
     - derio-net/super-fr#2290
