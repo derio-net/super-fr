@@ -15,15 +15,17 @@ under the quiet placement and a disposable Cloud environment, never a production
 batch. Record versions and REDACTED evidence: no hostname, session id, token or private
 repo name beyond what a check needs.
 
-1. Fresh worker: the session's `fr --version` (the pre-release) and that
-   `fr isolation grant --help` works there. The preflight ran `fr cloud doctor --repo
+1. Fresh worker: the batch branch was selected before the first message was sent. The
+   session's `fr --version` (the pre-release), that `fr isolation grant --help` works
+   there, and that the hook library the session loads has `_fr_grant_check`. ONE test edit
+   was refused by the hook before the grant. The preflight ran `fr cloud doctor --repo
    <checkout>` and its `fr` line passed; `fr isolation up` refused and the worker ended its
    turn BLOCKED with the grant request as needs_action. Keep that request word.
 2. Sign: `fr --version` on your own machine, with `fr isolation grant` present. The session
    and branch you gave came from your launch, not the worker's text; the confirmation
    showed every field and the signer's name; one grant line was printed.
 3. Adoption: `.fr-isolation` says `mode: granted`, `git worktree list` shows one checkout
-   of the branch, HEAD unchanged. The origin's form (github.com URL, or the loopback
+   of the branch, HEAD unchanged, and the same test edit is now allowed. The origin's form (github.com URL, or the loopback
    proxy's shape, host redacted) and the session id a hook sees
    (`CLAUDE_CODE_REMOTE_SESSION_ID`, prefix and length only).
 4. Draft PR: the worker delivered a DRAFT PR; the push went to the branch on the
@@ -58,12 +60,40 @@ mkdir -p "$HOME/.claude/plugins" "$HOME/.config/fr"
   echo '{"version":2,"plugins":{}}' > "$HOME/.claude/plugins/installed_plugins.json"
 [ -f "$HOME/.claude/settings.json" ] || echo '{}' > "$HOME/.claude/settings.json"
 src="$HOME/.cache/fr/src/super-fr-rc"
-git clone --quiet https://github.com/derio-net/super-fr "$src"
+[ -d "$src/.git" ] || git clone --quiet https://github.com/derio-net/super-fr "$src"
 git -C "$src" fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
 git -C "$src" checkout --quiet --detach "$TAG"
 FR_REQUIRE_PLUGIN=1 FR_INSTALL_SKIP_PREFLIGHT=1 bash "$src/scripts/install.sh"
 grep -qs '^api: rest' "$HOME/.config/fr/forge.yaml" || echo 'api: rest' >> "$HOME/.config/fr/forge.yaml"
-grep -q _fr_grant_check "$HOME/.claude/plugins/marketplaces/derio-net--super-fr/plugins/super-fr/hooks/lib/fr-isolation-decision.sh"
+# >>> marketplace pin
+# install.sh registers the marketplace from GitHub, and Claude Code re-fetches it from there
+# when a session starts: main's hooks would replace this pre-release's. Registered as this
+# checkout (a directory source), its plugins load in place from "$src/plugins".
+settings="$HOME/.claude/settings.json"
+known="$HOME/.claude/plugins/known_marketplaces.json"
+installed="$HOME/.claude/plugins/installed_plugins.json"
+now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+[ -f "$known" ] || echo '{}' > "$known"
+jq --arg src "$src" \
+  '.extraKnownMarketplaces["derio-net--super-fr"] = {"source": {"source": "directory", "path": $src}}' \
+  "$settings" > "$settings.tmp"
+mv "$settings.tmp" "$settings"
+jq --arg src "$src" --arg now "$now" \
+  '.["derio-net--super-fr"] = {"source": {"source": "directory", "path": $src}, "installLocation": $src, "lastUpdated": $now}' \
+  "$known" > "$known.tmp"
+mv "$known.tmp" "$known"
+# The proof: both registrations name the checkout, and the hook library Claude Code loads,
+# the plugin folder and the recorded install alike, has the grant check.
+jq -e --arg src "$src" \
+  '.extraKnownMarketplaces["derio-net--super-fr"].source == {"source": "directory", "path": $src}' \
+  "$settings" > /dev/null
+jq -e --arg src "$src" \
+  '.["derio-net--super-fr"] | .source == {"source": "directory", "path": $src} and .installLocation == $src' \
+  "$known" > /dev/null
+grep -q _fr_grant_check "$src/plugins/super-fr/hooks/lib/fr-isolation-decision.sh"
+loads=$(jq -er '.plugins["super-fr@derio-net--super-fr"][0].installPath' "$installed")
+grep -q _fr_grant_check "$loads/hooks/lib/fr-isolation-decision.sh"
+# <<< marketplace pin
 SETUP
 }
 usage() {
