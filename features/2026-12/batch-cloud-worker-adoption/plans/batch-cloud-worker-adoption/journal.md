@@ -752,3 +752,11 @@ The operator refused a delivery whose pre-merge walk was prose and loose command
 ### op-trust-1 · decision · op-trust: the operator trusted this op set (audit only; never read back)
 
 sha256: 3be0050e75f56791bbee99e4a9a193376cc7a1747e0ef6502eb44584b4f5983d
+
+<!-- fr:journal kind=op scope=plan id=op-walk-repo-1 created=2026-12-29T10:10:23+00:00 -->
+### op-walk-repo-1 · op · op walk-repo: done
+
+op: walk-repo
+result: done
+reason: applied by fr ops apply; check passed after
+phase: pre-merge
