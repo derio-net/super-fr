@@ -17,14 +17,15 @@ issues:
   "super-fr#2309":
     tier: 4
     theme: triage-experience
-    cx: L
+    cx: "-"
     severity: high
-    kind: feature
-    detail: "Follow an issue from planning to verified delivery in the existing local reports. The epic is the index, not a batch."
+    kind: parked
+    detail: "Tracking only. The rank-1 epic is delivered through its twelve children, not by dispatching the parent as another batch."
     note: "First priority after wave 39 alongside #2322. Start with S1 and follow the chart's prerequisites."
   "super-fr#2310":
     tier: 4
-    theme: triage-experience
+    theme: triage-shell
+    distinct_from: ["super-fr#2309"]
     cx: M
     severity: high
     kind: feature
@@ -32,7 +33,8 @@ issues:
     note: "Start after wave 39 in parallel with #2322. This opens S2, S11 and S12."
   "super-fr#2311":
     tier: 4
-    theme: triage-experience
+    theme: triage-interactions
+    distinct_from: ["super-fr#2309", "super-fr#2310"]
     cx: L
     severity: high
     kind: feature
@@ -40,7 +42,8 @@ issues:
     note: "Next on the Operations path after S1."
   "super-fr#2312":
     tier: 4
-    theme: triage-experience
+    theme: wave-operations
+    distinct_from: ["super-fr#2309"]
     cx: L
     severity: high
     kind: feature
@@ -48,35 +51,40 @@ issues:
     note: "Prioritize after S2. Use available session evidence from #2291 and #2292, not a new live service."
   "super-fr#2313":
     tier: 4
-    theme: triage-experience
+    theme: issue-filters
+    distinct_from: ["super-fr#2309"]
     cx: M
     severity: med
     kind: feature
     detail: "S4: separate issue and PR searches, show parking and debt, and make filter counts explicit."
   "super-fr#2314":
     tier: 4
-    theme: triage-experience
+    theme: follow-delivery
+    distinct_from: ["super-fr#2309"]
     cx: M
     severity: high
     kind: feature
     detail: "S5: retain issue identity through rebatching and page refreshes without treating shared batch progress as individual completion."
   "super-fr#2315":
     tier: 4
-    theme: triage-experience
+    theme: roadmap
+    distinct_from: ["super-fr#2309"]
     cx: L
     severity: high
     kind: feature
     detail: "S6: reconcile charts, features and tracked epics in one Roadmap, including rank, rationale, ties and assessment age."
   "super-fr#2316":
     tier: 4
-    theme: triage-experience
+    theme: roadmap
+    distinct_from: ["super-fr#2309", "super-fr#2315"]
     cx: M
     severity: med
     kind: feature
     detail: "S7: show initiative and workstream lifecycle separately, including the distinction between merged and verified."
   "super-fr#2317":
     tier: 4
-    theme: triage-experience
+    theme: roadmap
+    distinct_from: ["super-fr#2309", "super-fr#2315", "super-fr#2316"]
     cx: M
     severity: high
     kind: feature
@@ -84,28 +92,32 @@ issues:
     note: "Coordinate the graph contract with #2322 before implementing the view. Keep S6 as the published chart prerequisite."
   "super-fr#2318":
     tier: 4
-    theme: triage-experience
+    theme: triage-history
+    distinct_from: ["super-fr#2309"]
     cx: L
     severity: med
     kind: feature
     detail: "S9: replay scoped execution intervals in Flow or Kanban without hiding gaps in recorded history."
   "super-fr#2319":
     tier: 4
-    theme: triage-experience
+    theme: triage-history
+    distinct_from: ["super-fr#2309", "super-fr#2318"]
     cx: M
     severity: med
     kind: feature
     detail: "S10: compare measured periods and waves, keep coverage visible, and return from archive search to the same context."
   "super-fr#2320":
     tier: 4
-    theme: triage-experience
+    theme: origins-freshness
+    distinct_from: ["super-fr#2309"]
     cx: S
     severity: med
     kind: feature
     detail: "S11: distinguish collection, classification and render dates and show how to refresh unclassified work."
   "super-fr#2321":
     tier: 4
-    theme: triage-experience
+    theme: architecture-coverage
+    distinct_from: ["super-fr#2309"]
     cx: M
     severity: med
     kind: feature
