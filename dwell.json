@@ -83,6 +83,26 @@
       ],
       "truncated": false
     },
+    "triage-interactions": {
+      "column": "waiting",
+      "column_since": "2026-12-29T21:58:07.831807Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T21:58:07.831807Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "wave-operations": {
+      "column": "waiting",
+      "column_since": "2026-12-29T21:58:07.831807Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-29T21:58:07.831807Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "operator-wait-alerts": {
       "column": "pr-open",
       "column_since": "2026-12-29T21:21:13.900080Z",
