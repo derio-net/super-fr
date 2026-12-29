@@ -131,8 +131,8 @@ class MergedFeature:
     its merge has none, while that ref is there or once fr has recorded its tip."""
     evidence: tuple[str, ...] = ()
     """Those of `heads` that show this merge, in no promised order: the ones recorded before any
-    merge record, or all of them when none is. A live ref or a later record may be of another
-    feature of a branch used again."""
+    merge record, or, when none is, the ones the merge itself brought in. A live ref or a later
+    record may be of another feature of a branch used again."""
 
 
 Landed = Callable[[str | None, Sequence[str], Sequence["CacheRecord"]], int | None]
@@ -616,7 +616,9 @@ class _Judge:
         landed: str | None = None
         if pos is not None:
             recorded = set(owned) - set(late_heads(feature.records or ""))
-            evidence = tuple(h for h in heads if h in recorded)
+            evidence = tuple(h for h in heads if h in recorded) or tuple(
+                h for at, h in found if at == pos
+            )
             landed = line.merged_parent(pos, recorded, {*live, *owned})
         else:
             rec = next((r for r in reversed(cache) if _corroborated(line, r, base, owned)), None)

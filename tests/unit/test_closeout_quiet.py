@@ -27,7 +27,7 @@ from fr.journal.model import (
     parse_journal,
     resolution_entry,
 )
-from fr.placement.merged import MergedPr
+from fr.placement.merged import MergedPr, append_record, proof, recorded_heads
 from typer.testing import CliRunner
 
 from tests.unit.clean_product import CleanProduct
@@ -374,6 +374,40 @@ def test_a_close_out_of_a_feature_with_no_recorded_head_lists_its_live_one(
     quiet.merge("a", ff=True)
     record = _closed_twice(quiet, froot)[0]
     assert "head" not in record and record["evidence"] == [head]
+
+
+@pytest.mark.parametrize("ff", [False, True], ids=["true merge", "fast-forward"])
+def test_a_close_out_lists_only_the_heads_of_the_merge_it_records(
+    quiet: CleanProduct, ff: bool
+) -> None:
+    """The feature had no head recorded before its merge, `fr archive` recorded its live one
+    since, and the branch was used again and merged: that later tip shows another merge."""
+    from fr.placement.ledger import FeatureUntold, feature_of_pr
+
+    quiet.feature("a", push=False)
+    head = git(quiet.root, "rev-parse", "feat/a").strip()
+    froot = _spec_side(quiet)
+    quiet.merge("a", ff=ff)
+    merged = quiet.view().get(A)
+    assert merged is not None
+    append_record(froot, merged.sha, **proof(merged))  # what `fr archive --branch` records
+    quiet.record("a", head)
+    assert head in recorded_heads(froot)
+    git(quiet.root, "branch", "-q", "-D", "feat/a")
+    git(quiet.root, "checkout", "-q", "-b", "feat/a", "main")
+    git(quiet.root, "commit", "-q", "--allow-empty", "-m", "another feature")
+    later = git(quiet.root, "rev-parse", "HEAD").strip()
+    git(quiet.root, "push", "-q", "origin", "+feat/a")
+    git(quiet.root, "checkout", "-q", quiet.home)
+    merge = quiet.merge("a")
+
+    records = [r for r in _closed_twice(quiet, froot) if "merged" in r]
+
+    assert [r["evidence"] for r in records] == [[head], [head]]
+    if ff:  # its head is its merge, which has never named a pull request
+        return
+    with pytest.raises(FeatureUntold):
+        feature_of_pr(quiet.layout(), 99, "feat/a", (merge, later))
 
 
 def test_a_feature_closed_out_by_an_older_record_stays_closed(quiet: CleanProduct) -> None:
