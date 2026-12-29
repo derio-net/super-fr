@@ -33,6 +33,7 @@ unchanged from the capture (the redaction above applies); only whitespace is not
 | `omp-working.json` | omp working (no `records`) |
 | `omp-done.json` | omp after a turn: status `done` |
 | `omp-draft.txt` | omp screen with a draft |
+| `omp-blocked-question.json` | omp with its ask form open (taken 2026-12-29 for super-fr#2291 from a disposable hc core of its own, `frhc-q-1`, omp 19.8, model haiku): status `blocked`, kind `question`, `status_ms` the time the form opened; `status.msg` holds the question's text, which fr drops where it reads the answer |
 | `send-plain-shell.json` | `hc send` reply to a never-reported shell: `started: null` |
 | `send-started.json`, `send-started-opencode.json`, `send-started-omp.json` | `hc send` reply when a turn starts: `started: true` |
 | `finished.json` | `hc get --json` of a finished terminal: `state: finished`, `exit_code`, `reason: exited` |

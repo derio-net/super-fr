@@ -29,6 +29,7 @@ import shutil
 import sys
 import time
 import uuid
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from fr_dispatch.launch import validate_model
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
         ReplacementOperation,
         ReplacementRequest,
         RestartSummary,
+        SessionObservation,
         SessionStatus,
     )
     from fr_dispatch.work_item import WorkItem
@@ -142,6 +144,39 @@ def status_of(info: dict[str, Any] | None) -> SessionStatus:
     if state in ("blocked", "error"):
         return "blocked"
     return "unknown"
+
+
+_REASONS = ("question", "permission")
+
+
+def observation_of(info: dict[str, Any] | None) -> SessionObservation:
+    """The one reading of hc's answer for an item (spec 2026-12-batch-operator-wait-alerts):
+    the status, the reason of a block hc names `question` or `permission` (an `error` and a
+    block of another or no kind have none), the time from `status_ms`, the address, the
+    `where` label and `hc attach <address>`. `status.msg` is not read (R17)."""
+    from fr_dispatch.protocols import SessionObservation
+
+    status = status_of(info)
+    if info is None or status == "absent":
+        return SessionObservation(status=status)
+    raw = info.get("status")
+    kind = raw.get("kind") if isinstance(raw, dict) else None
+    blocked = hc_session.status_state(info) == "blocked"
+    ms = info.get("status_ms")
+    address = str(info.get("address") or "") or None
+    return SessionObservation(
+        status=status,
+        reason=kind if blocked and kind in _REASONS else None,
+        changed_at=(
+            datetime.fromtimestamp(ms / 1000, tz=UTC)
+            if isinstance(ms, int) and not isinstance(ms, bool)
+            else None
+        ),
+        handle=address,
+        where=str(_labels(info).get("where") or "") or None,
+        reach=f"hc attach {address}" if address else None,
+        background=status in ("idle", "done") and _working_records(info),
+    )
 
 
 _APPS = hc_session.APPS
@@ -513,14 +548,20 @@ class HerdrCoreRunner:
 
     def session_statuses(self, items: Sequence[WorkItem]) -> dict[str, SessionStatus]:
         """Each item's status, from hc's own report for its terminal (R6)."""
-        return {item.id: status_of(find_terminal(item.id)) for item in items}
+        return {item.id: observation_of(find_terminal(item.id)).status for item in items}
 
     def session_notes(self, items: Sequence[WorkItem]) -> dict[str, str]:
-        """What a blocked session needs: `status.kind` and `status.msg`."""
+        """What a blocked session needs: the kind alone for a question or a permission prompt,
+        whose text never leaves the session (spec 2026-12-batch-operator-wait-alerts R17);
+        else `status.kind` (or its state) and `status.msg`."""
         notes = {}
         for item in items:
             info = find_terminal(item.id)
-            if status_of(info) != "blocked" or info is None:
+            seen = observation_of(info)
+            if seen.status != "blocked" or info is None:
+                continue
+            if seen.reason is not None:
+                notes[item.id] = seen.reason
                 continue
             status = info.get("status") or {}
             kind = status.get("kind") or status.get("state")
@@ -530,12 +571,21 @@ class HerdrCoreRunner:
 
     def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
         """The items idle (or done) while a `records` entry (a Claude subagent) works."""
-        found = set()
+        return frozenset(
+            item.id for item in items if observation_of(find_terminal(item.id)).background
+        )
+
+    def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation]:
+        """One `hc get` per item, read by `observation_of`; an item hc could not be asked
+        about is left out, so the others stay (spec 2026-12-batch-operator-wait-alerts)."""
+        seen = {}
         for item in items:
-            info = find_terminal(item.id)
-            if info is not None and status_of(info) in ("idle", "done") and _working_records(info):
-                found.add(item.id)
-        return frozenset(found)
+            try:
+                info = find_terminal(item.id)
+            except _hc.HcError:
+                continue
+            seen[item.id] = observation_of(info)
+        return seen
 
     def message(self, item: WorkItem, text: str) -> None:
         """Submit *text* to the item's session, only while it is idle or done (R6); a
@@ -679,6 +729,7 @@ if TYPE_CHECKING:
         SessionInspector,
         SessionMessenger,
         SessionNotes,
+        SessionObserver,
         SessionReplacer,
         SessionRestarter,
     )
@@ -691,6 +742,7 @@ if TYPE_CHECKING:
     _notes: SessionNotes = HerdrCoreRunner()
     _activity: SessionActivity = HerdrCoreRunner()
     _messages: SessionMessenger = HerdrCoreRunner()
+    _observes: SessionObserver = HerdrCoreRunner()
     _adopts: SessionAdopter = HerdrCoreRunner()
     _restarts: SessionRestarter = HerdrCoreRunner()
     _replaces: SessionReplacer = HerdrCoreRunner()

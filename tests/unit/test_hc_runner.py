@@ -1257,13 +1257,96 @@ def test_a_finished_name_answer_falls_through_like_not_found(hc: FakeHc) -> None
     assert _status_of(hc, item) == "idle"  # still found by its label
 
 
-def test_notes_say_what_a_blocked_session_needs(hc: FakeHc) -> None:
+def test_notes_say_what_a_blocked_session_needs_and_never_its_text(hc: FakeHc) -> None:
+    """R17: a question's or a permission prompt's text never leaves the session; the kind
+    alone says what it needs. Another block keeps hc's message."""
     item = _item()
     _put(hc, item, "claude-blocked-trust.json")
-    assert HerdrCoreRunner().session_notes([item]) == {item.id: "permission: trust this folder"}
+    asks = _item(run_id="batch-asks")
+    _put(hc, asks, "omp-blocked-question.json")
+    failed = _item(run_id="batch-error")
+    _put(hc, failed, "omp-done.json", status={"app": "omp", "state": "error", "msg": "crashed"})
     done = _item(run_id="batch-fine")
     _put(hc, done, "claude-ready.json")
-    assert HerdrCoreRunner().session_notes([done]) == {}
+    notes = HerdrCoreRunner().session_notes([item, asks, failed, done])
+    assert notes == {item.id: "permission", asks.id: "question", failed.id: "error: crashed"}
+
+
+_QUESTION_MS = _fixture("omp-blocked-question.json")["status_ms"]
+
+
+def test_observe_sessions_reports_status_reason_time_and_locator(hc: FakeHc) -> None:
+    """What a runner can say: one observation per item, from one `hc get` each."""
+    from datetime import UTC, datetime
+
+    asks = _item(run_id="batch-asks")
+    address = _put(
+        hc, asks, "omp-blocked-question.json", labels={"fr_item": asks.id, "where": "s / asks"}
+    )
+    trust = _item(run_id="batch-trust")
+    _put(hc, trust, "claude-blocked-trust.json")
+    working = _item(run_id="batch-works")
+    _put(hc, working, "omp-working.json")
+    background = _item(run_id="batch-bg")
+    records = _fixture("claude-working-subagent.json")["records"]
+    _put(hc, background, "claude-ready.json", records=records)
+    gone = _item(run_id="batch-gone")
+
+    seen = HerdrCoreRunner().observe_sessions([asks, trust, working, background, gone])
+
+    q = seen[asks.id]
+    assert (q.status, q.reason, q.handle, q.where, q.reach, q.background) == (
+        "blocked",
+        "question",
+        address,
+        "s / asks",
+        f"hc attach {address}",
+        False,
+    )
+    assert q.changed_at == datetime.fromtimestamp(_QUESTION_MS / 1000, tz=UTC)
+    assert seen[trust.id].reason == "permission"
+    assert (seen[working.id].status, seen[working.id].reason) == ("working", None)
+    assert (seen[background.id].status, seen[background.id].background) == ("idle", True)
+    assert (seen[gone.id].status, seen[gone.id].handle, seen[gone.id].changed_at) == (
+        "absent",
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        {"app": "omp", "state": "blocked"},
+        {"app": "omp", "state": "blocked", "kind": "something-new"},
+        {"app": "omp", "state": "error", "msg": "crashed", "kind": "question"},
+    ],
+)
+def test_a_kindless_or_unknown_block_and_an_error_have_no_reason(
+    hc: FakeHc, status: dict[str, Any]
+) -> None:
+    """R2: only a block hc names `question` or `permission` is a wait for an answer."""
+    item = _item()
+    _put(hc, item, "omp-blocked-question.json", status=status)
+    seen = HerdrCoreRunner().observe_sessions([item])[item.id]
+    assert (seen.status, seen.reason) == ("blocked", None)
+
+
+def test_an_item_whose_read_fails_is_left_out_and_the_others_stay(hc: FakeHc) -> None:
+    broken, fine = _item(run_id="batch-broken"), _item(run_id="batch-fine")
+    hc.get_errors[hcr.agent_name(broken.id)] = "timeout"
+    _put(hc, fine, "omp-working.json")
+    seen = HerdrCoreRunner().observe_sessions([broken, fine])
+    assert set(seen) == {fine.id}
+
+
+def test_the_question_text_appears_nowhere_in_an_observation(hc: FakeHc) -> None:
+    """R17: `status.msg` is dropped where hc's answer is read."""
+    item = _item()
+    text = _fixture("omp-blocked-question.json")["status"]["msg"]
+    _put(hc, item, "omp-blocked-question.json")
+    seen = HerdrCoreRunner().observe_sessions([item])
+    assert text not in repr(seen)
 
 
 def test_background_work_is_a_working_record_in_an_idle_session(hc: FakeHc) -> None:

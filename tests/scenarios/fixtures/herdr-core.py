@@ -421,7 +421,7 @@ def sessions() -> None:
     data["terminals"][0]["phase"] = "blocked"
     _save(data)
     assert runner.session_statuses([item]) == {item.id: "blocked"}
-    assert runner.session_notes([item]) == {item.id: "permission: trust this folder"}
+    assert runner.session_notes([item]) == {item.id: "permission"}  # never the prompt's text
     assert runner.close(item) == "busy"
     data["terminals"][0]["phase"] = "idle"
     _save(data)

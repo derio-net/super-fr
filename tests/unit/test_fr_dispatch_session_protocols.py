@@ -10,6 +10,8 @@ from fr_dispatch.protocols import (
     SessionFocuser,
     SessionInspector,
     SessionMessenger,
+    SessionObservation,
+    SessionObserver,
     SessionStatus,
 )
 
@@ -79,3 +81,42 @@ def test_session_messenger_is_no_member_of_runner_and_no_capability() -> None:
     if not hasattr(Runner, "__protocol_attrs__"):
         pytest.skip("typing.Protocol exposes no __protocol_attrs__ before Python 3.12")
     assert "message" not in set(Runner.__protocol_attrs__)
+
+
+class _Observes:
+    def observe_sessions(self, items: Any) -> dict[str, SessionObservation]:
+        return {}
+
+
+def test_session_observer_is_structural_and_no_member_of_runner() -> None:
+    """Spec 2026-12-batch-operator-wait-alerts, What a runner can say: an optional protocol."""
+    assert isinstance(_Observes(), SessionObserver)
+    assert not isinstance(_Inspects(), SessionObserver)
+    if not hasattr(Runner, "__protocol_attrs__"):
+        pytest.skip("typing.Protocol exposes no __protocol_attrs__ before Python 3.12")
+    assert "observe_sessions" not in set(Runner.__protocol_attrs__)
+
+
+def test_an_observation_carries_no_text_of_the_session() -> None:
+    """R17: the status, the reason, the time, the handle, where to read it, how to reach it
+    and background work; no field holds what the session says."""
+    from dataclasses import FrozenInstanceError, fields
+
+    assert [f.name for f in fields(SessionObservation)] == [
+        "status",
+        "reason",
+        "changed_at",
+        "handle",
+        "where",
+        "reach",
+        "background",
+    ]
+    seen = SessionObservation(status="idle")
+    assert (seen.reason, seen.changed_at, seen.handle, seen.background) == (
+        None,
+        None,
+        None,
+        False,
+    )
+    with pytest.raises(FrozenInstanceError):
+        seen.status = "working"  # type: ignore[misc]
