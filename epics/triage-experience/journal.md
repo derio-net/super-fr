@@ -25,3 +25,8 @@ That would give us 12 features instead of 11, but improve parallelism and reduce
 
 Operator answer:
 Agreed, let's go with the 12-feature split. Let's continue.
+
+<!-- fr:journal kind=decision scope=epic id=import-roadmap created=2026-12-29T08:10:08+00:00 imported=epic:fr-operations#unified-roadmap -->
+### import-roadmap · decision · One ranked Roadmap
+
+The operator resolved fr-operations Q3 (D3): initiatives can be prioritised before issue publication or decomposition. Use one Roadmap with visible lifecycle stages from exploration to delivery.
