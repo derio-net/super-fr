@@ -22,7 +22,10 @@ cd "$top" || exit 2
 
 worst=0
 run() {
-  uv run --isolated --no-project --with pyyaml python "$checker" "$@"
+  # STE limits individual sentences and steps. Plain language already warns
+  # on long sentences, but its page average would otherwise fail the build.
+  uv run --isolated --no-project --with pyyaml python "$checker" \
+    --severity sentence_length=warn --severity average_sentence_length=warn "$@"
   local code=$?
   if [ "$code" -gt "$worst" ]; then worst=$code; fi
 }

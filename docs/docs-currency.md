@@ -12,6 +12,8 @@ covers:
   - plugins/super-fr/rules/docs-currency.md
   - .claude/rules/explainers-currency.md
   - scripts/build-site.py
+  - scripts/check-writing-standards.sh
+  - .github/sentence-length.json
   - scripts/site/**
   - .github/workflows/pages.yml
 ---
@@ -331,6 +333,11 @@ you start the workflow by hand. The script:
 
 CI runs the same build on every pull request (the `site-build` job). So a page that does not
 render, or that links to nothing, fails before merge.
+
+The job also checks the writing on every page. Long sentences, long steps and a high
+average sentence length produce warnings. They do not block a merge. Other errors still
+fail the check. When you next edit a page, look at its warnings in the job log and
+split sentences where that makes the page clearer.
 
 ### Article navigation and illustrations
 

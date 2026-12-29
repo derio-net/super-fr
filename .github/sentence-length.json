@@ -1,0 +1,16 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "docs-sentence-length",
+      "severity": "warning",
+      "pattern": [
+        {
+          "regexp": "^WARN: (docs/.+\\.md):(\\d+): ((?:sentence_length|average_sentence_length|long_sentence): .+)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
+      ]
+    }
+  ]
+}
