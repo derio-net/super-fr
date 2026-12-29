@@ -14,17 +14,17 @@ and only to PRs the wave driver manages. Everywhere else today's current-base ru
 
 | ID | Requirement |
 |----|-------------|
-| R1 | *Queue-verified delivery* applies to a schema-2 run only when all of this is read now and holds: its branch is one the wave driver manages; its target is the repo's default branch; the repo's queue configuration, read at the reviewed tip of its configuration space, runs CI on combinations and lands by push; the queue has no configuration refusal; the target branch's active rulesets require every gate check under the strict policy and block force-pushes; each ruleset that supplies one of those rules shows an empty bypass list; no rule requires a forge merge queue. A missing, hidden or unreadable fact means it does not apply, and fr says which fact. |
+| R1 | *Queue-verified delivery* applies to a schema-2 run only when all of this is read now and holds: its branch is a batch branch; its target is the repo's default branch; the repo's queue configuration, read at the reviewed tip of its configuration space, runs CI on combinations and lands by push; the queue has no configuration refusal; the target branch's active rulesets require every gate check under the strict policy and block force-pushes; each ruleset that supplies one of those rules shows an empty bypass list; no rule requires a forge merge queue. A fact that is false, hidden, malformed or that the forge cannot answer means it does not apply, and fr says which fact. A read that failed for now decides nothing: the worker's return stays pending and the driver reads again. |
 | R2 | Under R1 a green result proves the PR head against the base its CI tested when the run started. That base must be a commit of the target branch's history as it is now. It need not be the present tip. |
-| R3 | The tested base is read from the merge commit the run tested, never from the branch point, the PR's creation, a push log or the base GitHub reports for the run. fr takes the merge commit from the gate check's own `fr-tested-merge` notice. Without a notice it takes the merge commit already recorded for this return, then the live merge ref, and accepts either only when every gate run was created at or after that commit was written. The commit's parents must be exactly the tested base and the PR head. A notice that is malformed, repeated or names a commit that fails this is refused, not skipped. |
+| R3 | The tested base is read from the merge commit the run tested, never from the branch point, the PR's creation, a push log or the base GitHub reports for the run. fr takes the merge commit from the gate check's own `fr-tested-merge` notice. Without a notice it takes the merge commit already recorded for this return, then the live merge ref, and accepts either only when every gate run was created at or after that commit was written. The commit's parents must be exactly the tested base and the PR head. Every gate check must resolve to the same merge commit. A notice that is malformed, repeated or names a commit that fails this is refused, not skipped. |
 | R4 | Under R1 a target branch that only moved forward never causes a refusal, a new CI run, an empty commit, a merge from the target or a reissued delivery or review. This holds while CI runs, before delivery resolves, on reuse of a phase's proof, during publication recovery and while waiting for admission. |
 | R5 | The evidence still falls when anything it proves changes: the PR head or code tree, the PR or its target branch, the set of gate checks, a gate run that was replaced, superseded, cancelled or failed, a conflicting PR, or a target branch that no longer contains the tested base. Missing or pending proof is never a pass, and stale base metadata is never reported as a test failure. |
 | R6 | The recorded witness names the tested head, the tested base, the merge commit, the gate runs and that it relies on the queue. The PR body says which base was tested and that the queue verifies the landing combination. Nothing describes the result as proof of a newer combination. |
-| R7 | A batch whose delivery relies on the queue is admitted, and stays in a train, only while the driver reads R1's forge and configuration facts as true in that pass. When one lapses or cannot be read, the batch is held with the reason and what to do; it is admitted again once the facts hold. |
+| R7 | A batch whose delivery relies on the queue, or may, is admitted and lands only in a pass whose driver proved R1's forge and configuration facts for its repo. A fact never asked for counts as not proven. When a fact lapsed, the batch is held with the reason and what to do, and leaves its train. When the read failed, the batch is not admitted and an open train waits as it is, landing nothing. The batch is admitted again once the facts are proven. |
 | R8 | The queue's own proof does not change: each candidate is built from the queue base, the preceding entries, the PR and any release change, and lands only on its own green checks or on the existing exact-combination proofs. A changed predecessor is rebuilt and verified in the queue, with no worker CI run. |
-| R9 | A run outside R1 keeps the current-base rule unchanged: an unmanaged branch, a repo without the enforced queue, a hand-merged PR, a schema-1 run, GitLab and Gitea. Evidence recorded under that rule is rechecked under that rule. |
+| R9 | A run outside R1 keeps the current-base rule unchanged: any branch that is not a batch branch (the driver's own close-out, archive, export and housekeeping branches included), a repo without the enforced queue, a schema-1 run, GitLab and Gitea. Evidence recorded under that rule is rechecked under that rule. |
 | R10 | A local full-suite log under R1 is bound to the newest target commit the tested tree contains, not to the target's present tip, and follows R4 and R5. |
-| R11 | This repo's `ci-ok` job prints the `fr-tested-merge` notice on pull-request runs, and the workflow page documents the line for other repos. |
+| R11 | This repo's `ci-ok` job prints the `fr-tested-merge` notice on pull-request runs, and the workflow page documents the line for other repos, with the rule that every gate check's job prints it. |
 | R12 | Skills, batch and hand-back briefs and docs tell a worker to merge the target branch only for a named blocker: a conflict, an upstream fix the PR needs, or an integration failure that needs a change in the PR. Being behind, stale base metadata or a normal landing are not reasons. A merge changes the revision, which then needs its own checks. |
 
 ## Design
@@ -35,9 +35,12 @@ One function decides R1's forge and configuration facts, for the worker and the 
 
 `unenforced(client, repo, base, block, versioned, gates, default) -> str | None`
 
-It returns the first missing fact as text, or `None` when enforcement is proven. It is pure given
-the client. The callers read `block` and `gates`: the worker through `read_checked` on the
-configuration space and `ci_evidence._gate_names`, the driver through the facts it already holds
+It has three outcomes. A fact that is false or cannot be proven (a hidden bypass list, a malformed
+reply, `UnsupportedForgeOperation`) is returned as text. A forge read that failed for now raises
+the forge's own error. `None` means proven. The worker turns the raised error into the pending
+exit 75 with nothing recorded, never into the current-base rule: that would send it to merge
+`main` over a blip. The function is pure given the client. The callers read `block` and `gates`:
+the worker through `read_checked` on the configuration space and `ci_evidence._gate_names`, the driver through the facts it already holds
 and `required_names`. Checks, in order:
 
 1. `base` is `default`, and `queue_refusal(block, ci_none=False, versioned=...)` is `None` with
@@ -54,8 +57,13 @@ and `required_names`. Checks, in order:
 
 Classic branch protection does not count: its administrator exemption is not in these reads.
 
-`fr.settle.managed.driver_managed(branch)` is the worker's extra condition. The run's branch name
-chooses the rule but is no authority: the forge facts carry the safety.
+The worker first asks whether the branch is a batch branch, by the two prefixes of
+`fr.triage.batch` (`BRANCH_PREFIX`, `FIX_BRANCH_PREFIX`) through one new predicate beside
+`driver_managed` in `fr.settle.managed`. `driver_managed` itself is too wide: only a batch has the
+admission hold of D. The order is branch, then the `queue:` block, then the forge, so any other
+run makes no new forge read. The branch name chooses the rule but is no authority: the forge facts
+carry the safety. A person who merges a batch PR by hand is held to an up-to-date head by the
+strict policy of step 3.
 
 ### B. What CI tested: `fr/run/ci_evidence.py`
 
@@ -67,17 +75,22 @@ Under the queue rule:
 
 - `queue_base` replaces `proof_base`: the same remote and target-name checks, then it fetches the
   live target tip itself instead of refusing a stale fetch.
+- `queue_base` answers the live tip, which is only what the tested base must lead to. It is never
+  compared for equality and never written to the witness.
 - `_tested_merge` replaces the parent and `base_sha` comparison of `_gate_proof`. It finds the
   merge commit in R3's order, fetches it by SHA, requires parents `[tested base, head]`, and
   requires the tested base to be an ancestor of the live tip. Every gate must resolve to the same
   merge commit. `_ran_on_the_parent` still requires a `pull_request` run of this PR alone against
-  this target.
+  this target, created at or after the merge commit's committer date, whichever way the commit
+  was found. A gate that is a commit status has no check run, so it can only use the live or
+  recorded merge commit.
 - The closing recheck still requires the same pushed head. It no longer requires an unmoved tip.
 
 The notice is a check-run annotation of level `notice`, title `fr-tested-merge` and one full SHA as
 its message. `commit_checks` records gain `check_run_id`, and the client gains
-`check_annotations(repo, check_run_id)`. The notice comes from a workflow the PR can edit, as the
-gate's own verdict does. It cannot name anything but a real merge of the PR head onto a commit of
+`check_annotations(repo, check_run_id)`. Here `ci_lane.py record`, which `ci-ok` already runs with
+the tested commit, prints it beside its own notice, whose reader selects by title. The notice comes
+from a workflow the PR can edit, as the gate's own verdict does. It cannot name anything but a real merge of the PR head onto a commit of
 the target, and the queue tests the landing whatever it says.
 
 ### C. Witness, reuse and recovery
@@ -92,20 +105,36 @@ to hold now and then apply R5, passing the recorded merge commit to `_tested_mer
 merge ref does not lose the proof. Without it they apply today's rule. A lapse of A refuses with
 the missing fact. `delivery_pr` uses `queue_base` under the same condition.
 
+Three places compare the recorded base with the present one today: the recovery check at the top
+of `verify_ci`, `_confirmed_proof` (the lost acknowledgement, where the receipt commit is already
+on the PR) and `proof_recovery._check` for a log. With `landing=queue` each instead requires the
+recorded base to be the recorded merge commit's first parent (for a log, the merge base) and an
+ancestor of the live tip. `ci_tests_witness` gains the recorded witness as an argument, so
+`reuse_tests_witness` can pass it on.
+
 ### D. Admission: the driver
 
 `cursor_position` sets a new `CursorPosition.queue_evidence` when `deliver`'s `tests` evidence
-carries `landing=queue` (also through `tests: reuse`). `facts.json` moves one schema version, with
-older files read as `False`. Several cursors fold to true when any of them is.
+carries `landing=queue` (also through `tests: reuse`). `facts.json` moves one schema version. An
+older file reads `True`, as `pre_ops` does: what is not known holds until it is collected again.
+Several cursors fold to true when any of them is.
 
-`_wave_queue_reads` asks A for each repo with such a batch and stores the reason in
-`QueueSnapshot.unenforced`. `readiness.delivered` then answers a new state, `unenforced`, for a
-batch with `queue_evidence` when the reason is not empty: `Not ready: not delivered: its evidence
-relies on the merge queue, and <reason>`. The operator moves next: restore the rule, or have the
-session deliver again on the current base. A failed read holds the batch for that pass and is
-read again. Because `admits` is judged each pass, an entry already in a train leaves it the way
-one whose approval was voided does. The board reads the same answer through `board_reads`; when
-it could not, it says the fact was not read.
+The pass asks A once for each repo with such a batch, before any of `_wave_queue_reads`' early
+exits, so a repo with no queue record yet is asked too. `Snapshot` and `QueueSnapshot` carry the
+answer as a positive fact, `enforcement`: `proven`, `lapsed` with the reason, or `unread` with the
+cause. The default is `unread`.
+
+`readiness.delivered` answers a new state, `unenforced`, for a batch with `queue_evidence` unless
+the answer is `proven`. `facts.delivered` and the pass's `held` action carry the reason for an
+approved batch, whose verdict line has none, and the verdict line carries it for an unapproved
+one. `_next` says: restore the rule, or have the session deliver again on the current base. For
+`unread` the driver moves next and reads again.
+
+`lapsed` takes the entry out of a train as a voided approval does. `unread` makes an open train
+wait through the existing rule for a failed approval read (`_unread_train`): it is not landed,
+rebuilt or ended, and the cause is said once.
+
+The board gets the same answer through `BoardReads`. A render with no live reads shows `unread`.
 
 ### E. Words
 
@@ -124,18 +153,24 @@ trust rules. No migration of evidence recorded by an older fr.
   packages/fr/src/fr/
 +   queue_enforcement.py         # is the landing proof enforced by the forge, or why not
     ghclient.py                  # port: + ruleset, + check_annotations
+    real_ghclient.py             # delegates both to the REST client
     real_ghrestclient.py         # the two REST reads; check_run_id on commit_checks
+    settle/managed.py            # + the batch-branch predicate, + the R12 sentence
     run/
       ci_evidence.py             # strict path as is; + queue_base, + _tested_merge
+      evidence/ci.py             # pending on a failed enforcement read; takes a recorded witness
       evidence/suite.py          # log and reuse witnesses under either rule
+      deliver.py                 # the PR identity check under either rule
       proof_recovery.py          # rechecks by the rule the witness recorded
     record/pr_body.py            # names the tested base and who proves the landing
     triage/
       cursor.py, model.py        # CursorPosition.queue_evidence
       wave_driver_queue.py       # reads enforcement once per repo and pass
+      batch_drive.py, views.py   # carry the answer from the driver and the board
+      wave_queue.py              # an unread answer makes an open train wait
       board_reads.py             # the same answer for the board
       readiness.py               # + delivered state "unenforced"
-  .github/workflows/ci.yml       # ci-ok prints fr-tested-merge
+  scripts/ci_lane.py             # record prints fr-tested-merge beside ci-lane
 ```
 
 ```mermaid
