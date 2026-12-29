@@ -59249,6 +59249,24 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: follow-delivery
+  title: 'Triage experience S5: Follow issues through delivery and rebatching'
+  ids:
+  - super-fr#2314
+  rationale: 'Deliver #2314 as the published triage-experience child S5 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Preserve issue identity
+    and individual completion across pages, updates, rebatching and unavailable data. Verify in a browser
+    with realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  order: 9
+  wave: 40
+  after:
+  - wave-operations
+  - issue-filters
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
