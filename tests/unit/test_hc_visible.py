@@ -498,6 +498,31 @@ def test_no_herdr_app_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
     assert caught.value.kind == "missing"
 
 
+@pytest.mark.parametrize("broken", ["not-executable", "exec-format", "not-utf8"])
+def test_a_broken_herdr_app_is_a_window_error_and_never_fails_a_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: str
+) -> None:
+    """p1-r1: any OS error running herdr-app, and output that is not UTF-8, is a WindowError,
+    so `dispatch_space` (R6) and the board's notes (R11) never raise on it."""
+    program = tmp_path / "herdr-app"
+    if broken == "not-executable":
+        program.write_text("#!/bin/sh\necho '{}'\n")
+        program.chmod(0o644)
+    elif broken == "exec-format":
+        program.write_bytes(b"\x00\x01garbage, no interpreter\n")
+        program.chmod(0o755)
+    else:
+        program.write_text("#!/bin/sh\nprintf '\\377\\376{}'\n")
+        program.chmod(0o755)
+    monkeypatch.setattr(_app, "PROGRAM", str(program))
+    with pytest.raises(_app.WindowError):
+        _app.window()
+    monkeypatch.setenv("HC_TERMINAL_ID", "t13")
+    assert hc_visible.dispatch_space() is None
+    notes = hc_visible.hidden_notes([{"address": "t20", "name": "w"}])
+    assert "cannot tell" in notes["t20"] and "`hc attach t20`" in notes["t20"]
+
+
 def test_every_call_ends_within_its_timeout(stub: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _app.TIMEOUT == 5  # R12
     _answer(stub, "{}")
