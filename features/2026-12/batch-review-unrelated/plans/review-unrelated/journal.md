@@ -462,3 +462,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2305.
 ### l-security-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2306] · resolves l-security-r5: A warning already refused on is released when the transcript of its checker becomes unreadable and a second checker accepts
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2306.
+
+<!-- fr:journal kind=decision scope=plan id=wider-round-kept created=2026-12-29T00:59:11+00:00 -->
+### wider-round-kept · decision · A voided round may still be replaced by one that also names a forgotten finding; supersedes no-wider-round-after-a-warning
+
+The fix of p1-r6 took away a way out that batch review-convergence built, reviewed and tests in test_review_honest_runs, test_review_last_round and test_review_broken_block; CI showed it. There the checker is right: the file belongs to a finding the round did not name, and in the new round a checker judges every file anew. It is restored as it was on main. A round that is only held never had it and has it not. ReviewerAfterLens, a fresh reviewer, read every change made after the lens review.
