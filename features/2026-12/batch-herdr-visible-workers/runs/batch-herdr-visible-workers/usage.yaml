@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-herdr-visible-workers
+captures:
+- host: h-552ce5a1
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-29T08:13:48+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 7c57baa9-1ef0-4d69-a134-1171b88204dc
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 10387
+        cache_write: 281983
+        cache_read: 4601486
+        output: 34100
+        usd: 3.899709199999998
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 0.7047010068495508
+        turns: 7
+      other:
+        usd: 2.434689707709792
+        turns: 27
+      paperwork:
+        usd: 0.7603184854406558
+        turns: 7
+    steps:
+      (outside run):
+        usd: 0.9241143184071787
+        turns: 10
+        input: 1490
+        cache_write: 98459
+        cache_read: 734113
+        output: 2746
+      brainstorm:
+        usd: 2.97559488159282
+        turns: 20
+        input: 8897
+        cache_write: 183524
+        cache_read: 3867373
+        output: 31354
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.9241143184071786
+          turns: 10
+          input: 1490
+          cache_write: 98459
+          cache_read: 734113
+          output: 2746
+        brainstorm:
+          usd: 2.9755948815928197
+          turns: 20
+          input: 8897
+          cache_write: 183524
+          cache_read: 3867373
+          output: 31354
+    units:
+      step/brainstorm:
+        orchestrator:
+          usd: 2.4938691363487973
+          turns: 16
+          input: 5015
+          cache_write: 129432
+          cache_read: 3594411
+          output: 29456

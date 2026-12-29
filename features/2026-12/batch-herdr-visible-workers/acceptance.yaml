@@ -1,0 +1,98 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-herdr-visible-workers
+repo: derio-net/super-fr
+rows:
+  - id: visible-worker-tab
+    capability: herdr visible workers
+    acceptance: A batch started on herdr-core opens in its own tab, named with the batch
+      id and issue numbers, in the space that shows the driver, and fr reports it visible
+      only after the window lists it in a pane.
+    origin:
+    - spec:2026-12-batch-herdr-visible-workers#R1
+    - spec:2026-12-batch-herdr-visible-workers#R3
+    - spec:2026-12-batch-herdr-visible-workers#R4
+    - spec:2026-12-batch-herdr-visible-workers#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/herdr-core-visible.sh
+    issues:
+    - derio-net/super-fr#2290
+  - id: visible-worker-unverified
+    capability: herdr visible workers
+    acceptance: When fr cannot confirm the tab, the worker still runs, no second one
+      starts, and the operator is told the reason and the command that reaches the worker.
+    origin:
+    - spec:2026-12-batch-herdr-visible-workers#R2
+    - spec:2026-12-batch-herdr-visible-workers#R6
+    - spec:2026-12-batch-herdr-visible-workers#R7
+    - spec:2026-12-batch-herdr-visible-workers#R10
+    - spec:2026-12-batch-herdr-visible-workers#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/herdr-core-visible.sh
+    issues:
+    - derio-net/super-fr#2290
+  - id: visible-worker-reconcile
+    capability: herdr visible workers
+    acceptance: A driver pass, also the first after a restart, puts a hidden worker
+      of its batches back in a tab, and adoption, replacement and recovery do the same,
+      without moving or renaming tabs that exist.
+    origin:
+    - spec:2026-12-batch-herdr-visible-workers#R8
+    - spec:2026-12-batch-herdr-visible-workers#R9
+    - spec:2026-12-batch-herdr-visible-workers#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/herdr-core-visible.sh
+    issues:
+    - derio-net/super-fr#2290
+  - id: visible-worker-board
+    capability: herdr visible workers
+    acceptance: A worker that waits for an answer and is in no tab is marked as hidden,
+      with the command that reaches it, in the "Needs you" row of the Batches page.
+    origin:
+    - spec:2026-12-batch-herdr-visible-workers#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/herdr-core-visible.sh
+    issues:
+    - derio-net/super-fr#2290
+  - id: visible-worker-live
+    capability: herdr visible workers
+    acceptance: In a real Herdr window, several workers started together keep their
+      tabs, addresses, drafts and unanswered forms, and the operator keeps focus, across
+      a driver restart and a closed window.
+    origin:
+    - spec:2026-12-batch-herdr-visible-workers#R3
+    - spec:2026-12-batch-herdr-visible-workers#R4
+    - spec:2026-12-batch-herdr-visible-workers#R5
+    - spec:2026-12-batch-herdr-visible-workers#R8
+    - spec:2026-12-batch-herdr-visible-workers#R12
+    - spec:2026-12-batch-herdr-visible-workers#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/herdr-visible-live.sh
+    issues:
+    - derio-net/super-fr#2290
+  - id: hidden-worker-docs
+    capability: herdr visible workers
+    acceptance: The operator pages say how a worker becomes visible, which versions
+      were measured, and how to reach a worker with no window.
+    origin:
+    - spec:2026-12-batch-herdr-visible-workers#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    issues:
+    - derio-net/super-fr#2290
