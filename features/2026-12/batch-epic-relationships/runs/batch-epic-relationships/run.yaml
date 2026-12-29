@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-relationships
 workflow: fr-goal@2
 branch: feat/batch-epic-relationships
 started: '2026-12-29T22:37:39+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -126,8 +126,10 @@ steps:
           reviewer: SpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17
   plan:
-    state: running
-    at: '2026-12-29T23:06:11+00:00'
+    state: done
+    at: '2026-12-29T23:10:07+00:00'
+    emitted:
+      plan: plans/epic-relationships
     units:
       step/plan:
         attempts:
@@ -176,8 +178,13 @@ steps:
               event: plan-table
               results:
                 spec: 882665bfcab4c626cb8c9b940a30f39b54c98513e42e8ac5eb1ff2a68eb233e2
+            receipt: f5d680dce5bdb755af8319d4c25d0dbda8eae80cda4651e98b116a6d2ed26ffe
+            results:
+              spec: 882665bfcab4c626cb8c9b940a30f39b54c98513e42e8ac5eb1ff2a68eb233e2
           harness: omp
           session: c0c98586-864d-4f10-897f-5e5112a576e0
+          returned: '2026-12-29T23:10:06+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
