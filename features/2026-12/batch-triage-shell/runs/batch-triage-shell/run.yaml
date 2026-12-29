@@ -291,9 +291,13 @@ steps:
             code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
             changes: []
             predecessor: de630021a51977b3da25d599957fafe41b80d98530874ae436cdc942db424bf6
-            revision: c752ba326f35338572f070e975c94cb59980268bb9476d5f2459871b115a387b
-            transitions: []
-          agent_type: super-fr:fr-phase-executor
+            revision: ddc03262a2a12c53f65e953b36cf9ece941b84adf9147266bf6df119946ea2a2
+            transitions:
+            - predecessor: c752ba326f35338572f070e975c94cb59980268bb9476d5f2459871b115a387b
+              event: claim
+              results: {}
+          agent: Phase1Exec
+          agent_type: fr-phase-executor
           harness: omp
           tier: standard
           bound: anthropic/claude-opus-5-5
