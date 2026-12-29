@@ -55,13 +55,10 @@ Recovery = Literal["later-capture", "recompute-here", "report-here", "original-h
 
 
 def is_unpriced(entry: SessionEntry) -> bool:
-    """Read from a harness's own record, with tokens and no dollars.
-
-    fr classifies every message it reads, so such an entry has `activity`
-    figures. One without them was carried over from an old run cursor (by the
-    run 7 migration, or by `fr usage backfill` when no transcript was left): an
-    attempt's figures, not a session anybody can still price (R10)."""
-    if entry.unavailable is not None or not entry.models or not entry.activity:
+    """A session read with tokens and no dollars. Figures carried over from an
+    old run cursor look alike: only the capture tells them apart, so a caller
+    with a file leaves those out first (`fr.run.cost.live_readings`, R10)."""
+    if entry.unavailable is not None or not entry.models:
         return False
     return all(m.usd is None for m in entry.models.values())
 

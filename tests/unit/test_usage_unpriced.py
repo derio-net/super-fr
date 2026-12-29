@@ -123,13 +123,11 @@ def test_an_unpriced_run_never_reads_zero() -> None:
     assert unpriced.total_text("—", cov) == "—"
 
 
-def test_figures_carried_over_from_a_cursor_are_not_unpriced_sessions() -> None:
-    """R10, whichever capture holds them: `fr usage backfill` stores an old
-    cursor's attempt figures too, under an agent id."""
-    carried = _entry("a-gone", None).model_copy(update={"activity": {}})
-    assert not unpriced.is_unpriced(carried)
-    assert unpriced.coverage([carried]).complete
-    assert unpriced.pr_note([carried]) == ""
+def test_an_entry_without_activity_figures_is_still_an_unpriced_session() -> None:
+    """What an entry lacks says nothing of where it came from (R10)."""
+    bare = _entry("s", None).model_copy(update={"activity": {}})
+    assert unpriced.is_unpriced(bare)
+    assert "No price for 1 of 2 sessions" in unpriced.pr_note([_entry("a", 1.0), bare])
 
 
 @pytest.fixture

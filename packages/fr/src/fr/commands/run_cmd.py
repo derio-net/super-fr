@@ -117,7 +117,6 @@ from fr.run.model import (
     current_run_schema_version,
     existing_run_id_colliding_with,
     load_run_state,
-    parse_run_state,
     read_run_state,
     run_path,
     validate_run_id,
@@ -1903,21 +1902,6 @@ def status_cmd(
         console.print(line, markup=False, soft_wrap=True)
 
 
-def _cost_cursor(repo_root: Path, run_id: str) -> RunState | None:
-    """The run's cursor for `fr run cost` — live first, then archived, the
-    same fallback `load_run_usage` makes for the usage file (review p2-r1), so
-    a closed-out run keeps its per-phase table. `None` when neither reads: an
-    archived cursor older than the live model prints the step table only."""
-    from fr.run.model import run_paths
-
-    for path in run_paths(repo_root, run_id):
-        try:
-            return parse_run_state(path.read_text())
-        except OSError, RunStateError:
-            continue
-    return None
-
-
 @run_app.command("cost")
 def cost_cmd(
     run_id: str = typer.Argument(..., help="Run id."),
@@ -1942,6 +1926,7 @@ def cost_cmd(
         FIGURE_COLUMNS,
         PHASE_ROLES,
         STEP_ROLES,
+        cost_cursor,
         count_text,
         effective_entries,
         figure_cells,
@@ -1949,6 +1934,7 @@ def cost_cmd(
         phase_rows,
         price_notice,
         ran_text,
+        recompute_cursor,
         recompute_entries,
         summarize,
         usd_text,
@@ -1960,7 +1946,9 @@ def cost_cmd(
     note = ""
     phase_state: RunState | None = None
     if recompute:
-        state = _cost_cursor(repo_root, run_id) or _load_or_exit(repo_root, run_id)
+        with _refusals():
+            found = recompute_cursor(repo_root, run_id)
+        state = found or _load_or_exit(repo_root, run_id)  # exits, saying where it may be
         phase_state = state
         entries = recompute_entries(repo_root, state, os.environ)
         usage = None
@@ -1984,7 +1972,7 @@ def cost_cmd(
             )
             raise typer.Exit(2)
         entries, replayed, ignored = effective_entries(usage)
-        phase_state = _cost_cursor(repo_root, run_id)
+        phase_state = cost_cursor(repo_root, run_id)
         order = list(phase_state.steps) if phase_state is not None else []
         captures = ", ".join(f"{'+'.join(c.at)}@{c.host}" for c in usage.captures) or "none"
         note = f"captures: {captures}"

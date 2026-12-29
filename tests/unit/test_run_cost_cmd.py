@@ -579,3 +579,120 @@ def test_migrated_figures_add_nothing_to_the_notice(tmp_path: Path) -> None:
     only = _out(_invoke_on(tmp_path, "a", RUN))
     assert "only figures migrated from the run 6 cursor" in only
     assert "No price for" not in only
+
+
+# --- whose figures and whose sessions (super-fr#2293 review) ------------------
+
+
+@pytest.mark.parametrize("at", ["deliver", "closeout", "resolve:plan"])
+def test_a_legacy_reading_without_activity_beside_a_priced_one_is_named(
+    tmp_path: Path, at: str
+) -> None:
+    """Only a migration or a backfill carries cursor figures over: in any other
+    capture an entry with tokens is a session, and hiding it hides its share."""
+    from fr.usage import unpriced
+
+    bare = _entry("s2", None, 2)
+    assert not bare.activity
+    _write(usage_path(tmp_path, RUN), _file(_capture("a", at, _entry("s1", 1.0, 3), bare)))
+
+    out = _out(_invoke_on(tmp_path, "a", RUN))
+
+    assert "s2: no price." in out and "$1.00 (partial)" in out
+    assert unpriced.BUDGET in out
+
+
+def test_cursor_figures_beside_a_legacy_live_reading_stay_out_of_the_count(tmp_path: Path) -> None:
+    file = _file(
+        _capture("(migrated)", "migrated", _entry("(main)", None, 9, step="plan")),
+        _capture("old", "backfill", _entry("a-gone", None, None, step="implement")),
+        _capture("a", "deliver", _entry("s1", 1.0, 3), _entry("s2", None, 2)),
+    )
+    _write(usage_path(tmp_path, RUN), file)
+
+    out = _out(_invoke_on(tmp_path, "a", RUN))
+
+    assert "No price for 1 of 2 sessions" in out
+    assert "s2: no price." in out
+    assert "a-gone: no price" not in out and "(main): no price" not in out
+
+
+def _file_as(repo: Path, state: RunState, name: str, *, archived: bool) -> None:
+    live, old = run_paths(repo, name)
+    saved = save_run_state(repo, state)
+    target = old if archived else live
+    target.parent.mkdir(parents=True, exist_ok=True)
+    saved.rename(target)
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_a_cursor_that_names_another_run_is_never_charged(
+    tmp_path: Path, unpriced_transcript: str, archived: bool
+) -> None:
+    other = _run_with_attempt_session(CC_SESSION).model_copy(update={"run": "r-other"})
+    _file_as(tmp_path, other, RUN, archived=archived)
+
+    result = _invoke_on(tmp_path, "a", RUN, "--recompute")
+
+    assert result.exit_code == 2, result.output
+    assert "r-other" in result.output and CC_SESSION not in result.output
+
+
+def _bind(repo: Path, branch: str, session: str, attached_at: str) -> None:
+    from fr.isolation.types import IsolationState, SessionBinding, save_state
+
+    binding = SessionBinding(session_id=session, harness="claude", attached_at=attached_at)
+    save_state(
+        IsolationState(
+            repo_root=repo,
+            branch=branch,
+            worktree=repo,
+            profile="dev",
+            created_at=attached_at,
+            sessions=[binding],
+        ),
+    )
+
+
+def test_an_archived_run_never_takes_the_sessions_of_a_reused_branch(
+    tmp_path: Path, unpriced_transcript: str
+) -> None:
+    """The workspace is found by branch name, which a later run may use again."""
+    _file_as(tmp_path, _run_with_attempt_session("gone"), RUN, archived=True)
+    _bind(tmp_path, "b", CC_SESSION, "2026-09-21T12:00:00+00:00")
+    _write(usage_path(tmp_path, RUN), _file(_capture("a", "deliver", _unpriced(CC_SESSION))))
+
+    recomputed = _out(_invoke_on(tmp_path, "elsewhere", RUN, "--recompute"))
+    advised = _out(_invoke_on(tmp_path, "elsewhere", RUN))
+
+    assert "gone: unavailable" in recomputed and CC_SESSION not in recomputed
+    assert _recovery("report-here", CC_SESSION, "claude-code") in advised
+
+
+@pytest.mark.parametrize(
+    ("attached", "counted"),
+    [("2026-09-21T12:00:00+00:00", True), ("2026-09-22T12:00:00+00:00", False)],
+)
+def test_a_finished_run_counts_only_sessions_bound_before_its_last_step(
+    tmp_path: Path, unpriced_transcript: str, attached: str, counted: bool
+) -> None:
+    done = StepRecord(state="done", at="2026-09-21T13:00:00+00:00")
+    state = _run_with_attempt_session("gone")
+    finished = state.model_copy(update={"steps": {**state.steps, "deliver": done}})
+    save_run_state(tmp_path, finished)
+    _bind(tmp_path, "b", CC_SESSION, attached)
+
+    out = _out(_invoke_on(tmp_path, "elsewhere", RUN, "--recompute"))
+
+    assert (f"{CC_SESSION}: no price." in out) is counted
+
+
+def test_an_unfinished_run_counts_every_session_bound_to_its_workspace(
+    tmp_path: Path, unpriced_transcript: str
+) -> None:
+    save_run_state(tmp_path, _run_with_attempt_session("gone"))
+    _bind(tmp_path, "b", CC_SESSION, "2026-09-22T12:00:00+00:00")
+
+    out = _out(_invoke_on(tmp_path, "elsewhere", RUN, "--recompute"))
+
+    assert f"{CC_SESSION}: no price." in out

@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from fr.run.model import RunState
+from fr.run.telemetry import parse_timestamp
 from fr.usage.file import (
     NO_SESSION_FOUND,
     Capture,
@@ -102,12 +103,20 @@ def _external_marker(repo_root: Path) -> bool:
     return isinstance(data, dict) and data.get("mode") == "external"
 
 
-def evidenced_sessions(state: RunState, repo_root: Path) -> list[tuple[str, str]]:
+def cursor_sessions(state: RunState) -> list[tuple[str, str]]:
+    """`(harness, session)` pairs the run's own cursor records, first-seen order."""
+    return list(dict.fromkeys(sessions_of(state.model_dump(mode="json"))))
+
+
+def evidenced_sessions(
+    state: RunState, repo_root: Path, *, bound_by: _dt.datetime | None = None
+) -> list[tuple[str, str]]:
     """`(harness, session)` pairs a run has POSITIVE evidence for, first-seen
     order: every session the cursor records on an attempt, and every session
     bound to the run's workspace — each with its own recorded harness (spec
-    2026-10-02-opencode-observe-2 §C, R3). Never the calling process's."""
-    found: list[tuple[str, str]] = list(sessions_of(state.model_dump(mode="json")))
+    2026-10-02-opencode-observe-2 §C, R3). Never the calling process's.
+    `bound_by` leaves out a session bound later than that."""
+    found = cursor_sessions(state)
     try:
         from fr.isolation.types import load_state
 
@@ -115,6 +124,10 @@ def evidenced_sessions(state: RunState, repo_root: Path) -> list[tuple[str, str]
     except Exception:  # noqa: BLE001
         workspace = None
     for binding in workspace.sessions if workspace is not None else ():
+        if bound_by is not None:
+            attached = parse_timestamp(binding.attached_at)
+            if attached is None or attached > bound_by:
+                continue
         found.append(
             (_BINDING_TO_HARNESS.get(binding.harness, binding.harness), binding.session_id)
         )
