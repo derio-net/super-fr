@@ -44,8 +44,9 @@ class Presenting(FakeRunner):
         super().__init__()
         self.shown: list[list[tuple[str, str]]] = []
         self.views: dict[str, SessionView] = {}
-        self.raises: Exception | None = None
+        self.raises: BaseException | None = None
         self.on_show: Any = None
+        self.absent = False  # the runner holds no live session for any item
 
     def show_sessions(self, items: Any) -> dict[str, SessionView]:
         self.calls.append("show_sessions")
@@ -54,6 +55,8 @@ class Presenting(FakeRunner):
             self.on_show()
         if self.raises is not None:
             raise self.raises
+        if self.absent:
+            return {}
         return {
             i.id: self.views.get(i.id) or SessionView(i.id, "t7", True, tab="x", space="main")
             for i in items
@@ -129,8 +132,8 @@ def test_new_lines_says_each_reason_once_until_the_worker_is_seen() -> None:
 
 
 def _world(world: World, tmp_path: Path) -> None:
-    """b1 dispatched with its PR open; b2 dispatched, then cancelled; b3 of wave 2 never
-    dispatched."""
+    """b1 dispatched with its PR open; b2 dispatched, then cancelled; b3 of wave 2 waits for b1
+    and is never dispatched."""
     for n in (1, 2, 3):
         world.issues[n] = "open"
     world.pr(101, "feat/batch-b1", [1], draft=True)
@@ -138,7 +141,7 @@ def _world(world: World, tmp_path: Path) -> None:
     _state(tmp_path, world,
            _batch("b1", 1, events=_dispatch_event("b1")),
            _batch("b2", 2, events=_dispatch_event("b2") + cancel),
-           _batch("b3", 3, wave=2))  # fmt: skip
+           _batch("b3", 3, wave=2, after="[b1]"))  # fmt: skip
 
 
 def test_a_yes_pass_shows_the_dispatched_batches_workers_only(
@@ -147,12 +150,25 @@ def test_a_yes_pass_shows_the_dispatched_batches_workers_only(
     _world(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
-    shown = presenter.shown[0]
-    assert (f"{REPO}/run/batch-b1", "b1 #1") in shown
-    assert not [i for i, _ in shown if i.endswith("batch-b2")]  # cancelled
-    dispatched = "dispatch" in presenter.calls  # b3 is dispatched by this pass, then shown
-    assert (f"{REPO}/run/batch-b3", "b3 #3") in shown if dispatched else len(shown) == 1
+    assert "dispatch" not in presenter.calls  # b3 waits for wave 1
+    (shown,) = presenter.shown
+    assert shown == [(f"{REPO}/run/batch-b1", "b1 #1")]  # b2 cancelled, b3 never dispatched
     assert presenter.calls.index("show_sessions") == len(presenter.calls) - 1  # after the pass
+
+
+def test_a_pass_that_dispatches_shows_the_new_worker_once_at_its_end(
+    tmp_path: Path, world: World, checkout: DriveCheckout, presenter: Presenting
+) -> None:
+    """l-tests-r4: a dispatch inside a pass does not show on its own (no wait mid-pass); the
+    pass's own step at its end shows the worker it just started."""
+    world.issues[1] = "open"
+    _state(tmp_path, world, _batch("b1", 1))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code == 0, out
+    assert presenter.calls.count("dispatch") == 1
+    assert presenter.calls.count("show_sessions") == 1
+    assert presenter.calls.index("show_sessions") > presenter.calls.index("dispatch")
+    assert presenter.shown == [[(f"{REPO}/run/batch-b1", "b1 #1")]]
 
 
 def test_a_dry_run_shows_nothing(
@@ -187,7 +203,83 @@ def test_a_hidden_worker_is_said_once_per_reason_and_a_runner_error_once(
     presenter.raises = RuntimeError("hc gone")
     driver.run_pass()
     driver.run_pass()
-    assert sum("could not show its workers: hc gone" in line for line in lines) == 1
+    assert sum("could not show its workers: RuntimeError: hc gone" in x for x in lines) == 1
+
+
+def _quiet_driver(tmp_path: Path, outcome: BaseException | None = None) -> tuple[Any, list[str]]:
+    driver = make_driver(triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+                         checkouts={}, max_inflight=4, yes=True)  # fmt: skip
+
+    def _run_pass() -> Any:
+        if outcome is not None:
+            raise outcome
+        return False, None, []
+
+    driver._run_pass = _run_pass  # type: ignore[method-assign]
+    lines: list[str] = []
+    driver.ports = driver.ports.__class__(
+        **{**driver.ports.__dict__, "err_console": lambda text, **_: lines.append(str(text))}
+    )
+    return driver, lines
+
+
+@pytest.mark.parametrize("facts", ["missing", "corrupt"])
+def test_unreadable_state_never_replaces_the_passs_own_error(
+    tmp_path: Path, world: World, checkout: DriveCheckout, presenter: Presenting, facts: str
+) -> None:
+    """l-tests-r6: the outer guard of the show step: a facts.json that is gone or broken is
+    one warning over two passes, and the pass's forge error comes out unchanged."""
+    _world(world, tmp_path)
+    if facts == "missing":
+        (tmp_path / "facts.json").unlink()
+    else:
+        (tmp_path / "facts.json").write_text("{", encoding="utf-8")
+    error = ForgeReadError("a forge read failed: 502", code=1)
+    driver, lines = _quiet_driver(tmp_path, error)
+    for _ in range(2):
+        with pytest.raises(ForgeReadError) as caught:
+            driver.run_pass()
+        assert caught.value is error
+    (line,) = lines
+    assert "no worker was shown in a tab this pass" in line
+    assert "Error" in line.split("this pass: ", 1)[1]  # the exception's type is named
+    assert presenter.shown == []
+
+
+def test_no_judgements_is_silent(
+    tmp_path: Path, world: World, checkout: DriveCheckout, presenter: Presenting
+) -> None:
+    _world(world, tmp_path)
+    (tmp_path / "judgements.yaml").unlink()
+    driver, lines = _quiet_driver(tmp_path)
+    driver.run_pass()
+    assert lines == [] and presenter.shown == []
+
+
+def test_one_runners_failure_leaves_the_other_runner_asked(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r7: a runner that raises, or one that cannot load, never stops the next."""
+    for n in (1, 2, 3):
+        world.issues[n] = "open"
+    other = _dispatch_event("b2").replace("runner: fake", "runner: second")
+    broken = _dispatch_event("b3").replace("runner: fake", "runner: broken")
+    _state(tmp_path, world,
+           _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, events=other), _batch("b3", 3, events=broken))  # fmt: skip
+    first, second = Presenting(), Presenting()
+    first.raises = RuntimeError("hc gone")
+
+    def _load(name: str) -> Presenting:
+        if name == "broken":
+            raise RuntimeError("no such runner")
+        return {"fake": first, "second": second}[name]
+
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", _load)
+    driver, lines = _quiet_driver(tmp_path)
+    driver.run_pass()
+    assert first.shown and second.shown == [[(f"{REPO}/run/batch-b2", "b2 #2")]]
+    assert any("could not show its workers" in x for x in lines)
 
 
 def test_a_new_driver_process_says_it_again(
@@ -280,7 +372,20 @@ def test_a_runner_without_the_protocol_is_silent(
     _world(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
-    assert "tab" not in out
+    for word in ("tab", "could not show", "show_sessions", "no live session"):
+        assert word not in out, out  # l-tests-r2: silent, not a warning about the protocol
+
+
+def test_a_dispatch_to_a_runner_without_the_protocol_is_silent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _dispatch_world(tmp_path, monkeypatch)
+    plain = FakeRunner()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: plain)
+    code, out = _dispatch(tmp_path)
+    assert code == 0, out
+    for word in ("shown:", "could not show", "show_sessions", "no live session"):
+        assert word not in out, out
 
 
 def test_a_merged_batch_still_shows_its_closeout_until_archived(
@@ -369,9 +474,57 @@ def test_a_failure_to_show_never_fails_the_dispatch(
     runner.raises = RuntimeError("window gone")
     code, out = _dispatch(tmp_path)
     assert code == 0, out
-    assert "could not show batch lifecycle's worker: window gone" in out
+    assert "could not show batch lifecycle's worker: RuntimeError: window gone" in out
     assert len(load_judgements(tmp_path / "judgements.yaml").batches[0].events) == 1
     assert runner.calls.count("dispatch") == 1
+
+
+def test_a_worker_gone_before_the_check_is_said_with_its_handle_and_recover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r1: a recorded worker the runner no longer holds is the worst case of R7."""
+    runner = _dispatch_world(tmp_path, monkeypatch)
+    runner.absent = True
+    code, out = _dispatch(tmp_path)
+    assert code == 0, out
+    text = " ".join(out.split())
+    assert f"{REPO}/run/batch-lifecycle" in text and "no live session" in text, out
+    assert "w2:p1K" in text  # the recorded handle
+    assert "fr triage batch replace lifecycle --recover" in text
+
+
+def test_forge_writes_run_before_the_show_and_an_interrupt_there_shows_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r7: Ctrl-C while fr waits for the tab leaves the forge writes done; Ctrl-C
+    during the forge writes shows nothing (the p1-r2 rule)."""
+    from fr.cli import app
+    from fr.triage import batch_dispatch
+    from typer.testing import CliRunner
+
+    from tests.unit.test_triage_batch_dispatch import MEMBERS
+
+    runner = _dispatch_world(tmp_path, monkeypatch)
+    gh = triage_batch_cmd.make_client("x")
+    runner.raises = KeyboardInterrupt()
+    args = ["triage", "batch", "dispatch", "lifecycle", "--yes", "--repo", REPO,
+            "--dir", str(tmp_path)]  # fmt: skip
+    with pytest.raises(KeyboardInterrupt):
+        CliRunner().invoke(app, args, catch_exceptions=False)
+    for n in MEMBERS:
+        assert "fr:in-progress" in gh.issues[(REPO, n)].labels
+    assert len(runner.shown) == 1
+
+    (tmp_path / "again").mkdir()
+    runner2 = _dispatch_world(tmp_path / "again", monkeypatch)
+
+    def interrupted(*a: Any) -> list[str]:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(batch_dispatch, "_forge_writes", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        CliRunner().invoke(app, [*args[:-1], str(tmp_path / "again")], catch_exceptions=False)
+    assert runner2.shown == []
 
 
 def test_a_dispatch_whose_forge_write_fails_still_shows_its_worker(
@@ -395,10 +548,17 @@ def test_a_repair_that_records_a_live_dispatch_shows_its_worker(
 
     runner = _dispatch_world(tmp_path, monkeypatch)
     runner.live = {f"{REPO}/run/batch-lifecycle"}
+    events: list[int] = []
+    runner.on_show = lambda: events.append(_events(tmp_path))  # l-tests-r3: saved first
     code, out = dispatch(tmp_path, "lifecycle", "--repair", "--yes", "--handle", "w2:p1K")
     assert code == 0, out
     assert "dispatch" not in runner.calls
     assert runner.shown == [[(f"{REPO}/run/batch-lifecycle", "lifecycle #577 #575")]]
+    assert events == [1]
+
+
+def _events(tmp_path: Path) -> int:
+    return len(load_judgements(tmp_path / "judgements.yaml").batches[0].events)
 
 
 def test_an_adopt_whose_forge_write_fails_still_shows_its_worker(
@@ -413,6 +573,8 @@ def test_an_adopt_whose_forge_write_fails_still_shows_its_worker(
 
     tmp_path, gh, _, checkout, rename = adopt_world
     runner = AdoptPresenting()
+    events: list[int] = []
+    runner.on_show = lambda: events.append(_events(tmp_path))  # l-tests-r3: saved first
     monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
     real = batch_adopt._forge_writes
     monkeypatch.setattr(batch_adopt, "_forge_writes", lambda *a: ["super-fr#577: HTTP 502"])
@@ -420,6 +582,7 @@ def test_an_adopt_whose_forge_write_fails_still_shows_its_worker(
     code, out = _adopt(tmp_path, *_args("--yes"))
     assert code == 1 and "mark every member" in out, out
     assert runner.shown == [[(ITEM, "lifecycle #577 #575")]]
+    assert events == [1]
     monkeypatch.setattr(batch_adopt, "_forge_writes", real)
     code, out = _adopt(tmp_path, *_args("--yes"))  # the re-run finishes it, and shows again
     assert code == 0, out
