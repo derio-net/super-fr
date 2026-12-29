@@ -34,7 +34,7 @@ from fr_dispatch.protocols import SessionView
 from fr_herdr import _app, _hc, hc_session
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from fr_herdr._app import Pane, Space, Tab
 
@@ -122,7 +122,7 @@ def dispatch_space() -> str | None:
         return None
 
 
-def tab_name(item_id: str, payload: dict[str, Any]) -> str:
+def tab_name(item_id: str, payload: Mapping[str, object]) -> str:
     """The name fr gives the item's tab: its payload's `tab`, else the run part of its id."""
     return str(payload.get("tab") or item_id.rsplit("/", 1)[-1])
 
@@ -207,10 +207,10 @@ def show(wants: Sequence[tuple[str, str]]) -> dict[str, SessionView]:
     _keep_off([w for w in workers if w.where is not None])
     _name([w for w in workers if w.where is not None])
     for w in workers:
-        space, tab = w.where if w.where is not None else (None, None)
+        shown_in, shown_as = w.where if w.where is not None else (None, None)
         views[w.item] = SessionView(
             w.item, w.address, w.where is not None,
-            tab=tab.name if tab else None, space=space.name if space else None,
+            tab=shown_as.name if shown_as else None, space=shown_in.name if shown_in else None,
             reason=_reach(w.reason, w.address) if w.reason else "", warnings=tuple(w.warnings),
         )  # fmt: skip
     return views

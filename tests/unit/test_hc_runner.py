@@ -1290,7 +1290,9 @@ class FakeApp:
 
     def show(self, address: str, name: str | None) -> None:
         pane = {"terminal": address, "pane": "p", "name": name}
-        self.tabs.append({"id": f"tb-{address}", "name": str(len(self.tabs) + 1), "terminals": [pane]})
+        self.tabs.append(
+            {"id": f"tb-{address}", "name": str(len(self.tabs) + 1), "terminals": [pane]}
+        )
 
     def __call__(self, args: list[str]) -> dict[str, Any]:
         from fr_herdr import _app
@@ -1339,9 +1341,7 @@ def test_hc_run_carries_the_drivers_space_and_no_window_call_follows_it(
     assert app.calls and all(before <= ran for before, _ in app.calls)  # nothing after `hc run`
 
 
-def test_an_unverified_space_starts_the_worker_without_the_label(
-    hc: FakeHc, app: FakeApp
-) -> None:
+def test_an_unverified_space_starts_the_worker_without_the_label(hc: FakeHc, app: FakeApp) -> None:
     hc.own_labels = {"where": "alpha-space / tab-one"}  # t-own names no space: not this window
     address = HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
     (run,) = hc.argvs("run")
@@ -1402,9 +1402,7 @@ def test_an_hc_error_while_showing_is_the_reason_and_kills_nothing(
     _untouched(hc, address)
 
 
-def test_notes_say_a_blocked_worker_is_hidden_and_how_to_reach_it(
-    hc: FakeHc, app: FakeApp
-) -> None:
+def test_notes_say_a_blocked_worker_is_hidden_and_how_to_reach_it(hc: FakeHc, app: FakeApp) -> None:
     item = _item()
     address = _put(hc, item, "claude-blocked-trust.json")
     note = HerdrCoreRunner().session_notes([item])[item.id]
