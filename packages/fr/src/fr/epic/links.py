@@ -1,0 +1,524 @@
+"""Relationships across charts (spec 2026-12-batch-epic-relationships R2-R8): charts in, links
+with states out.
+
+Pure: no console, no command, no forge beyond the `IssueStates` port. The input, `Charts`, is
+every chart (live and closed), the ones that cannot be read with why, and the specs that name
+each one; `charts_from` is its one constructor, whether a caller read the checkout (`check`,
+`links`) or what landed (`fr.epic.intake`). A command builds it once and asks it about each
+chart it judges.
+
+A row binds when its Decision cell is not empty, whatever it holds: the validator refuses a
+cell that names no decision, and a reader that runs without the validator then holds work
+rather than free it. Delivery is `fr.epic.ready.delivered`, the rule inside a chart.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable, Iterator, Mapping
+from dataclasses import dataclass, field
+from functools import cached_property
+from types import MappingProxyType
+from typing import Any, Final
+
+from fr.epic.model import (
+    BARE_ISSUE_RE,
+    EPIC_REF_RE,
+    ID_RE,
+    REPO_ISSUE_RE,
+    Epic,
+    EpicError,
+    Relationship,
+    SubFeature,
+    parse_epic,
+)
+from fr.epic.ready import IssueStates, State, delivered
+from fr.epic.speclink import SpecLink
+
+SCHEMA: Final = 1
+"""The version of `document`'s JSON contract."""
+
+GROUPS: Final = (
+    "overview",
+    "siblings",
+    "parts",
+    "prerequisites",
+    "within",
+    "dependents",
+    "related",
+)
+"""What `view` shows of one chart, in order."""
+
+Node = tuple[str, str | None]
+"""A chart and one of its children, or the whole chart (`None`)."""
+
+
+def parse_text(text: str) -> Epic:
+    """*text* as an epic; `EpicError` also for a byte that is no UTF-8, kept by a reader as a
+    surrogate."""
+    try:
+        text.encode()
+    except UnicodeEncodeError as e:
+        raise EpicError("it is not UTF-8 text") from e
+    return parse_epic(text)
+
+
+@dataclass(frozen=True)
+class Chart:
+    slug: str
+    epic: Epic
+    file: str
+    closed: bool
+    specs: tuple[SpecLink, ...]
+    """The specs that name this chart: what delivers a child with no issue."""
+
+    def child(self, sid: str | None) -> SubFeature | None:
+        return next((s for s in self.epic.sub_features if s.id == sid), None)
+
+    @property
+    def overview(self) -> str | None:
+        """The chart its first well-formed `part-of` row names."""
+        for row in self.epic.relationships:
+            m = EPIC_REF_RE.match(row.target)
+            if row.kind == "part-of" and m is not None and m["child"] is None:
+                return m["slug"]
+        return None
+
+
+@dataclass(frozen=True)
+class End:
+    epic: str | None
+    child: str | None
+    issue: str | None = None
+    """The issue a `related` row names; an end in a chart takes its issue from the chart."""
+
+
+@dataclass(frozen=True)
+class Link:
+    id: str
+    """`<slug>#L<n>`; a same-chart `Needs` is `<slug>#S<n>><S<m>>`."""
+    kind: str
+    origin: str
+    """`relationship` (a row of the table) or `needs` (the Sub-features table's Needs)."""
+    source: End
+    target: End
+    row: Relationship | None = field(default=None, compare=False)
+
+    @property
+    def binding(self) -> bool:
+        return self.row.binding if self.row is not None else True
+
+
+def _end(target: str) -> End | None:
+    """The end a To cell names; `None` when it names nothing the grammar takes."""
+    m = EPIC_REF_RE.match(target)
+    if m is not None:
+        return End(m["slug"], m["child"])
+    if BARE_ISSUE_RE.match(target) or REPO_ISSUE_RE.match(target):
+        return End(None, None, target)
+    return None
+
+
+@dataclass(frozen=True)
+class Charts:
+    """The frozen input: every chart by slug, and the slugs that cannot be read with why."""
+
+    charts: Mapping[str, Chart]
+    unread: Mapping[str, str]
+
+    @cached_property
+    def links(self) -> tuple[Link, ...]:
+        """Every link of every chart: each table row whose To parses, then the Needs."""
+        found: list[Link] = []
+        for slug, chart in sorted(self.charts.items()):
+            for row in chart.epic.relationships:
+                to = _end(row.target)
+                if to is not None:
+                    found.append(
+                        Link(f"{slug}#{row.id}", row.kind, "relationship",
+                             End(slug, row.source), to, row)
+                    )  # fmt: skip
+            for sub in chart.epic.sub_features:
+                found += [
+                    Link(f"{slug}#{sub.id}>{need}", "needs", "needs",
+                         End(slug, sub.id), End(slug, need))
+                    for need in sub.needs
+                ]  # fmt: skip
+        return tuple(found)
+
+    @cached_property
+    def graphs(self) -> dict[str, dict[Node, list[tuple[Node, str]]]]:
+        """The two graphs a cycle check walks (`_graph`), and their cycles."""
+        return {kind: _graph(self, kind) for kind in ("needs", "part-of")}
+
+    @cached_property
+    def cycles(self) -> dict[str, list[set[Node]]]:
+        return {kind: _components(edges) for kind, edges in self.graphs.items()}
+
+
+def charts_from(
+    texts: Mapping[str, tuple[str, str]],
+    *,
+    closed: Collection[str],
+    specs: Iterable[SpecLink],
+    unread: Mapping[str, str] | None = None,
+) -> Charts:
+    """The one constructor of `Charts`: *texts* is slug -> (its file as a reader names it, its
+    text); a text that cannot be parsed joins *unread*."""
+    by_epic: dict[str, list[SpecLink]] = {}
+    for link in specs:
+        by_epic.setdefault(link.epic, []).append(link)
+    parsed: dict[str, Chart] = {}
+    bad = dict(unread or {})
+    for slug, (file, text) in texts.items():
+        try:
+            epic = parse_text(text)
+        except EpicError as e:
+            bad[slug] = str(e)
+        else:
+            parsed[slug] = Chart(slug, epic, file, slug in closed, tuple(by_epic.get(slug, ())))
+    return Charts(MappingProxyType(parsed), MappingProxyType(bad))
+
+
+class _Once:
+    """An `IssueStates` that reads each issue once."""
+
+    def __init__(self, issues: IssueStates) -> None:
+        self._issues = issues
+        self._seen: dict[str, State | None] = {}
+
+    def state(self, ref: str) -> State | None:
+        if ref not in self._seen:
+            self._seen[ref] = self._issues.state(ref)
+        return self._seen[ref]
+
+
+def _prerequisite(charts: Charts, to: End, issues: IssueStates) -> tuple[str, str]:
+    """(state, cause) of one target child of a binding link."""
+    slug, sid = to.epic or "", to.child
+    if slug in charts.unread:
+        return "unknown", f"chart {slug} cannot be read ({charts.unread[slug]})"
+    chart = charts.charts.get(slug)
+    if chart is None:
+        return "unknown", f"there is no chart {slug}"
+    sub = chart.child(sid)
+    if sub is None:
+        return "unknown", f"chart {slug} has no {sid}"
+    done = delivered(sub, chart.specs, issues)
+    if done is None:
+        return "unknown", f"cannot read {sub.issue}, so it may or may not be delivered"
+    return ("satisfied", "it is delivered") if done else ("blocking", "it is not delivered")
+
+
+def _malformed(link: Link) -> bool:
+    """A binding link whose ends are not two children."""
+    return not (
+        link.source.child is not None
+        and ID_RE["S"].match(link.source.child)
+        and link.target.epic is not None
+        and link.target.child is not None
+    )
+
+
+def _state(charts: Charts, link: Link, issues: IssueStates) -> tuple[str | None, str]:
+    if link.kind in ("part-of", "related"):
+        return None, ""
+    if not link.binding:
+        return "proposed", "a suggestion"
+    if _malformed(link):
+        return "unknown", "its ends are not two children (From S<n>, To epic:<slug>#S<n>)"
+    return _prerequisite(charts, link.target, issues)
+
+
+def held(charts: Charts, slug: str, child: str, issues: IssueStates) -> list[str]:
+    """Why a binding row of chart *slug* holds its *child*; `[]` when none does. A binding row
+    whose From is not one child holds every child of the chart."""
+    reasons: list[str] = []
+    once = _Once(issues)
+    for row in charts.charts[slug].epic.relationships:
+        if not row.binding:
+            continue
+        to = _end(row.target) or End(None, None)
+        link = Link(row.id, row.kind, "relationship", End(slug, row.source), to, row)
+        if row.source != child and not _malformed(link):
+            continue
+        state, cause = _state(charts, link, once)
+        if state != "satisfied":
+            named = row.target.removeprefix("epic:")
+            reasons.append(f"{row.id}: {child} needs {named} ({row.why}): {cause}")
+    return reasons
+
+
+# --- what `fr epic check` refuses -------------------------------------------------------------
+
+
+def _graph(charts: Charts, kind: str) -> dict[Node, list[tuple[Node, str]]]:
+    """The edges a cycle check walks, each with the link it comes from: for `needs`, the
+    same-chart Needs and the binding rows from one child to another; for `part-of`, each chart
+    to its overview. A link to its own chart is the validator's."""
+    edges: dict[Node, list[tuple[Node, str]]] = {}
+    for link in charts.links:
+        source, target = link.source, link.target
+        if target.epic is None or (link.origin == "relationship" and target.epic == source.epic):
+            continue
+        if kind == "needs" and link.kind == "needs" and link.binding and not _malformed(link):
+            pair: tuple[Node, Node] = (
+                (source.epic or "", source.child),
+                (target.epic, target.child),
+            )
+        elif kind == "part-of" == link.kind and target.child is None:
+            pair = ((source.epic or "", None), (target.epic, None))
+        else:
+            continue
+        edges.setdefault(pair[0], []).append((pair[1], link.id))
+    return edges
+
+
+def _components(edges: Mapping[Node, list[tuple[Node, str]]]) -> list[set[Node]]:
+    """The strongly connected components of more than one node (Tarjan, without recursion)."""
+    index: dict[Node, int] = {}
+    low: dict[Node, int] = {}
+    stack: list[Node] = []
+    on: set[Node] = set()
+    found: list[set[Node]] = []
+    for root in list(edges):
+        if root in index:
+            continue
+        work: list[tuple[Node, Iterator[tuple[Node, str]]]] = [(root, iter(edges.get(root, ())))]
+        index[root] = low[root] = len(index)
+        stack.append(root)
+        on.add(root)
+        while work:
+            node, out = work[-1]
+            nxt = next(out, None)
+            if nxt is not None:
+                to = nxt[0]
+                if to not in index:
+                    index[to] = low[to] = len(index)
+                    stack.append(to)
+                    on.add(to)
+                    work.append((to, iter(edges.get(to, ()))))
+                elif to in on:
+                    low[node] = min(low[node], index[to])
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[node])
+            if low[node] == index[node]:
+                part: set[Node] = set()
+                while True:
+                    top = stack.pop()
+                    on.discard(top)
+                    part.add(top)
+                    if top == node:
+                        break
+                if len(part) > 1:
+                    found.append(part)
+    return found
+
+
+def _loop(
+    edges: Mapping[Node, list[tuple[Node, str]]], part: set[Node], start: Node
+) -> tuple[str, str]:
+    """The shortest walk inside *part* from *start* back to it, as `<node> -> ...`, and the
+    rows it takes."""
+    paths: dict[Node, tuple[list[Node], list[str]]] = {start: ([start], [])}
+    queue = [start]
+    while queue:
+        node = queue.pop(0)
+        for to, link in edges.get(node, ()):
+            if to not in part:
+                continue
+            walked, taken = paths[node]
+            if to == start:
+                shown = [f"{s}#{c}" if c else s for s, c in (*walked, start)]
+                rows = [taken_id for taken_id in (*taken, link) if "#L" in taken_id]
+                return " -> ".join(shown), ", ".join(rows)
+            if to not in paths:
+                paths[to] = ([*walked, to], [*taken, link])
+                queue.append(to)
+    raise AssertionError("a strongly connected part holds a walk back")
+
+
+def _cycle(charts: Charts, slug: str, kind: str) -> tuple[str, str] | None:
+    """A cycle of *kind* through chart *slug* that crosses charts; one inside a single chart is
+    the validator's."""
+    for part in charts.cycles[kind]:
+        mine = sorted((n for n in part if n[0] == slug), key=str)
+        if mine and len({s for s, _ in part}) > 1:
+            return _loop(charts.graphs[kind], part, mine[0])
+    return None
+
+
+def problems(charts: Charts, slug: str) -> list[tuple[str, str]]:
+    """(code, message) of every relationship problem of chart *slug* that needs another chart:
+    a target that is not there or cannot be read, a child another chart names that it lacks, and
+    a cycle through it of binding prerequisites or of overviews. A chart that cannot be read and
+    is no target is none of its problems."""
+    found: list[tuple[str, str]] = []
+    chart = charts.charts[slug]
+    for row in chart.epic.relationships:
+        to = _end(row.target)
+        if to is None or to.epic is None or to.epic == slug:
+            continue  # the validator's
+        at = f"line {row.line}: {row.id} names"
+        if to.epic in charts.unread:
+            found.append(
+                ("relationship-target-unreadable",
+                 f"{at} chart {to.epic}, which cannot be read: {charts.unread[to.epic]}")
+            )  # fmt: skip
+        elif to.epic not in charts.charts:
+            found.append(
+                ("relationship-target-missing",
+                 f"{at} chart {to.epic}, and there is no such chart, live or closed")
+            )  # fmt: skip
+        elif to.child is not None and charts.charts[to.epic].child(to.child) is None:
+            found.append(
+                ("relationship-child-missing",
+                 f"{at} {to.epic}#{to.child}, which chart {to.epic} does not hold")
+            )  # fmt: skip
+    for link in charts.links:
+        to = link.target
+        if link.origin == "relationship" and link.source.epic != slug and to.epic == slug:
+            if to.child is not None and chart.child(to.child) is None:
+                found.append(
+                    ("relationship-named-child-missing",
+                     f"{link.id} names {slug}#{to.child}, which this chart does not hold: keep "
+                     "the child, or correct that row first")
+                )  # fmt: skip
+    if cycle := _cycle(charts, slug, "needs"):
+        found.append(
+            ("relationship-cycle",
+             f"a cycle of binding prerequisites across charts: {cycle[0]} (rows {cycle[1]})")
+        )  # fmt: skip
+    if cycle := _cycle(charts, slug, "part-of"):
+        found.append(("overview-cycle", f"a cycle of overviews: {cycle[0]} (rows {cycle[1]})"))
+    return found
+
+
+# --- what `fr epic links` shows ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Shown:
+    link: Link
+    state: str | None
+
+
+@dataclass(frozen=True)
+class View:
+    """What `fr epic links` shows: one chart's groups (`slug` set), or every live chart's links
+    (`slug` `None`, no groups). The text and the JSON both come from here."""
+
+    slug: str | None
+    groups: Mapping[str, list[Shown]]
+    links: tuple[Shown, ...]
+    charts: tuple[str, ...]
+    unread: tuple[tuple[str, str], ...]
+
+
+def _groups(charts: Charts, slug: str) -> dict[str, list[Link]]:
+    chart = charts.charts[slug]
+    overview = chart.overview
+    groups: dict[str, list[Link]] = {name: [] for name in GROUPS}
+    for link in charts.links:
+        mine, at_me = link.source.epic == slug, link.target.epic == slug
+        if link.kind == "part-of":
+            if mine:
+                groups["overview"].append(link)
+            elif at_me and link.target.child is None:
+                groups["parts"].append(link)
+            elif overview is not None and link.target.epic == overview:
+                groups["siblings"].append(link)
+        elif link.origin == "needs":
+            if mine:
+                groups["within"].append(link)
+        elif link.kind == "related":
+            if mine or at_me:
+                groups["related"].append(link)
+        elif mine:
+            groups["prerequisites"].append(link)
+        elif at_me:
+            groups["dependents"].append(link)
+    return groups
+
+
+def view(charts: Charts, slug: str | None, issues: IssueStates) -> View:
+    """One chart's links by group, or (*slug* `None`) every link from a live chart. Each issue
+    is read once, and only for a binding prerequisite."""
+    once = _Once(issues)
+    if slug is not None:
+        grouped = _groups(charts, slug)
+        picked = [link for name in GROUPS for link in grouped[name]]
+    else:
+        live = {s for s, c in charts.charts.items() if not c.closed}
+        grouped = {}
+        picked = [link for link in charts.links if link.source.epic in live]
+    states = {link.id: _state(charts, link, once)[0] for link in dict.fromkeys(picked)}
+    shown = {link.id: Shown(link, states[link.id]) for link in picked}
+    named = {e for s in shown.values() for e in (s.link.source.epic, s.link.target.epic) if e}
+    if slug is not None:
+        named.add(slug)
+    else:
+        named |= {s for s, c in charts.charts.items() if not c.closed}
+    return View(
+        slug,
+        MappingProxyType({n: [shown[link.id] for link in grouped[n]] for n in grouped}),
+        tuple(shown.values()),
+        tuple(sorted(s for s in named if s in charts.charts)),
+        tuple(sorted(charts.unread.items())),
+    )
+
+
+def _end_json(charts: Charts, end: End) -> dict[str, Any]:
+    chart = charts.charts.get(end.epic or "")
+    issue = end.issue
+    if chart is not None:
+        sub = chart.child(end.child)
+        issue = sub.issue if sub is not None else chart.epic.issue if end.child is None else None
+    return {"epic": end.epic, "child": end.child, "issue": issue}
+
+
+def _decision_json(charts: Charts, link: Link) -> dict[str, Any] | None:
+    if link.row is None or link.row.decision is None:
+        return None
+    chart = charts.charts[link.source.epic or ""]
+    row = next((d for d in chart.epic.decisions if d.id == link.row.decision), None)
+    return {
+        "id": link.row.decision,
+        "text": row.text if row else None,
+        "journal": row.journal if row else None,
+    }
+
+
+def document(charts: Charts, shown: View) -> dict[str, Any]:
+    """The versioned JSON contract (R6): charts, links with their origin, state, reason and
+    decision, and the charts that cannot be read. It names unpublished charts: a consumer that
+    writes a shared page leaves out every chart whose `issue` is null."""
+    return {
+        "schema": SCHEMA,
+        "charts": [
+            {
+                "slug": slug,
+                "title": charts.charts[slug].epic.title,
+                "file": charts.charts[slug].file,
+                "issue": charts.charts[slug].epic.issue,
+                "closed": charts.charts[slug].closed,
+                "overview": charts.charts[slug].overview,
+            }
+            for slug in shown.charts
+        ],
+        "links": [
+            {
+                "id": s.link.id,
+                "kind": s.link.kind,
+                "origin": s.link.origin,
+                "from": _end_json(charts, s.link.source),
+                "to": _end_json(charts, s.link.target),
+                "state": s.state,
+                "why": s.link.row.why if s.link.row else None,
+                "decision": _decision_json(charts, s.link),
+            }
+            for s in shown.links
+        ],
+        "unread": [{"slug": slug, "why": why} for slug, why in shown.unread],
+    }
