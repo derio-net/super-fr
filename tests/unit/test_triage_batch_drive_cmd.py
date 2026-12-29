@@ -5135,7 +5135,9 @@ def test_a_failing_status_read_and_a_failing_send_are_each_said_once(
         return str(_drive_named(tmp_path, "--yes", "--interval", "5").output)
 
     out = _two_passes()
-    assert out.count("could not be read: socket down") == 1
+    assert out.count("its session could not be read: socket down") == 1
+    # the session watch reads the same runner, and says its own failure once too
+    assert out.count("session watch: runner `fake` could not be read: socket down") == 1
 
     monkeypatch.setattr(messenger, "session_statuses", lambda items: {i.id: "idle" for i in items})
 

@@ -118,7 +118,7 @@ def test_an_expired_lease_on_another_host_is_no_driver(tmp_path: Path) -> None:
 
 ITEM = "example-org/widgets/run/batch-b1"
 SESSION_LINES = (
-    "sessions: as recorded 2m ago\n"
+    "sessions: last read 2m ago\n"
     "  b1 (example-org/widgets#4)\n"
     '    waits for your answer (question) 9m; tab "drive-wave-2 / batch-b1"; '
     "reach it: hc attach t3\n"

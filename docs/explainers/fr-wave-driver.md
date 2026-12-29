@@ -673,7 +673,8 @@ as above. Each crash is counted in the ledger as `crash:<signal or code>`.
 
 The supervisor never detaches. It stays in the session that started it. When that session's
 process ends, or the supervisor receives SIGHUP, SIGINT or SIGTERM, it sends SIGTERM to the
-driver and SIGKILL after 10 seconds if the driver is still alive, then exits 0. The driver also checks
+driver and SIGKILL after 80 seconds if the driver is still alive, then exits 0. The driver may need
+that long: it waits up to 65 seconds for a session read in progress to end. The driver also checks
 that its supervisor is still its parent, between passes and during its waits, and stops
 cleanly if it is not.
 

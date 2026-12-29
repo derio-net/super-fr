@@ -93,7 +93,7 @@ def _kinds(record: act.Record, now: datetime, batch: str = "a") -> list[str]:
         (_seen("idle", _at(-1), background=True), {}, "working", _at(-1), False),
         (_seen("idle", _at(-6)), {}, "idle", _at(-6), False),
         (_seen("done", None), {}, "idle", T0, True),
-        (_seen("absent"), {}, "gone", T0, False),
+        (_seen("absent"), {}, "gone", T0, True),  # gone at fr's first look: since then at least
     ],
 )
 def test_each_session_fact_with_its_age(
@@ -110,14 +110,15 @@ def test_a_wait_line_names_its_reason_and_age_and_at_least_without_a_runner_time
         "waits for your answer (question) 5m"
     )
     first_look = _start(reads={ITEM: _asks(None, reason="permission")})
-    assert act.fact_line(act.headline(first_look.batches["a"], _at(7)), _at(7)) == (
-        "waits for your answer (permission) ≥7m"
+    assert act.fact_line(act.headline(first_look.batches["a"], _at(4)), _at(4)) == (
+        "waits for your answer (permission) ≥4m"
     )
 
 
 def test_stalled_is_idle_past_the_time_the_session_owes_work() -> None:
     item = act.Item(id=ITEM, role="batch", owes_from=_at(30))
     record = _start(_flight(items=(item,)), reads={ITEM: _seen("idle", _at(-1))})
+    record, _ = _observe(record, {ITEM: _seen("idle", _at(-1))}, _at(29))
     assert _kinds(record, _at(29)) == ["idle"]
     assert _kinds(record, _at(30)) == ["stalled"]
 
@@ -141,10 +142,11 @@ def test_the_forge_facts_and_their_first_seen_ages() -> None:
     record = _start(_flight(head="h1", ci_running=True))
     record, _ = _observe(record, {}, _at(5), _published(_flight(head="h1", ci_running=True)))
     ci = next(f for f in act.activities(record.batches["a"], _at(5)) if f.kind == "ci")
-    assert ci.since == T0  # first seen at that head
+    assert (ci.since, ci.at_least) == (T0, True)  # running at the first look: since then at least
+    assert act.fact_line(ci, _at(5)) == "CI running ≥5m"
     record, _ = _observe(record, {}, _at(6), _published(_flight(head="h2", ci_running=True)))
     ci = next(f for f in act.activities(record.batches["a"], _at(6)) if f.kind == "ci")
-    assert ci.since == _at(6)  # a new head: CI runs anew
+    assert (ci.since, ci.at_least) == (_at(6), False)  # a new head, seen start: exact
     queued = _start(_flight(queue="in train"))
     assert [f.text for f in act.activities(queued.batches["a"], T0)] == [
         "in the merge queue (in train)",
@@ -326,25 +328,77 @@ def test_the_breakdown_adds_up_and_names_the_longest_wait() -> None:
         "o/r/run/batch-d": _asks(_at(-1)),
     }
     record = _start(*flights, reads=reads)
-    assert act.breakdown(record, 4, T0) == "1 working, 3 wait for your answer, longest 1h 2m"
+    line = act.breakdown(record, "abcd", T0)
+    assert line == "1 working, 3 wait for your answer, longest 1h 2m"
 
 
 def test_a_counted_batch_missing_from_the_record_is_unknown() -> None:
     record = _start(reads={ITEM: _seen("working", T0)})
-    assert act.breakdown(record, 3, T0) == "1 working, 2 unknown"
+    assert act.breakdown(record, {"a", "x", "y"}, T0) == "1 working, 2 unknown"
+    assert act.breakdown(act.Record(), {"a", "b"}, T0) == "2 unknown"
 
 
-def test_a_batch_the_drive_does_not_count_is_not_in_the_breakdown() -> None:
-    record = _start(_flight(), _flight("b", counted=False), reads={ITEM: _seen("idle", T0)})
-    assert act.breakdown(record, 1, T0) == "1 idle"
+def test_the_breakdown_describes_exactly_the_counted_batches_and_names_waits_outside() -> None:
+    """p1-r6: a waiting batch the summary does not count (another repo, unread, a close-out)
+    is never counted in, nor does it push a counted batch out; its wait is named after."""
+    items = {b: (act.Item(id=f"o/r/run/batch-{b}", role="batch"),) for b in "ab"}
+    reads = {"o/r/run/batch-a": _asks(_at(-7)), "o/r/run/batch-b": _seen("working", T0)}
+    record = _start(_flight("a", items=items["a"]), _flight("b", items=items["b"]), reads=reads)
+    assert act.breakdown(record, {"b"}, T0) == "1 working; also waiting for your answer: a 7m"
+    assert act.breakdown(record, set(), T0) == "also waiting for your answer: a 7m"
+    assert act.breakdown(record, {"a", "b"}, T0) == "1 working, 1 wait for your answer, longest 7m"
+    assert act.counted(record) == {"a", "b"}
 
 
-def test_no_read_for_five_minutes_shows_no_old_facts_as_current() -> None:
-    record = _start(reads={ITEM: _asks(T0)})
-    assert act.breakdown(record, 1, _at(4)) == "1 wait for your answer, longest 4m"
-    assert act.breakdown(record, 1, _at(6)) == "1 unknown: no session read for 6m"
-    assert act.breakdown(act.Record(), 2, T0) == "2 unknown: no session read yet"
-    assert act.breakdown(record, 0, _at(1)) == ""
+def test_no_good_read_for_five_minutes_makes_a_sessions_facts_unknown_but_keeps_its_wait() -> None:
+    """p1-r3: failed reads move no fact on; after `STALE_AFTER` without a good read a session
+    is unknown, with when it was last seen. An open wait stays, with its last confirmation."""
+    record = _start(reads={ITEM: _seen("working", T0)})
+    for minute in (2, 4, 6, 17 * 60):  # every read fails
+        record, _ = _observe(record, {}, _at(minute))
+    (fact,) = act.activities(record.batches["a"], _at(17 * 60))
+    line = act.fact_line(fact, _at(17 * 60))
+    assert line == "unknown, age unknown, last seen 2026-12-29 10:00 UTC"  # another day
+    assert act.breakdown(record, {"a"}, _at(17 * 60)) == "1 unknown"
+    assert record.read_at == T0  # the last good read, not the last tick
+    assert act.status_lines(record, _at(17 * 60))[0] == "sessions: last read 17h 0m ago"
+
+    waiting = _start(reads={ITEM: _asks(T0)})
+    waiting, _ = _observe(waiting, {}, _at(6))
+    fact = act.headline(waiting.batches["a"], _at(6))
+    assert act.fact_line(fact, _at(6)) == "waits for your answer (question) 6m, last seen 10:00 UTC"
+
+
+def test_a_good_read_keeps_a_session_current_and_moves_read_at() -> None:
+    record = _start(reads={ITEM: _seen("working", T0)})
+    record, _ = _observe(record, {ITEM: _seen("working", T0)}, _at(10))
+    assert _kinds(record, _at(12)) == ["working"]
+    assert record.read_at == _at(10)
+
+
+def test_a_flight_of_a_repo_not_read_keeps_its_forge_and_takes_its_new_sessions() -> None:
+    """p1-r1: a carried repo's batch keeps what the last read saw of the forge; a batch the
+    record lacks there is added (a dispatch in a carried repo)."""
+    record = _start(_flight(head="h1", ci_running=True))
+    other = act.Item(id="o/r/run/conflict-a-1", role="conflict")
+    carried = _flight(items=(act.Item(id=ITEM), other))
+    record, _ = _observe(record, {}, _at(1), _published(carried, _flight("b"), read=()))
+    entry = record.batches["a"]
+    assert (entry.flight.forge.head, entry.flight.forge.ci_running) == ("h1", True)
+    assert [i.id for i in entry.flight.items] == [ITEM, other.id]
+    assert set(record.batches) == {"a", "b"}
+
+
+def test_a_page_with_no_record_of_a_batch_knows_no_ages() -> None:
+    """p1-r8: a page that observes a batch no driver recorded cannot say since when."""
+    record, _ = act.observe(
+        act.Record(), _published(_flight(head="h1", ci_running=True)),
+        {ITEM: _seen("idle")}, T0, unknown_ages=True,
+    )  # fmt: skip
+    assert [act.fact_line(f, _at(3)) for f in act.activities(record.batches["a"], _at(3))] == [
+        "CI running, age unknown",
+        "idle, age unknown",
+    ]
 
 
 # ---------------------------------------------------------------- the file (R17)

@@ -60,7 +60,7 @@ from fr.triage.model import (
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
-from fr.triage.session_watch import publish_pass, summary_breakdown
+from fr.triage.session_watch import counted_ids, publish_pass, summary_breakdown
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
 from fr.triage.wave_driver_reads import _closeout_head
@@ -259,6 +259,8 @@ class ExecuteMixin(DriverState):
                 + (f", so no close-out is planned for {', '.join(mine)}" if mine else ""),
             )  # fmt: skip
         plan = self.ports.drive_pass(snap)
+        counted = counted_ids(snap, plan)  # the ids its summary counts in flight (wait-alerts R3)
+        unstarted: set[str] = set()  # planned dispatches that did not start: `settle`'s held
         # R32: the entries' PRs, and the batch each archive PR is about (for `_queue_landed`)
         self._queue_live = {**self._queue_live, **{k: a.pr for k, a in plan.admitted.items()}}
         self._queue_admitted = dict(plan.admitted)
@@ -276,7 +278,7 @@ class ExecuteMixin(DriverState):
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions if a.kind in ("held", "blocked", "warn")))  # fmt: skip
         self.last_queues, self.last_pass = list(plan.queues), plan
-        publish_pass(self, snap, plan, facts, carried)  # what the sessions do (wait-alerts R4)
+        publish_pass(self, snap, plan, facts, carried, counted)  # what sessions do (R4)
         if carried:  # nothing was read live for them: no merge, close-out or archive (R10)
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions
@@ -337,10 +339,13 @@ class ExecuteMixin(DriverState):
                 if not self.yes:
                     self.ports.say(action_line(action))
                     continue
+                held = self._held
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
-                if did and action.kind == "dispatch":
-                    publish_pass(self, snap, plan, facts, carried, after_dispatch=True)
+                if action.kind == "dispatch" and self._held > held:
+                    unstarted.add(action.batch)
+                elif did and action.kind == "dispatch":
+                    publish_pass(self, snap, plan, facts, carried, counted, after_dispatch=True)
                 if self._cap_refused:  # refused before any write: a warning
                     action = replace(action, kind="warn")
                 self._cap_refused = False
@@ -363,9 +368,8 @@ class ExecuteMixin(DriverState):
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
-            self.ports.emit(
-                "pass", summary_line(summary, summary_breakdown(self, summary.in_flight))
-            )
+            doing = summary_breakdown(self, counted - unstarted)
+            self.ports.emit("pass", summary_line(summary, doing))
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
@@ -402,7 +406,7 @@ class ExecuteMixin(DriverState):
         self.failed_write = False
         assert self.pacer is not None and self.pacer.state.summary is not None
         summary = Summary(**self.pacer.state.summary)
-        now = summary_breakdown(self, summary.in_flight)
+        now = summary_breakdown(self, None)
         flight = f"; in flight {summary.in_flight} ({now})" if now else ""
         self.ports.emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged{flight}")
         essential = self.pace is not None and self.pace.essential

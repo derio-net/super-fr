@@ -86,6 +86,7 @@ def hc(args: list[str]) -> None:
 # ------------------------------------------------------------------ the walk
 
 T0 = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
+ALL = frozenset({"asks", "allow", "peer"})  # the batches the summary counts in flight
 
 
 def _ms(at: datetime) -> int:
@@ -156,8 +157,8 @@ def walk() -> None:
     check(watch.tick(), "the first look")
     check(len(waits(said)) == 2, "one line for each form that opened")
     check(
-        watch.breakdown(3) == "1 working, 2 wait for your answer, longest 3m",
-        f"the breakdown: {watch.breakdown(3)}",
+        watch.breakdown(ALL) == "1 working, 2 wait for your answer, longest 3m",
+        f"the breakdown: {watch.breakdown(ALL)}",
     )
     record, _ = activity.load(state_dir)
     starts = sorted(w.start for e in record.batches.values() for w in activity.open_waits(e))
@@ -168,7 +169,7 @@ def walk() -> None:
     before = len(said)
     watch = watcher()
     check(watch.tick() and len(said) == before, "a restart says no wait again")
-    check("longest 5m" in watch.breakdown(3), "the age goes on over a restart")
+    check("longest 5m" in watch.breakdown(ALL), "the age goes on over a restart")
 
     # a failed read ends nothing and shows when the wait was last confirmed; a reconnect
     hc_state["fail"] = True

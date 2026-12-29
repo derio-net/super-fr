@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +22,9 @@ from fr.triage.batch_drive_types import LivePr
 from fr.triage.model import Batch, CursorPosition
 from fr.triage.session_watch import (
     SessionWatch,
+    counted_ids,
     project,
+    read_step,
     session_items,
     wait_line,
 )
@@ -168,13 +171,24 @@ def _plan(**kw: Any) -> Pass:
     return Pass(actions=(), summary=Summary(0, 0, 0, 0), **kw)
 
 
-FACTS: Any = SimpleNamespace(config_for=lambda repo: SimpleNamespace(idle_session_minutes=60))
+def _facts(*repos: str, skipped: tuple[str, ...] = ()) -> Any:
+    return SimpleNamespace(
+        config_for=lambda repo: SimpleNamespace(idle_session_minutes=60),
+        repos=list(repos or (REPO,)),
+        skipped=[SimpleNamespace(repo=r) for r in skipped],
+    )
 
 
-def _project(snap: Snapshot, plan: Pass | None = None, **kw: Any) -> act.Published:
+FACTS: Any = _facts()
+
+
+def _project(
+    snap: Snapshot, plan: Pass | None = None, facts: Any = FACTS, **kw: Any
+) -> act.Published:
     kw.setdefault("unread", ())
     kw.setdefault("step_of", lambda repo, b: None)
-    return project(snap, plan or _plan(), FACTS, prefix="drive", now=T0, **kw)
+    kw.setdefault("counted", counted_ids(snap, plan))
+    return project(snap, plan or _plan(), facts, prefix="drive", now=T0, **kw)
 
 
 def test_project_publishes_the_batches_in_flight_with_their_forge_side() -> None:
@@ -205,10 +219,99 @@ def test_project_publishes_the_batches_in_flight_with_their_forge_side() -> None
     assert published.read_repos == {REPO}
 
 
-def test_a_repo_the_pass_did_not_read_publishes_nothing_and_is_not_read() -> None:
+def test_an_approved_pr_a_gate_holds_does_not_wait_for_your_approval() -> None:
+    """p1-r11: `plan.awaiting` holds approved, gated PRs too; only an unapproved one waits."""
+    from fr.triage.approval import Approved, Unlabelled
+
+    delivered = CursorPosition(run="r", step="deliver", kind="deliver-done")
+    pr = LivePr(number=7, state="OPEN", draft=False, head="h7", checks="green")
+    view = QueueView(repo=REPO, base="main", entries=(("a", "gated: gate:ops-pre"),))
+    plan = _plan(awaiting=frozenset({"a"}), queues=(QueuePlan(REPO, (), view=view),))
+    for verdict, waits in ((Approved(approved_head="h7"), False), (Unlabelled(), True)):
+        snap = _snap(
+            _batch("a"), stages={"a": "pr-open"}, live={"a": pr},
+            cursors={"a": ("h7", delivered, "read")}, approvals={"a": verdict},
+        )  # fmt: skip
+        (flight,) = _project(snap, plan).flights
+        assert flight.forge.awaiting_approval is waits
+
+
+def test_a_repo_the_pass_did_not_read_publishes_its_batches_as_additions_only() -> None:
+    """p1-r1: a carried repo is not read, so nothing leaves the record; its batches (one just
+    dispatched there) are still handed over."""
     snap = _snap(_batch("a"), stages={"a": "dispatched"})
     published = _project(snap, unread={REPO})
-    assert (published.flights, published.read_repos) == ((), frozenset())
+    assert ([f.batch for f in published.flights], published.read_repos) == (["a"], frozenset())
+
+
+def test_the_repos_read_are_the_scopes_less_the_skipped_ones() -> None:
+    """p1-r14: a repo read with no batch left is read (its old batch leaves the record);
+    p1-r15: a repo collect skipped is neither read nor published, its facts being unread."""
+    a, b = _batch("a"), _batch("b")
+    snap = _snap(a, b, stages={"a": "dispatched", "b": "dispatched"}, selected=frozenset({"a"}))
+    snap = replace(snap, repos={"a": REPO, "b": "o/skipped"})
+    facts = _facts(REPO, "o/empty", "o/skipped", skipped=("o/skipped",))
+    published = _project(snap, facts=facts)
+    assert published.read_repos == {REPO, "o/empty"}
+    assert [f.batch for f in published.flights] == ["a"]
+
+
+def test_a_landed_batch_with_a_runner_closeout_is_watched_and_never_counted() -> None:
+    """p1-r7: the close-out's and archive conflict's sessions outlive the batch's flight."""
+    closing = _batch(
+        "a",
+        {"kind": "closeout", "at": AT, "runner": "hc", "handle": "t5"},
+        {"kind": "archive_conflict", "at": AT, "head": "h3", "pr": 9, "delivered": "fresh"},
+    )
+    by_hand = _batch("b", {"kind": "closeout", "at": AT, "runner": "hand", "handle": "-"})
+    archived = _batch("c", {"kind": "closeout", "at": AT, "runner": "hc", "handle": "t6",
+                            "archived": 12})  # fmt: skip
+    snap = _snap(closing, by_hand, archived, stages=dict.fromkeys("abc", "merged"))
+    (flight,) = _project(snap).flights
+    assert (flight.batch, flight.counted) == ("a", False)
+    assert [i.role for i in flight.items] == ["closeout", "archive-conflict"]
+    assert counted_ids(snap, None) == frozenset()
+
+
+def test_counted_ids_are_the_ones_the_summary_counts() -> None:
+    """p1-r6: the selection's batches in flight outside a refused repo, and planned dispatches."""
+    from fr.triage.batch_drive import drive_pass
+
+    a, b, c = _batch("a"), _batch("b"), _batch("c").model_copy(update={"events": []})
+    snap = _snap(
+        a, b, c, stages={"a": "dispatched", "b": "pr-open", "c": "proposed"},
+        selected=frozenset({"a", "c"}),
+    )  # fmt: skip
+    plan = drive_pass(snap)
+    assert counted_ids(snap, plan) == {"a", "c"}
+    assert len(counted_ids(snap, plan)) == plan.summary.in_flight
+
+
+def test_read_step_finds_the_runs_cursor_step_by_the_batchs_branch() -> None:
+    cursor = (
+        "run: r1\nbranch: feat/a\ncursor: review-impl\nsteps:\n  review-impl: {state: running}\n"
+    )
+    other = "run: r2\nbranch: feat/other\ncursor: deliver\nsteps: {}\n"
+
+    class View:
+        placement = "repo"
+
+        def __init__(self, files: dict[str, str] | Exception) -> None:
+            self.got = files
+            self.asked: list[tuple[str, str | None]] = []
+
+        def files(self, kind: str, *, branch: str, commit: str | None = None) -> dict[str, str]:
+            self.asked.append((branch, commit))
+            if isinstance(self.got, Exception):
+                raise self.got
+            return self.got
+
+    view = View({"r1.yaml": cursor, "r2.yaml": other})
+    assert read_step(view, _batch("a")) == "review-impl"  # type: ignore[arg-type]
+    assert view.asked == [("feat/a", "origin/feat/a")]
+    assert read_step(View({"r2.yaml": other}), _batch("a")) is None  # type: ignore[arg-type]
+    assert read_step(View(OSError("no clone")), _batch("a")) is None  # type: ignore[arg-type]
+    assert read_step(None, _batch("a")) is None
 
 
 def test_ci_running_is_a_pending_verdict_at_the_head_read() -> None:
@@ -252,6 +355,31 @@ def test_one_runners_failure_leaves_the_others_and_is_one_warning_per_cause(
     assert watch.record.batches["b"].sessions[f"{REPO}/run/batch-b"].failing_since == T0
 
 
+def test_a_failed_save_keeps_the_publication_for_the_next_tick(tmp_path: Path) -> None:
+    """p1-r5: a publication is taken away only once an observation holding it was saved."""
+    state = tmp_path / "state"
+    state.write_text("a file where the state directory should be")
+    watch, _, _ = _watch(state, {"hc": Runner({ITEM_A: _asks()})})
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    assert not watch.tick()
+    state.unlink()
+    assert watch.tick()
+    assert act.open_waits(watch.record.batches["a"])
+
+
+def test_two_publications_before_a_tick_are_merged_per_repo(tmp_path: Path) -> None:
+    """p1-r5: one repo's publication does not overwrite another's, and a carried repo's adds
+    to a read one."""
+    other = "o/other"
+    flight_b = _flight("b").model_copy(update={"repo": other})
+    watch, _, _ = _watch(tmp_path, {"hc": Runner()})
+    watch.publish(act.Published((_flight("a"),), frozenset({REPO})))
+    watch.publish(act.Published((flight_b,), frozenset({other})))
+    watch.publish(act.Published((_flight("c"),), frozenset()))  # a dispatch, the repo carried
+    assert watch.tick()
+    assert set(watch.record.batches) == {"a", "b", "c"}
+
+
 def test_an_exception_in_tick_is_one_warning_and_the_next_tick_runs(tmp_path: Path) -> None:
     blocked = tmp_path / "state"
     blocked.write_text("a file where the state directory should be")
@@ -280,8 +408,22 @@ def test_the_watch_works_from_the_saved_record_before_the_first_pass(tmp_path: P
 def test_without_write_nothing_is_saved(tmp_path: Path) -> None:
     watch, _, _ = _watch(tmp_path, {"hc": Runner({ITEM_A: _asks()})}, write=False)
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
-    assert watch.breakdown(1) == "1 wait for your answer, longest 0m"  # one look, no thread
+    assert watch.breakdown({"a"}) == "1 wait for your answer, longest 0m"  # one look, no thread
     assert not (tmp_path / act.ACTIVITY_FILE).exists()
+
+
+def test_an_output_that_fails_ends_neither_the_tick_nor_the_pages_owed(tmp_path: Path) -> None:
+    """p1-r10: a wait line or a warning that cannot be written is lost, nothing more."""
+    clock = Clock()
+
+    def say(kind: str, line: str) -> None:
+        raise OSError("no space left on device")
+
+    watch = SessionWatch(tmp_path, clock, clock.sleep, lambda name: Runner({ITEM_A: _asks()}), say)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    assert watch.tick()
+    assert watch.take_pages_owed()
+    assert act.load(tmp_path)[0].batches["a"].waits
 
 
 def test_a_wait_that_opens_or_ends_is_one_line_and_owes_the_pages(tmp_path: Path) -> None:
@@ -311,27 +453,52 @@ def test_wait_line_of_a_wait_that_came_back() -> None:
 # ------------------------------------------------------------------ the thread
 
 
-def test_the_thread_ticks_until_it_is_stopped(tmp_path: Path) -> None:
-    ticked = threading.Event()
+def test_the_thread_ticks_until_it_is_stopped_and_not_after(tmp_path: Path) -> None:
     hc = Runner({ITEM_A: _asks()})
-    watch, _, _ = _watch(tmp_path, {"hc": hc}, interval=0.01)
+    clock = Clock()
+    watch = SessionWatch(tmp_path, clock, None, lambda n: hc, Said(), interval=0.01)
     watch.publish(act.Published((_flight(),), frozenset({REPO})))
-    real = watch.tick
-
-    def tick() -> bool:
-        done = real()
-        if len(hc.asked) >= 3:
-            ticked.set()
-        return done
-
-    watch.tick = tick  # type: ignore[method-assign]
-    watch._sleep = lambda s: watch._stopping.wait(s)
     watch.start()
-    assert ticked.wait(5)
+    assert _until(lambda: len(hc.asked) >= 3)
     assert watch.stop()
     asked = len(hc.asked)
-    assert not watch._thread or not watch._thread.is_alive()
+    threading.Event().wait(0.1)  # ten intervals: a live thread would have read again
     assert len(hc.asked) == asked
+
+
+def test_the_thread_takes_publications_and_the_summary_waits_for_it(tmp_path: Path) -> None:
+    """p1-r5 with the real thread: a publication made while a read hangs is merged, not lost;
+    the summary's breakdown waits for the thread to take it."""
+    entered, release = threading.Event(), threading.Event()
+    seen: dict[str, act.Seen] = {}
+
+    def reader(items: Iterable[act.Item]) -> Mapping[str, act.Seen]:
+        entered.set()
+        release.wait(5)
+        return {i.id: seen[i.id] for i in items if i.id in seen}
+
+    other = "o/other"
+    flight_b = _flight("b").model_copy(update={"repo": other})
+    seen[ITEM_A] = _asks()
+    seen[f"{REPO}/run/batch-b"] = act.Seen(status="working", changed_at=T0, handle="t2")
+    clock = Clock()
+    watch = SessionWatch(tmp_path, clock, None, lambda n: reader, Said(), interval=60)
+    watch.publish(act.Published((_flight("a"),), frozenset({REPO})))
+    watch.start()
+    assert entered.wait(5)  # the first tick hangs in its read
+    watch.publish(act.Published((flight_b,), frozenset({other})))
+    release.set()
+    assert watch.breakdown({"a", "b"}) == "1 working, 1 wait for your answer, longest 0m"
+    assert watch.stop()
+
+
+def _until(done: Any, timeout: float = 5.0) -> bool:
+    event = threading.Event()
+    for _ in range(int(timeout / 0.01)):
+        if done():
+            return True
+        event.wait(0.01)
+    return bool(done())
 
 
 def test_a_read_that_hangs_past_the_stop_limit_records_nothing_more(tmp_path: Path) -> None:
@@ -348,6 +515,9 @@ def test_a_read_that_hangs_past_the_stop_limit_records_nothing_more(tmp_path: Pa
     assert entered.wait(5)
     assert watch.stop() is False
     assert "a read still runs after 0s" in said.kinds("transient")[-1]
+    warned = len(said)
+    assert watch.stop() is False  # p1-r9: a second stop waits no more and says nothing again
+    assert len(said) == warned
     release.set()
     watch._thread.join(5)  # type: ignore[union-attr]
     assert not (tmp_path / act.ACTIVITY_FILE).exists()  # it gave and saved nothing more

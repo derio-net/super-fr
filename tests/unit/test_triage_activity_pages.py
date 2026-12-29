@@ -20,11 +20,19 @@ from fr.commands import triage_kanban_cmd
 from fr.commands.triage_cmd import write_backlog
 from fr.commands.triage_kanban_cmd import write_board
 from fr.triage import activity
+from fr.triage.model import load_facts
 from fr.triage.views import needs_you
 from fr_dispatch.protocols import SessionObservation
 
 from tests.unit.test_claude_cloud_status import SCOPE_OF, _one_dispatched
-from tests.unit.test_triage_batch_drive_cmd import REPO, World, world_fixture  # noqa: F401
+from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401
+    REPO,
+    World,
+    _batch,
+    _dispatch_event,
+    _state,
+    world_fixture,
+)
 from tests.unit.test_triage_kanban_cmd import _Inspector
 
 B1 = f"{REPO}/run/batch-b1"
@@ -155,7 +163,38 @@ def test_with_no_session_read_the_page_shows_the_record_with_its_age(
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", broken)
     backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
     assert f"{ROW.split(';')[0]}, last seen 11:55 UTC" in backlog
-    assert "the driver's record of 5m ago" in backlog
+    assert "they show the driver's record, last read 5m ago" in backlog
+
+
+def test_with_no_record_the_card_has_the_pages_own_forge_facts_and_no_ages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r8: no driver keeps a record here (a cloud-driven scope, another host): the card's
+    facts come from the page's own facts, and none has an age it cannot know."""
+    world = World()
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    world.all_checks[101] = {"pass": 0, "fail": 0, "pending": 1}
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
+    facts = load_facts(tmp_path / "facts.json")
+    idle = SessionObservation(status="idle", handle="t12")  # a runner that gives no time
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Observing({B1: idle}))
+    out, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    column, facts_part = _card_line(out.read_text()).split(" · ", 1)
+    assert column.startswith("in ")  # the dwell line's column part, as before
+    assert facts_part == "CI running, age unknown"
+
+
+def test_a_runner_the_backlog_does_not_ask_adds_no_unread_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r16: classic herdr gives no notes and no observations, so the Backlog asks it
+    nothing; that is no failed read."""
+    facts, judgements = _one_dispatched(tmp_path)
+    activity.save(tmp_path, _record(at=NOW - timedelta(minutes=5)))
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: _Inspector({}))
+    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    assert "could not be read here" not in backlog
 
 
 def test_the_backlog_lists_a_wait_the_page_reads_though_no_driver_kept_one(

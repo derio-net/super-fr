@@ -1464,10 +1464,6 @@ def write_backlog(
         judgements, facts, prefix=prefix, target=target, loader=loader, notes_only=True
     )
     noted = session_reads.session_notes
-    # the open waits for an answer (wait-alerts R8): the record, observed here in memory
-    record, record_notes = page_record(
-        target, facts, judgements, session_reads.observed, prefix=prefix, now=now
-    )
     # the batch sessions' statuses those runners gave, by batch id (an owed hand-back's Need)
     sessions = {
         b.id: status for b in judgements.batches
@@ -1480,13 +1476,20 @@ def write_backlog(
         ci_none, unread = local_ci_none(facts)
         backlog_notes = [*backlog_notes, *unread]
     reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
+    # the open waits for an answer (wait-alerts R8): the record, observed here in memory
+    final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    record, record_notes = page_record(
+        target, facts, judgements, session_reads.observed, prefix=prefix, now=now,
+        failed=session_reads.failed, ci_none=ci_none, final_envs=final_envs, gated=gated,
+        reads=reads,
+    )  # fmt: skip
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=ci_none, stops=load_stops(target), present=present,
         notes=[*backlog_notes, *reads.notes, *record_notes], rendered_at=now,
-        driver=view_inputs(target), sessions=sessions, final_envs=board_final_envs(facts),
-        gated=board_gated(facts), reads=reads, waits=wait_rows(record, now),
+        driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
+        gated=gated, reads=reads, waits=wait_rows(record, now),
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

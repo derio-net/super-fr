@@ -33,7 +33,9 @@ BASE_DELAY_S = 5.0
 MAX_DELAY_S = 300.0
 LOOP_WINDOW = timedelta(minutes=30)
 LOOP_RESTARTS = 5  # the sixth restart within the window is a crash loop
-GRACE_S = 10.0  # SIGTERM to SIGKILL
+# SIGTERM to SIGKILL: above the session watch's stop limit (`session_watch.STOP_LIMIT_S`, 65 s),
+# so a driver waiting on a hung hc read still logs its clean stop (wait-alerts p1-r9)
+GRACE_S = 80.0
 POLL_S = 1.0
 
 

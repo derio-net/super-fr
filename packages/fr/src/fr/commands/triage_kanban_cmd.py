@@ -348,6 +348,8 @@ class SessionReads:
     # Each read session as the activity record keeps it (wait-alerts R8): the pages observe
     # the record with these, in memory
     observed: dict[str, activity.Seen] = field(default_factory=dict)
+    # A runner asked here could not be loaded, refused or raised: its sessions were not read
+    failed: bool = False
 
 
 def session_statuses(
@@ -385,7 +387,8 @@ def read_sessions(
     if not by_runner:
         return SessionReads({}, [], {})
     if importlib.util.find_spec("fr_dispatch") is None:
-        return SessionReads({}, ["fr-dispatch is not installed; session status is unavailable"], {})
+        unavailable = ["fr-dispatch is not installed; session status is unavailable"]
+        return SessionReads({}, unavailable, {}, failed=True)
     from fr_dispatch.protocols import (
         SessionActivity,
         SessionInspector,
@@ -398,9 +401,11 @@ def read_sessions(
     said: dict[str, str] = {}
     background: set[str] = set()
     observed: dict[str, activity.Seen] = {}
+    failed = False
     for name, probes in sorted(by_runner.items()):
         runner, reason = try_load(name, loader)
         if runner is None:
+            failed = True
             notes.append(
                 f"runner `{name}` could not be loaded ({reason}); its sessions show unknown"
             )
@@ -415,6 +420,7 @@ def read_sessions(
                 runner.open_mailbox(target, None, read_only=True)
             refusal = runner.preflight(probes)
             if refusal:
+                failed = True
                 notes.append(
                     f"runner `{name}` cannot report sessions: {' '.join(refusal.split())}; "
                     "its sessions show unknown"
@@ -429,6 +435,7 @@ def read_sessions(
                     {k: " ".join(str(v).split()) for k, v in runner.session_notes(probes).items()}
                 )
         except Exception as exc:  # noqa: BLE001 - a failed read is `unknown`, never a failed render
+            failed = True
             notes.append(
                 f"runner `{name}` failed to report sessions: {one_line(exc)}; "
                 "its sessions show unknown"
@@ -445,7 +452,7 @@ def read_sessions(
                 background |= set(runner.session_background(probes))
             except Exception as exc:  # noqa: BLE001 - no background is a lost hint, never a failed render
                 notes.append(f"runner `{name}` could not read background work: {one_line(exc)}")
-    return SessionReads(statuses, notes, said, frozenset(background), observed)
+    return SessionReads(statuses, notes, said, frozenset(background), observed, failed)
 
 
 def local_ci_none(facts: Facts) -> tuple[frozenset[str], list[str]]:
@@ -672,11 +679,6 @@ def write_board(
     sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
     statuses, notes = sessions.statuses, sessions.notes
     rendered_at = now or datetime.now(UTC)
-    # what each batch in flight does (wait-alerts R8): the record, observed here in memory
-    record, record_notes = page_record(
-        target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at
-    )
-    notes.extend(record_notes)
     # The wall clock by default: session status is read live above, so idle minutes are real.
     try:
         me: str | None = scope_id(facts.scope)
@@ -701,13 +703,21 @@ def write_board(
         notes.extend(unread)
     reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
     notes.extend(reads.notes)
+    # what each batch in flight does (wait-alerts R8): the record, observed here in memory
+    # with this page's own facts and session reads
+    final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    record, record_notes = page_record(
+        target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at,
+        failed=sessions.failed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
+    )  # fmt: skip
+    notes.extend(record_notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
         notes=sessions.session_notes,
         ci_none=ci_none,
         scope_args=scope_args,
-        final_envs=board_final_envs(facts),
-        gated=board_gated(facts),
+        final_envs=final_envs,
+        gated=gated,
         overlaps=card_overlaps,
         background=sessions.background,
         reads=reads,

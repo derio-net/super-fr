@@ -605,16 +605,19 @@ def _watch_say(kind: str, line: str) -> None:
     _log("transient", line)
 
 
-def _session_watch(target: Path, yes: bool) -> SessionWatch:
+def _session_watch(driver: WaveDriver, target: Path, yes: bool) -> SessionWatch:
     """The driver's session watch (spec 2026-12-batch-operator-wait-alerts): it reads each
-    runner through the drive's own loader, and without `--yes` it saves nothing (R19)."""
+    runner through the drive's own loader, and without `--yes` it saves nothing (R19). With
+    no record it is seeded here, in the pass's thread, from the state on disk."""
     from fr.commands import triage_batch_cmd as batch
-    from fr.triage.session_watch import SessionWatch
+    from fr.triage.session_watch import SessionWatch, seed
 
     def reader(name: str) -> Any:
         return triage_kanban_cmd.session_reader(name, batch.load_runner)
 
-    return SessionWatch(target, batch._now, None, reader, _watch_say, write=yes)
+    watch = SessionWatch(target, batch._now, None, reader, _watch_say, write=yes)
+    seed(watch, target, prefix=driver.workspace_prefix, named=driver.named)
+    return watch
 
 
 def _restart_line(cause: RestartCause) -> str:
@@ -658,31 +661,35 @@ def _run_driver(
         if log is not None:
             batch._driver_started(driver, supervised_by)
         # The watch lives inside drive.lock: started once it is taken, stopped on every way
-        # out before it is released. `--once` and plan mode look once, at the pass's end.
-        watch = driver.watch = _session_watch(target, yes)
+        # out before it is released, after the lease is (a stop may wait on a hung hc read).
+        # `--once` and plan mode look once, at the pass's end.
+        watch = driver.watch = _session_watch(driver, target, yes)
         if log is not None:
             watch.start()
         try:
-            with _sigterm_interrupts():
-                end = batch._host_loop(driver, once=once, interval=interval, pacer=pacer)
-        except KeyboardInterrupt:  # Ctrl-C or SIGTERM: a clean stop too (p4-r4)
+            try:
+                with _sigterm_interrupts():
+                    end = batch._host_loop(driver, once=once, interval=interval, pacer=pacer)
+            except KeyboardInterrupt:  # Ctrl-C or SIGTERM: a clean stop too (p4-r4)
+                driver.release_lease()
+                watch.stop()
+                _log("stop", "interrupted: the driver stopped cleanly")
+                if supervised_by is not None:  # its supervisor reads this as deliberate (R11)
+                    raise typer.Exit(code=130) from None
+                raise
+            finally:
+                batch._SUPERVISOR = None
+            if end.code != 2:  # a clean stop; a refusal keeps what it found
+                driver.release_lease()
             watch.stop()
-            driver.release_lease()
-            _log("stop", "interrupted: the driver stopped cleanly")
-            if supervised_by is not None:  # its supervisor reads this as deliberate (R11)
-                raise typer.Exit(code=130) from None
-            raise
+            if log is not None:
+                _log("stop", f"the driver stopped (exit {end.code})")
+            if once:
+                driver.warn_single_pass()
+            if end.code == 2 and driver.yes:  # a refusal keeps its lease: what stayed local (R9)
+                driver.warn_unpushed_state()
         finally:
-            batch._SUPERVISOR = None
-            watch.stop()
-        if log is not None:
-            _log("stop", f"the driver stopped (exit {end.code})")
-        if once:
-            driver.warn_single_pass()
-        if end.code != 2:  # a clean stop; a refusal keeps what it found
-            driver.release_lease()
-        elif driver.yes:  # a refusal keeps its lease, but says what stayed local (R9)
-            driver.warn_unpushed_state()
+            watch.stop()  # every other way out; a second stop waits no more
     if end.code:
         raise typer.Exit(code=end.code)
     restart = end.restart_to

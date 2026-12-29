@@ -171,14 +171,19 @@ def test_a_waiting_session_changes_neither_the_plan_nor_the_counts(
 
 
 class FakeWatch:
+    """Says when it starts and stops; like the real one, a second stop does nothing."""
+
     def __init__(self, events: list[str]) -> None:
         self.events = events
+        self.stopped = False
 
     def start(self) -> None:
         self.events.append("start")
 
     def stop(self) -> bool:
-        self.events.append("stop")
+        if not self.stopped:
+            self.stopped = True
+            self.events.append("stop")
         return True
 
 
@@ -195,18 +200,18 @@ def life_fixture(monkeypatch: pytest.MonkeyPatch) -> list[str]:
             events.append("unlock")
 
     monkeypatch.setattr(triage_batch_cmd, "drive_lock", lock)
-    monkeypatch.setattr(triage_drive_loop, "_session_watch", lambda t, yes: FakeWatch(events))
+    monkeypatch.setattr(triage_drive_loop, "_session_watch", lambda d, t, yes: FakeWatch(events))
     monkeypatch.setattr(triage_drive_loop, "running", lambda: None)
     monkeypatch.setattr(triage_batch_cmd, "_driver_started", lambda d, s: None)
     monkeypatch.setattr(triage_batch_cmd, "_exec", lambda argv: events.append("exec"))
     return events
 
 
-def _run(tmp_path: Path, *, once: bool = False, yes: bool = True) -> Any:
+def _run(tmp_path: Path, *, once: bool = False, yes: bool = True, events: list[str]) -> Any:
     driver = SimpleNamespace(
         yes=yes,
         watch=None,
-        release_lease=lambda: None,
+        release_lease=lambda: events.append("release"),
         warn_single_pass=lambda: None,
         warn_unpushed_state=lambda: None,
     )
@@ -243,9 +248,11 @@ def test_the_thread_lives_inside_drive_lock_on_every_way_out(
 ) -> None:
     _ends(monkeypatch, how)
     with suppress(typer.Exit, KeyboardInterrupt):
-        _run(tmp_path)
+        _run(tmp_path, events=life)
     assert life[:2] == ["lock", "start"]
-    assert "stop" in life and life.index("stop") < life.index("unlock")
+    assert life.count("stop") == 1 and life.index("stop") < life.index("unlock")
+    # p1-r9: the lease is released before a stop that may wait 65 s on a hung read
+    assert life.index("release") < life.index("stop")
     assert "exec" not in life or life.index("exec") > life.index("unlock")
 
 
@@ -254,8 +261,8 @@ def test_a_refusal_stops_the_thread_before_the_lock_is_released(
 ) -> None:
     _ends(monkeypatch, LoopEnd(2))
     with pytest.raises(typer.Exit):
-        _run(tmp_path)
-    assert life == ["lock", "start", "stop", "unlock"]
+        _run(tmp_path, events=life)
+    assert life == ["lock", "start", "stop", "unlock"]  # a refusal keeps its lease
 
 
 def test_a_supervisor_that_is_gone_stops_the_thread_first(
@@ -266,8 +273,8 @@ def test_a_supervisor_that_is_gone_stops_the_thread_first(
 
     monkeypatch.setattr(triage_drive_loop, "_loop", gone)
     monkeypatch.setattr(triage_batch_cmd, "_host_loop", triage_drive_loop._host_loop)
-    _run(tmp_path)
-    assert life == ["lock", "start", "stop", "unlock"]
+    _run(tmp_path, events=life)
+    assert life == ["lock", "start", "release", "stop", "unlock"]
 
 
 @pytest.mark.parametrize(("once", "yes"), [(True, True), (False, False), (True, False)])
@@ -275,5 +282,13 @@ def test_once_and_plan_mode_start_no_thread(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, life: list[str], once: bool, yes: bool
 ) -> None:
     _ends(monkeypatch, LoopEnd(0))
-    _run(tmp_path, once=once, yes=yes)
+    _run(tmp_path, once=once, yes=yes, events=life)
     assert "start" not in life and life[-1] == "unlock"
+
+
+def test_the_supervisor_waits_longer_than_a_stop_may_take() -> None:
+    """p1-r9: SIGTERM to SIGKILL outlasts the watch's stop limit."""
+    from fr.triage import supervise
+    from fr.triage.session_watch import STOP_LIMIT_S
+
+    assert supervise.GRACE_S > STOP_LIMIT_S

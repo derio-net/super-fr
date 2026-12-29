@@ -158,8 +158,9 @@ def test_a_quiet_pass_reads_nothing_plans_nothing_and_renews_the_lease(
     assert "pr_view 101" not in world.calls and world.merged == []
     assert rig.boards == 0 and rig.pages == 0
     assert rig.leases == 1, "the lease is still taken every pass"
-    # wait-alerts R3: the breakdown of the sessions now, not the last full pass's
-    assert "quiet: 3 probes unchanged; in flight 1 (1 unknown)" in out, out
+    # wait-alerts R3: the breakdown of the sessions now, not the last full pass's; with no
+    # record the watch was seeded from the state on disk, where b1's run delivered (p1-r2)
+    assert "quiet: 3 probes unchanged; in flight 1 (1 completed)" in out, out
     assert all(etag is not None for _, etag in rig.forge.probe_calls), "conditional probes"
     assert code != 3 and rig.naps == [120]
 
