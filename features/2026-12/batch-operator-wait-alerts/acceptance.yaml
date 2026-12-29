@@ -67,9 +67,18 @@ rows:
     - spec:2026-12-batch-operator-wait-alerts#R10
     - spec:2026-12-batch-operator-wait-alerts#R11
     - spec:2026-12-batch-operator-wait-alerts#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_session_watch_notices.py#test_notices_come_at_0_5_and_15_minutes_of_the_waits_age
+      - super-fr:tests/unit/test_session_watch_notices.py#test_two_waits_due_together_are_one_message_naming_both
+      - super-fr:tests/unit/test_session_watch_notices.py#test_a_restart_just_before_or_after_a_deadline_gives_each_notice_once
+      - super-fr:tests/unit/test_hc_alert.py#test_the_one_labelled_terminal_is_the_target
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_operator_waits
+    status: ci
+    notes: 'unit tests with a controlled clock: 0, 5 and 15 minutes, one message for
+      waits due together, restarts before and after each deadline; the candidate scenario
+      gives them through the stub hc; the live walk passed its six checks'
     scenario: tests/scenarios/operator-waits.sh
     issues:
     - derio-net/super-fr#2292
