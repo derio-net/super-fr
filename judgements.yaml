@@ -14,6 +14,16 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2307":
+    tier: 2
+    theme: pre-merge-ops
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Delivery can succeed with manual pre-merge verification only in prose. `ops/gap.py` checks ops-post command steps, not coverage of operator-driven pre-merge rows. Adding ops after delivery also needs a supported way to republish the gate."
+    note: "Open wave 40 in parallel with #2310 and #2322. Cover plan and debug runs, row-to-op evidence, reasoned opt-out, gate refresh after edits and the #2296 regression. Coordinate shared skill edits with #2322; keep epic intake and operator verification separate."
+    distinct_from: ["super-fr#1866", "super-fr#2276"]
   "super-fr#2309":
     tier: 4
     theme: triage-experience
@@ -57530,6 +57540,11 @@ features:
   ids: ["super-fr#2322"]
   why: "A new session needs to find the wider initiative and know which specific integration must wait, without blocking unrelated work."
   start: "First priority after wave 39, parallel to #2310. Agree the data contract with #2317 before building the Roadmap graph."
+- rank: 1
+  title: "Require tracked operations for manual pre-merge verification"
+  ids: ["super-fr#2307"]
+  why: "An operator checklist can bypass the pre-merge gate and leave no recorded proof. Corrections after delivery must also reach the open PR."
+  start: "Wave 40 opening group alongside #2310 and #2322. Use #2296 as the regression case, not a prerequisite or a reason to release its hold."
 - rank: 1
   title: "Keep interactive batch workers visible in Herdr"
   ids: ["super-fr#2290"]
