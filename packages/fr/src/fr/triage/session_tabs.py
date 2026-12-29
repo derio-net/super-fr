@@ -27,8 +27,10 @@ if TYPE_CHECKING:
     from fr.triage.model import Batch, Facts
     from fr.triage.wave_driver_ports import DriverPorts
 
-_GONE = frozenset({"proposed", "cancelled", "obsolete", "abandoned", "left-scope"})
-"""Stages whose batch holds no session fr shows: never dispatched, or let go."""
+_GONE = frozenset({"proposed", "cancelled", "obsolete", "left-scope"})
+"""Stages whose batch holds no session fr shows: never dispatched, cancelled, obsolete, or of a
+repo that left the scope. An `abandoned` batch (its PR closed unmerged) keeps its live worker,
+which may wait on a question; a worker that is not live is left out by the runner."""
 
 Said = dict[str, set[str]]
 """Per item id, the reasons and warnings already said about its worker."""

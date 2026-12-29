@@ -238,6 +238,11 @@ archive-conflict sessions and a close-out session that a runner started. It also
 worker that you parked. A worker that has a pane stays where it is. The pass reads no forge
 for this. When it fails, the pass says so once and goes on. Its own result does not change.
 
+The pass leaves out a batch that was never dispatched, a cancelled or obsolete batch, a batch
+whose repo left the scope, and a batch whose close-out is archived. A batch whose pull request
+was closed unmerged is not left out: its worker can still wait for an answer. A driver that
+you start for named batches shows only the workers of those batches.
+
 **Tab names.** fr names a tab with the batch id and its issue numbers, for example
 `herdr-visible-workers #2290`. A conflict session adds `conflict 1`, an archive-conflict
 session adds `archive conflict 1`, and a close-out session adds `close-out`. A close-out of
