@@ -126,7 +126,54 @@ steps:
           reviewer: SpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17
   plan:
-    state: pending
+    state: running
+    at: '2026-12-29T23:06:11+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-29T23:06:11+00:00'
+          ticket:
+            id: b8953b3cf70305836aacff38d3694b1ec0d9d568f6a1ec3ff847dc5f09931c05
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-relationships
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-epic-relationships
+            effect: agent
+            inputs:
+              spec: 2f518a1f0185d31cea8ab334ac51a558ae5bc368454bdf97f955199c230b23a1
+            product_head: 66cc51ccf573756e6a93acdeb9d2b027793b942e
+            code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
+            changes: []
+            predecessor: 88411bfb939577701de04eb748ff3f802e196ce90dea738647625246c92f59eb
+            revision: 052058d2e382f3d9144a1eb9174cdc293118390936e440deba46526bea8e15c8
+            transitions: []
+          harness: omp
+          session: c0c98586-864d-4f10-897f-5e5112a576e0
   plan-review:
     state: pending
   implement:
