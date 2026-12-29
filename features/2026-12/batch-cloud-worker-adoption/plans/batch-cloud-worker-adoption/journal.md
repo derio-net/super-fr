@@ -861,3 +861,12 @@ result: proof
 reason: New Cloud environment for the trial repo; its setup script installs rc/feat-batch-cloud-worker-adoption/c6c094bcede4
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-sign-grant-1 created=2026-12-29T18:19:09+00:00 -->
+### op-sign-grant-1 · op · op sign-grant: proof
+
+op: sign-grant
+result: proof
+reason: Signing for branch main was refused because the request names another branch; signing for feat/batch-grant-walk-c6c094b showed every field, asked at the terminal and printed a grant for 72 hours
+phase: pre-merge
+attested_by: operator
