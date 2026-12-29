@@ -836,3 +836,11 @@ The walk on 8b2ee14a31 stopped at observe-adoption. The grant was signed and ado
 ### op-trust-2 · decision · op-trust: the operator trusted this op set (audit only; never read back)
 
 sha256: 548d0d152b410feb9b2332501172c3f428d9dd0b56ac2d9d6bd9f041d602db4b
+
+<!-- fr:journal kind=op scope=plan id=op-prerelease-2 created=2026-12-29T17:57:50+00:00 -->
+### op-prerelease-2 · op · op prerelease: done
+
+op: prerelease
+result: done
+reason: applied by fr ops apply; check passed after
+phase: pre-merge
