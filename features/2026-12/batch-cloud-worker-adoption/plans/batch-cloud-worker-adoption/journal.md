@@ -742,3 +742,8 @@ The sentence on the Hermes page is older than this change, which edits another p
 ### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2298] · resolves l-docs-accuracy-r6: docs/reference/hermes.md:16 says super-fr runs on three harnesses and omits omp, while docs/omp.md says four
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2298.
+
+<!-- fr:journal kind=decision scope=plan id=ops-after-delivery created=2026-12-29T07:28:34+00:00 -->
+### ops-after-delivery · decision · The live walk is packaged as fr ops, after delivery
+
+The operator refused a delivery whose pre-merge walk was prose and loose commands: every manual operation must be an fr op. The plan now has 16 pre-merge ops for row cloud-grant-live-walk and one post-merge op that archives the trial repo and deletes the walk's pre-releases, so the run owes ops-pre and ops-post. OpsReview2289 reviewed the set: 13 findings, then a recheck with 6 more. All are addressed; the last changes (the trial branch named after the PR head, the republish command, record-walk after an undo, the tag fallback) were checked by running the read-only checks and a syntax pass, not by another reviewer. LateDiffReview2289 read the product commits after the lens review (41a2d6ff9b..81e497c040): correct, one weak assertion, fixed at dce5f71b31. The gap in fr itself is derio-net/super-fr#2307.
