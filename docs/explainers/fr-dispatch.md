@@ -308,6 +308,11 @@ each session's status, and `SessionNotes` says why a session is blocked. `Sessio
 says which idle sessions still have background shells, monitors or subagents running. The
 Batches page uses it to show `waits for background`. The herdr runner implements it by
 reading the screen of each idle Claude pane; a runner without it simply reports none.
+`SessionObserver` reports what each session does now: its status, whether a block is a
+question or a permission prompt, and since when. It never reports what the session says.
+`OrchestratorAlerter` gives a notice to the orchestrator when a worker waits for an answer.
+The `herdr-core` runner implements both (see
+[Waits and notices](../herdr-control-sessions.md#waits-and-notices)).
 
 [`fr hosts check`](../stations.md) reads a runner without starting it. So a runner declares
 `capabilities` on its class, and may declare `harnesses` there: the harnesses it can start,

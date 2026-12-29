@@ -242,6 +242,17 @@ method, `session_background(items)`, and returns the ids of the items whose sess
 while background work runs. A runner that raises costs the Batches page one note and no
 background reading.
 
+Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-alerts):
+
+- `SessionObserver`: `observe_sessions(items)` returns one `SessionObservation` per item it
+  could read: the status, the reason of a block (`question`, `permission` or none), the time
+  of the change, the handle, where a person reads it and the command that reaches it, and
+  whether background work runs. No field holds what the session says. A runner without it is
+  read through `SessionInspector`, with no reason and no time.
+- `OrchestratorAlerter`: `alert_orchestrator(scope_id, text)` returns an `AlertDelivery`:
+  `delivered`, `undelivered` with a reason, or `uncertain` with a reason. It never raises for
+  a refusal.
+
 `fr hosts check` reads three things off the runner's class. It does not build the runner.
 
 - `capabilities`, which every runner declares.
