@@ -343,3 +343,82 @@ I'd go with **C**, particularly given your plans for distributed execution and u
 
 Operator answer:
 C. Let's continue.
+
+<!-- fr:journal kind=discovery scope=epic id=delivery-boundaries created=2026-12-29T08:07:57+00:00 -->
+### delivery-boundaries · discovery · Three delivery charts, shared authority and orchestration handoff
+
+Informal exploration while the Q8 journal write is blocked, not a verified journal decision.
+
+**Does this four-epic split feel right to you?** In particular, I'm interested in whether you consider Epic 3 sufficiently distinct to warrant its own epic, or whether it belongs entirely within the existing Stations and Orchestrator work.
+
+[The proposed Epic 3 was continuous delivery orchestration, including wave policy, stable release boundaries, proactive supervision and post-merge handoffs.]
+Operator: I think Epic 3 should be part of the existing Stations and Orchestrator work.
+
+Informal exploration while the Q8 journal write is blocked, not a verified journal decision.
+
+I'd use `fr-operations` as the originating design record, then establish three independently deliverable charts. We don't need another layer of hierarchy above them.
+
+1. **Fully chart Triage experience now**, down to independently deliverable children.
+2. Establish the architectural boundaries and initial charts for Observability and Remote operations.
+3. Reconcile orchestration decisions with the existing Stations and Orchestrator work.
+
+**Shall we proceed with that approach and start decomposing Triage experience?**
+
+Operator answer:
+Agreed. Let's continue.
+
+Informal exploration before chart questions, not a verified journal decision. Retain the earlier triage-experience input unchanged as the original proposal.
+
+I'd consider splitting it further:
+
+- **S1 — Application shell:** consistent navigation, layout, typography, collapsible sections, persistent preferences and Overview.
+- **S2 — Shared interaction components:** inspector, compact filters, saved views, keyboard navigation and deep links.
+
+That would give us 12 features instead of 11, but improve parallelism and reduce the risk of a large foundational PR.
+
+**Would you prefer the 12-feature split?** I'd lean towards it.
+
+Operator answer:
+Agreed, let's go with the 12-feature split. Let's continue.
+
+Informal exploration while the Q8 journal write is blocked, not a verified journal decision.
+
+**Would you want these authority profiles as a first-class fr concept, or should we leave authority entirely to the existing Stations and repository policy mechanisms, extending those where necessary?**
+
+I'd lean towards the latter, with named profiles as convenient presets over the same underlying permissions rather than a second authorisation system.
+
+Operator answer:
+Agreed, the latter. Let's continue.
+
+Reconciliation for fr-operations; no changes to existing issues or charts. The operator said: “I think Epic 3 should be part of the existing Stations and Orchestrator work.”
+
+Existing commitments: event-driven-a-la-carte S4 (#1656) already covers staffing and host capacity, with the Router allocating one ticket to a station session and its named child. The Router never grants approval. The #1652 chart explicitly stops at S4; #1730 is related work built on the Router, not a fifth row to append there. #1730 already owns supervision, evidence-based recovery, escalation and learning. Its 17 Dec update defers landing to the existing owner; its 26 Dec update distinguishes permission to merge when asked from proof of approval. #1731 is completed prior art for observed waits, provenance and dwell time, not an open tracking issue. Keep #1798's approval boundary.
+
+Proposed handoff for review, not claims about existing scope: Product Owner priorities feed wave composition; the Orchestrator supervises the driver and exceptions across runs; the workflow cursor, step agent and Router handle normal run progression. No new resident coordinator per run. Use the existing host capacity ledger, policy and shared lease. The authorised Orchestrator investigates suspected stalls, reports unresolved decisions and notifies the operator separately when code lands and when obligations close. Preserve Tester and DevOps handoffs subject to gate and staffing authority. No dashboard state or relayed message confers permission.
+
+Keep release policy with the existing driver and queue owner, not the Router or a new epic. Carry forward fr-operations D1 and D2 explicitly: a stable target per wave, candidate fixes and non-blocking progress allowed, later work can build but new stable blockers wait outside the queue until stable publication. Unreadable or failing gates are not waivable by timeout. Independent repositories may progress independently absent an explicit cross-repository dependency. Validate the existing rule before extending it: waiting for gates is not the same as confirming stable publication. These are additions to reconcile, not assumptions that #1656 or #1730 already implements them.
+
+Exploration for operational-observability and remote-operations, not verified journal decision evidence.
+
+What should it collect by default?
+
+- **A — All fr-managed activity.** Automatically observe every fr workflow on the host. Repository and scope permissions determine who can subsequently access it.
+- **B — Explicitly enabled repositories.** Observation is opt-in per repository. Nothing is collected until enabled.
+- **C — Tiered collection.** Automatically observe basic operational metadata for fr-managed activity locally. Detailed activity requires repository-level permission. Remote replication requires separate explicit authorisation.
+
+I'd recommend **C**, with a strict distinction between collection and disclosure. Even locally, an Orchestrator responsible for one organisation shouldn't automatically gain access to another organisation's activity just because both use the same host.
+
+This would also allow sensitive repositories to disable detailed observation entirely without losing basic health reporting.
+
+Operator answer:
+Agreed, C. Let's continue.
+
+Private synthesis for review alongside the three chart inputs. Not a new operator decision. The tiered collection answer qualifies the earlier shared-summary direction: retaining a summary does not authorise its disclosure. Reuse normal placement and scope rules for existing published workflow records; do not make a local observer a new publisher. No new automatic export of observations into shared triage state.
+
+Triage experience: the local Roadmap can discover saved wayfinding charts without publishing issues. Show those charts only to a reader with access to the source. When a report is shareable, restrict at generation, not merely by hiding UI. Include neither raw session detail nor private work from another scope. Missing or unavailable evidence must not imply a successful gate, inaction or completion.
+
+Operational observability: fr observe is independent of triage. The default local observation of fr-managed work supports basic health. Repository permission is needed before capturing detailed activity. The producer's ability to read a source is distinct from a consumer's right to query it. A host-wide service must not widen visibility across repositories, users or organisations. Apply scope before constructing counts, dependency links, search results and histories. Being a source of activity does not make a session a Router admission, recovery target or grant of authority.
+
+Remote operations: require a separate explicit replication grant, even for sanitised summaries, then authorise each reader and action for the relevant scope. Start with only last-known summaries and significant permitted transitions. Keep sensitive details out of replicated history. A disconnected host shows the last observed time. Queued investigation cannot acquire authority to approve or execute a consequential change.
+
+Existing owners: preserve the Router and workflow authority split, the operator approval boundary, and the per-repository release constraints. Ordinary repository workflow publication is distinct from optional new observation replication. Investigations and escalation consume the same permitted evidence; neither replaces the existing queue or gate owner.
