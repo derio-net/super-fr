@@ -210,7 +210,9 @@ def price_notice(
     readings just taken on this host. `state` is the run's cursor, when it reads."""
     from fr.usage.capture import this_host
 
-    named = {s for _, s in run_evidence(state, repo_root)} if state is not None else set()
+    named: set[str] = set()
+    if file is not None and state is not None:
+        named = {s for _, s in run_evidence(state, repo_root)}
     readings: list[tuple[str | None, SessionEntry]] = (
         [(None, e) for e in recomputed] if file is None else list(live_readings(file))
     )
@@ -491,8 +493,9 @@ def run_evidence(state: RunState, repo_root: Path) -> list[tuple[str, str]]:
     records, and what was bound to the run's workspace while that was the run's
     own. A workspace is found by branch name alone, and a name is used again: so
     a run whose branch is no longer its own (`_branch_runs`) counts its cursor
-    only, and any other no session first bound after its last step or after a
-    later run of the branch started."""
+    only, and any other no session first bound after its last step, after a later
+    run of the branch started, or, when the branch had an earlier run, before
+    this one started. What the cursor records always counts."""
     from fr.run.telemetry import parse_timestamp
     from fr.usage.capture import cursor_sessions, evidenced_sessions
 
@@ -505,14 +508,18 @@ def run_evidence(state: RunState, repo_root: Path) -> list[tuple[str, str]]:
         if not times:
             return cursor_sessions(state)  # finished, and nothing says when
         bounds.append(max(times))
-    started = parse_timestamp(state.started)
+    started, since = parse_timestamp(state.started), None
     for other in siblings:
         at = parse_timestamp(other)
-        if started is None or at is None:
+        if started is None or at is None or at == started:
             return cursor_sessions(state)  # which run came first cannot be told
         if at > started:
             bounds.append(at)
-    return evidenced_sessions(state, repo_root, bound_by=min(bounds, default=None))
+        else:
+            since = started
+    return evidenced_sessions(
+        state, repo_root, bound_since=since, bound_by=min(bounds, default=None)
+    )
 
 
 def _branch_runs(state: RunState, repo_root: Path) -> list[object] | None:
@@ -532,7 +539,8 @@ def _branch_runs(state: RunState, repo_root: Path) -> list[object] | None:
         home = layout.home_of(path)
         feature = home.feature if home is not None else ""
         if not layout.archives:
-            if home is None or merged_features(layout, repo_root).get(feature) is not None:
+            view = merged_features(layout, repo_root)
+            if home is None or view.ref is None or view.get(feature) is not None:
                 return None
             if layout.feature_of_branch(state.branch) not in (None, feature):
                 return None
@@ -545,8 +553,8 @@ def _branch_runs(state: RunState, repo_root: Path) -> list[object] | None:
         # the two keys every cursor version has: an old one need not parse as a run
         texts = [text for other in sorted(others) if state.branch in (text := other.read_text())]
         docs = [yaml.safe_load(text) for text in texts]
-    except OSError, SettingsError, yaml.YAMLError:
-        return None
+    except OSError, ValueError, SettingsError, yaml.YAMLError:
+        return None  # ValueError: bytes that are no text, a date that is none
     return [
         doc.get("started")
         for doc in docs

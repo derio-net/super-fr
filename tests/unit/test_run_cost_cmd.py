@@ -773,3 +773,44 @@ def test_carried_figures_stay_out_after_a_later_capture_joined_the_backfill() ->
 
     found = {e.session for _host, e in live_readings(_file(joined, refreshed))}
     assert "a-gone" not in found and "s2" in found
+
+
+@pytest.mark.parametrize(
+    ("bound", "counted"),
+    [("2026-09-21T12:00:00+00:00", False), ("2026-10-01T00:00:01+00:00", True)],
+)
+def test_a_later_run_never_takes_the_sessions_of_the_one_before(
+    tmp_path: Path, unpriced_transcript: str, bound: str, counted: bool
+) -> None:
+    first = _run_with_attempt_session("gone")
+    _file_as(tmp_path, _finished(first), RUN, archived=False)
+    later = first.model_copy(update={"run": "r2", "started": "2026-10-01T00:00:00+00:00"})
+    save_run_state(tmp_path, later)
+    _bind(tmp_path, "b", CC_SESSION, bound)
+
+    assert _session_of("r2", tmp_path, CC_SESSION) is counted
+
+
+def test_two_runs_started_at_once_count_their_cursors_only(
+    tmp_path: Path, unpriced_transcript: str
+) -> None:
+    first = _run_with_attempt_session("gone")
+    save_run_state(tmp_path, first)
+    save_run_state(tmp_path, first.model_copy(update={"run": "r2"}))
+    _bind(tmp_path, "b", CC_SESSION, first.started)
+
+    assert not _session_of(RUN, tmp_path, CC_SESSION)
+
+
+@pytest.mark.parametrize("bad", [b"branch: b\n\xff", b"branch: b\nstarted: 2026-13-45\n"])
+def test_a_broken_cursor_beside_the_run_never_stops_the_command(
+    tmp_path: Path, unpriced_transcript: str, bad: bytes
+) -> None:
+    save_run_state(tmp_path, _run_with_attempt_session(CC_SESSION))
+    _write(usage_path(tmp_path, RUN), _file(_capture("a", "deliver", _unpriced(CC_SESSION))))
+    run_paths(tmp_path, "r0")[0].write_bytes(bad)
+
+    for flags in ((), ("--recompute",)):
+        result = _invoke_on(tmp_path, "elsewhere", RUN, *flags)
+        assert result.exit_code == 0, result.output
+        assert f"{CC_SESSION}: no price." in _out(result)
