@@ -74,6 +74,13 @@ _LINE = re.compile(
     rf'(?P<name>\S+) namespaces="{re.escape(NAMESPACE)}" '
     rf"(?P<type>{'|'.join(map(re.escape, _KEY_TYPES))}) (?P<blob>[A-Za-z0-9+/]+={{0,2}})"
 )
+_COMMENTED = re.compile(_LINE.pattern + r" (?P<comment>.+)")
+"""A line of the right shape followed by the key's comment, as a `.pub` file ends."""
+DROP_COMMENT: Final = (
+    'a signer line carries no key comment: write `<name> namespaces="fr-worker-grant"` and '
+    "then only the key's type and base64 fields, `cut -d' ' -f1,2 <your key>.pub`"
+)
+"""What to do about a key comment, stated once."""
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]*")
 _WILDCARD = re.compile(r"[*?,!]")
 _LOOPBACK: Final = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -102,6 +109,12 @@ def parse(text: str) -> dict[str, str]:
         if not line or line.startswith("#"):
             continue
         m = _LINE.fullmatch(line)
+        c = _COMMENTED.fullmatch(line) if m is None else None
+        if c is not None and _key_holds(c["type"], c["blob"]):
+            raise IsolationError(
+                f"{FILE} line {number} ends with the key's comment ({c['comment']!r}); "
+                f"{DROP_COMMENT}; fr reads no signer from it"
+            )
         if m is None or not _key_holds(m["type"], m["blob"]):
             raise IsolationError(
                 f"{FILE} line {number} is not of the shape {SHAPE}; fr reads no signer from it"

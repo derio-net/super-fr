@@ -685,6 +685,9 @@ TYPES = ("ssh-ed25519", "sk-ssh-ed25519@openssh.com", "ecdsa-sha2-nistp256", "ec
          "ecdsa-sha2-nistp521", "sk-ecdsa-sha2-nistp256@openssh.com", "ssh-rsa")
 LINE = re.compile("(?P<name>\\S+) namespaces=\"" + re.escape(NS) + "\" (?P<type>"
                   + "|".join(map(re.escape, TYPES)) + ") (?P<blob>[A-Za-z0-9+/]+={0,2})")
+COMMENTED = re.compile(LINE.pattern + " (?P<comment>.+)")
+DROP_COMMENT = ("a signer line carries no key comment: write `<name> namespaces=\"" + NS + "\"` and "
+                "then only the key\x27s type and base64 fields, `cut -d\x27 \x27 -f1,2 <your key>.pub`")
 NAME = re.compile("[A-Za-z0-9][A-Za-z0-9._@+-]*")
 WILDCARD = re.compile("[*?,!]")
 SHA = re.compile("[0-9a-f]{40}|[0-9a-f]{64}")
@@ -774,6 +777,10 @@ def parse_list(path, sha):
         if not line or line.startswith("#"):
             continue
         m = LINE.fullmatch(line)
+        c = COMMENTED.fullmatch(line) if m is None else None
+        if c is not None and key_holds(c.group("type"), c.group("blob")):
+            raise No("%s line %d ends with the key\x27s comment (%r); %s; fr reads no signer from it"
+                     % (FILE, number, c.group("comment"), DROP_COMMENT))
         if m is None or not key_holds(m.group("type"), m.group("blob")):
             raise No("%s line %d is not of the shape %s; fr reads no signer from it" % (FILE, number, SHAPE))
         name = m.group("name")

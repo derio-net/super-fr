@@ -233,6 +233,16 @@ def test_the_strict_line_reader_refuses_the_whole_file(template: str, named: str
     _refused(lambda: grant_signers.parse(text), named)
 
 
+def test_a_key_comment_is_refused_with_the_way_to_drop_it() -> None:
+    """A `.pub` file's line ends with a comment (`user@host`); pasted whole, the line is
+    refused, and the refusal says what is wrong and which form drops it."""
+    with pytest.raises(IsolationError) as caught:
+        grant_signers.parse(f"{LINE} me@laptop\n")
+    why = str(caught.value)
+    assert "line 1" in why and "comment" in why and "'me@laptop'" in why
+    assert "cut -d' ' -f1,2" in why
+
+
 def test_a_bad_line_refuses_the_whole_list(origin: Origin) -> None:
     origin.push_config({"settings.yaml": QUIET, "worker-signers": f"{LINE}\nrouter {KEY2}\n"})
     _refused(origin.signers, "line 2")

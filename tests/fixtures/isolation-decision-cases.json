@@ -92,6 +92,7 @@
     {"id": "never-verified", "own": null, "holds": false, "names": "no signer list was verified"},
     {"id": "verified-ref-only-a-tag", "own": {"tag": "{operator}\n"}, "holds": false, "names": "no signer list was verified"},
     {"id": "fetched-ref-only-a-tag", "fetched": {"tag": "{operator}\n"}, "holds": false, "names": "never fetched"},
+    {"id": "list-line-with-key-comment", "own": "{operator} me@laptop\n", "fetched": "{operator} me@laptop\n", "holds": false, "names": "cut -d' ' -f1,2"},
     {"id": "verified-list-absent", "own": {"file": null}, "holds": false, "names": "holds no .fr/worker-signers"},
     {"id": "fetched-list-absent", "fetched": {"file": null}, "holds": false, "names": "holds no .fr/worker-signers"},
     {"id": "list-is-a-symlink", "fetched": {"symlink": true}, "holds": false, "names": "not a regular file"},
