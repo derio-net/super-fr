@@ -1,4 +1,4 @@
-schema_version: 2
+schema_version: 3
 run: 2026-12-batch-cloud-worker-adoption
 captures:
 - host: h-0907c03d
