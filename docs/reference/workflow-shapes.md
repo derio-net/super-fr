@@ -313,9 +313,9 @@ The value of `unrelated:` is on its line, or on the lines after it:
 It ends at a line with a `|` and at the next `from:`, `to:` or `unrelated:`.
 
 The word "unrelated" belongs only on that line. Anywhere else in a block that is no valid answer,
-it holds the round. A block that fr cannot parse is no valid answer. Neither is one that leaves
-out a commit of the round or misspells it, unless it names another commit: then it is not about
-this round.
+it holds the round. A block that fr cannot parse is no valid answer. Neither is one that leaves out
+a commit of the round or misspells it. A block that names another commit, on its `from:` or `to:`
+line or in a range, is not about this round and does not hold it.
 
 A changed file whose path holds the word, such as `src/unrelated.py`, does not hold the round.
 Write it as the brief lists it. The brief uses double quotes where the bare name could be read as
@@ -329,8 +329,8 @@ A warning stands until one of these happens:
 
 A newer answer of that checker does not take it back when it is malformed or about another commit.
 Neither does another checker's answer, nor a round that names more findings. fr reads warnings
-from the checker's transcript: when that is lost, so is the warning. For a checker that warned of
-nothing, its newest answer decides.
+from the checker's transcript. When that is lost, the warning is lost too. For a checker that
+warned of nothing, its newest answer decides.
 
 fr must be able to read the checker's return. On Hermes, and wherever fr can read no session
 of the review, `fr run fix-check` is refused. Changed code then needs a whole new review:
