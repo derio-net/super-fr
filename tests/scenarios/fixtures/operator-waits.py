@@ -450,7 +450,7 @@ def notices() -> None:
     data = _state()
     data["others"][0]["screen"] = "omp-done.txt"
     _save(data)
-    w.at(14.5)
+    w.at(14.6)  # a notice that did not arrive is tried again 15 s after its last try
     watch.tick()  # type: ignore[attr-defined]
     w.check(len(w.sent()) == 4 and "escalation notice delivered" in w.lines()[-1], "then sent")
 
