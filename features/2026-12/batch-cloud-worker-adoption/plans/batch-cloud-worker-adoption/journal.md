@@ -809,3 +809,11 @@ result: proof
 reason: Cloud environment created for the trial repo; its setup script installs rc/feat-batch-cloud-worker-adoption/8b2ee14a3192
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-trial-batch-3 created=2026-12-29T14:54:33+00:00 -->
+### op-trial-batch-3 · op · op trial-batch: done
+
+op: trial-batch
+result: done
+reason: applied by fr ops apply; check passed after
+phase: pre-merge
