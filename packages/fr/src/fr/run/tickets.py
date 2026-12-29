@@ -209,8 +209,8 @@ class Decision:
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
     foreign: bool = False
-    """The run is delivered (`Inputs.delivered`) and `root` is neither at its feature nor the
-    workspace made for its branch, whatever branch that one is on now."""
+    """The run is delivered (`Inputs.delivered`) and `root` is not the workspace made for its
+    branch, whatever branch that one is on now."""
 
     @property
     def stale(self) -> bool:
@@ -550,8 +550,7 @@ def decide(
             terms.update(remote_ready=False, publication="published")
     return Decision(
         owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible,
-        delivered and source.layout.own != inputs.layout.own
-        and (marker_at(source.root) or {}).get("branch") != state.branch,
+        delivered and (marker_at(source.root) or {}).get("branch") != state.branch,
     )  # fmt: skip
 
 

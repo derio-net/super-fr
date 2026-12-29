@@ -166,8 +166,8 @@ def waiting(
     root: Path, state: RunState, layout: Layout | None = None, *, foreign: bool = False
 ) -> str | None:
     """Why something of this host waits to be published, or None. *foreign*: the run is
-    delivered and *root* is no checkout of its feature (`tickets.Decision.foreign`), so *root*
-    owes no product code of the run."""
+    delivered and *root* is not its workspace (`tickets.Decision.foreign`), so *root* owes no
+    product code of the run."""
     if workflow_schema(state) != 2:
         return None
     try:
