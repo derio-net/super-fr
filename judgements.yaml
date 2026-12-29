@@ -38822,6 +38822,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T16:50:17.417153Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -55266,6 +55273,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T16:50:24.552336Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -58335,6 +58349,13 @@ batches:
     head: 8b2ee14a31924a543c63e3613594663741917c5c
     checks:
     - 1 failing check(s)
+    delivered: session
+  - kind: red_handback
+    at: '2026-12-29T16:50:10.258317Z'
+    pr: 2296
+    head: 961ba393599b84bd40e5b9bbeb55e791b7afd11c
+    checks:
+    - ci-ok
     delivered: session
 - id: epic-write-isolation
   title: Record epic decisions without publishing other sessions’ work
