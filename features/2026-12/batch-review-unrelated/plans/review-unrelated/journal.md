@@ -477,3 +477,8 @@ Raised on PR #2302 after delivery by the wave's orchestrator for a file named _n
 ### none-names-lose-warning-fixed · finding [fixed] · Fixed: each unrelated value is judged beside the changed paths
 
 5a298093a0 to 34cbd09b09. A value that looks like none names the changed file it spells, if there is one; the brief quotes such a file. A file called exactly none is named only in quotes or backticks. Marks alone (* or .) still hold, and the marks of an emphasised key are no part of its value.
+
+<!-- fr:journal kind=review scope=plan id=none-names-review created=2026-12-29T07:48:13+00:00 -->
+### none-names-review · review · Review of the change after delivery: none-like names
+
+Two fresh reviewers. ReviewerNoneNames: 3 findings on the first fix (decorated names still lost, valid blocks held over several plain nones, a changed None dropped when items follow). ReviewerNoneNames2 checked the rewritten fix three times: 5 findings (marks alone accepted, the key's closing marks read as a file, the brief's quotes untested, a star bullet before the key, more than one space after the bullet). All are fixed. Its last finding came with the line that fixes it, which has tests and no further review. Candidate walk on 34cbd09b09: ok.
