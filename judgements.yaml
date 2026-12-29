@@ -59267,6 +59267,24 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: roadmap-priority
+  title: 'Triage experience S6: Explain roadmap priorities and evidence'
+  ids:
+  - super-fr#2315
+  rationale: 'Deliver #2315 as the published triage-experience child S6 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Reconcile tracked epics,
+    features and charts once, distinguishing assessment age, ties and parking from progress and unknowns.
+    Verify in a browser with realistic data and preserve existing links. Leave the PR draft; do not approve
+    or merge.'
+  order: 10
+  wave: 40
+  after:
+  - triage-interactions
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
