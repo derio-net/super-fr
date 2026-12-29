@@ -656,3 +656,19 @@ def test_a_target_in_a_closed_chart_counts_as_any_other(
     forge.issues[REPO, 22].state = "OPEN"
     refusal, _ = run_intake(fixture.root, 12)
     assert "L1: S2 needs observe#S2" in refusal
+
+
+def test_child_names_the_links_command_only_when_there_are_links(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=CHART)
+    write_epic(root, "observe", OBSERVE)
+    plain = _child(root, "12").stdout.splitlines()
+    assert plain == ["epic: demo#S2", "before starting: fr epic check demo --ready S2"]
+    named = charted(OBSERVE, "| L1 | related | | epic:demo#S2 | Shares a queue. | |\n")
+    write_epic(root, "observe", named)
+    assert _child(root, "12").stdout.splitlines()[2:] == ["relationships: fr epic links demo"]
+    write_epic(root, "observe", OBSERVE)
+    write_epic(root, text=BOUND)
+    assert _child(root, "12").stdout.splitlines()[2:] == ["relationships: fr epic links demo"]

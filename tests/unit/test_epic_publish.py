@@ -1175,6 +1175,8 @@ def test_detached_online_check_uses_quiet_snapshot_without_worktree(
     "args",
     [
         ("render", "demo"),
+        ("links", "demo"),
+        ("links", "--json"),
         ("publish", "demo"),
         ("publish", "--", "--yes"),
         ("--", "publish", "demo", "--", "--yes"),

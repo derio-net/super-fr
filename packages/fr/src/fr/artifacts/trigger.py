@@ -320,13 +320,14 @@ def asks_for_dry_run(
         )
     if invoked_subcommand == "epic":
         # Root, group and verb each consume their own option terminator. Only
-        # --yes in the verb's options can authorize a real publication.
+        # --yes in the verb's options can authorize a real publication; `render` and
+        # `links` only read.
         args = iter(tokens)
         if next((t for t in args if t != "--"), None) != "epic":
             return False
         verb = next((t for t in args if t != "--"), None)
         if verb != "publish":
-            return verb == "render"
+            return verb in ("render", "links")
         for token in args:
             if token == "--":
                 break

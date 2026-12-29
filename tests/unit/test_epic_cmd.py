@@ -3,6 +3,7 @@ R1, R10, R11, R19, R26)."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -426,3 +427,141 @@ def test_check_ready_holds_a_child_on_another_chart_and_frees_its_sibling(repo: 
     assert held.exit_code == 1
     assert "not-ready: L1: S2 needs observe#S2 (Reads its contract.)" in held.output
     assert _invoke("check", "demo", "--ready", "S1", "--offline").exit_code == 0
+
+
+# --- fr epic links (spec 2026-12-batch-epic-relationships R5, R6) ----------------------------
+
+
+def _titled(title: str, rows: str = "", *, s2: str = "", head: str = "") -> str:
+    from tests.unit.epic_helpers import charted
+
+    text = EPIC.replace("# Demo epic", f"# {title}").replace(
+        "| S2 | second | |", f"| S2 | second | {s2} |"
+    )
+    text = text.replace("fr_schema: 1\n", f"fr_schema: 1\n{head}")
+    return charted(text, rows) if rows else text
+
+
+def _fleet(repo: Path) -> None:
+    """ops, an overview with a parent issue; triage and observe, its parts, triage needing
+    observe#S2 on decision D1."""
+    write_epic(repo, "ops", _titled("Ops", head="issue: org/demo#1\n"))
+    write_epic(
+        repo,
+        "triage",
+        _titled(
+            "Triage",
+            "| L1 | part-of | | epic:ops | The overview explains the split. | |\n"
+            "| L2 | needs | S2 | epic:observe#S2 | Reads its observation contract. | D1 |\n"
+            "| L3 | related | | #1730 | Existing owner. | |\n",
+            s2="#12",
+        ),
+    )
+    write_epic(
+        repo,
+        "observe",
+        _titled(
+            "Observe", "| L1 | part-of | | epic:ops | Observation is one part. | |\n", s2="#22"
+        ),
+    )
+
+
+def _file(slug: str) -> str:
+    return f"{ARTIFACT_ROOT}/epics/{slug}.md"
+
+
+def test_links_shows_each_group_with_its_charts_and_no_empty_one(repo: Path) -> None:
+    _fleet(repo)
+    before = _git_state(repo)
+    result = _invoke("links", "triage", "--offline")
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[0] == f"triage: Triage ({_file('triage')}, no issue)"
+    assert [ln for ln in lines[1:] if not ln.startswith(" ")] == [
+        "overview:",
+        "other charts of ops:",
+        "prerequisites:",
+        "needs within the chart:",
+        "related:",
+    ]
+    assert (
+        "  triage#L2: triage#S2 (#12) needs observe#S2 (#22) [unknown] — Reads its observation "
+        "contract. (decision D1: One.)"
+    ) in lines
+    assert f"    observe: Observe ({_file('observe')}, no issue)" in lines
+    assert f"    ops: Ops ({_file('ops')}, issue org/demo#1)" in lines
+    ops = _invoke("links", "ops", "--offline").stdout.splitlines()
+    assert [ln for ln in ops[1:] if not ln.startswith(" ")] == ["parts:", "needs within the chart:"]
+    observe = _invoke("links", "observe", "--offline").stdout
+    assert "dependents:\n  triage#L2: triage#S2 (#12) needs observe#S2 (#22) [unknown]" in observe
+    assert _git_state(repo) == before
+
+
+def test_links_refuses_an_unknown_or_closed_chart(repo: Path) -> None:
+    _fleet(repo)
+    write_epic(repo, "gone", archived=True)
+    assert _invoke("links", "absent").exit_code == 2
+    closed = _invoke("links", "gone")
+    assert closed.exit_code == 2 and "closed" in closed.output
+
+
+def test_links_without_a_slug_lists_every_live_chart(repo: Path) -> None:
+    _fleet(repo)
+    result = _invoke("links", "--offline")
+    assert result.exit_code == 0, result.output
+    heads = [ln.split(":")[0] for ln in result.stdout.splitlines() if re.match(r"\S+: ", ln)]
+    assert heads == ["observe", "ops", "triage"]
+
+
+def test_links_warns_of_a_chart_it_cannot_read(repo: Path) -> None:
+    _fleet(repo)
+    write_epic(repo, "broken", "no front matter\n")
+    result = _invoke("links", "triage", "--offline")
+    assert result.exit_code == 0, result.output
+    assert "cannot read epic broken" in result.stderr
+    assert "a relationship from it may be missing" in result.stderr
+
+
+def test_links_json_is_the_versioned_contract(repo: Path) -> None:
+    import json
+
+    _fleet(repo)
+    doc = json.loads(_invoke("links", "triage", "--json", "--offline").stdout)
+
+    def end(epic: str | None, child: str | None, issue: str | None) -> dict[str, str | None]:
+        return {"epic": epic, "child": child, "issue": issue}
+
+    def chart(slug: str, title: str, issue: str | None, overview: str | None) -> dict:  # type: ignore[type-arg]
+        return {"slug": slug, "title": title, "file": _file(slug), "issue": issue,
+                "closed": False, "overview": overview}  # fmt: skip
+
+    assert doc == {
+        "schema": 1,
+        "charts": [
+            chart("observe", "Observe", None, "ops"),
+            chart("ops", "Ops", "org/demo#1", None),
+            chart("triage", "Triage", None, "ops"),
+        ],
+        "links": [
+            {"id": "triage#L1", "kind": "part-of", "origin": "relationship",
+             "from": end("triage", None, None), "to": end("ops", None, "org/demo#1"),
+             "state": None, "why": "The overview explains the split.", "decision": None},
+            {"id": "observe#L1", "kind": "part-of", "origin": "relationship",
+             "from": end("observe", None, None), "to": end("ops", None, "org/demo#1"),
+             "state": None, "why": "Observation is one part.", "decision": None},
+            {"id": "triage#L2", "kind": "needs", "origin": "relationship",
+             "from": end("triage", "S2", "#12"), "to": end("observe", "S2", "#22"),
+             "state": "unknown", "why": "Reads its observation contract.",
+             "decision": {"id": "D1", "text": "One.", "journal": "d1"}},
+            {"id": "triage#S2>S1", "kind": "needs", "origin": "needs",
+             "from": end("triage", "S2", "#12"), "to": end("triage", "S1", None),
+             "state": "blocking", "why": None, "decision": None},
+            {"id": "triage#L3", "kind": "related", "origin": "relationship",
+             "from": end("triage", None, None), "to": end(None, None, "#1730"),
+             "state": None, "why": "Existing owner.", "decision": None},
+        ],
+        "unread": [],
+    }  # fmt: skip
+    every = json.loads(_invoke("links", "--json", "--offline").stdout)
+    assert [c["slug"] for c in every["charts"]] == ["observe", "ops", "triage"]
+    assert {link["id"] for link in every["links"]} >= {"observe#S2>S1", "ops#S2>S1"}

@@ -48,7 +48,7 @@ if TYPE_CHECKING:
 
 epic_app = typer.Typer(
     help="Epics: a charted design with decisions and sub-features (create, check, child, "
-    "status, render, publish, close, edit, save).",
+    "links, status, render, publish, close, edit, save).",
     no_args_is_help=True,
 )
 
@@ -177,7 +177,8 @@ def child_cmd(
     root = resolve_repo_root()
     try:
         view = landed_view(root, fetch=not no_fetch)
-        child = child_of(root, issue, _hosts.origin_slug(root), landed(root, view))
+        charts = landed(root, view)
+        child = child_of(root, issue, _hosts.origin_slug(root), charts)
         work = work_on(root, child, view) if child is not None else None
     except (EpicError, SettingsError) as e:
         _die(str(e))
@@ -190,6 +191,56 @@ def child_cmd(
         typer.echo(f"already started: resume {spec}{on}")
     offline = " --offline" if judged_offline(root, child) else ""
     typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}{offline}")
+    named = any(
+        k.origin == "relationship" and k.target.epic == child.slug != k.source.epic
+        for k in charts.charts([]).links
+    )
+    if child.epic.relationships or named:
+        typer.echo(f"relationships: fr epic links {child.slug}")
+
+
+@epic_app.command("links")
+def links_cmd(
+    slug: Annotated[
+        str | None, typer.Argument(help="An epic's slug; none lists every live epic.")
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the data contract (schema 1) instead.")
+    ] = False,
+    offline: OFFLINE = False,
+) -> None:
+    """Show an epic's relationships with other epics, in both directions. Writes nothing."""
+    from fr.epic import links
+
+    root = resolve_repo_root()
+    try:
+        charts = checkout_charts(root)
+        if slug is not None and slug not in charts.charts:
+            why = charts.unread.get(slug)
+            _die(f"cannot read epic {slug}: {why}" if why else f"no epic {slug!r}")
+        if slug is not None and charts.charts[slug].closed:
+            _die(f"epic {slug} is closed: ask a live epic that names it")
+        issues = links.ReadOnce(_issues(root, offline))
+        live = sorted(s for s, c in charts.charts.items() if not c.closed)
+        asked = [slug] if slug is not None else [None] if as_json else live
+        shown = [links.view(charts, name, issues) for name in asked]
+    except (EpicError, SettingsError) as e:
+        _die(str(e))
+    for name, why in sorted(charts.unread.items()):
+        typer.echo(
+            f"fr epic links: cannot read epic {name} ({why}): a relationship from it may be "
+            "missing",
+            err=True,
+        )
+    if as_json:
+        import json
+
+        typer.echo(json.dumps(links.document(charts, shown[0]), indent=2))
+        return
+    if not shown:
+        typer.echo("fr epic links: no live epics")
+        return
+    typer.echo("\n\n".join("\n".join(links.lines(charts, one)) for one in shown))
 
 
 def admit_run_issue(root: Path, number: int) -> None:

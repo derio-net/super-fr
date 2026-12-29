@@ -179,7 +179,7 @@ def charts_from(
     return Charts(MappingProxyType(parsed), MappingProxyType(bad))
 
 
-class _Once:
+class ReadOnce:
     """An `IssueStates` that reads each issue once."""
 
     def __init__(self, issues: IssueStates) -> None:
@@ -233,7 +233,7 @@ def held(charts: Charts, slug: str, child: str, issues: IssueStates) -> list[str
     """Why a binding row of chart *slug* holds its *child*; `[]` when none does. A binding row
     whose From is not one child holds every child of the chart."""
     reasons: list[str] = []
-    once = _Once(issues)
+    once = ReadOnce(issues)
     for row in charts.charts[slug].epic.relationships:
         if not row.binding:
             continue
@@ -445,7 +445,7 @@ def _groups(charts: Charts, slug: str) -> dict[str, list[Link]]:
 def view(charts: Charts, slug: str | None, issues: IssueStates) -> View:
     """One chart's links by group, or (*slug* `None`) every link from a live chart. Each issue
     is read once, and only for a binding prerequisite."""
-    once = _Once(issues)
+    once = ReadOnce(issues)
     if slug is not None:
         grouped = _groups(charts, slug)
         picked = [link for name in GROUPS for link in grouped[name]]
@@ -522,3 +522,56 @@ def document(charts: Charts, shown: View) -> dict[str, Any]:
         ],
         "unread": [{"slug": slug, "why": why} for slug, why in shown.unread],
     }
+
+
+LABELS: Final = {
+    "overview": "overview",
+    "parts": "parts",
+    "prerequisites": "prerequisites",
+    "within": "needs within the chart",
+    "dependents": "dependents",
+    "related": "related",
+}
+
+
+def _chart_line(charts: Charts, slug: str) -> str:
+    chart = charts.charts.get(slug)
+    if chart is None:
+        why = charts.unread.get(slug)
+        return f"{slug}: " + (f"cannot be read ({why})" if why else "no such chart")
+    issue = f"issue {chart.epic.issue}" if chart.epic.issue else "no issue"
+    return f"{slug}: {chart.epic.title} ({chart.file}, {issue})"
+
+
+def _end_text(charts: Charts, end: End) -> str:
+    if end.epic is None:
+        return end.issue or "?"
+    issue = _end_json(charts, end)["issue"]
+    named = f"{end.epic}#{end.child}" if end.child else end.epic
+    return f"{named} ({issue})" if issue else named
+
+
+def lines(charts: Charts, shown: View) -> list[str]:
+    """`shown` (one chart's view) as `fr epic links` prints it: the chart, then each group that
+    has a link, each link with the other chart it reaches."""
+    slug = shown.slug or ""
+    out = [_chart_line(charts, slug)]
+    overview = charts.charts[slug].overview if slug in charts.charts else None
+    for name in GROUPS:
+        if not shown.groups.get(name):
+            continue
+        out.append(f"other charts of {overview}:" if name == "siblings" else f"{LABELS[name]}:")
+        for item in shown.groups[name]:
+            link, row = item.link, item.link.row
+            state = f" [{item.state}]" if item.state else ""
+            why = f" — {row.why}" if row is not None else ""
+            decision = _decision_json(charts, link)
+            said = f" (decision {decision['id']}: {decision['text']})" if decision else ""
+            out.append(
+                f"  {link.id}: {_end_text(charts, link.source)} {link.kind} "
+                f"{_end_text(charts, link.target)}{state}{why}{said}"
+            )
+            other = link.target.epic if link.source.epic == slug else link.source.epic
+            if other is not None and other != slug:
+                out.append(f"    {_chart_line(charts, other)}")
+    return out
