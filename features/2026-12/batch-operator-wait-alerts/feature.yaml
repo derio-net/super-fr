@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: feat/batch-operator-wait-alerts
+base: bd26d55389564627ed314e3095a3567d28245cb6
