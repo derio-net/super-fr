@@ -154,6 +154,25 @@ def test_operator_waits(installed: Path, tmp_path: Path) -> None:
     _scenario("operator-waits", installed, tmp_path)
 
 
+def test_operator_waits_live_is_owed_with_no_hc(tmp_path: Path) -> None:
+    """The live walk itself runs on a host with hc and omp, before the merge; here only its
+    refusal: with no hc it exits non-zero, says the walk is owed, and passes nothing."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HC_", "XDG_"))}
+    env["PATH"] = "/usr/bin:/bin"
+    done = subprocess.run(
+        ["bash", str(SCENARIOS / "operator-waits-live.sh")],
+        cwd=tmp_path,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert done.returncode != 0, done.stdout
+    assert "OWED" in done.stdout and "no hc on PATH" in done.stdout
+    assert "ok: operator-waits-live" not in done.stdout
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -266,6 +285,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-core-restart",
         "herdr-core-recover",
         "operator-waits",
+        "operator-waits-live",
         "omp-stamps",
         "omp-extension",
         "omp-install",

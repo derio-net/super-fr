@@ -296,29 +296,36 @@ ALERT_CODE = (
 
 
 class Notices:
-    """The notices walk's world: the clock at *minutes* after T0, the output, the stub's state,
-    and the session watch built as the driver builds it, with the scope's `alert` command."""
+    """The notices walk's world, shared by both scenarios: the clock (`now`; here *minutes*
+    after T0), the output, the stub's state, and the session watch built as the driver builds
+    it, with the scope's `alert` command when *alerts* names a log. Each `watcher()` is the
+    driver started again on the same record."""
 
-    def __init__(self, minutes: float) -> None:
+    def __init__(self, minutes: float = 0, state_dir: Path | None = None) -> None:
         from fr.triage import scope_config
         from fr.triage.model import Scope
 
-        self.state_dir = Path(os.environ["SCENARIO_STATE"]) / "notices"
+        self.state_dir = state_dir or Path(os.environ["SCENARIO_STATE"]) / "notices"
         self.out_log = Path(os.environ["SCENARIO_OUT"])
         self.clock = [T0 + timedelta(minutes=minutes)]
         self.said: list[str] = []
         scope = Scope(kind="repo", target=REPO)
         self.scope_id = scope_config.scope_id(scope)
-        alerts = os.environ["SCENARIO_ALERTS"]
-        argv = [sys.executable, "-c", ALERT_CODE, alerts, "{level}", "{count}", "{text}"]
-        config = scope_config.ScopeConfig(alert=argv)
+        self.alert = None
+        alerts = os.environ.get("SCENARIO_ALERTS")
+        if alerts:
+            argv = [sys.executable, "-c", ALERT_CODE, alerts, "{level}", "{count}", "{text}"]
+            config = scope_config.ScopeConfig(alert=argv)
 
-        def alert(level: str, count: int, text: str) -> str | None:
-            return scope_config.run_alert(
-                scope, config, self.state_dir, level=level, count=count, text=text
-            )
+            def alert(level: str, count: int, text: str) -> str | None:
+                return scope_config.run_alert(
+                    scope, config, self.state_dir, level=level, count=count, text=text
+                )
 
-        self.alert = alert
+            self.alert = alert
+
+    def now(self) -> datetime:
+        return self.clock[0]
 
     def say(self, kind: str, line: str) -> None:
         self.said.append(f"{kind} {line}")
@@ -328,15 +335,15 @@ class Notices:
     def at(self, minutes: float) -> None:
         self.clock[0] = T0 + timedelta(minutes=minutes)
 
-    def watcher(self):  # noqa: ANN201 - the installed fr's SessionWatch
+    def watcher(self, **kw: object):  # noqa: ANN201 - the installed fr's SessionWatch
         from fr.commands import triage_kanban_cmd
         from fr.triage.session_watch import SessionWatch
 
         return SessionWatch(
-            self.state_dir, lambda: self.clock[0], None,
+            self.state_dir, self.now, None,
             lambda name: triage_kanban_cmd.session_reader(name), self.say, scope_id=self.scope_id,
             load_alerter=lambda name: triage_kanban_cmd.orchestrator_alerter(name),
-            alert_command=self.alert,
+            alert_command=self.alert, **kw,
         )  # fmt: skip
 
     def restart(self) -> object:
@@ -564,12 +571,45 @@ def _calls() -> list[str]:
     return path.read_text().splitlines() if path.exists() else []
 
 
+# ------------------------------------------------------------------ the live walk's driver
+
+
+class LiveNotices(Notices):
+    """The live walk's world: the real clock moved on by the seconds in `$SCENARIO_OFFSET`
+    (the walk's own seam, so the 5 and 15 minute deadlines come in seconds), real hc."""
+
+    def now(self) -> datetime:
+        offset = float(Path(os.environ["SCENARIO_OFFSET"]).read_text() or 0)
+        return datetime.now(UTC) + timedelta(seconds=offset)
+
+
+def live_watch() -> None:
+    """The candidate's driver watch over the live walk's sessions, in its thread, until a
+    SIGTERM (a clean stop) or a SIGKILL (the walk's kill)."""
+    w = LiveNotices(state_dir=Path(os.environ["SCENARIO_STATE"]))
+    watch = w.watcher(interval=2.0)
+    watch.publish(_flights(w.now()))  # type: ignore[arg-type]
+    stopped: list[int] = []
+    signal.signal(signal.SIGTERM, lambda *_: stopped.append(1))
+    watch.start()
+    while not stopped:
+        signal.pause()
+    watch.stop()
+
+
+def names() -> None:
+    """Each live session's item id and terminal name, as the runner finds them."""
+    from fr_herdr.runner import agent_name
+
+    for bid in ("asks", "allow", "peer"):
+        item = f"{REPO}/run/batch-{bid}"
+        print(bid, item, agent_name(item))
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["walk"]:
-        walk()
-    elif sys.argv[1:] == ["notices"]:
-        notices()
-    elif sys.argv[1:] == ["after-kill"]:
-        after_kill()
+    modes = {"walk": walk, "notices": notices, "after-kill": after_kill}
+    modes |= {"live-watch": live_watch, "names": names}
+    if sys.argv[1:2] and sys.argv[1] in modes and len(sys.argv) == 2:
+        modes[sys.argv[1]]()
     else:
         hc(sys.argv[1:])
