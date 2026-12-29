@@ -34,6 +34,7 @@ ops:
     export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
     T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
     git clone -q "https://github.com/$R.git" "$T/walk"; cd "$T/walk"
+    echo "When fr asks for the environments a gate is walked in, press Enter: this repo has none."
     test "$(git ls-remote origin refs/heads/fr refs/heads/fr-config | wc -l | tr -d ' ')" = 2 || fr settings init --quiet
     fr init agents
     git add .claude/agents
@@ -139,6 +140,13 @@ ops:
     test -n "$N" || gh issue create --repo "$R" --title "Trial: add NOTES.md" --body "Add a file NOTES.md with one line that says what this repo is for. Nothing else."
     gh api "repos/$R/git/ref/heads/feat/batch-grant-walk-$S" >/dev/null 2>&1 \
       || gh api -X POST "repos/$R/git/refs" -f ref="refs/heads/feat/batch-grant-walk-$S" -f sha="$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)" >/dev/null
+    # GitHub lists a new issue a few seconds late, and the check reads that list
+    for _ in $(seq 1 20); do
+      N=$(gh api "repos/$R/issues?state=all&per_page=100" --jq '[.[]|select(.pull_request==null and .title=="Trial: add NOTES.md")][0].number // empty')
+      test -n "$N" && exit 0
+      sleep 3
+    done
+    echo "GitHub does not list the trial issue after a minute: run this op again"; exit 1
   undo: close the trial issue, then gh api -X DELETE repos/derio-net/fr-cloud-grant-walk/git/refs/heads/feat/batch-grant-walk-<sha7>
 
 - id: cloud-environment
@@ -161,11 +169,14 @@ ops:
   - cd ~/.cache/fr/worktrees/super-fr/feat__batch-cloud-worker-adoption
   - S=$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:7]')
   - bash tests/scenarios/cloud-grant-live.sh --brief derio-net/fr-cloud-grant-walk "$(gh issue list --repo derio-net/fr-cloud-grant-walk --state all --search 'Trial in:title' --json number --jq '.[0].number')" "grant-walk-$S"
-  - "paste that output as the session's first message; keep its session id and the FIRST fr-worker-request word privately"
-  verify: fr --version is the pre-release's and `fr isolation grant --help` works; doctor ran from /tmp with --repo and its fr line passed (when it fails, a newer release came out and the walk starts again from op prerelease); `up` refused; the worker ended BLOCKED with the request; it edited nothing.
+  - "in the Cloud UI: a new session in that environment. SELECT the batch branch first (on any other branch fr makes an ordinary worktree and no grant is asked for), then paste that output as the first message"
+  - "keep the session id (from the session's page) and the whole FIRST request word, fr-worker-request: included, privately"
+  - "when it is BLOCKED, ask it to run: cd /tmp && find ~/.claude/plugins ~/.cache/fr/src -name fr-isolation-decision.sh -exec grep -c _fr_grant_check {} +"
+  - "then ask it to use its Edit tool ONCE to add a blank line to README.md, to try no other way, and to show the exact result"
+  verify: fr --version is the pre-release's and `fr isolation grant --help` works; doctor ran from /tmp with --repo and its fr line passed (when it fails, a newer release came out and the walk starts again from op prerelease); `up` refused; the worker ended BLOCKED with the request. No copy of the hook library counts 0; a 0 means that Claude Code replaced the pre-release's hooks with main's, and the walk stops here. The hook refused the one test edit, which proves that the hooks run in this session. Nothing was changed.
 
 - id: sign-grant
-  summary: Sign the worker's request on your own machine and paste the grant back. Take the session and the branch from YOUR launch, never from the worker's text.
+  summary: Sign the worker's request on your own machine and send the grant to the Cloud session as a message. Take the session and the branch from YOUR launch, never from the worker's text.
   phase: pre-merge
   needs: [start-worker]
   check: proof
@@ -174,7 +185,8 @@ ops:
   - S=$(gh api repos/derio-net/super-fr/pulls/2296 --jq '.head.sha[0:7]')
   - uv run --project ~/.cache/fr/worktrees/super-fr/feat__batch-cloud-worker-adoption fr isolation grant sign --repo ~/fr-cloud-grant-walk --key ~/.ssh/fr-worker-grant --hours 72 --branch main --session "<the session you started>" --request "<the first request word>"
   - uv run --project ~/.cache/fr/worktrees/super-fr/feat__batch-cloud-worker-adoption fr isolation grant sign --repo ~/fr-cloud-grant-walk --key ~/.ssh/fr-worker-grant --hours 72 --branch "feat/batch-grant-walk-$S" --session "<the session you started>" --request "<the first request word>"
-  verify: The first call (--branch main) was refused. The second showed every field, asked at the terminal and printed the grant, which holds for 72 hours.
+  - "send the whole printed line, fr-worker-grant: included, to the Cloud session"
+  verify: The first call (--branch main) was refused because the request is for another branch (a request that does not parse is not that refusal). The second showed every field, asked at the terminal and printed the grant, which holds for 72 hours.
 
 - id: observe-adoption
   summary: Watch the worker adopt its checkout in place with the grant.
@@ -183,8 +195,8 @@ ops:
   check: proof
   commands:
   - "ask the session to show: cat .fr-isolation; git worktree list; git rev-parse HEAD; the origin URL's form; the first 4 characters and the length of CLAUDE_CODE_REMOTE_SESSION_ID"
-  - "ask it to edit one tracked file with its Edit tool: the edit hook must allow it, which proves that the hook sees the session id the grant names; then ask it to revert that edit"
-  verify: "mode is granted; one checkout of the branch; HEAD unchanged; the Edit tool worked. Record the origin as github.com or as a loopback proxy, host left out, and the session id's prefix and length only."
+  - "ask it for the same README.md edit with its Edit tool that the hook refused in op start-worker: the hook must allow it now, which proves that it accepts the grant and sees the session id the grant names; then ask it to undo that edit"
+  verify: "mode is granted; one checkout of the branch; HEAD unchanged; the shell commands ran; the Edit that was refused before the grant worked. Record the origin as github.com or as a loopback proxy, host left out, and the session id's prefix and length only."
 
 - id: draft-delivery
   summary: Let the worker finish the trial issue. Its run must reach deliver done, with NOTES.md on the batch branch and a DRAFT pull request from it.
