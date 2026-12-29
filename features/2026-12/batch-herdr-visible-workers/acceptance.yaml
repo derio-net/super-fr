@@ -105,8 +105,8 @@ rows:
     - spec:2026-12-batch-herdr-visible-workers#R13
     levels: {}
     status: walked
-    notes: 'Live walk on the final code: all 7 checks passed at 4bc55298df in a disposable
-      hc core and Herdr window.'
+    notes: 'Live walk on the final code: all 7 checks passed at d9f355fd36 in a disposable
+      hc core and Herdr window; every driver pass exited 3.'
     scenario: tests/scenarios/herdr-visible-live.sh
     issues:
     - derio-net/super-fr#2290
@@ -125,6 +125,13 @@ rows:
       outcome: pass
       at: '2026-12-29T10:32:59Z'
       evidence: tests/scenarios/herdr-visible-live.sh passed all 7 checks at 4bc55298df
+        (hc 0.1.23, herdr-app 0.1.21, omp 19.8.16)
+    - strategy: candidate
+      harness: omp
+      model: anthropic/claude-haiku-4-5
+      outcome: pass
+      at: '2026-12-29T10:49:51Z'
+      evidence: tests/scenarios/herdr-visible-live.sh passed all 7 checks at d9f355fd36
         (hc 0.1.23, herdr-app 0.1.21, omp 19.8.16)
   - id: hidden-worker-docs
     capability: herdr visible workers
