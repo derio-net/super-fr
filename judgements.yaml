@@ -59285,6 +59285,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: roadmap-lifecycle
+  title: 'Triage experience S7: Show initiative and workstream lifecycle'
+  ids:
+  - super-fr#2316
+  rationale: 'Deliver #2316 as the published triage-experience child S7 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Preserve stage while
+    parked, distinguish merged from verified and avoid inflating counts. Verify in a browser with realistic
+    data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  order: 11
+  wave: 40
+  after:
+  - roadmap-priority
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
