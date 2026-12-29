@@ -861,3 +861,541 @@ Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept
 ### l-tests-r9 · finding [open] (reviewer: in scope) · Nothing tests that a changed notice outcome makes a quiet pass rewrite the pages
 
 Returned by LensTests to a review that was abandoned (ticket 008cd7a27294); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · fr-triage.md gives `waits for tester 45m` as a card's dwell line, which no card can show; the code prints `waits for you 45m`
+
+**l-docs-accuracy-r10 · P2 · `docs/explainers/fr-triage.md:517`** · `in`: the fix for r2 added this sentence
+- **Wrong:** the page says any other card's dwell line shows "for example `waits for tester 45m`". No card can show that. The line prints the wait's party (`dwell.py:194`), and the parties are `you`, `agent`, `background`, `ci`, `queue` and `dependency` (`waits.py:20`). The tester is a role of `you`.
+- **Checked with a scratch script:** a card in the Tester lane gives `in Needs you · Tester 3h 0m · waits for you 45m`.
+- **Scenario:** an operator searches the board for "waits for tester" to find the walks they owe, and finds nothing. The page also contradicts its own list of parties a few paragraphs earlier.
+- **Fix:** write `waits for you 45m`, and "names the party it waits for" instead of "names who or what it waits for".
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r11 · finding [open] (reviewer: in scope) · fr-wave-driver.md says a quiet pass prints what the sessions do and writes the pages after a wait changed, also for the cloud driver, which has no session watch and does neither
+
+**l-docs-accuracy-r11 · P3 · `docs/explainers/fr-wave-driver.md:429-431`, also `:977-978` and `:1000-1002`** · `in`: new text, too broad
+- **Wrong:** the section describes a pass "of a looping driver, or of the cloud driver". It then says a quiet pass "still prints what the sessions do" and writes the Batches and Backlog pages after a wait changed. Only the host loop sets a session watch (`triage_drive_loop.py:700`). `fr triage drive pass` is paced and can be quiet (`triage_drive_cmd.py:576-578`), but it has no watch. Its quiet pass prints only the probe count and writes no page (`wave_driver_execute.py:394-408`, `session_watch.py:1003`).
+- **Scenario:** an operator of a cloud-driven scope sees a quiet pass and an unchanged board. They conclude that no session is blocked, because the page says a quiet pass would have shown it.
+- **Fix:** limit the sentences to a looping driver on the host. Add that the cloud driver's quiet pass says nothing about sessions and writes no page.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r12 · finding [open] (reviewer: in scope) · AGENTS.md says no page holds a session's text, but the Backlog shows a blocked cloud session's text, as the user pages now say
+
+**l-docs-accuracy-r12 · P3 · `AGENTS.md:346`** · `in`: new line, missed by the fix for r4
+- **Wrong:** "No field, line, notice or page holds a session's text." The Backlog does hold it for a cloud session: `session_notes` returns the `needs_action` text (`fr_claude_cloud/runner.py:119-121`) and `views.py:754` prints it. The three user pages now say so, and this line contradicts them.
+- **Scenario:** a maintainer relies on this rule when changing what is published, and treats the Backlog of a cloud scope as free of session text.
+- **Fix:** limit the sentence to the activity record, the notices and herdr-core questions. Name the cloud's **Session blocked** row as the exception.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r13 · finding [open] (reviewer: in scope) · dispatch-lifecycle.md leaves out how a SessionObserver reports the sessions it could not read (Observations.unread, or raising), so a runner written from it fails without a cause
+
+**l-docs-accuracy-r13 · P3 · `docs/reference/dispatch-lifecycle.md:247-251`** · `in`: the contract grew in this change and the reference did not
+- **Wrong:** the page says `observe_sessions` returns one observation per item it could read. It does not say how a runner reports the others. The contract is to return `Observations` with `unread`, the cause per item, and to raise when the whole read failed (`protocols.py:192`, `:213`). fr takes the causes only from that type (`triage_kanban_cmd.py:300`).
+- **Scenario:** someone writes a runner from this page and returns a plain dict without the failed items. The driver then prints no warning, and the pages carry no "could not read" note (`triage_kanban_cmd.py:447`). The operator sees only "last seen", then "unknown", with no cause.
+- **Fix:** add that an item it could not read is left out, that `Observations.unread` gives its cause without session text, and that raising means the whole read failed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13 created=2026-12-29T16:17:25+00:00 state=open review_scope=in same-as=l-errors-r2 -->
+### l-errors-r13 · finding [open] (reviewer: in scope) (same as l-errors-r2) · The Backlog page drops the notes of a failed session read: with hc down and no activity record it shows no wait and no note, and with a record it gives no cause (same as l-errors-r2)
+
+**l-errors-r13 · P3 · `packages/fr/src/fr/commands/triage_cmd.py:1481-1490`: the Backlog still does not say that hc is down** · `in`: the new wait rows depend on this read (same as l-errors-r2)
+- **Fixed part:** the watcher and the Batches page now give the cause.
+- **Wrong:** `write_backlog` uses `session_reads.failed` but drops `session_reads.notes`. `page_record` adds a note only when the record has a `read_at`.
+- **Reproduced:** the runner raised `hc is not on PATH`.
+  - With no activity record, the Backlog had no wait row and no note at all.
+  - With a record, it said "some sessions could not be read here", without the cause.
+  - The Batches page showed the cause both times.
+- **Scenario:** you run `fr triage backlog` on a host with no driver record while hc is down. "Needs you now" looks empty although workers wait.
+- **Fix:** when `failed` is set, add the failed reads' notes to the Backlog's notes.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-errors-r14 · finding [open] (reviewer: in scope) · With --once --yes, a failed save of a sent notice's outcome is ignored by stop(): the only warning says no notice goes out, and the next start calls the delivered notice unsure
+
+**l-errors-r14 · P3 · `W:870-871` with `W:704-710`: `--once --yes` says no notice went out when one did** · `in`: new inline path
+- **Wrong:** with no thread, `stop()` returns before it looks at a finished job whose outcome was not saved. The fix for r12 covers only the threaded driver.
+- **Reproduced:** the intent was saved, the notice was delivered, then the second save failed with a full disk.
+  - The only output was "no wait is said and no notice goes out until it is". One notice had been sent.
+  - The next start called that notice "unsure".
+- **Fix:** in `stop()`, also finish a job that is done when there is no thread, and print the same "outcome was not saved" warning.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r15 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-errors-r15 · finding [open] (reviewer: in scope) · pages_owed is only in memory, so a driver restart before the next pass forgets it and quiet passes leave an ended or changed wait wrong on the pages
+
+**l-errors-r15 · P3 · `W:444`: a restart forgets that the pages are owed** · `in`: new in-memory flag
+- **Wrong:** `pages_owed` starts as False in every new driver, and a first pass can be quiet. `_found_lost` also prints a notice as unsure without owing the pages.
+- **Reproduced:** a wait ended and the pages were owed. A new watch on the same record had `pages_owed` False, also after three more ticks.
+- **Scenario:** a worker is answered, and the driver restarts before its next pass. The pages keep "Waits for your answer" until a pass that is not quiet. R8 promises the current or next pass.
+- **Fix:** start with `pages_owed = True` when the loaded record holds batches.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r16 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-errors-r16 · finding [open] (reviewer: in scope) · A failed publish command counts as a written page, so later quiet passes do not try again and the published board lacks the new wait
+
+**l-errors-r16 · P3 · `X:497-498` with `X:410-418`: a failed `publish` counts as a written page** · `in`: new quiet-pass write
+- **Wrong:** `_write_board` returns True whatever `publish` did, so `_write_owed` clears the debt.
+- **Reproduced:** with a stub `publish` that failed, `pages_owed` was False afterwards.
+- **Scenario:** you read the published board away from the host. A question opens, the quiet pass writes the page, and the upload fails once. Later quiet passes do not try again, so the published board lacks the wait until a pass that is not quiet.
+- **Fix:** let `publish` report whether it worked, and keep the pages owed when it did not.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r17 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-errors-r17 · finding [open] (reviewer: in scope) · An alert command that cannot start is reported without the cause, and one that exits 0 but prints a non-UTF-8 byte raises UnicodeDecodeError and is reported as failed
+
+**l-errors-r17 · P3 · `packages/fr/src/fr/triage/gitseam.py:1901-1907`: the alert command's failure hides its cause, and a success can read as a failure** · `in`: new function
+- **Cause hidden:** a missing program and a file without execute permission both give `<name> could not be started` (reproduced). The operator cannot tell a wrong name from a wrong mode.
+- **False failure:** `_run` decodes the output as text. A command that exited 0 but printed one non-UTF-8 byte raised `UnicodeDecodeError` (reproduced), although the docstring says "Never raises". By reading, the watch then reports "the alert command failed" for a command that worked.
+- **Fix:** add the `strerror` of the `OSError` behind the `GitError`; it holds no argument. Discard the command's output, or read it as bytes.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r18 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-errors-r18 · finding [open] (reviewer: in scope) · A run step that can no longer be read is kept and shown as current, with no read time, because read_step swallows every error and step_read_at is never shown
+
+**l-errors-r18 · P3 · `A:364-371`, `A:731-739`, `W:175-176`: a run step that can no longer be read is shown as current** · `in`: new fallback
+- **Wrong:** `read_step` turns every error into None, and `_flown` then keeps the old step. `step_read_at` is stored but shown nowhere. The spec says a step is shown with the time it was read.
+- **Reproduced:** a step was read once, then not for 10 hours. The card and `drive status` both said `working: implementing 10h 0m`.
+- **Scenario:** a run file cannot be parsed after a change. The card says "implementing" while the run is in review, and nothing hints that the step is old.
+- **Fix:** show the step's read time when it is older than the forge read, or drop the step after a limit.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-29T16:17:25+00:00 state=open review_scope=out same-as=l-security-r2 -->
+### l-security-r3 · finding [open] (reviewer: out of scope) (same as l-security-r2) · A failed `publish` command still prints its full arguments, secrets included, to the console; only the new `alert` path names just the program and exit code (same as l-security-r2)
+
+**l-security-r3 · P3 · `out` · `packages/fr/src/fr/triage/gitseam.py:1910` (`run_publish`), printed by `triage_kanban_cmd.py:793` (`publish`)**
+- **Why `out`:** `run_publish` and its warning existed before this change, and the feature does not alter them.
+- **What is wrong:** a failed `publish` command prints its full argument list to stderr.
+- **Reproduced:** `run_publish` returned `` `false -H 'Authorization: Bearer SECRET'` failed in /tmp: exit 1 ``. The new `run_alert_command` returned only `false exited 1`.
+- **Scenario:** a scope publishes its board with a token in an argument, and one upload fails. The token is then in the terminal's scrollback, or in any file that captures the driver's stderr.
+- **Fix:** in a separate change, give `publish` the same "program and exit code" cause.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r13 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-simplicity-r13 · finding [open] (reviewer: in scope) · A driver restart forgets that the pages are owed: pages_owed starts False and _found_lost bypasses _commit, so quiet passes leave an open wait or an unsure notice off the pages until the next pass that is not quiet
+
+**l-simplicity-r13 · P2 · `W:444`, `W:635-656`: a driver restart forgets that the pages are owed** · `in`: new code (an ordinary finding, partly outside this lens)
+- **Wrong:** `pages_owed` lives only in memory and starts as False. `_found_lost` also changes the record and says a line without going through `_commit`. `_commit` calls itself "the one way the record moves on" and is where the pages become owed.
+- **Scenario:** a wait opens while the driver sleeps between passes, and the driver restarts before the next page write. The new driver finds the wait already in the record, so nothing "moved", and quiet passes write no page. I ran the real drive this way with three quiet passes:
+  - With an open wait already in the record, it wrote 0 boards and 0 pages, while each summary said `1 wait for your answer`.
+  - With a notice cut by the restart, it said `reminder notice unsure` and again wrote 0 boards and 0 pages.
+- **Effect:** R8 says the pages follow at the next pass, a quiet one included. Here they wait for the next pass that is not quiet; a full pass is due every 15 minutes.
+- **Fix:** start with `pages_owed` true when the loaded record holds any wait. That costs one page write per start and covers both cases. Then correct `_commit`'s docstring, or send `_found_lost` through it.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r14 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-simplicity-r14 · finding [open] (reviewer: in scope) · The notice times are written twice: _NEXT hard-codes "reminder at 5m" and "escalation at 15m" beside LEVEL_AFTER, so changing the rule makes the notice text false
+
+**l-simplicity-r14 · P3 · `A:595-599` and `A:435-439`: the notice times are written twice** · `in`: new code
+- **Wrong:** `LEVEL_AFTER` holds the 5 and 15 minutes as the rule. `_NEXT` repeats them as the fixed texts `reminder at 5m` and `escalation at 15m`.
+- **Scenario:** someone changes the escalation to 10 minutes in `LEVEL_AFTER`. Notices then go out at 10 minutes, but still tell the orchestrator "escalation at 15m".
+- **Fix:** build the words from `LEVELS` and `LEVEL_AFTER`: the next level's name and its time, or `escalation` for the last level.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r15 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-simplicity-r15 · finding [open] (reviewer: in scope) · read_step rewrites drift.branch_cursors, and one unrelated run file that is not YAML hides the step of the batch
+
+**l-simplicity-r15 · P3 · `W:157-178`: `read_step` rewrites `drift.branch_cursors`, and does it less well** · `in`: new duplicate
+- **Wrong:** the repo already has a helper that returns the run cursors naming a branch (`packages/fr/src/fr/triage/drift.py:79`). `read_step` repeats its file filter and parsing, but one bad file ends the whole read.
+- **Scenario:** under the `repo` placement the view holds every run file in the tree. I gave it a good cursor for the batch plus an unrelated file that is not YAML. `read_step` returned None, while `branch_cursors` still found the right cursor. The card then says "working" instead of "implementing" or "reviewing" until a cursor is read at the PR's head, and nothing says why.
+- **Fix:** loop over `branch_cursors(view, branch, commit).values()`, then apply `cursor_position` and `fold_positions`.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r16 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-simplicity-r16 · finding [open] (reviewer: in scope) · Unread sessions travel in a hidden attribute of the Observations dict subclass, so a runner or wrapper that returns the typed plain dict drops them with no warning
+
+**l-simplicity-r16 · P3 · `packages/fr-dispatch/src/fr_dispatch/protocols.py:192-216`, `K:292-305`: unread sessions travel in a hidden attribute of a dict subclass** · `in`: new protocol
+- **Wrong:** `observe_sessions` is typed as a plain `dict`, but the reasons for missing items sit on `Observations.unread`, which the caller finds with `isinstance`. `_observe` then turns this into a third form, `Seen | str` per item. The protocol is new, so there is no old caller to protect.
+- **Scenario:** a second runner, or a wrapper that filters or copies the result, returns a plain dict as the type allows. The left-out sessions then give no warning in the watch. On the pages `failed` stays False and there is no note. That is the silence l-errors-r2 was about.
+- **Fix:** return one mapping of item id to `SessionObservation | str`, the form `activity.Reader` already uses. Then delete `Observations` and the `isinstance` branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r12 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-tests-r12 · finding [open] (reviewer: in scope) · The run's step is tested only under the repo placement, which the batch engine refuses: reading it wrongly under quiet or stealth passes
+
+**l-tests-r12: the run's step is tested only under the `repo` placement, which the batch engine refuses** (`session_watch.py:166`, `test_session_watch.py:303`), `in`: `read_step` is new.
+- **Wrong:** the test's view has `placement = "repo"`. Real drivers serve only quiet and stealth repos, where the step must be read at the placement branch. The drive leg of `operator-waits.sh` is quiet, but it has no run cursor.
+- **Survives:** always reading at `origin/<branch>`. On this repo's own quiet view, today's code gives `lens-review`; reading at `origin/<branch>` gives `None`.
+- **Scenario:** a refactor drops the placement check. Every worker without a PR then shows plain "working", so implementing and reviewing can't be told apart (R1). `read_step` swallows the error, so nothing says so.
+- **Fix:** add a quiet case that asserts `commit is None` and the step. Ideally also put a cursor on the `fr` branch in the scenario and check the card.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r13 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-tests-r13 · finding [open] (reviewer: in scope) · The guards that keep a watch failure from ending the driver have no test, and the test named for an exception in tick raises none there
+
+**l-tests-r13: the guards that keep a watch failure from ending the driver have no test** (`session_watch.py:571`, `:993`; `triage_drive_loop.py:618`), `in`: R18 is new here.
+- **Wrong:** `test_an_exception_in_tick_is_one_warning_and_the_next_tick_runs` (`test_session_watch.py:396`) raises nothing in `tick`. The save fails, and `_save` handles that itself.
+- **Survives:** removing each of these guards:
+  - the one in `tick`
+  - the one in `publish_pass`
+  - the one for a scope id that cannot be made
+- **Scenario:** `observe` or `project` raises on odd state. With `--once --yes` the pass ends in a traceback, after it has already acted.
+- **Fix:** make `activity.observe` raise once and assert one warning, then a good tick. Make `project` raise in a drive and assert that the pass still prints its summary. Make `scope_id` raise and assert that the drive runs without notices.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r14 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-tests-r14 · finding [open] (reviewer: in scope) · Nothing tests when an idle close-out session owes work, so one that never shows as stalled passes
+
+**l-tests-r14: nothing tests when an idle close-out session owes work** (`session_watch.py:143`), `in`: `session_items` is new.
+- **Survives:** passing `owes_from(False)` for the close-out. The only `owes_from` assertion is on a batch's own session.
+- **Scenario:** a close-out session stops without its archive PR. Its card says "idle" for ever, never "stalled".
+- **Fix:** project a landed batch with a runner close-out and assert its `owes_from` is the close-out time plus the threshold. Assert `None` once its archive PR exists.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r15 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-tests-r15 · finding [open] (reviewer: in scope) · No test stops the watch when the driver ends by an unexpected error: the thread may outlive drive.lock unseen
+
+**l-tests-r15: no test stops the watch when the driver ends by an unexpected error** (`triage_drive_loop.py:726`), `in`: the spec says the thread stops "on every way out".
+- **Wrong:** the lifecycle tests cover normal ends, a refusal, an interrupt and a lost supervisor. Each of these stops the watch before the last `finally`.
+- **Survives:** replacing that `finally`'s `watch.stop()` with `pass`.
+- **Scenario:** a pass raises. `drive.lock` is released while the thread still runs, so it can write the record or send a notice beside the next driver. The outcome of a notice in progress is also lost.
+- **Fix:** add a `RuntimeError` case to the lifecycle tests and assert that `stop` comes before `unlock`.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r16 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-tests-r16 · finding [open] (reviewer: in scope) · A seeded watch is never tested with a selection, so a first quiet pass that counts batches outside it passes
+
+**l-tests-r16: a seeded watch is never tested with a selection of batches** (`session_watch.py:272`), `in`: `seed` is new.
+- **Wrong:** the selection test runs a full pass, which sets the counted batches itself. The seeded quiet-pass test selects nothing.
+- **Survives:** ignoring `named` in `offline_flights`.
+- **Scenario:** `drive b2` starts with no record and its first pass is quiet. The line says "in flight 1" but its groups also count b1, which breaks R3.
+- **Fix:** repeat the seeded quiet-pass test with two batches and `b2` selected.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r17 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-tests-r17 · finding [open] (reviewer: in scope) · No test publishes one batch twice before a tick or changes counted on a carried one: a new session there can be dropped unseen
+
+**l-tests-r17: the new sessions and count of a repo that was not read are only partly tested** (`session_watch.py:399`, `activity.py:352`), `in`: both merges are new.
+- **Wrong:** `test_two_publications_before_a_tick_are_merged_per_repo` never publishes the same batch twice.
+- **Survives:**
+  - dropping the second publication's sessions for a batch already waiting to be taken
+  - not updating `counted` for a carried batch
+- **Scenario:** a pass publishes a batch, then starts another session for it before the next tick while its repo is carried. The new session is not watched until a later pass, so its question gets no notice.
+- **Fix:** publish one batch twice before a tick, the second time unread, with a conflict session and another `counted`. Assert both on the record.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r18 created=2026-12-29T16:17:25+00:00 state=open review_scope=in -->
+### l-tests-r18 · finding [open] (reviewer: in scope) · An alert command whose thread cannot start has no test: counting it as run passes, and the alarm is lost
+
+**l-tests-r18: an alert command whose thread cannot start has no test** (`session_watch.py:722`, `:805`), `in`: the `dropped` state is new.
+- **Wrong:** `test_a_sender_thread_that_cannot_start_is_an_undelivered_notice` covers only the send.
+- **Survives:** recording a command that never started as run.
+- **Scenario:** the host is short of threads during an escalation with a lost orchestrator. The command never ran but counts as run for that level, so the operator's last alarm is lost.
+- **Fix:** fail the thread start for the alert job only. Assert one warning, `alerted` still unset, and one run on a later tick.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-2 created=2026-12-29T16:17:25+00:00 -->
+### lens-review-2 · review · lens review: 21 new findings in scope, all fixed; one out of scope
+
+Findings: l-docs-accuracy-r10, l-docs-accuracy-r11, l-docs-accuracy-r12, l-docs-accuracy-r13, l-errors-r13, l-errors-r14, l-errors-r15, l-errors-r16, l-errors-r17, l-errors-r18, l-security-r3, l-simplicity-r13, l-simplicity-r14, l-simplicity-r15, l-simplicity-r16, l-tests-r12, l-tests-r13, l-tests-r14, l-tests-r15, l-tests-r16, l-tests-r17, l-tests-r18. The first issue of this review was abandoned after its fix check named a change outside its findings; five fresh reviewers then answered every earlier finding as fixed, except l-errors-r2, which came back as l-errors-r13. LensFixCheckTwo confirmed the 21 as fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: The pages and the skill say a quiet pass renders no page, but it now writes the Batches and Backlog pages after a wait or notice changed
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-triage.md still says every card's dwell line ends in "waits for ...", which the facts replace for a batch in flight
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: The fr-triage skill and its two copies still say SIGKILL after 10 s; the supervisor now waits 80 s
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: The docs promise that a question's text never reaches the pages, but a cloud session's text is still shown on the Backlog
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: herdr-control-sessions.md says fr has no capture of omp's screen and cannot see a draft, against its own new section and the code
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: The fact table and the text disagree on a failed read, and the five-minute limit after which a fact becomes unknown is not documented
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: shape.md shows the notice thread saving the outcome and running the alert before waking the watcher; the watcher saves it and starts the alert as a later job
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: fr-wave-driver.md says drive status always lists each batch's activity, but with another host's lease it only names that host
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: The two guides describe activity.py, session_watch.py, supervise.py and the alert setting without covering those files, so fr docs check will not flag them
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: A failed save while settling a cut intent at the driver's start leaves `sending` set, so that wait gets no further notice or alert until a restart
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r10 -->
+### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: One unreadable terminal makes session_notes raise and discards the statuses already read for every other session on the pages
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r11 -->
+### l-errors-r11-resolved · finding [fixed] · resolves l-errors-r11: The shape's sequence diagram says the notice thread saves the outcome and runs the alert, but the watcher's next tick does the save and starts the alert
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r12 -->
+### l-errors-r12-resolved · finding [fixed] · resolves l-errors-r12: When the save of the last notice's outcome fails at the stop, stop() ignores it: the warning says no notice goes out, or nothing at all when that cause was already said, and the "last notice's outcome was not saved" branch can no longer run
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: A runner that fails to load is skipped silently by the watch, with its reason cached and never retried
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: A non-HcError failure before the send is recorded as unsure, so a notice that was never typed is not sent again at its level
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: Watch warnings are never re-armed after a success, so later alert failures are silent, while a failed save warns on every tick because of its random temp name
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: Notice reasons for a timeout or a missing hc read "(error)" or "(None)" and hide the cause
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: The breakdown never says that no session was read for five minutes and shows old waits as current
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: A session watch thread that cannot start raises out of _run_driver and ends the driver
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: A failed page write on a pass clears pages_owed, so later quiet passes do not write the pages again
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: The free-text `where` label reaches the orchestrator's prompt, the alert command and the terminal with newlines and control characters intact, so a worker can forge lines in fr's notice
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: SessionWatch.tick does seven jobs in one 60-line try with four linked locals, and _finish repeats its settle-save-say sequence
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r10 -->
+### l-simplicity-r10-resolved · finding [fixed] · resolves l-simplicity-r10: _owes_from calls idle_session with a year-9999 clock and a made-up status, then adds the threshold back, instead of a shared owed-since function
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r11 -->
+### l-simplicity-r11-resolved · finding [fixed] · resolves l-simplicity-r11: The operator-waits scenario fixture holds two copies of its setup, one per phase, and _until is copied into three test files
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r12-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r12 -->
+### l-simplicity-r12-resolved · finding [fixed] · resolves l-simplicity-r12: The shape file's sequence diagram says the notice thread saves the outcome and runs the alert, but the watcher does the saving and starts a second thread
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: counted_ids re-implements drive_pass's in-flight rule, and the executor infers unstarted dispatches from a counter; return the id set on Pass
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: SessionWatch._read has an unreachable reader-load fallback that would load a runner in the watcher thread, against the recorded decision
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: Half of _closing is always true, since its only caller already requires a closeout or archive-conflict item
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: session_reader and orchestrator_alerter are parallel copies that give SessionWatch two loaders and two caches for one runner
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: The carried-repo flight merge rule is written twice, in session_watch._merged and activity._flown
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: Four builders describe the same wait, and notice_text rebuilds the tab and command wording instead of using locator
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: _completed_facts looks itself up in _FACTS and reruns every function above it, so table order is hidden logic
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: Misleading leftovers: a false import-cycle comment, the misnamed _never, a duplicate status set with a dead check, and two WorkItem builders
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The driver's own wiring of the alert command, and its run in the watcher's thread, have no test: dropping it leaves the tests green
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r10 -->
+### l-tests-r10-resolved · finding [fixed] · resolves l-tests-r10: No notice test uses two runners, so choosing the wrong runner's alerter passes
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r11-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r11 -->
+### l-tests-r11-resolved · finding [fixed] · resolves l-tests-r11: operator-waits.sh runs no driver pass, though the spec says it covers a quiet pass
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Nothing tests that publish_pass marks unread, carried and refused repos as unread, so R4's rule can break unseen
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: No test has a shell in front while hc still reports an agent: without the foreground check a notice is typed into a shell
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: No test has a multi-line omp draft with a blank first row: a first-row-only check would type over it
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: Ages without a runner time are tested only at the first look: an age that resets on every tick passes
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: A notice outcome saved by stop(), and an alerter or alert command that raises, have no test
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: A block without a reason, a changed reason and which ended waits the cap keeps are untested
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: The finished labelled terminal test never reaches its branch, because the fake ls hides finished terminals
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: Nothing tests that a changed notice outcome makes a quiet pass rewrite the pages
+
+Fixed before 5c6d7c89c0; confirmed by the second review's prior-findings answer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: fr-triage.md gives `waits for tester 45m` as a card's dwell line, which no card can show; the code prints `waits for you 45m`
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r11 -->
+### l-docs-accuracy-r11-resolved · finding [fixed] · resolves l-docs-accuracy-r11: fr-wave-driver.md says a quiet pass prints what the sessions do and writes the pages after a wait changed, also for the cloud driver, which has no session watch and does neither
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r12 -->
+### l-docs-accuracy-r12-resolved · finding [fixed] · resolves l-docs-accuracy-r12: AGENTS.md says no page holds a session's text, but the Backlog shows a blocked cloud session's text, as the user pages now say
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-docs-accuracy-r13 -->
+### l-docs-accuracy-r13-resolved · finding [fixed] · resolves l-docs-accuracy-r13: dispatch-lifecycle.md leaves out how a SessionObserver reports the sessions it could not read (Observations.unread, or raising), so a runner written from it fails without a cause
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r13 -->
+### l-errors-r13-resolved · finding [fixed] · resolves l-errors-r13: The Backlog page drops the notes of a failed session read: with hc down and no activity record it shows no wait and no note, and with a record it gives no cause (same as l-errors-r2)
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r14 -->
+### l-errors-r14-resolved · finding [fixed] · resolves l-errors-r14: With --once --yes, a failed save of a sent notice's outcome is ignored by stop(): the only warning says no notice goes out, and the next start calls the delivered notice unsure
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r15-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r15 -->
+### l-errors-r15-resolved · finding [fixed] · resolves l-errors-r15: pages_owed is only in memory, so a driver restart before the next pass forgets it and quiet passes leave an ended or changed wait wrong on the pages
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r16-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r16 -->
+### l-errors-r16-resolved · finding [fixed] · resolves l-errors-r16: A failed publish command counts as a written page, so later quiet passes do not try again and the published board lacks the new wait
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r17-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r17 -->
+### l-errors-r17-resolved · finding [fixed] · resolves l-errors-r17: An alert command that cannot start is reported without the cause, and one that exits 0 but prints a non-UTF-8 byte raises UnicodeDecodeError and is reported as failed
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r18-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-errors-r18 -->
+### l-errors-r18-resolved · finding [fixed] · resolves l-errors-r18: A run step that can no longer be read is kept and shown as current, with no read time, because read_step swallows every error and step_read_at is never shown
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-29T16:17:25+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: A failed `publish` command still prints its full arguments, secrets included, to the console; only the new `alert` path names just the program and exit code (same as l-security-r2)
+
+`run_publish` and its warning existed before this change, which does not alter them. A failed `publish` command prints its full arguments to the console; the new `alert` command names only its program and exit code.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r13-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r13 -->
+### l-simplicity-r13-resolved · finding [fixed] · resolves l-simplicity-r13: A driver restart forgets that the pages are owed: pages_owed starts False and _found_lost bypasses _commit, so quiet passes leave an open wait or an unsure notice off the pages until the next pass that is not quiet
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r14-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r14 -->
+### l-simplicity-r14-resolved · finding [fixed] · resolves l-simplicity-r14: The notice times are written twice: _NEXT hard-codes "reminder at 5m" and "escalation at 15m" beside LEVEL_AFTER, so changing the rule makes the notice text false
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r15-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r15 -->
+### l-simplicity-r15-resolved · finding [fixed] · resolves l-simplicity-r15: read_step rewrites drift.branch_cursors, and one unrelated run file that is not YAML hides the step of the batch
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r16-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-simplicity-r16 -->
+### l-simplicity-r16-resolved · finding [fixed] · resolves l-simplicity-r16: Unread sessions travel in a hidden attribute of the Observations dict subclass, so a runner or wrapper that returns the typed plain dict drops them with no warning
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r12-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r12 -->
+### l-tests-r12-resolved · finding [fixed] · resolves l-tests-r12: The run's step is tested only under the repo placement, which the batch engine refuses: reading it wrongly under quiet or stealth passes
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r13-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r13 -->
+### l-tests-r13-resolved · finding [fixed] · resolves l-tests-r13: The guards that keep a watch failure from ending the driver have no test, and the test named for an exception in tick raises none there
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r14-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r14 -->
+### l-tests-r14-resolved · finding [fixed] · resolves l-tests-r14: Nothing tests when an idle close-out session owes work, so one that never shows as stalled passes
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r15-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r15 -->
+### l-tests-r15-resolved · finding [fixed] · resolves l-tests-r15: No test stops the watch when the driver ends by an unexpected error: the thread may outlive drive.lock unseen
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r16-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r16 -->
+### l-tests-r16-resolved · finding [fixed] · resolves l-tests-r16: A seeded watch is never tested with a selection, so a first quiet pass that counts batches outside it passes
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r17-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r17 -->
+### l-tests-r17-resolved · finding [fixed] · resolves l-tests-r17: No test publishes one batch twice before a tick or changes counted on a carried one: a new session there can be dropped unseen
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r18-resolved created=2026-12-29T16:17:25+00:00 state=fixed resolves=l-tests-r18 -->
+### l-tests-r18-resolved · finding [fixed] · resolves l-tests-r18: An alert command whose thread cannot start has no test: counting it as run passes, and the alarm is lost
+
+Fixed before 5c6d7c89c0; confirmed by LensFixCheckTwo, round 2.
