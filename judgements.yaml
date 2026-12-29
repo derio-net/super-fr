@@ -59154,6 +59154,21 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: premerge-ops-coverage
+  title: Require tracked operations for manual pre-merge verification
+  ids:
+  - super-fr#2307
+  rationale: 'Fix #2307 for planned and debug runs. Cover row-to-op evidence, reasoned opt-out and refreshing
+    a gate after delivery edits. Use #2296 as the regression case, never operate on its real PR or release
+    its hold. Coordinate shared skill edits with #2322 and delivery edits with #2337; preserve the independent
+    CI evidence contract. Leave the PR draft; do not approve or merge.'
+  order: 3
+  wave: 40
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
