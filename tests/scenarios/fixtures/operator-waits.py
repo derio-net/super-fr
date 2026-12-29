@@ -12,7 +12,9 @@ Run with `walk`, it drives the INSTALLED fr's session watch (spec
 2026-12-batch-operator-wait-alerts R1-R7, R17) through its seam: a clock this file sets, no
 thread, the `herdr-core` runner reading the stub. `notices` and `after-kill` do the same with
 notices to the orchestrator (R9-R17); `notices` ends killed between a saved intent and its
-send, and `after-kill` starts from what it left. No real hc, harness or forge runs.
+send, and `after-kill` starts from what it left. `drive-world` writes what the installed `fr
+triage batch drive` reads (the stub hc's terminals, the scope's files, the stub forge's world),
+and `drive-check` reads what it did. No real hc, harness or forge runs.
 """
 
 from __future__ import annotations
@@ -343,10 +345,10 @@ def _flights(published_at: datetime, **forge: dict):  # noqa: ANN202 - the insta
     )
 
 
-def _worker(bid: str, phase: str, at: datetime, address: str) -> dict:
+def _worker(bid: str, phase: str, at: datetime, address: str, repo: str = REPO) -> dict:
     from fr_herdr.runner import agent_name
 
-    item = f"{REPO}/run/batch-{bid}"
+    item = f"{repo}/run/batch-{bid}"
     return {
         "address": address, "name": agent_name(item), "item": item,
         "where": f"drive-wave-1 / batch-{bid}", "phase": phase, "ms": _ms(at),
@@ -533,6 +535,64 @@ def _calls() -> list[str]:
     return path.read_text().splitlines() if path.exists() else []
 
 
+# ------------------------------------------------------------------ the installed drive
+
+DRIVE_REPO = "derio-net/super-fr"  # the one repo of the stub forge's captures
+DRIVE_JUDGEMENTS = """\
+schema: 9
+tiers: [{n: 1, title: Now}]
+issues:
+  super-fr#1074: {tier: 1}
+batches:
+  - id: asks
+    title: asks
+    ids: ["super-fr#1074"]
+    wave: 1
+    events:
+      - {kind: dispatch, at: 2026-10-07T05:00:00Z, runner: herdr-core, handle: t11,
+         branch: feat/batch-asks}
+"""
+
+
+def drive_world(state_dir: str, bare: str, config: str) -> None:
+    """One batch with an open pull request, whose session has waited for 16 minutes; the
+    orchestrator labelled for the scope; and `scope.yaml` with the `alert` command."""
+    from fr.triage import scope_config
+    from fr.triage.model import Scope
+
+    sid = scope_config.scope_id(Scope(kind="repo", target=DRIVE_REPO))
+    asked = datetime.now(UTC) - timedelta(minutes=16)
+    worker = _worker("asks", "question", asked, "t11", DRIVE_REPO)
+    shell = {"address": "t0", "capture": "shell.json"}
+    _save({"terminals": [worker], "others": [_orchestrator(sid), shell]})
+    state = Path(state_dir)
+    alerts = str(state / "alert.log")
+    argv = [sys.executable, "-c", ALERT_CODE, alerts, "{level}", "{count}", "{text}"]
+    (state / "scope.yaml").write_text(json.dumps({"alert": argv}))
+    (state / "judgements.yaml").write_text(DRIVE_JUDGEMENTS)
+    pr = {"branch": "feat/batch-asks", "draft": False, "labels": [], "merged": False}
+    world = {"bare": bare, "config": config, "label_defined": True, "pr": pr,
+             "labels_made": ["ready-fr"], "issue_labels": [], "comments": [],
+             "pending": []}  # fmt: skip
+    Path(os.environ["FAKE_FORGE"]).write_text(json.dumps(world))
+
+
+def drive_check(state_dir: str) -> None:
+    """One escalation to the orchestrator and one run of the alert command, over every pass;
+    the worker's terminal got no call but `get`."""
+    texts = [s["text"] for s in _state().get("sent", []) if s["to"] == "t5"]
+    if len(texts) != 1 or "- asks (" not in texts[0] or "escalation." not in texts[0]:
+        raise SystemExit(f"FAIL: not one escalation: {_state().get('sent')}")
+    runs = (Path(state_dir) / "alert.log").read_text()
+    if runs != "escalation 1 asks\n":
+        raise SystemExit(f"FAIL: the alert command of scope.yaml: {runs!r}")
+    worker = _state()["terminals"][0]
+    for line in _calls():
+        verb, _, ref = line.partition(" ")
+        if ref in (worker["address"], worker["name"]) and verb != "get":
+            raise SystemExit(f"FAIL: the worker got `{line}`")
+
+
 # ------------------------------------------------------------------ the live walk's driver
 
 
@@ -571,7 +631,10 @@ def names() -> None:
 if __name__ == "__main__":
     modes = {"walk": walk, "notices": notices, "after-kill": after_kill}
     modes |= {"live-watch": live_watch, "names": names}
+    drives = {"drive-world": drive_world, "drive-check": drive_check}
     if sys.argv[1:2] and sys.argv[1] in modes and len(sys.argv) == 2:
         modes[sys.argv[1]]()
+    elif sys.argv[1:2] and sys.argv[1] in drives:
+        drives[sys.argv[1]](*sys.argv[2:])
     else:
         hc(sys.argv[1:])

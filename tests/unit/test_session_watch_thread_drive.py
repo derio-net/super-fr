@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import re
+import sys
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -22,7 +24,8 @@ from fr.triage import activity, pacing_state, session_watch
 from fr.triage.pacing_state import PacingState
 from fr.triage.probe import issues_probe
 from fr.triage.session_watch import SessionWatch
-from fr_dispatch.protocols import SessionObservation
+from fr.triage.wave_driver import WaveDriver
+from fr_dispatch.protocols import AlertDelivery, SessionObservation
 
 from tests.unit.test_session_watch import _until
 from tests.unit.test_session_watch_drive import ASKS, WORKS, Observing
@@ -177,6 +180,118 @@ def test_an_essential_only_pass_shows_the_wait(
     assert "essential-only pass" in " ".join(out.split()), out
     assert _summaries(out) == ["in flight 1 (1 wait for your answer, longest 7m)"], out
     assert (rig.boards, rig.pages) == (0, 0)
+
+
+# ------------------------------------------------------------------ the alert command (R15)
+
+LATE = replace(ASKS, changed_at=NOW - timedelta(minutes=16))
+
+
+def _lost(monkeypatch: pytest.MonkeyPatch, observing: Observing) -> None:
+    gone = AlertDelivery("undelivered", "no live terminal is labelled")
+    monkeypatch.setattr(observing, "alert_orchestrator", lambda scope_id, text: gone)
+
+
+def test_the_looping_drive_runs_the_scopes_alert_command_once_for_an_escalation(
+    tmp_path: Path, world: World, checkout: DriveCheckout, observing: Observing, monkeypatch: Any
+) -> None:
+    """l-tests-r1: `scope.yaml`'s own command, through the driver's wiring and the thread."""
+    ran = tmp_path / "alert.log"
+    code = "import sys; open(sys.argv[1], 'a').write(' '.join(sys.argv[2:]) + '\\n')"
+    argv = [sys.executable, "-c", code, str(ran), "{level}", "{count}"]
+    (tmp_path / "scope.yaml").write_text(json.dumps({"alert": argv}), "utf-8")
+    _pr_open(world, tmp_path)
+    rig = _rig(monkeypatch, world, Meter())
+    _lost(monkeypatch, observing)
+    observing.seen[B1] = LATE
+    alerted: list[bool] = []
+
+    def was_alerted() -> bool:
+        waits = activity.load(tmp_path)[0].batches["b1"].waits
+        return ran.exists() and [w.alerted for w in waits] == ["escalation"]
+
+    def nap(seconds: float) -> None:
+        alerted.append(_until(was_alerted))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", nap)
+
+    _, out = rig.drive(tmp_path)
+
+    assert alerted == [True], out
+    assert ran.read_text() == "escalation 1\n"
+    assert "alert command" not in out, out
+
+
+def test_a_scope_file_broken_while_the_drive_runs_is_one_warning_that_quotes_nothing(
+    tmp_path: Path, world: World, checkout: DriveCheckout, observing: Observing, monkeypatch: Any
+) -> None:
+    """l-tests-r1: the file's own error quotes the value it refuses, which may be a secret."""
+    secret = "hook-token-5f2c"
+    _pr_open(world, tmp_path)
+    rig = _rig(monkeypatch, world, Meter())
+    _lost(monkeypatch, observing)
+    log = tmp_path / "drive.log"
+    warned: list[bool] = []
+
+    def nap(seconds: float) -> None:
+        (tmp_path / "scope.yaml").write_text(f"alert: {{token: {secret}}}\n", "utf-8")
+        observing.seen[B1] = LATE
+        warned.append(_until(lambda: "the alert command was not read" in log.read_text("utf-8")))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", nap)
+
+    _, out = rig.drive(tmp_path)
+
+    warning = f"the alert command was not read: {tmp_path / 'scope.yaml'} is not usable"
+    assert warned == [True], out
+    assert (out.count(warning), log.read_text("utf-8").count(warning)) == (1, 1), out
+    assert secret not in out and secret not in log.read_text("utf-8")
+
+
+# ------------------------------------------------------------------ what a pass read (R4)
+
+
+@pytest.mark.parametrize("how", ["read", "carried", "no clone", "refused"])
+def test_only_a_repo_the_pass_read_replaces_what_the_watch_knows_of_it(
+    tmp_path: Path, world: World, checkout: DriveCheckout, observing: Observing, monkeypatch: Any,
+    how: str,
+) -> None:  # fmt: skip
+    """l-tests-r2: a pass that read the repo finds CI over, the PR ready and no session that
+    waits; one that carried it, had no clone of it or refused it knows nothing of either."""
+    _pr_open(world, tmp_path)
+    other = f"{REPO}/run/conflict-b1-1"
+    items = tuple(activity.Item(id=i, runner="fake", repo=REPO) for i in (B1, other))
+    forge = activity.Forge(read_at=NOW, head="sha-101", ci_running=True, queue="in train")
+    flight = activity.Flight(batch="b1", repo=REPO, forge=forge, items=items)
+    asked = activity.Seen(status="blocked", reason="question", changed_at=NOW, handle="t7")
+    published = activity.Published((flight,), frozenset({REPO}))
+    activity.save(tmp_path, activity.observe(activity.Record(), published, {other: asked}, NOW)[0])
+    if how == "refused":
+        world.config = {"queue": {"ci": "push", "release": "workflow"}}
+    if how == "no clone":
+        real = WaveDriver.snapshot
+
+        def snapshot(driver: WaveDriver, *args: Any, **kw: Any) -> Any:
+            driver.checkout_paths = {}  # the repo left the scope at the start and is back
+            return real(driver, *args, **kw)
+
+        monkeypatch.setattr(WaveDriver, "snapshot", snapshot)
+    rig = _rig(monkeypatch, world, Meter())
+    if how == "carried":
+        _settled(tmp_path, rig, digest="the judgements of another pass")
+
+    _, out = rig.drive(tmp_path)
+
+    assert rig.collects == [frozenset() if how == "carried" else None], out
+    entry = activity.load(tmp_path)[0].batches["b1"]
+    knows = (entry.flight.forge.ci_running, entry.flight.forge.queue)
+    if how == "read":
+        assert knows == (False, "ready") and not activity.open_waits(entry), out
+    else:
+        assert knows == (True, "in train"), out
+        assert [w.item for w in activity.open_waits(entry)] == [other], out
 
 
 def test_the_watch_works_through_a_pass_that_fails(

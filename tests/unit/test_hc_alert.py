@@ -55,6 +55,7 @@ class FakeHc:
         self.send_reply: dict[str, Any] = _capture("send-started-omp.json")
         self.send_error: _hc.HcError | None = None
         self.after_get: dict[str, list[dict[str, Any]]] = {}  # later answers of one get
+        self.since_ls: dict[str, dict[str, Any] | None] = {}  # what changed after `ls` answered
 
     def add(
         self,
@@ -81,10 +82,15 @@ class FakeHc:
                 "terminals": [
                     {"address": a, "name": i.get("name"), "state": i["state"]}
                     for a, i in self.terms.items()
-                    if i["state"] == "live" and i.get("labels", {}).get(key) == value
+                    if i.get("labels", {}).get(key) == value
                 ]
             }
         if verb == "get":
+            if args[1] in self.since_ls:
+                now = self.since_ls[args[1]]
+                if now is None:
+                    raise _envelope("error-not-found.json")
+                return now
             later = self.after_get.get(args[1])
             if later and sum(c[:2] == ["get", args[1]] for c in self.calls) > 1:
                 return later.pop(0)
@@ -132,6 +138,24 @@ def test_the_one_labelled_terminal_is_the_target(
     got = hc_alert.alert(SCOPE, TEXT)
     assert (got.outcome, got.terminal, got.note) == ("delivered", "t5", None)
     assert hc.sends() == [["send", "t5", TEXT, "--if", "idle"]]
+
+
+@pytest.mark.parametrize(
+    ("capture", "screen"),
+    [("omp-ready.json", "omp-done.txt"), ("omp-working.json", "omp-working.txt")],
+)
+def test_a_shell_in_front_gets_nothing_while_hc_still_reports_the_agent(
+    hc: FakeHc, capture: str, screen: str
+) -> None:
+    """omp exited and left its last status and its empty box: a send would run the notice as
+    a command line, and `--if idle` would not stop it."""
+    hc.add("t5", capture, screen=screen, fr_orchestrator=SCOPE)
+    shell = _capture("shell.json")
+    hc.terms["t5"].update(foreground=shell["foreground"], pid=shell["pid"])
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert (got.outcome, got.terminal) == ("undelivered", None)
+    assert got.reason is not None and "no coding agent" in got.reason
+    assert hc.verbs("t5") == {"get"}
 
 
 def test_a_label_of_another_scope_is_not_the_target(
@@ -245,6 +269,7 @@ def test_a_labelled_terminal_that_carries_a_batch_item_is_never_the_target(
         ("omp", "omp-question.txt", True),  # blank with a form open: the status decides
         ("omp", "omp-draft-box.txt", False),
         ("omp", "omp-draft.txt", False),
+        ("omp", "omp-draft-second-row.txt", False),  # it starts with a newline: row 1 is blank
         ("omp", "omp-prediction.txt", False),  # its prediction reads as text: never typed over
         ("omp", "omp-ready.txt", None),  # omp 19.7's hint, the same
         ("claude", "claude-empty-box.txt", True),
@@ -259,6 +284,13 @@ def test_a_labelled_terminal_that_carries_a_batch_item_is_never_the_target(
 )
 def test_input_empty_says_yes_no_or_unknown(harness: str, screen: str, empty: bool | None) -> None:
     assert hc_session.input_empty(harness, _screen(screen)) is empty
+
+
+def test_a_draft_row_that_starts_far_in_is_unknown_never_an_empty_box() -> None:
+    screen = _screen("omp-draft-second-row.txt")
+    assert screen.count("\n my draft\n") == 1
+    indented = screen.replace("\n my draft\n", "\n     my draft\n")
+    assert hc_session.input_empty("omp", indented) is None
 
 
 def test_a_screen_with_no_box_is_unknown() -> None:
@@ -482,12 +514,23 @@ def test_a_labelled_terminal_that_cannot_be_read_is_undelivered_never_skipped(
     assert got.reason is not None and "t6" in got.reason
 
 
-def test_a_finished_labelled_terminal_is_passed_over(
-    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_finished_labelled_terminal_is_passed_over(hc: FakeHc) -> None:
     hc.add("t5", "finished.json", fr_orchestrator=SCOPE)
     hc.add("t6", "omp-done.json", screen="omp-done.txt", fr_orchestrator=SCOPE)
     got = hc_alert.alert(SCOPE, TEXT)
+    assert (got.outcome, got.terminal, got.note) == ("delivered", "t6", None)
+    assert hc.verbs("t5") == set()  # the listing already said so
+
+
+@pytest.mark.parametrize("how", ["finished", "removed"])
+def test_a_labelled_terminal_that_ends_after_the_listing_is_passed_over(
+    hc: FakeHc, how: str
+) -> None:
+    hc.add("t5", "omp-done.json", screen="omp-done.txt", fr_orchestrator=SCOPE)
+    hc.add("t6", "omp-done.json", screen="omp-done.txt", fr_orchestrator=SCOPE)
+    hc.since_ls["t5"] = _capture("finished.json") if how == "finished" else None
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert hc.verbs("t5") == {"get"}
     assert (got.outcome, got.terminal, got.note) == ("delivered", "t6", None)
 
 

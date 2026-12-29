@@ -115,6 +115,16 @@ def test_a_wait_line_names_its_reason_and_age_and_at_least_without_a_runner_time
     )
 
 
+def test_an_age_without_a_runner_time_goes_on_while_the_status_stays() -> None:
+    """Classic herdr and the cloud give no time: each look keeps the first one's."""
+    record = _start(reads={ITEM: _seen("idle")})
+    for minute in (5, 10):
+        record, _ = _observe(record, {ITEM: _seen("idle")}, _at(minute))
+    assert act.fact_line(act.headline(record.batches["a"], _at(10)), _at(10)) == "idle ≥10m"
+    record, _ = _observe(record, {ITEM: _seen("working")}, _at(12))
+    assert act.fact_line(act.headline(record.batches["a"], _at(13)), _at(13)) == "working ≥1m"
+
+
 def test_stalled_is_idle_past_the_time_the_session_owes_work() -> None:
     item = act.Item(id=ITEM, role="batch", owes_from=_at(30))
     record = _start(_flight(items=(item,)), reads={ITEM: _seen("idle", _at(-1))})
@@ -229,6 +239,17 @@ def test_a_new_status_time_is_a_second_question_with_its_own_age() -> None:
     assert wait.start == _at(1)
 
 
+def test_a_question_that_became_a_permission_prompt_is_another_wait() -> None:
+    """The runner may give both one time: the reason is part of a wait's identity."""
+    record = _start(reads={ITEM: _asks(T0)})
+    record, changes = _observe(record, {ITEM: _asks(T0, reason="permission")}, _at(1))
+    assert [(c.how, c.wait.reason) for c in changes] == [
+        ("ended", "question"),
+        ("opened", "permission"),
+    ]
+    assert changes[0].wait.ended == "another question"
+
+
 def test_another_handle_is_a_replacement() -> None:
     record = _start(reads={ITEM: _asks(T0)})
     record, changes = _observe(record, {ITEM: _asks(T0, handle="t9")}, _at(1))
@@ -259,7 +280,13 @@ def test_a_runner_that_cannot_be_reached_ends_nothing() -> None:
 
 @pytest.mark.parametrize(
     ("status", "how"),
-    [("working", "working"), ("idle", "idle"), ("done", "done"), ("absent", "gone")],
+    [
+        ("working", "working"),
+        ("idle", "idle"),
+        ("done", "done"),
+        ("absent", "gone"),
+        ("blocked", "blocked, reason unknown"),  # an error, or a block that names no kind
+    ],
 )
 def test_a_positive_read_ends_the_wait_with_its_reason(status: str, how: str) -> None:
     record = _start(reads={ITEM: _asks(T0)})
@@ -312,8 +339,9 @@ def test_ended_waits_are_capped_at_twenty_per_batch() -> None:
     for n in range(1, 30):
         record, _ = _observe(record, {ITEM: _asks(_at(n))}, _at(n))
     waits = record.batches["a"].waits
-    assert sum(w.ended is not None for w in waits) == act.ENDED_KEPT == 20
-    assert sum(w.ended is None for w in waits) == 1
+    assert act.ENDED_KEPT == 20
+    assert [w.start for w in waits if w.ended is not None] == [_at(n) for n in range(9, 29)]
+    assert [w.start for w in waits if w.ended is None] == [_at(29)]
 
 
 # ------------------------------------------------------------------ breakdown (R3)
