@@ -13,6 +13,7 @@ from fr.epic.model import EpicError
 from tests.unit.epic_helpers import (
     EPIC,
     add_entries,
+    charted,
     decision,
     git_repo,
     write_epic,
@@ -187,3 +188,78 @@ def test_the_ready_check_is_a_group_of_not_ready_problems(repo: Path) -> None:
     write_spec(repo, "2026-10-01-a", "demo#S1", archived=True)
     assert check_epic(repo, "demo", ready_for="S2") == []
     assert [p.code for p in check_epic(repo, "demo", ready_for="S9")] == ["not-ready"]
+
+
+# --- relationships across charts (spec 2026-12-batch-epic-relationships R4, R8) -------------
+
+OBSERVE = EPIC.replace("| S2 | second | |", "| S2 | second | #22 |")
+BACK = "| L1 | needs | S1 | epic:demo#S1 | Back. | D1 |\n"
+
+
+@pytest.mark.parametrize(
+    ("rows", "others", "code"),
+    [
+        ("| L1 | needs | S2 | epic:gone#S1 | Why. | D1 |\n", {}, "relationship-target-missing"),
+        (
+            "| L1 | needs | S2 | epic:observe#S9 | Why. | D1 |\n",
+            {"observe": OBSERVE},
+            "relationship-child-missing",
+        ),
+        (
+            "| L1 | related | | epic:observe | Why. | |\n",
+            {"observe": "no front matter\n"},
+            "relationship-target-unreadable",
+        ),
+        (
+            "| L1 | needs | S1 | epic:observe#S1 | Why. | D1 |\n",
+            {"observe": charted(OBSERVE, BACK)},
+            "relationship-cycle",
+        ),
+        (
+            "| L1 | part-of | | epic:observe | Why. | |\n",
+            {"observe": charted(OBSERVE, "| L1 | part-of | | epic:demo | Back. | |\n")},
+            "overview-cycle",
+        ),
+    ],
+)
+def test_check_refuses_each_broken_reference_and_cycle(
+    repo: Path, rows: str, others: dict[str, str], code: str
+) -> None:
+    write_epic(repo, text=charted(EPIC, rows))
+    for slug, text in others.items():
+        write_epic(repo, slug, text)
+    assert _codes(repo) == [code]
+
+
+def test_check_refuses_a_chart_that_lacks_a_child_another_chart_names(repo: Path) -> None:
+    write_epic(repo, "observe", charted(OBSERVE, "| L1 | needs | S1 | epic:demo#S2 | It. | D1 |\n"))
+    assert _codes(repo) == []
+    without = repo / "edited" / "demo.md"
+    without.parent.mkdir()
+    without.write_text(EPIC.replace("| S2 | second | | S1 | The second. |\n", ""))
+    problems = check_epic(repo, "demo", path=without)
+    assert [p.code for p in problems] == ["relationship-named-child-missing"]
+    assert "observe#L1" in problems[0].message
+
+
+class _States:
+    def __init__(self, states: dict[str, str]) -> None:
+        self.states = states
+
+    def state(self, ref: str):  # type: ignore[no-untyped-def]
+        return self.states.get(ref)
+
+
+def test_ready_holds_the_child_a_binding_row_names_after_its_own_reasons(repo: Path) -> None:
+    rows = "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n"
+    write_epic(repo, text=charted(EPIC, rows))
+    write_epic(repo, "observe", OBSERVE)
+    issues = _States({"#22": "open"})
+    problems = check_epic(repo, "demo", ready_for="S2", issues=issues)
+    assert [p.message for p in problems] == [
+        "S2 needs S1 (first) is not delivered",
+        "L1: S2 needs observe#S2 (Reads its contract.): it is not delivered",
+    ]
+    assert check_epic(repo, "demo", ready_for="S1", issues=issues) == []
+    write_spec(repo, "2026-10-01-a", "demo#S1", archived=True)
+    assert check_epic(repo, "demo", ready_for="S2", issues=_States({"#22": "closed"})) == []

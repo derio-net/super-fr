@@ -25,13 +25,14 @@ from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import STEALTH, outside_repo
 from fr.commands.common import resolve_repo_root
 from fr.epic import publish
-from fr.epic.check import check_epic, check_spec_links, load_epic
+from fr.epic.check import check_epic, check_spec_links, checkout_charts, load_epic
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
 from fr.epic.intake import (
     ForgeIssues,
     child_of,
     judged_offline,
+    landed,
     landed_view,
     run_intake,
     work_on,
@@ -129,12 +130,14 @@ def check_cmd(
     try:
         slugs = [slug] if slug is not None else _live_slugs(root)
         found: list[str] = []
+        charts = checkout_charts(root)
         for name in slugs:
             problems = check_epic(
                 root,
                 name,
                 ready_for=ready,
                 issues=_issues(root, offline) if ready is not None else None,
+                charts=charts,
             )
             if not offline and not any(p.code == "structure" for p in problems):
                 try:
@@ -174,7 +177,7 @@ def child_cmd(
     root = resolve_repo_root()
     try:
         view = landed_view(root, fetch=not no_fetch)
-        child = child_of(root, issue, _hosts.origin_slug(root), view)
+        child = child_of(root, issue, _hosts.origin_slug(root), landed(root, view))
         work = work_on(root, child, view) if child is not None else None
     except (EpicError, SettingsError) as e:
         _die(str(e))

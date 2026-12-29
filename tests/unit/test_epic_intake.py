@@ -13,7 +13,7 @@ from fr.epic.intake import run_intake
 from fr.run.model import load_run_state
 from typer.testing import CliRunner
 
-from tests.unit.epic_helpers import EPIC, write_epic, write_spec
+from tests.unit.epic_helpers import EPIC, charted, write_epic, write_spec
 from tests.unit.epic_root_repos import (
     CLOSED_REL,
     EPIC_REL,
@@ -579,3 +579,80 @@ def test_a_live_spec_with_a_malformed_key_stops_intake(tmp_path: Path, forge: Fa
     _land(tmp_path, root)
     result = _child(root, "11")
     assert result.exit_code == 2 and spec.name in result.output, result.output
+
+
+# --- a binding prerequisite in another chart (spec 2026-12-batch-epic-relationships R4) -----
+
+FREE = CHART.replace(f"| {REPO}#12 | S1 |", f"| {REPO}#12 | |")
+BOUND = charted(FREE, "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n")
+OBSERVE = EPIC.replace("| S2 | second | |", "| S2 | second | #22 |")
+
+
+def test_run_start_holds_a_child_on_what_landed_not_an_unlanded_edit(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    forge.add_issue(REPO, 22)
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", OBSERVE)
+    _commit(root)
+    _land(tmp_path, root)
+    write_epic(root, text=FREE)  # drops the row, and has not landed
+    held = _start(tmp_path, root, 12)
+    assert held.exit_code == 2, held.output
+    assert "L1: S2 needs observe#S2 (Reads its contract.): it is not delivered" in held.output
+    assert _start(tmp_path, root, 11).exit_code == 0
+
+
+def test_run_start_holds_a_child_whose_target_is_unknown(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    refusal, _ = run_intake(root, 12)
+    assert "there is no chart observe" in refusal
+
+
+def test_a_delivered_target_in_an_archived_chart_frees_the_child(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    forge.add_issue(REPO, 22, state="CLOSED")
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", OBSERVE, archived=True)
+    _commit(root)
+    _land(tmp_path, root)
+    refusal, notice = run_intake(root, 12)
+    assert not refusal and "epic: demo#S2" in notice
+
+
+def test_an_unreadable_closed_chart_holds_only_the_child_that_names_it(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", "no front matter\n", archived=True)
+    _commit(root)
+    _land(tmp_path, root)
+    assert run_intake(root, 11)[0] == ""
+    refusal, _ = run_intake(root, 12)
+    assert "chart observe cannot be read" in refusal
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_target_in_a_closed_chart_counts_as_any_other(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    fixture = placed(kind, tmp_path)
+    forge.add_issue(REPO, 22, state="CLOSED")
+    top = paths.epic_write_root(fixture.root)
+    commit_placement(
+        fixture,
+        {top / EPIC_REL: BOUND, top / "observe/epic.md": OBSERVE,
+         top / "observe/closed.yaml": "- epic: observe\n  closed: '2026-12-01'\n"},
+    )  # fmt: skip
+    refusal, notice = run_intake(fixture.root, 12)
+    assert not refusal and "epic: demo#S2" in notice
+    forge.issues[REPO, 22].state = "OPEN"
+    refusal, _ = run_intake(fixture.root, 12)
+    assert "L1: S2 needs observe#S2" in refusal

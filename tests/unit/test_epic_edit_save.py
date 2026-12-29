@@ -259,3 +259,23 @@ def test_save_raises_the_stamp_of_a_copy_that_holds_the_table(
     result = _fr(fixture, monkeypatch, "epic", "save", "demo")
     assert result.exit_code == 0, result.output
     assert fixture.show(fixture.rel(EPIC_REL)) == charted(EPIC, RELATED, stamp=2)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_save_refuses_to_drop_a_child_another_chart_names(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-batch-epic-relationships R8: the edited copy is judged among the others."""
+    from tests.unit.epic_helpers import charted
+
+    fixture = placed(kind, tmp_path)
+    _seeded(fixture, monkeypatch)
+    other = paths.epic_write_root(fixture.root) / "other" / "epic.md"
+    names = "| L1 | needs | S1 | epic:demo#S2 | Reads it. | D1 |\n"
+    commit_placement(fixture, {other: charted(EPIC, names)})
+    copy = _edit(fixture, monkeypatch)
+    copy.write_text(EPIC.replace("| S2 | second | | S1 | The second. |\n", ""))
+    _refused(fixture, monkeypatch, copy, "relationship-named-child-missing: other#L1")
+    copy.write_text(EPIC)
+    result = _fr(fixture, monkeypatch, "epic", "save", "demo")
+    assert result.exit_code == 0, result.output

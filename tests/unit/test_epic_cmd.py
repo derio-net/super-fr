@@ -396,3 +396,33 @@ def test_close_refuses_while_a_sub_feature_is_undelivered(repo: Path) -> None:
     result = _invoke("close", "demo", "--offline", "--yes")
     assert result.exit_code == 2 and "S1" in result.output
     assert (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
+
+
+def test_check_of_every_live_chart_reads_the_charts_once(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.epic import check
+
+    _full(repo)
+    write_epic(repo, "observe")
+    add_entries(repo, "observe", decision("d1"), decision("d2"))
+    built: list[int] = []
+    real = check.charts_from
+    monkeypatch.setattr(check, "charts_from", lambda *a, **k: built.append(1) or real(*a, **k))
+    result = _invoke("check", "--offline")
+    assert result.exit_code == 0, result.output
+    assert "demo, observe ok" in result.output and built == [1]
+
+
+def test_check_ready_holds_a_child_on_another_chart_and_frees_its_sibling(repo: Path) -> None:
+    from tests.unit.epic_helpers import charted
+
+    free = EPIC.replace("| S2 | second | | S1 |", "| S2 | second | | |")
+    rows = "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n"
+    write_epic(repo, text=charted(free, rows))
+    add_entries(repo, "demo", decision("d1"), decision("d2"))
+    write_epic(repo, "observe")
+    held = _invoke("check", "demo", "--ready", "S2", "--offline")
+    assert held.exit_code == 1
+    assert "not-ready: L1: S2 needs observe#S2 (Reads its contract.)" in held.output
+    assert _invoke("check", "demo", "--ready", "S1", "--offline").exit_code == 0
