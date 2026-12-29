@@ -64245,3 +64245,9 @@ queue_requests:
   scope: s-f7ea4061
   pr: 2215
   by: YiannisDermitzakis
+- kind: queue_add
+  at: '2026-12-29T17:39:01.804069Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 2334
+  by: YiannisDermitzakis
