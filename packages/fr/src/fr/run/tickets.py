@@ -209,8 +209,8 @@ class Decision:
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
     foreign: bool = False
-    """The run is delivered (`Inputs.delivered`) and `root` is a checkout of another feature or
-    of none. The run's own workspace on another branch is not one."""
+    """The run is delivered (`Inputs.delivered`) and `root` is neither at its feature nor the
+    workspace made for its branch, whatever branch that one is on now."""
 
     @property
     def stale(self) -> bool:
@@ -451,6 +451,8 @@ def _next_action(
 def decide(
     source: TicketSource, state: RunState, shape: WorkflowManifest, *, remote: bool = False
 ) -> Decision:
+    from fr.isolation.marker import marker_at
+
     owner = steps.step_by_id(shape, state.cursor)
     record = state.steps[owner.id]
     step, key, item = next_unit(source, state, owner)
@@ -548,7 +550,8 @@ def decide(
             terms.update(remote_ready=False, publication="published")
     return Decision(
         owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible,
-        delivered and source.layout.own != inputs.layout.own,
+        delivered and source.layout.own != inputs.layout.own
+        and (marker_at(source.root) or {}).get("branch") != state.branch,
     )  # fmt: skip
 
 
