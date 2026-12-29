@@ -304,3 +304,18 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2294.
 ### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2295] · resolves l-docs-accuracy-r6: two command-table rows were already incomplete.
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2295.
+
+<!-- fr:journal kind=discovery scope=plan id=post-deliver-correction created=2026-12-29T07:25:11+00:00 -->
+### post-deliver-correction · discovery · Correction after delivery: whose sessions and whose figures a run's cost counts
+
+After delivery at 51255807124c a pre-approval review by the wave orchestrator held the PR for three defects, all confirmed:
+
+1. `fr run cost --recompute` read a cursor that says it is another run. It now goes through `fr.run.cursors.find_run`, live or archived; a misnamed cursor exits 2.
+2. Recompute and its advice took sessions of a reused branch name. An archived or merged run now counts its cursor only; any other run counts sessions first bound between the runs before and after it on its branch, and before its own last step.
+3. An entry without activity figures was taken for carried-over cursor figures. What wrote the capture now decides.
+
+Three fresh reviewers checked the corrections in turn (CorrectionReview, CorrectionCheck, CorrectionCheck2). Their further findings are fixed in c1192f2838 and d78b086d3d. The candidate walk passes on d78b086d3d.
+
+Accepted limit: with no readable default ref under quiet or stealth, recompute counts the cursor's sessions only and does not say why.
+
+Not changed, older than this PR: `fr archive`'s closeout capture still finds workspace sessions by branch name alone.
