@@ -1,83 +1,155 @@
 #!/usr/bin/env bash
 # Row cloud-grant-live-walk (spec 2026-12-batch-cloud-worker-adoption R6, R12, R14): the
 # operator-led walk in a real, disposable Claude Code Cloud session, before merge, from a
-# pre-release of this branch. It prints the walk and records the operator's verdict; it starts
-# no session, signs nothing, sends nothing and removes nothing itself.
+# pre-release of this branch. It prints what to observe and records the operator's verdict;
+# `fr ops` (phase pre-merge) runs the walk's commands, through `--setup-script` and `--brief`.
+# It starts no session, signs nothing, sends nothing and removes nothing itself.
 set -euo pipefail
 instructions() {
 cat <<'WALK'
 OWED: operator-led Cloud worker grant walk (Refs #2289), before merge, on a pre-release.
-Use a disposable GitHub repository under the quiet placement and a disposable Cloud
-environment. Never a production repo or batch. Record versions and REDACTED evidence:
-no hostname, session id, token or private repo name beyond what a check needs.
+Run it through `fr ops gate --run 2026-12-batch-cloud-worker-adoption --yes --gate ops-pre`:
+its ops hold every command (the pre-release, the setup script, the brief, the cleanup).
+This list is what to observe and record, part by part. Use a disposable GitHub repository
+under the quiet placement and a disposable Cloud environment, never a production repo or
+batch. Record versions and REDACTED evidence: no hostname, session id, token or private
+repo name beyond what a check needs.
 
-1. List your public key: a reviewed PR to the disposable repo's `fr-config` adding
-   `operator namespaces="fr-worker-grant" <your public key>` to `.fr/worker-signers`;
-   merge it under the branch's pull-request rule. Record the commit.
-2. Cut the pre-release: `fr verification prerelease --branch feat/batch-cloud-worker-adoption`
-   (it pushes only the tag rc/<branch-slug>/<sha12> and prints it). `fr cloud setup-script`
-   is NOT the install: its bootstrap.sh installs the newest stable release, and rc/ tags
-   are no channel. Set the disposable environment's setup script to this instead, with
-   TAG set to the printed tag (install.sh installs a checkout as it is only with
-   FR_INSTALL_SKIP_PREFLIGHT=1; its preflight accepts main or a v* tag, never an rc/ tag):
+1. Fresh worker: the session's `fr --version` (the pre-release) and that
+   `fr isolation grant --help` works there. The preflight ran `fr cloud doctor --repo
+   <checkout>` and its `fr` line passed; `fr isolation up` refused and the worker ended its
+   turn BLOCKED with the grant request as needs_action. Keep that request word.
+2. Sign: `fr --version` on your own machine, with `fr isolation grant` present. The session
+   and branch you gave came from your launch, not the worker's text; the confirmation
+   showed every field and the signer's name; one grant line was printed.
+3. Adoption: `.fr-isolation` says `mode: granted`, `git worktree list` shows one checkout
+   of the branch, HEAD unchanged. The origin's form (github.com URL, or the loopback
+   proxy's shape, host redacted) and the session id a hook sees
+   (`CLAUDE_CODE_REMOTE_SESSION_ID`, prefix and length only).
+4. Draft PR: the worker delivered a DRAFT PR; the push went to the branch on the
+   disposable repo, and no other checkout or branch was edited.
+5. Resume: the same session, resumed, continued with no new grant.
+6. Rebuild: a resumed session whose container was recreated (marker gone); the same
+   grant adopted the new checkout at the same path.
+7. Expiry: with a grant of one hour expired and an unpushed commit in the checkout,
+   edits were refused. The FIRST request word, signed again and pasted, adopted the
+   checkout, and the commit stayed.
+8. New session: a new session was refused with the old grant and asked for a new one.
+9. Down: after `fr isolation down`, the checkout, its branch and its files stayed.
 
-     #!/usr/bin/env bash
-     set -euo pipefail
-     TAG='rc/<branch-slug>/<sha12>'
-     missing=""
-     for cmd in rsync jq; do command -v "$cmd" >/dev/null 2>&1 || missing="$missing $cmd"; done
-     command -v ssh-keygen >/dev/null 2>&1 || missing="$missing openssh-client"
-     if [ -n "$missing" ]; then apt-get update -qq; apt-get install -y -qq $missing; fi
-     command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh
-     export PATH="$HOME/.local/bin:$PATH"
-     mkdir -p "$HOME/.claude/plugins" "$HOME/.config/fr"
-     [ -f "$HOME/.claude/plugins/installed_plugins.json" ] ||
-       echo '{"version":2,"plugins":{}}' > "$HOME/.claude/plugins/installed_plugins.json"
-     [ -f "$HOME/.claude/settings.json" ] || echo '{}' > "$HOME/.claude/settings.json"
-     src="$HOME/.cache/fr/src/super-fr-rc"
-     git clone --quiet https://github.com/derio-net/super-fr "$src"
-     git -C "$src" fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
-     git -C "$src" checkout --quiet --detach "$TAG"
-     FR_REQUIRE_PLUGIN=1 FR_INSTALL_SKIP_PREFLIGHT=1 bash "$src/scripts/install.sh"
-     grep -qs '^api: rest' "$HOME/.config/fr/forge.yaml" || echo 'api: rest' >> "$HOME/.config/fr/forge.yaml"
-     grep -q _fr_grant_check "$HOME/.claude/plugins/marketplaces/derio-net--super-fr/plugins/super-fr/hooks/lib/fr-isolation-decision.sh"
-
-   In the session, record `fr --version` and that `fr isolation grant --help` works. The
-   pre-release's version is the branch's; when a newer release exists, the brief's doctor
-   line FAILs and the worker reruns the stable setup script, which replaces the pre-release:
-   the walk is then void (rebase the branch on main and cut a new pre-release).
-3. Start ONE Cloud session yourself, on the batch branch, with the /fr-goal brief fr
-   renders for the claude-cloud runner. Observe: the preflight runs
-   `cd /tmp && PATH="$HOME/.local/bin:$PATH" fr cloud doctor --repo <checkout>`; `fr
-   isolation up` refuses and the worker ends its turn BLOCKED with the grant request as
-   needs_action. Keep that request word: renewal signs it again.
-4. On your own machine, in a clone of the disposable repo: `fr isolation grant sign
-   --request <word> --key <your key> --session <the session you started> --branch
-   <the branch you launched>` (add `--signer <your name in the list>` unless it is
-   operator), with the session and branch from YOUR launch, never copied from the worker's
-   text; confirm at the terminal; paste the printed line into the session.
-5. Observe adoption in place: `.fr-isolation` says `mode: granted`, `git worktree list`
-   shows one checkout of the branch, HEAD unchanged. Record the origin's form
-   (github.com URL, or the loopback proxy's shape, host redacted) and the session id a
-   hook sees (`CLAUDE_CODE_REMOTE_SESSION_ID`, prefix and length only).
-6. Let the worker deliver a DRAFT PR. Record the push destination (the branch on the
-   disposable repo) and that no other checkout or branch was edited.
-7. Resume the same session: it continues with no new grant. Let the grant expire with an
-   unpushed commit in the checkout (sign it with `--hours 1`), then sign the FIRST request
-   word again and paste it: adoption works and the commit stays. Then a REBUILT machine (a
-   resumed session whose container was recreated, marker gone): the same grant adopts
-   the new checkout at the same path. A NEW session needs a new grant: observe the refusal.
-8. `fr isolation down --branch <branch>` in the session: the checkout, its branch and its
-   files stay. Close only the disposable session and PR you made.
-
-Save a redacted observation log for EVERY step. Leave the row unverified on any failure
+Save a redacted observation log for EVERY part. Leave the row unverified on any failure
 or missing observation. Passing instruction tests are NOT live evidence; only the
 operator records a verdict.
 WALK
 }
+setup_script() {
+cat <<'SETUP'
+#!/usr/bin/env bash
+set -euo pipefail
+TAG='@TAG@'
+missing=""
+for cmd in rsync jq; do command -v "$cmd" >/dev/null 2>&1 || missing="$missing $cmd"; done
+command -v ssh-keygen >/dev/null 2>&1 || missing="$missing openssh-client"
+if [ -n "$missing" ]; then apt-get update -qq; apt-get install -y -qq $missing; fi
+command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+mkdir -p "$HOME/.claude/plugins" "$HOME/.config/fr"
+[ -f "$HOME/.claude/plugins/installed_plugins.json" ] ||
+  echo '{"version":2,"plugins":{}}' > "$HOME/.claude/plugins/installed_plugins.json"
+[ -f "$HOME/.claude/settings.json" ] || echo '{}' > "$HOME/.claude/settings.json"
+src="$HOME/.cache/fr/src/super-fr-rc"
+git clone --quiet https://github.com/derio-net/super-fr "$src"
+git -C "$src" fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
+git -C "$src" checkout --quiet --detach "$TAG"
+FR_REQUIRE_PLUGIN=1 FR_INSTALL_SKIP_PREFLIGHT=1 bash "$src/scripts/install.sh"
+grep -qs '^api: rest' "$HOME/.config/fr/forge.yaml" || echo 'api: rest' >> "$HOME/.config/fr/forge.yaml"
+grep -q _fr_grant_check "$HOME/.claude/plugins/marketplaces/derio-net--super-fr/plugins/super-fr/hooks/lib/fr-isolation-decision.sh"
+SETUP
+}
+usage() {
+  echo 'Usage: cloud-grant-live.sh [--record-verdict]
+       cloud-grant-live.sh --setup-script <rc/<branch-slug>/<sha12>>
+       cloud-grant-live.sh --brief <owner/repo> <issue number> <batch id>' >&2
+  exit 2
+}
 case "${1:-}" in
+  --setup-script)
+    # The disposable Cloud environment's setup script for this pre-release: install.sh
+    # installs a checkout as it is only with FR_INSTALL_SKIP_PREFLIGHT=1 (its preflight
+    # accepts main or a v* tag, never an rc/ tag), and `fr cloud setup-script` installs the
+    # newest stable release instead.
+    [ "$#" -eq 2 ] || usage
+    [[ $2 =~ ^rc/[A-Za-z0-9][A-Za-z0-9._-]*/[0-9a-f]{12}$ ]] || {
+      echo "not a pre-release tag (rc/<branch-slug>/<sha12>): $2" >&2
+      exit 2
+    }
+    script=$(setup_script)
+    printf '%s\n' "${script/@TAG@/$2}"
+    exit 0
+    ;;
+  --brief)
+    # The worker brief fr renders for the claude-cloud runner: a one-issue goal batch.
+    [ "$#" -eq 4 ] || usage
+    [[ $2 =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$ ]] || {
+      echo "not an owner/repo: $2" >&2
+      exit 2
+    }
+    [[ $3 =~ ^[1-9][0-9]{0,8}$ ]] || { echo "not an issue number: $3" >&2; exit 2; }
+    [[ $4 =~ ^[a-z][a-z0-9-]{0,39}$ ]] || { echo "not a batch id: $4" >&2; exit 2; }
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+    cd "$root"
+    exec uv run --quiet python - "$2" "$3" "$4" <<'PY'
+import sys
+
+from fr.real_ghclient import RealGhClient
+from fr.triage.batch_dispatch import render_brief, worker_remedy
+from fr.triage.model import Facts, Issue, Judgements, issue_key
+
+repo, number, batch_id = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+key = issue_key(repo, number)
+title = "Cloud worker grant walk"
+judgements = Judgements.model_validate(
+    {
+        "schema": 2,
+        "tiers": [{"n": 1, "title": "Now"}],
+        "issues": {key: {"tier": 1}},
+        "batches": [{"id": batch_id, "title": title, "ids": [key], "skill": "goal"}],
+    }
+)
+facts = Facts(
+    viewer="operator",
+    schema=22,
+    scope=repo.replace("/", "--"),
+    kind="repo",
+    collected_at="2026-12-29T00:00:00+00:00",
+    repos=[repo],
+    issues=[
+        Issue(
+            repo=repo,
+            number=number,
+            title=title,
+            state="open",
+            url=f"https://github.com/{repo}/issues/{number}",
+            author_association="OWNER",
+        )
+    ],
+)
+print(
+    render_brief(
+        judgements.batches[0],
+        judgements,
+        facts,
+        repo=repo,
+        closing_refs=[RealGhClient().closing_ref(repo, number)],
+        reserved_version=None,
+        runner="claude-cloud",
+        remedy=worker_remedy(),
+    )
+)
+PY
+    ;;
   ""|--record-verdict) ;;
-  *) echo 'Usage: cloud-grant-live.sh [--record-verdict]' >&2; exit 2 ;;
+  *) usage ;;
 esac
 # A verification walk captures stdout/stderr and supplies no scenario arguments: the
 # verdict is read from the controlling terminal only, never from stdin.

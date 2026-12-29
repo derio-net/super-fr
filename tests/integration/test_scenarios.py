@@ -500,6 +500,149 @@ def test_cloud_grant_live_instructions() -> None:
     assert done.returncode == 3, done.stderr
     assert "OWED" in done.stdout and "disposable" in done.stdout
     assert "ok: cloud-grant-live" not in done.stdout
+    out = done.stdout
+    assert out.index(
+        "fr ops gate --run 2026-12-batch-cloud-worker-adoption --yes --gate ops-pre"
+    ) < (out.index("adoption")), "the ops command comes first"
+    for part in ("fresh worker", "sign", "adoption", "draft pr", "resume", "rebuild", "expiry"):
+        assert part in out.lower(), part
+    assert "FIRST request word" in out and "new session" in out.lower() and "down" in out
+    import re
+
+    command = re.compile(r"(?:^|[\s`(])(?:gh |git push|apt-get|curl)")
+    for line in out.splitlines():  # observations only: the ops hold every command
+        assert not command.search(line), line
+
+
+def _live(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(SCENARIOS / "cloud-grant-live.sh"), *args],
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+TAG = "rc/feat-batch-cloud-worker-adoption/0123456789ab"
+
+
+def test_cloud_grant_live_setup_script(tmp_path: Path) -> None:
+    """`--setup-script <tag>`: the Cloud environment's setup script, alone on stdout, runnable."""
+    done = _live("--setup-script", TAG)
+    assert done.returncode == 0, done.stderr
+    script = done.stdout
+    assert script.startswith("#!/usr/bin/env bash\n")
+    assert f"TAG='{TAG}'" in script.splitlines()
+    assert "FR_INSTALL_SKIP_PREFLIGHT=1" in script
+    assert script.rstrip("\n").splitlines()[-1].startswith("grep -q _fr_grant_check ")
+    (tmp_path / "setup.sh").write_text(script)
+    assert subprocess.run(["bash", "-n", str(tmp_path / "setup.sh")]).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "",
+        "v11.10.1",
+        "rc/feat-x/0123456789a",
+        "rc/feat-x/0123456789abc",
+        "rc/feat-x/0123456789AB",
+        "rc/feat x/0123456789ab",
+        "rc//0123456789ab",
+        "rc/feat-x'; id; '/0123456789ab",
+        "rc/feat/x/0123456789ab",
+        "rc/feat-x/0123456789ab\n",
+    ],
+)
+def test_cloud_grant_live_setup_script_refuses_a_bad_tag(tag: str) -> None:
+    done = _live("--setup-script", tag)
+    assert done.returncode == 2 and done.stdout == "", (done.stdout, done.stderr)
+
+
+def test_cloud_grant_live_setup_script_takes_exactly_one_tag() -> None:
+    assert _live("--setup-script").returncode == 2
+    assert _live("--setup-script", TAG, TAG).returncode == 2
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("derio-net/fr-cloud-grant-walk", "1"),
+        ("derio-net/fr-cloud-grant-walk", "1", "grant-walk", "extra"),
+        ("derio-net", "1", "grant-walk"),
+        ("derio-net/fr cloud", "1", "grant-walk"),
+        ("derio-net/x;id", "1", "grant-walk"),
+        ("-derio/x", "1", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "0", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "01", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "1x", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "-1", "grant-walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "Grant-Walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "grant walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "1walk"),
+        ("derio-net/fr-cloud-grant-walk", "1", "__import__('os')"),
+    ],
+)
+def test_cloud_grant_live_brief_refuses_bad_arguments(args: tuple[str, ...]) -> None:
+    done = _live("--brief", *args)
+    assert done.returncode == 2 and done.stdout == "", (done.stdout, done.stderr)
+
+
+def test_cloud_grant_live_brief_is_the_one_fr_renders() -> None:
+    """`--brief`: the claude-cloud worker brief `render_brief` gives for a one-issue goal
+    batch, alone on stdout."""
+    from fr.real_ghclient import RealGhClient
+    from fr.triage.batch_dispatch import render_brief, worker_remedy
+    from fr.triage.model import Facts, Issue, Judgements, issue_key
+
+    repo, number, batch_id = "derio-net/fr-cloud-grant-walk", 7, "grant-walk"
+    done = _live("--brief", repo, str(number), batch_id)
+    assert done.returncode == 0, done.stderr
+    key = issue_key(repo, number)
+    title = "Cloud worker grant walk"
+    judgements = Judgements.model_validate(
+        {
+            "schema": 2,
+            "tiers": [{"n": 1, "title": "Now"}],
+            "issues": {key: {"tier": 1}},
+            "batches": [{"id": batch_id, "title": title, "ids": [key], "skill": "goal"}],
+        }
+    )
+    facts = Facts(
+        viewer="operator",
+        schema=22,
+        scope=repo.replace("/", "--"),
+        kind="repo",
+        collected_at="2026-12-29T00:00:00+00:00",
+        repos=[repo],
+        issues=[
+            Issue(
+                repo=repo,
+                number=number,
+                title=title,
+                state="open",
+                url=f"https://github.com/{repo}/issues/{number}",
+                author_association="OWNER",
+            )
+        ],
+    )
+    closing = RealGhClient().closing_ref(repo, number)
+    expected = render_brief(
+        judgements.batches[0],
+        judgements,
+        facts,
+        repo=repo,
+        closing_refs=[closing],
+        reserved_version=None,
+        runner="claude-cloud",
+        remedy=worker_remedy(),
+    )
+    assert done.stdout == expected + "\n"
+    assert f"/fr-goal batch {batch_id}" in done.stdout.splitlines()[0]
+    assert f"feat/batch-{batch_id}" in done.stdout and closing in done.stdout
+    assert "## Before anything else (this is a cloud session)" in done.stdout
 
 
 def test_quiet_config_trust(installed: Path, tmp_path: Path) -> None:
