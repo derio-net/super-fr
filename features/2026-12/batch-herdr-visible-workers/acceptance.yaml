@@ -80,9 +80,14 @@ rows:
       with the command that reaches it, in the "Needs you" row of the Batches page.
     origin:
     - spec:2026-12-batch-herdr-visible-workers#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_runner.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_visible
+    status: ci
+    notes: 'herdr-core-visible scenario step 5 and test_hc_runner: a blocked worker
+      in no tab is noted hidden with hc attach; the window is only read'
     scenario: tests/scenarios/herdr-core-visible.sh
     issues:
     - derio-net/super-fr#2290
