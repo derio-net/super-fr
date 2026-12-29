@@ -1289,8 +1289,8 @@ class FakeApp:
         ]
 
     def show(self, address: str, name: str | None) -> None:
-        self.tabs.append({"id": f"tb-{address}", "name": str(len(self.tabs) + 1),
-                          "terminals": [{"terminal": address, "pane": "p", "name": name}]})  # fmt: skip
+        pane = {"terminal": address, "pane": "p", "name": name}
+        self.tabs.append({"id": f"tb-{address}", "name": str(len(self.tabs) + 1), "terminals": [pane]})
 
     def __call__(self, args: list[str]) -> dict[str, Any]:
         from fr_herdr import _app

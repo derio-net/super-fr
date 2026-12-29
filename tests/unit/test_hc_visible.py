@@ -337,7 +337,7 @@ def test_no_window_writes_no_label_and_says_why(world: World) -> None:
     world.window = "closed"
     view = hc_visible.show([(item, "b1")])[item]
     assert not view.visible and view.handle == "t20"
-    assert "no Herdr window" in view.reason
+    assert "no Herdr window" in view.reason and "`hc attach t20`" in view.reason  # R7
     assert world.writes() == []
 
 
@@ -485,9 +485,7 @@ def test_the_window_listing_is_read(stub: Path) -> None:
          "unreadable"),
     ],
 )  # fmt: skip
-def test_each_failure_is_a_window_error(
-    stub: Path, out: str, err: str, rc: int, kind: str
-) -> None:
+def test_each_failure_is_a_window_error(stub: Path, out: str, err: str, rc: int, kind: str) -> None:
     _answer(stub, out, err, rc)
     with pytest.raises(_app.WindowError) as caught:
         _app.window()
