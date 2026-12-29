@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -116,13 +118,13 @@ def _run_script(
 
 def _assert_both_groups_ran_at_the_toplevel(calls: list[list[str]], blog_craft: Path) -> None:
     checker = blog_craft.resolve() / "tools/validate_writing_standard.py"
-    prefix = f"run --isolated --no-project --with pyyaml python {checker} --default "
+    prefix = f"run --isolated --no-project --with pyyaml python {checker} "
     assert [cwd for cwd, _ in calls] == [str(REPO), str(REPO)]
     assert all(args.startswith(prefix) for _, args in calls)
     # Each group's standard reaches the checker with every page of its globs, no more.
     sent = {}
     for _, args in calls:
-        standard, *pages = args.removeprefix(prefix).split()
+        standard, *pages = args.split(" --default ", 1)[1].split()
         sent[standard] = sorted(pages)
     assert sent == {
         standard: sorted(p.relative_to(REPO).as_posix() for g in globs for p in REPO.glob(g))
@@ -227,9 +229,9 @@ def test_the_authoring_rule_says_how_a_page_stays_accurate() -> None:
 BLOG_CRAFT_DIR = os.environ.get("BLOG_CRAFT_DIR")
 
 _PAGES = {
-    "docs/guide.md": "Run the command.",
-    "docs/reference/ref.md": "Run the command.",
-    "docs/explainers/good.md": "Open a PR when the work is ready.",
+    "docs/guide.md": "Read " + "the full report " * 9 + "first.",
+    "docs/reference/ref.md": "1. Read " + "the full report " * 7 + "first.",
+    "docs/explainers/good.md": "Open a PR for " + "the full report " * 11 + "today.",
     "docs/explainers/bad.md": "You shall read this page.",
 }
 
@@ -266,7 +268,28 @@ def test_real_checker_fails_a_page_and_reads_the_terms_file(tmp_path: Path) -> N
     assert "abbreviations" not in failed.stdout
 
     (repo / "docs/explainers/bad.md").unlink()
-    assert _real_run(repo).returncode == 0
+    passed = _real_run(repo)
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    matcher = json.loads((REPO / ".github/sentence-length.json").read_text())["problemMatcher"][0]
+    assert matcher["severity"] == "warning"
+    pattern = matcher["pattern"][0]
+    for output in (failed.stdout, passed.stdout):
+        annotations = {
+            (
+                match[pattern["file"]],
+                match[pattern["line"]],
+                match[pattern["message"]].split(":")[0],
+            )
+            for line in output.splitlines()
+            if (match := re.match(pattern["regexp"], line))
+        }
+        assert annotations == {
+            ("docs/guide.md", "5", "sentence_length"),
+            ("docs/reference/ref.md", "5", "sentence_length"),
+            ("docs/explainers/good.md", "1", "average_sentence_length"),
+        }
+        # The existing explainer suggestions stay in the log, not the annotations.
+        assert "WARN: docs/explainers/good.md:5: long_sentence:" in output
 
     (repo / ".writing-standard-terms").unlink()
     unlisted = _real_run(repo)
