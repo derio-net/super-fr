@@ -503,7 +503,7 @@ def test_cloud_grant_live_instructions() -> None:
     out = done.stdout
     assert out.index(
         "fr ops gate --run 2026-12-batch-cloud-worker-adoption --yes --gate ops-pre"
-    ) < (out.index("adoption")), "the ops command comes first"
+    ) < (out.index("1. Fresh worker:")), "the ops command comes first"
     for part in ("fresh worker", "sign", "adoption", "draft pr", "resume", "rebuild", "expiry"):
         assert part in out.lower(), part
     assert "FIRST request word" in out and "new session" in out.lower() and "down" in out
