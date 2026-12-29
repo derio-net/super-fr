@@ -59286,13 +59286,17 @@ batches:
     harness: omp
     model: anthropic/claude-opus-5-6
 - id: roadmap-lifecycle
-  title: 'Triage experience S7: Show initiative and workstream lifecycle'
+  title: 'Roadmap: lifecycle, dependencies and downstream impact'
   ids:
   - super-fr#2316
-  rationale: 'Deliver #2316 as the published triage-experience child S7 of #2309. Use epic child intake
-    and the published decisions; build on the shared shell and earlier children. Preserve stage while
-    parked, distinguish merged from verified and avoid inflating counts. Verify in a browser with realistic
-    data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  - super-fr#2317
+  rationale: 'Both views inspect the same workstreams after S6. Check fr epic child for both #2316 (S7)
+    and #2317 (S8) before work; require both ready. Follow the published triage-experience chart, cite
+    both child anchors and cover both in the spec, acceptance and browser walk. Retain stages through
+    parking, separate merge and verification, avoid double counting, and distinguish proposed, blocking,
+    satisfied and unknown links with evidence. Coordinate the dependency contract with #2322. Verify each
+    issue independently in the same run and PR; include both closing references. Leave the PR draft; do
+    not approve or merge.'
   order: 11
   wave: 40
   after:
