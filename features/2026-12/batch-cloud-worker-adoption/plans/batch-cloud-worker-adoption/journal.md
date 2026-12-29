@@ -817,3 +817,12 @@ op: trial-batch
 result: done
 reason: applied by fr ops apply; check passed after
 phase: pre-merge
+
+<!-- fr:journal kind=op scope=plan id=op-start-worker-1 created=2026-12-29T14:59:57+00:00 -->
+### op-start-worker-1 · op · op start-worker: proof
+
+op: start-worker
+result: proof
+reason: Fresh session on the batch branch, fr 11.12.0 from the pre-release; isolation refused, worker ended BLOCKED with a grant request; one test Edit was refused by the hook; nothing changed
+phase: pre-merge
+attested_by: operator
