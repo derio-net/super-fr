@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2026-12-batch-epic-relationships
+captures:
+- host: h-c21b62a7
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-29T22:50:46+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: c0c98586-864d-4f10-897f-5e5112a576e0
+    unavailable: reader failed

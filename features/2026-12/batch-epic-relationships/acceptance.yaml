@@ -1,0 +1,78 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-epic-relationships
+repo: derio-net/super-fr
+rows:
+  - id: epic-links-discovery
+    capability: Epics
+    acceptance: From any chart, or from one of its tracked child issues, a fresh session
+      finds the overview, sibling charts, prerequisites, dependents and related work
+      with reasons and states, also for charts that have no issue.
+    origin:
+    - spec:2026-12-batch-epic-relationships#R1
+    - spec:2026-12-batch-epic-relationships#R2
+    - spec:2026-12-batch-epic-relationships#R5
+    - spec:2026-12-batch-epic-relationships#R6
+    - spec:2026-12-batch-epic-relationships#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epic-links.sh
+  - id: epic-links-readiness
+    capability: Epics
+    acceptance: A child whose confirmed prerequisite in another chart is undelivered
+      or unreadable is held, while the other children of its chart stay eligible and
+      a suggestion holds nothing.
+    origin:
+    - spec:2026-12-batch-epic-relationships#R3
+    - spec:2026-12-batch-epic-relationships#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epic-links.sh
+  - id: epic-links-integrity
+    capability: Epics
+    acceptance: The epic check refuses broken cross-chart references and cycles of confirmed
+      prerequisites or overviews, and names what is involved.
+    origin:
+    - spec:2026-12-batch-epic-relationships#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epic-links.sh
+  - id: epic-links-public-index
+    capability: Epics
+    acceptance: A published epic index links only charts that have a parent issue, counts
+      the others without naming them, and can be refreshed after a related chart is
+      published.
+    origin:
+    - spec:2026-12-batch-epic-relationships#R9
+    - spec:2026-12-batch-epic-relationships#R10
+    - spec:2026-12-batch-epic-relationships#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epic-links.sh
+  - id: epic-parent-only-publication
+    capability: Epics
+    acceptance: An epic that is not split yet can be tracked by one parent issue, on
+      explicit approval, with no child created by accident; it reads as awaiting design,
+      and the same parent is used after the split.
+    origin:
+    - spec:2026-12-batch-epic-relationships#R12
+    - spec:2026-12-batch-epic-relationships#R13
+    - spec:2026-12-batch-epic-relationships#R14
+    - spec:2026-12-batch-epic-relationships#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epic-parent-only.sh
