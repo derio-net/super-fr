@@ -1,5 +1,5 @@
 schema: 20
-ranked_at: 2026-12-28
+ranked_at: 2026-12-29
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,110 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2309":
+    tier: 4
+    theme: triage-experience
+    cx: L
+    severity: high
+    kind: feature
+    detail: "Follow an issue from planning to verified delivery in the existing local reports. The epic is the index, not a batch."
+    note: "First priority after wave 39 alongside #2322. Start with S1 and follow the chart's prerequisites."
+  "super-fr#2310":
+    tier: 4
+    theme: triage-experience
+    cx: M
+    severity: high
+    kind: feature
+    detail: "S1: one report shell and Overview with consistent navigation, source dates and persistent folds."
+    note: "Start after wave 39 in parallel with #2322. This opens S2, S11 and S12."
+  "super-fr#2311":
+    tier: 4
+    theme: triage-experience
+    cx: L
+    severity: high
+    kind: feature
+    detail: "S2: inspect an issue without losing position, with shared filters, keyboard navigation and deep links."
+    note: "Next on the Operations path after S1."
+  "super-fr#2312":
+    tier: 4
+    theme: triage-experience
+    cx: L
+    severity: high
+    kind: feature
+    detail: "S3: Operations shows where each issue is, who is waiting, and which CI is running. Preserve Kanban and existing links."
+    note: "Prioritize after S2. Use available session evidence from #2291 and #2292, not a new live service."
+  "super-fr#2313":
+    tier: 4
+    theme: triage-experience
+    cx: M
+    severity: med
+    kind: feature
+    detail: "S4: separate issue and PR searches, show parking and debt, and make filter counts explicit."
+  "super-fr#2314":
+    tier: 4
+    theme: triage-experience
+    cx: M
+    severity: high
+    kind: feature
+    detail: "S5: retain issue identity through rebatching and page refreshes without treating shared batch progress as individual completion."
+  "super-fr#2315":
+    tier: 4
+    theme: triage-experience
+    cx: L
+    severity: high
+    kind: feature
+    detail: "S6: reconcile charts, features and tracked epics in one Roadmap, including rank, rationale, ties and assessment age."
+  "super-fr#2316":
+    tier: 4
+    theme: triage-experience
+    cx: M
+    severity: med
+    kind: feature
+    detail: "S7: show initiative and workstream lifecycle separately, including the distinction between merged and verified."
+  "super-fr#2317":
+    tier: 4
+    theme: triage-experience
+    cx: M
+    severity: high
+    kind: feature
+    detail: "S8: show prerequisites, dependents and evidence, distinguishing suggestions from confirmed constraints."
+    note: "Coordinate the graph contract with #2322 before implementing the view. Keep S6 as the published chart prerequisite."
+  "super-fr#2318":
+    tier: 4
+    theme: triage-experience
+    cx: L
+    severity: med
+    kind: feature
+    detail: "S9: replay scoped execution intervals in Flow or Kanban without hiding gaps in recorded history."
+  "super-fr#2319":
+    tier: 4
+    theme: triage-experience
+    cx: M
+    severity: med
+    kind: feature
+    detail: "S10: compare measured periods and waves, keep coverage visible, and return from archive search to the same context."
+  "super-fr#2320":
+    tier: 4
+    theme: triage-experience
+    cx: S
+    severity: med
+    kind: feature
+    detail: "S11: distinguish collection, classification and render dates and show how to refresh unclassified work."
+  "super-fr#2321":
+    tier: 4
+    theme: triage-experience
+    cx: M
+    severity: med
+    kind: feature
+    detail: "S12: explain residual architecture coverage and distinguish taxonomy changes from measured growth."
+  "super-fr#2322":
+    tier: 4
+    theme: epic-relationships
+    cx: L
+    severity: high
+    kind: feature
+    detail: "Make the initiative overview and cross-epic dependencies discoverable from a child in a fresh session. Distinguish membership, related work and prerequisites."
+    note: "First priority after wave 39 alongside #2310. Agree the relationship contract with #2317; keep independent local views eligible. Check partial dependencies, unknowns, cycles and private charts."
   "super-fr#2290":
     tier: 3
     theme: herdr-visibility
@@ -38246,6 +38350,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T08:56:08.024457Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -54249,6 +54360,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T08:56:14.749976Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -57376,6 +57494,16 @@ batches:
     handle: t1qm
     branch: feat/batch-operator-wait-alerts
 features:
+- rank: 1
+  title: "Triage experience"
+  epic: "super-fr#2309"
+  why: "First priority after wave 39: follow one issue across sessions, PR checks, the merge queue and verification without reconstructing progress from logs."
+  start: "Start #2310 alongside #2322, then #2311 and #2312 on the Operations path. Follow the published chart for parallel work."
+- rank: 1
+  title: "Cross-epic relationships and initiative overview"
+  ids: ["super-fr#2322"]
+  why: "A new session needs to find the wider initiative and know which specific integration must wait, without blocking unrelated work."
+  start: "First priority after wave 39, parallel to #2310. Agree the data contract with #2317 before building the Roadmap graph."
 - rank: 1
   title: "Keep interactive batch workers visible in Herdr"
   ids: ["super-fr#2290"]
