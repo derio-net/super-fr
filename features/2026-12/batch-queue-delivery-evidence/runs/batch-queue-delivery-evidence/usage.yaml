@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2026-12-batch-queue-delivery-evidence
+captures:
+- host: h-a979a6dc
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-29T23:03:27+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 175cd017-713d-43a6-9db1-e309859d47cf
+    unavailable: reader failed
