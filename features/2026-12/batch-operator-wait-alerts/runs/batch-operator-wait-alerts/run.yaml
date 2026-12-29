@@ -3,11 +3,14 @@ run: 2026-12-batch-operator-wait-alerts
 workflow: fr-goal@2
 branch: feat/batch-operator-wait-alerts
 started: '2026-12-29T08:43:10+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-29T08:43:29+00:00'
+    state: done
+    at: '2026-12-29T09:01:06+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: f709dc5f3fd5331de3a90d43a5b5a2069a9026197298abac4c3932178a29b244
             revision: fe9f1884e5b0fd28f299d6a6aeac71d084bb5e70c4cc67851784afae61620893
             transitions: []
+            receipt: 79c6bf8c3723bad14451bd54efffc2664ed9d814ee1cce7661107f333c84403e
+            results: {}
           harness: omp
           session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
+          returned: '2026-12-29T09:01:06+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:

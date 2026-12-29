@@ -1,0 +1,118 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-operator-wait-alerts
+repo: derio-net/super-fr
+rows:
+  - id: operator-wait-activity
+    capability: operator waits
+    acceptance: The driver summary, the Batches page and `fr triage drive status` say
+      for every batch in flight what it does now and for how long. A worker that waits
+      for an answer is never counted as working, also on a quiet pass, and the breakdown
+      adds up to the in-flight count.
+    origin:
+    - spec:2026-12-batch-operator-wait-alerts#R1
+    - spec:2026-12-batch-operator-wait-alerts#R2
+    - spec:2026-12-batch-operator-wait-alerts#R3
+    - spec:2026-12-batch-operator-wait-alerts#R4
+    - spec:2026-12-batch-operator-wait-alerts#R8
+    - spec:2026-12-batch-operator-wait-alerts#R19
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/operator-waits.sh
+    issues:
+    - derio-net/super-fr#2291
+  - id: operator-wait-age
+    capability: operator waits
+    acceptance: A wait keeps its age over a driver restart, a failed read and a reconnect,
+      ends only when the session is seen doing something else, and a second question
+      in the same session starts a new one.
+    origin:
+    - spec:2026-12-batch-operator-wait-alerts#R5
+    - spec:2026-12-batch-operator-wait-alerts#R6
+    - spec:2026-12-batch-operator-wait-alerts#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/operator-waits.sh
+    issues:
+    - derio-net/super-fr#2291
+    - derio-net/super-fr#2292
+  - id: operator-wait-notices
+    capability: operator waits
+    acceptance: The orchestrator gets one message at once, at 5 and at 15 minutes that
+      names every waiting worker with the way to reach it, and none twice, also after
+      a restart before or after a deadline.
+    origin:
+    - spec:2026-12-batch-operator-wait-alerts#R9
+    - spec:2026-12-batch-operator-wait-alerts#R10
+    - spec:2026-12-batch-operator-wait-alerts#R11
+    - spec:2026-12-batch-operator-wait-alerts#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/operator-waits.sh
+    issues:
+    - derio-net/super-fr#2292
+  - id: operator-wait-undelivered
+    capability: operator waits
+    acceptance: When the orchestrator cannot take a message (gone, ambiguous, a draft
+      or a form open), fr types nothing, says so with the reason, runs the operator's
+      alert command, and delivers once it can.
+    origin:
+    - spec:2026-12-batch-operator-wait-alerts#R12
+    - spec:2026-12-batch-operator-wait-alerts#R14
+    - spec:2026-12-batch-operator-wait-alerts#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/operator-waits.sh
+    issues:
+    - derio-net/super-fr#2292
+  - id: operator-wait-safe
+    capability: operator waits
+    acceptance: No question text appears in fr's files, output, pages or messages, no
+      worker's terminal gets input, and a waiting batch keeps its slot.
+    origin:
+    - spec:2026-12-batch-operator-wait-alerts#R13
+    - spec:2026-12-batch-operator-wait-alerts#R17
+    - spec:2026-12-batch-operator-wait-alerts#R18
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/operator-waits.sh
+    issues:
+    - derio-net/super-fr#2291
+    - derio-net/super-fr#2292
+  - id: operator-wait-live
+    capability: operator waits
+    acceptance: With real omp forms open in two disposable workers and a working peer,
+      a driver that is killed and restarted alerts a real orchestrator session without
+      a doubled message, a changed draft or a touched form.
+    origin:
+    - spec:2026-12-batch-operator-wait-alerts#R9
+    - spec:2026-12-batch-operator-wait-alerts#R10
+    - spec:2026-12-batch-operator-wait-alerts#R12
+    - spec:2026-12-batch-operator-wait-alerts#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/operator-waits-live.sh
+    issues:
+    - derio-net/super-fr#2291
+    - derio-net/super-fr#2292
+  - id: operator-wait-docs
+    capability: operator waits
+    acceptance: The docs say what each activity means, when notices come, how to label
+      an orchestrator and set the alert command, and what fr cannot see on other runners.
+    origin:
+    - spec:2026-12-batch-operator-wait-alerts#R20
+    levels: {}
+    status: not-implemented
+    notes: ''
+    issues:
+    - derio-net/super-fr#2292
