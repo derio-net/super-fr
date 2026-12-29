@@ -530,6 +530,7 @@ def _adopt_tail_steps(
     """The steps both adopt paths end with: adopt the tab, record the event (unless a
     re-run recorded it), mark every member, message the agent. *state*["after"] is
     the batches once the event is appended; *message* builds the text when sent."""
+
     def _adopt() -> None:
         runner.adopt(probe, tab)
         if recorded:  # a re-run: the event is saved already, so the worker is shown now
