@@ -1,0 +1,614 @@
+"""What each batch in flight does now, with its evidence and its age (spec
+2026-12-batch-operator-wait-alerts R1-R7, R17).
+
+One record, `activity.json` in the scope's state directory (mode 0600, host-local: no entry of
+`state_ref.REF_FILES`), holds per batch in flight the forge side as the last pass read it
+(`Flight`), the last good observation of each of its sessions (`Session`) and its waits for an
+answer (`Wait`). Everything here is pure but `load` and `save`: the clock is passed in, and
+nothing reads a runner, a forge or a clone.
+
+- `observe(record, published, reads, now)` is the one rule that moves the record: a session's
+  observation, a wait that opens, ends or comes back, a batch that leaves.
+- `activities(entry, now)` lists a batch's facts in the order of `ORDER`; `headline` is the
+  first of them, the one that counts in the summary's `breakdown`.
+
+fr infers no activity (R2): a session waits for an answer only when its runner reports a
+block with the reason `question` or `permission`; a read that failed or said `unknown` changes
+no fact and ends no wait (R6). No field holds anything a session says (R17).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+
+from fr.artifacts.atomic import write_text_atomic
+
+ACTIVITY_FILE = "activity.json"
+SCHEMA: Literal[1] = 1
+ENDED_KEPT = 20
+"""The ended waits a batch keeps, newest last, until a pass reads it as no longer in flight."""
+STALE_AFTER = timedelta(minutes=5)
+"""With no session read for this long the breakdown shows no fact as current."""
+
+Status = Literal["working", "blocked", "idle", "done", "unknown", "absent"]
+Reason = Literal["question", "permission"]
+Role = Literal["batch", "conflict", "archive-conflict", "closeout"]
+Level = Literal["new", "reminder", "escalation"]
+FactKind = Literal[
+    "wait",
+    "blocked",
+    "working",
+    "ci",
+    "queue",
+    "approval",
+    "completed",
+    "stalled",
+    "idle",
+    "gone",
+    "unknown",
+]
+QUEUE_STATES = ("ready", "in train", "waiting")
+"""The queue states (`wave_queue.STATE_KINDS`) in which a batch waits in the merge queue."""
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+
+class Item(_Strict):
+    """One session of a batch in flight, as a pass names it: the runner item id, which of the
+    batch's sessions it is, the runner that holds it and what a runner needs to find it. The
+    time from which an idle session owes work is `batch_drive.idle_session`'s, None when it
+    owes none."""
+
+    id: str
+    role: Role = "batch"
+    runner: str | None = None
+    workflow: str = ""
+    group: str | None = None
+    owes_from: AwareDatetime | None = None
+
+
+class Forge(_Strict):
+    """A batch's forge side as the pass that read it at `read_at` saw it."""
+
+    read_at: AwareDatetime
+    head: str | None = None
+    ci_running: bool = False
+    queue: str | None = None  # one of QUEUE_STATES, or None
+    awaiting_approval: bool = False  # delivered, green and unapproved
+    delivered: bool = False
+    step: str | None = None  # the run's cursor step, found by the batch's branch
+    step_read_at: AwareDatetime | None = None
+
+
+class Flight(_Strict):
+    """One batch in flight as a pass publishes it. *counted*: `Summary.in_flight` counts it."""
+
+    batch: str
+    repo: str
+    issues: tuple[str, ...] = ()
+    forge: Forge
+    items: tuple[Item, ...] = ()
+    counted: bool = True
+
+
+@dataclass(frozen=True)
+class Published:
+    """What a pass hands the watcher: the batches in flight, and the repos it read. A batch of
+    an unread repo is kept as it was; one of a read repo that is not here left flight."""
+
+    flights: tuple[Flight, ...] = ()
+    read_repos: frozenset[str] = frozenset()
+
+
+class Seen(_Strict):
+    """One good read of a session: what its runner reports, never what it says."""
+
+    status: Status
+    reason: Reason | None = None
+    changed_at: AwareDatetime | None = None
+    handle: str | None = None
+    where: str | None = None
+    reach: str | None = None
+    background: bool = False
+
+
+class Session(_Strict):
+    """The last good observation of a session, since when its status holds (*exact*: from the
+    runner's own time) and since when reads fail."""
+
+    seen: Seen | None = None
+    seen_at: AwareDatetime | None = None
+    since: AwareDatetime | None = None
+    exact: bool = False
+    failing_since: AwareDatetime | None = None
+
+
+class Wait(_Strict):
+    """A wait for an answer. Its identity is the item, the handle, the reason and the runner's
+    time of the change (`changed_at`, None without one). *level* and *delivery* are the notices
+    given; *ended* says how it ended."""
+
+    item: str
+    handle: str | None
+    reason: Reason
+    changed_at: AwareDatetime | None
+    start: AwareDatetime
+    exact: bool
+    confirmed_at: AwareDatetime
+    level: Level | None = None
+    delivery: str | None = None
+    ended_at: AwareDatetime | None = None
+    ended: str | None = None
+
+    def same(self, seen: Seen, item: str) -> bool:
+        return (self.item, self.handle, self.reason, self.changed_at) == (
+            item,
+            seen.handle,
+            seen.reason,
+            seen.changed_at,
+        )
+
+
+class Entry(_Strict):
+    flight: Flight
+    sessions: dict[str, Session] = Field(default_factory=dict)
+    waits: tuple[Wait, ...] = ()
+    first_seen: dict[str, AwareDatetime] = Field(default_factory=dict)
+
+
+class Record(_Strict):
+    schema_: Literal[1] = Field(default=SCHEMA, alias="schema")
+    observed_at: AwareDatetime | None = None  # the last observation
+    batches: dict[str, Entry] = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Change:
+    """A wait that `observe` opened, ended or found again."""
+
+    batch: str
+    how: Literal["opened", "ended", "reopened"]
+    wait: Wait
+    entry: Entry
+
+
+# ------------------------------------------------------------------ observe
+
+
+def _clamp(at: datetime | None, now: datetime) -> datetime | None:
+    """A runner's time in the future counts as now."""
+    return None if at is None else min(at, now)
+
+
+def _session(old: Session | None, seen: Seen, now: datetime) -> Session:
+    exact = _clamp(seen.changed_at, now)
+    prev = old.seen if old is not None else None
+    same = prev is not None and (prev.status, prev.reason) == (seen.status, seen.reason)
+    since: datetime | None = now
+    is_exact = False
+    if exact is not None:
+        since, is_exact = exact, True
+    elif same and old is not None:
+        since, is_exact = old.since, old.exact
+    return Session(seen=seen, seen_at=now, since=since, exact=is_exact)
+
+
+def _ended_how(wait: Wait, seen: Seen) -> str | None:
+    """How a good read *seen* ends *wait*; None when it is the same wait."""
+    if seen.status == "blocked" and seen.reason is not None:
+        if wait.same(seen, wait.item):
+            return None
+        return "replaced" if seen.handle != wait.handle else "another question"
+    if seen.status == "absent":
+        return "gone"
+    return "blocked, reason unknown" if seen.status == "blocked" else seen.status
+
+
+def _waits(
+    batch: str, entry: Entry, item: str, seen: Seen, now: datetime, changes: list[Change]
+) -> tuple[Wait, ...]:
+    waits = list(entry.waits)
+    for i, wait in enumerate(waits):
+        if wait.item == item and wait.ended is None:
+            how = _ended_how(wait, seen)
+            if how is None:
+                waits[i] = wait.model_copy(update={"confirmed_at": now})
+                return tuple(waits)
+            waits[i] = wait.model_copy(update={"ended_at": now, "ended": how})
+            changes.append(Change(batch, "ended", waits[i], entry))
+    if seen.status != "blocked" or seen.reason is None:
+        return tuple(waits)
+    again = next(
+        (
+            i
+            for i, w in enumerate(waits)
+            if w.ended is not None and w.changed_at is not None and w.same(seen, item)
+        ),
+        None,
+    )
+    if again is not None:
+        waits[again] = waits[again].model_copy(
+            update={"ended": None, "ended_at": None, "confirmed_at": now}
+        )
+        changes.append(Change(batch, "reopened", waits[again], entry))
+        return tuple(waits)
+    start = _clamp(seen.changed_at, now)
+    wait = Wait(
+        item=item,
+        handle=seen.handle,
+        reason=seen.reason,
+        changed_at=seen.changed_at,
+        start=start or now,
+        exact=start is not None,
+        confirmed_at=now,
+    )
+    changes.append(Change(batch, "opened", wait, entry))
+    return (*waits, wait)
+
+
+def _keep_ended(waits: Iterable[Wait]) -> tuple[Wait, ...]:
+    """The open waits and the newest `ENDED_KEPT` ended ones, in their order."""
+    waits = tuple(waits)
+    ended = [w for w in waits if w.ended is not None][-ENDED_KEPT:]
+    return tuple(w for w in waits if w.ended is None or w in ended)
+
+
+def _first_seen(entry: Entry, now: datetime) -> dict[str, datetime]:
+    """When each first-seen fact was first seen holding; a fact that stopped is forgotten."""
+    forge = entry.flight.forge
+    holding = [
+        f"ci:{forge.head}" if forge.ci_running else None,
+        f"queue:{forge.queue}" if forge.queue in QUEUE_STATES else None,
+        "approval" if forge.awaiting_approval else None,
+        "delivered" if forge.delivered else None,
+        *(
+            f"gone:{item.id}"
+            for item in entry.flight.items
+            if (s := entry.sessions.get(item.id)) is not None
+            and s.seen is not None
+            and s.seen.status == "absent"
+        ),
+    ]
+    return {key: entry.first_seen.get(key, now) for key in holding if key is not None}
+
+
+def _observed(
+    batch: str, entry: Entry, reads: Mapping[str, Seen], now: datetime, changes: list[Change]
+) -> Entry:
+    sessions = dict(entry.sessions)
+    for item in entry.flight.items:
+        seen = reads.get(item.id)
+        old = sessions.get(item.id)
+        if seen is None or seen.status == "unknown":  # no positive read: nothing changes (R6)
+            kept = old or Session()
+            sessions[item.id] = kept.model_copy(update={"failing_since": kept.failing_since or now})
+            continue
+        sessions[item.id] = _session(old, seen, now)
+        entry = entry.model_copy(
+            update={"waits": _waits(batch, entry, item.id, seen, now, changes)}
+        )
+    entry = entry.model_copy(update={"sessions": sessions, "waits": _keep_ended(entry.waits)})
+    return entry.model_copy(update={"first_seen": _first_seen(entry, now)})
+
+
+def observe(
+    record: Record, published: Published | None, reads: Mapping[str, Seen], now: datetime
+) -> tuple[Record, tuple[Change, ...]]:
+    """The record after *reads* (item id -> a good read; an item left out was not read) at
+    *now*, and the waits that opened, ended or came back. With *published* (a pass's) the
+    batches in flight are its flights; a batch of a repo it did not read stays as it was, and
+    one of a repo it read that is not among them left flight, which ends its waits. Without
+    it the record's own flights are read."""
+    changes: list[Change] = []
+    entries = dict(record.batches)
+    if published is not None:
+        flown = {f.batch: f for f in published.flights}
+        for batch, entry in list(entries.items()):
+            if batch in flown or entry.flight.repo not in published.read_repos:
+                continue
+            for wait in entry.waits:
+                if wait.ended is None:
+                    gone = wait.model_copy(update={"ended_at": now, "ended": "no longer in flight"})
+                    changes.append(Change(batch, "ended", gone, entry))
+            del entries[batch]
+        for batch, flight in flown.items():
+            old = entries.get(batch)
+            entries[batch] = (
+                Entry(flight=flight) if old is None else old.model_copy(update={"flight": flight})
+            )
+    observed = {b: _observed(b, e, reads, now, changes) for b, e in entries.items()}
+    return Record(observed_at=now, batches=observed), tuple(changes)
+
+
+def open_waits(entry: Entry) -> tuple[Wait, ...]:
+    return tuple(w for w in entry.waits if w.ended is None)
+
+
+# ------------------------------------------------------------------ the facts
+
+
+@dataclass(frozen=True)
+class Fact:
+    """One fact of a batch: its kind, its words, since when it holds (None: not known) and
+    whether that is a first look (`at_least`); *last_seen* when reads of its session fail."""
+
+    kind: FactKind
+    text: str
+    since: datetime | None
+    at_least: bool = False
+    item: str | None = None
+    last_seen: datetime | None = None
+    wait: Wait | None = None
+
+
+def _step_word(step: str | None) -> str:
+    if step is None:
+        return "working"
+    if step.startswith("implement"):
+        return "working: implementing"
+    return "working: reviewing" if "review" in step else f"working: {step}"
+
+
+def _read(entry: Entry) -> list[tuple[Item, Session, Seen]]:
+    """Each session of *entry* with a good observation, in the flight's order."""
+    return [
+        (item, s, s.seen)
+        for item in entry.flight.items
+        if (s := entry.sessions.get(item.id)) is not None and s.seen is not None
+    ]
+
+
+def _of(kind: FactKind, text: str, item: Item, session: Session) -> Fact:
+    """A fact of a session's observation: its age from the observation, and when the reads
+    of that session fail, the time of the last good one."""
+    last = session.seen_at if session.failing_since is not None else None
+    return Fact(kind, text, session.since, not session.exact, item.id, last)
+
+
+def _idle_now(seen: Seen) -> bool:
+    return seen.status in ("idle", "done") and not seen.background
+
+
+def _wait_facts(entry: Entry, now: datetime) -> list[Fact]:
+    out = []
+    for wait in open_waits(entry):
+        session = entry.sessions.get(wait.item)
+        failing = session is not None and session.failing_since is not None
+        text = f"waits for your answer ({wait.reason})"
+        last = wait.confirmed_at if failing else None
+        out.append(Fact("wait", text, wait.start, not wait.exact, wait.item, last, wait))
+    return out
+
+
+def _blocked_facts(entry: Entry, now: datetime) -> list[Fact]:
+    return [
+        _of("blocked", "blocked, reason unknown", item, s)
+        for item, s, seen in _read(entry)
+        if seen.status == "blocked" and seen.reason is None
+    ]
+
+
+def _working_facts(entry: Entry, now: datetime) -> list[Fact]:
+    """`working`, and idle with background work, with the run's step when it is known."""
+    word = _step_word(entry.flight.forge.step)
+    return [
+        _of("working", word, item, s)
+        for item, s, seen in _read(entry)
+        if seen.status == "working" or (seen.status in ("idle", "done") and seen.background)
+    ]
+
+
+def _ci_facts(entry: Entry, now: datetime) -> list[Fact]:
+    forge = entry.flight.forge
+    if not forge.ci_running:
+        return []
+    return [Fact("ci", "CI running", entry.first_seen.get(f"ci:{forge.head}"))]
+
+
+def _queue_facts(entry: Entry, now: datetime) -> list[Fact]:
+    state = entry.flight.forge.queue
+    if state not in QUEUE_STATES:
+        return []
+    return [Fact("queue", f"in the merge queue ({state})", entry.first_seen.get(f"queue:{state}"))]
+
+
+def _approval_facts(entry: Entry, now: datetime) -> list[Fact]:
+    if not entry.flight.forge.awaiting_approval:
+        return []
+    return [Fact("approval", "waits for your approval", entry.first_seen.get("approval"))]
+
+
+def _completed_facts(entry: Entry, now: datetime) -> list[Fact]:
+    """The run delivered, and no fact above this one in the table holds."""
+    if not entry.flight.forge.delivered:
+        return []
+    above = list(_FACTS)[: list(_FACTS).index("completed")]
+    if any(_FACTS[kind](entry, now) for kind in above):
+        return []
+    return [Fact("completed", "completed", entry.first_seen.get("delivered"))]
+
+
+def _owes(item: Item, now: datetime) -> bool:
+    """`batch_drive.idle_session`'s verdict, as the pass recorded it in `owes_from`."""
+    return item.owes_from is not None and item.owes_from <= now
+
+
+def _stalled_facts(entry: Entry, now: datetime) -> list[Fact]:
+    if entry.flight.forge.delivered:
+        return []
+    return [
+        _of("stalled", "stalled", item, s)
+        for item, s, seen in _read(entry)
+        if _idle_now(seen) and _owes(item, now)
+    ]
+
+
+def _idle_facts(entry: Entry, now: datetime) -> list[Fact]:
+    if entry.flight.forge.delivered:
+        return []
+    return [
+        _of("idle", "idle", item, s)
+        for item, s, seen in _read(entry)
+        if _idle_now(seen) and not _owes(item, now)
+    ]
+
+
+def _gone_facts(entry: Entry, now: datetime) -> list[Fact]:
+    """The batch's or close-out's session is gone and the run has not delivered (a conflict
+    session that ended is no news)."""
+    if entry.flight.forge.delivered:
+        return []
+    return [
+        Fact("gone", "session gone", entry.first_seen.get(f"gone:{item.id}"), item=item.id)
+        for item, _, seen in _read(entry)
+        if seen.status == "absent" and item.role in ("batch", "closeout")
+    ]
+
+
+def _unknown_facts(entry: Entry, now: datetime) -> list[Fact]:
+    """A session never read well: nothing is known of it, not even since when."""
+    read = {item.id for item, _, _ in _read(entry)}
+    return [
+        Fact("unknown", "unknown", None, item=item.id)
+        for item in entry.flight.items
+        if item.id not in read
+    ]
+
+
+_FACTS: Mapping[FactKind, Callable[[Entry, datetime], list[Fact]]] = {
+    "wait": _wait_facts,
+    "blocked": _blocked_facts,
+    "working": _working_facts,
+    "ci": _ci_facts,
+    "queue": _queue_facts,
+    "approval": _approval_facts,
+    "completed": _completed_facts,
+    "stalled": _stalled_facts,
+    "idle": _idle_facts,
+    "gone": _gone_facts,
+    "unknown": _unknown_facts,
+}
+"""One function per fact, in the spec's table order: the first that holds is the headline."""
+
+ORDER: tuple[FactKind, ...] = tuple(_FACTS)
+
+
+def activities(entry: Entry, now: datetime) -> tuple[Fact, ...]:
+    """Every fact of *entry* at *now*, in `ORDER`."""
+    return tuple(fact for find in _FACTS.values() for fact in find(entry, now))
+
+
+def headline(entry: Entry, now: datetime) -> Fact:
+    """The first of *entry*'s facts; `unknown` for a batch with none."""
+    found = activities(entry, now)
+    return found[0] if found else Fact("unknown", "unknown", None)
+
+
+# ------------------------------------------------------------------ words
+
+
+def age(since: datetime | None, now: datetime, at_least: bool = False) -> str:
+    """`5m`, `≥5m` from fr's first look, `age unknown` when the time is not known."""
+    from fr.triage.dwell import format_duration  # dwell reads the board, which reads this
+
+    if since is None:
+        return "age unknown"
+    return ("≥" if at_least else "") + format_duration((now - since).total_seconds())
+
+
+def stamp(at: datetime, now: datetime) -> str:
+    """A time a person reads beside an age: the time of day, with the date when not today."""
+    fmt = "%H:%M UTC" if at.date() == now.date() else "%Y-%m-%d %H:%M UTC"
+    return at.strftime(fmt)
+
+
+def fact_line(fact: Fact, now: datetime) -> str:
+    """`<words> <age>`, and `last seen <time>` when the reads of its session fail."""
+    if fact.since is None:
+        line = f"{fact.text}, {age(None, now)}"
+    else:
+        line = f"{fact.text} {age(fact.since, now, fact.at_least)}"
+    return line if fact.last_seen is None else f"{line}, last seen {stamp(fact.last_seen, now)}"
+
+
+_GROUPS: Mapping[FactKind, str] = {
+    "wait": "wait for your answer",
+    "blocked": "blocked (reason unknown)",
+    "working": "working",
+    "ci": "CI running",
+    "queue": "in the merge queue",
+    "approval": "wait for your approval",
+    "completed": "completed",
+    "stalled": "stalled",
+    "idle": "idle",
+    "gone": "session gone",
+    "unknown": "unknown",
+}
+
+
+def breakdown(record: Record, in_flight: int, now: datetime) -> str:
+    """The summary's breakdown of *in_flight* batches by headline (R3), the waits last with
+    the longest of them: `1 working, 3 wait for your answer, longest 17h 2m`. The groups add
+    up to *in_flight*: a counted batch the record lacks is `unknown`, and with no session read
+    for `STALE_AFTER` all of them are, so no old fact reads as current."""
+    if in_flight <= 0:
+        return ""
+    if record.observed_at is None or now - record.observed_at > STALE_AFTER:
+        how = "yet" if record.observed_at is None else f"for {age(record.observed_at, now)}"
+        return f"{in_flight} unknown: no session read {how}"
+    heads = sorted(
+        (headline(e, now) for e in record.batches.values() if e.flight.counted),
+        key=lambda f: ORDER.index(f.kind),
+    )[:in_flight]
+    counts = {kind: sum(f.kind == kind for f in heads) for kind in ORDER}
+    counts["unknown"] += in_flight - len(heads)
+    parts = [f"{counts[k]} {_GROUPS[k]}" for k in ORDER if k != "wait" and counts[k]]
+    waits = [f for f in heads if f.kind == "wait" and f.since is not None]
+    if counts["wait"]:
+        parts.append(f"{counts['wait']} {_GROUPS['wait']}")
+    if waits:
+        longest = min(waits, key=lambda f: f.since or now)
+        parts.append(f"longest {age(longest.since, now, longest.at_least)}")
+    return ", ".join(parts)
+
+
+# ------------------------------------------------------------------ the file
+
+
+def load(state_dir: Path) -> tuple[Record, str | None]:
+    """The record in *state_dir*, and a warning when the file was there but unusable: an
+    unreadable or newer-shaped record starts over, its waits found again from the runner's
+    times (only the memory of their notices is lost)."""
+    path = state_dir / ACTIVITY_FILE
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return Record(), None
+    except (OSError, ValueError) as exc:
+        return Record(), f"{path}: unreadable, the activity record starts over ({exc})"
+    try:
+        return Record.model_validate_json(text), None
+    except ValidationError as exc:
+        errors = exc.errors()
+        where = ".".join(str(p) for p in errors[0]["loc"]) if errors else ""
+        why = f"{where or '(file)'}: {errors[0]['msg'] if errors else 'invalid'}"
+        return Record(), f"{path}: not usable, the activity record starts over ({why})"
+
+
+def save(state_dir: Path, record: Record) -> None:
+    """Replace the record atomically, readable by its owner alone."""
+    state_dir.mkdir(parents=True, exist_ok=True)
+    text = record.model_dump_json(by_alias=True, indent=2)
+    write_text_atomic(state_dir / ACTIVITY_FILE, text + "\n", mode=0o600)
+
+
+Reader = Callable[[Iterable[Item]], Mapping[str, Seen]]
+"""How a watcher or a page reads a runner's sessions: a good read per item it could read."""
