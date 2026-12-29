@@ -57,7 +57,7 @@ absence, completion or a stall. Keep private observations out of shared reports.
 | S9 | history-timeline | #2318 | S3 | Open History on scoped execution intervals. Expand parallel lanes where recorded. Replay from a selected time in Flow or Kanban, keeping the historical inspector, coverage gaps and folded changes in context. |
 | S10 | history-comparison | #2319 | S9 | Compare waves or periods using measured values and coverage. Search the Archive and return to the same historical context without treating missing measures as zero. |
 | S11 | origins-freshness | #2320 | S1 | Separate collection, classification coverage and render dates. Expose unclassified work and the refresh path without suggesting that rendering reclassifies defects. |
-| S12 | architecture-coverage | | S1 | Break down Other by observed paths or components and expose residual coverage. Date authored narratives and separate taxonomy changes from measured growth without rewriting history. |
+| S12 | architecture-coverage | #2321 | S1 | Break down Other by observed paths or components and expose residual coverage. Date authored narratives and separate taxonomy changes from measured growth without rewriting history. |
 
 ## Open questions
 | ID | Question | Blocks |
