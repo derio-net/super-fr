@@ -115,9 +115,17 @@ rows:
     - spec:2026-12-batch-operator-wait-alerts#R13
     - spec:2026-12-batch-operator-wait-alerts#R17
     - spec:2026-12-batch-operator-wait-alerts#R18
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_session_watch_notices.py#test_no_notice_line_or_file_holds_the_question_text
+      - super-fr:tests/unit/test_hc_alert.py#test_a_labelled_terminal_that_carries_a_batch_item_is_never_the_target
+      - super-fr:tests/unit/test_session_watch_drive.py#test_a_waiting_session_changes_neither_the_plan_nor_the_counts
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_operator_waits
+    status: ci
+    notes: 'unit tests: no question text in a notice, line, file or page, a batch item''s
+      terminal gets only get, a waiting session moves nothing in the plan; the candidate
+      scenario greps every file and output and checks the workers'' hc calls'
     scenario: tests/scenarios/operator-waits.sh
     issues:
     - derio-net/super-fr#2291
