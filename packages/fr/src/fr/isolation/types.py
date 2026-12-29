@@ -39,7 +39,10 @@ class SessionBinding(BaseModel):
 
     session_id: str
     harness: str = "unknown"  # claude | hermes | opencode | unknown
-    attached_at: str  # ISO-8601 UTC
+    attached_at: str  # ISO-8601 UTC; the LATEST `attach`, which gc reads as activity
+    first_attached_at: str | None = None
+    """When this session was first bound to this workspace. None on a binding an
+    older fr wrote: `attached_at` is then all that is known."""
 
     model_config = {"frozen": True}
 

@@ -146,8 +146,13 @@ def attach(
     for other in list_states(repo_root):
         if other.branch != branch:
             _drop_binding(repo_root, other.branch, session_id)
+    now = datetime.now(UTC).isoformat()
+    held = next((b for b in state.sessions if b.session_id == session_id), None)
     b = SessionBinding(
-        session_id=session_id, harness=harness, attached_at=datetime.now(UTC).isoformat()
+        session_id=session_id,
+        harness=harness,
+        attached_at=now,
+        first_attached_at=(held.first_attached_at or held.attached_at) if held else now,
     )
     base = _without(state, session_id)
     new = base.model_copy(update={"sessions": [*base.sessions, b]})

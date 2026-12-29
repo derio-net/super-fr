@@ -115,7 +115,7 @@ def evidenced_sessions(
     order: every session the cursor records on an attempt, and every session
     bound to the run's workspace — each with its own recorded harness (spec
     2026-10-02-opencode-observe-2 §C, R3). Never the calling process's.
-    `bound_by` leaves out a session bound later than that."""
+    `bound_by` leaves out a session first bound later than that."""
     found = cursor_sessions(state)
     try:
         from fr.isolation.types import load_state
@@ -125,8 +125,8 @@ def evidenced_sessions(
         workspace = None
     for binding in workspace.sessions if workspace is not None else ():
         if bound_by is not None:
-            attached = parse_timestamp(binding.attached_at)
-            if attached is None or attached > bound_by:
+            bound = parse_timestamp(binding.first_attached_at or binding.attached_at)
+            if bound is None or bound > bound_by:
                 continue
         found.append(
             (_BINDING_TO_HARNESS.get(binding.harness, binding.harness), binding.session_id)

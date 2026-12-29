@@ -26,11 +26,14 @@ A figure nobody observed stays `None` and prints `—`, never `0`.
 
 from __future__ import annotations
 
+import datetime as _dt
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+import yaml
 
 from fr.run.verdict import RunRefusal, Say
 from fr.usage.file import (
@@ -133,11 +136,12 @@ def carried_over(capture: Capture, entry: SessionEntry) -> bool:
     """`entry` holds an old run cursor's figures, not a reading of a session
     (super-fr#2288, R10), judged by what wrote its capture: the run 7 migration,
     or `fr usage backfill` with no transcript left. A backfill stores its own
-    readings too, and those have `activity` figures. An entry of any other
-    capture is a session, whatever it lacks."""
+    readings too, and those have `activity` figures. A later capture keeps what a
+    backfill wrote, so the FIRST event says who began the entry's capture (a
+    refresh appends `backfill`). Any other entry is a session, whatever it lacks."""
     if replayed_capture(capture):
         return True
-    return capture.at == ("backfill",) and entry.unavailable is None and not entry.activity
+    return capture.at[0] == "backfill" and entry.unavailable is None and not entry.activity
 
 
 def live_readings(file: UsageFile) -> list[tuple[str, SessionEntry]]:
@@ -484,21 +488,70 @@ def recompute_cursor(repo_root: Path, run_id: str) -> RunState | None:
 
 def run_evidence(state: RunState, repo_root: Path) -> list[tuple[str, str]]:
     """The `(harness, session)` pairs `--recompute` reads: what the cursor
-    records, and what is bound to the run's workspace while that is still the
-    run's own. A workspace is found by branch name alone, and a name is used
-    again: an archived run counts its cursor only, and a finished one no session
-    bound after its last step."""
-    from fr.run.model import run_path
+    records, and what was bound to the run's workspace while that was the run's
+    own. A workspace is found by branch name alone, and a name is used again: so
+    a run whose branch is no longer its own (`_branch_runs`) counts its cursor
+    only, and any other no session first bound after its last step or after a
+    later run of the branch started."""
     from fr.run.telemetry import parse_timestamp
     from fr.usage.capture import cursor_sessions, evidenced_sessions
 
-    if not run_path(repo_root, state.run).exists():
+    siblings = _branch_runs(state, repo_root)
+    if siblings is None:
         return cursor_sessions(state)
-    last = state.steps.get(state.cursor)
-    if last is None or any(step.state != "done" for step in state.steps.values()):
-        return evidenced_sessions(state, repo_root)
-    ended = max(filter(None, (parse_timestamp(s.at) for s in state.steps.values())), default=None)
-    return evidenced_sessions(state, repo_root, bound_by=ended)
+    bounds: list[_dt.datetime] = []
+    if state.cursor in state.steps and all(s.state == "done" for s in state.steps.values()):
+        times = [t for s in state.steps.values() if (t := parse_timestamp(s.at))]
+        if not times:
+            return cursor_sessions(state)  # finished, and nothing says when
+        bounds.append(max(times))
+    started = parse_timestamp(state.started)
+    for other in siblings:
+        at = parse_timestamp(other)
+        if started is None or at is None:
+            return cursor_sessions(state)  # which run came first cannot be told
+        if at > started:
+            bounds.append(at)
+    return evidenced_sessions(state, repo_root, bound_by=min(bounds, default=None))
+
+
+def _branch_runs(state: RunState, repo_root: Path) -> list[object] | None:
+    """When each other run of *state*'s branch started, or `None` when the
+    branch is not the run's any more, or fr cannot tell: the run is archived, its
+    feature is merged, or the branch is another feature's now."""
+    from fr.artifacts.layout import layout_for
+    from fr.placement.merged import merged_features
+    from fr.run.model import run_path
+    from fr.settings import SettingsError
+
+    try:
+        path = run_path(repo_root, state.run)
+        if not path.exists():
+            return None
+        layout = layout_for(repo_root, read_only=True)
+        home = layout.home_of(path)
+        feature = home.feature if home is not None else ""
+        if not layout.archives:
+            if home is None or merged_features(layout, repo_root).get(feature) is not None:
+                return None
+            if layout.feature_of_branch(state.branch) not in (None, feature):
+                return None
+        others = {
+            other
+            for kind in ("run", "run-archived")[: 2 if layout.archives else 1]
+            for other in layout.held(kind, feature=feature).values()
+            if other != path and other.is_file()
+        }
+        # the two keys every cursor version has: an old one need not parse as a run
+        texts = [text for other in sorted(others) if state.branch in (text := other.read_text())]
+        docs = [yaml.safe_load(text) for text in texts]
+    except OSError, SettingsError, yaml.YAMLError:
+        return None
+    return [
+        doc.get("started")
+        for doc in docs
+        if isinstance(doc, dict) and doc.get("branch") == state.branch
+    ]
 
 
 def recompute_entries(

@@ -638,6 +638,11 @@ def test_a_cursor_that_names_another_run_is_never_charged(
     assert "r-other" in result.output and CC_SESSION not in result.output
 
 
+def _session_of(run: str, repo: Path, session: str) -> bool:
+    out = _out(_invoke_on(repo, "elsewhere", run, "--recompute"))
+    return f"{session}: no price." in out
+
+
 def _bind(repo: Path, branch: str, session: str, attached_at: str) -> None:
     from fr.isolation.types import IsolationState, SessionBinding, save_state
 
@@ -696,3 +701,75 @@ def test_an_unfinished_run_counts_every_session_bound_to_its_workspace(
     out = _out(_invoke_on(tmp_path, "elsewhere", RUN, "--recompute"))
 
     assert f"{CC_SESSION}: no price." in out
+
+
+def _finished(state: RunState, at: str | None = "2026-09-21T13:00:00+00:00") -> RunState:
+    steps = {k: r.model_copy(update={"at": at}) for k, r in state.steps.items()}
+    return state.model_copy(update={"steps": {**steps, "deliver": StepRecord(state="done", at=at)}})
+
+
+def test_a_session_bound_again_after_the_run_stays_the_runs(
+    tmp_path: Path, unpriced_transcript: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`fr isolation exec` attaches again on every call; the first binding counts."""
+    from fr.isolation.sessions import attach
+
+    monkeypatch.setenv("FR_SESSIONS_DIR", str(tmp_path / "sessions"))
+    save_run_state(tmp_path, _finished(_run_with_attempt_session("gone")))
+    _bind(tmp_path, "b", CC_SESSION, "2026-09-21T12:00:00+00:00")
+
+    for _ in range(2):
+        attach(tmp_path, "b", CC_SESSION, harness="claude")
+
+    assert _session_of(RUN, tmp_path, CC_SESSION)
+
+
+@pytest.mark.parametrize("state", ["running", "failed", "blocked"])
+@pytest.mark.parametrize("later_archived", [False, True])
+def test_an_unfinished_run_stops_at_the_next_run_of_its_branch(
+    tmp_path: Path, unpriced_transcript: str, state: str, later_archived: bool
+) -> None:
+    first = _run_with_attempt_session("gone")
+    stuck = {**first.steps, "deliver": StepRecord(state=state)}
+    save_run_state(tmp_path, first.model_copy(update={"steps": stuck}))
+    later = first.model_copy(update={"run": "r2", "started": "2026-10-01T00:00:00+00:00"})
+    _file_as(tmp_path, later, "r2", archived=later_archived)
+    _bind(tmp_path, "b", CC_SESSION, "2026-10-01T00:00:01+00:00")
+
+    assert not _session_of(RUN, tmp_path, CC_SESSION)
+    if not later_archived:
+        assert _session_of("r2", tmp_path, CC_SESSION)
+
+
+def test_an_old_cursor_beside_the_run_does_not_cost_it_its_sessions(
+    tmp_path: Path, unpriced_transcript: str
+) -> None:
+    save_run_state(tmp_path, _run_with_attempt_session("gone"))
+    _, archived = run_paths(tmp_path, "r0")
+    archived.parent.mkdir(parents=True, exist_ok=True)
+    archived.write_text("run: r0\nbranch: b\nstarted: '2026-01-01T00:00:00+00:00'\nold: 1\n")
+    _bind(tmp_path, "b", CC_SESSION, "2026-09-21T12:00:00+00:00")
+
+    assert _session_of(RUN, tmp_path, CC_SESSION)
+
+
+def test_a_finished_run_with_no_step_times_counts_its_cursor_only(
+    tmp_path: Path, unpriced_transcript: str
+) -> None:
+    save_run_state(tmp_path, _finished(_run_with_attempt_session("gone"), at=None))
+    _bind(tmp_path, "b", CC_SESSION, "2026-12-21T12:00:00+00:00")
+
+    assert not _session_of(RUN, tmp_path, CC_SESSION)
+
+
+def test_carried_figures_stay_out_after_a_later_capture_joined_the_backfill() -> None:
+    from fr.run.cost import live_readings
+
+    carried = _entry("a-gone", None, None, step="implement")
+    joined = _capture("a", "backfill", carried, _entry("s1", 1.0, 3))
+    joined = joined.model_copy(update={"at": ("backfill", "deliver")})
+    refreshed = _capture("b", "deliver", _entry("s2", None, 2))
+    refreshed = refreshed.model_copy(update={"at": ("deliver", "backfill")})
+
+    found = {e.session for _host, e in live_readings(_file(joined, refreshed))}
+    assert "a-gone" not in found and "s2" in found
