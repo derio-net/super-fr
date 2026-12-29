@@ -38752,6 +38752,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T15:28:34.103114Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -55126,6 +55133,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T15:28:41.093967Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -58288,6 +58302,15 @@ batches:
     head: 9ba49bc265bfd47941bb0dfdafdb9f75c56e8cde
     patch_id: b45f84a4965940a77d448e6f052d6d574e39c926
     fragment: b4ef466aa15ddf575606e69bdae5529477cfe61e11b233d49802f5f1461fd0ee
+  - kind: closeout
+    at: '2026-12-29T15:29:12.341617Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-herdr-visible-workers
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-29T15:29:29.456169Z'
+    keys:
+    - super-fr#2290
 - id: operator-wait-alerts
   title: Distinguish blocked workers from progress and escalate unanswered questions
   ids:
@@ -63584,6 +63607,9 @@ queues:
   - kind: train_end
     at: '2026-12-29T15:22:15.540520Z'
     detail: 'the train ends: landed herdr-visible-workers'
+  - kind: queue_merged
+    at: '2026-12-29T15:28:16.084094Z'
+    main: 9f82fd3814fad519365b2a56fe3f194a228825fc
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
