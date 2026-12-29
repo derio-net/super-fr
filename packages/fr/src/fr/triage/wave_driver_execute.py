@@ -143,13 +143,20 @@ class ExecuteMixin(DriverState):
         return wrote, voided
 
     def run_pass(self) -> tuple[bool, Summary, list[str]]:
-        """One pass (`_run_pass`); with --yes, every way out of it then shows the live
-        workers of the scope's batches in their tabs (visible-workers R8)."""
+        """One pass (`_run_pass`); with --yes, a pass that returns or raises an `Exception`
+        (a forge error, a refusal) then shows the live workers of its batches in their tabs
+        (visible-workers R8), and its own error still comes out. A stop request
+        (`KeyboardInterrupt`, `SystemExit`) shows nothing: the driver must end within the
+        supervisor's grace period and release its lease."""
         try:
-            return self._run_pass()
-        finally:
+            result = self._run_pass()
+        except Exception:
             if self.yes:
                 self._show_workers()  # soft: never raises out of here
+            raise
+        if self.yes:
+            self._show_workers()
+        return result
 
     def _show_workers(self) -> None:
         """Show every live worker of the batches on disk that has no pane (visible-workers R8):
