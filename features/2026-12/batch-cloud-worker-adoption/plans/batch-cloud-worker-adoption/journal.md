@@ -870,3 +870,12 @@ result: proof
 reason: Signing for branch main was refused because the request names another branch; signing for feat/batch-grant-walk-c6c094b showed every field, asked at the terminal and printed a grant for 72 hours
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-observe-adoption-1 created=2026-12-29T19:17:00+00:00 -->
+### op-observe-adoption-1 · op · op observe-adoption: proof
+
+op: observe-adoption
+result: proof
+reason: mode granted; one checkout of the batch branch; HEAD unchanged; shell ran; the Edit refused before is now allowed, then undone; origin github.com; session id prefix 01Rr, length 32
+phase: pre-merge
+attested_by: operator
