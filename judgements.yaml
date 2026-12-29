@@ -59302,6 +59302,24 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: roadmap-dependencies
+  title: 'Triage experience S8: Inspect roadmap dependencies and evidence'
+  ids:
+  - super-fr#2317
+  rationale: 'Deliver #2317 as the published triage-experience child S8 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Coordinate the cross-epic
+    data contract with #2322 before integration. Distinguish proposed, unknown, satisfied and blocking
+    links. Do not infer a dependency from scheduling. Verify in a browser with realistic data and preserve
+    existing links. Leave the PR draft; do not approve or merge.'
+  order: 12
+  wave: 40
+  after:
+  - roadmap-priority
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
