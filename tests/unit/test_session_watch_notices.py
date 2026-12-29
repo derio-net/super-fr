@@ -507,6 +507,39 @@ def test_once_the_sent_notice_finishes_in_the_thread_its_result_is_saved(tmp_pat
     assert len(orch.texts) == 1 and "new notice delivered to t5" in said.kinds("wait")[0]
 
 
+def test_a_stop_that_cannot_save_the_last_outcome_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r12: the save's own warning may have been said already, and it says that no
+    notice went out; the stop names the outcome that is lost."""
+    entered, release = threading.Event(), threading.Event()
+
+    class Holds(Orchestrator):
+        def __call__(self, scope_id: str, text: str) -> act.Delivery:
+            entered.set()
+            release.wait(5)
+            return DELIVERED
+
+    hc, clock, said = Runner({ITEM_A: _asks()}), Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, None, _access(hc, Holds()), said, scope_id=SCOPE, interval=0.01,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+    assert entered.wait(5)
+
+    def full(*args: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(act, "save", full)
+    assert _until(lambda: any("could not be saved" in line for line in said.kinds("transient")))
+    stopping = threading.Thread(target=watch.stop)
+    stopping.start()
+    release.set()
+    stopping.join(5)
+    assert "the outcome of the last notice was not saved" in said.kinds("transient")[-1]
+
+
 def test_a_notice_that_arrives_while_the_stop_waits_is_saved_as_delivered(tmp_path: Path) -> None:
     """The watcher's thread has ended: the stop itself records the outcome, so the next start
     neither calls it unsure nor runs the alert command for it."""

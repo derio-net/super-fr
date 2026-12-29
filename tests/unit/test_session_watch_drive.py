@@ -17,7 +17,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import fr.cli  # noqa: F401 - the command modules load in the CLI's order
 import pytest
 import typer
 from fr.commands import triage_batch_cmd, triage_drive_loop

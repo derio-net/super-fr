@@ -882,10 +882,10 @@ class SessionWatch:
             what = "a notice is still being sent" if job.kind == "send" else "the alert runs"
             return self._abandon(what)
         with self._lock:
-            try:
-                self._finish(job)
-            except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
-                self.warn("stop", f"the last notice's outcome was not saved: {_one_line(exc)}")
+            if not self._finish(job):
+                last = "alert command" if job.kind == "alert" else "notice"
+                self.warn("stop", f"the outcome of the last {last} was not saved: the next start "
+                          "calls it unsure")  # fmt: skip
         return True
 
     def _abandon(self, what: str) -> bool:
