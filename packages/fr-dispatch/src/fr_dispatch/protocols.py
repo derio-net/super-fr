@@ -215,6 +215,36 @@ class SessionMessenger(Protocol):
 
 
 @dataclass(frozen=True)
+class SessionView:
+    """Whether the operator can see one item's session (spec 2026-12-batch-herdr-visible-
+    workers): *handle* is the session's address (None when the runner could not pick one),
+    *visible* is True only once the host's window lists it in a pane, *tab* and *space* are
+    the names a person reads there, *reason* says why it is not visible, and *warnings* what
+    fr could not do for a visible one (name its tab, turn its keep off)."""
+
+    item: str
+    handle: str | None
+    visible: bool
+    tab: str | None = None
+    space: str | None = None
+    reason: str = ""
+    warnings: tuple[str, ...] = ()
+
+
+@runtime_checkable
+class SessionPresenter(Protocol):
+    """An optional protocol beside `Runner`, never part of it: put each item's live session
+    where the operator can see it, and say whether that worked. Showing never sends a session
+    input, never starts, stops or restarts one, and never changes the dispatch or replacement
+    it follows; an item with no live session is left out of the result. Raising is a failed
+    show, and never a failed dispatch."""
+
+    def show_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionView]:
+        """Each shown item's view, by item id."""
+        ...
+
+
+@dataclass(frozen=True)
 class RestartSummary:
     """What `SessionRestarter.restart_idle` did: sessions restarted, left alone, and the
     (pane, reason) of each that failed. `unnamed` is the (pane, reason) of each restarted

@@ -7,6 +7,7 @@ covers:
   - packages/fr-herdr/src/**
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/session_tabs.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
 ---
 
@@ -52,13 +53,15 @@ herdr. When only `HC_TERMINAL_ID` is set, the host is hc. In an hc terminal, the
 runner stops and its message names `herdr-core`.
 
 Each batch gets one terminal: a login shell in the stable primary checkout, named with the
-batch's agent name. fr puts two labels on it:
+batch's agent name. fr puts these labels on it:
 
 - `fr_item=<item id>` names the batch. fr finds a terminal by its name and then checks this
   label. A terminal with the label of another item is never the batch's terminal.
 - `where=<space> / <tab>` places the terminal. The space is the batch's group. Without a
   group, fr uses the space of your own terminal. The tab is the run part of the item id. hc
   changes `where` when you move a terminal. So fr never finds a batch by it.
+- `herdr.space=<space id>` shows the terminal in a Herdr tab, and `fr_tab=<name>` records the
+  name fr gave that tab. See [workers in Herdr tabs](#workers-in-herdr-tabs).
 
 fr chooses the session id and starts the harness in that shell. fr writes the brief to a
 private file in its cache. Only your user can read the file. fr sends the launch command to
@@ -209,6 +212,104 @@ herdr-core. Every later read, restart and replacement of the batch uses herdr-co
 dispatch is not a new start of the work. The batch keeps its hand-back count, a held conflict,
 its PRs, its idle age and its one running mark on the board. An
 in-place replacement never changes the runner.
+
+### Workers in Herdr tabs
+
+The Herdr window shows an hc terminal only when the terminal has the label
+`herdr.space=<space id>`. So fr puts each batch worker in a tab of the window and checks it.
+This was measured with hc 0.1.23 and herdr-app 0.1.21 on macOS.
+
+**Which space.** fr uses the space that shows the driver. That is the space of the pane
+that holds the terminal fr runs in. When that terminal has no pane, fr goes up its parents
+(hc's `parent`) to the first one that has a pane. A driver usually runs hidden, as a helper
+of another terminal, so this is often the terminal that started it. `herdr-app ls` must list
+the terminal once, with its address and its hc name. It must also list the space that the
+`herdr.space` label of the terminal names. Only then does fr count the terminal as in a pane.
+This proves that the window shows your hc core. fr never finds a space by its name. When fr
+finds no space, it writes no label and the worker runs hidden.
+
+**Dispatch.** `fr triage batch dispatch` gives the new terminal the label in its `hc run`,
+so the tab opens at once. Nothing is checked between the start of the worker and the record
+of the dispatch. First, fr saves the dispatch event and writes the labels and comments on the
+forge. Then it checks the window, also when a forge write failed. The worker is visible only
+when `herdr-app ls` lists its terminal in a pane. fr waits up to 10 seconds for that.
+
+`fr triage batch adopt` and a successful `fr triage batch replace` check the worker in the
+same way after they save their event. This includes a recovery into a new terminal. Sometimes
+the runner has no live session for the batch any more. Then the command says so. It gives the
+recorded handle and the command `fr triage batch replace <id> --recover`.
+
+**Every driver pass.** Once the driver holds its lease, at the end of each `--yes` pass it
+shows every live worker of its batches that has no pane. This includes the batch's session,
+its fresh conflict and archive-conflict sessions and a close-out session that a runner
+started. It also includes a worker that you parked. A worker that has a pane stays where it
+is. When the worker already has a `herdr.space` label but no pane, fr does not change the
+label. It says so and gives `hc attach <address>`. The pass reads no forge for this. When it
+fails, the pass says so once and goes on. Its own result does not change. A pass that you
+stop, with Ctrl-C or a signal, shows nothing, so the driver ends at once. A pass that cannot
+fetch the state or take the lease shows nothing either, because a driver without the lease
+must not act.
+
+The pass leaves out these batches:
+
+- a batch that nobody dispatched
+- a cancelled or obsolete batch
+- a batch whose repo left the scope
+- a batch whose close-out is archived
+
+A batch whose pull request was closed unmerged is not left out. Its worker can still wait for
+an answer. A driver that you start for named batches shows only the workers of those batches.
+With no batch ids, the driver shows the workers of every dispatched batch of the scope. This
+includes a batch with no wave, which the driver does not drive.
+
+**Tab names.** fr names a tab with the batch id and its issue numbers, for example
+`herdr-visible-workers #2290`. A conflict session adds `conflict 1`. An archive-conflict
+session adds `archive conflict 1`. A close-out session adds `close-out`. A close-out of
+several batches has the name of its own run, for example `closeout-2026-12-29-1`.
+
+fr names a tab only when nobody named it and the worker is the only terminal in it. Also, fr
+must have put the worker there, or must never have named the tab. The label `fr_tab` holds
+the name that fr gave. When fr puts a worker in a new tab, it removes the old `fr_tab` in the
+same `hc label` call. Just before it names a tab, fr checks the tab once more. So a name that
+you gave while fr waited stays. A tab that you named or moved keeps its name. To find a
+worker, fr uses only its `fr_item` label and its hc name, never a tab or a space.
+
+**Nothing changes for the worker.** Showing a worker sends it no input. It does not start,
+stop or restart the worker. A draft and an unanswered question stay. The shown space, the
+shown tab and the focused pane do not change. fr runs only `herdr-app ls` and
+`herdr-app do tab.rename`.
+
+**keep.** Herdr turns on hc's `keep` for a terminal that it shows. Then hc brings a dead
+shell back as a new shell, and the driver cannot see that the worker ended. So fr turns
+`keep` off for each worker in a pane. A worker in a tab then ends as a hidden one does: its
+terminal is `finished`, the driver reports it and `--recover` can replace it. When fr cannot
+turn `keep` off, it says so.
+
+**With no window.** hc work does not need Herdr. Workers start, get messages, restart and
+close as before in each of these cases:
+
+- `herdr-app` is not on `PATH`.
+- No window is open.
+- The window does not answer.
+- fr cannot read the answer.
+
+Each `herdr-app` call ends within 5 seconds. Then fr says that it cannot confirm the worker.
+The line gives the reason, the address of the terminal and the command that reaches the
+worker:
+
+```sh
+hc attach <address>
+```
+
+The driver says each reason once for each worker, until it sees the worker in a tab. When two
+or more live terminals have the label of one item, fr changes none of them and gives their
+addresses.
+
+**The board.** A batch's session or its close-out session can wait for an answer while it has
+no pane, or while fr cannot tell. Then two places say so and give `hc attach <address>`. One
+is the hint on the batch's card in the Batches page. The other is its row under **Needs you
+now** on the Backlog page. The board does not read conflict sessions. Reading the board
+changes nothing.
 
 ## omp sessions
 

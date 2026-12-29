@@ -18,6 +18,9 @@ unset HERDR_ENV HERDR_SOCKET_PATH HERDR_WORKSPACE_ID HERDR_PANE_ID
 export SCENARIO_PY="$(candidate_python)" SCENARIO_HELPER="$here/fixtures/herdr-core.py"
 mkdir -p "$work/bin" "$work/stubs"
 printf '#!/bin/sh\nexec "$SCENARIO_PY" "$SCENARIO_HELPER" "$@"\n' > "$work/bin/hc"
+# The stub herdr-app: a window that is never open, so no test reaches the operator's own.
+printf '#!/bin/sh\nexec "$SCENARIO_PY" "$SCENARIO_HELPER" app "$@"\n' > "$work/bin/herdr-app"
+chmod +x "$work/bin/herdr-app"
 # herdr with no server: the captured envelope on stderr, exit 1; each call logs its socket.
 printf '#!/bin/sh\nprintf "%%s|%%s\\n" "${HERDR_SOCKET_PATH:-default}" "$*" >> "$HERDR_STUB_LOG"\ncat "$HERDR_NOT_RUNNING" >&2\nexit 1\n' > "$work/bin/herdr"
 printf '#!/bin/sh\nprintf "%%s\\0" "$(basename "$0")" "$@" > "$STUB_OUT"\n' > "$work/stubs/claude"

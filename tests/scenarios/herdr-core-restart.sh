@@ -17,6 +17,9 @@ unset HERDR_ENV HERDR_SOCKET_PATH
 export SCENARIO_PY="$(candidate_python)" SCENARIO_HELPER="$here/fixtures/herdr-core.py"
 mkdir -p "$work/bin" "$work/stubs"
 printf '#!/bin/sh\nexec "$SCENARIO_PY" "$SCENARIO_HELPER" "$@"\n' > "$work/bin/hc"
+# The stub herdr-app: a window that is never open, so no test reaches the operator's own.
+printf '#!/bin/sh\nexec "$SCENARIO_PY" "$SCENARIO_HELPER" app "$@"\n' > "$work/bin/herdr-app"
+chmod +x "$work/bin/herdr-app"
 printf '#!/bin/sh\nprintf "%%s\\0" "$(basename "$0")" "$@" > "$STUB_OUT"\n' > "$work/stubs/claude"
 chmod +x "$work/bin/hc" "$work/stubs/claude"
 export PATH="$work/bin:$PATH"

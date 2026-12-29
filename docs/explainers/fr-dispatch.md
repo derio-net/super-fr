@@ -308,6 +308,10 @@ each session's status, and `SessionNotes` says why a session is blocked. `Sessio
 says which idle sessions still have background shells, monitors or subagents running. The
 Batches page uses it to show `waits for background`. The herdr runner implements it by
 reading the screen of each idle Claude pane; a runner without it simply reports none.
+`SessionPresenter` puts each session where the operator can see it and says whether that
+worked (`show_sessions(items)`, a `SessionView` for each). The herdr-core runner shows its
+workers in Herdr tabs ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)).
+Showing never changes a dispatch, an adoption or a replacement.
 
 [`fr hosts check`](../stations.md) reads a runner without starting it. So a runner declares
 `capabilities` on its class, and may declare `harnesses` there: the harnesses it can start,

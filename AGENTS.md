@@ -797,6 +797,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
   managed OpenCode lifecycle/restart adapter as well as Claude resume. Host-local
   descriptors/locks live in `fr_herdr.managed`, safe input in `fr_herdr.opencode`.
   Operator notes: `docs/herdr-control-sessions.md`, `packages/fr-herdr/README.md`.
+  `fr_herdr._app` is the one `herdr-app` seam (only `ls` and `do tab.rename`); tests never
+  reach the real window (`tests/conftest.py` points `_app.PROGRAM` nowhere). A live walk
+  against real hc and Herdr (`tests/scenarios/herdr-visible-live.sh`) starts its own core and
+  window and refuses the operator's.
   Optional `SessionReplacer` supports in-place Claude/OpenCode and model-only
   fresh replacement. Pending checkpoints exclude restart until explicit repair;
    installed synthetic scenarios are not evidence of the operator-owned live walk.

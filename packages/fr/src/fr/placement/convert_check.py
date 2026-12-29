@@ -932,10 +932,12 @@ class _Check:
         return max((d for d in dates if d is not None), default=None)
 
     def _files_last_changed(self, name: str) -> datetime | None:
-        """The newest of the last commits, on the old branch, of the files the old directory
-        of plan *name* still holds: the date the conversion gives it, since it writes each
-        file with the dates of its own versions. A commit that only took a file away from the
-        plan, or commits dated out of order, make the old directory's own date another one.
+        """The newest of the last commits, on the old branch, of the files the converted
+        directory of plan *name* was made of: those its old directory still holds, and its
+        journal, which the old layout kept beside it. It is the date the conversion gives the
+        directory, since it writes each file with the dates of its own versions. A commit that
+        only took a file away from the plan, a journal entry after the plan's last commit, or
+        commits dated out of order make the old directory's own date another one.
         Read from the old branch alone: no commit of the conversion can explain itself."""
         from fr.debt.engine import _last_commit
 
@@ -943,9 +945,12 @@ class _Check:
         if plan_dir is None:
             return None
         below = plan_dir.relative_to(self.old.root).as_posix() + "/"
+        new_dir = self.new.sweep.plan_dirs.get(name)
+        into = f"{new_dir.relative_to(self.new.root).as_posix()}/" if new_dir is not None else None
         prefix = f"{self.base}/" if self.base else ""
-        dates = [_last_commit(self.repo, self.tip, prefix + path)
-                 for path in self.old.tree if path.startswith(below)]  # fmt: skip
+        dates = [_last_commit(self.repo, self.tip, prefix + path) for path in self.old.tree
+                 if path.startswith(below)
+                 or (into is not None and self.home.get(path, "").startswith(into))]  # fmt: skip
         known = [d for d in dates if d is not None]
         return max(known) if known else None
 
