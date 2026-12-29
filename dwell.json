@@ -44,11 +44,11 @@
       "truncated": false
     },
     "operator-wait-alerts": {
-      "column": "needs-reviewer",
-      "column_since": "2026-12-29T20:01:12.448603Z",
+      "column": "pr-open",
+      "column_since": "2026-12-29T21:21:13.900080Z",
       "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-12-29T20:01:12.448603Z",
+      "wait": "queue",
+      "wait_since": "2026-12-29T21:21:13.900080Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -84,6 +84,13 @@
           "wait": "agent",
           "start": "2026-12-29T09:28:45.764847Z",
           "end": "2026-12-29T20:01:12.448603Z",
+          "first_seen": false
+        },
+        {
+          "column": "needs-reviewer",
+          "wait": "you",
+          "start": "2026-12-29T20:01:12.448603Z",
+          "end": "2026-12-29T21:21:13.900080Z",
           "first_seen": false
         }
       ],
