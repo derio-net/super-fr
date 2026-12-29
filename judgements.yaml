@@ -59138,6 +59138,22 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: epic-relationships
+  title: Preserve cross-epic relationships and the initiative overview
+  ids:
+  - super-fr#2322
+  rationale: 'Implement #2322 independently of the Operations UI. Distinguish membership, related work
+    and prerequisites, preserve discovery from a child and verify partial dependencies, unknowns, cycles
+    and private charts. Keep #2317 integration possible without implementing its UI. Coordinate shared
+    wayfinding text with #2325 and keep pre-merge verification separate from #2307. Leave the PR draft;
+    do not approve or merge.'
+  order: 2
+  wave: 40
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
