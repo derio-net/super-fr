@@ -410,3 +410,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-operator-wait-alerts--operator-waits-p2 created=2026-12-29T09:21:58+00:00 -->
+### phase-split-2026-12-batch-operator-wait-alerts--operator-waits-p2 · decision · ask: super-fr#2292 is its own ask, the notices; phase 1 is super-fr#2291, the record they read
