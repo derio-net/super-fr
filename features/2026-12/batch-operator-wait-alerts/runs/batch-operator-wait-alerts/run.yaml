@@ -780,8 +780,10 @@ steps:
           lenses: docs-accuracy=34:l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13;errors=22:l-errors-r13,l-errors-r14,l-errors-r15,l-errors-r16,l-errors-r17,l-errors-r18;security=29:l-security-r3;simplicity=33:l-simplicity-r13,l-simplicity-r14,l-simplicity-r15,l-simplicity-r16;tests=38:l-tests-r12,l-tests-r13,l-tests-r14,l-tests-r15,l-tests-r16,l-tests-r17,l-tests-r18
           fix_checks: 2:LensFixCheckTwo:957ad9344f1d..5c6d7c89c091
   deliver:
-    state: running
-    at: '2026-12-29T16:17:50+00:00'
+    state: done
+    at: '2026-12-29T19:56:44+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2327
     units:
       step/deliver:
         attempts:
@@ -997,8 +999,20 @@ steps:
             predecessor: 8a61903231ee4a35221c27ebc68a0fcbf34832dc3cd9fba44f616a4ddbc57129
             revision: 189084976549c6e94300422bb680d8798596cc2319bd5659f2b2d3eae3b0d446
             transitions: []
+            receipt: 342f88b61afe41454155c31477a0b76c3a52d56cd158a46dda950fd8fbf173af
+            results: {}
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
+          returned: '2026-12-29T19:51:22+00:00'
+          outcome: done
+        evidence:
+          tests: ci:6dc46fd522a18f852e1973c39a3ed44b706af6f2+aea036d88bf0e1c548a321efc4a60990000362f7;proof=ec21e408baface1dde927517b8f367e9ba716b85.9c6230a264417d982096c07a6f24b184b7d7d3abbbe3eacb571c995def23eba7;tree=689f8b04e3fc8e9eb3b25f3bd5cd4b541afd8fa5b03a7aa749a94b6c2ac4498c
+          walk: 20261229T192746Z.log@d0af03c93ed1
+          proportionality: aea036d88bf0e1c548a321efc4a60990000362f7:9ea9843afd46669a384fc0430d5ff1ca0d097dd98de265b86acac948d593b2ba
+          docs: aea036d88bf0e1c548a321efc4a60990000362f7:a85bf47c0c5b326a8c2a26eb64d1c1c614fb78ae054a7f28cdce78598b46d5ec
+          visual: none
+          settle: managed
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

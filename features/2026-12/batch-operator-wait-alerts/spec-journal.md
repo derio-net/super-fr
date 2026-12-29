@@ -413,3 +413,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-operator-wait-alerts--operator-waits-p2 created=2026-12-29T09:21:58+00:00 -->
 ### phase-split-2026-12-batch-operator-wait-alerts--operator-waits-p2 · decision · ask: super-fr#2292 is its own ask, the notices; phase 1 is super-fr#2291, the record they read
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-29T19:56:46+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the live walk runs before the merge, against the candidate build.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
