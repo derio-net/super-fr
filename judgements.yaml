@@ -39153,6 +39153,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T22:20:06.308799Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -55919,6 +55926,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T22:20:12.960811Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -59133,6 +59147,16 @@ batches:
     head: 7cffeb3bb7fa31cb057c13238602d90c91ec2417
     patch_id: 7bed1f1ff3c4678870b19ec6e494bcaa3a8d7e45
     fragment: 34da95eaa0ec740107d092269e3a7dd6aaaf4d3d08a7565ea693bcc4218bb584
+  - kind: closeout
+    at: '2026-12-29T22:20:43.956432Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-operator-wait-alerts
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-29T22:20:50.798553Z'
+    keys:
+    - super-fr#2291
+    - super-fr#2292
 - id: queue-delivery-evidence
   title: Preserve green PR evidence across main advances under enforced queue verification
   ids:
@@ -64766,6 +64790,9 @@ queues:
   - kind: train_end
     at: '2026-12-29T22:14:03.353255Z'
     detail: 'the train ends: landed operator-wait-alerts'
+  - kind: queue_merged
+    at: '2026-12-29T22:19:44.232877Z'
+    main: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
