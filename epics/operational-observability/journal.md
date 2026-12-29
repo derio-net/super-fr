@@ -73,3 +73,8 @@ This would also allow sensitive repositories to disable detailed observation ent
 
 Operator answer:
 Agreed, C. Let's continue.
+
+<!-- fr:journal kind=decision scope=epic id=import-reader created=2026-12-29T08:11:00+00:00 imported=epic:fr-operations#optional-live-reader -->
+### import-reader · decision · Offline reports with optional live reading
+
+The operator resolved fr-operations Q7 (D7): generated reports work offline. The optional local reader is read-only, independent of the driver, and includes manual workflows. Show disconnection, keep last observations visibly stale, and keep logs and transcripts out of reports.
