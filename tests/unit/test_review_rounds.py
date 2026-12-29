@@ -440,6 +440,25 @@ def test_a_wider_round_does_not_release_a_held_warning(phase: Flow) -> None:
     assert both not in said
 
 
+@pytest.mark.parametrize("then", ["another warns", "it slips"])
+def test_a_wider_round_replaces_a_void_one_but_no_other_checkers_warning(
+    phase: Flow, then: str
+) -> None:
+    phase.review("reviewer-1", f"{phase.first} | in | x", f"{_second(phase)} | in | y")
+    start = phase.issue().product_head
+    end = commit(phase.repo, {FIX: "1\n", OTHER: "retry = 1\n"})
+    _ok(phase.fix_check(phase.first))
+    _check(phase, "checker-1", start, end, f"{phase.first} | fixed | {FIX}", unrelated=OTHER)
+    both = f"{phase.first},{_second(phase)}"
+    if then == "it slips":
+        _wrote(phase, "checker-1", *_slip("malformed", start, end), resume=True)
+        _refused(phase, lambda: phase.resolve(findings=_fixed(phase)), SAYS["void"], both)
+        _ok(phase.fix_check(both))
+    else:
+        _wrote(phase, "checker-2", f"from: {start}", f"to: {end}", *WARNINGS["a dash"])
+        assert both not in _refused(phase, lambda: phase.fix_check(both), SAYS["void"])
+
+
 def test_a_forgotten_file_does_not_take_a_warning_back(phase: Flow) -> None:
     start, end = _with_other(phase)
     head = (f"from: {start}", f"to: {end}")
