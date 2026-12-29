@@ -209,6 +209,7 @@ def test_a_new_driver_process_says_it_again(
         ForgeReadError("a forge read failed: 502", code=1),
         DriverRefusal("runner-refused:fake", "runner `fake` refused: no herdr"),
         RuntimeError("anything else"),
+        __import__("typer").Exit(2),  # a refusal exits through typer: still an Exception
     ],
 )
 def test_every_way_out_of_a_yes_pass_shows_and_keeps_its_own_error(
@@ -250,6 +251,25 @@ def test_a_drive_of_named_batches_shows_only_their_workers(
         driver._run_pass = lambda: (False, None, [])  # type: ignore[method-assign,assignment]
         driver.run_pass()
         assert [i.rsplit("-", 1)[1] for i, _ in presenter.shown[0]] == want
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt(), SystemExit(143)])
+def test_a_pass_stopped_by_a_signal_or_ctrl_c_shows_nothing(
+    tmp_path: Path, world: World, checkout: DriveCheckout, presenter: Presenting, stop: Any
+) -> None:
+    """p1-r2: a stop request ends the pass at once: no label writes and no 10-second wait that
+    could outlast the supervisor's grace period and keep the lease."""
+    _world(world, tmp_path)
+    driver = make_driver(triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+                         checkouts={}, max_inflight=4, yes=True)  # fmt: skip
+
+    def _run_pass() -> Any:
+        raise stop
+
+    driver._run_pass = _run_pass  # type: ignore[method-assign]
+    with pytest.raises(type(stop)):
+        driver.run_pass()
+    assert presenter.shown == []
 
 
 def test_a_runner_without_the_protocol_is_silent(
