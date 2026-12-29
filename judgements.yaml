@@ -38141,6 +38141,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T07:17:42.206821Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -54039,6 +54046,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T07:17:52.547831Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -57085,6 +57099,15 @@ batches:
     head: 2adc10b7f7b933cc327e67c8c60babd8f7a44a46
     patch_id: 9374b59ab74abad4718424c8798365b48d89189e
     fragment: c5404faf3847e3cff2c8ecc1a7d10d84723fc3fa51beec4b87384212babb8759
+  - kind: closeout
+    at: '2026-12-29T07:18:40.975506Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-epic-write-isolation
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-29T07:20:05.908763Z'
+    keys:
+    - super-fr#2285
 - id: herdr-visible-workers
   title: Make interactive workers visible in verified Herdr tabs
   ids:
@@ -57099,6 +57122,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-29T07:19:00.015796Z'
+    runner: herdr-core
+    handle: t1qd
+    branch: feat/batch-herdr-visible-workers
 - id: operator-wait-alerts
   title: Distinguish blocked workers from progress and escalate unanswered questions
   ids:
@@ -62216,6 +62245,9 @@ queues:
   - kind: train_end
     at: '2026-12-29T07:10:14.853463Z'
     detail: 'the train ends: landed epic-write-isolation'
+  - kind: queue_merged
+    at: '2026-12-29T07:17:09.800101Z'
+    main: 8e007dcbd49c6e88165fced2debd1e94b757b145
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
