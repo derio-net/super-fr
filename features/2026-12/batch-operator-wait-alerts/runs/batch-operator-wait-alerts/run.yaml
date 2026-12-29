@@ -126,7 +126,54 @@ steps:
           reviewer: SpecReviewWaits
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18
   plan:
-    state: pending
+    state: running
+    at: '2026-12-29T09:17:53+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-29T09:17:53+00:00'
+          ticket:
+            id: 785d515e9c8efacf79189e7c4040ea8aee4ae608d465d22b4ae1eba4814f6511
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-operator-wait-alerts
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-operator-wait-alerts
+            effect: agent
+            inputs:
+              spec: 776ab225868105533e5adf7dea1927c5eda9d90678ab8dd3c0f0419b8117963d
+            product_head: bd26d55389564627ed314e3095a3567d28245cb6
+            code_tree: 1890fe45cbdd119429f5fe700b4c07636cc69bafedcc8f9374ab7fcba7605e95
+            changes: []
+            predecessor: 3c756de1f01f49b97c2a64e6a0653ba6997b4f82bac7b9e55f1b20567a024387
+            revision: cceaf6d1346ab40434091875adebfd23308a2139f7de7bbc83354763bc56d49b
+            transitions: []
+          harness: omp
+          session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
   plan-review:
     state: pending
   implement:
