@@ -56,10 +56,12 @@ from fr.triage.model import (
     Facts,
     Judgements,
     load_judgements,
+    load_scope_facts,
 )
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
+from fr.triage.session_tabs import failure, show_pass
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
 from fr.triage.wave_driver_reads import _closeout_head
@@ -141,6 +143,45 @@ class ExecuteMixin(DriverState):
         return wrote, voided
 
     def run_pass(self) -> tuple[bool, Summary, list[str]]:
+        """One pass (`_run_pass`); with --yes, a pass that returns or raises an `Exception`
+        (a forge error, a refusal) then shows the live workers of its batches in their tabs
+        (visible-workers R8), and its own error still comes out. A stop request
+        (`KeyboardInterrupt`, `SystemExit`) shows nothing: the driver must end within the
+        supervisor's grace period and release its lease."""
+        try:
+            result = self._run_pass()
+        except Exception:
+            if self.yes:
+                self._show_workers()  # soft: never raises out of here
+            raise
+        if self.yes:
+            self._show_workers()
+        return result
+
+    def _show_workers(self) -> None:
+        """Show every live worker of the batches on disk that has no pane (visible-workers R8):
+        their sessions by runner, each runner with `SessionPresenter` asked once. It reads no
+        forge, and an error is one warning: it never stops the pass, replaces its error or
+        changes its exit code."""
+        judged = self.target / "judgements.yaml"
+        if not judged.exists():
+            return  # no batch yet: nothing to show
+        try:
+            facts = load_scope_facts(self.target / "facts.json", self.scope)
+            batches = load_judgements(judged).batches
+            if self.named:  # a drive of named batches shows only theirs; else the scope's
+                batches = [b for b in batches if b.id in self.named]
+            show_pass(
+                self.ports, facts, batches,
+                lambda name: self._try_runner(name, "its workers are not shown in tabs"),
+                self._tabs_said, self._report_once,
+            )  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 - upkeep, never the pass's work
+            self._report_once(
+                f"tabs\0{exc}", f"no worker was shown in a tab this pass: {failure(exc)}"
+            )
+
+    def _run_pass(self) -> tuple[bool, Summary, list[str]]:
         """One pass: re-collect, decide, act (with --yes) or print the plan.
         Returns whether it acted, the settled summary, and the blocked batch ids.
 

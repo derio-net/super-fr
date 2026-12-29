@@ -191,6 +191,8 @@ class FakeHc:
                     )
                     if self.status_override and got.get("status"):
                         got["status"] = self.status_override
+                    if "keep" in info:  # a terminal's keep, whatever runs in it
+                        got["keep"] = info["keep"]
                     self._gets += 1
                     if self._gets in self.after_get:
                         self.after_get[self._gets]()
@@ -249,11 +251,15 @@ class FakeHc:
                     return {"complete": True, "how": "screen", "text": "zsh prompt %"}
             return {"complete": True, "how": "screen", "text": self.read_text}
         if verb == "label":
-            key, _, value = args[2].partition("=")
             for info in self.terminals.values():
                 if args[1] in (info["address"], info["name"]):
-                    info["labels"] = {**info["labels"], key: value}
+                    pairs = dict(a.partition("=")[::2] for a in args[2:])
+                    kept = {k: v for k, v in info["labels"].items() if k not in pairs}
+                    info["labels"] = {**kept, **{k: v for k, v in pairs.items() if v}}
             return {}
+        if verb == "keep":
+            self.terminals[args[1]]["keep"] = False
+            return {**self.terminals[args[1]], "keep": False}
         if verb in ("kill", "rm"):
             for address in [a for a, i in self.terminals.items() if args[1] in (a, i["name"])]:
                 if verb == "kill":
@@ -1257,13 +1263,164 @@ def test_a_finished_name_answer_falls_through_like_not_found(hc: FakeHc) -> None
     assert _status_of(hc, item) == "idle"  # still found by its label
 
 
-def test_notes_say_what_a_blocked_session_needs(hc: FakeHc) -> None:
+def test_notes_say_what_a_blocked_session_needs(hc: FakeHc, app: FakeApp) -> None:
     item = _item()
-    _put(hc, item, "claude-blocked-trust.json")
+    address = _put(hc, item, "claude-blocked-trust.json")
+    app.show(address, hcr.agent_name(item.id))
     assert HerdrCoreRunner().session_notes([item]) == {item.id: "permission: trust this folder"}
     done = _item(run_id="batch-fine")
     _put(hc, done, "claude-ready.json")
     assert HerdrCoreRunner().session_notes([done]) == {}
+
+
+# --- visible workers (spec 2026-12-batch-herdr-visible-workers R1, R2, R6, R7, R11) ------
+
+
+class FakeApp:
+    """The window at `fr_herdr._app._run_app`: it lists `t-own` (the caller) in space `sp1`, and
+    gives every live hc terminal labelled `herdr.space` a tab at once, as Herdr does."""
+
+    def __init__(self, hc: FakeHc) -> None:
+        self.hc = hc
+        self.calls: list[tuple[int, list[str]]] = []  # (hc calls made before it, the args)
+        self.closed = False
+        self.rename_fails = False
+        self.tabs: list[dict[str, Any]] = [
+            {"id": "tb1", "name": "1", "terminals": [{"terminal": "t-own", "pane": "p1"}]}
+        ]
+
+    def show(self, address: str, name: str | None) -> None:
+        pane = {"terminal": address, "pane": "p", "name": name}
+        self.tabs.append(
+            {"id": f"tb-{address}", "name": str(len(self.tabs) + 1), "terminals": [pane]}
+        )
+
+    def __call__(self, args: list[str]) -> dict[str, Any]:
+        from fr_herdr import _app
+
+        self.calls.append((len(self.hc.calls), list(args)))
+        if self.closed:
+            raise _app.WindowError("no Herdr window is open", "no-window")
+        if args[:2] == ["do", "tab.rename"]:
+            if self.rename_fails:
+                raise _app.WindowError("herdr-app do tab.rename refused: no tab", "refused")
+            tab = next(t for t in self.tabs if t["id"] == args[args.index("--id") + 1])
+            tab["name"] = args[args.index("--name") + 1]
+            return {"ok": True}
+        assert args == ["ls"], args
+        listed = {t["terminals"][0]["terminal"] for t in self.tabs}
+        for address, info in self.hc.terminals.items():
+            if info.get("labels", {}).get("herdr.space") == "sp1" and address not in listed:
+                if info["state"] == "live":
+                    self.show(address, info["name"])
+                    info["keep"] = True  # Herdr turns keep on for a terminal it shows
+        return {"spaces": [{"id": "sp1", "name": "main", "tabs": self.tabs}]}
+
+
+@pytest.fixture
+def app(hc: FakeHc, monkeypatch: pytest.MonkeyPatch) -> FakeApp:
+    from fr_herdr import _app, hc_visible
+
+    fake = FakeApp(hc)
+    monkeypatch.setattr(_app, "_run_app", fake)
+    monkeypatch.setattr(hc_visible, "_sleep", lambda _s: None)
+    hc.own_labels = {**hc.own_labels, "herdr.space": "sp1"}
+    return fake
+
+
+def _labels_of(run: list[str]) -> list[str]:
+    return [run[i + 1] for i, a in enumerate(run) if a == "--label"]
+
+
+def test_hc_run_carries_the_drivers_space_and_no_window_call_follows_it(
+    hc: FakeHc, app: FakeApp
+) -> None:
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    (run,) = hc.argvs("run")
+    assert "herdr.space=sp1" in _labels_of(run)
+    ran = next(i for i, c in enumerate(hc.calls) if c[0] == "run")
+    assert app.calls and all(before <= ran for before, _ in app.calls)  # nothing after `hc run`
+
+
+def test_an_unverified_space_starts_the_worker_without_the_label(hc: FakeHc, app: FakeApp) -> None:
+    hc.own_labels = {"where": "alpha-space / tab-one"}  # t-own names no space: not this window
+    address = HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    (run,) = hc.argvs("run")
+    assert not [x for x in _labels_of(run) if x.startswith("herdr.space")]
+    assert hc.terminals[address]["state"] == "live"
+
+
+def test_no_window_starts_the_worker_without_the_label(hc: FakeHc) -> None:
+    address = HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))  # no herdr-app at all
+    (run,) = hc.argvs("run")
+    assert not [x for x in _labels_of(run) if x.startswith("herdr.space")]
+    assert managed.load(address, "hc").checkpoint == "active"  # type: ignore[union-attr]
+
+
+def test_show_sessions_shows_names_and_turns_keep_off(hc: FakeHc, app: FakeApp) -> None:
+    item = _item(checkout="/work/alpha", tab="alpha #3")
+    address = HerdrCoreRunner().dispatch(item)
+    view = HerdrCoreRunner().show_sessions([item])[item.id]
+    assert view.visible and view.handle == address and view.tab == "alpha #3"
+    assert ["keep", address, "--off"] in hc.calls
+    assert hc.terminals[address]["labels"]["fr_tab"] == "alpha #3"
+
+
+def _untouched(hc: FakeHc, address: str) -> None:
+    assert not [c for c in hc.calls if c[0] in ("kill", "rm")]
+    assert hc.terminals[address]["state"] == "live"
+    assert managed.load(address, "hc").checkpoint == "active"  # type: ignore[union-attr]
+
+
+def test_show_sessions_with_no_window_says_why_and_changes_nothing(hc: FakeHc) -> None:
+    item = _item(checkout="/work/alpha")
+    address = HerdrCoreRunner().dispatch(item)
+    view = HerdrCoreRunner().show_sessions([item])[item.id]
+    assert not view.visible and view.handle == address and "not on PATH" in view.reason
+    assert not [c for c in hc.calls if c[0] in ("label", "keep")]
+    _untouched(hc, address)
+
+
+def test_a_failed_rename_leaves_the_worker_visible_and_kept(hc: FakeHc, app: FakeApp) -> None:
+    item = _item(checkout="/work/alpha")
+    address = HerdrCoreRunner().dispatch(item)
+    app.rename_fails = True
+    view = HerdrCoreRunner().show_sessions([item])[item.id]
+    assert view.visible and view.warnings
+    _untouched(hc, address)
+
+
+def test_an_hc_error_while_showing_is_the_reason_and_kills_nothing(
+    hc: FakeHc, app: FakeApp
+) -> None:
+    hc.own_labels = {"where": "alpha-space / tab-one"}  # dispatch labels nothing
+    item = _item(checkout="/work/alpha")
+    address = HerdrCoreRunner().dispatch(item)
+    hc.own_labels = {**hc.own_labels, "herdr.space": "sp1"}
+    hc.fail_on = "label"
+    view = HerdrCoreRunner().show_sessions([item])[item.id]
+    assert not view.visible and view.handle == address and "hc label failed" in view.reason
+    _untouched(hc, address)
+
+
+def test_notes_say_a_blocked_worker_is_hidden_and_how_to_reach_it(hc: FakeHc, app: FakeApp) -> None:
+    item = _item()
+    address = _put(hc, item, "claude-blocked-trust.json")
+    note = HerdrCoreRunner().session_notes([item])[item.id]
+    assert note.startswith("permission: trust this folder")
+    assert "hidden" in note and f"`hc attach {address}`" in note
+    assert [a for _, a in app.calls] == [["ls"]]
+    assert not [c for c in hc.calls if c[0] in ("label", "keep")]
+    app.closed = True
+    note = HerdrCoreRunner().session_notes([item])[item.id]
+    assert "cannot tell" in note and f"`hc attach {address}`" in note
+
+
+def test_notes_read_no_window_without_a_blocked_worker(hc: FakeHc, app: FakeApp) -> None:
+    item = _item()
+    _put(hc, item, "claude-ready.json")
+    assert HerdrCoreRunner().session_notes([item]) == {}
+    assert app.calls == []
 
 
 def test_background_work_is_a_working_record_in_an_idle_session(hc: FakeHc) -> None:

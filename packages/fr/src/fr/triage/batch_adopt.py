@@ -61,6 +61,7 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import Batch, DispatchEvent, Facts, Judgements
+from fr.triage.session_tabs import show_batch
 from fr.triage.timestamps import parse_aware
 
 if TYPE_CHECKING:
@@ -529,13 +530,21 @@ def _adopt_tail_steps(
     """The steps both adopt paths end with: adopt the tab, record the event (unless a
     re-run recorded it), mark every member, message the agent. *state*["after"] is
     the batches once the event is appended; *message* builds the text when sent."""
-    steps: list[tuple[str, Callable[[], object]]] = [
-        (f"adopt tab {tab}", lambda: runner.adopt(probe, tab))
-    ]
+
+    def _adopt() -> None:
+        runner.adopt(probe, tab)
+        if recorded:  # a re-run: the event is saved already, so the worker is shown now
+            show_batch(ports, runner, facts, batch)
+
+    def _record() -> None:
+        ports.save(target, state["after"], facts, read=judgements.batches)
+        # R9: shown once the event is saved, before the forge marks, which may stop adopt;
+        # showing is soft and never fails a step.
+        show_batch(ports, runner, facts, _find(ports, state["after"], batch.id))
+
+    steps: list[tuple[str, Callable[[], object]]] = [(f"adopt tab {tab}", _adopt)]
     if not recorded:
-        steps.append(("record the dispatch event",
-                      lambda: ports.save(target, state["after"], facts,
-                                    read=judgements.batches)))  # fmt: skip
+        steps.append(("record the dispatch event", _record))
 
     def _marks() -> None:
         failed = _forge_writes(

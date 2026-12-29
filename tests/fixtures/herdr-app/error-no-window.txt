@@ -1,0 +1,1 @@
+herdr-app: no Herdr window at /tmp/frhv/app/herdr-app.sock: Connection refused (os error 61)

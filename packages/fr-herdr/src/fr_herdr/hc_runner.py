@@ -16,6 +16,11 @@ started.
 - **Placement.** `where=<space> / <tab>`: the item's `group` (else the caller's own space)
   and the item id's run segment. hc rewrites `where` when the terminal moves, so it is
   placement, never identity.
+- **Visible (spec 2026-12-batch-herdr-visible-workers).** `hc run` carries
+  `herdr.space=<the driver's space>` when the Herdr window proves it shows this core
+  (`hc_visible.dispatch_space`), so the tab opens at once; nothing is checked between the
+  start and the return. `show_sessions` confirms, names and keeps (`hc_visible.show`), and a
+  blocked worker's note says when no tab shows it.
 - **Status** maps hc's own report (R6): no terminal, `not_found` or `finished` is
   `absent`; `idle`/`working`/`done`/`blocked` map to themselves, `error` is `blocked`, a
   live terminal with no status or an unknown one is `unknown`, and so is a terminal whose
@@ -34,7 +39,7 @@ from typing import TYPE_CHECKING, Any
 from fr_dispatch.launch import validate_model
 from fr_dispatch.protocols import AdoptTarget
 
-from fr_herdr import _hc, hc_session, managed, opencode
+from fr_herdr import _hc, hc_session, hc_visible, managed, opencode
 from fr_herdr.runner import FR_HARNESSES, HARNESSES, agent_name, stable_checkout
 
 if TYPE_CHECKING:
@@ -46,6 +51,7 @@ if TYPE_CHECKING:
         ReplacementRequest,
         RestartSummary,
         SessionStatus,
+        SessionView,
     )
     from fr_dispatch.work_item import WorkItem
 
@@ -87,11 +93,15 @@ def where_for(item_id: str, group: str | None) -> str | None:
     return f"{space} / {item_id.rsplit('/', 1)[-1]}"
 
 
-def run_args(name: str, checkout: str, item_id: str, where: str | None) -> list[str]:
+def run_args(
+    name: str, checkout: str, item_id: str, where: str | None, space: str | None = None
+) -> list[str]:
     """`hc run` for an item's terminal (R3): a login shell named *name* in *checkout*, started
-    `--outlive-parent --no-notify`, labelled `fr_item` and, when there is one, `where`."""
+    `--outlive-parent --no-notify`, labelled `fr_item` and, when there is one, `where`; with
+    *space*, `herdr.space`, which opens its Herdr tab at once."""
     args = ["run", "--bg", "--name", name, "--cwd", checkout, "--outlive-parent", "--no-notify"]
     args += ["--label", f"fr_item={item_id}"]
+    args += ["--label", f"herdr.space={space}"] if space else []
     return args + (["--label", f"where={where}"] if where else [])
 
 
@@ -175,7 +185,7 @@ def _remove(address: str, item_id: str, exc: BaseException) -> bool:
     return stopped
 
 
-def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
+def _open(item_id: str, name: str, checkout: str, where: str | None, space: str | None) -> str:
     """`hc run` the item's terminal and return its address.
 
     A call that fails (a timeout included) or answers no address may still have opened the
@@ -188,7 +198,7 @@ def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
     began_ms = int(time.time() * 1000)
     cause: BaseException | None = None
     try:
-        reply = _hc._run_hc(run_args(name, checkout, item_id, where))
+        reply = _hc._run_hc(run_args(name, checkout, item_id, where, space))
     except _hc.HcError as exc:
         if exc.kind == "name_taken":
             raise hc_session.SessionError(
@@ -407,7 +417,8 @@ class HerdrCoreRunner:
         checkout = stable_checkout(str(payload.get("checkout") or os.getcwd()))
         name = agent_name(item.id)
         server = managed.server_identity("hc")
-        address = _open(item.id, name, checkout, where_label(item))
+        space = hc_visible.dispatch_space()  # never raises: showing cannot fail a dispatch
+        address = _open(item.id, name, checkout, where_label(item), space)
         sent = False
         d: managed.Descriptor | None = None
         session = ""
@@ -516,8 +527,11 @@ class HerdrCoreRunner:
         return {item.id: status_of(find_terminal(item.id)) for item in items}
 
     def session_notes(self, items: Sequence[WorkItem]) -> dict[str, str]:
-        """What a blocked session needs: `status.kind` and `status.msg`."""
+        """What a blocked session needs: `status.kind` and `status.msg`, and, when no Herdr
+        tab shows it or fr cannot tell, that it is hidden and `hc attach <address>` (R11). The
+        window is read once, only when a session is blocked, and nothing is written."""
         notes = {}
+        blocked: dict[str, dict[str, Any]] = {}
         for item in items:
             info = find_terminal(item.id)
             if status_of(info) != "blocked" or info is None:
@@ -526,7 +540,18 @@ class HerdrCoreRunner:
             kind = status.get("kind") or status.get("state")
             msg = status.get("msg")
             notes[item.id] = f"{kind}: {msg}" if msg else str(kind)
+            blocked[item.id] = info
+        hidden = hc_visible.hidden_notes(list(blocked.values()))
+        for item_id, info in blocked.items():
+            if note := hidden.get(str(info["address"])):
+                notes[item_id] = f"{notes[item_id]}; {note}"
         return notes
+
+    def show_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionView]:
+        """Show each item's worker in a Herdr tab, named by its payload's `tab` (else its
+        run), and say whether the window lists it (`hc_visible.show`). It never sends input,
+        starts, stops or kills a terminal, or touches a descriptor (R5, R6)."""
+        return hc_visible.show([(i.id, hc_visible.tab_name(i.id, i.payload)) for i in items])
 
     def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
         """The items idle (or done) while a `records` entry (a Claude subagent) works."""
@@ -679,6 +704,7 @@ if TYPE_CHECKING:
         SessionInspector,
         SessionMessenger,
         SessionNotes,
+        SessionPresenter,
         SessionReplacer,
         SessionRestarter,
     )
@@ -694,3 +720,4 @@ if TYPE_CHECKING:
     _adopts: SessionAdopter = HerdrCoreRunner()
     _restarts: SessionRestarter = HerdrCoreRunner()
     _replaces: SessionReplacer = HerdrCoreRunner()
+    _presents: SessionPresenter = HerdrCoreRunner()

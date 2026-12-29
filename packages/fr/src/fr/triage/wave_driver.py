@@ -131,6 +131,8 @@ class WaveDriver(
         # The wave merge queue: an executor is built afresh for each use and keeps nothing
         # (gates-and-queue R34); per repo, the failed trials already said (a warning only).
         self._queue_warned: dict[str, set[tuple[str, str]]] = {}
+        # Per worker, what was said about showing it in a tab (visible-workers R7).
+        self._tabs_said: dict[str, set[str]] = {}
         # `batch merge` (R23): the foreground drive of one repo's queue acts on nothing but the
         # queue, merges by *method_override* when given, and reads the last pass back.
         self.queue_only = False

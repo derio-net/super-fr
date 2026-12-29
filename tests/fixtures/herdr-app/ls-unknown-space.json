@@ -1,0 +1,169 @@
+{
+  "spaces": [
+    {
+      "id": "sp54403d2b20cba308ae000c07205e6467",
+      "name": "ctl",
+      "folder": "/tmp/frhv",
+      "machine": null,
+      "active": true,
+      "tabs": [
+        {
+          "id": "tb8d7bc862d09f70e1be44e40e3dfbc52c",
+          "name": "1",
+          "active": false,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t1",
+              "pane": "p60b90c76c05e5256c24c5251d704194f",
+              "status": null,
+              "app": null,
+              "name": null,
+              "sub_agents": []
+            }
+          ]
+        },
+        {
+          "id": "adopt:tb:t3",
+          "name": "2",
+          "active": false,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t3",
+              "pane": "adopt:p:t3",
+              "status": null,
+              "app": null,
+              "name": "w1",
+              "sub_agents": []
+            }
+          ]
+        },
+        {
+          "id": "adopt:tb:t4",
+          "name": "3",
+          "active": false,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t4",
+              "pane": "adopt:p:t4",
+              "status": null,
+              "app": null,
+              "name": "w2",
+              "sub_agents": []
+            }
+          ]
+        },
+        {
+          "id": "adopt:tb:t6",
+          "name": "4",
+          "active": true,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t6",
+              "pane": "adopt:p:t6",
+              "status": null,
+              "app": null,
+              "name": "w5",
+              "sub_agents": []
+            }
+          ]
+        },
+        {
+          "id": "adopt:tb:t9",
+          "name": "5",
+          "active": false,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t9",
+              "pane": "adopt:p:t9",
+              "status": null,
+              "app": null,
+              "name": "k2",
+              "sub_agents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spac502238cadc7e80d1d28030bd4409e1",
+      "name": "other",
+      "folder": "/tmp/frhv",
+      "machine": null,
+      "active": false,
+      "tabs": [
+        {
+          "id": "tb3f32548f18d68e46d29612547f6c2929",
+          "name": "1",
+          "active": true,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t2",
+              "pane": "p757ed544d26197d49d0b441f20b6bece",
+              "status": null,
+              "app": null,
+              "name": null,
+              "sub_agents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spdeadbeef",
+      "name": "tmp",
+      "folder": "/private/tmp",
+      "machine": null,
+      "active": false,
+      "tabs": [
+        {
+          "id": "adopt:tb:t5",
+          "name": "1",
+          "active": true,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t5",
+              "pane": "adopt:p:t5",
+              "status": null,
+              "app": null,
+              "name": "w4",
+              "sub_agents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nosuchspace",
+      "name": "tmp",
+      "folder": "/private/tmp",
+      "machine": null,
+      "active": false,
+      "tabs": [
+        {
+          "id": "adopt:tb:t14",
+          "name": "1",
+          "active": true,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t14",
+              "pane": "adopt:p:t14",
+              "status": null,
+              "app": null,
+              "name": "frhv-child",
+              "sub_agents": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "recent": []
+}

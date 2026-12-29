@@ -4,8 +4,19 @@ The stub `hc` on PATH runs this file with hc's arguments. It keeps terminals in 
 file and answers `server status`, `run`, `get`, `ls`, `send`, `read`, `label`, `kill` and
 `rm` from the live captures of the harness each terminal runs (`shell.json`,
 `<harness>-ready.json`, `<harness>-working.json`, the done captures, the OpenCode screens,
-`send-*.json`, the error envelopes), with only the address, name, labels, argv and the core id
-put in. A line sent to a fresh shell, and one typed with `hc keys`, runs through a real zsh (bash
+`send-*.json`, the error envelopes), with only the address, name, labels, argv, `keep`,
+`parent`, `created_ms` and the core id put in.
+
+The stub `herdr-app` runs this file as `app <args>`: the window lives in the same state file
+and the same terminal model (`window`: open or not, its spaces and tabs of addresses), and keeps
+the behaviour measured on herdr-app 0.1.21 (tests/fixtures/herdr-app/README.md): with no open
+window `ls` exits 2; a live terminal labelled `herdr.space=<id>` gets a new tab, named by its
+position, in that space (a new space for an unknown id) and `keep` on; `do tab.rename` names a
+tab; a park drops the pane, the label and the name and turns `keep` off; a finished terminal
+loses its pane. A kept terminal whose shell dies (`crash`) comes back as a shell, an unkept one
+is `finished`.
+
+A line sent to a fresh shell, and one typed with `hc keys`, runs through a real zsh (bash
 where zsh is not installed) with stub `claude`, `opencode` and `omp` programs that record their
 argv. The scenarios then drive the INSTALLED fr: the `herdr-core` runner dispatches a Claude
 and an OpenCode batch, reads status and notes, hands a message, adopts and closes. No real
@@ -96,6 +107,98 @@ def _launched(term: dict, argv: list[str]) -> None:
     term.update(phase=phase, argv=argv, harness=harness)
 
 
+def _herdr(data: dict) -> None:
+    """What the window does to the terminals it shows (the measured behaviour above)."""
+    live = {t["address"]: t for t in data["terminals"] if t["phase"] != "finished"}
+    spaces = data["window"]["spaces"]
+    for space in spaces:
+        space["tabs"] = [
+            {**tab, "terminals": [a for a in tab["terminals"] if a in live]}
+            for tab in space["tabs"]
+        ]
+        space["tabs"] = [tab for tab in space["tabs"] if tab["terminals"]]
+    listed = {a for s in spaces for tab in s["tabs"] for a in tab["terminals"]}
+    for address, term in live.items():
+        label = term["labels"].get("herdr.space")
+        if not label or address in listed:
+            continue
+        space = next((s for s in spaces if s["id"] == label), None)
+        if space is None:
+            space = {"id": label, "name": "tmp", "tabs": []}
+            spaces.append(space)
+        n = data["window"]["next_tab"] = data["window"].get("next_tab", 0) + 1
+        space["tabs"].append({"id": f"tb{n}", "name": "", "terminals": [address]})
+        term["keep"] = True  # Herdr turns keep on for a terminal it shows
+
+
+def app(args: list[str]) -> str:
+    """The stub `herdr-app`: `ls`, `do tab.rename` and `do terminal.park`."""
+    data = _state()
+    with Path(os.environ["HC_STUB_LOG"]).open("a") as log:
+        log.write(json.dumps(["app", *args]) + "\n")
+    window = data.get("window")
+    if not window or not window.get("open"):
+        print(
+            "herdr-app: no Herdr window at /tmp/herdr-app.sock: Connection refused (os error 61)",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    _herdr(data)
+    terms = {t["address"]: t for t in data["terminals"]}
+    tabs = [tab for s in window["spaces"] for tab in s["tabs"]]
+    if args[:2] == ["do", "tab.rename"]:
+        tab_id, name = args[args.index("--id") + 1], args[args.index("--name") + 1]
+        tab = next((t for t in tabs if t["id"] == tab_id), None)
+        if tab is None:
+            print(json.dumps({"error": f'no tab "{tab_id}"'}))
+            sys.exit(1)
+        tab["name"] = name
+        _save(data)
+        return json.dumps({"ok": True})
+    if args[:2] == ["do", "terminal.park"]:
+        address = args[args.index("--terminal") + 1]
+        for space in window["spaces"]:
+            space["tabs"] = [t for t in space["tabs"] if address not in t["terminals"]]
+        terms[address]["labels"].pop("herdr.space", None)
+        terms[address]["keep"] = False
+        _save(data)
+        return json.dumps({"pending": True, "terminal": address})
+    if args != ["ls"]:
+        raise SystemExit(f"stub herdr-app: fr ran an app command it must not: {args}")
+    _save(data)
+    return json.dumps(
+        {
+            "spaces": [
+                {
+                    "id": s["id"],
+                    "name": s["name"],
+                    "tabs": [
+                        {
+                            "id": tab["id"],
+                            "name": tab["name"] or str(position),
+                            "terminals": [
+                                {"terminal": a, "pane": f"p-{a}", "name": terms[a]["name"]}
+                                for a in tab["terminals"]
+                            ],
+                        }
+                        for position, tab in enumerate(s["tabs"], start=1)
+                    ],
+                }
+                for s in window["spaces"]
+            ]
+        }
+    )
+
+
+def crash(address: str) -> None:
+    """The terminal's shell dies: a kept terminal comes back as a live shell with its labels,
+    as hc's `keep` does; an unkept one is `finished`."""
+    data = _state()
+    term = next(t for t in data["terminals"] if t["address"] == address)
+    term.update(phase="shell" if term.get("keep") else "finished", argv=[])
+    _save(data)
+
+
 def _info(term: dict) -> dict:
     """The captured `hc get` answer for a terminal in its current phase, from the captures of
     the harness it runs."""
@@ -113,6 +216,8 @@ def _info(term: dict) -> dict:
     }[phase]
     out = _load(base)
     out.update(address=term["address"], name=term["name"], labels=term["labels"], state="live")
+    out.update(keep=bool(term.get("keep")), parent=term.get("parent"))
+    out["created_ms"] = term.get("created_ms", out.get("created_ms"))
     if term.get("cwd"):
         out["cwd"] = term["cwd"]
         if "foreground" in out:  # a finished terminal (`finished.json`) has none
@@ -180,6 +285,8 @@ def hc(args: list[str]) -> str:
             for i, a in enumerate(args)
             if i and args[i - 1] == "--label"
         }
+        import time
+
         term = {
             "address": f"t{data['next'] + 40}",
             "name": args[args.index("--name") + 1],
@@ -187,6 +294,8 @@ def hc(args: list[str]) -> str:
             "phase": "shell",
             "argv": [],
             "cwd": args[args.index("--cwd") + 1],
+            "parent": os.environ.get("HC_TERMINAL_ID"),
+            "created_ms": int(time.time() * 1000),
         }
         terms.append(term)
         _save(data)
@@ -240,10 +349,19 @@ def hc(args: list[str]) -> str:
         return json.dumps({"complete": True, "how": "screen", "text": text})
     if verb == "label":
         term = find(args[1])
-        key, _, value = args[2].partition("=")
-        term["labels"][key] = value
+        for pair in [a for a in args[2:] if a != "--json"]:
+            key, _, value = pair.partition("=")
+            if value:
+                term["labels"][key] = value
+            else:
+                term["labels"].pop(key, None)  # `key=` removes it (measured, hc 0.1.23)
         _save(data)
-        return json.dumps({})
+        return json.dumps(_info(term))
+    if verb == "keep":
+        term = find(args[1])
+        term["keep"] = "--off" not in args
+        _save(data)
+        return json.dumps(_info(term))
     if verb in ("kill", "rm"):
         term = find(args[1])
         if verb == "kill":
@@ -421,7 +539,9 @@ def sessions() -> None:
     data["terminals"][0]["phase"] = "blocked"
     _save(data)
     assert runner.session_statuses([item]) == {item.id: "blocked"}
-    assert runner.session_notes([item]) == {item.id: "permission: trust this folder"}
+    note = runner.session_notes([item])[item.id]  # no window: fr cannot tell (visible R11)
+    assert note.startswith("permission: trust this folder; fr cannot tell"), note
+    assert f"`hc attach {data['terminals'][0]['address']}`" in note, note
     assert runner.close(item) == "busy"
     data["terminals"][0]["phase"] = "idle"
     _save(data)
@@ -709,8 +829,171 @@ def recover() -> None:
     assert asked and set(asked) == {f"{socket.resolve()}|pane list"}, asked
 
 
+# --- visible workers (spec 2026-12-batch-herdr-visible-workers) -------------------------
+
+VISIBLE_REPO = "derio-net/super-fr"  # the merge-train-label-gate fake forge's one repo
+
+
+def _visible_item(run_id: str, **extra: object):  # type: ignore[no-untyped-def]
+    from fr_dispatch.testing import run_item
+
+    return run_item(
+        VISIBLE_REPO, run_id, harness="claude", model="claude-opus-5-5",
+        brief="/fr-goal visible scenario", branch=f"feat/{run_id}", checkout=_checkout_path(),
+        **extra,
+    )  # fmt: skip
+
+
+def _term(address: str) -> dict:
+    return next(t for t in _state()["terminals"] if t["address"] == address)
+
+
+def _tab_of(address: str) -> dict | None:
+    """The tab the window lists *address* in, as `herdr-app ls` answers it; None for none."""
+    listed = json.loads(app(["ls"]))
+    return next(
+        (tab for s in listed["spaces"] for tab in s["tabs"]
+         if any(t["terminal"] == address for t in tab["terminals"])),
+        None,
+    )  # fmt: skip
+
+
+def _dispatch_checked(runner, item, *, labelled: bool) -> str:  # type: ignore[no-untyped-def]
+    """Dispatch *item*; its `hc run` carries the driver's space only when *labelled*, and no
+    window call follows `hc run` (the dispatch returns as early as before)."""
+    before = len(_log())
+    address = runner.dispatch(item)
+    calls = _log()[before:]
+    ran = next(i for i, a in enumerate(calls) if a[0] == "run")
+    labels = [calls[ran][i + 1] for i, a in enumerate(calls[ran]) if a == "--label"]
+    assert ("herdr.space=sp1" in labels) == labelled, labels
+    assert not [a for a in calls[ran:] if a[0] == "app"], calls[ran:]
+    return address
+
+
+def visible_start(out: str) -> None:
+    """The driver's own pane (t0), the hidden helper fr runs in (t1, its child), two batches
+    dispatched and shown (R1, R3-R5, R6a, R14), a conflict session started, and the addresses
+    written to *out* for the shell."""
+    from fr_dispatch.registry import load_runner
+
+    _checkout()
+    assert os.environ["HC_TERMINAL_ID"] == "t1"
+    window = {"open": True, "spaces": [
+        {"id": "sp1", "name": "main", "tabs": [{"id": "tb0", "name": "", "terminals": ["t0"]}]}
+    ]}  # fmt: skip
+    driver = {"address": "t0", "name": "driver", "labels": {"herdr.space": "sp1"},
+              "phase": "shell", "argv": [], "cwd": _checkout_path(), "keep": True}  # fmt: skip
+    helper = {**driver, "address": "t1", "name": "drive", "labels": {}, "parent": "t0"}
+    _save({"terminals": [driver, helper], "next": 0, "window": window})
+    runner = load_runner("herdr-core")
+    b1 = _visible_item("batch-b1", tab="b1 #1074")
+    b2 = _visible_item("batch-b2", tab="b2 #1075")
+    first = _dispatch_checked(runner, b1, labelled=True)
+    second = _dispatch_checked(runner, b2, labelled=True)
+    before = len(_log())
+    views = runner.show_sessions([b1, b2])
+    assert views[b1.id].visible and views[b2.id].visible, views
+    assert (views[b1.id].tab, views[b2.id].tab) == ("b1 #1074", "b2 #1075"), views
+    assert not [a for a in _log()[before:] if a[0] in ("send", "keys", "kill", "rm", "run")]
+    for address in (first, second):
+        term = _term(address)
+        assert term["keep"] is False, term  # Herdr turned it on, fr turned it off (R6a)
+        assert term["phase"] == "working", term  # the brief's turn runs on, untouched (R5)
+    assert _tab_of(first)["name"] == "b1 #1074" and _tab_of(second)["name"] == "b2 #1075"
+    helper_tab = _tab_of("t1")
+    assert helper_tab is None, "fr shows no terminal but a batch item's (R14)"
+    # A person names b1's tab; a conflict session starts beside it.
+    data = _state()
+    for tab in data["window"]["spaces"][0]["tabs"]:
+        if first in tab["terminals"]:
+            tab["name"] = "mine"
+    _save(data)
+    conflict = _dispatch_checked(
+        runner, _visible_item("conflict-b1-1", kind="conflict"), labelled=True
+    )
+    Path(out).write_text(json.dumps({"b1": first, "b2": second, "conflict": conflict}))
+
+
+def visible_after_pass(out: str, step: str) -> None:
+    """What a real driver pass left (R4, R8, R13), by *step*."""
+    seen = json.loads(Path(out).read_text())
+    runs = [a for a in _log() if a[0] == "run"]
+    if step == "first":
+        assert _tab_of(seen["b1"])["name"] == "mine", "a person's tab name stays (R4)"
+        assert _tab_of(seen["conflict"])["name"] == "b1 #1074 conflict 1"
+        assert _term(seen["conflict"])["keep"] is False
+        assert len(runs) == 3, runs  # no new terminal
+    elif step == "parked":
+        tab = _tab_of(seen["b1"])
+        assert tab is not None and tab["name"] == "b1 #1074", tab  # back, in a tab fr named
+        assert _term(seen["b1"])["labels"]["herdr.space"] == "sp1"
+        assert len(runs) == 3, runs
+    elif step == "crashed":
+        assert _term(seen["b1"])["phase"] == "finished", "an unkept worker ends (R6a)"
+        assert _tab_of(seen["b1"]) is None
+    elif step == "reopened":
+        tab = _tab_of(seen["late"])
+        assert tab is not None and tab["name"] == "b1 #1074 conflict 2", tab
+
+
+def visible_park(address: str) -> None:
+    """The operator parks a worker (`herdr-app do terminal.park`)."""
+    app(["do", "terminal.park", "--terminal", address])
+
+
+def visible_window(state: str) -> None:
+    data = _state()
+    data["window"]["open"] = state == "open"
+    _save(data)
+
+
+def visible_closed(out: str) -> None:
+    """With no window a dispatch writes no `herdr.space` and succeeds; showing says why and
+    how to reach the worker (R2, R6, R7, R12). The board note of a blocked worker in no tab
+    says it is hidden (R11)."""
+    from fr_dispatch.registry import load_runner
+
+    runner = load_runner("herdr-core")
+    visible_window("closed")
+    late = _visible_item("conflict-b1-2", kind="conflict")
+    address = _dispatch_checked(runner, late, labelled=False)
+    view = runner.show_sessions([late])[late.id]
+    assert not view.visible and "no Herdr window" in view.reason, view
+    assert f"`hc attach {address}`" in view.reason, view
+    assert "herdr.space" not in _term(address)["labels"]
+    seen = json.loads(Path(out).read_text())
+    Path(out).write_text(json.dumps({**seen, "late": address}))
+    visible_window("open")
+    b2 = _visible_item("batch-b2")
+    visible_park(seen["b2"])
+    data = _state()
+    next(t for t in data["terminals"] if t["address"] == seen["b2"])["phase"] = "blocked"
+    _save(data)
+    before = len(_log())
+    note = runner.session_notes([b2])[b2.id]
+    assert note.startswith("permission: trust this folder; hidden, in no Herdr tab"), note
+    assert f"`hc attach {seen['b2']}`" in note, note
+    assert not [a for a in _log()[before:] if a[0] in ("label", "keep", "send", "keys")]
+    visible_window("closed")
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "recover-run":
+    if sys.argv[1] == "app":
+        print(app(sys.argv[2:]))
+    elif sys.argv[1] == "crash":
+        crash(sys.argv[2])
+    elif sys.argv[1] == "visible-start":
+        visible_start(sys.argv[2])
+    elif sys.argv[1] == "visible-after-pass":
+        visible_after_pass(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "visible-park":
+        visible_park(sys.argv[2])
+    elif sys.argv[1] == "visible-window":
+        visible_window(sys.argv[2])
+    elif sys.argv[1] == "visible-closed":
+        visible_closed(sys.argv[2])
+    elif sys.argv[1] == "recover-run":
         recover()
     elif sys.argv[1] == "restart-run":
         restart()
