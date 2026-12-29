@@ -59169,6 +59169,20 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: epic-parent-offer
+  title: Offer optional parent-only publication for undecomposed epics
+  ids:
+  - super-fr#2325
+  rationale: 'Follow #2325: offer parent-only publication for a validated chart with no children or parent,
+    without implying rank or readiness. Cover decline, explicit consent, collection, later reuse and stealth.
+    Coordinate the publication section of fr-wayfinding with #2322; no dependency on Roadmap UI. Leave
+    the PR draft; do not approve or merge.'
+  order: 4
+  wave: 40
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
