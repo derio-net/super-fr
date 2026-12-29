@@ -776,3 +776,11 @@ op: protect-signers
 result: done
 reason: applied by fr ops apply; check passed after
 phase: pre-merge
+
+<!-- fr:journal kind=op scope=plan id=op-prerelease-1 created=2026-12-29T12:57:57+00:00 -->
+### op-prerelease-1 · op · op prerelease: done
+
+op: prerelease
+result: done
+reason: applied by fr ops apply; check passed after
+phase: pre-merge
