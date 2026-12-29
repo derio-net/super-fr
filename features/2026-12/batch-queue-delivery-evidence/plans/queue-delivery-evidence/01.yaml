@@ -1,0 +1,225 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Keep green PR evidence across main advances under an enforced queue (R1 to
+    R12)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - queue-evidence-main-advances
+  - queue-evidence-lapse
+  - queue-evidence-standalone
+  tier: hard
+  files:
+  - packages/fr/src/fr/queue_enforcement.py
+  - packages/fr/src/fr/ghclient.py
+  - packages/fr/src/fr/real_ghclient.py
+  - packages/fr/src/fr/real_ghrestclient.py
+  - packages/fr/src/fr/run/*.py
+  - packages/fr/src/fr/run/evidence/*.py
+  - packages/fr/src/fr/record/pr_body.py
+  - packages/fr/src/fr/settle/managed.py
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/*.py
+  - .github/workflows/ci.yml
+  - scripts/ci_lane.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-goal/SKILL.md
+  - .opencode/skills/fr-goal/*
+  - .hermes/skills/fr/fr-goal/*
+  - docs/*.md
+  - docs/reference/*.md
+  - docs/explainers/*.md
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: ci-ok says which merge commit it tested (R11)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: a test over `.github/workflows/ci.yml` that a step of `ci-ok`, on pull-request runs whose lane is not `deferred`, prints exactly one `::notice title=fr-tested-merge::<GITHUB_SHA>` line, and that the existing `ci-lane` notice and its reader in `scripts/ci_lane.py` are unaffected by a second notice on the same check run.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: add the line. Commit this first and on its own, so the draft PR can open and its own CI shows the notice.
+- number: 2
+  title: Forge reads and the enforcement answer (R1)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED for the client port with captured reply shapes: `ruleset(repo, id)`, `check_annotations(repo, check_run_id)` (all pages) and `check_run_id` on every `commit_checks` record (0 for a commit status). Both GitHub clients answer; GitLab and Gitea raise `UnsupportedForgeOperation`. Extend `tests/unit/fakes.py` and any test client the port check names.
+  - id: P1.T2.S2
+    text: |-
+      RED for `fr.queue_enforcement.unenforced`, one case per fact, each answer naming that fact: target not the default branch, no `queue:` block, `ci` unset or `none`, `land: merge`, a configuration refusal, a `merge_queue` rule, no `non_fast_forward`, a gate no rule requires, a gate required without strict, a ruleset not active, a non-empty bypass list, `bypass_actors` absent, a malformed rules or ruleset reply. The proven case answers None. A bypass list on a ruleset that supplies no counted rule changes nothing. A forge read that raises propagates to the caller.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: the module is pure given the client and imports no command module, no `typer` and no console.
+  - id: P1.T2.S4
+    text: |-
+      Refactor: share the well-formed-rules check with `fr.config.protection` rather than writing a second one. Commit.
+- number: 3
+  title: The tested base and the queue rule in verify_ci (R2 to R6, R9)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED for one witness parser and formatter: today's CI, log and reused forms round-trip unchanged, and the two `landing=queue` forms of the spec.
+  - id: P1.T3.S2
+    text: |-
+      RED in the style of `tests/unit/test_solo_ci.py`, with real git remotes: a green run stays proof after main advances once and three times; with GitHub's reported base stale; with the merge ref rebuilt and the notice present; without a notice while the live merge ref predates the run. The witness names the base the run tested, never the tip.
+  - id: P1.T3.S3
+    text: |-
+      RED for refusals under the queue rule: a run older than the merge ref with no notice; a notice that is repeated, malformed, unfetchable, has other parents, or names a base outside the target's history; two gates that name different merges; a rewound target; a retargeted PR; a changed head; a changed gate set; a cancelled, superseded, failed or pending gate; a conflicting PR. Pending stays exit 75 and a missing proof is never worded as a failed test.
+  - id: P1.T3.S4
+    text: |-
+      RED for the current-base rule: every existing test of `verify_ci`, `proof_base` and `delivery_pr` passes unedited, and an unmanaged branch, an unenforced repo and an unreadable ruleset each still refuse a moved base, the last two naming the fact.
+  - id: P1.T3.S5
+    text: |-
+      GREEN per design B: `queue_base`, `_tested_merge`, and the one enforcement read per `verify_ci` call.
+  - id: P1.T3.S6
+    text: |-
+      Refactor: no string splitting of a witness outside the parser in `ci_evidence`, `suite`, `proof_recovery` and `pr_body`. Commit.
+- number: 4
+  title: Reuse, local logs, recovery and the PR body (R4, R5, R6, R10)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: `tests: reuse` of a phase's CI or log witness after main advanced; a local log bound to the newest target commit its tree contains; publication recovery of an interrupted delivery after one and several advances, with the merge ref rebuilt and no notice, using the recorded merge commit; the same recovery refused after enforcement lapses, a gate is re-run, the gate set changes or the PR is retargeted; a witness recorded under the current-base rule rechecked under that rule; `delivery_pr` after an advance.
+  - id: P1.T4.S2
+    text: |-
+      RED: the PR body's evidence line names the tested base and says the queue verifies the landing combination, and for the current-base rule reads as today.
+  - id: P1.T4.S3
+    text: |-
+      GREEN per design C. Commit.
+- number: 5
+  title: The driver holds what relied on a lapsed queue (R7, R8)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: `cursor_position` reads `queue_evidence` from `deliver`'s tests evidence, direct and reused, and folds it; the facts schema moves one version and an older facts file reads False.
+  - id: P1.T5.S2
+    text: |-
+      RED: `readiness.delivered` answers `unenforced` with the reason and the operator's move, only for a batch with `queue_evidence`; an entry in a train leaves it when the answer turns; it is admitted again when the answer clears; a failed read holds for the pass and is read again. The driver asks the forge once per repo and pass, and not at all with no such batch. The board shows the same verdict and says when it did not read the fact.
+  - id: P1.T5.S3
+    text: |-
+      RED, the two-PR regression over the queue engine with real git: A is green on M, B lands, A delivers and is admitted with no new worker run, and A's candidate holds B's change and an earlier queued entry. An exact combination already proven is reused under the existing trust rules; a changed predecessor is rebuilt and needs its own green checks before landing; a conflict and a red candidate block landing as today.
+  - id: P1.T5.S4
+    text: |-
+      GREEN per design D. Commit.
+- number: 6
+  title: Guidance, docs and the walk (R12)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      RED: every batch brief and hand-back brief that carries `MANAGED_SENTENCE` also carries one shared sentence that names the blockers worth merging the target branch for and says being behind is none.
+  - id: P1.T6.S2
+    text: |-
+      GREEN: the sentence, the same rule in `fr-goal`'s SKILL.md, then `scripts/sync-opencode.py` and `scripts/sync-hermes.py`. Update `docs/reference/workflow-shapes.md` (both proof contracts, the notice line for other repos, the bypass-list permission), `docs/explainers/fr-wave-driver.md` and the AGENTS.md note on CI evidence; stamp any other page `fr docs check` names.
+  - id: P1.T6.S3
+    text: |-
+      `tests/scenarios/queue-delivery-evidence.sh` with a fake `gh` beside `fixtures/ci-evidence`, covering the three acceptance rows: two main advances and an interrupted delivery, each enforcement fact weakened, and the same advance on an unmanaged branch. Add its test to `tests/integration/test_scenarios.py` and run it against the installed candidate.
+  - id: P1.T6.S4
+    text: |-
+      The change fragment (minor) by the repo's quiet placement. Run ruff, the format check, mypy and the fast tier last. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S6:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

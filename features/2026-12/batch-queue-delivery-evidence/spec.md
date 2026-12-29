@@ -166,3 +166,9 @@ visible on this PR's own checks before merge.
 ## Test Plan
 
 Nothing to walk: the installed build is walked before merge, and the queue's landing path is unchanged.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-queue-delivery-evidence--queue-delivery-evidence | `derio-net/super-fr` | `2026-12-batch-queue-delivery-evidence--queue-delivery-evidence` | — |
