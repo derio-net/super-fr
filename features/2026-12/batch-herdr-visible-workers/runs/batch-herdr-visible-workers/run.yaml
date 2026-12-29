@@ -3,7 +3,7 @@ run: 2026-12-batch-herdr-visible-workers
 workflow: fr-goal-light@2
 branch: feat/batch-herdr-visible-workers
 started: '2026-12-29T07:23:26+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-29T08:13:47+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-29T08:14:27+00:00'
+    state: done
+    at: '2026-12-29T08:18:10+00:00'
+    emitted:
+      plan: plans/visible-workers
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 8ac4ac1f38b39d2499bee05140f7f65c8e3e5abd62f847e5362a18c06b8b0ae7
+            receipt: 78169f743e74a8889c7fbb3be21ae841d116188cc517a6bc567bdd07219ecdc2
+            results:
+              spec: 8ac4ac1f38b39d2499bee05140f7f65c8e3e5abd62f847e5362a18c06b8b0ae7
           harness: omp
           session: 7c57baa9-1ef0-4d69-a134-1171b88204dc
+          returned: '2026-12-29T08:18:10+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
