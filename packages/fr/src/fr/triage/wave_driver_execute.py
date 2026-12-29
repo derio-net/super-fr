@@ -162,6 +162,8 @@ class ExecuteMixin(DriverState):
         try:
             facts = load_scope_facts(self.target / "facts.json", self.scope)
             batches = load_judgements(judged).batches
+            if self.named:  # a drive of named batches shows only theirs; else the scope's
+                batches = [b for b in batches if b.id in self.named]
             show_pass(
                 self.ports, facts, batches,
                 lambda name: self._try_runner(name, "its workers are not shown in tabs"),
