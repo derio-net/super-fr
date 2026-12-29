@@ -45,3 +45,8 @@ The operator resolved fr-operations Q5 (D5): the Product Owner, Architect and Or
 ### import-workstreams · decision · One initiative card with optional expansion
 
 The operator resolved fr-operations Q6 (D6): show one initiative card with a breakdown by default and optionally expand its workstreams into their own stages.
+
+<!-- fr:journal kind=decision scope=epic id=import-reader created=2026-12-29T08:10:50+00:00 imported=epic:fr-operations#optional-live-reader -->
+### import-reader · decision · Offline reports with optional live reading
+
+The operator resolved fr-operations Q7 (D7): generated reports work offline. The optional local reader is read-only, independent of the driver, and includes manual workflows. Show disconnection, keep last observations visibly stale, and keep logs and transcripts out of reports.
