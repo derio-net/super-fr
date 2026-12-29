@@ -38225,6 +38225,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T08:37:32.248602Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -54207,6 +54214,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T08:37:39.012319Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -57196,6 +57210,16 @@ batches:
     head: d648e59ac01b01e58baa0897e5d5d0856ac5d9dc
     patch_id: 4a8dddb4b6a5c63f144cfce748f6b20b72521faf
     fragment: 994f69f1fa6f48f9d655cdfe7611fe563015bf5b8069abe926f9d4300dcfca9d
+  - kind: closeout
+    at: '2026-12-29T08:38:13.252515Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-quiet-closeout-handoff
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-29T08:39:04.655969Z'
+    keys:
+    - super-fr#2286
+    - super-fr#2287
 - id: cloud-cost-diagnostics
   title: Explain unavailable Claude Cloud costs
   ids:
@@ -57215,6 +57239,12 @@ batches:
     runner: herdr-core
     handle: t1p9
     branch: feat/batch-cloud-cost-diagnostics
+  - kind: approval
+    at: '2026-12-29T08:33:52.302870Z'
+    pr: 2293
+    head: 5f186d0207f82e2aee83d791cd050ed458b70f2f
+    patch_id: 12bf26f5649a382500f8f1ee3c76391ee5bbbcfe
+    fragment: b994f633405724b554ff8a4062cae985fe1aba4be1098c0395e9296245c231b2
 - id: cloud-worker-adoption
   title: Adopt a disposable Cloud worker checkout only with explicit authority
   ids:
@@ -57311,6 +57341,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-29T08:38:25.031265Z'
+    runner: herdr-core
+    handle: t1qm
+    branch: feat/batch-operator-wait-alerts
 features:
 - rank: 1
   title: "Keep interactive batch workers visible in Herdr"
@@ -62441,6 +62477,43 @@ queues:
   - kind: train_end
     at: '2026-12-29T08:29:22.797882Z'
     detail: 'the train ends: landed quiet-closeout-handoff'
+  - kind: queue_merged
+    at: '2026-12-29T08:35:19.345102Z'
+    main: bd26d55389564627ed314e3095a3567d28245cb6
+  - kind: train_open
+    at: '2026-12-29T08:35:27.142475Z'
+    base: bd26d55389564627ed314e3095a3567d28245cb6
+    members:
+    - batch: review-unrelated
+    - batch: cloud-cost-diagnostics
+  - kind: queue_built
+    at: '2026-12-29T08:36:23.856188Z'
+    slot: 1
+    sha: ca8db26fce2a09d3adc2f423b4d463231c96513c
+    entry:
+      batch: review-unrelated
+    head: 34cbd09b090972b1b68eb575f6e3d293ec8da289
+    patch_id: f6247a103d4346aa84e2e39011d20a6691738628
+    base: bd26d55389564627ed314e3095a3567d28245cb6
+    parent: bd26d55389564627ed314e3095a3567d28245cb6
+    release:
+      sha: 7c3024ba79c912e73d5debf3bb0a68a20d970469
+      kind: final
+      version: 11.11.2
+  - kind: queue_built
+    at: '2026-12-29T08:37:06.576828Z'
+    slot: 2
+    sha: 3de99c5a98ebf3957f80b86784844e60536fee66
+    entry:
+      batch: cloud-cost-diagnostics
+    head: 5f186d0207f82e2aee83d791cd050ed458b70f2f
+    patch_id: 12bf26f5649a382500f8f1ee3c76391ee5bbbcfe
+    base: bd26d55389564627ed314e3095a3567d28245cb6
+    parent: ca8db26fce2a09d3adc2f423b4d463231c96513c
+    release:
+      sha: 35f159085c728a8fc46bb87f49d52dcdd0e7d4d4
+      kind: final
+      version: 11.12.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
