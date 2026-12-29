@@ -38183,6 +38183,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T08:00:15.210330Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -54123,6 +54130,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T08:00:21.854780Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -57100,6 +57114,12 @@ batches:
     runner: herdr-core
     handle: t1p8
     branch: feat/batch-quiet-closeout-handoff
+  - kind: approval
+    at: '2026-12-29T07:57:42.728965Z'
+    pr: 2297
+    head: d648e59ac01b01e58baa0897e5d5d0856ac5d9dc
+    patch_id: 4a8dddb4b6a5c63f144cfce748f6b20b72521faf
+    fragment: 994f69f1fa6f48f9d655cdfe7611fe563015bf5b8069abe926f9d4300dcfca9d
 - id: cloud-cost-diagnostics
   title: Explain unavailable Claude Cloud costs
   ids:
@@ -62318,6 +62338,25 @@ queues:
   - kind: queue_merged
     at: '2026-12-29T07:17:09.800101Z'
     main: 8e007dcbd49c6e88165fced2debd1e94b757b145
+  - kind: train_open
+    at: '2026-12-29T07:59:12.186045Z'
+    base: 8e007dcbd49c6e88165fced2debd1e94b757b145
+    members:
+    - batch: quiet-closeout-handoff
+  - kind: queue_built
+    at: '2026-12-29T08:00:00.638260Z'
+    slot: 1
+    sha: 2ff01c45d6afa48572d2fc5bfe3e1de87bdaacaa
+    entry:
+      batch: quiet-closeout-handoff
+    head: d648e59ac01b01e58baa0897e5d5d0856ac5d9dc
+    patch_id: 4a8dddb4b6a5c63f144cfce748f6b20b72521faf
+    base: 8e007dcbd49c6e88165fced2debd1e94b757b145
+    parent: 8e007dcbd49c6e88165fced2debd1e94b757b145
+    release:
+      sha: bd26d55389564627ed314e3095a3567d28245cb6
+      kind: final
+      version: 11.11.1
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
