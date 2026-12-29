@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-shell
 workflow: fr-goal@2
 branch: feat/batch-triage-shell
 started: '2026-12-29T22:37:34+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -186,8 +186,11 @@ steps:
           returned: '2026-12-29T23:18:37+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-29T23:18:49+00:00'
+    state: done
+    at: '2026-12-29T23:21:21+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
     units:
       step/plan-review:
         attempts:
@@ -232,6 +235,10 @@ steps:
             predecessor: 3831bb906309b64936479a6e223f5af5b8c3a554dae90e1eb62fd6afa3bc5e2e
             revision: 3d300def3b7fafc9d7cac9ee371a97fe2308e5733e9e5e4214b86df295e70d2b
             transitions: []
+            receipt: 94442794ebc87a5d2f379d882bed97abf5ff74e8b4ed667975673365e97ed3bd
+            results: {}
+          returned: '2026-12-29T23:21:21+00:00'
+          outcome: done
   implement:
     state: pending
     members:
