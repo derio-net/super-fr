@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: 'the wave driver tells a worker that waits for your answer from one that works: its summary, the pages, the cards and drive status show what each batch in flight does and for how long, and a watcher beside the passes sends the orchestrator a notice when a wait opens, after 5 minutes and after 15 minutes, with an optional alert command, never the question''s text'
