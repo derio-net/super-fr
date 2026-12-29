@@ -38,10 +38,10 @@ gives that terminal as `parent`.
 
 | ID | Requirement |
 |---|---|
-| R1 | fr opens a batch worker in the space that shows the driver: the space of the pane that holds the terminal fr runs in, else of its nearest ancestor by hc `parent` that is in a pane. A terminal counts as in a pane only when `herdr-app ls` lists it once, by address and by hc name, in the space its own `herdr.space` label names. This proves that the window shows this hc core. fr never finds a space by its name. |
+| R1 | fr opens a batch worker in the space that shows the driver: the space of the pane that holds the terminal fr runs in, else of its nearest ancestor by hc `parent` that is in a pane. A terminal counts as in a pane only when `herdr-app ls` lists it once, by address and by hc name, and also lists the space that its own `herdr.space` label names. This proves that the window shows this hc core. The space fr uses is the one that lists the pane, so a tab that was moved to another space counts there, whether or not its label followed. fr never finds a space by its name. |
 | R2 | When R1 gives no space, fr writes no `herdr.space` label. The worker starts and runs hidden. |
 | R3 | fr calls a worker visible only after `herdr-app ls` lists its terminal, by address and by hc name, in a pane. fr waits up to 10 seconds for that, in total for all workers it checks together, and only for a worker it labelled in that check or one that is less than a minute old. A successful launch or a label is never reported as visible. |
-| R4 | fr names a batch's tab with the batch id and its issue numbers, for example `herdr-visible-workers #2290`. A conflict session adds `conflict <n>` to that, a batch's close-out session adds `close-out`, and a close-out of several batches is named by its own run id. It names a tab only when the tab has no name, holds only that worker, and fr put the worker there or has never named it. fr never renames a tab that a person named or moved. |
+| R4 | fr names a batch's tab with the batch id and its issue numbers, for example `herdr-visible-workers #2290`. A conflict session adds `conflict <n>` to that, an archive-conflict session adds `archive conflict <n>`, a batch's close-out session adds `close-out`, and a close-out of several batches is named by its own run id. It names a tab only when the tab has no name, holds only that worker, and fr put the worker there or has never named it. fr never renames a tab that a person named or moved. |
 | R5 | Showing a worker sends it no input, does not restart, stop or start it, keeps its draft and an unanswered form, and does not change the shown space, tab or focused pane. |
 | R6 | A failure to show, verify or name a worker never changes the result of the dispatch, adoption, replacement or recovery. The worker is kept and no second one starts. |
 | R6a | A worker in a tab ends as a hidden one did. fr turns hc's `keep` off for each worker it finds in a pane, so a crashed worker's terminal is `finished`, the driver reports it and `--recover` can replace it. When fr cannot turn it off, it says so. |
@@ -143,6 +143,7 @@ sequenceDiagram
   R->>W: ls until the pane is listed
   R->>H: keep --off
   R->>W: tab.rename (only an unnamed tab)
+  R->>H: label fr_tab (after a confirmed rename)
   R-->>D: visible, or a reason and hc attach
 ```
 
