@@ -839,6 +839,58 @@ steps:
           session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
           returned: '2026-12-29T16:49:57+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-29T16:50:08+00:00'
+          ticket:
+            id: 98f2104fcfefde50e9db0211e2f6aeb48db36ec868fc3817a302ea02d4712af4
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-operator-wait-alerts
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-operator-wait-alerts
+              plan: plan:2026-12-batch-operator-wait-alerts--operator-waits
+            effect: agent
+            inputs:
+              spec: 7e69a152b49e39ebbc1bec2c30d75843b0db754ad63f8d73d0ae5ca39d5bfe38
+              plan: 4b7c8a884ca244f6bc20c56b772c7ef37fe000d50bfad7ceb39aaad94f7823ae
+            product_head: ce0c2b6452b4c38d1e4b279268f6b1268d33fe48
+            code_tree: bb00583586d72e17ae2440274e4f8fdc8521419faf1125d4250f144037b7a510
+            changes: []
+            predecessor: 80acb6e7839e86df5fd1a9766f52a40261ffee8325cafb24f661f284bed2de15
+            revision: 84a52266a1c13a7c463aadda766ddb645e0f319c46e2ada6d845640e92378fe1
+            transitions: []
+          harness: omp
+          session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
