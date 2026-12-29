@@ -416,6 +416,15 @@ def _no_inherited_hc_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_herdr_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reaches the operator's Herdr window: `herdr-app` reads as not on PATH. A test
+    of the window seam fakes `_app._run_app` or points `_app.PROGRAM` at its own stub."""
+    from fr_herdr import _app
+
+    monkeypatch.setattr(_app, "PROGRAM", "herdr-app-is-not-run-by-tests")
+
+
+@pytest.fixture(autouse=True)
 def _graphql_forge_api_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pin `forge.api` to `graphql` (spec 2026-10-07-cloud-triage R3).
 
