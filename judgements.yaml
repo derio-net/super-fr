@@ -59197,6 +59197,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: triage-interactions
+  title: 'Triage experience S2: Shared issue inspector, navigation and filters'
+  ids:
+  - super-fr#2311
+  rationale: 'Deliver #2311 as the published triage-experience child S2 of #2309. Use epic child intake
+    and the published decisions; build on the shared shell and earlier children. Keep list position across
+    inspections, deep links, keyboard controls, small screens and saved views. Verify in a browser with
+    realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+  order: 6
+  wave: 40
+  after:
+  - triage-shell
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
