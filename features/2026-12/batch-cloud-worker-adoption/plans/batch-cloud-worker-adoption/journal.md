@@ -831,3 +831,8 @@ attested_by: operator
 ### walk-1-main-hooks · discovery · First live walk: the Cloud session ran main's hooks, not the pre-release's
 
 The walk on 8b2ee14a31 stopped at observe-adoption. The grant was signed and adopted (mode granted), then the hooks refused every shell command and the edit. Claude Code had re-fetched the plugin marketplace from GitHub main at about the session's start, and main's hooks do not know grants. The setup script now registers the marketplace as the pre-release checkout (3fe94597b7), reproduced with the claude CLI; a real session start is still to be shown. The ops now prove the hooks before signing. A first session on another branch made an ordinary worktree and needed no grant, as designed. The product side is derio-net/super-fr#2331.
+
+<!-- fr:journal kind=decision scope=plan id=op-trust-2 created=2026-12-29T17:55:52+00:00 decided_by=operator -->
+### op-trust-2 · decision · op-trust: the operator trusted this op set (audit only; never read back)
+
+sha256: 548d0d152b410feb9b2332501172c3f428d9dd0b56ac2d9d6bd9f041d602db4b
