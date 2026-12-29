@@ -105,9 +105,8 @@ rows:
     - spec:2026-12-batch-herdr-visible-workers#R13
     levels: {}
     status: walked
-    notes: 'tests/scenarios/herdr-visible-live.sh passed on this host against the candidate
-      at ae76ce38b1: a disposable hc core (0.1.23) and Herdr window (0.1.21), real omp
-      19.8.16 workers on anthropic/claude-haiku-4-5, all seven checks'
+    notes: 'Live walk on the final code: all 7 checks passed at 4bc55298df in a disposable
+      hc core and Herdr window.'
     scenario: tests/scenarios/herdr-visible-live.sh
     issues:
     - derio-net/super-fr#2290
@@ -120,6 +119,13 @@ rows:
       evidence: 'tests/scenarios/herdr-visible-live.sh passed (ok: herdr-visible-live),
         all seven checks of the spec''s Verification section, candidate ae76ce38b1;
         redacted log handed to the orchestrator'
+    - strategy: candidate
+      harness: omp
+      model: anthropic/claude-haiku-4-5
+      outcome: pass
+      at: '2026-12-29T10:32:59Z'
+      evidence: tests/scenarios/herdr-visible-live.sh passed all 7 checks at 4bc55298df
+        (hc 0.1.23, herdr-app 0.1.21, omp 19.8.16)
   - id: hidden-worker-docs
     capability: herdr visible workers
     acceptance: The operator pages say how a worker becomes visible, which versions
