@@ -1,46 +1,6 @@
 {
   "schema": 1,
   "batches": {
-    "epic-relationships": {
-      "column": "proposed",
-      "column_since": "2026-12-29T21:54:51.650204Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-12-29T21:54:51.650204Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
-    "premerge-ops-coverage": {
-      "column": "proposed",
-      "column_since": "2026-12-29T21:54:51.650204Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-12-29T21:54:51.650204Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
-    "queue-delivery-evidence": {
-      "column": "proposed",
-      "column_since": "2026-12-29T19:42:03.720141Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-12-29T19:42:03.720141Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
-    "triage-shell": {
-      "column": "proposed",
-      "column_since": "2026-12-29T21:54:51.650204Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-12-29T21:54:51.650204Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "closeout-stale-migrate": {
       "column": "proposed",
       "column_since": "2026-12-25T10:17:37.267960Z",
@@ -161,6 +121,78 @@
       "wait_since": "2026-12-29T21:58:07.831807Z",
       "wait_first_seen": true,
       "intervals": [],
+      "truncated": false
+    },
+    "epic-relationships": {
+      "column": "running",
+      "column_since": "2026-12-29T22:37:02.181820Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-29T22:37:02.181820Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-29T21:54:51.650204Z",
+          "end": "2026-12-29T22:37:02.181820Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "premerge-ops-coverage": {
+      "column": "running",
+      "column_since": "2026-12-29T22:37:02.181820Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-29T22:37:02.181820Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-29T21:54:51.650204Z",
+          "end": "2026-12-29T22:37:02.181820Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "queue-delivery-evidence": {
+      "column": "running",
+      "column_since": "2026-12-29T22:37:02.181820Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-29T22:37:02.181820Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-29T19:42:03.720141Z",
+          "end": "2026-12-29T22:37:02.181820Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "triage-shell": {
+      "column": "running",
+      "column_since": "2026-12-29T22:37:02.181820Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-29T22:37:02.181820Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-29T21:54:51.650204Z",
+          "end": "2026-12-29T22:37:02.181820Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "consumer-ci-pin": {

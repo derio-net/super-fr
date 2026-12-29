@@ -59189,6 +59189,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-29T22:36:22.269750Z'
+    runner: herdr-core
+    handle: t1r7
+    branch: feat/batch-queue-delivery-evidence
 - id: triage-shell
   title: 'Triage experience S1: shared report shell and Overview'
   ids:
@@ -59204,6 +59210,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-29T22:34:20.496656Z'
+    runner: herdr-core
+    handle: t1r4
+    branch: feat/batch-triage-shell
 - id: epic-relationships
   title: 'Epic discovery: initiative links and optional parent-only publication'
   ids:
@@ -59223,6 +59235,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-29T22:34:58.381724Z'
+    runner: herdr-core
+    handle: t1r5
+    branch: feat/batch-epic-relationships
 - id: premerge-ops-coverage
   title: Require tracked operations for manual pre-merge verification
   ids:
@@ -59238,6 +59256,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-29T22:35:42.751616Z'
+    runner: herdr-core
+    handle: t1r6
+    branch: feat/batch-premerge-ops-coverage
 - id: epic-parent-offer
   title: Offer optional parent-only publication for undecomposed epics
   ids:
