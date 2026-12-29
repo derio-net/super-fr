@@ -1,4 +1,4 @@
-schema_version: 2
+schema_version: 3
 run: 2026-12-batch-operator-wait-alerts
 captures:
 - host: h-4767c9e4
