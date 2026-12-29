@@ -155,7 +155,9 @@ def test_the_relationships_table_parses_to_rows_with_their_lines() -> None:
     epic = parse_epic(text)
     assert epic.relationships == (
         Relationship("L1", "part-of", None, "epic:ops", "The overview explains the split.", None),
-        Relationship("L2", "needs", "S2", "epic:observe#S2", "Reads its observation contract.", "D1"),
+        Relationship(
+            "L2", "needs", "S2", "epic:observe#S2", "Reads its observation contract.", "D1"
+        ),
         Relationship("L3", "related", None, "#1730", "Existing owner.", None),
     )
     lines = text.splitlines()

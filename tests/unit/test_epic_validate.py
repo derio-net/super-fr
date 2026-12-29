@@ -239,7 +239,9 @@ ROWS = """\
 """
 
 
-def _charted(tmp_path: Path, rows: str, *, stamp: int = 2, text: str = VALID) -> tuple[str, list[str]]:
+def _charted(
+    tmp_path: Path, rows: str, *, stamp: int = 2, text: str = VALID
+) -> tuple[str, list[str]]:
     full = charted(text, rows, stamp=stamp)
     path = tmp_path / "demo.md"
     path.write_text(full)

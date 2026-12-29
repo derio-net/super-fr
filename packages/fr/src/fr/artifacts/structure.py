@@ -807,6 +807,7 @@ def _checkout_of(path: Path) -> Path | None:
 # that read other files (the journal, the specs, a slug a live and an archived epic
 # share) are `fr epic check`'s.
 
+
 def _epic_slug(path: Path) -> str:
     """The slug of the chart at *path*: `<slug>/epic.md` in an epic root, else `<slug>.md`."""
     if path.name == "epic.md" and path.parent.name != "epics":
@@ -1032,13 +1033,9 @@ def _relationship_problems(epic: Any, slug: str, repo: str | None) -> list[str]:
             if not ID_RE["D"].match(row.decision):
                 problems.append(f"{at}'s Decision `{row.decision}` is neither empty nor D<n>")
             elif row.decision not in decisions:
-                problems.append(
-                    f"{at}'s Decision names {row.decision}, no decision of this epic"
-                )
+                problems.append(f"{at}'s Decision names {row.decision}, no decision of this epic")
             elif decisions[row.decision].text.strip().lower() == "withdrawn":
-                problems.append(
-                    f"{at}'s Decision {row.decision} is withdrawn: it can bind nothing"
-                )
+                problems.append(f"{at}'s Decision {row.decision} is withdrawn: it can bind nothing")
     return problems
 
 
