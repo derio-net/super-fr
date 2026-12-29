@@ -575,6 +575,13 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     session at all, because hc cannot show a draft that a restart would discard, and it says
     once how many it left alone.
 
+    At the end of every `--yes` pass, also a quiet pass, an essential-only pass and one that a
+    forge error or a refusal cut short, the driver asks each runner that can show its sessions
+    to show the live workers of its batches. Under herdr-core a worker with no Herdr tab gets
+    one, and the driver says once why it cannot confirm one
+    ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)). This reads
+    no forge and never changes the pass.
+
     A batch held by an unpassed `gate:tester` or `gate:ops-post` (or an environment instance of
     either, such as `gate:tester@prod`) waits, and so does one with a mistyped gate label such as
 `gate:ops-post@Prod`, which the driver reports until you fix the label. Its close-out

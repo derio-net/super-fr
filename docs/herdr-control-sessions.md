@@ -210,6 +210,72 @@ dispatch is not a new start of the work. The batch keeps its hand-back count, a 
 its PRs, its idle age and its one running mark on the board. An
 in-place replacement never changes the runner.
 
+### Workers in Herdr tabs
+
+The Herdr window shows an hc terminal only when the terminal has the label
+`herdr.space=<space id>`. fr puts each batch worker in a tab of the window and checks it.
+This was measured with hc 0.1.23 and herdr-app 0.1.21 on macOS.
+
+**Which space.** fr uses the space that shows the driver. That is the space of the pane
+that holds the terminal fr runs in. When that terminal has no pane, fr goes up its parents
+(hc's `parent`) to the first one that has a pane. A driver usually runs hidden, as a helper
+of another terminal, so this is often the terminal that started it. A terminal has a pane
+only when `herdr-app ls` lists it once, with its address and its hc name, and also lists
+the space that its own `herdr.space` label names. This proves that the window shows your hc
+core. fr never finds a space by its name. When fr finds no space, it writes no label and the
+worker runs hidden.
+
+**Dispatch.** `fr triage batch dispatch` gives the new terminal the label in its `hc run`,
+so the tab opens at once. Nothing is checked between the start of the worker and the record
+of the dispatch. After fr saves the dispatch event, it checks the window: the worker is
+visible only when `herdr-app ls` lists its terminal in a pane. fr waits up to 10 seconds for
+that. `fr triage batch adopt` and a successful `fr triage batch replace`, a recovery into a
+new terminal included, check the worker in the same way after they save their event.
+
+**Every driver pass.** At the end of each `--yes` pass, the driver shows every live worker
+of its batches that has no pane. This includes the batch's session, its fresh conflict and
+archive-conflict sessions and a close-out session that a runner started. It also includes a
+worker that you parked. A worker that has a pane stays where it is. The pass reads no forge
+for this. When it fails, the pass says so once and goes on. Its own result does not change.
+
+**Tab names.** fr names a tab with the batch id and its issue numbers, for example
+`herdr-visible-workers #2290`. A conflict session adds `conflict 1`, an archive-conflict
+session adds `archive conflict 1`, and a close-out session adds `close-out`. A close-out of
+several batches has the name of its own run, for example `closeout-2026-12-29-1`. fr names a
+tab only when nobody named it, when the worker is the only terminal in it, and when fr put
+the worker there or never named it. fr records its name in the label `fr_tab`. fr never
+renames a tab that you named or moved. fr finds a worker only by its `fr_item` label and
+its hc name, never by a tab or a space.
+
+**Nothing changes for the worker.** Showing a worker sends it no input. It does not start,
+stop or restart the worker. A draft and an unanswered question stay. The shown space, the
+shown tab and the focused pane do not change. fr runs only `herdr-app ls` and
+`herdr-app do tab.rename`.
+
+**keep.** Herdr turns on hc's `keep` for a terminal that it shows. Then hc brings a dead
+shell back as a new shell, and the driver cannot see that the worker ended. So fr turns
+`keep` off for each worker in a pane. A worker in a tab then ends as a hidden one does: its
+terminal is `finished`, the driver reports it and `--recover` can replace it. When fr cannot
+turn `keep` off, it says so.
+
+**With no window.** hc work does not need Herdr. With no `herdr-app` on `PATH`, no window,
+a window that does not answer, or an answer fr cannot read, workers start, get messages,
+restart and close as before. Each `herdr-app` call ends within 5 seconds. Then fr says that
+it cannot confirm the worker. The line gives the reason, the address of the terminal and the
+command that reaches the worker:
+
+```sh
+hc attach <address>
+```
+
+The driver says each reason once for each worker, until it sees the worker in a tab. When two
+or more live terminals have the label of one item, fr changes none of them and gives their
+addresses.
+
+**The board.** When a worker waits for an answer and has no pane, or fr cannot tell, its note
+in the "Needs you" row of the Batches page says so and gives `hc attach <address>`. Reading
+the board changes nothing.
+
 ## omp sessions
 
 An omp batch needs herdr's own omp integration. Run `herdr integration install omp` once

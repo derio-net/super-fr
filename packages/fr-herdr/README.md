@@ -46,6 +46,22 @@ session active; one stopped after a key leaves its checkpoint, which `fr-herdr r
 <address> --yes` clears once the harness fr recorded is back in front.
 Code: `hc_session`, `hc_restart`, `hc_replacement`; grounding: `tests/fixtures/hc/`.
 
+Workers in Herdr tabs (measured on hc 0.1.23 and herdr-app 0.1.21): the Herdr window shows an
+hc terminal labelled `herdr.space=<space id>`. Dispatch labels the new terminal with the space
+that shows the driver: the space of the pane holding `HC_TERMINAL_ID`, else of its nearest
+ancestor by hc `parent` in a pane; a pane counts only when `herdr-app ls` lists the terminal
+once by address and hc name and lists the space its own label names. No space: no label, the
+worker runs hidden. `HerdrCoreRunner.show_sessions` (`SessionPresenter`) confirms a worker
+only once `herdr-app ls` lists it in a pane (10 seconds in total per call), names an unnamed
+tab that holds only the worker (`<batch id> #<n>`, `fr_tab` label), never renames a tab a
+person named or moved, and turns hc's `keep` off, which Herdr turns on, so a crashed worker
+is `finished` as a hidden one is. `batch dispatch`, `adopt` and `replace` call it after their
+event is saved; the wave driver after every `--yes` pass. It sends no input and changes no
+focus: the only app commands are `ls` and `do tab.rename`, each within 5 seconds
+(`fr_herdr._app`). With no `herdr-app`, no window or no answer, hc work goes on as before and
+fr says why, with `hc attach <address>`; a blocked worker's board note says it is hidden.
+Code: `_app`, `hc_visible`; grounding: `tests/fixtures/herdr-app/`.
+
 omp (`fr_herdr.omp`) needs herdr's own omp integration (`herdr integration install omp`):
 every omp dispatch, restart, replacement and recovery reads `herdr integration status`
 first and refuses unless omp's line reads `current`. Dispatch starts

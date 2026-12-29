@@ -80,6 +80,7 @@ read -r live finished uptime < <(printf '%s' "$status" | jq -r '"\(.live) \(.fin
   || fail "the core reached is not new and empty (live $live, finished $finished, up ${uptime}ms); refusing"
 OURS=1
 echo "core: a new, empty core of this walk's own"
+echo "versions: $(hc --version), $(herdr-app --version), omp $(omp --version 2>&1 | tail -1), $(fr --version), model $MODEL"
 
 app_up() {  # wait until the window answers `ls`
   for _ in $(seq 1 40); do herdr-app ls >/dev/null 2>&1 && return 0; sleep 0.5; done
@@ -264,8 +265,11 @@ echo "$out"
 B4="$(addr_of b4)"
 expect_grep "visible=False.*hc attach $B4" "$out" "the dispatch says why and how to reach the worker"
 hc get "$B4" --json | jq -e '.labels["herdr.space"] == null' >/dev/null || fail "a label was written with no window"
+# The window again: the walk's own app is quit by its pid and started anew, as a person
+# reopening Herdr does; its terminals live on in hc meanwhile.
+for pid in $APP; do kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; done
 herdr-app >>"$root/app.log" 2>&1 &
-APP="$APP $!"
+APP="$!"
 app_up || fail "the window did not come back"
 sleep 2
 FOCUS="$(focus)"
