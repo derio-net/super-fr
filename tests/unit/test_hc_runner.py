@@ -542,6 +542,38 @@ def test_a_blocked_harness_fails_the_dispatch_and_removes_the_terminal(hc: FakeH
     assert hc.argvs("kill")
 
 
+_QUESTION = _fixture("omp-blocked-question.json")["status"]
+
+
+def test_a_dispatch_that_meets_a_question_says_its_kind_never_its_text(hc: FakeHc) -> None:
+    """p1-r4 (R17): a worker that asks before its first turn is confirmed fails the wait with
+    the block's kind; the question's text stays in the session."""
+    hc.status_override = _QUESTION
+    with pytest.raises(hc_session.SessionError) as caught:
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert "is blocked (question); answer it, then retry" in str(caught.value)
+    assert _QUESTION["msg"] not in str(caught.value)
+
+
+def test_an_error_keeps_hcs_message(hc: FakeHc) -> None:
+    hc.status_override = {"app": "claude-code", "state": "error", "msg": "crashed on start"}
+    with pytest.raises(hc_session.SessionError, match=r"is error \(crashed on start\)"):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+
+
+def test_the_screen_of_a_blocked_terminal_is_never_put_in_an_error(hc: FakeHc) -> None:
+    """p1-r4: a timeout's tail of the terminal's screen is left out while hc reports it
+    blocked: the screen holds the question or the prompt."""
+    asks, ready = _item(run_id="batch-asks"), _item(run_id="batch-ready")
+    blocked = _put(hc, asks, "omp-blocked-question.json")
+    idle = _put(hc, ready, "omp-ready.json")
+    hc.read_text = f"? {_QUESTION['msg']}\n> red\n  blue"
+    hc.calls.clear()
+    assert hc_session._tail(blocked) == ""
+    assert hc.argvs("read") == []
+    assert hc_session._tail(idle).endswith("blue")
+
+
 def test_a_start_stalled_at_the_captured_trust_dialog_shows_its_question(hc: FakeHc) -> None:
     """A harness that never reports (the turn never starts) at the captured trust dialog:
     the error carries the screen's last lines, which name the choice the operator owes."""
@@ -1266,10 +1298,17 @@ def test_notes_say_what_a_blocked_session_needs_and_never_its_text(hc: FakeHc) -
     _put(hc, asks, "omp-blocked-question.json")
     failed = _item(run_id="batch-error")
     _put(hc, failed, "omp-done.json", status={"app": "omp", "state": "error", "msg": "crashed"})
+    kindless = _item(run_id="batch-kindless")  # p1-r4: a block of no known kind keeps no text
+    _put(hc, kindless, "omp-done.json", status={"app": "omp", "state": "blocked", "msg": "Pick?"})
     done = _item(run_id="batch-fine")
     _put(hc, done, "claude-ready.json")
-    notes = HerdrCoreRunner().session_notes([item, asks, failed, done])
-    assert notes == {item.id: "permission", asks.id: "question", failed.id: "error: crashed"}
+    notes = HerdrCoreRunner().session_notes([item, asks, failed, kindless, done])
+    assert notes == {
+        item.id: "permission",
+        asks.id: "question",
+        failed.id: "error: crashed",
+        kindless.id: "blocked",
+    }
 
 
 _QUESTION_MS = _fixture("omp-blocked-question.json")["status_ms"]

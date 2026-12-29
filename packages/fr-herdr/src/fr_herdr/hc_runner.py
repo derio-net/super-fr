@@ -551,9 +551,9 @@ class HerdrCoreRunner:
         return {item.id: observation_of(find_terminal(item.id)).status for item in items}
 
     def session_notes(self, items: Sequence[WorkItem]) -> dict[str, str]:
-        """What a blocked session needs: the kind alone for a question or a permission prompt,
-        whose text never leaves the session (spec 2026-12-batch-operator-wait-alerts R17);
-        else `status.kind` (or its state) and `status.msg`."""
+        """What a blocked session needs: the kind alone (or its state) for a block, since its
+        `status.msg` may be a question's or a prompt's text, which never leaves the session
+        (spec 2026-12-batch-operator-wait-alerts R17); an `error` with hc's message."""
         notes: dict[str, str] = {}
         for item in items:
             info = find_terminal(item.id)
@@ -565,7 +565,7 @@ class HerdrCoreRunner:
                 continue
             status = info.get("status") or {}
             kind = status.get("kind") or status.get("state")
-            msg = status.get("msg")
+            msg = status.get("msg") if status.get("state") == "error" else None
             notes[item.id] = f"{kind}: {msg}" if msg else str(kind)
         return notes
 

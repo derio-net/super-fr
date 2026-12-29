@@ -333,8 +333,12 @@ def wait_running(
 
 
 def _tail(address: str, lines: int = 12) -> str:
-    """The last lines of the terminal's screen, best effort (never raises)."""
+    """The last lines of the terminal's screen, best effort (never raises). None of a terminal
+    hc reports blocked: its screen holds a question or a permission prompt, whose text never
+    leaves the session (spec 2026-12-batch-operator-wait-alerts R17)."""
     try:
+        if status_state(get(address)) == "blocked":
+            return ""
         text = read_text(address)
     except _hc.HcError:
         return ""
@@ -364,12 +368,17 @@ def took_brief(info: dict[str, Any], harness: str, session: str | None, after: i
 
 
 def _refuse_blocked(info: dict[str, Any], harness: str, address: str) -> None:
+    """Raise on a dialog: a block names its kind alone, since `status.msg` is the question's
+    or the prompt's text (R17); an error keeps hc's message."""
     state = status_state(info)
     if state in ("blocked", "error"):
         status = info.get("status") or {}
+        said = status.get("msg") if state == "error" else None
+        what = " ".join(str(w) for w in (status.get("kind"), said) if w)
         raise SessionError(
-            f"{harness} in {address} is {state} ({status.get('kind') or ''} "
-            f"{status.get('msg') or ''}); answer it, then retry".replace("  ", " ")
+            f"{harness} in {address} is {state}"
+            + (f" ({what})" if what else "")
+            + "; answer it, then retry"
         )
 
 
