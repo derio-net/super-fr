@@ -122,7 +122,7 @@ the single word ready." --if idle >/dev/null || fail "brief the orchestrator"
 waitfor orch "done" 90
 sleep 1
 hc read orch --json | field text | grep -qx "main · no fr-isolation" ||
-  owed "the orchestrator's omp shows no fr footer (super-fr's omp plugin is not active)"
+  owed "the orchestrator's omp does not show the line 'main · no fr-isolation' (super-fr's omp plugin is not active, or its footer changed)"
 "$PY" -c 'import sys; from fr_herdr import hc_session
 sys.exit(hc_session.input_empty("omp", hc_session.read_text(sys.argv[1])) is not True)' "$orch" ||
   fail "fr does not see the empty box above its own footer"

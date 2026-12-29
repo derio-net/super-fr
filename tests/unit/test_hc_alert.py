@@ -317,6 +317,11 @@ def test_every_footer_of_frs_extension_is_known_below_any_box(footer: str) -> No
         "3 prompts scheduled",
         "3 prompts scheduled main · no fr-isolation",
         "main · no fr-isolation 3 prompts scheduled",
+        "fr ⎇ feat/x 3 prompts scheduled",
+        "— · — 3 prompts scheduled",
+        "3 prompts scheduled\nmain · no fr-isolation",  # another extension's row, omp's way
+        "main · no fr-isolation\n3 prompts scheduled",
+        "fr: pipeline not armed: session id unreadable",
         "main · no fr-iso…",
         "main · no fr-isolation\nmain · no fr-isolation",
         "  /settings  Open settings menu\nmain · no fr-isolation",

@@ -242,8 +242,8 @@ def read_text(address: str) -> str:
 _FR_FOOTER = re.compile(r"fr ⎇ \S+|\S+ · no fr-isolation|— · —")
 """The whole line fr's own omp extension puts below omp's status line inside a git repo
 (`formatSegment`, `fr-harness-core/src/segment.ts`; both are held to
-`tests/fixtures/fr-status-segment.json`). omp joins every extension's status on that line, so
-one that holds anything else is not recognised."""
+`tests/fixtures/fr-status-segment.json`). omp gives each extension's status a row of its own
+there, so with another one, or any other text, the layout is not recognised."""
 
 
 def input_empty(harness: str | None, screen: str) -> bool | None:
