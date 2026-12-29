@@ -39,9 +39,16 @@ rows:
     - spec:2026-12-batch-herdr-visible-workers#R7
     - spec:2026-12-batch-herdr-visible-workers#R10
     - spec:2026-12-batch-herdr-visible-workers#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_visible.py
+      - super-fr:tests/unit/test_hc_runner.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_visible
+    status: ci
+    notes: 'herdr-core-visible scenario step 5 and the unit tests: no window or no space
+      writes no label, the worker runs, the reason and hc attach are said, two live
+      terminals for one item are left alone'
     scenario: tests/scenarios/herdr-core-visible.sh
     issues:
     - derio-net/super-fr#2290
