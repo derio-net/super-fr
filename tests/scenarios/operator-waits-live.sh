@@ -12,6 +12,8 @@
 #   5. both forms are still open and unanswered after all of this, and answering one ends its
 #      reminders only;
 #   6. a second question in the answered session gives a new notice.
+# Its sessions run in a git repo with fr's omp extension active, so the orchestrator's screen has
+# the extension's footer below omp's status line, as in a real checkout.
 # It stops before it creates anything when the core it reaches is the operator's, touches no
 # worker or form of a real batch, and stops its core and removes its folders on every exit.
 # With no hc, omp or candidate fr it says the walk is owed and exits 3.
@@ -91,6 +93,9 @@ waitfor() {  # waitfor <terminal> <state> <seconds>
   for _ in $(seq "$3"); do [ "$(state "$1")" = "$2" ] && return 0; sleep 1; done
   fail "terminal $1 did not reach $2 in $3s (it is $(state "$1"))"
 }
+git init -q -b main "$work/w" &&
+  git -C "$work/w" -c user.email=walk@example.invalid -c user.name=walk commit -q --allow-empty -m walk ||
+  fail "the walk's git repo"
 t_asks="" t_allow="" t_peer=""
 hc run --bg --name orch --cwd "$work/w" --outlive-parent --no-notify \
   --label "fr_orchestrator=$sid" /bin/zsh -l >/dev/null || fail "hc run orch"
@@ -115,6 +120,13 @@ hc send orch "You are a test orchestrator in a disposable walk. Each message tha
 'fr driver' is a notice: reply to it with the single word noted. Never use a tool. Reply now with \
 the single word ready." --if idle >/dev/null || fail "brief the orchestrator"
 waitfor orch "done" 90
+sleep 1
+hc read orch --json | field text | grep -qx "main · no fr-isolation" ||
+  owed "the orchestrator's omp shows no fr footer (super-fr's omp plugin is not active)"
+"$PY" -c 'import sys; from fr_herdr import hc_session
+sys.exit(hc_session.input_empty("omp", hc_session.read_text(sys.argv[1])) is not True)' "$orch" ||
+  fail "fr does not see the empty box above its own footer"
+echo "footer: ok, the box above fr's own footer reads as empty"
 hc send "$t_peer" "Run the shell command: sleep 900 ; then reply with the word done." \
   --if idle >/dev/null || fail "start the peer"
 hc send "$t_asks" "Use your ask tool now to ask me one question: pick a codeword, zebra or \

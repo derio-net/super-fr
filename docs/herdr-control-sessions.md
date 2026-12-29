@@ -374,7 +374,9 @@ What fr can see of the box, in `hc read`'s plain text:
   text cannot tell that from a draft. So fr types nothing while a prediction shows. To get
   notices into an omp orchestrator, turn the predictions off in its settings:
   `composer.predictions: false`. A fresh omp shows a hint far to the right. fr types nothing
-  there until omp's first turn has ended.
+  there until omp's first turn has ended. In a git repo, fr's omp extension adds its own line
+  below omp's status line, for example `main · no fr-isolation`. fr knows that line. When
+  another extension also writes there, fr types nothing.
 - Claude: `❯` alone is an empty box. Claude suggests a next prompt there right after the
   start and after its replies. fr cannot tell that from a draft, so it types nothing.
 - OpenCode: the `┃` rows of its box.

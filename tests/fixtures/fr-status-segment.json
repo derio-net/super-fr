@@ -1,0 +1,7 @@
+[
+  {"plain": "fr\nbranch: feat/x\nworktree: /w/wt\n", "text": "fr \u2387 feat/x"},
+  {"plain": "fr\nno branch\nworktree: /w/wt\n", "text": "fr \u2387 \u2014"},
+  {"plain": "none\nbranch: main\nno fr-isolation\n", "text": "main \u00b7 no fr-isolation"},
+  {"plain": "none\nno branch\nno fr-isolation\n", "text": "\u2014 \u00b7 no fr-isolation"},
+  {"plain": "", "text": "\u2014 \u00b7 \u2014"}
+]

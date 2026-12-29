@@ -272,6 +272,14 @@ def test_a_labelled_terminal_that_carries_a_batch_item_is_never_the_target(
         ("omp", "omp-draft-second-row.txt", False),  # it starts with a newline: row 1 is blank
         ("omp", "omp-prediction.txt", False),  # its prediction reads as text: never typed over
         ("omp", "omp-ready.txt", None),  # omp 19.7's hint, the same
+        # with fr's own omp extension active: its footer stands below omp's status line
+        ("omp", "omp-fr-empty.txt", True),
+        ("omp", "omp-fr-workspace-working.txt", True),
+        ("omp", "omp-fr-question.txt", True),  # as without it: the status decides
+        ("omp", "omp-fr-draft.txt", False),
+        ("omp", "omp-fr-draft-second-row.txt", False),
+        ("omp", "omp-fr-slash-menu.txt", None),
+        ("omp", "omp-fr-fresh.txt", None),
         ("claude", "claude-empty-box.txt", True),
         ("claude", "claude-suggestion.txt", None),  # a suggestion reads as text
         ("claude", "claude-draft.txt", None),
@@ -284,6 +292,45 @@ def test_a_labelled_terminal_that_carries_a_batch_item_is_never_the_target(
 )
 def test_input_empty_says_yes_no_or_unknown(harness: str, screen: str, empty: bool | None) -> None:
     assert hc_session.input_empty(harness, _screen(screen)) is empty
+
+
+_FOOTERS = [
+    case["text"]
+    for case in json.loads((FIXTURES.parent / "fr-status-segment.json").read_text(encoding="utf-8"))
+]
+
+
+@pytest.mark.parametrize("footer", _FOOTERS)
+def test_every_footer_of_frs_extension_is_known_below_any_box(footer: str) -> None:
+    """The extension's own test holds `formatSegment` to the same cases."""
+    for screen, empty in (
+        ("omp-done.txt", True),
+        ("omp-draft-box.txt", False),
+        ("omp-prediction.txt", False),
+    ):
+        assert hc_session.input_empty("omp", f"{_screen(screen).rstrip()}\n{footer}") is empty
+
+
+@pytest.mark.parametrize(
+    "below",
+    [
+        "3 prompts scheduled",
+        "3 prompts scheduled main · no fr-isolation",
+        "main · no fr-isolation 3 prompts scheduled",
+        "main · no fr-iso…",
+        "main · no fr-isolation\nmain · no fr-isolation",
+        "  /settings  Open settings menu\nmain · no fr-isolation",
+    ],
+)
+def test_any_other_text_below_the_status_line_is_an_unknown_layout(below: str) -> None:
+    screen = f"{_screen('omp-done.txt').rstrip()}\n{below}"
+    assert hc_session.input_empty("omp", screen) is None
+
+
+def test_a_notice_reaches_an_omp_orchestrator_with_frs_extension_active(hc: FakeHc) -> None:
+    hc.add("t5", "omp-done.json", screen="omp-fr-empty.txt", fr_orchestrator=SCOPE)
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert (got.outcome, got.terminal) == ("delivered", "t5")
 
 
 def test_a_draft_row_that_starts_far_in_is_unknown_never_an_empty_box() -> None:

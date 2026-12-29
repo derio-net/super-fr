@@ -239,6 +239,13 @@ def read_text(address: str) -> str:
     return str(_hc._run_hc(["read", address]).get("text", ""))
 
 
+_FR_FOOTER = re.compile(r"fr ⎇ \S+|\S+ · no fr-isolation|— · —")
+"""The whole line fr's own omp extension puts below omp's status line inside a git repo
+(`formatSegment`, `fr-harness-core/src/segment.ts`; both are held to
+`tests/fixtures/fr-status-segment.json`). omp joins every extension's status on that line, so
+one that holds anything else is not recognised."""
+
+
 def input_empty(harness: str | None, screen: str) -> bool | None:
     """Whether *harness*'s input box on *screen* (`hc read`'s plain text) is empty: True,
     False (a draft), or None when fr cannot tell (spec 2026-12-batch-operator-wait-alerts R12).
@@ -246,7 +253,8 @@ def input_empty(harness: str | None, screen: str) -> bool | None:
     - omp: the box is the line between the last two full-width rules, blank when empty after
       a turn in every state (a form included, so the status must be read too). Typed text
       starts at its left edge and is a draft; a fresh omp shows a hint far to the right,
-      which fr does not take for an empty box.
+      which fr does not take for an empty box. Below the box stands omp's status line alone, or
+      that and fr's own footer (`_FR_FOOTER`); any other layout is None.
     - Claude: the line between the last two rules is `❯` and the box; `❯` alone is empty,
       and any text is None, since plain text cannot tell a draft from Claude's suggestion.
     - OpenCode: its `┃` rows (`_opencode_box`).
@@ -262,7 +270,9 @@ def input_empty(harness: str | None, screen: str) -> bool | None:
     if len(rules) < 2:
         return None
     below = [line for line in lines[rules[-1] + 1 :] if line.strip()]
-    if harness == "omp" and len(below) != 1:  # its box sits directly above its status line
+    if harness == "omp" and not (
+        len(below) == 1 or (len(below) == 2 and _FR_FOOTER.fullmatch(below[1].strip()))
+    ):
         return None
     rows = [line.replace("\u00a0", " ").rstrip() for line in lines[rules[-2] + 1 : rules[-1]]]
     if harness == "omp":
