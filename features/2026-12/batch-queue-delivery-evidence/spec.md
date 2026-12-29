@@ -20,7 +20,7 @@ and only to PRs the wave driver manages. Everywhere else today's current-base ru
 | R4 | Under R1 a target branch that only moved forward never causes a refusal, a new CI run, an empty commit, a merge from the target or a reissued delivery or review. This holds while CI runs, before delivery resolves, on reuse of a phase's proof, during publication recovery and while waiting for admission. |
 | R5 | The evidence still falls when anything it proves changes: the PR head or code tree, the PR or its target branch, the set of gate checks, a gate run that was replaced, superseded, cancelled or failed, a conflicting PR, or a target branch that no longer contains the tested base. Missing or pending proof is never a pass, and stale base metadata is never reported as a test failure. |
 | R6 | The recorded witness names the tested head, the tested base, the merge commit, the gate runs and that it relies on the queue. The PR body says which base was tested and that the queue verifies the landing combination. Nothing describes the result as proof of a newer combination. |
-| R7 | A batch whose delivery relies on the queue, or may, is admitted and lands only in a pass whose driver proved R1's forge and configuration facts for its repo. A fact never asked for counts as not proven. When a fact lapsed, the batch is held with the reason and what to do, and leaves its train. When the read failed, the batch is not admitted and an open train waits as it is, landing nothing. The batch is admitted again once the facts are proven. |
+| R7 | A batch whose delivery relies on the queue, or may, is admitted and lands only in a pass whose driver proved R1's forge and configuration facts for its repo. A fact never asked for counts as not proven. When a fact lapsed, the batch is held with the reason and what to do, and leaves its train. When the read failed, the batch is not admitted, and an open train that holds such a batch waits as it is, landing nothing. The batch is admitted again once the facts are proven. The hold changes nothing about whether the batch counts as delivered, a red PR's hand-back or the request for approval. |
 | R8 | The queue's own proof does not change: each candidate is built from the queue base, the preceding entries, the PR and any release change, and lands only on its own green checks or on the existing exact-combination proofs. A changed predecessor is rebuilt and verified in the queue, with no worker CI run. |
 | R9 | A run outside R1 keeps the current-base rule unchanged: any branch that is not a batch branch (the driver's own close-out, archive, export and housekeeping branches included), a repo without the enforced queue, a schema-1 run, GitLab and Gitea. Evidence recorded under that rule is rechecked under that rule. |
 | R10 | A local full-suite log under R1 is bound to the newest target commit the tested tree contains, not to the target's present tip, and follows R4 and R5. |
@@ -39,7 +39,10 @@ It has three outcomes. A fact that is false or cannot be proven (a hidden bypass
 reply, `UnsupportedForgeOperation`) is returned as text. A forge read that failed for now raises
 the forge's own error. `None` means proven. The worker turns the raised error into the pending
 exit 75 with nothing recorded, never into the current-base rule: that would send it to merge
-`main` over a blip. The function is pure given the client. The callers read `block` and `gates`:
+`main` over a blip. The worker's configuration read follows the same split: `ProtectionReadError`
+and `UncheckedTipError` are failed reads and stay pending; any other `SettingsError`, a
+configuration branch that is not protected and an absent or malformed `queue:` block are reasons.
+The function is pure given the client. The callers read `block` and `gates`:
 the worker through `read_checked` on the configuration space and `ci_evidence._gate_names`, the driver through the facts it already holds
 and `required_names`. Checks, in order:
 
@@ -56,6 +59,8 @@ and `required_names`. Checks, in order:
    absent key is unproven, so such a worker keeps the current-base rule.
 
 Classic branch protection does not count: its administrator exemption is not in these reads.
+`blocks_force_push` of `fr.config.protection` answers the force-push rule and refuses a malformed
+list; that module is used as it is, not edited.
 
 The worker first asks whether the branch is a batch branch, by the two prefixes of
 `fr.triage.batch` (`BRANCH_PREFIX`, `FIX_BRANCH_PREFIX`) through one new predicate beside
@@ -105,12 +110,15 @@ to hold now and then apply R5, passing the recorded merge commit to `_tested_mer
 merge ref does not lose the proof. Without it they apply today's rule. A lapse of A refuses with
 the missing fact. `delivery_pr` uses `queue_base` under the same condition.
 
-Three places compare the recorded base with the present one today: the recovery check at the top
+Four places compare the recorded base with the present one today: the recovery check at the top
 of `verify_ci`, `_confirmed_proof` (the lost acknowledgement, where the receipt commit is already
-on the PR) and `proof_recovery._check` for a log. With `landing=queue` each instead requires the
+on the PR), `proof_recovery._check` for a log and `reuse_tests_witness` for a log. With
+`landing=queue` each instead requires the
 recorded base to be the recorded merge commit's first parent (for a log, the merge base) and an
 ancestor of the live tip. `ci_tests_witness` gains the recorded witness as an argument, so
-`reuse_tests_witness` can pass it on.
+`reuse_tests_witness` can pass it on. A fresh log in `tests_witness` asks A in the same order
+(branch, `queue:` block, forge) and, when proven, records the merge base with the tip `queue_base`
+answers, instead of calling `proof_base`.
 
 ### D. Admission: the driver
 
@@ -124,15 +132,18 @@ exits, so a repo with no queue record yet is asked too. `Snapshot` and `QueueSna
 answer as a positive fact, `enforcement`: `proven`, `lapsed` with the reason, or `unread` with the
 cause. The default is `unread`.
 
-`readiness.delivered` answers a new state, `unenforced`, for a batch with `queue_evidence` unless
-the answer is `proven`. `facts.delivered` and the pass's `held` action carry the reason for an
-approved batch, whose verdict line has none, and the verdict line carries it for an unapproved
-one. `_next` says: restore the rule, or have the session deliver again on the current base. For
-`unread` the driver moves next and reads again.
+The hold is an admission condition of its own, not a `Delivered` state: `delivered` also decides
+whether a red PR goes back to its session and whether an approval is asked for, and neither may
+change. `_admission` refuses a batch with `queue_evidence` unless the answer is `proven`, and
+`_decide` answers a new last verdict in place of `merges-next`, `queue-unproven`: `Approved, held:
+its evidence relies on the merge queue, and <reason>`. An unapproved batch reads as today. The
+pass's `held` action carries the same reason. `_next` says: restore the rule, or have the session
+deliver again on the current base. For `unread` the driver moves next and reads again.
 
 `lapsed` takes the entry out of a train as a voided approval does. `unread` makes an open train
-wait through the existing rule for a failed approval read (`_unread_train`): it is not landed,
-rebuilt or ended, and the cause is said once.
+that holds a member with `queue_evidence` wait through the existing rule for a failed approval
+read (`_unread_train`): it is not landed, rebuilt or ended, and the cause is said once. A train
+with no such member goes on.
 
 The board gets the same answer through `BoardReads`. A render with no live reads shows `unread`.
 
@@ -169,7 +180,7 @@ trust rules. No migration of evidence recorded by an older fr.
       batch_drive.py, views.py   # carry the answer from the driver and the board
       wave_queue.py              # an unread answer makes an open train wait
       board_reads.py             # the same answer for the board
-      readiness.py               # + delivered state "unenforced"
+      readiness.py               # + verdict "queue-unproven", refused admission
   scripts/ci_lane.py             # record prints fr-tested-merge beside ci-lane
 ```
 

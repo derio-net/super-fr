@@ -61,7 +61,7 @@ tasks:
       GREEN: the module is pure given the client and imports no command module, no `typer` and no console.
   - id: P1.T2.S4
     text: |-
-      Refactor: share the well-formed-rules check with `fr.config.protection` rather than writing a second one. Commit.
+      Refactor: `fr.config.protection.blocks_force_push`, a public function, judges the force-push rule and a malformed list; do not write a second reader and do not edit that module. Commit.
 - number: 3
   title: The tested base and the queue rule in verify_ci (R2 to R6, R9)
   steps:
@@ -76,7 +76,7 @@ tasks:
       RED for refusals under the queue rule: a run older than the merge ref with no notice; a notice that is repeated, malformed, unfetchable, has other parents, or names a base outside the target's history; two gates that name different merges; a rewound target; a retargeted PR; a changed head; a changed gate set; a cancelled, superseded, failed or pending gate; a conflicting PR. Pending stays exit 75 and a missing proof is never worded as a failed test.
   - id: P1.T3.S4
     text: |-
-      RED for the current-base rule: every existing test of `verify_ci`, `proof_base` and `delivery_pr` passes unedited, and an unmanaged branch, an unenforced repo and a hidden bypass list each still refuse a moved base, the last two naming the fact. The driver's own close-out, archive, export and housekeeping branches count as unmanaged here. A run on such a branch, and a GitLab or Gitea run with a local log, make no new forge read. An enforcement read that fails for now exits 75 with nothing recorded, for CI, log and reuse evidence alike.
+      RED for the current-base rule: every existing test of `verify_ci`, `proof_base` and `delivery_pr` passes unedited, and an unmanaged branch, an unenforced repo and a hidden bypass list each still refuse a moved base, the last two naming the fact. The driver's own close-out, archive, export and housekeeping branches count as unmanaged here. A run on such a branch, and a GitLab or Gitea run with a local log, make no new forge read. An enforcement read that fails for now exits 75 with nothing recorded, for CI, log and reuse evidence alike; so do `ProtectionReadError` and `UncheckedTipError` from the configuration read, while an unprotected configuration branch and an absent or malformed `queue:` block leave the current-base rule in force and are named.
   - id: P1.T3.S5
     text: |-
       GREEN per design B: `queue_base`, `_tested_merge`, and the one enforcement read per `verify_ci` call.
@@ -100,7 +100,7 @@ tasks:
       GREEN per design C, with the recorded witness passed through `ci_tests_witness`.
   - id: P1.T4.S5
     text: |-
-      Refactor: one function answers whether a recorded base still stands, under either rule, for the three places design C names. Commit.
+      Refactor: one function answers whether a recorded base still stands, under either rule, for the four places design C names. Commit.
 - number: 5
   title: The driver holds what relied on a lapsed queue (R7, R8)
   steps:
@@ -109,7 +109,7 @@ tasks:
       RED: `cursor_position` reads `queue_evidence` from `deliver`'s tests evidence, direct and reused, and folds it; the facts schema moves one version and an older facts file reads True.
   - id: P1.T5.S2
     text: |-
-      RED: `readiness.delivered` answers `unenforced`, only for a batch with `queue_evidence`, unless the answer is `proven`. Check the reason and the next move for an approved batch (facts, held action, `fr triage batch merge`) and an unapproved one (verdict line). `lapsed` takes an entry out of its train; `unread` admits nothing and leaves an open train as it is, not landed, rebuilt or ended, with the cause said once; both clear when the answer is `proven`. A snapshot nobody filled reads `unread`: a repo with no queue record yet is asked, an offline board holds, an older facts file holds. The driver asks once per repo and pass, and not at all with no such batch.
+      RED: a batch with `queue_evidence` is refused admission unless the answer is `proven`, and when approved reads `queue-unproven` with the reason and the next move, in the verdict, the held action and `fr triage batch merge`. An unapproved one reads as today and is still offered for approval, and a red one is still handed back to its session, under `lapsed` and `unread` alike. `lapsed` takes an entry out of its train; `unread` leaves an open train with such a member as it is, not landed, rebuilt or ended, with the cause said once, while a train with none lands; both clear when the answer is `proven`. A snapshot nobody filled reads `unread`: a repo with no queue record yet is asked, an offline board holds, an older facts file holds. The driver asks once per repo and pass, and not at all with no such batch.
   - id: P1.T5.S3
     text: |-
       RED, the two-PR regression over the queue engine with real git: A is green on M, B lands, A delivers and is admitted with no new worker run, and A's candidate holds B's change and an earlier queued entry. An exact combination already proven is reused under the existing trust rules; a changed predecessor is rebuilt and needs its own green checks before landing; a conflict and a red candidate block landing as today.
