@@ -21,7 +21,7 @@ through the `activity.Reader` its loader gives.
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -33,7 +33,13 @@ import yaml
 from fr.artifacts.paths import REPO
 from fr.triage import activity
 from fr.triage.activity import Item, Seen
-from fr.triage.batch import batch_item_id, batch_workflow, derive_batch_stage, last_dispatch
+from fr.triage.batch import (
+    batch_item_id,
+    batch_repo,
+    batch_workflow,
+    derive_batch_stage,
+    last_dispatch,
+)
 from fr.triage.batch_drive import (
     IN_FLIGHT,
     Pass,
@@ -52,7 +58,7 @@ from fr.yamlio import StrictLoader
 if TYPE_CHECKING:
     from fr.artifacts.view import ArtifactView
     from fr.triage.batch import BatchStage
-    from fr.triage.model import Batch, Facts
+    from fr.triage.model import Batch, Facts, Judgements
     from fr.triage.wave_driver_ports import DriverState
 
 INTERVAL_S = 15.0
@@ -121,6 +127,12 @@ def session_items(
             role: activity.Role = "conflict" if "/run/conflict-" in item_id else "archive-conflict"
             out.append(item(item_id, role, runner, None))
     return tuple(out)
+
+
+def _issues(repo: str, batch: Batch) -> tuple[str, ...]:
+    """The batch's members as `<owner>/<repo>#<n>`."""
+    owner = repo.split("/", 1)[0]
+    return tuple(f"{owner}/{key}" for key in batch.ids)
 
 
 def read_step(view: ArtifactView | None, batch: Batch) -> str | None:
@@ -197,7 +209,7 @@ def project(
             activity.Flight(
                 batch=b.id,
                 repo=repo,
-                issues=tuple(f"{repo.split('/', 1)[0]}/{key}" for key in b.ids),
+                issues=_issues(repo, b),
                 forge=forge,
                 items=session_items(repo, b, prefix, owes),
                 counted=snap.selected is None or b.id in snap.selected,
@@ -212,6 +224,48 @@ def dispatched(snap: Snapshot, batches: Iterable[Batch], facts: Facts) -> Snapsh
     batches = tuple(batches)
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
     return replace(snap, batches=batches, stages={**snap.stages, **stages})
+
+
+def page_record(
+    target: Path,
+    facts: Facts,
+    judgements: Judgements,
+    observed: Mapping[str, Seen],
+    *,
+    prefix: str,
+    now: datetime,
+) -> tuple[activity.Record, list[str]]:
+    """The record as a page shows it (R8, R19): `activity.json` observed in memory with the
+    page's own session reads, never saved. A batch in flight the record lacks (no driver kept
+    it) is read with its sessions alone; with no session read here the record's facts stand,
+    each with when it was last seen, and a page note says how old they are."""
+    record, note = activity.load(target)
+    notes = [note] if note is not None else []
+    flights = []
+    for b in judgements.batches:
+        repo = batch_repo(b, facts)
+        if repo is None or derive_batch_stage(b, facts) not in IN_FLIGHT:
+            continue
+        kept = record.batches.get(b.id)
+        flights.append(
+            kept.flight
+            if kept is not None
+            else activity.Flight(
+                batch=b.id,
+                repo=repo,
+                issues=_issues(repo, b),
+                forge=activity.Forge(read_at=now),
+                items=session_items(repo, b, prefix),
+            )
+        )
+    read = frozenset(facts.repos) - {s.repo for s in facts.skipped}
+    seen, _ = activity.observe(record, activity.Published(tuple(flights), read), observed, now)
+    if not observed and record.observed_at is not None:
+        notes.append(
+            "no session could be read here: what the sessions do is the driver's record of "
+            f"{activity.age(record.observed_at, now)} ago"
+        )
+    return seen, notes
 
 
 # ------------------------------------------------------------------ the watcher

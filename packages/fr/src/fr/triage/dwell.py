@@ -178,11 +178,16 @@ def _span(seconds: float, at_least: bool) -> str:
     return ("≥" if at_least else "") + format_duration(seconds)
 
 
+def column_dwell(entry: Entry, card: Card, now: datetime) -> str:
+    """`in <column> <d>`: the first part of the dwell line, `≥` when first-seen."""
+    column = (now - entry.column_since).total_seconds()
+    return f"in {COLUMN_TITLES[card.column]} {_span(column, entry.column_first_seen)}"
+
+
 def card_dwell(entry: Entry, card: Card, now: datetime) -> str:
     """The card's dwell line (R6): `in <column> <d> · waits for <party> <d>`, each part
     `≥` when its state is first-seen; the column alone when the card has no wait."""
-    column = (now - entry.column_since).total_seconds()
-    line = f"in {COLUMN_TITLES[card.column]} {_span(column, entry.column_first_seen)}"
+    line = column_dwell(entry, card, now)
     if card.wait is None:
         return line
     waited = (now - entry.wait_since).total_seconds()

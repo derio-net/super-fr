@@ -549,6 +549,57 @@ def fact_line(fact: Fact, now: datetime) -> str:
     return line if fact.last_seen is None else f"{line}, last seen {stamp(fact.last_seen, now)}"
 
 
+def _seen(entry: Entry, item: str | None) -> Seen | None:
+    session = entry.sessions.get(item) if item is not None else None
+    return session.seen if session is not None else None
+
+
+@dataclass(frozen=True)
+class WaitRow:
+    """One open wait as "Needs you now" lists it (R8)."""
+
+    batch: str
+    item: str
+    text: str
+
+
+def wait_rows(record: Record, now: datetime) -> tuple[WaitRow, ...]:
+    """Each open wait of *record*: the batch, its issues, the fact with its age, the tab a
+    person reads and the command that reaches the session."""
+    rows = []
+    for batch, entry in sorted(record.batches.items()):
+        for fact in activities(entry, now):
+            if fact.kind == "wait" and fact.item is not None:
+                issues = ", ".join(entry.flight.issues)
+                text = f"batch {batch} ({issues}) {fact_line(fact, now)}; "
+                rows.append(WaitRow(batch, fact.item, text + locator(_seen(entry, fact.item))))
+    return tuple(rows)
+
+
+def card_lines(record: Record, now: datetime) -> dict[str, str]:
+    """Each batch's facts as its card shows them, one age per fact (R1, R8)."""
+    return {
+        batch: " · ".join(fact_line(f, now) for f in activities(entry, now))
+        for batch, entry in record.batches.items()
+    }
+
+
+def status_lines(record: Record, now: datetime) -> list[str]:
+    """`fr triage drive status`'s account of the record: how old it is, then each batch in
+    flight with its facts, an open wait with its locator (R8)."""
+    if record.observed_at is None:
+        return ["sessions: no record of them on this host"]
+    out = [f"sessions: as recorded {age(record.observed_at, now)} ago"]
+    for batch, entry in sorted(record.batches.items()):
+        out.append(f"  {batch} ({', '.join(entry.flight.issues)})")
+        for fact in activities(entry, now):
+            line = f"    {fact_line(fact, now)}"
+            if fact.kind == "wait":
+                line += f"; {locator(_seen(entry, fact.item))}"
+            out.append(line)
+    return out
+
+
 _GROUPS: Mapping[FactKind, str] = {
     "wait": "wait for your answer",
     "blocked": "blocked (reason unknown)",

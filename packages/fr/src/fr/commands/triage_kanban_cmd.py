@@ -87,7 +87,7 @@ from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_c
 from fr.triage.quota import budget_from_json
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
-from fr.triage.session_watch import session_items
+from fr.triage.session_watch import page_record, session_items
 from fr.triage.views import gated_unread_needs
 from fr.triage.waits import Role
 
@@ -370,7 +370,8 @@ def read_sessions(
     notes_only: bool = False,
 ) -> SessionReads:
     """Each runner's session statuses and, from one that implements `SessionNotes`, its
-    blocked sessions' notes. With *notes_only* (the triage page, which shows notes and no
+    blocked sessions' notes, and each observation from a `SessionObserver` (`observed`). With
+    *notes_only* (the triage page, which shows notes, open waits and no
     statuses) a runner that gives no notes is not asked anything (p5-r8).
 
     Never refuses and prints nothing: a runner that cannot be loaded, fails its
@@ -404,8 +405,8 @@ def read_sessions(
                 f"runner `{name}` could not be loaded ({reason}); its sessions show unknown"
             )
             continue
-        if notes_only and not isinstance(runner, SessionNotes):
-            continue
+        if notes_only and not isinstance(runner, SessionNotes | SessionObserver):
+            continue  # an observer's waits are Needs you now rows (wait-alerts R8)
         if not isinstance(runner, SessionInspector):
             notes.append(f"runner `{name}` cannot report session status; its sessions show unknown")
             continue
@@ -671,6 +672,11 @@ def write_board(
     sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
     statuses, notes = sessions.statuses, sessions.notes
     rendered_at = now or datetime.now(UTC)
+    # what each batch in flight does (wait-alerts R8): the record, observed here in memory
+    record, record_notes = page_record(
+        target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at
+    )
+    notes.extend(record_notes)
     # The wall clock by default: session status is read live above, so idle minutes are real.
     try:
         me: str | None = scope_id(facts.scope)
@@ -730,6 +736,7 @@ def write_board(
         present=pages_present(target, "batches"),
         activity=_activity_entries(target),
         dwell=ledger,
+        doing=activity.card_lines(record, rendered_at),
     )
     out = target / page("batches").file
     write_text_atomic(out, html)

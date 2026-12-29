@@ -960,7 +960,9 @@ def drive_status_command(
     """Whether a driver holds the scope (batch-train-truth R14), read-only.
 
     Exit 0 when a live driver holds it, 3 when none does. A lease another host holds is
-    reported as held elsewhere and never probed: its pid means nothing here."""
+    reported as held elsewhere and never probed: its pid means nothing here. Then what each
+    batch in flight does, from this host's activity record with its age, or where the record
+    is when another host drives (wait-alerts R8, R19)."""
     from fr.triage.driver_record import load_record
 
     scope = triage_cmd._scope(repo, org)
@@ -974,6 +976,32 @@ def drive_status_command(
     mine = driver_identity("host", host_id())
     live_lease = lease is not None and not lease.expired(now)
     elsewhere = lease is not None and not lease.holder.endswith(f" {mine}")
+    try:
+        _driver_lines(record, lease, live_lease=live_lease, elsewhere=elsewhere)
+    finally:
+        _sessions_lines(target, lease.holder if elsewhere and live_lease and lease else None)
+
+
+def _sessions_lines(target: Path, drives_elsewhere: str | None) -> None:
+    """What each batch in flight does, under every answer of `drive status`: this host's
+    record with its age, or where the record is when another host drives."""
+    from fr.triage import activity
+
+    if drives_elsewhere is not None:
+        console.print(
+            f"sessions: recorded on the host that drives ({drives_elsewhere})",
+            markup=False, soft_wrap=True,
+        )  # fmt: skip
+        return
+    record, note = activity.load(target)
+    if note is not None:
+        console.print(f"sessions: {note}", markup=False, soft_wrap=True)
+    for line in activity.status_lines(record, _now()):
+        console.print(line, markup=False, soft_wrap=True)
+
+
+def _driver_lines(record: Any, lease: Any, *, live_lease: bool, elsewhere: bool) -> None:
+    """Who holds the scope: the lines of `drive status` before the sessions', and its exit."""
     if elsewhere and lease is not None:
         if not live_lease:
             console.print(
