@@ -3,7 +3,7 @@ run: 2026-12-batch-herdr-visible-workers
 workflow: fr-goal-light@2
 branch: feat/batch-herdr-visible-workers
 started: '2026-12-29T07:23:26+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -308,8 +308,8 @@ steps:
           returned: '2026-12-29T08:42:32+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-29T09:46:08+00:00'
+    state: done
+    at: '2026-12-29T10:10:56+00:00'
     members:
     - implement-phase
     - review-phase
@@ -379,7 +379,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-29T09:46:08+00:00'
           ticket:
@@ -430,7 +430,7 @@ steps:
             code_tree: a3d42687ecc12fc20c1d672d5f3f4b3e4c8e5a248638d5844f5ed4b62f06a35f
             changes: []
             predecessor: 847d9070ea966af6d7b9d60f091c34f45677dd385dc9e49c12277719fa6f5fb6
-            revision: 3164bb5553608c7d2a4c8d2aca38deb32c2c21c35e27706715157436fb933ab0
+            revision: caa4b0e80776911f229f4f0650c0aeaa2b6cf779f278cffc2b9fde433dea7bb2
             transitions:
             - predecessor: ec1faf9c8a896558324ec945afb018b349854c479136a7acfbbccd09c66de22b
               event: claim
@@ -445,10 +445,28 @@ steps:
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10
                 opened: '2026-12-29T10:08:19.303961+00:00'
                 session: 7c57baa9-1ef0-4d69-a134-1171b88204dc
+            - predecessor: 3164bb5553608c7d2a4c8d2aca38deb32c2c21c35e27706715157436fb933ab0
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckerOne
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=fixed,p1-r6=fixed,p1-r7=fixed,p1-r8=fixed,p1-r9=fixed,p1-r10=fixed
+            receipt: fedf72dfa3231bb4c9b597fa3be5e133123989c52cfbda0febe1a919e68bcf2b
+            results:
+              journal:plan: 538f66243b2fc118de1a3da68b49cec243f0f10135c168cffbad0b4d54b2a247
             journaled: 8
           agent: PhaseOneReviewer
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 7c57baa9-1ef0-4d69-a134-1171b88204dc
+          returned: '2026-12-29T10:10:55+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: PhaseOneReviewer
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10
+          fix_checks: 1:FixCheckerOne:ae76ce38b155..7fdea9c5954f
   journal-check:
     state: pending
   lens-review:
