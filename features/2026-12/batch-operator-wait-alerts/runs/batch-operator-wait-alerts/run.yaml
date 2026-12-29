@@ -3,7 +3,7 @@ run: 2026-12-batch-operator-wait-alerts
 workflow: fr-goal@2
 branch: feat/batch-operator-wait-alerts
 started: '2026-12-29T08:43:10+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -186,8 +186,12 @@ steps:
           returned: '2026-12-29T09:22:12+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-29T09:22:26+00:00'
+    state: done
+    at: '2026-12-29T09:24:53+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-operator-wait-alerts--operator-waits'\
+      \ is \n55 chars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -232,6 +236,10 @@ steps:
             predecessor: 8572ae541ae7f0865c572fd62c1a85345c92792dd6d8e0a2cd666ca1f8606782
             revision: c9ef4ff74fd53f9c0196af631d026ca5f34505ae1701de3dd1ffb520c589a0b2
             transitions: []
+            receipt: bfc35a856374ca9e585a6b0870dd4b781f9ed57833da1d3540dcf1d26ddcabdf
+            results: {}
+          returned: '2026-12-29T09:24:53+00:00'
+          outcome: done
   implement:
     state: pending
     members:
