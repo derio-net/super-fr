@@ -64,6 +64,10 @@ def _run_app(args: list[str]) -> dict[str, Any]:
         raise WindowError("herdr-app is not on PATH", "missing") from exc
     except subprocess.TimeoutExpired as exc:
         raise WindowError(f"{what} did not answer within {TIMEOUT:g} seconds", "timeout") from exc
+    except OSError as exc:  # not executable, not a program: no window fr can read
+        raise WindowError(f"{what} could not run: {exc}", "unreadable") from exc
+    except UnicodeDecodeError as exc:
+        raise WindowError(f"{what} printed output that is not UTF-8", "unreadable") from exc
     try:
         parsed = json.loads(done.stdout) if done.stdout.strip() else None
     except ValueError:
