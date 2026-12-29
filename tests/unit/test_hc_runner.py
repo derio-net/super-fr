@@ -191,6 +191,8 @@ class FakeHc:
                     )
                     if self.status_override and got.get("status"):
                         got["status"] = self.status_override
+                    if "keep" in info:  # a terminal's keep, whatever runs in it
+                        got["keep"] = info["keep"]
                     self._gets += 1
                     if self._gets in self.after_get:
                         self.after_get[self._gets]()
