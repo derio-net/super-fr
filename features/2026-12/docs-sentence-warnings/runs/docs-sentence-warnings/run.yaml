@@ -195,8 +195,10 @@ steps:
           findings: sentence-policy,d-r1,d-r2
           fix_checks: 2:PinnedReview:ce4b530b7a01..ace4d492b374
   deliver:
-    state: running
-    at: '2026-12-29T17:27:02+00:00'
+    state: done
+    at: '2026-12-29T17:50:36+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2334
     units:
       step/deliver:
         attempts:
@@ -250,8 +252,17 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2334
+            receipt: 3e38f3f1de5e35a2d5ecf60e76e032acf55cfe26f49c660fb86862a844bed916
+            results: {}
           harness: omp
           session: 01a2c290-68b8-7316-ac04-51285c9e9e77
+          returned: '2026-12-29T17:48:50+00:00'
+          outcome: done
+        evidence:
+          tests: ci:ace4d492b3749a5c7fe9cd3ad2d51cfad6666219+9f82fd3814fad519365b2a56fe3f194a228825fc;proof=feba8f383859cede32ad9c71286f2ab8065e4202.788eac106fc301e7f7d167c96806a5d646b1c6bc0d8ec5db255f7f2687e6fa36;tree=21fbe7c03bf3b4e4475da0a57558a5d20e9855558bd1a3bdddac6ec41be809fe
+          docs: 9f82fd3814fad519365b2a56fe3f194a228825fc:3a0fd8310ffb24c915b2f4e25624cc628399885da76d091b683715e2846bd2b4
+          tester-pre: none:74a63389e9161951f062d9b4173d7044fd6c79b04b451e65a7fe016e93f26f36
+          settle: fix/fix:clean/green@ace4d492b3749a5c7fe9cd3ad2d51cfad6666219
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

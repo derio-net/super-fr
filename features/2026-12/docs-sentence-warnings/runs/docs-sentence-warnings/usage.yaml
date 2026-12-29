@@ -4,9 +4,12 @@ captures:
 - host: h-b6ac1de0
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-29T17:19:29+00:00'
+  captured_at: '2026-12-29T17:50:36+00:00'
   at:
   - resolve:debug
+  - deliver
   sessions:
   - session: 01a2c290-68b8-7316-ac04-51285c9e9e77
     unavailable: reader failed
+  - session: 01a2c290-68b8-7316-ac04-51285c9e9e77
+    unavailable: no transcript found for this session on this host
