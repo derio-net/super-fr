@@ -680,17 +680,62 @@ cleanly if it is not.
 
 `fr triage drive status` tells you what holds the scope, and changes nothing. It shows the
 driver's pid, whether it is alive on this host, which process supervises it, how many
-restarts there were, when the last pass ran and the last refusal. It exits 0 when a live
-driver holds the scope and 3 when none does. A lease that another host holds is reported
+restarts there were, when the last pass ran and the last refusal. Then it lists what each
+batch in flight does, from this host's record and with its age (see
+[What does each batch in flight do?](#what-does-each-batch-in-flight-do)). It exits 0 when a
+live driver holds the scope and 3 when none does. A lease that another host holds is reported
 as held elsewhere and is not probed.
 
 Everything a looping driver and its supervisor print also goes to `drive.log` in the scope's
 state directory, one line each with a UTC time and a kind: `pass`, `action`, `transient`,
-`refusal`, `restart` or `stop`. The file stays on this host. At 5 MB it moves to
+`refusal`, `restart`, `stop` or `wait`. The file stays on this host. At 5 MB it moves to
 `drive.log.1`, and the next file replaces the previous one, so two files at most remain.
 `fr triage drive log` prints the last 50 lines, `-n N` changes the count, and `-f` keeps
 printing new lines until you press Ctrl-C. The Batches page shows the newest 50 entries in
 an **Activity** panel, newest first. With no log, the panel says no driver has run.
+
+## What does each batch in flight do?
+
+A batch's stage says where it is, not what its session does now. So a looping `--yes` driver
+runs a **session watch** beside its passes. Every 15 seconds it reads the session of each batch
+in flight, and of a landed batch whose close-out session still works. It keeps what it sees in
+`activity.json` in the scope's state directory. Only your user can read that file, and it stays
+on this host. `--once --yes` looks once, at the end of the pass. A run without `--yes` looks
+once too and saves nothing.
+
+fr infers nothing. Each fact has its evidence and its age:
+
+| Fact | When |
+|---|---|
+| waits for your answer | the runner reports a block with the kind `question` or `permission` |
+| blocked, reason unknown | a block of another kind, or with no kind |
+| working | the session works, or is idle while background work runs; with the run's step (`implementing`, `reviewing`) when it is known |
+| CI running | the pull request's checks are pending at its head |
+| in the merge queue | the queue holds it (`ready`, `in train`, `waiting`) |
+| waits for your approval | delivered, green and not approved |
+| completed | the run delivered, and nothing above holds |
+| stalled | the session is idle and owes work |
+| idle | the session is idle, and owes nothing yet |
+| session gone | the runner has no session for it, and the run has not delivered |
+| unknown | the read failed, or the runner cannot say |
+
+An age with `≥` counts from fr's first look. A wait keeps its age over restarts and failed
+reads. A read that fails ends nothing; the fact then says when it was last seen. A wait ends
+only when the session does something else, asks again, is replaced or is gone, or the batch
+leaves flight.
+
+The summary keeps its counts and adds a breakdown of the batches in flight, by the first fact
+of each: `in flight 4 (1 working, 3 wait for your answer, longest 17h 2m)`. A quiet pass
+prints the same breakdown. A wait that opens or ends is one line of its own.
+
+When a wait opens, the watch tells the orchestrator at once, again after 5 minutes, and an
+escalation after 15 minutes. It never types into a worker's terminal and never answers a
+form. [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how fr finds the
+orchestrator, when it types, how to label it and how to set the `alert` command. Nothing here
+changes scheduling: a waiting batch keeps its slot.
+
+The question's text never leaves the session. It is not in the record, the log, a notice, the
+pages or the forge.
 
 ## Why is there a cap?
 

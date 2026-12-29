@@ -170,6 +170,16 @@ def test_another_hosts_driver_has_the_record(tmp_path: Path) -> None:
     assert "waits for your answer" not in result.output
 
 
+def test_status_names_the_label_that_makes_a_terminal_the_orchestrator(tmp_path: Path) -> None:
+    """Wait-alerts R11, R20: the label a notice's orchestrator carries, with this scope's id."""
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import scope_id
+
+    result = _status(tmp_path)
+    sid = scope_id(Scope(kind="repo", target="example-org/widgets"))
+    assert f"notices: to the terminal labelled fr_orchestrator={sid} " in result.output
+
+
 def test_no_record_on_this_host_is_said(tmp_path: Path) -> None:
     result = _status(tmp_path)
     assert result.output.endswith("sessions: no record of them on this host\n")

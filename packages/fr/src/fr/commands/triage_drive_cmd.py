@@ -979,14 +979,21 @@ def drive_status_command(
     try:
         _driver_lines(record, lease, live_lease=live_lease, elsewhere=elsewhere)
     finally:
-        _sessions_lines(target, lease.holder if elsewhere and live_lease and lease else None)
+        holder = lease.holder if elsewhere and live_lease and lease else None
+        _sessions_lines(target, holder, scope_id(scope))
 
 
-def _sessions_lines(target: Path, drives_elsewhere: str | None) -> None:
-    """What each batch in flight does, under every answer of `drive status`: this host's
+def _sessions_lines(target: Path, drives_elsewhere: str | None, sid: str) -> None:
+    """What each batch in flight does, under every answer of `drive status`: the label that
+    makes a terminal the orchestrator a notice goes to (wait-alerts R11), then this host's
     record with its age, or where the record is when another host drives."""
     from fr.triage import activity
 
+    console.print(
+        f"notices: to the terminal labelled fr_orchestrator={sid} "
+        f"(`hc label <terminal> fr_orchestrator={sid}`)",
+        markup=False, soft_wrap=True,
+    )  # fmt: skip
     if drives_elsewhere is not None:
         console.print(
             f"sessions: recorded on the host that drives ({drives_elsewhere})",

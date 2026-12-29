@@ -430,6 +430,17 @@ drive status`, `fr triage drive log` and `fr triage drive failures` show what it
 and failed at. The driver also hands failing checks and real merge conflicts back to a
 batch's session while the pull request is still a draft.
 
+A batch's stage does not say what its session does now. While a driver runs, its session
+watch reads every batch session each 15 seconds. A card of a batch in flight shows its facts,
+each with its age: it waits for your answer, works (with the run's step), runs CI, waits in the
+merge queue, and so on. Each open wait for your answer is a row under **Needs you now**, with the
+batch, its issues, the tab to read, the command that reaches the session, its age, and the
+last notice to the orchestrator. The driver tells the orchestrator at once, after 5 minutes
+and after 15 minutes. [fr-wave-driver](fr-wave-driver.md#what-does-each-batch-in-flight-do)
+lists the facts, and
+[Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how a notice is given.
+The text of a question never leaves its session.
+
 The board is drawn from the collected facts, but three of the driver's decisions need a live
 read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue list` make it
 when they render, and only where it can change what they show:

@@ -126,8 +126,9 @@ fr never sends a brief to a running harness with `hc send`. The reason is that h
 text that it sends to a harness in an `<hc from>` wrapper. A later message from the driver, for example
 a hand-back, goes to an idle harness with `hc send`.
 
-**The draft rule.** hc cannot show if an input box holds a draft. The keys that exit a
-harness discard a draft. So fr exits an hc session only when you accept that loss:
+**The draft rule.** hc does not report a draft in an input box. A notice reads the box from
+the screen (see [Waits and notices](#waits-and-notices)), but a restart does not. The keys that
+exit a harness discard a draft. So fr exits an hc session only when you accept that loss:
 
 - `fr-herdr restart-idle --discard-drafts` restarts idle sessions. Without the flag, it
   restarts no hc session and reports `draft not observable`. `--omp-discard-drafts` is the
@@ -209,6 +210,83 @@ herdr-core. Every later read, restart and replacement of the batch uses herdr-co
 dispatch is not a new start of the work. The batch keeps its hand-back count, a held conflict,
 its PRs, its idle age and its one running mark on the board. An
 in-place replacement never changes the runner.
+
+## Waits and notices
+
+The driver's session watch reads each batch session with `hc get`, every 15 seconds. It reads
+the status, its kind and `status_ms`. It does not read `status.msg`: that is the text of the
+question. A session waits for your answer only when hc reports it `blocked` with the kind
+`question` or `permission`. The wait's age counts from `status_ms`.
+
+**When notices come.** fr tells the orchestrator when a wait opens, again after 5 minutes,
+and an escalation after 15 minutes. The times count from the wait's own age, not from the
+driver's passes. Waits that are due at the same moment go into one message. A wait that fr
+first sees after 17 hours gets one escalation. An answer ends that wait's notices. A second
+question in the same session is a new wait, and starts again at the first notice.
+
+**The orchestrator.** fr looks it up for each notice:
+
+1. the one live terminal labelled `fr_orchestrator=<scope id>`;
+2. else the driver's own terminal, when a coding agent runs in front there;
+3. else the parent of the driver's terminal.
+
+`fr triage drive status` names the label with your scope's id. Set it with
+`hc label <terminal> fr_orchestrator=<scope id>`. With two or more labelled terminals the
+label does not decide, and each notice says so. fr never sends a notice to a terminal that
+has an `fr_item` label: that is a batch's terminal.
+
+**When fr types.** fr types a notice only when all of these hold:
+
+- omp, Claude or OpenCode runs in front in the orchestrator's terminal;
+- hc reports it idle, done or working;
+- fr sees that its input box is empty.
+
+A draft, a form, an error, a screen that fr cannot read or another harness means that fr
+types nothing. fr sends with `--if idle` or `--if working`, so hc refuses when the status
+changed. A done terminal is read again just before the send. fr never presses keys in the
+orchestrator's terminal and never uses `--force`. A notice to a working harness lands in its
+turn.
+
+What fr can see of the box, in `hc read`'s plain text:
+
+- omp: the line between the last two rules. It is blank when the box is empty. Typed text
+  starts at the left edge. omp's composer also predicts your next prompt there, and plain
+  text cannot tell that from a draft. So fr types nothing while a prediction shows. To get
+  notices into an omp orchestrator, turn the predictions off in its settings:
+  `composer.predictions: false`. A fresh omp shows a hint far to the right. fr types nothing
+  there until omp's first turn has ended.
+- Claude: `❯` alone is an empty box. Right after the start, Claude shows a suggestion there.
+  fr cannot tell it from a draft, so it types nothing.
+- OpenCode: the `┃` rows of its box.
+
+What is left: you start to type after fr looked. Then hc holds the send for up to 60 seconds
+while you type. When you stop for a minute with a draft in the box, hc joins the notice to
+your draft and submits both.
+
+**When a notice does not arrive.** fr saves its intent before the send, then the outcome.
+A notice that hc refused, or that fr did not send, is undelivered. fr says why once, and tries
+again on each read, until it arrives, a later notice replaces it, or the wait ends. When fr
+cannot tell whether a notice arrived (a timeout, or a driver that stopped during the send), it
+is unsure. fr never sends it again at that level.
+
+**The alert command.** Add an `alert` argument list to the scope's `scope.yaml`, like
+`publish`. fr runs it with no shell, in the scope's state folder, with a limit of 20 seconds.
+`{level}` (`new`, `reminder`, `escalation`), `{count}`, `{text}` (the notice) and `{scope_id}`
+are filled in each word. It runs for an escalation, and for a notice that did not arrive or may
+not have, once per wait and level. A failure is one warning.
+
+```yaml
+alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-message", "{text}"]
+```
+
+**Where you see it.** Every notice is a line in the driver's output and in `drive.log`. The
+Batches and Backlog pages show each open wait with its last notice: the terminal it went to,
+or why it did not arrive. `fr triage drive status` shows them too, and the orchestrator's
+terminal or why there is none.
+
+**What fr cannot see.** Classic herdr and Claude cloud sessions report a block without a
+reason. Such a session shows as "blocked, reason unknown" and gets no notices. The cloud's
+`drive pass` gives no notices.
 
 ## omp sessions
 
