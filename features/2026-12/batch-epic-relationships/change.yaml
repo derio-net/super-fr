@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: "An epic chart can name other charts in an optional `## Relationships` table: `fr epic check --ready` and `fr run start --issue` hold a child on a binding prerequisite in another chart, `fr epic links` shows a chart's links (with `--json` for tools), and `fr epic publish --parent-only` publishes a parent before the chart has children."
