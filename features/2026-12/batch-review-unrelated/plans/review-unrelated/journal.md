@@ -472,3 +472,8 @@ The fix of p1-r6 took away a way out that batch review-convergence built, review
 ### none-names-lose-warning · finding [open] (reviewer: in scope) · A warning about a changed file whose name looks like none is lost in a malformed block
 
 Raised on PR #2302 after delivery by the wave's orchestrator for a file named _none: called_unrelated stripped marks and dropped a plain none before it looked at the changed paths. The same held for None, none., .none, *none*, _none_ and _, inline and as list items.
+
+<!-- fr:journal kind=finding scope=plan id=none-names-lose-warning-fixed created=2026-12-29T07:48:02+00:00 state=fixed resolves=none-names-lose-warning -->
+### none-names-lose-warning-fixed · finding [fixed] · Fixed: each unrelated value is judged beside the changed paths
+
+5a298093a0 to 34cbd09b09. A value that looks like none names the changed file it spells, if there is one; the brief quotes such a file. A file called exactly none is named only in quotes or backticks. Marks alone (* or .) still hold, and the marks of an emphasised key are no part of its value.
