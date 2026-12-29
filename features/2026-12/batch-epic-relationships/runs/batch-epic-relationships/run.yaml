@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-relationships
 workflow: fr-goal@2
 branch: feat/batch-epic-relationships
 started: '2026-12-29T22:37:39+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -186,8 +186,12 @@ steps:
           returned: '2026-12-29T23:10:06+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-29T23:10:19+00:00'
+    state: done
+    at: '2026-12-29T23:12:39+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-epic-relationships--epic-relationships'\
+      \ is\n57 chars (>50); it will be truncated + hashed for GitHub. Consider a shorter\
+      \ \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -232,6 +236,10 @@ steps:
             predecessor: 690647c3b03c3bd25c467d82c7c377bb7c1ad78b9026e67134f8414617a8983b
             revision: e238c4a672e79f42a02036c8290cd506150892e96e3e3851e57cb043f7f805ec
             transitions: []
+            receipt: 7e4a4e1a241ab3d54550988aad23cce2c8945d30a03c2c08f2771d844eb8be6c
+            results: {}
+          returned: '2026-12-29T23:12:39+00:00'
+          outcome: done
   implement:
     state: pending
     members:
