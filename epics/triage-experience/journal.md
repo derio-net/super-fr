@@ -1,2 +1,27 @@
 <!-- fr:journal-schema=7 -->
 # Journal: triage-experience
+
+<!-- fr:journal kind=discovery scope=epic id=epic-input created=2026-12-29T08:09:37+00:00 input=true -->
+### epic-input · discovery · Operator input and exploration from fr-operations
+
+Operator input, selected excerpts from the fr-operations exploration:
+
+“I keep switching between the sessions, GitHub Actions tab, the driver logging terminal and the Orchestrator to see what they're doing and whether they're actually working or stuck.”
+“The former. Let's rename Batches to Operations.”
+“Timeline primary, Replay complementary. Nice work 🙂”
+“Roadmap, and yes, let's make it a top-level entry.”
+“A with the optional Expand workstreams. Let's see what that would look like.”
+
+Informal exploration before chart questions, not a verified journal decision. Retain the earlier triage-experience input unchanged as the original proposal.
+
+I'd consider splitting it further:
+
+- **S1 — Application shell:** consistent navigation, layout, typography, collapsible sections, persistent preferences and Overview.
+- **S2 — Shared interaction components:** inspector, compact filters, saved views, keyboard navigation and deep links.
+
+That would give us 12 features instead of 11, but improve parallelism and reduce the risk of a large foundational PR.
+
+**Would you prefer the 12-feature split?** I'd lean towards it.
+
+Operator answer:
+Agreed, let's go with the 12-feature split. Let's continue.
