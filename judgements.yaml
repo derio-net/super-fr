@@ -39132,6 +39132,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T21:48:45.864447Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -55877,6 +55884,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-29T21:48:53.044101Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -59105,6 +59119,21 @@ batches:
     No live gate changes. Leave the PR draft; do not approve or merge.'
   order: 5
   wave: 40
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
+- id: triage-shell
+  title: 'Triage experience S1: shared report shell and Overview'
+  ids:
+  - super-fr#2310
+  rationale: 'Start the Triage experience epic with #2310. Read the published triage-experience chart
+    and its S1 decisions, use the epic child intake and cover the shared navigation, layout, source dates,
+    persistent folds and Overview in the browser. Do not absorb later children or the cross-epic graph.
+    Leave the PR draft; do not approve or merge.'
+  order: 1
+  wave: 40
+  bump: minor
   launch:
     runner: herdr-core
     harness: omp
