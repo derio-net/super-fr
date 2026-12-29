@@ -274,7 +274,8 @@ def test_move_to_quiet_copies_verifies_switches_and_removes(tmp_path: Path) -> N
         root, "log", "--first-parent", "-1", "--format=%H", "origin/main", "--",
         f"{FRAG}/{SPEC_B}.yaml",
     )  # fmt: skip
-    assert f"- merged: {beta_merge.strip()}" in record
+    merge = beta_merge.strip()  # its head is its merge, the form that names no pull request
+    assert record.startswith(f"- merged: {merge}\n  head: {merge}\n") and "landed" not in record
     # R23: each fr commit touches one feature's path, or the root settings.yaml
     for sha in git(origin, "rev-list", "fr").split():
         names = git(origin, "show", "--name-only", "--format=", sha).split()
@@ -1293,7 +1294,7 @@ def test_one_command_judges_the_moved_features_once(
     beta = first.get(beta_id)
     assert beta is not None and not beta.cached
     records = space.after_merge(beta.feature, MERGED)  # as `fr archive --branch` wrote it
-    append(records, merged.record_text(beta.sha, beta.heads, None))
+    append(records, merged.record_text(beta.sha, **merged.proof(beta)))
     # a layout is one reading
     again = merged.merged_features(layout_for(root, read_only=True), root)
     assert judged and again is not first

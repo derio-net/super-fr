@@ -160,7 +160,7 @@ def test_a_run_is_found_whichever_branch_is_checked_out(
     root, track, _ = started
     feature = _feature_root(root, track)
     if merged:
-        append_record(feature, "a" * 40, ())
+        append_record(feature, "a" * 40)
     git(root, "checkout", "-q", "-b", "feat/other")
     ref = stealth.parse_ref(f"{track}@main")
     for name in (RUN, f"{RUN[:7]}/s"):

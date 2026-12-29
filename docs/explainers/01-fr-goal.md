@@ -1513,7 +1513,25 @@ You report the merge and open that new session. There, `fr pickup --run
 builds the brief from nothing but that file and the artifacts it names:
 branch, PR, spec and plan paths, and the closeout steps as exact commands. It
 does so because the new session inherits none of the delivering one's memory.
-It refuses an unfinished delivery with exit 2. Under quiet or stealth, if the
+
+For a schema-2 run, one line of JSON comes before the brief: the run's unit, which
+`fr run status <id> --json` prints too. Read from a checkout that is not the run's,
+a delivered run says `"action": "complete"` and `"publication": "published"` once its
+finished cursor is the pushed one:
+
+- under quiet, from any checkout, the base checkout and a fresh clone included;
+- under `repo`, from a checkout that holds the cursor: the default branch does once the
+  run's branch is merged;
+- under stealth, from a workspace whose marker names the tracking repository.
+
+An unfinished run, or one whose finished cursor is not the pushed one, says `wait`
+there, and why. In its own workspace an unfinished run names its next unit, or what it
+waits for. A delivered run's `publication` there says `local only` once the merged
+branch is deleted and pruned. Neither command itself writes anything. `fr pickup --run`
+without `--json` first runs the migration check, which may; `--json` skips it.
+
+An unfinished delivery gets no brief: a schema-1 run is refused with exit 2, and a
+schema-2 run prints its unit and exits 0. Under quiet or stealth, if the
 branch landed before delivery finished, it can instead report an explicit
 after-merge closure (below). That is a notice, not a delivery or gate brief.
 
@@ -2017,9 +2035,17 @@ for plans; they date a plan by the history of its path in the fr worktree. A
 feature that has not merged counts only in its own branch's view.
 
 Archiving moves nothing. `fr archive --branch <branch>` checks that the branch
-has merged. It then appends one record, `merged: <sha>` with the head it
-verified (and the pull request, for a forge merge), to
-`after-merge/merged.yaml` in the feature's directory. It does this in one commit on `fr` that it
+has merged. It then appends one record to `after-merge/merged.yaml` in the feature's
+directory: `merged: <sha>`, the commit that brought the feature in (and the pull
+request, for a forge merge). When fr can prove which head landed, the record names
+it as `head: <sha>` with `landed: true`: the merged pull request's head, or the
+second parent of a merge commit when `fr push` had recorded that head before the
+merge. When it cannot, the record has no `head`. That is so after a fast-forward, and
+when the branch, or a head fr recorded for it, is at that merge or at a later commit
+of the default branch's own line. The record then lists the known heads that show the
+merge as `evidence: [<sha>, …]`, which says nothing about which one landed. An older record with a `head` and no `landed: true` still
+reads: that head counts as the landed one only beside a `pr`. fr writes the record
+in one commit on `fr` that it
 pushes (under stealth, on the tracking branch, compare-and-swap). Run again, it
 writes nothing, except that it pushes a record whose earlier push the remote refused. It
 works for a branch deleted after its merge.

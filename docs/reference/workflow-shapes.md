@@ -84,6 +84,9 @@ logical inputs and their revisions. Read `action`, `blockers` and `wake`
 before acting. A local checkout is not proof that the product branch and the
 placement have both published those inputs. The command uses fetched refs;
 it does not fetch or install anything.
+A delivered run is `complete` once its cursor is the pushed one. Any checkout that
+can read the cursor says so. Under stealth that is a workspace that names the
+tracking repository.
 
 One driver loads skills in order, or gives them to the named child in the
 current workspace. Even a review that lists only skills needs an independent

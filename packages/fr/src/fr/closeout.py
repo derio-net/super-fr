@@ -996,12 +996,15 @@ def _merged_landing(
     merged: MergedFeature, forge: CloseOutForge | None, branch: str, forge_why: str
 ) -> tuple[str, str]:
     """`(landing, why not)`: the head the feature's PR merged at, which a planless run's
-    post-merge tester outcomes must name (`fr gate pass` binds them to it). The forge's merged
-    PR of *branch* that entered at the feature's merge (or is the one it records), else the one
-    head a forge or recorded merge names; `(UNLANDED, why)` when it cannot be told."""
+    post-merge tester outcomes must name (`fr gate pass` binds them to it). The feature's
+    `landed_head`, with no forge read; else the head of the forge's merged PR of *branch* that
+    entered at the feature's merge (or is the one it records); `(UNLANDED, why)` when neither
+    tells it. A head that is merely known is never the answer."""
     from fr.hostclient import FORGE_ERRORS
     from fr.tester.post import UNLANDED
 
+    if merged.landed_head is not None:
+        return merged.landed_head, ""
     if forge is not None:
         unread: tuple[type[Exception], ...] = (*FORGE_ERRORS, OSError, ValueError)
         try:
@@ -1011,8 +1014,6 @@ def _merged_landing(
         hit = next((p for p in prs if p.merge_commit == merged.sha or p.number == merged.pr), None)
         if hit is not None and hit.head:
             return hit.head, ""
-    if merged.how in ("forge", "record") and len(merged.heads) == 1:
-        return merged.heads[0], ""
     why = f" (no forge to ask: {forge_why})" if forge is None and forge_why else ""
     return UNLANDED, f"the head {branch}'s PR merged at cannot be told{why}"
 
@@ -1497,7 +1498,7 @@ def _record_writes(
     product_root: Path, froot: Path, feature: MergedFeature, filed: list[Filed]
 ) -> list[Path]:
     """Write the close-out's files, every one below *froot* (R12): the close-out's own
-    `merged:` record (`closeout: true`) and its heads, each filed finding's deferral, and
+    `merged:` record (`closeout: true`) and the feature's heads, each filed finding's deferral, and
     the repricing of the feature's own usage files. `CloseOutRefused` before the first
     byte for a path that is not below it."""
     import os
@@ -1519,7 +1520,9 @@ def _record_writes(
         if path not in written:
             written.append(path)
     written.append(
-        merged_status.append_record(froot, feature.sha, feature.heads, pr=feature.pr, closeout=True)
+        merged_status.append_record(
+            froot, feature.sha, pr=feature.pr, closeout=True, **merged_status.proof(feature)
+        )
     )
     for head in feature.heads:
         added = merged_status.record_head(froot, head)

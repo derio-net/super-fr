@@ -404,7 +404,7 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     text = (
         ""
         if feature.cached
-        else merged_status.record_text(feature.sha, feature.heads, pr=feature.pr)
+        else merged_status.record_text(feature.sha, pr=feature.pr, **merged_status.proof(feature))
     )
     if notes:
         text += yaml.safe_dump([note.item() for note in notes], sort_keys=False)
