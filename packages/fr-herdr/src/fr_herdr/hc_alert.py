@@ -10,6 +10,8 @@
 - **Only into an empty box (R12)**: a coding agent fr knows runs in front, it is idle, done or
   working, and `hc_session.input_empty` sees the box empty. A draft, a form, an error, a screen
   fr cannot read or a harness it does not know types nothing.
+- **Only plain lines**: a notice that holds a control character other than a newline is not
+  typed, since an input box may read one as a key.
 - **The guard**: `--if idle` or `--if working`, so hc refuses a status that changed in
   between; a done terminal is read again first (`hc_session.send_guard`). Never `keys`, never
   `--force`.
@@ -151,6 +153,8 @@ def _fallback(scope_id: str) -> dict[str, Any]:
 def _guarded(info: dict[str, Any], text: str) -> list[str]:
     """R12: the guarded send's arguments once every check passed; raises `NotTypedError`."""
     address = str(info["address"])
+    if bad := hc_session.control(text, allowed="\n"):
+        raise NotTypedError(f"the notice holds the control character {bad}: nothing is typed")
     harness = _agent(info)
     if harness is None:
         raise NoTargetError(f"no coding agent fr knows runs in front in terminal {address}")

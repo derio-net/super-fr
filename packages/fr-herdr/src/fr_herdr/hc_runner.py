@@ -148,13 +148,23 @@ def status_of(info: dict[str, Any] | None) -> SessionStatus:
 
 
 _REASONS = ("question", "permission")
+_WHERE_MAX = 120
+
+
+def _place(where: object) -> str | None:
+    """The `where` label as one short line of printable text, None when nothing is left of it.
+    Any process in a terminal may set its label, and fr puts it into a notice it types into
+    the orchestrator, into the driver's output and on the pages."""
+    kept = "".join(ch for ch in str(where or "") if ch.isprintable() or ch.isspace())
+    line = " ".join(kept.split())
+    return (line if len(line) <= _WHERE_MAX else line[: _WHERE_MAX - 1] + "…") or None
 
 
 def observation_of(info: dict[str, Any] | None) -> SessionObservation:
     """The one reading of hc's answer for an item (spec 2026-12-batch-operator-wait-alerts):
     the status, the reason of a block hc names `question` or `permission` (an `error` and a
     block of another or no kind have none), the time from `status_ms`, the address, the
-    `where` label and `hc attach <address>`. `status.msg` is not read (R17)."""
+    `where` label (`_place`) and `hc attach <address>`. `status.msg` is not read (R17)."""
     from fr_dispatch.protocols import SessionObservation
 
     status = status_of(info)
@@ -174,7 +184,7 @@ def observation_of(info: dict[str, Any] | None) -> SessionObservation:
             else None
         ),
         handle=address,
-        where=str(_labels(info).get("where") or "") or None,
+        where=_place(_labels(info).get("where")),
         reach=f"hc attach {address}" if address else None,
         background=status in ("idle", "done") and _working_records(info),
     )

@@ -521,6 +521,18 @@ def test_no_valid_target_names_no_terminal(
     assert (got.outcome, got.terminal) == ("undelivered", None)
 
 
+@pytest.mark.parametrize("char", ["\x1b", "\x03", "\t", "\r", "\x9b"])
+def test_a_control_character_other_than_a_newline_is_never_typed(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch, char: str
+) -> None:
+    """l-security-r1: a harness's input box may read one as a key, or as the paste's end."""
+    _ready(hc, monkeypatch)
+    got = hc_alert.alert(SCOPE, f"{TEXT}{char}[201~")
+    assert (got.outcome, got.terminal) == ("undelivered", "t9") and not hc.sends()
+    assert got.reason is not None and f"U+{ord(char):04X}" in got.reason
+    assert char not in got.reason
+
+
 # --- a failure before the send, and its cause (l-errors-r4, r6) -----------------------------------
 
 

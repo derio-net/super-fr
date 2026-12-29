@@ -66,9 +66,10 @@ def quote(argv: list[str]) -> str:
     return " ".join(shlex.quote(a) for a in argv)
 
 
-def _control(text: str) -> str | None:
+def control(text: str, allowed: str = "\n\t") -> str | None:
+    """The first control character of *text* that is not *allowed*, as `U+XXXX`, else None."""
     for ch in text:
-        if (ord(ch) < 0x20 and ch not in "\n\t") or 0x7F <= ord(ch) <= 0x9F:
+        if (ord(ch) < 0x20 and ch not in allowed) or 0x7F <= ord(ch) <= 0x9F:
             return f"U+{ord(ch):04X}"
     return None
 
@@ -88,7 +89,7 @@ def check_launch_text(harness: str, model: str, brief: str) -> None:
     would be read as an option, and omp reads a leading `@` as a file to attach. The brief is
     one argument of the harness's argv, so one over `MAX_ARG_BYTES` is refused too."""
     for what, text in (("model", model), ("brief", brief)):
-        bad = _control(text)
+        bad = control(text)
         if bad:
             raise SessionError(f"the {what} holds the control character {bad}; refusing to launch")
     if brief.startswith("-"):
