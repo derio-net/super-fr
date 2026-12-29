@@ -451,7 +451,7 @@ def test_a_parked_worker_whose_pane_comes_late_is_named_by_the_next_pass(
     world.show_after = 60  # past the 10 seconds of the first call
     first = hc_visible.show([(item, "batch-a #1")])[item]
     assert not first.visible and "fr_tab" not in world.terms["t13"]["labels"]
-    world.show_after = 0
+    world.pending["t13"] = 0  # the late tab: listed by the next read
     view = hc_visible.show([(item, "batch-a #1")])[item]
     assert view.visible and view.tab == "batch-a #1"
     assert world.terms["t13"]["labels"]["fr_tab"] == "batch-a #1"

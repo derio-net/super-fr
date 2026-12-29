@@ -349,11 +349,12 @@ def hc(args: list[str]) -> str:
         return json.dumps({"complete": True, "how": "screen", "text": text})
     if verb == "label":
         term = find(args[1])
-        key, _, value = args[2].partition("=")
-        if value:
-            term["labels"][key] = value
-        else:
-            term["labels"].pop(key, None)  # `key=` removes it
+        for pair in [a for a in args[2:] if a != "--json"]:
+            key, _, value = pair.partition("=")
+            if value:
+                term["labels"][key] = value
+            else:
+                term["labels"].pop(key, None)  # `key=` removes it (measured, hc 0.1.23)
         _save(data)
         return json.dumps(_info(term))
     if verb == "keep":

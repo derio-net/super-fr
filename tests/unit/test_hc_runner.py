@@ -251,10 +251,11 @@ class FakeHc:
                     return {"complete": True, "how": "screen", "text": "zsh prompt %"}
             return {"complete": True, "how": "screen", "text": self.read_text}
         if verb == "label":
-            key, _, value = args[2].partition("=")
             for info in self.terminals.values():
                 if args[1] in (info["address"], info["name"]):
-                    info["labels"] = {**info["labels"], key: value}
+                    pairs = dict(a.partition("=")[::2] for a in args[2:])
+                    kept = {k: v for k, v in info["labels"].items() if k not in pairs}
+                    info["labels"] = {**kept, **{k: v for k, v in pairs.items() if v}}
             return {}
         if verb == "keep":
             self.terminals[args[1]]["keep"] = False

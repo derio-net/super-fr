@@ -197,7 +197,9 @@ def show(wants: Sequence[tuple[str, str]]) -> dict[str, SessionView]:
                 if space is None:
                     worker.reason = f"no space to show it in: {why}"
                 else:
-                    _hc._run_hc(["label", address, f"herdr.space={space}"])
+                    # A new tab: the old tab's `fr_tab` goes with it (`key=` removes a label,
+                    # measured on hc 0.1.23), so a later call still names this one.
+                    _hc._run_hc(["label", address, f"herdr.space={space}", "fr_tab="])
                     worker.labelled = True
             workers.append(worker)
         except (_hc.HcError, _app.WindowError) as exc:
@@ -263,9 +265,8 @@ def _unnamed(w: _Worker) -> bool:
     assert w.where is not None
     _, tab = w.where
     mine = [p.terminal for p in tab.panes] == [w.address]
-    return (
-        (w.labelled or "fr_tab" not in _labels(w.info)) and tab.name == str(tab.position) and mine
-    )
+    never_named = not _labels(w.info).get("fr_tab")  # an empty `fr_tab` is none
+    return (w.labelled or never_named) and tab.name == str(tab.position) and mine
 
 
 def _name(shown: list[_Worker]) -> None:
