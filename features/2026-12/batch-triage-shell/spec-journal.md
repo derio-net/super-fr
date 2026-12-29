@@ -345,3 +345,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-triage-shell--triage-shell-p2 created=2026-12-29T23:15:56+00:00 -->
+### phase-split-2026-12-batch-triage-shell--triage-shell-p2 · decision · ask: Overview is its own reviewable ask, on top of the shell every page shares
