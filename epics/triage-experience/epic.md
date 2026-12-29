@@ -46,7 +46,7 @@ absence, completion or a stall. Keep private observations out of shared reports.
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
 |----|------|-------|-------|--------|
-| S1 | triage-shell | | | Consistent wide layout, navigation, typography and source dates. Remember section folds across refreshes. Replace Backlog with Overview: attention, active waves, next work and folded changes. |
+| S1 | triage-shell | #2310 | | Consistent wide layout, navigation, typography and source dates. Remember section folds across refreshes. Replace Backlog with Overview: attention, active waves, next work and folded changes. |
 | S2 | triage-interactions | | S1 | Inspect a real issue without losing list position. Share the resizable drawer, deep links, keyboard controls, small-screen return path, compact filters and saved views across reports. |
 | S3 | wave-operations | | S2 | Replace Batches with Operations, preserving links and Kanban. Default to Flow by wave with issue membership, workflow and session evidence, PR versus queue CI, wait owner, dwell and gate holds. Summarise infrastructure, landed work and repetitive activity. |
 | S4 | issue-filters | | S2 | Separate issue and PR searches. Expose Not done, Awaiting live, parking reasons, duplicates and debt. Support grouping, sorting, OR within a filter and AND across filters, with total (matching) counts. |
