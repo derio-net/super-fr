@@ -43,6 +43,8 @@ def pushed_name(placement: str, checkout: Path) -> str:
     """The ref that *checkout* knows the placement's pushed branch by."""
     if placement == paths.QUIET:
         return paths.MEMORY_REF
+    if (moved := paths.moved_holding(checkout)) is not None:
+        return moved.ref
     from fr.placement.quiet import head_branch
 
     return f"refs/remotes/origin/{head_branch(checkout) or ''}"

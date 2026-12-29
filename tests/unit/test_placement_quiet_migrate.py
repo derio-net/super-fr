@@ -368,7 +368,7 @@ def test_a_linked_epic_root_is_named(ws: tuple[Path, Path], tmp_path: Path, yes:
     git(fr_root, "push", "-q", "origin", "fr")
     args = ["migrate", "artifacts", *(["--yes"] if yes else [])]
     result = CliRunner().invoke(app, args, env={**os.environ, "FR_REPO_ROOT": str(wt)})
-    assert f"{fr_root / 'epics'} is a link" in result.output, result.output
+    assert "(epic root): epics is a link" in result.output, result.output
 
 
 @pytest.mark.parametrize("link", ["plans", "plans/p"])

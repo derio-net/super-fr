@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shlex
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -209,7 +210,17 @@ def artifacts_cmd(
     if path and adopt:
         err_console.print("[red]--path and --adopt do not combine:[/red] adoption is per plan.")
         raise typer.Exit(2)
-    _ensure_placement_checkout(repo_root)
+    stale = _ensure_placement_checkout(repo_root)
+    if stale is not None:
+        # Migrating it as it stands would leave changes that the next sync cannot pass. The
+        # epic root is written on the published tip, whatever this clone holds.
+        err_console.print(
+            f"[red]this feature's artifacts are not migrated:[/red] {escape(stale)}",
+            soft_wrap=True,
+        )
+        if not path:
+            _migrate_epic_root(repo_root, yes=yes)
+        raise typer.Exit(2)
     try:
         with migration_lock(lock_path(repo_root)) as acquired:
             if not acquired:
@@ -301,15 +312,32 @@ def artifacts_cmd(
         raise typer.Exit(2)
 
 
-def _ensure_placement_checkout(repo_root: Path) -> None:
+def _ensure_placement_checkout(repo_root: Path) -> str | None:
     """Make the placement branch's checkout when there is none yet: the old settings copy is
     read there (`fr.config.migrate.settings_roots`), and without it a repository whose only
-    switch is the old one would read as current. A detached HEAD makes none (R24)."""
-    from fr.artifacts.paths import outside_repo, space_for
-    from fr.placement.quiet import branch_of
+    switch is the old one would read as current. A detached HEAD makes none (R24).
 
-    if outside_repo(repo_root) is not None and branch_of(repo_root) is not None:
+    A stealth clone that is there is brought to the tracking branch's tip, where another host may
+    have migrated the same files: why it cannot be, or None. Somebody's unfinished rebase in it
+    is left alone, which a sync would abort."""
+    from fr.artifacts.paths import STEALTH, outside_repo, placement_home, space_for
+    from fr.placement.quiet import branch_of, fr_worktree_problem
+    from fr.settings import SettingsError
+
+    placement = outside_repo(repo_root)
+    if placement is None or branch_of(repo_root) is None:
+        return None
+    there = placement_home(repo_root, placement)
+    if there is None:
         space_for(repo_root)
+    elif placement == STEALTH:
+        try:
+            if (problem := fr_worktree_problem(there, dirty=False)) is not None:
+                return problem
+            space_for(repo_root)
+        except SettingsError as e:
+            return str(e)
+    return None
 
 
 def _epic_root(repo_root: Path) -> Path | None:
@@ -326,10 +354,10 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     2026-12-09-epics-off-repo R14): a preview lists it; `--yes` migrates it on the placement
     branch's tip and lands it in one pushed commit through `fr.epic.root.commit_epic`.
     How many artifacts it migrated (or would)."""
-    from fr.artifacts.paths import epic_read_root
+    from fr.artifacts.layout import layout_for
     from fr.artifacts.registry import placement_links
     from fr.artifacts.runner import run_migrations
-    from fr.epic.root import commit_epic, to_tip
+    from fr.epic.root import at_tip, branch_name, commit_epic
     from fr.placement.quiet import branch_of
     from fr.settings import SettingsError
 
@@ -352,28 +380,30 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
             soft_wrap=True,
         )
         raise typer.Exit(2)
-    if yes:
-        try:
-            to_tip(repo_root)  # a link is judged as the remote has it, where it may be gone
-        except SettingsError as e:
-            raise refused(e) from e
-    for link in placement_links(repo_root):  # anyone can push one: named, and nobody's failure
-        if link.is_relative_to(epic_read_root(repo_root)):
-            typer.echo(f"  not migrated (epic root): {link} is a link; remove it")
-            if link == epic_read_root(repo_root):
-                return 0  # what is behind it is no epic
+    try:  # with --yes a link is judged as the remote has it, where it may be gone
+        with at_tip(repo_root) if yes else nullcontext():
+            layout = layout_for(repo_root, read_only=True)
+            top = layout.epic_root
+            links = [p for p in placement_links(repo_root) if p.is_relative_to(top)]
+            named = [layout.name_of(link) for link in links]
+    except SettingsError as e:
+        raise refused(e) from e
+    for name in named:  # anyone can push one: named, and nobody's failure
+        typer.echo(f"  not migrated (epic root): {name} is a link; remove it")
+    if top in links:
+        return 0  # what is behind it is no epic
     if not yes:
-        top = _epic_root(repo_root)
-        assert top is not None
-        report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))
+        shared = _epic_root(repo_root)
+        assert shared is not None
+        report = run_migrations(repo_root, dry_run=True, owned=owned_below(shared))
         for action in report.applied:
             typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
         return len(report.applied)
-    done: list[MigrationReport] = []
+    done: list[str] = []
 
     def build(epic_root: Path) -> list[Path]:
         report = run_migrations(repo_root, dry_run=False, owned=owned_below(epic_root.resolve()))
-        done[:] = [report]
+        done[:] = [f"{branch_name(epic_root, a.path)} · {a.summary}" for a in report.applied]
         if report.failed:
             failure = report.failed[0]
             raise SettingsError(f"{failure.path} could not be migrated: {failure.error}")
@@ -383,12 +413,11 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         sha = commit_epic(repo_root, build, _migrate_subject(repo_root), retry=False)
     except SettingsError as e:
         raise refused(e) from e
-    applied = done[0].applied if done else ()
-    for action in applied:
-        typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
+    for line in done:
+        typer.echo(f"  {verb} (epic root): {line}")
     if sha is not None:
-        typer.echo(f"epic root: {len(applied)} migrated, committed and pushed ({sha[:12]})")
-    return len(applied)
+        typer.echo(f"epic root: {len(done)} migrated, committed and pushed ({sha[:12]})")
+    return len(done)
 
 
 def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:

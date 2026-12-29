@@ -125,9 +125,8 @@ class Source:
             raise EpicError("invalid origin repository")
         repo = repo.lower()
         path, archived = locate_epic(root, slug)
-        snapshot = paths.snapshot_source(path)
-        directory = snapshot.root if snapshot else paths.read_space(root).root
-        rel = path.relative_to(directory).as_posix()
+        rel = layout_for(root, read_only=True).name_of(path)
+        directory = path.parents[len(Path(rel).parts) - 1]
         if path.resolve() != directory.resolve() / rel:
             raise EpicError("cannot publish through a symbolic link")
         if placement == paths.QUIET:
@@ -184,6 +183,9 @@ class Source:
                 reference = _at_ref(root, source.tip, rel)
                 if reference is None:
                     raise EpicError(f"missing {rel} on the fetched {branch} branch")
+                # a detached reader has no checkout that could hold a change
+                if publishing and paths.live_space(root) is not None:
+                    source.not_pending()
                 if publishing and reference != text.replace("\r\n", "\n"):
                     raise EpicError("dirty or stale epic source on the fr branch")
                 source.archived = slug in epic_root.closed(root)
@@ -250,8 +252,21 @@ class Source:
             raise EpicError(f"closed epic: {self.slug}")
 
     def unchanged(self) -> None:
-        if self.path.is_symlink() or self.path.read_bytes().decode() != self.text:
+        """Refuse when the source is no longer the text this publication works from. Off repo
+        that is the chart on the branch as last fetched, wherever it was read here."""
+        if self.placement == paths.QUIET:
+            now = _at_ref(self.root, paths.MEMORY_REF, self.rel)
+            same = now == self.text.replace("\r\n", "\n")
+        else:
+            same = not self.path.is_symlink() and self.path.read_bytes().decode() == self.text
+        if not same:
             raise EpicError("the epic source changed during publication; retry")
+
+    def not_pending(self) -> None:
+        """Refuse an unpublished change of this epic by name, before the chart is compared:
+        that change is what makes it differ, and "stale" would not say so."""
+        if (pending := epic_root.pending_on(self.root, self.slug)) is not None:
+            raise EpicError(pending)
 
     def can_save(self, project: PublicationProject | None) -> None:
         default = _default(self.root)
@@ -269,21 +284,14 @@ class Source:
         branch = _git(self.root, "branch", "--show-current").strip()
         if not branch or branch == default:
             raise EpicError("cannot save issue IDs on a detached or default branch")
-        self.unchanged()
         if self.placement == paths.QUIET:
-            home = epic_root.home(self.root)
-            if self.path != home.worktree / self.rel or (
-                _at_ref(home.worktree, home.tracking, self.rel) != self.text.replace("\r\n", "\n")
-            ):
-                raise EpicError("dirty or stale epic source on the fr branch")
-            _git(home.worktree, "merge-base", "--is-ancestor", "HEAD", home.tracking)
-            if _git(home.worktree, "status", "--porcelain", "--", str(home.epic_root)):
-                raise EpicError("uncommitted changes in the epic root")
-        else:
-            if _at_ref(self.root, "HEAD", self.rel) != self.text.replace("\r\n", "\n") or _git(
-                self.root, "status", "--porcelain", "--", self.rel
-            ):
-                raise EpicError(f"commit {self.rel} first; cannot save IDs in a dirty epic")
+            self.not_pending()
+        self.unchanged()
+        if self.placement != paths.QUIET and (
+            _at_ref(self.root, "HEAD", self.rel) != self.text.replace("\r\n", "\n")
+            or _git(self.root, "status", "--porcelain", "--", self.rel)
+        ):
+            raise EpicError(f"commit {self.rel} first; cannot save IDs in a dirty epic")
 
     def save(self, role: str, identity: QualifiedIssue, project: PublicationProject) -> None:
         self.can_save(project)
@@ -293,13 +301,14 @@ class Source:
         if self.placement == paths.QUIET:
 
             def build(directory: Path) -> list[Path]:
-                if not self.path.is_relative_to(directory) or self.slug in epic_root.closed(
-                    self.root
-                ):
+                chart = layout_for(self.root).path("epic", self.slug)
+                if not chart.is_relative_to(directory) or self.slug in epic_root.closed(self.root):
                     raise EpicError("epic placement changed or epic closed during publication")
-                self.unchanged()
-                write_text_atomic(self.path, updated)
-                return [self.path]
+                text = chart.read_bytes().decode() if chart.is_file() else None
+                if text is None or text.replace("\r\n", "\n") != self.text.replace("\r\n", "\n"):
+                    raise EpicError("the epic source changed during publication; retry")
+                write_text_atomic(chart, updated)
+                return [chart]
 
             if not epic_root.commit_epic(self.root, build, message, retry=True):
                 raise EpicError(f"could not commit {identity}")

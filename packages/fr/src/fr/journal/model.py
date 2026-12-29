@@ -571,7 +571,11 @@ def read_journal(
         try:
             entries += parse_journal(path.read_text())
         except JournalParseError as e:
-            shown = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
+            shown: Path | str = path
+            if path.is_relative_to(repo_root):
+                shown = path.relative_to(repo_root)
+            elif scope == "epic":  # it may be read from a copy, gone when the command ends
+                shown = layout_for(repo_root, read_only=True).name_of(path)
             named = JournalParseError(f"{shown}: {e}")
             named.file = path
             raise named from e

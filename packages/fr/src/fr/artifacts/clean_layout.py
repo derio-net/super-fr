@@ -797,6 +797,10 @@ class CleanLayout:
     (`fr.acceptance.fold`)."""
     _given: set[str] = field(default_factory=set, init=False, repr=False)
     """The ids `feature_for_branch` gave: theirs may have no directory yet."""
+    epics_top: Path | None = None
+    """Another directory that holds `epics/` alone, on a reader's layout whose own is behind the
+    published one (`fr.placement.published_epics`): every question about an epic is answered
+    there. It starts at `epics/` too, so a file has the same name in both."""
 
     # --- the layout's own places
 
@@ -847,7 +851,7 @@ class CleanLayout:
 
     @property
     def epic_root(self) -> Path:
-        return self.top / EPICS
+        return (self.epics_top or self.top) / EPICS
 
     @property
     def features_dir(self) -> Path:
@@ -866,8 +870,13 @@ class CleanLayout:
             self.__dict__.pop(cached, None)
         forget(self.top)
 
+    def _top_of(self, path: Path) -> Path:
+        """The directory that *path* is named from: the one of the epics, or the root."""
+        epics = self.epics_top
+        return epics if epics is not None and path.is_relative_to(epics) else self.top
+
     def _u(self, path: Path) -> Path:
-        return unlinked(self.top, path)
+        return unlinked(self._top_of(path), path)
 
     def _own(self) -> str:
         if self.own_id is None:
@@ -1069,8 +1078,8 @@ class CleanLayout:
         fid = here if split_id(here) is not None else asked.partition(RUN_SEPARATOR)[0]
         month = fid[:MONTH_DIGITS] if split_id(fid) is not None else MONTH_PLACEHOLDER
         made = Path(root) / below(kind, asked, fid, month, self._formerly_at(Path(root)))
-        top = self.top if Path(root).is_relative_to(self.top) else Path(root)
-        return unlinked(top, made)
+        top = self._top_of(Path(root))
+        return unlinked(top if Path(root).is_relative_to(top) else Path(root), made)
 
     @staticmethod
     def _formerly_at(directory: Path) -> Formerly | None:
@@ -1110,7 +1119,7 @@ class CleanLayout:
                     self._dir_of(here)
             elif parts[0] == FEATURES and asked is not None:
                 _refuse(f"{rel!r} is in another feature than {asked}")
-            return self._u(self.top / text)
+            return self._u((self.epic_root.parent if parts[0] == EPICS else self.top) / text)
         hits = [h for h in self.index.old_path(text) if asked in (None, h[0])]
         kept = self.index.repo_formerly
         moved = kept.paths.get(text) if kept is not None else None
@@ -1150,7 +1159,7 @@ class CleanLayout:
     def name_of(self, path: Path | str) -> str:
         if isinstance(path, str):
             return path
-        for there, root in ((path, self.top), (path.resolve(), self.top.resolve())):
+        for there, root in ((path, self._top_of(path)), (path.resolve(), self.top.resolve())):
             if there.is_relative_to(root):
                 return there.relative_to(root).as_posix()
         return path.as_posix()
@@ -1288,7 +1297,7 @@ class CleanLayout:
         followed: no artifact is read or written through one, and whoever reports problems
         names them."""
         found: list[Path] = []
-        tops = [self.top / name for name in (FEATURES, EPICS, REPO_DIR)]
+        tops = [self.top / FEATURES, self.epic_root, self.top / REPO_DIR]
         for top in tops if feature is None else [self.place(feature)]:
             if top.is_symlink():
                 found.append(top)
