@@ -25,6 +25,7 @@ from fr.triage.session_watch import (
     SessionWatch,
     project,
     read_step,
+    seed,
     session_items,
     wait_line,
 )
@@ -436,6 +437,15 @@ def test_an_output_that_fails_ends_neither_the_tick_nor_the_pages_owed(tmp_path:
     assert watch.tick()
     assert watch.take_pages_owed()
     assert act.load(tmp_path)[0].batches["a"].waits
+
+
+def test_a_scope_nobody_collected_seeds_nothing_and_a_broken_state_warns(tmp_path: Path) -> None:
+    watch, _, said = _watch(tmp_path, {})
+    seed(watch, tmp_path, prefix="", named=None)
+    assert list(said) == []
+    (tmp_path / "facts.json").write_text("{", encoding="utf-8")
+    seed(watch, tmp_path, prefix="", named=None)
+    assert ["not read at the start" in line for _, line in said] == [True]
 
 
 def test_a_wait_that_opens_or_ends_is_one_line_and_owes_the_pages(tmp_path: Path) -> None:

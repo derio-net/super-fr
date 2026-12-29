@@ -338,8 +338,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     the one text of a notice (`notice_text`). `fr/triage/session_watch.py` holds `SessionWatch`,
     the only writer of that record: a looping `--yes` driver ticks it in a thread inside
     `drive.lock`; it saves a notice's intent before the send, sends in a thread of its own, and
-    gives and saves nothing after a stop that outran `STOP_LIMIT_S`. Its clock, sleep, runner
-    loader and alerter loader are arguments, the seam the tests and both operator-waits
+    gives and saves nothing after a stop that outran `STOP_LIMIT_S`. Its clock, its sleep and
+    its one runner loader are arguments, the seam the tests and both operator-waits
     scenarios use. It reads runners through the optional `SessionObserver` and
     `OrchestratorAlerter` (`fr_dispatch.protocols`), converted at the soft point in
     `triage_kanban_cmd`; `fr_herdr.hc_alert` finds the orchestrator and types only into an empty

@@ -283,11 +283,11 @@ def offline_flights(
 def seed(watch: SessionWatch, target: Path, *, prefix: str, named: Collection[str] | None) -> None:
     """At a driver's start with no record (a first run, or a record that started over), the
     batches as the state on disk says, handed to *watch* in the caller's thread (the pass's):
-    so quiet passes, which publish nothing, watch them too. A state that cannot be read seeds
-    nothing, with one warning."""
+    so quiet passes, which publish nothing, watch them too. A scope nobody collected yet has
+    nothing to seed; a state that cannot be read seeds nothing, with one warning."""
     from fr.triage.model import load_facts
 
-    if watch.record.observed_at is not None:
+    if watch.record.observed_at is not None or not (target / "facts.json").exists():
         return
     try:
         facts = load_facts(target / "facts.json")
