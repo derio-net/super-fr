@@ -1,0 +1,237 @@
+---
+fr_schema: 4
+---
+# An acceptance row that a person must walk before the merge always has an op
+
+## Background
+
+super-fr#2307. A run can deliver a PR while the work a person must do before the merge exists only
+as text. super-fr#1848 closed this for work after the merge. The earlier half is open.
+
+What the code does today:
+
+- `ops_gap` (`packages/fr/src/fr/ops/gap.py`) returns nothing unless the run's gates include
+  `ops-post`. It reads Test Plan steps, never acceptance rows.
+- A row whose effective strategy is operator-driven and pre-merge (`client-live`, `prerelease`)
+  adds no gate, because both manifests declare none. Its only trace is the text that
+  `pre_merge_owed_lines` (`packages/fr/src/fr/record/pr_body.py`) puts in the PR body: a command
+  line built by `prerelease_route` or `walk_command`, and a checkbox.
+- `Op` (`packages/fr/src/fr/ops/model.py`) has no link to a row. An op can be DONE while its row is
+  `walk-owed`, and the reverse.
+- `sync_exit_labels` (`packages/fr/src/fr/verification/labels.py`) updates the gate label and the
+  obligations marker. It runs inside `brainstorm`, spec-review and `deliver`, and in
+  `fr verification set` only when that command changed the spec. After `deliver` nothing runs it for
+  a changed `ops.yaml`.
+- A schema-2 pass is bound to the digest of the ops' text (`run_owed`, `run_binding`). So each
+  corrected op needs the marker written again, or stage 2 refuses the pass.
+- A recorded proof has no link to the PR head or to the op's text. It stays valid when either moves.
+
+The regression case is PR #2296 (run `2026-12-batch-cloud-worker-adoption`). Its row
+`cloud-grant-live-walk` uses `prerelease`. The run passed spec review, self-review, `deliver` and
+three lens reviews with no `ops.yaml`, and two of the steps in its text were wrong. This change reads
+that case and copies its shape into a fixture. It never touches the PR, its labels or its hold.
+
+## Requirements
+
+| ID | Requirement |
+|----|-------------|
+| R1 | An op may name the acceptance rows it proves: `rows: [<row-id>, …]`. Only an op of `phase: pre-merge` takes it. The same key works in a plan's `ops.yaml` and in a debug run's `followup.ops`. |
+| R2 | A row of the run is covered when a pre-merge op names it. The rows this asks about are those whose effective strategy is pre-merge and operator-driven and that are not walked yet. |
+| R3 | `fr plan self-review` reports an error, and `deliver` refuses, while such a row is neither covered nor left out with a reason. The message names each row, its strategy and `ops.yaml`, and names the command that writes the op. |
+| R4 | Spec review warns about the same rows before a plan exists, as rows that will need ops. |
+| R5 | A row may be left without an op by a written reason: `rows_without_op: {<row-id>: <reason>}` in `ops.yaml` or in the debug followup. The agent may write it. The plan's existing `none: <reason>` leaves out every such row. The PR body shows each reason beside its row. |
+| R6 | Self-review and `deliver` also refuse a `rows:` or `rows_without_op:` id that is not such a row of the run, a row that is both covered and left out, and a blank reason. A row that is already walked may keep its op. |
+| R7 | A debug run is held to R2, R3, R5 and R6 for the rows its own feature adds or amends. It is refused when `debug` resolves, and again at `deliver`. |
+| R8 | Under `artifacts.acceptance: off` or `artifacts.gates: off` nothing in R3, R4, R6 or R7 is checked. |
+| R9 | `fr ops stub` proposes, for each uncovered row of a plan, one op `walk-<row-id>`: `phase: pre-merge`, `check: proof`, `rows: [<row-id>]`, and the walk's commands in `commands:`. `fr ops stub --run <id>` lists the same rows in its checklist and writes nothing. |
+| R10 | When an op that names rows closes, fr records a passing walk on each named row in the same commit as the op's evidence. This holds for `fr ops apply`, `attest` and `prove`, and for a check that passes. When several ops name a row, the walk is written once all of them are closed. |
+| R11 | The walk names its source: `operator` and `human` for a proof or an attestation, `fr-ops-probe` and `op:<id>` for a check. Its strategy is the row's effective strategy, and its evidence names the op and the journal entry. `attest` and `prove` take `--harness` and `--model` for a row that names its harnesses. |
+| R12 | A row that names harnesses cannot be walked by a check, so self-review refuses an op that names such a row and closes by a check. |
+| R13 | An op that was closed before it named a row gets the missing walk the next time `fr ops apply`, `attest` or `prove` looks at it. Nothing is run again for that. |
+| R14 | The `ops-pre` unit passes only when every row its ops name is walked by evidence that counts. `fr run dod` lists those rows in its `ops-pre` group. |
+| R15 | A proof or an attestation of an op that names rows records the PR head it was made on and the op's text (by digest). It counts only while the op's text is the same and the PR's diff is unchanged since that head. A merge of the default branch that leaves the diff the same keeps it. A record of such an op without a head or a digest does not count. |
+| R16 | When a record does not count, the `ops-pre` unit says which of the two moved and prints the full command that records it again. Ops that name no row keep today's rule. |
+| R17 | `fr ops publish --run <id>` publishes a delivered run's ops again on its open PR: it reads the ops, brings the `verification:*` and `gate:*` labels to the run's exit and replaces the run's obligations marker. It needs no new delivery and no new PR head. |
+| R18 | `fr ops publish` refuses, and writes nothing: a run whose `deliver` is not done; a PR that is not open; ops that cannot be read, or that self-review would refuse (R3, R6, R12 and the existing op checks); ops that are not committed and pushed where the gate reads them; a stealth run. |
+| R19 | `fr ops publish` removes `gate:ops-pre-passed` when that pass no longer covers what the run owes: the obligations changed, or a pre-merge op or its row is open. It never adds a pass label and never removes a hold that the run still owes. |
+| R20 | A debug run's changed declaration is reviewed again. `fr ops publish` refuses it and names `fr run reshape <id> --reopen-debug`. With an unchanged declaration it works as for a plan. |
+| R21 | When a pre-merge op was changed after the `ops-pre` unit had closed its first stage, the next run of that unit looks at the pre-merge ops again and applies what is open. |
+| R22 | The refusal of a pass whose published obligations differ names `fr ops publish` for a planned run, and the review route for a debug run. |
+| R23 | In the PR body, a covered row names `fr ops gate --run <id> --gate ops-pre` and its ops, a row left out shows its reason, and the hand-assembled install line and the checkbox are gone. |
+| R24 | `brainstorm`, spec-review and `deliver` refuse a spec section whose heading names a person's work before the merge and that holds a command, as they do for work after it. A command that is an `fr ops` or `fr tester` call does not count. `deliver` refuses the same in the hand-written part of the live PR body. |
+| R25 | `fr plan self-review` warns when the `scenario:` of a pre-merge row is a script that only prints. |
+| R26 | `docs/ops.md` describes the link, the reason, late ops and the loop: change the op, commit, publish, trust, run again, each step recorded. |
+| R27 | fr-brainstorming, fr-plan, fr-goal, fr-debugging and fr-devops-gate say that an agent asked how to do a manual step answers with the op and its `fr ops` command, corrects the op when it is wrong, and never hands over loose commands. |
+
+### Not in this change
+
+- Epic intake and its operator verification, which super-fr#2322 owns.
+- The CI evidence contract of `deliver` (`ci_evidence.py`), which super-fr#2337 owns.
+- A check that reads something which changes by itself (the latest release) and so reopens an op.
+  The op's author writes a check for what the op did. `docs/ops.md` says so.
+- PR #2296 and its ops. Its plan keeps working: `fr ops gate` warns about an uncovered row and does
+  not refuse it (see Compatibility).
+
+## Design
+
+### One module decides coverage
+
+`packages/fr/src/fr/ops/coverage.py` is pure over data and holds the only definition:
+
+- `owed_rows(rows, verification)`: the rows of R2, each with its strategy. A strategy that does not
+  resolve is left to `row_verification_issues`, which reports it today.
+- `coverage(rows, ops, left_out, none)`: which rows are covered (by which ops), left out (with the
+  reason) or missing, and the R6 and R12 problems.
+- `coverage_message(...)`: the refusal text.
+
+One loader beside it, `run_coverage(repo_root, state)`, binds the inputs for a run: the spec's rows
+and the plan's ops for a planned run, the feature's own rows and the declaration for a debug run.
+`fr plan self-review` binds them from the plan and its spec, as `_ops_gap_issues` does.
+Self-review, the `debug` resolve, `deliver`, the PR body, the stub, `fr ops publish` and the
+`ops-pre` unit all call it, and none decides coverage again.
+
+A debug run emits no spec, so its rows come from its feature: the rows its acceptance fragment
+holds and those it amends. Under `repo` that is what the branch adds or amends since its merge
+base. With no `## Verification` section only a row's own `verify:` counts, which is today's rule.
+
+`deliver` calls one new gate function in `packages/fr/src/fr/run/deliver.py`, next to
+`deliver_prose_gate`. It is a separate function so that super-fr#2337's edits do not meet it. An
+input that cannot be read refuses, with the read error: unknown is never "covered".
+
+### Closing an op records the walk
+
+`fr closeout outcome --ran` already turns a step's `(rows: …)` into walks (`_row_walks` in
+`closeout_cmd.py`). That code moves to a module that both callers import, with the amendment of an
+earlier feature's row kept.
+
+`record_op` stays the writer of the op entry. `Recording.write` then settles the rows the op names:
+for each row whose naming ops are all closed by recorded evidence, it writes the walk unless a walk
+with that evidence entry is already there. The journal and the acceptance fragment go in one
+commit. If the walk cannot be written, the op's entry is taken back and the command fails, so the
+two never disagree. The same step runs for an op that `apply` finds already closed (R13).
+
+A later `failed` or `open` result writes nothing on the row. The op is open then, and the open op
+holds the gate.
+
+### What a proof is bound to
+
+The `op` journal entry gains four keys: `head`, `text`, `harness` and `model`. `head` is the newest
+product commit of the ops workspace, below fr's own evidence commits. `text` is a digest of the
+op's definition. Both are written for every proof and attestation, and required only for an op that
+names rows.
+
+`recorded_close` compares `text`, so every reader sees a changed op as open. Only the gate knows the
+PR head, so it adds the entries whose `head` is neither the pinned head nor followed by it in a
+clean succession (`GateHost.clean_succession`) to the set it already excludes (`_excluded`).
+
+An op that closes by a check is looked at again on each run, so it is bound to nothing.
+
+### Publishing late ops
+
+`fr ops publish` runs on the host, from the feature's workspace. It calls `sync_exit_labels` with
+the run's recorded PR, so labels and marker keep their one writer. It adds the checks of R18
+before, and the withdrawal of a stale pass (R19) after. It prints the labels it changed and the old
+and new digest. A second run with nothing changed writes nothing.
+
+```mermaid
+sequenceDiagram
+  participant A as agent
+  participant F as fr branch
+  participant P as open PR
+  participant O as operator
+  A->>F: change ops.yaml, commit, fr push
+  A->>P: fr ops publish --run <id>
+  Note over P: gate:ops-pre held, marker names the new digest
+  O->>P: fr ops gate --run <id> --yes --gate ops-pre
+  Note over O: trust again, run the open ops, prove
+  O->>F: op evidence and the row's walk, one commit
+  O->>P: gate:ops-pre-passed, bound to head and digest
+```
+
+Under the `repo` placement `ops.yaml` is a file of the PR, so changing it is a commit on the PR.
+The run is still not delivered again.
+
+### Text that carries a person's work
+
+`packages/fr/src/fr/ops/prose.py` gains a second word list for headings such as `before merging`,
+`pre-merge`, `operator walk` and `manual steps`. The section reader is the one that exists. For
+these words a section counts only when it holds a command, in the spec and in the PR body alike,
+because a plain "before merging, read this" is normal text.
+
+`packages/fr/src/fr/ops/lint.py` gains a reader for a whole script, beside `print_only`: shell
+options, `exit`, functions that only print and the terminal questions around them do not count as
+acting. Anything it cannot read counts as acting, so the warning errs toward silence.
+
+### Compatibility
+
+- The checks apply to a run that has not delivered yet, also one that started before this release.
+  The fix is one op or one reason, and the message says it.
+- A run that has delivered is not asked again. `fr ops gate` prints a warning for an uncovered row.
+- An op that names no row behaves as before in every command.
+
+### Artifact versions
+
+| Kind | From | To | Why |
+|---|---|---|---|
+| `ops` | 3 | 4 | `rows:` on an op, `rows_without_op:` on the file |
+| `journal` | 7 | 8 | `head`, `text`, `harness` and `model` in an `op` entry's body |
+| `followup` | 1 | 2 | the same two keys in the debug declaration |
+| `record` | current | next | the debug step's record embeds the declaration |
+
+Each hop only moves the stamp, and refuses a file that already carries the new key under the old
+stamp, as `ops_env.py` does. A pinned declaration keeps its digest: the hop must not change the
+bytes a delivered debug run pinned, so a version-1 declaration stays readable as it is.
+
+## Design shape
+
+```diff
+  packages/fr/src/fr/
+    ops/
++     coverage.py        # which rows need an op, which have one, the messages
++     row_walks.py       # a passing walk for each row an op or a step proves
++     publish.py         # checks, label and marker sync, withdrawal of a stale pass
+      model.py           # Op.rows; OpsFile.rows_without_op
+      evidence.py        # op entry keys head, text, harness, model; recorded_close
+      record_commit.py   # op entry and row walk in one commit
+      holds.py           # the rows of the ops-pre group
+      gate.py            # ops-pre: rows walked, records bound to the head, changed ops
+      prose.py           # headings that name work before the merge
+      lint.py            # a script that only prints
+      stub.py            # walk-<row-id> stubs
+      debug_stub.py      # the same rows in the debug checklist
+    run/
+      followup.py        # rows_without_op in the declaration
+      deliver.py         # one coverage gate, for plan and debug runs
+    plan_review/checks.py    # coverage errors, the scenario warning
+    record/pr_body.py        # the owed section names the gate command
+    commands/ops_cmd.py      # fr ops publish; --harness and --model
+    commands/closeout_cmd.py # calls ops/row_walks.py
+```
+
+```text
+resolve deliver:
+  coverage = run_coverage(root, run)        # unreadable -> refuse, naming the read
+  missing or inconsistent rows -> refuse    # row, strategy, ops.yaml, fr ops stub
+  … the gates that exist today, unchanged
+```
+
+## Verification
+
+strategy: candidate
+- ops-answer-with-the-op: none — skill text; a unit test pins the sentence in the five skills, and the docs-accuracy lens reads the pages
+
+Two scenarios run the installed candidate on a fixture repo, with no forge account. CI runs both.
+
+`ops-premerge-coverage.sh` builds a planned run shaped like #2296: a `prerelease` row, a scenario
+that prints instructions, no `ops.yaml`. It checks the self-review error, the `deliver` refusal, the
+stub, the reason, the wrong ids, the spec section, and a debug run with a `client-live` row.
+
+`ops-premerge-publish.sh` continues from a covered and delivered run with the fake forge of
+`ops-gate-split.sh`. It checks an op added after delivery (the gate label and the new marker), the
+queue's hold, the pass, the walk written with the proof in one commit, a changed op that withdraws
+the pass, a moved head that asks for the proof again, and a merge of the default branch that does
+not.
+
+## Test Plan
+
+Nothing to walk: both scenarios run before the merge against the candidate build.
