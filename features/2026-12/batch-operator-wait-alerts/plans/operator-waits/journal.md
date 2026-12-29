@@ -409,3 +409,225 @@ and say the plain `wait:` line.
 
 R20 asks how to label an orchestrator; the scope id is otherwise hard to find, so drive
 status prints `notices: to the terminal labelled fr_orchestrator=<sid> (hc label ...)`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · An undelivered notice is retried in a busy loop with no interval, and the record almost always says "being sent" (phase 2)
+
+**p2-r1 · P1 · `packages/fr/src/fr/triage/session_watch.py:657-658` with `:583-590`: an undelivered notice is retried in a busy loop** · `in`: new sender thread
+- **Wrong:** the sender sets `_wake` when it finishes. The woken tick settles the undelivered result, and `due()` owes the same notice again at once, so a new sender starts. The 15 s interval is never used.
+- **Reproduced:** with `interval=15.0` and a fake orchestrator that always answers undelivered, there were 3600 sends and 3601 session reads in 2 s. The saved record had `sending` set in every sample.
+- **Scenario:** an omp orchestrator shows a prediction overnight. The driver spawns `hc ls/get/read` plus one `hc get` per worker without pause, and rewrites `activity.json` each round. Pages and `drive status` mostly show "being sent" instead of the reason.
+- **Fix:** let the wake settle the outcome, but retry an undelivered notice only after `interval`. While a retry runs, keep showing the last undelivered reason. Add a threaded test with an undelivered alerter; the existing ones tick by hand.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · The live walk's "already holds terminals" refusal kills every terminal of that core and stops it (phase 2)
+
+**p2-r2 · P1 · `tests/scenarios/operator-waits-live.sh:73-75` with `:48-53`: the refusal kills every terminal of the core it refuses** · `in`: new script
+- **Wrong:** `mine=1` is set before the "already holds terminals" check. When that check fails, `cleanup` runs `hc kill` on each terminal and then `hc server stop`. An empty `op_id` also passes the identity check at line 70.
+- **Reproduced:** with a stub `hc` whose first two `server status` calls fail and whose later calls reach the "operator" core, the script printed `REFUSED … nothing was created`. It then ran `kill t1`, `kill t2` and `server stop`.
+- **Scenario:** it needs the operator's status read to fail and the isolation to miss. That is the case this second guard exists for.
+- **Fix:** set `mine=1` only after both checks pass. Refuse when the operator's core cannot be identified, unless it is positively not running. Make a failed `hc ls` a refusal too, because it now counts as 0 terminals.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · The send's outcome is saved only after the alert command, so a crash turns undelivered into unsure and runs the alert twice (phase 2)
+
+**p2-r3 · P2 · `session_watch.py:675-711`: the send's outcome is not saved until the alert command ends** · `in`: new ordering
+- **Wrong:** the known outcome and the alert run stay in memory for up to 20 s more. A crash or an abandoned stop in that window turns either outcome into "unsure".
+- **Reproduced:** I used an undelivered escalation and killed the driver during the alert command. After the restart it was "unsure", was never sent although the orchestrator was now reachable, and the alert command ran a second time.
+- **Impact:** a notice known to be undelivered is dropped at the last level (R14). The alert command runs twice for one wait and level (R15). A send held for 60 s plus a 20 s alert also exceeds the 65 s stop limit without any crash.
+- **Fix:** save the delivery before the alert command starts, and save an alert intent before running it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · An omp draft that ends in a pasted rule line reads as an empty box and is typed over (phase 2)
+
+**p2-r4 · P2 · `packages/fr-herdr/src/fr_herdr/hc_session.py:258-266,273-276`: a draft that ends in a rule line reads as an empty box** · `in`: new omp reader
+- **Wrong:** any line of 20 or more `─` counts as a box border, even one inside the draft.
+- **Reproduced:** in the captured draft screen, I made the draft `my draft`, then a pasted `────…` line, then a newline. `input_empty` returned True and `alert` sent.
+- **Impact:** the notice is joined to the draft and submitted, which R12 forbids.
+- **Fix:** accept only borders that start at column 0 and have the terminal's full width, and require the box to sit directly above the status line. Otherwise return None.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · A wait that ends during its first send is logged as ended and then as open (phase 2)
+
+**p2-r5 · P2 · `session_watch.py:604-614,724-734`: a wait that ends during its first send is reported as ended, then as open** · `in`: new deferred line
+- **Wrong:** the `wait:` line is held until the send's outcome is known, but `wait ended:` is printed at once.
+- **Reproduced:** the output was `wait ended: a … working`, then `wait: a … waits for your answer … delivered to t5`.
+- **Impact:** the last log line says an answered worker is waiting. Until the send returns, the new wait has no line at all. If the batch leaves the record meanwhile, the notice never gets a line (`:727`).
+- **Fix:** print the opening line before any line that ends the wait. Word a late outcome as a notice for a wait that has ended.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · An alert command failure writes its full arguments, secrets included, to drive.log and the Batches page (phase 2)
+
+**p2-r6 · P2 · `session_watch.py:735-736` with `packages/fr/src/fr/triage/scope_config.py:238`: an alert failure logs the full command line** · `in`: new log path
+- **Wrong:** the failure cause contains every argument, the notice text and the command's own output. `warn` writes it to `drive.log`, and the Batches page shows the newest entries of that log. A `publish` failure goes only to the console.
+- **Reproduced:** `run_alert` returned a cause containing `https://hooks.example/T0/SECRETTOKEN` and the notice text. Only credentials in the `user:pass@` part of a URL are masked.
+- **Scenario:** a Slack or ntfy webhook fails once, and its secret URL appears on the published board.
+- **Fix:** log only the program's name and the exit code or "timed out after 20s".
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · A labelled orchestrator that cannot be read is skipped, so the notice goes elsewhere and two labels can decide (phase 2)
+
+**p2-r7 · P2 · `packages/fr-herdr/src/fr_herdr/hc_alert.py:88-91`: a labelled terminal that cannot be read is ignored** · `in`: new target lookup
+- **Wrong:** every `NoTargetError` is skipped, including a timeout.
+- **Reproduced:** with one labelled terminal whose `get` times out, the notice was delivered to the driver's own terminal. With two labelled terminals and one timeout, it went to the other one with no note, although R11 says the label then does not decide.
+- **Impact:** the notice counts as delivered and is never sent to the right orchestrator at that level.
+- **Fix:** skip only finished or missing terminals. Any other failure is an undelivered notice with its reason.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Default omp predictions can block every notice, the output names no remedy, and the docs understate Claude's suggestions (phase 2)
+
+**p2-r8 · P2 · `hc_alert.py:151-155`, `docs/herdr-control-sessions.md:251-259`: with default settings an idle omp orchestrator may never get a notice, and the output does not say how to fix it** · `in`: this change's message and docs
+- **Wrong:** `composer.predictions` is on by default. The line says only "holds text (a draft or a prediction); fr tries again". The remedy sits in one docs bullet, and neither `drive status` nor the fr-triage skill names it.
+- **Docs error:** they say Claude shows a suggestion "right after the start". [Claude Code also suggests a next prompt after replies](https://code.claude.com/docs/en/interactive-mode), and `promptSuggestionEnabled: false` turns that off.
+- **Scenario:** with no `alert` command, all three levels stay undelivered for as long as the prediction shows, which can be the whole night. Only the log, pages and `drive status` show it.
+- **Fix:** name the setting in the undelivered reason and in `drive status`. Put a "before you rely on notices" step at the top of the docs section, covering both harnesses and recommending `alert`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · drive status names a missing or unusable terminal as the orchestrator instead of saying why there is none (phase 2)
+
+**p2-r9 · P2 · `hc_alert.py:55,59` with `packages/fr/src/fr/triage/activity.py:541-542,898-905`: `drive status` names a terminal that does not exist as the orchestrator** · `in`: new status line
+- **Wrong:** a missing or finished target still returns its address, so the reason is dropped from the orchestrator line.
+- **Reproduced:** for `hc has no terminal t0`, the status said `orchestrator: terminal t0`. By reading, a plain shell as parent gives the same result. Before the first notice there is no orchestrator line at all.
+- **Fix:** record a terminal as the orchestrator only when it is a valid target, else show the reason. Say "not looked up yet" before the first notice.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · A sender thread that fails to start ends all later notices and makes stop raise (phase 2)
+
+**p2-r10 · P3 · `session_watch.py:640-649,783-784`: a sender thread that cannot start ends all notices and breaks the stop** · `in`: new thread handling
+- **Wrong:** `_notice` is set before `start()`, so a failed start leaves it pending forever.
+- **Reproduced:** after one `can't start new thread`, nothing was sent, not even at 20 minutes. `stop()` then raised `RuntimeError: cannot join thread before it is started`.
+- **Fix:** on a failed start, settle the notice as undelivered, since nothing was sent.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · A clock step back before a wait's start raises in reached() and stops the watch from saving (phase 2)
+
+**p2-r11 · P3 · `activity.py:438-441`: a clock that steps back stops the watch** · `in`: new function
+- **Wrong:** when `now` is before the wait's start, the list of levels is empty and `[-1]` raises.
+- **Reproduced:** 6 s back gave `list index out of range`, and the tick saved nothing. This repeats until the clock catches up.
+- **Fix:** treat a negative age as zero.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · A tick in progress starts a new notice after stop was requested (phase 2)
+
+**p2-r12 · P3 · `session_watch.py:588-614`: a tick in progress starts a new notice after the stop was asked for** · `in`: new notice step
+- **Reproduced:** `stop()` was called during a session read, and the notice was sent afterwards.
+- **Impact:** a send held by a typing person delays the exit by up to 65 s and can leave the notice unsure.
+- **Fix:** give no new notice once `_stopping` is set. The next start gives it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · A level is recorded as alerted with no alert command, and scope.yaml is read only at driver start without the docs saying so (phase 2)
+
+**p2-r13 · P3 · `session_watch.py:692-711`, `packages/fr/src/fr/commands/triage_drive_loop.py:619-625`: a level counts as alerted when no alert command exists** · `in`: new bookkeeping
+- **Wrong:** `alerted` is recorded even when `_alert_command` is None. `scope.yaml` is read only when the driver starts, and the docs do not say so.
+- **Scenario (read, not run):** an escalation is undelivered. The operator adds `alert` and restarts the driver, and the command never runs for that wait.
+- **Fix:** record `alerted` only when a command ran, and owe none while there is no command. Document the restart, or read the file for each notice as `publish` does.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · The live walk leaves omp session folders behind and its no-text check passes on an empty question text (phase 2)
+
+**p2-r14 · P3 · `tests/scenarios/operator-waits-live.sh:46-56,268-275`: the walk leaves omp sessions behind, and its no-text check can pass empty** · `in`: new script
+- **Wrong:** the header says it removes its folders on every exit. Two `--private-tmp-owa-live.*-w--` folders from earlier runs are in `~/.omp/agent/sessions` on this host.
+- **Also:** an empty `status.msg` is skipped, yet the script still prints "no text: ok".
+- **Fix:** remove the session folders for the walk's own directory in `cleanup`, and fail when a captured question text is empty.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · A late notice outcome for an ended wait still says "fr tries again", and for a batch that left the record it describes the wait as open (phase 2)
+
+**p2-r15 · P3 · `packages/fr/src/fr/triage/session_watch.py:797,803-805` with `:900-908`: a late outcome can still describe an ended wait as open**
+- **Batch gone:** when the batch has left the record, the line is built from `job.record`, where the wait has not ended. The "notice for a wait that ended" wording is therefore skipped.
+- **Retry claim:** `notice_line` also adds "fr tries again" to every undelivered outcome, although `due()` only looks at open waits.
+- **Scenario:** a batch leaves flight while its first send is held, and hc then refuses the send. The log reads `wait: a …`, `wait ended: a … no longer in flight`, then `notice: a … waits for your answer …; new notice undelivered: …; fr tries again`. That last line is false, because nothing is retried.
+- **Fix:** use the ended wording when the batch is gone, and add "fr tries again" only for an open wait.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16 created=2026-12-29T13:15:28+00:00 phase=2 state=open review_scope=in -->
+### p2-r16 · finding [open] (reviewer: in scope) · A clock step back pauses the retry of an undelivered notice until the clock passes its last try time plus the interval (phase 2)
+
+**p2-r16 · P3 · `packages/fr/src/fr/triage/activity.py:490`: a clock that steps back pauses the retries**
+- **Wrong:** `now - wait.tried_at` is negative after a step back, so an undelivered notice is not retried until the clock passes the old try time plus 15 s.
+- **Scenario:** a notice is undelivered because of a draft, and the host clock is then corrected back by 10 minutes. The draft is cleared, but that level is not retried for about 10 minutes. The next level is delayed too, because it uses the same clock. Before this change the retry did not depend on the clock.
+- **Fix:** also retry when `tried_at` is later than `now`.
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-29T13:15:28+00:00 phase=2 -->
+### p2-review · review · phase 2 review: 16 findings, all in scope, all fixed (phase 2)
+
+Findings: p2-r1, p2-r2, p2-r3, p2-r4, p2-r5, p2-r6, p2-r7, p2-r8, p2-r9, p2-r10, p2-r11, p2-r12, p2-r13, p2-r14, p2-r15, p2-r16. PhaseTwoReview raised p2-r1 to p2-r14; PhaseTwoFixCheck confirmed them fixed and raised p2-r15 and p2-r16; PhaseTwoFixCheckTwo confirmed those two.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: An undelivered notice is retried in a busy loop with no interval, and the record almost always says "being sent" (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: The live walk's "already holds terminals" refusal kills every terminal of that core and stops it (phase 2)
+
+Fixed in 0d609bdeed with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: The send's outcome is saved only after the alert command, so a crash turns undelivered into unsure and runs the alert twice (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: An omp draft that ends in a pasted rule line reads as an empty box and is typed over (phase 2)
+
+Fixed in 12fb78cf53 with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: A wait that ends during its first send is logged as ended and then as open (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: An alert command failure writes its full arguments, secrets included, to drive.log and the Batches page (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: A labelled orchestrator that cannot be read is skipped, so the notice goes elsewhere and two labels can decide (phase 2)
+
+Fixed in 12fb78cf53 with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Default omp predictions can block every notice, the output names no remedy, and the docs understate Claude's suggestions (phase 2)
+
+Fixed in 12fb78cf53 with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: drive status names a missing or unusable terminal as the orchestrator instead of saying why there is none (phase 2)
+
+Fixed in 12fb78cf53 with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: A sender thread that fails to start ends all later notices and makes stop raise (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: A clock step back before a wait's start raises in reached() and stops the watch from saving (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: A tick in progress starts a new notice after stop was requested (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: A level is recorded as alerted with no alert command, and scope.yaml is read only at driver start without the docs saying so (phase 2)
+
+Fixed in bac0aab22e with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: The live walk leaves omp session folders behind and its no-text check passes on an empty question text (phase 2)
+
+Fixed in 0d609bdeed with a test; confirmed by PhaseTwoFixCheck, round 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: A late notice outcome for an ended wait still says "fr tries again", and for a batch that left the record it describes the wait as open (phase 2)
+
+Fixed in a9bb12423f with a test; confirmed by PhaseTwoFixCheckTwo, round 2.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16-resolved created=2026-12-29T13:15:28+00:00 phase=2 state=fixed resolves=p2-r16 -->
+### p2-r16-resolved · finding [fixed] · resolves p2-r16: A clock step back pauses the retry of an undelivered notice until the clock passes its last try time plus the interval (phase 2)
+
+Fixed in a9bb12423f with a test; confirmed by PhaseTwoFixCheckTwo, round 2.

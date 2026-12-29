@@ -3,7 +3,7 @@ run: 2026-12-batch-operator-wait-alerts
 workflow: fr-goal@2
 branch: feat/batch-operator-wait-alerts
 started: '2026-12-29T08:43:10+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -241,8 +241,8 @@ steps:
           returned: '2026-12-29T09:24:53+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-29T12:31:28+00:00'
+    state: done
+    at: '2026-12-29T13:16:00+00:00'
     members:
     - implement-phase
     - review-phase
@@ -478,7 +478,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-29T12:31:28+00:00'
           ticket:
@@ -529,7 +529,7 @@ steps:
             code_tree: f5c0d5fb59edb1cf849941f8c53b125b3034681312823661aec40db283b2f234
             changes: []
             predecessor: 4d1e702ddcfe81c060ecfa3cd4ba66a7969a27f4154ed554a66fa9078fea4e35
-            revision: 7ecea3d86db4571457dedd68e6c2a64f46c8aea65762987057ef9e0319979ee3
+            revision: 61c07e0eee5c69b0724558a1610f2c5f47dff2e8d93c4a06c8ca30e0506142ad
             transitions:
             - predecessor: 05344cde05c735ba3a5e30bbdd0ba9f89fbc609816a45800faefe48a3abec19f
               event: fix-check
@@ -558,9 +558,27 @@ steps:
                 findings: p2-r15,p2-r16
                 opened: '2026-12-29T13:14:13.283348+00:00'
                 session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
+            - predecessor: 7ecea3d86db4571457dedd68e6c2a64f46c8aea65762987057ef9e0319979ee3
+              event: fix-checked
+              results:
+                round: '2'
+                checker: PhaseTwoFixCheckTwo
+                answers: p2-r15=fixed,p2-r16=fixed
+            receipt: 0b280c88ee94910b87b858126114036ef865af2716cf003bf7b8c0c7b2c6cc83
+            results:
+              journal:plan: 92c8fb1023717462e6dc133273b6b45282c9031e6ade120563fec35e08a38f7d
             journaled: 55
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
+          returned: '2026-12-29T13:15:59+00:00'
+          outcome: done
+        evidence:
+          review: p2-review
+          reviewer: PhaseTwoReview
+          visual: none
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r16
+          fix_checks: 1:PhaseTwoFixCheck:09eaeba9eebd..3529ebee0ed2;2:PhaseTwoFixCheckTwo:3529ebee0ed2..a9bb12423f32
   journal-check:
     state: pending
   lens-review:
