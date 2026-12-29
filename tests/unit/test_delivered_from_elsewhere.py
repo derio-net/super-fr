@@ -206,6 +206,41 @@ def test_a_delivered_stealth_run_is_complete_from_another_workspace(
     _complete(world.unit(other.worktree))
 
 
+def test_a_stealth_boundary_holds_a_delivered_run_only_where_its_code_belongs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real schema-2 run, whose every boundary left a receipt naming its product commit:
+    another workspace never had that commit, and has nothing to restore once it is delivered."""
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+    wt, run = workspace(tmp_path, "stealth")
+    shipped = defaults_root(tmp_path / "shipped", "workflows")
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(shipped))
+    rid = feature_id_of("book")
+    ref = stealth.parse_ref(f"{tmp_path / 'track.git'}@main")
+    up = HostWorktreeTarget(tmp_path / "work").up(profile=None, branch="feat/other", stealth=ref)
+
+    def unit(at: Path) -> dict[str, Any]:
+        return tickets.project(checkout(at), rid)
+
+    git(wt, "commit", "--allow-empty", "-qm", "feat(book): code of this host")
+    stopped = run("run", "advance", "$run", "--stop-after", "edit/one")
+    assert stopped.exit_code == 0, (stopped.output, stopped.exception)
+    held = unit(up.worktree)
+    assert held["wake"] == "publication" and "local product" in held["blockers"][0], held
+
+    while unit(wt)["action"] != "complete":
+        done = run("run", "advance", "$run", "--continue")
+        assert done.exit_code == 0, (done.output, done.exception)
+    receipts = git(read_space(wt).root, "log", "--format=%B")
+    assert "Fr-Commit: boundary" in receipts
+    _complete(unit(up.worktree))
+
+    git(wt, "branch", "save")
+    git(wt, "reset", "-q", "--hard", "origin/main")
+    own = unit(wt)
+    assert own["wake"] == "publication" and "local product" in own["blockers"][0], own
+
+
 @pytest.mark.parametrize("gone", [False, True], ids=["branch there", "branch deleted"])
 def test_a_delivered_repo_run_is_complete_from_main_after_its_merge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gone: bool
@@ -241,6 +276,37 @@ def test_a_delivered_cursor_is_compared_byte_for_byte(planned: World) -> None:
     cursor.write_text(cursor.read_text() + "# kept\n")
     planned.commit()
     _waits(planned.unit(planned.work), *ELSEWHERE)
+    planned.publish()
+    _complete(planned.unit(planned.work))
+
+
+def test_a_cursor_replaced_while_it_is_judged_is_not_the_pushed_one(
+    planned: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The finished state was read; the pushed, unfinished cursor then took its place on disk.
+    Those later bytes say nothing of the state the answer is about."""
+    ((_, cursor),) = layout_for(planned.wt).held("run").items()
+    pushed = cursor.read_text()
+    planned.finish()
+    planned.commit()
+    source = checkout(planned.work)
+    load = type(source).load
+
+    def replaced(self: Any, run: str) -> Any:
+        read = load(self, run)
+        cursor.write_text(pushed)
+        planned.commit()  # so nothing uncommitted gives the change away
+        return read
+
+    monkeypatch.setattr(type(source), "load", replaced)
+    unit = tickets.projected(source, planned.rid).unit
+    assert unit["action"] != "complete" and unit["publication"] != "published", unit
+
+
+def test_a_delivered_cursor_with_other_line_ends_is_the_pushed_one(planned: World) -> None:
+    planned.finish()
+    ((_, cursor),) = layout_for(planned.wt).held("run").items()
+    cursor.write_bytes(cursor.read_bytes().replace(b"\n", b"\r\n"))
     planned.publish()
     _complete(planned.unit(planned.work))
 
@@ -287,7 +353,7 @@ def test_an_interrupted_publication_is_said_of_a_delivered_run(
 ) -> None:
     planned.finish()
     planned.publish()
-    monkeypatch.setattr("fr.run.publication.waiting", lambda *a: "publication pending for x")
+    monkeypatch.setattr("fr.run.publication.waiting", lambda *a, **k: "publication pending for x")
     unit = planned.unit(planned.work)
     assert (unit["action"], unit["wake"]) == ("wait", "publication")
     assert unit["blockers"] == ["publication pending for x"] == [unit["publication"]]

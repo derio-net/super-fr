@@ -14,7 +14,7 @@ from fr.artifacts.layout import Layout, held_here
 from fr.artifacts.view import ArtifactView, view_for
 from fr.git import GitUnavailableError, git_answer
 from fr.run.code_tree import code_tree
-from fr.run.model import RunState, RunStateError, Ticket, dump_run_state, workflow_schema
+from fr.run.model import RunState, RunStateError, Ticket, dump_run_state, read_from, workflow_schema
 from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
 from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
@@ -317,8 +317,9 @@ class Inputs:
 
     def delivered(self, source: TicketSource, state: RunState) -> TicketSource | None:
         """*source* as a checkout of the run's own branch and feature, when the finished cursor
-        it reads is, byte for byte, the pushed one of the feature it is filed under. None when
-        it is not, when no feature holds it, or when it was recorded after a merge."""
+        *state* was read from is, byte for byte, the pushed one of the feature it is filed
+        under. None when it is not, when it changed since it was read, when no feature holds
+        it, or when it was recorded after a merge."""
         from fr.artifacts.clean_layout import clean_over
         from fr.placement.view import PlacementView
 
@@ -339,6 +340,8 @@ class Inputs:
         for view in views:
             try:
                 text = path.read_bytes().decode("utf-8", "surrogateescape")
+                if not read_from(state, text):
+                    return None
                 if self._unpushed(view, view.tip(), state, feature, text) is None:
                     return replace(source, layout=theirs, branch=state.branch)
             except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:

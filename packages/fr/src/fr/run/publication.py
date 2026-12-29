@@ -162,7 +162,12 @@ def _uncommitted(dest: Destination, state: RunState) -> str | None:
     return None
 
 
-def waiting(root: Path, state: RunState, layout: Layout | None = None) -> str | None:
+def waiting(
+    root: Path, state: RunState, layout: Layout | None = None, *, delivered: bool = False
+) -> str | None:
+    """Why something of this host waits to be published, or None. *delivered*: *root* is not
+    the run's checkout and its finished cursor is the pushed one (`Inputs.delivered`), so
+    *root* owes no product code of the run."""
     if workflow_schema(state) != 2:
         return None
     try:
@@ -176,7 +181,7 @@ def waiting(root: Path, state: RunState, layout: Layout | None = None) -> str | 
         pending = dest.outstanding()
         if pending:
             return f"publication pending for boundary {pending[-1][1].key}"
-        return _local_code(root, state, dest)
+        return None if delivered else _local_code(root, state, dest)
     except (push.PushRefusedError, SettingsError, RunStateError, OSError, UnicodeError) as exc:
         from fr.run.ticket_inputs import cause  # a unit exports this reason off the host
 

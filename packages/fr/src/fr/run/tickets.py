@@ -208,6 +208,8 @@ class Decision:
     """The checkout the unit was decided from."""
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
+    delivered: bool = False
+    """The run is delivered, and `root` is another checkout than its own (`Inputs.delivered`)."""
 
     @property
     def stale(self) -> bool:
@@ -544,8 +546,9 @@ def decide(
         if delivered:  # nothing is left to dispatch
             terms.update(remote_ready=False, publication="published")
     return Decision(
-        owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible
-    )
+        owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible,
+        delivered,
+    )  # fmt: skip
 
 
 def capability(
@@ -685,7 +688,9 @@ def projected(source: TicketSource, run: str) -> Projected:
         from fr.run.publication import waiting
 
         terms, unmet = decision.terms, decision.unmet
-        if not source.published and (pending := waiting(root, state, layout)):
+        if not source.published and (
+            pending := waiting(root, state, layout, delivered=decision.delivered)
+        ):
             unmet = None  # an interrupted write of this host explains what it left
             terms.update(
                 action="wait",
