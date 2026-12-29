@@ -264,6 +264,24 @@ def test_a_merged_batch_still_shows_its_closeout_until_archived(
     assert session_tabs.pass_items(triage_batch_cmd.command_ports(), facts, batches) == {}
 
 
+def test_a_batch_whose_pr_was_closed_unmerged_still_shows_its_worker(
+    tmp_path: Path, world: World
+) -> None:
+    """p1-r9: an `abandoned` batch (its PR closed unmerged) can still have a live worker waiting
+    on a form; it is asked for like any other dispatched batch."""
+    from fr.triage.batch import derive_batch_stage
+    from fr.triage.model import load_scope_facts
+
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1], state="CLOSED")
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
+    facts = load_scope_facts(tmp_path / "facts.json", triage_batch_cmd._scope(REPO, None))
+    batches = load_judgements(tmp_path / "judgements.yaml").batches
+    assert derive_batch_stage(batches[0], facts) == "abandoned"
+    items = session_tabs.pass_items(triage_batch_cmd.command_ports(), facts, batches)
+    assert [i.id for i in items["fake"]] == [f"{REPO}/run/batch-b1"]
+
+
 # --- the batch commands (R9) -----------------------------------------------------------
 
 
