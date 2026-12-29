@@ -1,12 +1,52 @@
 {
   "schema": 1,
   "batches": {
+    "epic-parent-offer": {
+      "column": "proposed",
+      "column_since": "2026-12-29T21:54:51.650204Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-29T21:54:51.650204Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "epic-relationships": {
+      "column": "proposed",
+      "column_since": "2026-12-29T21:54:51.650204Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-29T21:54:51.650204Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "premerge-ops-coverage": {
+      "column": "proposed",
+      "column_since": "2026-12-29T21:54:51.650204Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-29T21:54:51.650204Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "queue-delivery-evidence": {
       "column": "proposed",
       "column_since": "2026-12-29T19:42:03.720141Z",
       "column_first_seen": true,
       "wait": "queue",
       "wait_since": "2026-12-29T19:42:03.720141Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "triage-shell": {
+      "column": "proposed",
+      "column_since": "2026-12-29T21:54:51.650204Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-29T21:54:51.650204Z",
       "wait_first_seen": true,
       "intervals": [],
       "truncated": false
