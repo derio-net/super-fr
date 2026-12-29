@@ -792,3 +792,11 @@ op: trial-batch
 result: open
 reason: no trial issue
 phase: pre-merge
+
+<!-- fr:journal kind=op scope=plan id=op-trial-batch-2 created=2026-12-29T13:22:12+00:00 -->
+### op-trial-batch-2 · op · op trial-batch: done
+
+op: trial-batch
+result: done
+reason: found done by its check; apply not run
+phase: pre-merge
