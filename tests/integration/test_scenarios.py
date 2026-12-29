@@ -265,6 +265,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "session-evidence",
         "review-fix-check",
         "review-fix-check-refused",
+        "review-unusual-unrelated",
         "review-rounds-limit",
         "review-resumed-reviewer",
         "review-upgrade-in-flight",
@@ -944,6 +945,12 @@ def test_review_fix_check(installed: Path, tmp_path: Path) -> None:
 def test_review_fix_check_refused(installed: Path, tmp_path: Path) -> None:
     """Row review-unrelated-change-voids (spec 2026-12-batch-review-convergence R3, R4, R10)."""
     _scenario("review-fix-check-refused", installed, tmp_path)
+
+
+def test_review_unusual_unrelated(installed: Path, tmp_path: Path) -> None:
+    """Rows review-unusual-unrelated-holds and review-slips-stay-curable (spec
+    2026-12-batch-review-unrelated R1 to R6)."""
+    _scenario("review-unusual-unrelated", installed, tmp_path)
 
 
 def test_review_rounds_limit(installed: Path, tmp_path: Path) -> None:
