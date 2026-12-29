@@ -96,3 +96,15 @@ rows:
     verify: none
     issues:
     - derio-net/super-fr#2290
+  - id: visible-worker-crash
+    capability: herdr visible workers
+    acceptance: When the shell of a worker shown in a tab dies, its terminal ends as
+      a hidden worker's does, so the driver reports it and --recover can replace it.
+    origin:
+    - spec:2026-12-batch-herdr-visible-workers#R6a
+    levels: {}
+    status: not-implemented
+    notes: 'Found in the spec review: Herdr turns hc keep on for a shown terminal.'
+    scenario: tests/scenarios/herdr-core-visible.sh
+    issues:
+    - derio-net/super-fr#2290
