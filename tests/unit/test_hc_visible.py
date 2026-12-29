@@ -45,6 +45,8 @@ class World:
         self.rename_fails = False
         self.rename_ignored = False
         self.keep_fails = False
+        self.on_ls: dict[int, Any] = {}  # nth `ls` -> what a person does just before it
+        self.ls_reads = 0
         self.now_ms = shown["created_ms"] + 10 * 60_000  # both captures are minutes old
 
     # ---- hc
@@ -129,6 +131,9 @@ class World:
         if self.window == "silent":
             raise _app.WindowError("herdr-app ls: the Herdr window did not answer", "no-answer")
         if args == ["ls"]:
+            self.ls_reads += 1
+            if self.ls_reads in self.on_ls:
+                self.on_ls.pop(self.ls_reads)()
             self._herdr()
             return {"spaces": copy.deepcopy(self.spaces)}
         if args[:2] == ["do", "tab.rename"]:
@@ -375,6 +380,27 @@ def test_a_person_named_tab_is_not_renamed(world: World) -> None:
     view = hc_visible.show([(item, "batch-a #1")])[item]
     assert view.visible and view.tab == "mine"
     assert not [c for c in world.app_calls if c[0] == "do"]
+
+
+def test_a_name_the_operator_gives_while_fr_waits_is_kept(world: World) -> None:
+    """p1-r3: fr decides on a tab's name from the window as it is just before the rename,
+    not from the listing read before it waited for another worker."""
+    other = _worker(world)
+    world.show_after = 10**6  # fr waits the whole 10 seconds for t20
+    world.on_ls[3] = lambda: world.tab_of("t13").__setitem__("name", "mine")
+    views = hc_visible.show([("x/run/batch-a", "batch-a #1"), (other, "b1")])
+    assert world.tab_of("t13")["name"] == "mine"
+    assert not [c for c in world.app_calls if c[:2] == ["do", "tab.rename"]]
+    assert views["x/run/batch-a"].visible and views["x/run/batch-a"].tab == "mine"
+
+
+def test_no_rename_when_the_window_cannot_be_read_again(world: World) -> None:
+    item = "x/run/batch-a"
+    world.silent_after = 1  # the first read answers, the one before the rename does not
+    view = hc_visible.show([(item, "batch-a #1")])[item]
+    assert view.visible and any("did not answer" in w for w in view.warnings)
+    assert not [c for c in world.app_calls if c[:2] == ["do", "tab.rename"]]
+    assert "fr_tab" not in world.terms["t13"]["labels"]
 
 
 def test_a_tab_fr_named_before_is_not_named_again(world: World) -> None:
