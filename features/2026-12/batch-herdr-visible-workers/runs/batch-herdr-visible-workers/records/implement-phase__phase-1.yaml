@@ -1,0 +1,87 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2026-12-batch-herdr-visible-workers --step implement-phase --item phase/1 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2026-12/batch-herdr-visible-workers/runs/batch-herdr-visible-workers/records/implement-phase__phase-1.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 15
+run: 2026-12-batch-herdr-visible-workers
+step: implement-phase
+item: phase/1
+ticket: da1d20bcadd9adfe6f46b8a7e4d6f6e63aaaddd7b2d71982d24a830770daea8c
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T4.S4]
+refactor: {}
+journal:
+  - kind: decision
+    id: visible-dispatch-through-runner-class
+    phase: 1
+    title: Both scenarios dispatch through the installed runner class; every driver pass is the real `fr triage batch drive`
+    body: |
+      `fr triage batch dispatch` needs forge reads and writes (claims, approval label, member
+      comments) that no scenario fixture serves for more than one issue, so herdr-core-visible.sh and
+      herdr-visible-live.sh dispatch through the installed `load_runner("herdr-core")`: its
+      `dispatch`, then `show_sessions`, which is what the command calls once its event is saved.
+      Every driver pass in both is the installed `fr triage batch drive --once --yes --keep-sessions`
+      against the fake REST forge of merge-train-label-gate (shared setup in
+      tests/scenarios/_visible_forge.sh). The command paths (dispatch, adopt, replace, recover,
+      repair) are covered by tests/unit/test_session_tabs.py and test_triage_batch_replace.py.
+  - kind: decision
+    id: visible-tests-never-reach-a-window
+    phase: 1
+    title: No test or stub scenario can reach the operator's Herdr window
+    body: |
+      `tests/conftest.py` gains an autouse fixture that points `fr_herdr._app.PROGRAM` at a name on
+      no PATH, so every unit test reads "herdr-app is not on PATH" unless it fakes the seam. The
+      four existing herdr-core scenarios put a stub `herdr-app` (no window) first on PATH: dispatch
+      and replace now read the window, and without the stub a local run would have run the
+      operator's real `herdr-app ls`.
+  - kind: decision
+    id: visible-view-warnings
+    phase: 1
+    title: SessionView carries `warnings` beside the spec's fields, and the `hc attach` hint is in the herdr-core reason
+    body: |
+      A worker that is visible can still need a word: its tab could not be named or confirmed, or
+      hc's keep could not be turned off (R6a). Those go in `SessionView.warnings`; the reason stays
+      the reason it is not visible. `hc attach <address>` is hc's command, so `hc_visible` appends it
+      to the reason; `fr.triage.session_tabs` stays runner-neutral and says each reason and warning
+      once per worker until the worker is seen visible.
+  - kind: decision
+    id: visible-live-walk-safety
+    phase: 1
+    title: The live walk proves its core new and empty instead of reading the operator's
+    body: |
+      herdr-visible-live.sh never calls hc in the inherited environment. It switches to its own
+      HC_SESSION, scratch XDG_* folders and HERDR_APP_HOME under /tmp, then refuses unless the core
+      it reaches has been up under 60 seconds with no live or finished terminal, and, when
+      FRHV_OPERATOR_CORE is given, has another id. Only a core so proven is stopped at exit; its
+      terminals are killed first, its app is stopped by pid, the scratch folders are removed. It
+      owes the walk (exit 3) with no herdr-app, hc or omp on PATH or no display.
+  - kind: discovery
+    id: herdr-window-reopen
+    phase: 1
+    title: After `window.close` a second `herdr-app` does not bring the window back within 20 seconds
+    body: |
+      Measured on herdr-app 0.1.21 with the walk's own HERDR_APP_HOME: `herdr-app do window.close`
+      leaves the app running (`herdr-app ls` answers "the window did not answer"), and starting
+      `herdr-app` again did not make `ls` answer within 20 seconds. The live walk reopens the window
+      as a person restarting Herdr does: its own app is stopped by pid and started anew; the hc
+      terminals live on and the next driver pass shows the worker dispatched while it was closed.
+  - kind: discovery
+    id: herdr-labels-measured
+    phase: 1
+    title: Herdr's own terminals carry herdr.space and herdr.tab, and hc rewrites `where` with the tab name
+    body: |
+      Captured 2026-12-29 (tests/fixtures/herdr-app/): a terminal Herdr opened has labels
+      `herdr.space`, `herdr.tab` and `herdr.seen`, so a driver started from a Herdr tab passes R1's
+      label test. A labelled worker's `where` follows its tab (`ctl / 6`, then `ctl / batch-a #1`
+      after the rename); fr never reads it to find a worker. A hidden helper is listed only in its
+      parent's `sub_agents`, never as a pane.
+  - kind: discovery
+    id: visible-step-after-failed-collect
+    phase: 1
+    title: A pass that fails before its first collect makes the show step warn once that facts.json is missing
+    body: |
+      The show step reads facts.json and judgements.yaml from the state directory. When a pass
+      ends before any collect wrote facts.json (seen once in the stub scenario while its fake gh
+      ran on a system Python 3.9), the step says once "no worker was shown in a tab this pass" with
+      the missing file; the pass's own error is unchanged.
+resolves: []
+evidence: {}

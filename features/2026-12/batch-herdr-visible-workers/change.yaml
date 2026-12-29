@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: 'herdr-core batch workers open in named Herdr tabs in the driver''s space, confirmed by the window; every driver pass shows a hidden or parked worker again, keep is turned off so a crashed worker ends, and with no window fr says why with hc attach'
