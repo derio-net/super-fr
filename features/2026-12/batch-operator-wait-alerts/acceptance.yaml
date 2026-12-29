@@ -154,7 +154,10 @@ rows:
     origin:
     - spec:2026-12-batch-operator-wait-alerts#R20
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: ci
+    notes: docs/herdr-control-sessions.md (Waits and notices), docs/explainers/fr-wave-driver.md
+      (What does each batch in flight do?), docs/explainers/fr-triage.md, packages/fr-herdr/README.md
+      and the fr-triage skill; fr docs check passes
+    verify: none
     issues:
     - derio-net/super-fr#2292
