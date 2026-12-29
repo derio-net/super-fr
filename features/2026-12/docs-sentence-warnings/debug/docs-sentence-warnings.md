@@ -15,3 +15,8 @@ The page groups use different standards. The checker treats STE length as a fail
 ### sentence-policy · finding [fixed] · Make length feedback advisory on every checked page
 
 The checker uses its existing severity overrides with a corrected upstream splitter. The real-checker fixture verifies repeated warnings, annotation locations and continued failures for unrelated rules. 41 tests and the 39-page site build passed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-29T17:23:00+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · Lowercase lookahead splits single-quoted known abbreviations because the abbreviation guard retains the opening single quote.
+
+Returned by SplitterReview to a review that was abandoned (ticket b02b03b867e2); kept by fr at the abandon.
