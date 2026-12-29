@@ -139,7 +139,7 @@ def test_sessions_unread_for_five_minutes_are_unknown_not_working(
 
     code, out = rig.drive(tmp_path)
 
-    assert "quiet: 3 probes unchanged; in flight 1 (1 unknown)" in out, out
+    assert "quiet: 3 probes unchanged; in flight 1 (1 unknown; no session read for 20m)" in out, out
     assert "1 working" not in out
 
 

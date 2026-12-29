@@ -542,3 +542,149 @@ def test_stop_without_a_thread_is_a_no_op(tmp_path: Path, stopped_twice: bool) -
     assert watch.stop()
     if stopped_twice:
         assert watch.stop()
+
+
+# ------------------------------------------------------------------ what a failure says
+
+
+def _warnings(said: Said) -> list[str]:
+    return [line.removeprefix("session watch: ") for line in said.kinds("transient")]
+
+
+def _ticks(watch: SessionWatch, clock: Clock, n: int) -> None:
+    for _ in range(n):
+        watch.tick()
+        clock.sleep(15)
+
+
+def test_a_read_that_fails_is_said_again_once_it_worked_in_between(tmp_path: Path) -> None:
+    """l-errors-r5."""
+    hc = Runner({ITEM_A: _asks()})
+    watch, clock, said = _watch(tmp_path, {"hc": hc})
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    for fail in (RuntimeError("hc is not on PATH"), None, RuntimeError("hc is not on PATH")):
+        hc.fail = fail
+        _ticks(watch, clock, 3)
+    assert _warnings(said) == ["runner `hc` could not be read: hc is not on PATH"] * 2
+
+
+def test_a_session_left_unread_is_named_with_its_cause_and_the_others_stay(tmp_path: Path) -> None:
+    """l-errors-r2: the watch says which session its runner could not read, and why, once."""
+    from fr.commands.triage_kanban_cmd import runner_access
+    from fr_dispatch.protocols import Observations, SessionObservation
+
+    item_b = f"{REPO}/run/batch-b"
+    broken = [True]
+
+    class Observer:
+        def observe_sessions(self, items: Any) -> dict[str, SessionObservation]:
+            seen = {i.id: SessionObservation(status="working", changed_at=T0) for i in items}
+            if not broken[0]:
+                return seen
+            return Observations({ITEM_A: seen[ITEM_A]}, {item_b: "no answer in time"})
+
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, clock.sleep, lambda name: runner_access(name, lambda n: Observer()), said
+    )
+    watch.publish(act.Published((_flight("a"), _flight("b")), frozenset({REPO})))
+    for state in (True, False, True):
+        broken[0] = state
+        _ticks(watch, clock, 2)
+    assert _warnings(said) == [f"runner `hc` could not read {item_b}: no answer in time"] * 2
+    assert watch.record.batches["a"].sessions[ITEM_A].failing_since is None
+    assert watch.record.batches["b"].sessions[item_b].failing_since is not None
+
+
+def test_a_runner_that_cannot_be_loaded_is_said_and_loaded_again_by_a_later_pass(
+    tmp_path: Path,
+) -> None:
+    """l-errors-r3: a failed load is no runner that by design cannot say."""
+    from fr.commands.triage_kanban_cmd import runner_access
+    from fr_dispatch.protocols import SessionObservation
+
+    class Observer:
+        def observe_sessions(self, items: Any) -> dict[str, SessionObservation]:
+            return {i.id: SessionObservation(status="working", changed_at=T0) for i in items}
+
+    loads: list[int] = []
+
+    def load(name: str) -> Any:
+        loads.append(threading.get_ident())
+        if len(loads) < 3:
+            raise ImportError("fr_herdr broken")
+        return Observer()
+
+    clock, said = Clock(), Said()
+    watch = SessionWatch(tmp_path, clock, clock.sleep, lambda n: runner_access(n, load), said)
+    published = act.Published((_flight(),), frozenset({REPO}))
+    watch.publish(published)
+    _ticks(watch, clock, 3)
+    assert len(loads) == 1, "a tick never loads a runner"
+    watch.publish(published)
+    (line,) = _warnings(said)
+    assert "runner `hc` could not be loaded (ImportError: fr_herdr broken)" in line
+    watch.publish(act.Published((), frozenset()))  # a pass that says nothing of that runner
+    _ticks(watch, clock, 1)
+    assert watch.breakdown({"a"}) == "1 working"
+    watch.publish(published)
+    assert len(loads) == 3, "a loaded runner is kept"
+
+
+def test_a_runner_that_by_design_reports_nothing_is_no_warning(tmp_path: Path) -> None:
+    from fr.commands.triage_kanban_cmd import runner_access
+
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, clock.sleep, lambda n: runner_access(n, lambda m: object()), said
+    )
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    _ticks(watch, clock, 2)
+    assert said == [] and watch.breakdown({"a"}) == "1 unknown"
+
+
+def test_a_save_that_fails_is_one_warning_that_names_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r5: each try names another temporary file, which is no other cause."""
+    real, tries, broken = act.save, [0], [True]
+
+    def save(state_dir: Path, record: act.Record) -> None:
+        tries[0] += 1
+        if broken[0]:
+            path = str(state_dir / f".activity.json.{tries[0]}.fr-tmp")
+            raise PermissionError(13, "Permission denied", path)
+        real(state_dir, record)
+
+    monkeypatch.setattr(act, "save", save)
+    watch, clock, said = _watch(tmp_path, {"hc": Runner({ITEM_A: _asks()})})
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    for state in (True, False, True):
+        broken[0] = state
+        _ticks(watch, clock, 4)
+    assert len(_warnings(said)) == 2, said
+    for line in _warnings(said):
+        assert "Permission denied" in line and "no notice goes out until it is" in line
+        assert "fr-tmp" not in line
+
+
+def test_a_watch_thread_that_cannot_start_is_a_warning_and_one_look_per_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r8."""
+
+    def start(self: threading.Thread) -> None:
+        raise RuntimeError("can't start new thread")
+
+    hc = Runner({ITEM_A: _asks()})
+    watch, clock, said = _watch(tmp_path, {"hc": hc})
+    monkeypatch.setattr(threading.Thread, "start", start)
+    watch.start()
+    (line,) = _warnings(said)
+    assert "can't start new thread" in line and "once per pass" in line
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    assert watch.breakdown({"a"}) == "1 wait for your answer, longest 0m"
+    clock.sleep(60)
+    assert watch.breakdown(None) == "1 wait for your answer, longest 1m"
+    assert len(hc.asked) == 2
+    assert watch.stop()

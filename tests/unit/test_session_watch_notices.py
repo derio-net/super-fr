@@ -393,7 +393,8 @@ def test_the_alert_command_runs_for_an_escalation_and_a_failure_is_one_warning(
     ((level, count, text),) = alert.runs
     assert (level, count) == ("escalation", 2) and "2 workers wait" in text
     assert said.kinds("transient") == [
-        "session watch: the alert command failed: exit 3: no notifier"
+        "session watch: the alert command failed for a (escalation), b (escalation): "
+        "exit 3: no notifier"
     ]
 
 
@@ -772,3 +773,105 @@ def test_a_clock_that_steps_back_does_not_hold_a_retry_back(tmp_path: Path) -> N
     clock.now = T0 - timedelta(minutes=10)  # the host's clock is corrected back
     watch.tick()
     assert len(orch.texts) == 2
+
+
+# ------------------------------------------------------------------ the failures (l-errors)
+
+
+def test_a_cut_notice_whose_first_save_fails_silences_no_later_notice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r1: the state folder is full at the driver's start, for one write."""
+    hc = Runner({ITEM_A: _asks()})
+    watch, clock, _ = _watch(tmp_path, hc, Orchestrator(KeyboardInterrupt()))
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    with pytest.raises(KeyboardInterrupt):
+        watch.tick()
+
+    def full(state_dir: Path, record: act.Record) -> None:
+        raise OSError(28, "No space left on device")
+
+    orch, alert = Orchestrator(), AlertCommand()
+    with monkeypatch.context() as m:
+        m.setattr(act, "save", full)
+        again, _, said = _watch(tmp_path, hc, orch, clock=clock, alert=alert)
+    assert "No space left on device" in said.kinds("transient")[0]
+    _at(clock, 1)
+    assert again.tick()
+    assert act.load(tmp_path)[0].batches["a"].waits[0].delivery == "uncertain"
+    assert orch.texts == [] and [run[0] for run in alert.runs] == ["new"]
+    for minutes in (6, 16):
+        _at(clock, minutes)
+        again.tick()
+    assert len(orch.texts) == 2 and _levels(again) == {"a": "escalation"}
+
+
+def test_a_wait_that_ends_while_saves_fail_is_still_said_open_before_it_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-simplicity-r1: what a tick could not save it says once it can, in the same order."""
+    entered, release, full = threading.Event(), threading.Event(), threading.Event()
+    failed = threading.Event()
+    real = act.save
+
+    class Holds(Orchestrator):
+        def __call__(self, scope_id: str, text: str) -> act.Delivery:
+            entered.set()
+            release.wait(5)
+            return DELIVERED
+
+    def save(state_dir: Path, record: act.Record) -> None:
+        if full.is_set():
+            failed.set()
+            raise OSError(28, "No space left on device")
+        real(state_dir, record)
+
+    monkeypatch.setattr(act, "save", save)
+    hc, clock, said = Runner({ITEM_A: _asks()}), Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, None, _access(hc, Holds()), said, scope_id=SCOPE, interval=0.01,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+    assert entered.wait(5)
+    full.set()
+    hc.answers[ITEM_A] = act.Seen(status="working", changed_at=T0)
+    asked = len(hc.asked)
+    assert _until(lambda: len(hc.asked) >= asked + 3) and failed.is_set()
+    assert said.kinds("wait") == []
+    full.clear()
+    assert _until(lambda: len(said.kinds("wait")) == 2)
+    release.set()
+    assert watch.stop()
+    lines = said.kinds("wait")
+    assert lines[0].startswith("wait: a") and lines[1].startswith("wait ended: a"), lines
+
+
+def test_each_levels_alert_failure_is_said_and_shown_in_drive_status(tmp_path: Path) -> None:
+    """l-errors-r5: a webhook that fails for every level is said for every level."""
+    lost = act.Delivery("undelivered", "no live terminal is labelled", None)
+    hc, alert = Runner({ITEM_A: _asks()}), AlertCommand(fails="curl exited 22")
+    watch, clock, said = _watch(tmp_path, hc, Orchestrator(lost), alert=alert)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    for minutes in (0, 1, 5, 6, 15, 16):
+        _at(clock, minutes)
+        watch.tick()
+        status = act.status_lines(act.load(tmp_path)[0], clock.now)[-1]
+        assert status.endswith("; the alert command failed: curl exited 22"), status
+    assert said.kinds("transient") == [
+        f"session watch: the alert command failed for a ({level}): curl exited 22"
+        for level in act.LEVELS
+    ]
+    assert all("alert command" not in line for line in said.kinds("wait"))
+
+
+def test_an_alert_command_that_works_again_leaves_no_failure_shown(tmp_path: Path) -> None:
+    lost = act.Delivery("undelivered", "no live terminal is labelled", None)
+    hc, alert = Runner({ITEM_A: _asks()}), AlertCommand(fails="curl exited 22")
+    watch, clock, _ = _watch(tmp_path, hc, Orchestrator(lost), alert=alert)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    alert.fails = None
+    _at(clock, 5)
+    watch.tick()
+    assert "alert command" not in act.status_lines(watch.record, clock.now)[-1]

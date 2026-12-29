@@ -289,13 +289,16 @@ def seen_of(observation: Any) -> activity.Seen:
     )
 
 
-def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen]:
-    """What *runner* says of *probes*: each observation from a `SessionObserver`, else each
-    status with no reason and no time. Raising is a failed read."""
-    from fr_dispatch.protocols import SessionObserver
+def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen | str]:
+    """What *runner* says of *probes*, as an `activity.Reader` answers: each observation from
+    a `SessionObserver`, and why a session was not read when it says so, else each status with
+    no reason and no time. Raising is a failed read."""
+    from fr_dispatch.protocols import Observations, SessionObserver
 
     if isinstance(runner, SessionObserver):
-        return {k: seen_of(v) for k, v in runner.observe_sessions(probes).items()}
+        got = runner.observe_sessions(probes)
+        unread = got.unread if isinstance(got, Observations) else {}
+        return {**{k: seen_of(v) for k, v in got.items()}, **unread}
     return {
         k: activity.Seen(status=v if v in _STATUSES else "unknown")
         for k, v in runner.session_statuses(probes).items()
@@ -309,15 +312,15 @@ def runner_access(name: str, loader: Callable[[str], Any] | None = None) -> Runn
     status reads do."""
     if importlib.util.find_spec("fr_dispatch") is None:
         why = "fr-dispatch is not installed"
-        return RunnerAccess(why, why)
+        return RunnerAccess(why, why, failed=True)
     from fr_dispatch.protocols import OrchestratorAlerter, SessionInspector, SessionObserver
 
     runner, reason = try_load(name, loader)
     if runner is None:
         why = f"runner `{name}` could not be loaded ({reason})"
-        return RunnerAccess(why, why)
+        return RunnerAccess(why, why, failed=True)
 
-    def read(items: Iterable[activity.Item]) -> dict[str, activity.Seen]:
+    def read(items: Iterable[activity.Item]) -> dict[str, activity.Seen | str]:
         return _observe(runner, [work_item(i) for i in items])
 
     def alert(scope_id: str, text: str) -> activity.Delivery:
@@ -347,7 +350,8 @@ class SessionReads:
     # Each read session as the activity record keeps it (wait-alerts R8): the pages observe
     # the record with these, in memory
     observed: dict[str, activity.Seen] = field(default_factory=dict)
-    # A runner asked here could not be loaded, refused or raised: its sessions were not read
+    # A session asked for here was not read: its runner could not be loaded, refused, raised
+    # or left it out with a cause
     failed: bool = False
 
 
@@ -377,10 +381,12 @@ def read_sessions(
 
     Never refuses and prints nothing: a runner that cannot be loaded, fails its
     preflight, lacks `SessionInspector` or raises leaves its items out of the result
-    (the board shows them `unknown`) and costs one note. *loader* is a driver's own
-    runner cache (cloud-triage p4-o2: it loads only what that driver carries); without
-    one, a mailbox runner is opened on *target*, the scope's state, where its sessions are
-    recorded (§F), read-only: reading the board never writes the mailbox (p5-r8).
+    (the board shows them `unknown`) and costs one note, as do the sessions it could not read
+    and a failed read of the notes; neither takes a status read here away.
+    *loader* is a driver's own runner cache (cloud-triage p4-o2: it loads only what that
+    driver carries); without one, a mailbox runner is opened on *target*, the scope's state,
+    where its sessions are recorded (§F), read-only: reading the board never writes the
+    mailbox (p5-r8).
     """
     by_runner = _probes(judgements, facts, prefix) if judgements.batches else {}
     if not by_runner:
@@ -425,14 +431,7 @@ def read_sessions(
                     "its sessions show unknown"
                 )
                 continue
-            seen = _observe(runner, probes)
-            observed.update(seen)
-            found = {k: v.status for k, v in seen.items()}
-            background |= {k for k, v in seen.items() if v.background}
-            if isinstance(runner, SessionNotes):
-                said.update(
-                    {k: " ".join(str(v).split()) for k, v in runner.session_notes(probes).items()}
-                )
+            got = _observe(runner, probes)
         except Exception as exc:  # noqa: BLE001 - a failed read is `unknown`, never a failed render
             failed = True
             notes.append(
@@ -440,7 +439,27 @@ def read_sessions(
                 "its sessions show unknown"
             )
             continue
-        statuses.update(found)
+        seen = {k: v for k, v in got.items() if isinstance(v, activity.Seen)}
+        observed.update(seen)
+        statuses.update({k: v.status for k, v in seen.items()})
+        background |= {k for k, v in seen.items() if v.background}
+        unread = {k: v for k, v in got.items() if isinstance(v, str)}
+        if unread:
+            failed = True
+            causes = "; ".join(sorted(set(unread.values())))
+            notes.append(
+                f"runner `{name}` could not read {len(unread)} of {len(probes)} sessions: "
+                f"{causes}; they show unknown"
+            )
+        if isinstance(runner, SessionNotes):
+            asked = [p for p in probes if p.id not in unread]
+            try:
+                noted = runner.session_notes(asked)
+                said.update({k: " ".join(str(v).split()) for k, v in noted.items()})
+            except Exception as exc:  # noqa: BLE001 - a lost note, never a failed render
+                notes.append(
+                    f"runner `{name}` could not read its blocked sessions' notes: {one_line(exc)}"
+                )
         if (
             not notes_only
             and isinstance(runner, SessionActivity)

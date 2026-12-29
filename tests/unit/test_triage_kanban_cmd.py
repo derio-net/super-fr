@@ -19,13 +19,14 @@ import pytest
 import yaml
 from fr.cli import app
 from fr.commands import triage_kanban_cmd
-from fr.commands.triage_kanban_cmd import scope_args, session_statuses, write_board
+from fr.commands.triage_kanban_cmd import read_sessions, scope_args, session_statuses, write_board
 from fr.triage import scope_config
 from fr.triage.drive_lock import LOCK_GRACE
 from fr.triage.errors import ForgeError
 from fr.triage.model import Scope, load_facts, load_judgements
 from fr.triage.scope_config import ScopeConfig, publish_board
 from fr.triage.wave_driver import WaveDriver
+from fr_dispatch.protocols import Observations, SessionObservation
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import (
@@ -197,6 +198,33 @@ def test_a_failing_runner_is_unknown_with_one_note_and_nothing_printed(
     assert "\n" not in notes[0]
     captured = capsys.readouterr()
     assert "error:" not in captured.out + captured.err
+
+
+class _OneUnread(_Inspector):
+    """b1's session is read as working, its close-out's is not; its notes read raises."""
+
+    def observe_sessions(self, items: Any) -> dict[str, SessionObservation]:
+        seen = {f"{REPO}/run/batch-b1": SessionObservation(status="working")}
+        return Observations(seen, {f"{REPO}/run/closeout-b1": "no answer in time"})
+
+    def session_notes(self, items: Any) -> dict[str, str]:
+        raise RuntimeError("the notes broke")
+
+
+def test_one_unread_session_and_a_failed_notes_read_keep_the_statuses_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2, r10: the page says what could not be read, and shows the rest."""
+    _setup(tmp_path, _dispatch_event("b1"), CLOSEOUT)
+    _use(monkeypatch, _OneUnread())
+    facts, judgements = _loaded(tmp_path)
+    reads = read_sessions(judgements, facts)
+    assert reads.statuses == {f"{REPO}/run/batch-b1": "working"}
+    assert set(reads.observed) == {f"{REPO}/run/batch-b1"}
+    assert reads.failed, "the page says how old the driver's record is"
+    unread, notes = reads.notes
+    assert "could not read 1 of 2 sessions: no answer in time" in unread
+    assert "the notes broke" in notes and "show unknown" not in notes
 
 
 def test_an_unloadable_runner_is_one_note_and_no_error(

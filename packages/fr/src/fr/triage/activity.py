@@ -144,7 +144,8 @@ class Wait(_Strict):
     Its notices (R9-R15): *sending* is the level of a notice whose intent was saved and whose
     outcome was not yet; *level* the level of the last notice whose outcome is known, with
     that outcome (*delivery*), the terminal it went to (*to*) and, unless delivered, why
-    (*why*); *alerted* the highest level the alert command ran for."""
+    (*why*); *alerted* the highest level the alert command ran for, and *alert_failure* why
+    that run failed, None when it did not."""
 
     item: str
     handle: str | None
@@ -161,6 +162,7 @@ class Wait(_Strict):
     tried_at: AwareDatetime | None = None
     alerting: Level | None = None
     alerted: Level | None = None
+    alert_failure: str | None = None
     ended_at: AwareDatetime | None = None
     ended: str | None = None
 
@@ -547,15 +549,18 @@ def given(record: Record, owed: Iterable[Owed], delivery: Delivery, now: datetim
 
 
 def alerting(
-    record: Record, owed: Iterable[Owed], state: Literal["intent", "ran", "dropped"]
+    record: Record,
+    owed: Iterable[Owed],
+    state: Literal["intent", "ran", "dropped"],
+    failure: str | None = None,
 ) -> Record:
     """*record* with the alert command's intent for *owed*, saved before it runs (R15); once
-    it `ran`, each wait's level counts as alerted; `dropped` (it never started) clears the
-    intent, so it is owed again."""
+    it `ran`, each wait's level counts as alerted, with the *failure* of that run; `dropped`
+    (it never started) clears the intent, so it is owed again."""
     levels = {(o.batch, o.wait.key): o.level for o in owed}
     updates: Mapping[str, Callable[[Level], dict[str, object]]] = {
         "intent": lambda level: {"alerting": level},
-        "ran": lambda level: {"alerted": level, "alerting": None},
+        "ran": lambda level: {"alerted": level, "alerting": None, "alert_failure": failure},
         "dropped": lambda level: {"alerting": None},
     }
 
@@ -912,9 +917,13 @@ class WaitRow:
 
 
 def _noticed(line: str, wait: Wait) -> str:
-    """*line* of *wait* with how its last notice went (R14)."""
+    """*line* of *wait* with how its last notice went (R14), and why the alert command failed
+    for that notice (R15)."""
     state = notice_state(wait)
-    return f"{line}; {state}" if state else line
+    line = f"{line}; {state}" if state else line
+    if wait.alert_failure is not None and wait.alerted == wait.level:
+        line += f"; the alert command failed: {wait.alert_failure}"
+    return line
 
 
 def wait_rows(record: Record, now: datetime) -> tuple[WaitRow, ...]:
@@ -993,7 +1002,8 @@ def breakdown(record: Record, ids: Collection[str], now: datetime) -> str:
     counts) by headline (R3), the waits last with the longest of them: `1 working, 3 wait for
     your answer, longest 17h 2m`. A batch the record lacks is `unknown`, so the groups add up.
     Open waits of batches outside *ids* (a close-out, another selection, an unread repo) are
-    named after them, never counted in."""
+    named after them, never counted in. With no session read for `STALE_AFTER` it says so: what
+    it names may be over."""
     heads = [
         headline(record.batches[b], now) if b in record.batches else Fact("unknown", "", None)
         for b in sorted(ids)
@@ -1012,10 +1022,13 @@ def breakdown(record: Record, ids: Collection[str], now: datetime) -> str:
         if batch not in ids
         for f in _wait_facts(entry, now)
     ]
-    line = ", ".join(parts)
+    said = [", ".join(parts)] if parts else []
+    read_at = record.read_at
+    if (said or outside) and read_at is not None and now - read_at > STALE_AFTER:
+        said.append(f"no session read for {age(read_at, now)}")
     if outside:
-        line += ("; " if line else "") + f"also waiting for your answer: {', '.join(outside)}"
-    return line
+        said.append(f"also waiting for your answer: {', '.join(outside)}")
+    return "; ".join(said)
 
 
 # ------------------------------------------------------------------ the file
@@ -1048,5 +1061,6 @@ def save(state_dir: Path, record: Record) -> None:
     write_text_atomic(state_dir / ACTIVITY_FILE, text + "\n", mode=0o600)
 
 
-Reader = Callable[[Iterable[Item]], Mapping[str, Seen]]
-"""How a watcher or a page reads a runner's sessions: a good read per item it could read."""
+Reader = Callable[[Iterable[Item]], Mapping[str, "Seen | str"]]
+"""How a watcher or a page reads a runner's sessions: per item a good read, or why it could
+not be read. Raising is a failed read of them all."""

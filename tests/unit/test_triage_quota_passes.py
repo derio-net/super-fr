@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from fr.cli import app
-from fr.commands import triage_batch_cmd
+from fr.commands import triage_batch_cmd, triage_cmd, triage_kanban_cmd
 from fr.triage import activity, pacing_state
 from fr.triage.model import FACTS_SCHEMA, Scope
 from fr.triage.pacing_state import PacingState
@@ -106,11 +106,13 @@ class Rig:
             raise triage_batch_cmd.ForgeReadError(self.fail_after_write.pop(0), code=2)
         return {}
 
-    def board(self) -> None:
+    def board(self) -> bool:
         self.boards += 1
+        return True
 
-    def page(self) -> None:
+    def page(self) -> bool:
         self.pages += 1
+        return True
 
     def nap(self, seconds: float) -> None:
         self.naps.append(seconds)
@@ -233,6 +235,41 @@ def test_a_quiet_pass_writes_the_pages_once_after_a_wait_opened(
 
     assert out.count("quiet: 3 probes unchanged; in flight 1 (1 wait for your answer") == 2, out
     assert (rig.boards, rig.pages) == (1, 1), "the Batches and Backlog pages, once"
+
+
+@pytest.mark.parametrize("page", ["board", "backlog"])
+def test_a_page_a_quiet_pass_could_not_write_is_written_by_the_next(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any, page: str
+) -> None:
+    """l-errors-r9: the page a wait owes stays owed until it holds the wait."""
+    real = {"board": WaveDriver._write_board, "backlog": WaveDriver._write_pages}
+    module, name = {
+        "board": (triage_kanban_cmd, "write_board"),
+        "backlog": (triage_cmd, "write_backlog"),
+    }[page]
+    real_write = getattr(module, name)
+    _pr_open(world, tmp_path)
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    rig = Rig(monkeypatch, world, Meter())
+    rig.stop_after = 3
+    _settled(tmp_path, rig)
+    _waiting(tmp_path, monkeypatch)
+    writes: list[int] = []
+
+    def write(*args: Any, **kw: Any) -> Any:
+        writes.append(1)
+        if len(writes) == 1:
+            raise OSError("no space left on device")
+        return real_write(*args, **kw)
+
+    monkeypatch.setattr(WaveDriver, "_write_board" if page == "board" else "_write_pages",
+                        real[page])  # fmt: skip
+    monkeypatch.setattr(module, name, write)
+
+    code, out = rig.drive(tmp_path)
+
+    assert out.count("quiet: 3 probes unchanged") == 3, out
+    assert len(writes) == 2, "tried again by the next pass, and once written not again"
 
 
 def test_below_the_floor_a_wait_writes_no_page(

@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from contextlib import AbstractContextManager
     from datetime import datetime
 
@@ -189,6 +189,18 @@ class SessionObservation:
     background: bool = False
 
 
+class Observations(dict[str, SessionObservation]):
+    """The observations of `observe_sessions`, with *unread*: why each item left out could not
+    be read, by item id, in the runner's own words and never in what a session shows (R17). A
+    runner that cannot say why returns a plain dict."""
+
+    def __init__(
+        self, seen: Mapping[str, SessionObservation], unread: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(seen)
+        self.unread: dict[str, str] = dict(unread or {})
+
+
 @runtime_checkable
 class SessionObserver(Protocol):
     """An optional protocol beside `Runner`, never part of it: what each session does now,
@@ -198,7 +210,8 @@ class SessionObserver(Protocol):
 
     def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation]:
         """One observation per item id. An item whose read failed is left out, so one bad
-        session hides no other; raising is a failed read of all of them."""
+        session hides no other, and `Observations.unread` says why; raising is a failed read
+        of all of them."""
         ...
 
 

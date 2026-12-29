@@ -82,10 +82,12 @@ Alert = Callable[[str, str], activity.Delivery]
 @dataclass(frozen=True)
 class RunnerAccess:
     """What the watch asks of one runner: *read* its sessions, and *alert* the scope's
-    orchestrator; each what does it, or why the runner has none."""
+    orchestrator; each what does it, or why the runner has none. *failed*: it could not be
+    loaded, which a later pass tries again; a runner that by design cannot is no failure."""
 
     read: activity.Reader | str
     alert: Alert | str
+    failed: bool = False
 
 
 LoadRunner = Callable[[str], RunnerAccess]
@@ -294,7 +296,7 @@ def seed(watch: SessionWatch, target: Path, *, prefix: str, named: Collection[st
             facts, judgements, prefix=prefix, now=watch.now(), named=named, read=False
         )
     except Exception as exc:  # noqa: BLE001 - the watch starts empty and the passes fill it
-        watch.warn(f"the batches on disk were not read at the start: {_one_line(exc)}")
+        watch.warn("seed", f"the batches on disk were not read at the start: {_one_line(exc)}")
         return
     watch.publish(published)
     watch.counted = ids
@@ -374,14 +376,16 @@ class _Job:
 @dataclass
 class _Step:
     """The next state of the record and what follows once it is saved (`_commit`): the lines to
-    say, whether it holds the running job's outcome (*settled*), whether a wait opened or ended
-    in it (*moved*), and the job whose intent it holds (*start*), to be given then."""
+    say with their kinds, whether it holds the running job's outcome (*settled*), whether a
+    wait opened or ended in it (*moved*), the job whose intent it holds (*start*), to be given
+    then, and the waits whose opening one of the lines says (*opened*)."""
 
     record: activity.Record
-    lines: list[str] = field(default_factory=list)
+    lines: list[tuple[str, str]] = field(default_factory=list)
     settled: bool = False
     moved: bool = False
     start: _Job | None = None
+    opened: set[WaitKey] = field(default_factory=set)
 
 
 def _merged(old: _RepoPub | None, new: _RepoPub) -> _RepoPub:
@@ -436,7 +440,7 @@ class SessionWatch:
         self._stopped: bool | None = None
         self._halted = False  # a thread still busy past its stop: it gives and saves nothing
         self._runners: dict[str, RunnerAccess] = {}
-        self._warned: set[str] = set()
+        self._warned: dict[str, set[str]] = {}  # operation -> the causes said since it worked
         self.pages_owed = False  # a wait opened or ended since the pages were written
         self.record, note = activity.load(target)
         if note is not None:
@@ -452,11 +456,17 @@ class SessionWatch:
     # -- the pass's side
 
     def _resolve(self, flights: Iterable[activity.Flight]) -> None:
-        """Load each runner of *flights* once, in the caller's thread (the pass's): a loader
-        may print. Every flight the watcher sees came through here."""
-        for name in {i.runner for f in flights for i in f.items if i.runner is not None}:
-            if name not in self._runners:
-                self._runners[name] = self._load(name)
+        """Load each runner of *flights* once, and again each one that could not be loaded, in
+        the caller's thread (the pass's): a loader may print. Every flight the watcher sees
+        came through here."""
+        names = {i.runner for f in flights for i in f.items if i.runner is not None}
+        failed = {name for name, access in self._runners.items() if access.failed}
+        for name in sorted((names - self._runners.keys()) | failed):
+            access = self._runners[name] = self._load(name)
+            if access.failed:
+                self.warn(f"load {name}", f"{access.read}; a later pass loads it again")
+            else:
+                self._worked(f"load {name}")
 
     def publish(self, published: activity.Published) -> None:
         """Hand the watcher the batches as the pass read them, merged per repo with what it
@@ -498,18 +508,24 @@ class SessionWatch:
         except Exception:  # noqa: BLE001, S110 - nowhere left to say it
             pass
 
-    def warn(self, cause: str) -> None:
-        if cause not in self._warned:
-            self._warned.add(cause)
+    def warn(self, what: str, cause: str) -> None:
+        """Say why the operation *what* failed, once per cause until it works (`_worked`). A
+        cause never holds what differs at each try, a temporary file's name or a count."""
+        said = self._warned.setdefault(what, set())
+        if cause not in said:
+            said.add(cause)
             self._safe_say("transient", f"session watch: {cause}")
+
+    def _worked(self, what: str) -> None:
+        self._warned.pop(what, None)
 
     def _nap(self, seconds: float) -> None:
         self._wake.wait(seconds)
         self._wake.clear()
 
     def _read(self, items: Iterable[Item]) -> dict[str, Seen]:
-        """One read per runner; a runner that cannot be loaded or fails leaves its items out
-        (unread: nothing changes for them) and the others stay."""
+        """One read per runner; a runner that cannot be loaded or fails, and a session it could
+        not read, leave their items out (unread: nothing changes for them) and the others stay."""
         by_runner: dict[str, list[Item]] = {}
         for item in items:
             if item.runner is not None:
@@ -520,9 +536,18 @@ class SessionWatch:
             if isinstance(reader, str):
                 continue  # a runner that cannot say: its sessions stay unknown
             try:
-                out.update(reader(wanted))
+                got = reader(wanted)
             except Exception as exc:  # noqa: BLE001 - one runner's failure leaves the others
-                self.warn(f"runner `{name}` could not be read: {_one_line(exc)}")
+                self.warn(f"read {name}", f"runner `{name}` could not be read: {_one_line(exc)}")
+                continue
+            self._worked(f"read {name}")
+            for item_id, seen in got.items():
+                if isinstance(seen, str):
+                    cause = f"runner `{name}` could not read {item_id}: {seen}"
+                    self.warn(f"read {item_id}", cause)
+                else:
+                    self._worked(f"read {item_id}")
+                    out[item_id] = seen
         return out
 
     def tick(self) -> bool:
@@ -541,9 +566,10 @@ class SessionWatch:
                 self._taken(taken)
                 if step.start is not None:
                     self._give(step.start)
+                self._worked("look")
                 return True
             except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
-                self.warn(f"{_one_line(exc)}; it looks again in {int(self.interval)}s")
+                self.warn("look", f"{_one_line(exc)}; it looks again in {int(self.interval)}s")
                 return False
 
     def _observe_and_plan(self, taken: Mapping[str, _RepoPub]) -> _Step:
@@ -562,34 +588,38 @@ class SessionWatch:
         now = self._now()
         record, changes = activity.observe(self.record, published, reads, now)
         job = self._job
-        lines: list[str] = []
-        said: set[WaitKey] = set()  # the changes another line says
+        lines: list[tuple[str, str]] = []
+        early: set[WaitKey] = set()  # said open and ended by a line of `_opened_first`
         settled = job is not None and job.done.is_set()
         if job is not None and settled:
             record, lines = self._settle(record, job, now)
         elif job is not None:
-            lines, said = self._opened_first(job, changes, now)
+            lines, early = self._opened_first(job, changes, now)
         start: _Job | None = None
         if self.notices and (job is None or settled) and not self._stopping.is_set():
             record, start = self._next_job(record, now)
         if start is not None and start.kind == "send":
             opened = {(c.batch, c.wait.key) for c in changes if c.how == "opened"}
             start.opened = opened & {(o.batch, o.wait.key) for o in start.owed}
-            said = said | start.opened  # each one's line is its notice's
-        lines += [wait_line(c, now) for c in changes if (c.batch, c.wait.key) not in said]
-        return _Step(record, lines, settled=settled, moved=bool(changes), start=start)
+        elsewhere = early | (start.opened if start is not None else set())  # or its notice's line
+        lines += [
+            ("wait", wait_line(c, now)) for c in changes if (c.batch, c.wait.key) not in elsewhere
+        ]
+        moved = bool(changes)
+        return _Step(record, lines, settled=settled, moved=moved, start=start, opened=early)
 
     def _commit(self, step: _Step) -> bool:
         """The one way the record moves on: save it, then take the finished job away, owe the
         pages and say the lines. Whether it did; past a stop that gave up it does nothing."""
-        if self._halted:
+        if self._halted or not self._save(step.record):
             return False
-        self._save(step.record)
         if step.settled:
             self._job = None
+        elif self._job is not None:
+            self._job.opened -= step.opened
         self.pages_owed = self.pages_owed or step.moved or bool(step.lines)
-        for line in step.lines:
-            self._safe_say("wait", line)
+        for kind, line in step.lines:
+            self._safe_say(kind, line)
         return True
 
     def _taken(self, taken: Mapping[str, _RepoPub]) -> None:
@@ -604,15 +634,13 @@ class SessionWatch:
 
     def _found_lost(self) -> None:
         """At the start: a notice's intent saved with no outcome is an unsure notice (R14); an
-        alert command's is not run again (R15). Each is said once."""
-        try:
-            record, sent, alerts = activity.lost(self.record)
-            if not sent and not alerts:
-                return
-            self._save(record)
-        except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
-            self.warn(f"the notices cut at the last stop were not read: {_one_line(exc)}")
+        alert command's is not run again (R15). Each is said once. The record goes on from
+        there even when it cannot be saved now: the next tick saves it."""
+        record, sent, alerts = activity.lost(self.record)
+        if not sent and not alerts:
             return
+        self.record = record
+        self._save(record)
         now = self._now()
         for o in sent:
             self._safe_say("wait", notice_line(o.batch, _wait_of(record, o), record, now))
@@ -629,10 +657,12 @@ class SessionWatch:
         if self._alert_command is None:
             return None
         try:
-            return self._alert_command()
+            run = self._alert_command()
         except Exception as exc:  # noqa: BLE001 - its failure is one warning (R15)
-            self.warn(f"the alert command was not read: {_one_line(exc)}")
+            self.warn("alert setting", f"the alert command was not read: {_one_line(exc)}")
             return None
+        self._worked("alert setting")
+        return run
 
     def _next_job(
         self, record: activity.Record, now: datetime
@@ -654,18 +684,17 @@ class SessionWatch:
 
     def _opened_first(
         self, job: _Job, changes: Iterable[activity.Change], now: datetime
-    ) -> tuple[list[str], set[WaitKey]]:
+    ) -> tuple[list[tuple[str, str]], set[WaitKey]]:
         """The opening line of a wait whose notice is still being sent, said now with its end
         because this tick ends it: a wait is never said to end before it was said to open."""
-        lines: list[str] = []
+        lines: list[tuple[str, str]] = []
         early: set[WaitKey] = set()
         for change in changes:
             key = (change.batch, change.wait.key)
             if change.how == "ended" and key in job.opened:
-                job.opened.discard(key)
                 early.add(key)
                 opened = replace(change, how="opened", wait=_wait_of(job.record, _owed(job, key)))
-                lines += [wait_line(opened, now), wait_line(change, now)]
+                lines += [("wait", wait_line(opened, now)), ("wait", wait_line(change, now))]
         return lines, early
 
     def _give(self, job: _Job) -> None:
@@ -676,8 +705,7 @@ class SessionWatch:
             self._execute(job)
             if self._finish(job) and job.kind == "send":  # `--once`: its alert command too
                 record, start = self._next_job(self.record, self._now())
-                if start is not None and start.kind == "alert":
-                    self._save(record)
+                if start is not None and start.kind == "alert" and self._save(record):
                     self._give(start)
             return
         job.thread = threading.Thread(
@@ -695,10 +723,23 @@ class SessionWatch:
             job.done.set()
             self._finish(job)
 
-    def _save(self, record: activity.Record) -> None:
+    def _save(self, record: activity.Record) -> bool:
+        """Save *record* and go on from it; whether it was saved. A failure is one warning per
+        cause, and the watch goes on from the record it had."""
         if self.write:
-            activity.save(self.target, record)
+            try:
+                activity.save(self.target, record)
+            except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
+                why = (exc.strerror if isinstance(exc, OSError) else None) or _one_line(exc)
+                self.warn(
+                    "save",
+                    f"{activity.ACTIVITY_FILE} could not be saved ({why}): no wait is said and "
+                    "no notice goes out until it is",
+                )
+                return False
+            self._worked("save")
         self.record = record
+        return True
 
     def _execute(self, job: _Job) -> None:
         """Send the message, or run the alert command; never raises, and wakes the watcher."""
@@ -755,20 +796,28 @@ class SessionWatch:
 
     def _settle(
         self, record: activity.Record, job: _Job, now: datetime
-    ) -> tuple[activity.Record, list[str]]:
+    ) -> tuple[activity.Record, list[tuple[str, str]]]:
         """*record* with *job*'s outcome, and its lines: one per wait sent to, except an
-        undelivered one whose level and reason were said already (R14); a failed alert command
-        is one warning per cause (R15)."""
+        undelivered one whose level and reason were said already (R14). An alert command that
+        ran and failed is one warning that names each wait and level it ran for (R15); one
+        that did not start is owed again, and one warning per cause."""
         if job.kind == "alert":
-            record = activity.alerting(record, job.owed, "ran" if job.ran else "dropped")
-            if job.failure:
-                self.warn(f"the alert command failed: {job.failure}")
-            return record, []
+            state: Literal["ran", "dropped"] = "ran" if job.ran else "dropped"
+            record = activity.alerting(record, job.owed, state, job.failure)
+            if not job.ran:
+                self.warn("alert start", f"the alert command did not run: {job.failure}")
+                return record, []
+            self._worked("alert start")
+            if job.failure is None:
+                return record, []
+            waits = ", ".join(f"{o.batch} ({o.level})" for o in job.owed)
+            failed = f"session watch: the alert command failed for {waits}: {job.failure}"
+            return record, [("transient", failed)]
         delivery = job.delivery or activity.Delivery("uncertain", "the notice gave no outcome")
         before = {(b, w.key): w for b, e in record.batches.items() for w in e.waits}
         record = activity.given(record, job.owed, delivery, now)
         gone = activity.given(job.record, job.owed, delivery, now)  # a batch that left
-        lines = []
+        lines: list[tuple[str, str]] = []
         for o in job.owed:
             key = (o.batch, o.wait.key)
             old = before.get(key)
@@ -781,7 +830,8 @@ class SessionWatch:
             shown = gone if left else record
             wait = _wait_of(shown, o)
             opened = key in job.opened
-            lines.append(notice_line(o.batch, wait, shown, now, opened, delivery.note, left))
+            line = notice_line(o.batch, wait, shown, now, opened, delivery.note, left)
+            lines.append(("wait", line))
         return record, lines
 
     def _finish(self, job: _Job) -> bool:
@@ -798,9 +848,15 @@ class SessionWatch:
                 self._stopping.wait(self.interval)
 
     def start(self) -> None:
-        """Tick every `interval` seconds in a thread, until `stop`."""
+        """Tick every `interval` seconds in a thread, until `stop`. When it cannot start the
+        driver runs on, and each pass's summary looks once (`breakdown`), as with `--once`."""
         self._thread = threading.Thread(target=self._run, name="fr-session-watch", daemon=True)
-        self._thread.start()
+        try:
+            self._thread.start()
+        except RuntimeError as exc:
+            self._thread = None
+            why = f"its thread did not start ({_one_line(exc)})"
+            self.warn("thread", f"{why}: it looks once per pass")
 
     def stop(self) -> bool:
         """Stop the thread, waiting up to `stop_limit` for a tick in progress; whether it
@@ -829,7 +885,7 @@ class SessionWatch:
             try:
                 self._finish(job)
             except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
-                self.warn(f"the last notice's outcome was not saved: {_one_line(exc)}")
+                self.warn("stop", f"the last notice's outcome was not saved: {_one_line(exc)}")
         return True
 
     def _abandon(self, what: str) -> bool:

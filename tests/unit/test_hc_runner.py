@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr_dispatch.protocols import Observations
 from fr_dispatch.registry import runner_units
 from fr_dispatch.testing import check_constructible, check_run_unit_contract, run_item
 from fr_herdr import _hc, hc_session, managed
@@ -1376,6 +1377,30 @@ def test_an_item_whose_read_fails_is_left_out_and_the_others_stay(hc: FakeHc) ->
     _put(hc, fine, "omp-working.json")
     seen = HerdrCoreRunner().observe_sessions([broken, fine])
     assert set(seen) == {fine.id}
+    assert isinstance(seen, Observations) and seen.unread == {broken.id: "hc error timeout"}
+
+
+@pytest.mark.parametrize(
+    ("under", "why"),
+    [
+        (FileNotFoundError(2, "No such file or directory", "hc"), "hc is not on PATH"),
+        (subprocess.TimeoutExpired(["hc"], 60), "no answer in time"),
+    ],
+)
+def test_no_session_read_at_all_is_a_failed_read_with_its_cause(
+    monkeypatch: pytest.MonkeyPatch, under: Exception, why: str
+) -> None:
+    """l-errors-r2: hc is down or missing; the caller hears it, in words of fr's own."""
+    text = _fixture("omp-blocked-question.json")["status"]["msg"]
+
+    def down(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        raise _hc.HcError(f"hc {args[0]} failed: {text}") from under
+
+    monkeypatch.setattr(_hc, "_run_hc", down)
+    with pytest.raises(_hc.HcError) as failed:
+        HerdrCoreRunner().observe_sessions([_item(), _item(run_id="batch-b")])
+    assert str(failed.value) == why
+    assert HerdrCoreRunner().observe_sessions([]) == {}
 
 
 def test_the_question_text_appears_nowhere_in_an_observation(hc: FakeHc) -> None:

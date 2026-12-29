@@ -359,7 +359,9 @@ def test_no_good_read_for_five_minutes_makes_a_sessions_facts_unknown_but_keeps_
     (fact,) = act.activities(record.batches["a"], _at(17 * 60))
     line = act.fact_line(fact, _at(17 * 60))
     assert line == "unknown, age unknown, last seen 2026-12-29 10:00 UTC"  # another day
-    assert act.breakdown(record, {"a"}, _at(17 * 60)) == "1 unknown"
+    assert act.breakdown(record, {"a"}, _at(5)) == "1 working"
+    assert act.breakdown(record, {"a"}, _at(17 * 60)) == "1 unknown; no session read for 17h 0m"
+    assert act.breakdown(record, set(), _at(17 * 60)) == ""  # nothing in flight to read
     assert record.read_at == T0  # the last good read, not the last tick
     assert act.status_lines(record, _at(17 * 60))[0] == "sessions: last read 17h 0m ago"
 
@@ -367,6 +369,12 @@ def test_no_good_read_for_five_minutes_makes_a_sessions_facts_unknown_but_keeps_
     waiting, _ = _observe(waiting, {}, _at(6))
     fact = act.headline(waiting.batches["a"], _at(6))
     assert act.fact_line(fact, _at(6)) == "waits for your answer (question) 6m, last seen 10:00 UTC"
+    assert act.breakdown(waiting, {"a"}, _at(6)) == (  # l-errors-r7: the wait may be answered
+        "1 wait for your answer, longest 6m; no session read for 6m"
+    )
+    assert act.breakdown(waiting, set(), _at(6)) == (
+        "no session read for 6m; also waiting for your answer: a 6m"
+    )
 
 
 def test_a_good_read_keeps_a_session_current_and_moves_read_at() -> None:
