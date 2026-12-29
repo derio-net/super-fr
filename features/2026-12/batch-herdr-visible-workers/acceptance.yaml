@@ -116,8 +116,9 @@ rows:
     origin:
     - spec:2026-12-batch-herdr-visible-workers#R15
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: ci
+    notes: docs/herdr-control-sessions.md (Workers in Herdr tabs) and packages/fr-herdr/README.md;
+      fr docs check in CI (docs-check)
     verify: none
     issues:
     - derio-net/super-fr#2290
