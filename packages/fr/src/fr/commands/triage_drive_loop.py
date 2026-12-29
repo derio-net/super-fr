@@ -606,9 +606,10 @@ def _watch_say(kind: str, line: str) -> None:
 
 
 def _notices(scope: Scope, target: Path) -> tuple[str | None, Any]:
-    """The scope id a notice names and the scope's `alert` command (wait-alerts R9-R15): no
-    scope id is no notice, an unreadable `scope.yaml` no alert command, each with a warning."""
-    from fr.triage.errors import ConfigError
+    """The scope id a notice names and the scope's `alert` command (wait-alerts R9-R15), read
+    from `scope.yaml` for each notice as `publish` is, so a command added while the driver runs
+    counts. No scope id is no notice, with a warning; a `scope.yaml` that cannot be read is no
+    command, one warning per cause (the watch's), naming no value of the file."""
     from fr.triage.scope_config import load_scope_config, run_alert, scope_id
 
     try:
@@ -616,18 +617,21 @@ def _notices(scope: Scope, target: Path) -> tuple[str | None, Any]:
     except TriageError as exc:
         _watch_say("transient", f"session watch: no notices, the scope has no id here: {exc}")
         return None, None
-    try:
-        config = load_scope_config(target)
-    except (ConfigError, TriageError) as exc:
-        _watch_say("transient", f"session watch: the alert command was not read: {exc}")
-        return sid, None
-    if not config.alert:
-        return sid, None
 
-    def alert(level: str, count: int, text: str) -> str | None:
-        return run_alert(scope, config, target, level=level, count=count, text=text)
+    def alert_command() -> Any:
+        try:
+            config = load_scope_config(target)
+        except TriageError as exc:  # its text may quote the file: a value may be a secret
+            raise TriageError(f"{target / 'scope.yaml'} is not usable") from exc
+        if not config.alert:
+            return None
 
-    return sid, alert
+        def run(level: str, count: int, text: str) -> str | None:
+            return run_alert(scope, config, target, level=level, count=count, text=text)
+
+        return run
+
+    return sid, alert_command
 
 
 def _session_watch(driver: WaveDriver, target: Path, yes: bool) -> SessionWatch:

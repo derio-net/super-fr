@@ -1891,6 +1891,22 @@ def run_this_fr(args: list[str], cwd: Path, *, terminal: bool = False) -> tuple[
     return code, "" if terminal else out
 
 
+def run_alert_command(argv: list[str], cwd: Path, timeout: float) -> str | None:
+    """Run the scope's `alert` argument list as `run_publish` does (spec
+    2026-12-batch-operator-wait-alerts R15). None when it exited 0, else its cause naming the
+    program and its exit code, or that it timed out or could not start: never an argument,
+    which may hold a secret, nor the command's output, since the cause reaches `drive.log` and
+    the Batches page. Never raises."""
+    name = Path(argv[0]).name
+    try:
+        code, _ = _run(argv, cwd, timeout=timeout, coded=True)
+    except GitError as exc:
+        if exc.output and exc.output.startswith("timed out"):
+            return f"{name} timed out after {timeout:g}s"
+        return f"{name} could not be started"
+    return None if code == 0 else f"{name} exited {code}"
+
+
 def run_publish(argv: list[str], cwd: Path, timeout: float) -> str | None:
     """Run the scope's `publish` argument list as is, with no shell (triage-claims R14), in
     *cwd* (the scope's state directory), inheriting the caller's full environment. None

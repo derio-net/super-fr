@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from fr.forgeapi import ForgeApi
 from fr.isolation.types import _home
 from fr.triage.errors import ConfigError, TriageError
-from fr.triage.gitseam import run_publish
+from fr.triage.gitseam import run_alert_command, run_publish
 from fr.triage.model import Scope
 
 PUBLISH_TIMEOUT = 120.0  # seconds; tests shorten it
@@ -230,9 +230,10 @@ def run_alert(
     As `publish`, the argument list runs with no shell, in the scope's state directory, with
     `{level}` (`new`, `reminder`, `escalation`), `{count}`, `{text}` (the notice) and
     `{scope_id}` substituted inside each word in one pass. It is killed after
-    `ALERT_TIMEOUT` seconds."""
+    `ALERT_TIMEOUT` seconds. Its cause names the program and its exit code or timeout only:
+    an argument may hold a secret, and the cause reaches `drive.log`."""
     if not config.alert:
         return None
     values = {"level": level, "count": str(count), "text": text, "scope_id": scope_id(scope)}
     argv = [_ALERT_PLACEHOLDER.sub(lambda m: values[m.group(1)], word) for word in config.alert]
-    return run_publish(argv, state_dir, ALERT_TIMEOUT)
+    return run_alert_command(argv, state_dir, ALERT_TIMEOUT)

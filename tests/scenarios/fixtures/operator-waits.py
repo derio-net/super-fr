@@ -343,7 +343,7 @@ class Notices:
             self.state_dir, self.now, None,
             lambda name: triage_kanban_cmd.session_reader(name), self.say, scope_id=self.scope_id,
             load_alerter=lambda name: triage_kanban_cmd.orchestrator_alerter(name),
-            alert_command=self.alert, **kw,
+            alert_command=lambda: self.alert, **kw,
         )  # fmt: skip
 
     def restart(self) -> object:

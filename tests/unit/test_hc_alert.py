@@ -444,3 +444,78 @@ def test_the_herdr_core_runner_alerts_through_hc_alert(
     runner = HerdrCoreRunner()
     assert isinstance(runner, OrchestratorAlerter)
     assert runner.alert_orchestrator(SCOPE, TEXT).outcome == "delivered"
+
+
+# --- review p2-r4, r7, r8, r9 -------------------------------------------------------------------
+
+
+def test_a_draft_that_ends_in_a_pasted_rule_is_never_an_empty_box() -> None:
+    """p2-r4: only a rule from column 0 across the full width, directly above the status
+    line, borders the box."""
+    lines = _screen("omp-draft-box.txt").splitlines()
+    at = next(i for i, line in enumerate(lines) if line.strip() == "my draft")
+    width = max(len(line.rstrip()) for line in lines)
+    pasted = [*lines[: at + 1], " " + "─" * (width - 1), "", *lines[at + 1 :]]
+    assert hc_session.input_empty("omp", "\n".join(pasted)) is not True
+    no_status = [*lines[: at + 1], *lines[at + 1 :][:-1]]  # no status line below the box
+    assert hc_session.input_empty("omp", "\n".join(no_status)) is None
+
+
+def test_a_labelled_terminal_that_cannot_be_read_is_undelivered_never_skipped(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r7: only a finished or missing labelled terminal is passed over."""
+    hc.add("t5", "omp-done.json", screen="omp-done.txt", fr_orchestrator=SCOPE)
+    hc.add("t6", "omp-done.json", screen="omp-done.txt", fr_orchestrator=SCOPE)
+    hc.add("t9", "omp-done.json", screen="omp-done.txt")
+    _own(monkeypatch, "t9")
+    real = hc.__call__
+
+    def times_out(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        if args[:2] == ["get", "t6"]:
+            raise _hc.HcError("hc get t6 timed out", "internal")
+        return real(args, timeout=timeout)
+
+    monkeypatch.setattr(_hc, "_run_hc", times_out)
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert got.outcome == "undelivered" and not hc.sends()
+    assert got.reason is not None and "t6" in got.reason
+
+
+def test_a_finished_labelled_terminal_is_passed_over(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hc.add("t5", "finished.json", fr_orchestrator=SCOPE)
+    hc.add("t6", "omp-done.json", screen="omp-done.txt", fr_orchestrator=SCOPE)
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert (got.outcome, got.terminal, got.note) == ("delivered", "t6", None)
+
+
+@pytest.mark.parametrize(
+    ("capture", "screen", "setting"),
+    [
+        ("omp-done.json", "omp-prediction.txt", "composer.predictions: false"),
+        ("claude-done-or-idle.json", "claude-suggestion.txt", "promptSuggestionEnabled: false"),
+    ],
+)
+def test_text_in_the_box_names_the_setting_that_turns_predictions_off(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch, capture: str, screen: str, setting: str
+) -> None:
+    """p2-r8."""
+    hc.add("t9", capture, screen=screen)
+    _own(monkeypatch, "t9")
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert got.outcome == "undelivered" and got.reason is not None and setting in got.reason
+
+
+@pytest.mark.parametrize("parent", ["missing", "shell"])
+def test_no_valid_target_names_no_terminal(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch, parent: str
+) -> None:
+    """p2-r9: a terminal that is gone, or runs no coding agent, is no orchestrator."""
+    hc.add("t9", "shell.json", parent="t5")
+    if parent == "shell":
+        hc.add("t5", "shell.json")
+    _own(monkeypatch, "t9")
+    got = hc_alert.alert(SCOPE, TEXT)
+    assert (got.outcome, got.terminal) == ("undelivered", None)

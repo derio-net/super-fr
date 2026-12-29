@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -157,6 +157,8 @@ class Wait(_Strict):
     to: str | None = None
     why: str | None = None
     sending: Level | None = None
+    tried_at: AwareDatetime | None = None
+    alerting: Level | None = None
     alerted: Level | None = None
     ended_at: AwareDatetime | None = None
     ended: str | None = None
@@ -436,8 +438,8 @@ def _rank(level: Level | None) -> int:
 
 
 def reached(wait: Wait, now: datetime) -> Level:
-    """The highest level *wait* has reached at *now*."""
-    age_now = now - wait.start
+    """The highest level *wait* has reached at *now*; a clock behind the wait's start is age 0."""
+    age_now = max(now - wait.start, timedelta(0))
     return [level for level in LEVELS if age_now >= LEVEL_AFTER[level]][-1]
 
 
@@ -469,22 +471,26 @@ def alert_owed(wait: Wait, level: Level, outcome: Outcome | None) -> bool:
     return wanted and _rank(wait.alerted) < _rank(level)
 
 
-def due(record: Record, now: datetime) -> tuple[Owed, ...]:
+def due(record: Record, now: datetime, retry_after: timedelta = timedelta(0)) -> tuple[Owed, ...]:
     """The one rule that a notice is owed (R9, R10, R14): per open wait, the highest level it
-    reached that no notice was given at, or the level of one that did not arrive (tried again
-    until it does, a higher level replaces it or the wait ends). An unsure notice is never sent
-    again at its level; one in flight (`sending`) owes nothing. The alert command of an unsure
-    notice found again is owed on its own."""
+    reached that no notice was given at, at once; or the level of one that did not arrive, tried
+    again *retry_after* its last try, until it arrives, a higher level replaces it or the wait
+    ends. An unsure notice is never sent again at its level; one in flight (`sending`, or its
+    alert command, `alerting`) owes nothing. The alert command of a notice whose outcome is
+    known is owed on its own (`send=False`)."""
     owed = []
     for batch, entry in sorted(record.batches.items()):
         for wait in open_waits(entry):
-            if wait.sending is not None:
+            if wait.sending is not None or wait.alerting is not None:
                 continue
             level = reached(wait, now)
             if _rank(level) > _rank(wait.level):
                 owed.append(Owed(batch, wait, level))
             elif wait.level is not None and wait.delivery == "undelivered":
-                owed.append(Owed(batch, wait, wait.level))
+                if wait.tried_at is None or now - wait.tried_at >= retry_after:
+                    owed.append(Owed(batch, wait, wait.level))
+                elif alert_owed(wait, wait.level, wait.delivery):
+                    owed.append(Owed(batch, wait, wait.level, send=False))
             elif wait.level is not None and alert_owed(wait, wait.level, wait.delivery):
                 owed.append(Owed(batch, wait, wait.level, send=False))
     return tuple(owed)
@@ -509,50 +515,72 @@ def intend(record: Record, owed: Iterable[Owed]) -> Record:
     )
 
 
-def given(
-    record: Record,
-    owed: Iterable[Owed],
-    delivery: Delivery | None,
-    alerted: Collection[tuple[str, tuple[object, ...]]],
-) -> Record:
+def given(record: Record, owed: Iterable[Owed], delivery: Delivery, now: datetime) -> Record:
     """*record* once a notice's outcome is known: each wait sent to (*owed* with `send`) takes
-    the level, the outcome, the terminal and why; each of *alerted* (batch, wait key) the
-    level its alert command ran for. The orchestrator is the delivery's."""
+    the level, the outcome, the terminal, why, and when it was tried. The orchestrator is the
+    delivery's terminal, a valid target only; without one, why there is none."""
     owed = tuple(owed)
     sent = {(o.batch, o.wait.key): o.level for o in owed if o.send}
-    ran = {(o.batch, o.wait.key): o.level for o in owed if (o.batch, o.wait.key) in alerted}
-
-    def change(batch: str, wait: Wait) -> Wait:
-        key = (batch, wait.key)
-        update: dict[str, object] = {}
-        if key in sent and delivery is not None:
-            delivered = delivery.outcome == "delivered"
-            update = {
-                "level": sent[key], "delivery": delivery.outcome, "to": delivery.terminal,
-                "why": None if delivered else delivery.reason, "sending": None,
-            }  # fmt: skip
-        if key in ran:
-            update["alerted"] = ran[key]
-        return wait.model_copy(update=update) if update else wait
-
-    record = _with_waits(record, change)
-    if delivery is None or not sent or delivery.reason == LOST_INTENT:
+    delivered = delivery.outcome == "delivered"
+    update = {
+        "delivery": delivery.outcome, "to": delivery.terminal, "sending": None,
+        "why": None if delivered else delivery.reason, "tried_at": now,
+    }  # fmt: skip
+    record = _with_waits(
+        record,
+        lambda b, w: (
+            w.model_copy(update={**update, "level": sent[b, w.key]}) if (b, w.key) in sent else w
+        ),
+    )
+    if not sent or delivery.reason == LOST_INTENT:
         return record
     note = delivery.note if delivery.terminal else (delivery.reason or delivery.note)
     return record.model_copy(update={"orchestrator": delivery.terminal, "orchestrator_note": note})
 
 
-def lost(record: Record) -> tuple[Record, tuple[Owed, ...]]:
-    """A saved intent with no outcome (the driver died between the two): that notice is
-    unsure and never sent again at its level (R14)."""
-    found = tuple(
+def alerting(
+    record: Record, owed: Iterable[Owed], state: Literal["intent", "ran", "dropped"]
+) -> Record:
+    """*record* with the alert command's intent for *owed*, saved before it runs (R15); once
+    it `ran`, each wait's level counts as alerted; `dropped` (it never started) clears the
+    intent, so it is owed again."""
+    levels = {(o.batch, o.wait.key): o.level for o in owed}
+    updates: Mapping[str, Callable[[Level], dict[str, object]]] = {
+        "intent": lambda level: {"alerting": level},
+        "ran": lambda level: {"alerted": level, "alerting": None},
+        "dropped": lambda level: {"alerting": None},
+    }
+
+    def change(batch: str, wait: Wait) -> Wait:
+        level = levels.get((batch, wait.key))
+        return wait if level is None else wait.model_copy(update=updates[state](level))
+
+    return _with_waits(record, change)
+
+
+def lost(record: Record) -> tuple[Record, tuple[Owed, ...], tuple[Owed, ...]]:
+    """Intents with no outcome (the driver died or its stop gave up in between): a notice is
+    unsure and never sent again at its level (R14); an alert command is not run again (R15).
+    Returns the record, the cut notices and the cut alert commands."""
+    sent = tuple(
         Owed(batch, wait, wait.sending)
         for batch, entry in sorted(record.batches.items())
         for wait in entry.waits
         if wait.sending is not None
     )
-    unsure = Delivery("uncertain", LOST_INTENT)
-    return given(record, found, unsure, ()), found
+    alerts = tuple(
+        Owed(batch, wait, wait.alerting, send=False)
+        for batch, entry in sorted(record.batches.items())
+        for wait in entry.waits
+        if wait.alerting is not None
+    )
+    record = given(record, sent, Delivery("uncertain", LOST_INTENT), _never(record))
+    return alerting(record, alerts, "ran"), sent, alerts
+
+
+def _never(record: Record) -> datetime:
+    """The try time of a notice the driver lost: its last observation."""
+    return record.observed_at or datetime.min.replace(tzinfo=UTC)
 
 
 _NEXT: Mapping[Level, str] = {
@@ -593,8 +621,9 @@ def notice_text(scope_id: str, owed: Iterable[Owed], record: Record, now: dateti
 
 def notice_state(wait: Wait) -> str | None:
     """How *wait*'s last notice went, as the row, the card and `drive status` show it (R14);
-    None before any notice."""
-    if wait.sending is not None:
+    None before any notice. While a notice that did not arrive is tried again, its reason."""
+    retry = wait.delivery == "undelivered" and wait.level == wait.sending
+    if wait.sending is not None and not retry:
         return f"{wait.sending} notice being sent"
     if wait.level is None or wait.delivery is None:
         return None
@@ -895,14 +924,14 @@ def card_lines(record: Record, now: datetime) -> dict[str, str]:
     }
 
 
-def orchestrator_line(record: Record) -> str | None:
-    """The orchestrator of the last notice, or why there was none (R14); None before any."""
+def orchestrator_line(record: Record) -> str:
+    """The orchestrator of the last notice, or why there was none (R14)."""
     if record.orchestrator is not None:
         line = f"orchestrator: terminal {record.orchestrator}"
         return line + (f" ({record.orchestrator_note})" if record.orchestrator_note else "")
     if record.orchestrator_note is not None:
         return f"orchestrator: none ({record.orchestrator_note})"
-    return None
+    return "orchestrator: not looked up yet"
 
 
 def status_lines(record: Record, now: datetime) -> list[str]:
@@ -912,9 +941,7 @@ def status_lines(record: Record, now: datetime) -> list[str]:
         return ["sessions: no record of them on this host"]
     when = "never" if record.read_at is None else f"{age(record.read_at, now)} ago"
     out = [f"sessions: last read {when}"]
-    orchestrator = orchestrator_line(record)
-    if orchestrator is not None:
-        out.append(orchestrator)
+    out.append(orchestrator_line(record))
     for batch, entry in sorted(record.batches.items()):
         out.append(f"  {batch} ({', '.join(entry.flight.issues)})")
         for fact in activities(entry, now):

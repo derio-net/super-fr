@@ -119,6 +119,7 @@ def test_an_expired_lease_on_another_host_is_no_driver(tmp_path: Path) -> None:
 ITEM = "example-org/widgets/run/batch-b1"
 SESSION_LINES = (
     "sessions: last read 2m ago\n"
+    "orchestrator: not looked up yet\n"  # wait-alerts p2-r9: before the first notice
     "  b1 (example-org/widgets#4)\n"
     '    waits for your answer (question) 9m; tab "drive-wave-2 / batch-b1"; '
     "reach it: hc attach t3\n"
@@ -351,3 +352,10 @@ def test_a_closed_pipe_ends_log_follow_quietly(
     monkeypatch.setattr(triage_drive_cmd, "_quiet_stdout", lambda: None)
     result = _log(tmp_path, "-f")
     assert result.exit_code == 0, result.output
+
+
+def test_status_names_the_settings_a_notice_needs(tmp_path: Path) -> None:
+    """Review p2-r8: predictions hold notices back; the settings and `alert` are named."""
+    output = _status(tmp_path).output
+    assert "composer.predictions: false" in output and "promptSuggestionEnabled: false" in output
+    assert "set `alert` in scope.yaml" in output

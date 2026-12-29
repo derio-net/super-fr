@@ -991,7 +991,9 @@ def _sessions_lines(target: Path, drives_elsewhere: str | None, sid: str) -> Non
 
     console.print(
         f"notices: to the terminal labelled fr_orchestrator={sid} "
-        f"(`hc label <terminal> fr_orchestrator={sid}`)",
+        f"(`hc label <terminal> fr_orchestrator={sid}`); a notice waits while the orchestrator's "
+        "box shows a prediction: turn it off (omp `composer.predictions: false`, Claude Code "
+        "`promptSuggestionEnabled: false`), and set `alert` in scope.yaml",
         markup=False, soft_wrap=True,
     )  # fmt: skip
     if drives_elsewhere is not None:

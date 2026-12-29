@@ -205,3 +205,14 @@ def test_the_alert_command_has_20_seconds_and_says_why_it_failed(
     slow = ScopeConfig(alert=[sys.executable, "-c", "import time; time.sleep(30)"])
     cause = scope_config.run_alert(REPO, slow, tmp_path, level="new", count=1, text="x")
     assert cause and "timed out" in cause
+
+
+def test_a_failed_alert_command_names_its_program_and_exit_only(home: Path, tmp_path: Path) -> None:
+    """Review p2-r6: an argument may hold a secret, and the cause reaches drive.log."""
+    import sys
+
+    secret = "https://hooks.example/T0/SECRETTOKEN"
+    code = "import sys; print(sys.argv[1]); sys.stderr.write(sys.argv[1]); sys.exit(3)"
+    config = ScopeConfig(alert=[sys.executable, "-c", code, secret, "{text}"])
+    cause = scope_config.run_alert(REPO, config, tmp_path, level="new", count=1, text="the notice")
+    assert cause == f"{Path(sys.executable).name} exited 3"

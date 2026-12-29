@@ -67,7 +67,7 @@ def _watch(
     clock, said = clock or Clock(), Said()
     watch = SessionWatch(
         tmp_path, clock, clock.sleep, lambda name: hc, said, scope_id=SCOPE,
-        load_alerter=lambda name: orch, alert_command=alert, **kw,
+        load_alerter=lambda name: orch, alert_command=lambda: alert, **kw,
     )  # fmt: skip
     return watch, clock, said
 
@@ -543,3 +543,180 @@ def test_two_labelled_orchestrators_are_said_with_each_notice(tmp_path: Path) ->
     watch.tick()
     assert all(line.endswith(f"delivered to t7 ({note})") for line in said.kinds("wait"))
     assert act.status_lines(watch.record, clock.now)[1] == f"orchestrator: terminal t7 ({note})"
+
+
+# ------------------------------------------------------------------ review p2-r1 .. p2-r13
+
+
+def test_an_undelivered_notice_is_tried_again_only_an_interval_later_in_the_thread(
+    tmp_path: Path,
+) -> None:
+    """p2-r1: the sender's wake settles the outcome, but the retry waits `interval`."""
+    from datetime import UTC, datetime
+
+    lost = act.Delivery("undelivered", "a draft is in the input box of terminal t5", "t5")
+    orch = Orchestrator(lost)
+    said = Said()
+    watch = SessionWatch(
+        tmp_path, lambda: datetime.now(UTC), None, lambda name: Runner({ITEM_A: _asks()}), said,
+        scope_id=SCOPE, load_alerter=lambda name: orch, interval=0.3,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+    threading.Event().wait(1.2)
+    assert watch.stop()
+    assert 2 <= len(orch.texts) <= 6, len(orch.texts)  # about one try each 0.3 s, not thousands
+    (row,) = act.wait_rows(act.load(tmp_path)[0], datetime.now(UTC))
+    assert "notice undelivered: a draft" in row.text  # never "being sent" in between
+
+
+def test_a_kill_during_the_alert_command_keeps_the_undelivered_notice_and_runs_it_once(
+    tmp_path: Path,
+) -> None:
+    """p2-r3: the delivery is saved, then the alert's intent, then the command runs."""
+    lost = act.Delivery("undelivered", "a draft is in the input box of terminal t5", "t5")
+
+    class Dies(AlertCommand):
+        def __call__(self, level: act.Level, count: int, text: str) -> str | None:
+            super().__call__(level, count, text)
+            raise KeyboardInterrupt
+
+    hc, dies = Runner({ITEM_A: _asks(T0 - timedelta(minutes=16))}), Dies()
+    watch, clock, _ = _watch(tmp_path, hc, Orchestrator(lost), alert=dies)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    with pytest.raises(KeyboardInterrupt):
+        watch.tick()
+    (wait,) = act.load(tmp_path)[0].batches["a"].waits
+    assert (wait.delivery, wait.level, wait.alerting) == ("undelivered", "escalation", "escalation")
+    alert, orch = AlertCommand(), Orchestrator()
+    again, _, said = _watch(tmp_path, hc, orch, clock=clock, alert=alert)
+    assert [x for x in said.kinds("wait") if "cut at the last stop" in x] != []
+    clock.sleep(15)
+    again.tick()
+    again.tick()
+    assert len(orch.texts) == 1  # the undelivered notice is tried again and arrives
+    assert alert.runs == [] and len(dies.runs) == 1  # the alert command never runs twice
+    assert len([x for x in said.kinds("wait") if "cut at the last stop" in x]) == 1
+
+
+def test_a_wait_that_ends_during_its_first_send_is_said_open_before_it_ends(
+    tmp_path: Path,
+) -> None:
+    """p2-r5."""
+    entered, release = threading.Event(), threading.Event()
+
+    class Holds(Orchestrator):
+        def __call__(self, scope_id: str, text: str) -> act.Delivery:
+            entered.set()
+            release.wait(5)
+            return DELIVERED
+
+    hc = Runner({ITEM_A: _asks()})
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, None, lambda name: hc, said, scope_id=SCOPE,
+        load_alerter=lambda name: Holds(), interval=0.01,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+    assert entered.wait(5)
+    hc.answers[ITEM_A] = act.Seen(status="working", changed_at=T0)
+    assert _until(lambda: any("wait ended" in x for x in said.kinds("wait")))
+    release.set()
+    assert _until(lambda: any("delivered to t5" in x for x in said.kinds("wait")))
+    assert watch.stop()
+    lines = said.kinds("wait")
+    assert lines[0].startswith("wait: a") and lines[1].startswith("wait ended: a"), lines
+    assert lines[2].startswith("notice for a wait that ended: a"), lines
+
+
+def test_a_sender_thread_that_cannot_start_is_an_undelivered_notice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r10: nothing is pending forever, and the stop does not raise."""
+    real = threading.Thread.start
+
+    def start(self: threading.Thread) -> None:
+        if self.name == "fr-session-notice" and not getattr(start, "done", False):
+            start.done = True  # type: ignore[attr-defined]
+            raise RuntimeError("can't start new thread")
+        real(self)
+
+    monkeypatch.setattr(threading.Thread, "start", start)
+    from datetime import UTC, datetime
+
+    orch, said = Orchestrator(), Said()
+    watch = SessionWatch(
+        tmp_path, lambda: datetime.now(UTC), None, lambda name: Runner({ITEM_A: _asks()}),
+        said, scope_id=SCOPE, load_alerter=lambda name: orch, interval=0.05,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+    assert _until(lambda: len(orch.texts) == 1)  # tried again, in a thread that started
+    assert watch.stop()
+    assert "its thread did not start" in said.kinds("wait")[0]
+
+
+def test_a_clock_behind_a_waits_start_gives_the_first_level(tmp_path: Path) -> None:
+    """p2-r11."""
+    hc, orch = Runner({ITEM_A: _asks(T0 + timedelta(seconds=6))}), Orchestrator()
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    assert watch.tick()
+    assert "question, 0m, reminder at 5m." in orch.texts[0]
+    wait = watch.record.batches["a"].waits[0]
+    assert act.reached(wait, wait.start - timedelta(seconds=6)) == "new"
+
+
+def test_no_notice_starts_once_the_stop_was_asked_for(tmp_path: Path) -> None:
+    """p2-r12: a stop during a tick's read gives nothing more; the next start gives it."""
+    orch = Orchestrator()
+    holder: list[SessionWatch] = []
+
+    def reads(items: Iterable[act.Item]) -> Mapping[str, act.Seen]:
+        holder[0].stop()
+        return {ITEM_A: _asks()}
+
+    clock = Clock()
+    watch = SessionWatch(
+        tmp_path, clock, clock.sleep, lambda name: reads, Said(), scope_id=SCOPE,
+        load_alerter=lambda name: orch,
+    )  # fmt: skip
+    holder.append(watch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    assert watch.tick()
+    assert orch.texts == []
+
+
+def test_with_no_alert_command_no_level_counts_as_alerted_and_a_later_one_runs(
+    tmp_path: Path,
+) -> None:
+    """p2-r13: the command is read for each notice; a broken one is one warning."""
+    lost = act.Delivery("undelivered", "no live terminal is labelled fr_orchestrator", None)
+    hc, alert = Runner({ITEM_A: _asks(T0 - timedelta(minutes=16))}), AlertCommand()
+    command: list[Any] = [None]
+
+    def loader() -> Any:
+        if isinstance(command[0], Exception):
+            raise command[0]
+        return command[0]
+
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, clock.sleep, lambda name: hc, said, scope_id=SCOPE,
+        load_alerter=lambda name: Orchestrator(lost), alert_command=loader,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    assert watch.record.batches["a"].waits[0].alerted is None
+    command[0] = RuntimeError("/state/scope.yaml is not usable")
+    for _ in range(2):
+        clock.sleep(15)
+        watch.tick()
+    assert said.kinds("transient") == [
+        "session watch: the alert command was not read: /state/scope.yaml is not usable"
+    ]
+    command[0] = alert
+    clock.sleep(15)
+    watch.tick()
+    assert [run[:2] for run in alert.runs] == [("escalation", 1)]

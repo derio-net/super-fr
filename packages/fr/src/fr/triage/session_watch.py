@@ -35,7 +35,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
 
@@ -81,8 +81,11 @@ Alert = Callable[[str, str], activity.Delivery]
 """`alert(scope_id, text)`: a runner's notice to the scope's orchestrator."""
 LoadAlerter = Callable[[str], "Alert | str"]
 """A runner's alerter by its name, or why it has none."""
-AlertCommand = Callable[[activity.Level, int, str], "str | None"]
-"""`alert_command(level, count, text)`: the scope's `alert` command; the cause of its failure."""
+AlertRun = Callable[[activity.Level, int, str], "str | None"]
+"""`run(level, count, text)`: the scope's `alert` command; the cause of its failure."""
+AlertCommand = Callable[[], "AlertRun | None"]
+"""The scope's `alert` command as its settings say now, read for each notice; None without
+one."""
 
 
 # ------------------------------------------------------------------ what a pass publishes
@@ -369,31 +372,27 @@ class _RepoPub:
     flights: tuple[activity.Flight, ...]
 
 
-WaitKey = tuple[str, tuple[object, ...]]
+WaitKey = tuple[str, tuple[str, str | None, str, datetime | None, datetime]]
 """A wait in the record: its batch and `Wait.key`."""
 
 
-@dataclass(frozen=True)
-class _Given:
-    """A notice's outcome: the delivery (None with nothing to send), the waits the alert
-    command ran for, and the causes of its failures."""
-
-    delivery: activity.Delivery | None
-    alerted: frozenset[WaitKey]
-    failures: tuple[str, ...] = ()
-
-
 @dataclass
-class _Notice:
-    """A notice being given: what is owed, the record and the time its text is written from,
-    the opened waits whose line is its line, and its outcome once known."""
+class _Job:
+    """A notice being sent (`send`) or the alert command being run (`alert`), beside the
+    watcher: what is owed, the record and time its text is written from, the opened waits
+    whose line is the send's line (said earlier when such a wait ends first), and its outcome
+    once known: the delivery, or whether the command ran and the cause of its failure."""
 
+    kind: Literal["send", "alert"]
     owed: tuple[activity.Owed, ...]
     record: activity.Record
     now: datetime
-    opened: frozenset[WaitKey]
+    opened: set[WaitKey] = field(default_factory=set)
+    run: AlertRun | None = None
     done: threading.Event = field(default_factory=threading.Event)
-    given: _Given | None = None
+    delivery: activity.Delivery | None = None
+    ran: bool = False
+    failure: str | None = None
     thread: threading.Thread | None = None
 
 
@@ -444,7 +443,7 @@ class SessionWatch:
         )
         self.notices = write and scope_id is not None  # plan mode and pages give none (R19)
         self._alerters: dict[str, Alert | str] = {}
-        self._notice: _Notice | None = None
+        self._job: _Job | None = None
         self.interval = INTERVAL_S if interval is None else interval
         self.settle = SETTLE_S if settle is None else settle
         self._stopping = threading.Event()
@@ -580,38 +579,44 @@ class SessionWatch:
                 reads = self._read(item for f in flights.values() for item in f.items)
                 now = self._now()
                 record, changes = activity.observe(self.record, published, reads, now)
-                settled = self._notice if self._notice and self._notice.done.is_set() else None
+                job = self._job
+                settled = job if job is not None and job.done.is_set() else None
                 lines: list[str] = []
+                early: set[WaitKey] = set()
                 if settled is not None:
                     record, lines = self._settle(record, settled, now)
-                owed: tuple[activity.Owed, ...] = ()
-                if self.notices and (self._notice is None or settled is not None):
-                    owed = activity.due(record, now)
-                    record = activity.intend(record, owed)  # saved before the send (R14)
+                elif job is not None and job.kind == "send":
+                    lines, early = self._opened_first(job, changes, now)
+                start: _Job | None = None
+                if self.notices and (job is None or settled) and not self._stopping.is_set():
+                    record, start = self._next_job(record, now)  # its intent saved first
                 if self._halted:
                     return False
                 if self.write:
                     activity.save(self.target, record)
                 self.record = record
                 if settled is not None:
-                    self._notice = None
+                    self._job = None
                 with self._pub_lock:
                     for repo, pub in taken.items():
                         if self._pending.get(repo) is pub:
                             del self._pending[repo]
                     self._pub_lock.notify_all()
                 self.pages_owed = self.pages_owed or bool(changes) or bool(lines)
-                sending = {(o.batch, o.wait.key) for o in owed if o.send}
-                opened = (
-                    frozenset((c.batch, c.wait.key) for c in changes if c.how == "opened") & sending
-                )
-                for change in changes:
-                    if (change.batch, change.wait.key) not in opened:  # its notice's line
-                        self._safe_say("wait", wait_line(change, now))
-                for line in lines:
+                if start is not None and start.kind == "send":
+                    sending = {(o.batch, o.wait.key) for o in start.owed}
+                    start.opened = {
+                        (c.batch, c.wait.key) for c in changes if c.how == "opened"
+                    } & sending
+                for line in lines:  # what came before this tick's changes
                     self._safe_say("wait", line)
-                if owed:
-                    self._give(_Notice(owed, record, now, opened))
+                for change in changes:
+                    key = (change.batch, change.wait.key)
+                    if (start is not None and key in start.opened) or key in early:
+                        continue  # its notice's line, or said with its opening line
+                    self._safe_say("wait", wait_line(change, now))
+                if start is not None:
+                    self._give(start)
                 return True
             except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
                 self.warn(f"{_one_line(exc)}; it looks again in {int(self.interval)}s")
@@ -620,10 +625,11 @@ class SessionWatch:
     # -- the notices (R9-R15)
 
     def _found_lost(self) -> None:
-        """At the start: an intent saved with no outcome is an unsure notice (R14)."""
+        """At the start: a notice's intent saved with no outcome is an unsure notice (R14); an
+        alert command's is not run again (R15). Each is said once."""
         try:
-            record, found = activity.lost(self.record)
-            if not found:
+            record, sent, alerts = activity.lost(self.record)
+            if not sent and not alerts:
                 return
             if self.write:
                 activity.save(self.target, record)
@@ -632,29 +638,112 @@ class SessionWatch:
             self.warn(f"the notices cut at the last stop were not read: {_one_line(exc)}")
             return
         now = self._now()
-        for o in found:
+        for o in sent:
             self._safe_say("wait", notice_line(o.batch, _wait_of(record, o), record, now))
+        for o in alerts:
+            self._safe_say(
+                "wait",
+                f"notice: {o.batch}: the alert command for its {o.level} notice was cut at the "
+                "last stop; it is not run again",
+            )
 
-    def _give(self, notice: _Notice) -> None:
-        """Give *notice*: in a sender thread beside the watcher's, else here and at once."""
-        self._notice = notice
-        if self._thread is None:
-            notice.given = self._deliver(notice)
-            notice.done.set()
-            self._finish(notice)
-            return
-        notice.thread = threading.Thread(
-            target=self._send, args=(notice,), name="fr-session-notice", daemon=True
-        )
-        notice.thread.start()
-
-    def _send(self, notice: _Notice) -> None:
+    def _alert_run(self) -> AlertRun | None:
+        """The scope's `alert` command as its settings say now (R15); a broken setting is one
+        warning per cause, and no command."""
+        if self._alert_command is None:
+            return None
         try:
-            notice.given = self._deliver(notice)
-        except BaseException as exc:  # noqa: BLE001 - the thread's end: unsure, never silent
-            unsure = activity.Delivery("uncertain", f"the notice failed ({type(exc).__name__})")
-            notice.given = _Given(unsure, frozenset())
-        notice.done.set()
+            return self._alert_command()
+        except Exception as exc:  # noqa: BLE001 - its failure is one warning (R15)
+            self.warn(f"the alert command was not read: {_one_line(exc)}")
+            return None
+
+    def _next_job(
+        self, record: activity.Record, now: datetime
+    ) -> tuple[activity.Record, _Job | None]:
+        """The notice owed now, with its intent in *record* (R14): every message due in one
+        send; else, with none to send, the alert command owed (R15), when the scope has one.
+        A notice that did not arrive is due again `interval` after its last try."""
+        owed = activity.due(record, now, timedelta(seconds=self.interval))
+        sends = tuple(o for o in owed if o.send)
+        if sends:
+            record = activity.intend(record, sends)
+            return record, _Job("send", sends, record, now)
+        alerts = tuple(o for o in owed if not o.send)
+        run = self._alert_run() if alerts else None
+        if run is None:
+            return record, None
+        record = activity.alerting(record, alerts, "intent")
+        return record, _Job("alert", alerts, record, now, run=run)
+
+    def _opened_first(
+        self, job: _Job, changes: Iterable[activity.Change], now: datetime
+    ) -> tuple[list[str], set[WaitKey]]:
+        """The opening line of a wait whose notice is still being sent, said now with its end
+        because this tick ends it: a wait is never said to end before it was said to open."""
+        lines: list[str] = []
+        early: set[WaitKey] = set()
+        for change in changes:
+            key = (change.batch, change.wait.key)
+            if change.how == "ended" and key in job.opened:
+                job.opened.discard(key)
+                early.add(key)
+                opened = replace(change, how="opened", wait=_wait_of(job.record, _owed(job, key)))
+                lines += [wait_line(opened, now), wait_line(change, now)]
+        return lines, early
+
+    def _give(self, job: _Job) -> None:
+        """Run *job* in a thread beside the watcher's, else here and at once. A thread that
+        cannot start gives nothing: the notice is undelivered, the command did not run."""
+        self._job = job
+        if self._thread is None:
+            self._execute(job)
+            self._finish(job)
+            if job.kind == "send" and not self._halted:  # `--once`: its alert command too
+                record, start = self._next_job(self.record, self._now())
+                if start is not None and start.kind == "alert":
+                    self._save(record)
+                    self._give(start)
+            return
+        job.thread = threading.Thread(
+            target=self._execute, args=(job,), name="fr-session-notice", daemon=True
+        )
+        try:
+            job.thread.start()
+        except RuntimeError as exc:
+            job.thread = None
+            why = f"its thread did not start ({_one_line(exc)})"
+            if job.kind == "send":
+                job.delivery = activity.Delivery("undelivered", f"the notice was not sent: {why}")
+            else:
+                job.failure = why
+            job.done.set()
+            self._finish(job)
+
+    def _save(self, record: activity.Record) -> None:
+        if self.write:
+            activity.save(self.target, record)
+        self.record = record
+
+    def _execute(self, job: _Job) -> None:
+        """Send the message, or run the alert command; never raises, and wakes the watcher."""
+        try:
+            if job.kind == "send":
+                job.delivery = self._deliver(job)
+            else:
+                job.failure = self._alert(job)
+                job.ran = True
+        except Exception as exc:  # noqa: BLE001 - it may have typed or run: never again
+            if job.kind == "send":
+                why = f"the notice failed ({type(exc).__name__})"
+                job.delivery = activity.Delivery("uncertain", why)
+            else:
+                job.failure, job.ran = type(exc).__name__, True
+        except BaseException:
+            if self._thread is None or threading.current_thread() is not job.thread:
+                raise  # a kill in the driver's own thread: the intent stays (R14)
+            job.delivery = activity.Delivery("uncertain", "the notice's thread ended")
+        job.done.set()
         self._wake.set()
 
     def _alerter(self, owed: Iterable[activity.Owed], record: activity.Record) -> Alert | str:
@@ -672,79 +761,60 @@ class SessionWatch:
             why = found
         return why
 
-    def _deliver(self, notice: _Notice) -> _Given:
-        """Send the message, then run the alert command where it is owed (R14, R15). Reads only
-        *notice*, never the record the watcher writes."""
-        sends = [o for o in notice.owed if o.send]
-        delivery: activity.Delivery | None = None
+    def _deliver(self, job: _Job) -> activity.Delivery:
+        """The message to the orchestrator (R14). Reads only *job*, never the record the
+        watcher writes."""
         scope = self.scope_id or ""
-        if sends:
-            text = activity.notice_text(scope, sends, notice.record, notice.now)
-            alert = self._alerter(sends, notice.record)
-            if isinstance(alert, str):
-                delivery = activity.Delivery("undelivered", alert)
-            else:
-                try:
-                    delivery = alert(scope, text)
-                except Exception as exc:  # noqa: BLE001 - it may have typed: unsure
-                    why = f"the notice failed ({type(exc).__name__})"
-                    delivery = activity.Delivery("uncertain", why)
-        due = [
-            o
-            for o in notice.owed
-            if activity.alert_owed(
-                o.wait,
-                o.level,
-                delivery.outcome if o.send and delivery is not None else o.wait.delivery,
-            )
-        ]
-        failures = []
-        if due and self._alert_command is not None:
-            level = max((o.level for o in due), key=activity.LEVELS.index)
-            text = activity.notice_text(scope, due, notice.record, notice.now)
-            try:
-                cause = self._alert_command(level, len(due), text)
-            except Exception as exc:  # noqa: BLE001 - its failure is one warning (R15)
-                cause = _one_line(exc)
-            if cause:
-                failures.append(cause)
-        return _Given(delivery, frozenset((o.batch, o.wait.key) for o in due), tuple(failures))
+        text = activity.notice_text(scope, job.owed, job.record, job.now)
+        alert = self._alerter(job.owed, job.record)
+        if isinstance(alert, str):
+            return activity.Delivery("undelivered", alert)
+        return alert(scope, text)
+
+    def _alert(self, job: _Job) -> str | None:
+        """The alert command for *job*'s waits (R15): the highest level among them."""
+        assert job.run is not None
+        level = max((o.level for o in job.owed), key=activity.LEVELS.index)
+        text = activity.notice_text(self.scope_id or "", job.owed, job.record, job.now)
+        return job.run(level, len(job.owed), text)
 
     def _settle(
-        self, record: activity.Record, notice: _Notice, now: datetime
+        self, record: activity.Record, job: _Job, now: datetime
     ) -> tuple[activity.Record, list[str]]:
-        """*record* with *notice*'s outcome, and its lines: one per wait sent to, except an
-        undelivered one whose level and reason were said already (R14)."""
-        given = notice.given or _Given(None, frozenset())
-        delivery = given.delivery
-        before = {
-            (b, w.key): w for b, e in record.batches.items() for w in e.waits
-        }  # fmt: skip
-        record = activity.given(record, notice.owed, delivery, given.alerted)
+        """*record* with *job*'s outcome, and its lines: one per wait sent to, except an
+        undelivered one whose level and reason were said already (R14); a failed alert command
+        is one warning per cause (R15)."""
+        if job.kind == "alert":
+            record = activity.alerting(record, job.owed, "ran" if job.ran else "dropped")
+            if job.failure:
+                self.warn(f"the alert command failed: {job.failure}")
+            return record, []
+        delivery = job.delivery or activity.Delivery("uncertain", "the notice gave no outcome")
+        before = {(b, w.key): w for b, e in record.batches.items() for w in e.waits}
+        record = activity.given(record, job.owed, delivery, now)
+        gone = activity.given(job.record, job.owed, delivery, now)  # a batch that left
         lines = []
-        for o in notice.owed:
-            old = before.get((o.batch, o.wait.key))
-            if not o.send or delivery is None or old is None:
-                continue
-            said = (old.level, old.delivery, old.why) == (o.level, "undelivered", delivery.reason)
+        for o in job.owed:
+            key = (o.batch, o.wait.key)
+            old = before.get(key)
+            said = old is not None and (old.level, old.delivery, old.why) == (
+                o.level, "undelivered", delivery.reason,
+            )  # fmt: skip
             if delivery.outcome == "undelivered" and said:
                 continue
-            opened = (o.batch, o.wait.key) in notice.opened
-            wait = _wait_of(record, o)
-            lines.append(notice_line(o.batch, wait, record, now, opened, delivery.note))
-        for cause in given.failures:
-            self.warn(f"the alert command failed: {cause}")
+            shown = record if o.batch in record.batches else gone
+            wait = _wait_of(shown, o)
+            lines.append(notice_line(o.batch, wait, shown, now, key in job.opened, delivery.note))
         return record, lines
 
-    def _finish(self, notice: _Notice) -> None:
-        """Save *notice*'s outcome and say its lines, with the tick's lock held."""
+    def _finish(self, job: _Job) -> None:
+        """Save *job*'s outcome and say its lines, with the tick's lock held."""
         now = self._now()
-        record, lines = self._settle(self.record, notice, now)
+        record, lines = self._settle(self.record, job, now)
         if self._halted:
             return
-        if self.write:
-            activity.save(self.target, record)
-        self.record, self._notice = record, None
+        self._save(record)
+        self._job = None
         self.pages_owed = self.pages_owed or bool(lines)
         for line in lines:
             self._safe_say("wait", line)
@@ -777,16 +847,17 @@ class SessionWatch:
         self._thread.join(self.stop_limit)
         if self._thread.is_alive():
             return self._abandon("a read still runs")
-        notice = self._notice
-        if notice is None:
+        job = self._job
+        if job is None:
             return True
-        if notice.thread is not None:
-            notice.thread.join(max(0.0, deadline - time.monotonic()))
-        if not notice.done.is_set():
-            return self._abandon("a notice is still being sent")
+        if job.thread is not None:
+            job.thread.join(max(0.0, deadline - time.monotonic()))
+        if not job.done.is_set():
+            what = "a notice is still being sent" if job.kind == "send" else "the alert runs"
+            return self._abandon(what)
         with self._lock:
             try:
-                self._finish(notice)
+                self._finish(job)
             except Exception as exc:  # noqa: BLE001 - the watch never ends the driver
                 self.warn(f"the last notice's outcome was not saved: {_one_line(exc)}")
         return True
@@ -803,6 +874,10 @@ class SessionWatch:
 
 def _one_line(exc: BaseException) -> str:
     return " ".join(str(exc).split()) or type(exc).__name__
+
+
+def _owed(job: _Job, key: WaitKey) -> activity.Owed:
+    return next(o for o in job.owed if (o.batch, o.wait.key) == key)
 
 
 def _wait_of(record: activity.Record, owed: activity.Owed) -> activity.Wait:
@@ -824,6 +899,8 @@ def notice_line(
     (`wait:` for the first line of a wait that just opened), and how the notice went."""
     entry = record.batches.get(batch)
     head = "wait" if opened else "notice"
+    if wait.ended is not None and not opened:
+        head = "notice for a wait that ended"
     if entry is None:
         return f"{head}: {batch}: {activity.notice_state(wait)}"
     line = f"{head}: {_described(batch, entry, wait, now)}; {activity.notice_state(wait)}"
