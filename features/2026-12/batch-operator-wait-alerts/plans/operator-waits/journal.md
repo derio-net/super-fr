@@ -1409,3 +1409,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2332.
 ### handback-r1 · finding [open] (reviewer: in scope) · With fr's own omp extension active its footer is a second line below the box, so an empty box read as unknown and no notice could reach the orchestrator
 
 Found by the orchestrator's review of PR #2327 at 6dc46fd522: input_empty wanted exactly one line below omp's box.
+
+<!-- fr:journal kind=finding scope=plan id=handback-r1-resolved created=2026-12-29T20:10:22+00:00 state=fixed resolves=handback-r1 -->
+### handback-r1-resolved · finding [fixed] · resolves handback-r1: With fr's own omp extension active its footer is a second line below the box, so an empty box read as unknown and no notice could reach the orchestrator
+
+input_empty knows fr's own footer line exactly; any other text there stays unknown. Fresh review by FooterFixReview: correct, three small notes fixed. Read-only check on a real super-fr omp terminal: empty box True, a box with text False.
