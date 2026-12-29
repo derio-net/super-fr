@@ -59395,6 +59395,10 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: cancel
+    at: '2026-12-29T22:07:30.009311Z'
+    reason: 'Group #2321 into origins-freshness in wave 40; retain both issues in one PR.'
 features:
 - rank: 1
   title: "Triage experience"
