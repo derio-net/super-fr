@@ -18,6 +18,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import fr.cli  # noqa: F401 - the command modules load in the CLI's order
 import pytest
 from fr.commands import triage_batch_cmd
 from fr.triage import activity, pacing_state, session_watch
