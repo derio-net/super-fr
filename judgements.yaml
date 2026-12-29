@@ -59196,6 +59196,10 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: cancel
+    at: '2026-12-29T22:08:32.458651Z'
+    reason: 'Group #2325 into epic-relationships in wave 40; retain both issues in one PR.'
 - id: triage-interactions
   title: 'Triage experience S2: Shared issue inspector, navigation and filters'
   ids:
