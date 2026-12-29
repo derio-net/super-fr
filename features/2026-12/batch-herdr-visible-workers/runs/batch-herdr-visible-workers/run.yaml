@@ -625,8 +625,10 @@ steps:
           lenses: docs-accuracy=19:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7;errors=26:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8;tests=24:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8
           fix_checks: 1:LensFixChecker:7fdea9c5954f..4bc55298df35;2:LensFixCheckerTwo:4bc55298df35..d9f355fd36ff
   deliver:
-    state: running
-    at: '2026-12-29T10:53:33+00:00'
+    state: done
+    at: '2026-12-29T11:57:22+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2329
     units:
       step/deliver:
         attempts:
@@ -738,8 +740,19 @@ steps:
             predecessor: 4835cf4d6ab5aa16d29ea4341e05a614a725b7c6461548a3b288a19e541eedd4
             revision: b66e4e1fb69e543435e0e30d07f64a0d2dcb8873c52e666dc54b8a01e4fb3e37
             transitions: []
+            receipt: 3916c89b2b6373499542d74e1fb23aa0512d177ed69f504482ccd93950cfe459
+            results: {}
           harness: omp
           session: 7c57baa9-1ef0-4d69-a134-1171b88204dc
+          returned: '2026-12-29T11:51:40+00:00'
+          outcome: done
+        evidence:
+          tests: ci:1edc7df3c41f836623ff33bafb9b87fda81c6e4c+35f159085c728a8fc46bb87f49d52dcdd0e7d4d4;proof=8707aff30c0f84298556cea0a650f298e4713649.272dbed97e8e175c66771e1691c7e413f72add6c4f3d872ef9857f127c217b04;tree=5133fdec953411b61cae456fdf117e0e63e2f145f78487413c7666309e0d099b
+          walk: 20261229T113737Z.log@38094eba8485
+          proportionality: 8e007dcbd49c6e88165fced2debd1e94b757b145:255149ad0917094efcc75657d1b9f61176160952d0f11e741d0c037f46a373aa
+          docs: 8e007dcbd49c6e88165fced2debd1e94b757b145:8ad9814cc86e9df9dc743cb450073e123597cc9d7dfddd2927ca1431b2b31ca1
+          visual: none
+          settle: managed
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

@@ -303,3 +303,10 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-29T11:57:24+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the live walk runs before the merge, against the candidate build.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
