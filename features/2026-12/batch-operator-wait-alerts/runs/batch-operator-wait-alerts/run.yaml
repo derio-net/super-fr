@@ -458,10 +458,15 @@ steps:
             code_tree: 3deaae2d5724037c50d6c03a7506d988d7971ec9add3b37c427e54e78353887e
             changes: []
             predecessor: 5f873107fd6e9ae7a6e8e44f4818edd3bace935a324bf48ed873af4d7226dc35
-            revision: e7a3b5f0fe6bc4be0fcbf1c797791bd92cdbb7dba890480be5d852e40f0eb45f
-            transitions: []
+            revision: cb6a0ab649ff37ec24f01e9dbaa3c5397dc90d71d5acd10dd4f94c667d593221
+            transitions:
+            - predecessor: e7a3b5f0fe6bc4be0fcbf1c797791bd92cdbb7dba890480be5d852e40f0eb45f
+              event: claim
+              results: {}
+          agent: PhaseTwoNotices
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 8e1fbc9c-2403-44a7-9974-ef69523d3ad6
