@@ -888,3 +888,12 @@ result: proof
 reason: New session on the batch branch, fr 11.13.0 from the pre-release; ended BLOCKED with a grant request; all 3 hook copies have the grant check; test Edit refused; nothing changed
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-observe-reach-1 created=2026-12-29T19:23:24+00:00 -->
+### op-observe-reach-1 · op · op observe-reach: proof
+
+op: observe-reach
+result: proof
+reason: Worker pushed only its batch branch and fr; none of its commits on main or fr-config; draft PR changes only NOTES.md; no second product checkout, no other remote
+phase: pre-merge
+attested_by: operator
