@@ -20,9 +20,17 @@ rows:
     - spec:2026-12-batch-operator-wait-alerts#R4
     - spec:2026-12-batch-operator-wait-alerts#R8
     - spec:2026-12-batch-operator-wait-alerts#R19
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_activity.py#test_the_breakdown_adds_up_and_names_the_longest_wait
+      - super-fr:tests/unit/test_session_watch_drive.py#test_once_yes_looks_once_with_no_thread_and_keeps_the_record
+      - super-fr:tests/unit/test_session_watch_thread_drive.py#test_with_no_record_a_quiet_pass_shows_the_wait_the_seeded_watch_found
+      - super-fr:tests/unit/test_triage_driver_status.py#test_a_running_driver_lists_each_batch_in_flight_with_its_open_wait
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_operator_waits
+    status: ci
+    notes: unit tests of the facts, the breakdown and the drive's summary; the candidate
+      scenario operator-waits.sh runs the installed watch against a stub hc
     scenario: tests/scenarios/operator-waits.sh
     issues:
     - derio-net/super-fr#2291
