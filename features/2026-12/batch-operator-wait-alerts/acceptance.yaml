@@ -43,9 +43,16 @@ rows:
     - spec:2026-12-batch-operator-wait-alerts#R5
     - spec:2026-12-batch-operator-wait-alerts#R6
     - spec:2026-12-batch-operator-wait-alerts#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_activity.py#test_a_failed_read_or_an_unknown_status_ends_nothing_and_shows_the_last_confirmation
+      - super-fr:tests/unit/test_triage_activity.py#test_a_new_status_time_is_a_second_question_with_its_own_age
+      - super-fr:tests/unit/test_session_watch.py#test_the_watch_works_from_the_saved_record_before_the_first_pass
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_operator_waits
+    status: ci
+    notes: unit tests of a wait's identity and age over failed reads and restarts; the
+      candidate scenario restarts the watch, fails a read and asks a second question
     scenario: tests/scenarios/operator-waits.sh
     issues:
     - derio-net/super-fr#2291
