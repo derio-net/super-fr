@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2026-12-batch-triage-shell
+captures:
+- host: h-7b4b226d
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-29T23:01:11+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
+    unavailable: reader failed

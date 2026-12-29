@@ -1,0 +1,181 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-triage-shell
+repo: derio-net/super-fr
+rows:
+  - id: triage-shell-one-frame
+    capability: triage pages
+    acceptance: Every triage page has the same top bar in the same place, which stays
+      visible while scrolling, the same type and the same wide layout, on a desktop
+      and on a phone
+    origin:
+    - spec:2026-12-batch-triage-shell#R1
+    - spec:2026-12-batch-triage-shell#R2
+    - spec:2026-12-batch-triage-shell#R3
+    - spec:2026-12-batch-triage-shell#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - overview-desktop
+      - issues-desktop
+      - batches-desktop
+      - history-desktop
+      - origins-desktop
+      - architecture-desktop
+      - overview-phone
+      - issues-phone
+      - batches-phone
+      - history-phone
+      - origins-phone
+      - architecture-phone
+      - overview-dark
+      - batches-wider-than-1600
+      interactions:
+      - scroll-keeps-bar
+      - issues-filter-sticks-below-bar
+      - history-links-stick-below-bar
+      - anchor-lands-below-bars
+      - phone-nav-shows-current-link
+    scenario: tests/scenarios/triage-shell.sh
+  - id: triage-shell-offline
+    capability: triage pages
+    acceptance: 'A triage page opened with no network looks the same as online: it requests
+      nothing'
+    origin:
+    - spec:2026-12-batch-triage-shell#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-shell.sh
+  - id: triage-shell-source-dates
+    capability: triage pages
+    acceptance: Every triage page says in the same place when each source it shows was
+      read, with the exact time and an age that keeps counting
+    origin:
+    - spec:2026-12-batch-triage-shell#R5
+    - spec:2026-12-batch-triage-shell#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - overview-dates
+      - issues-dates
+      - batches-dates
+      - history-dates
+      - origins-dates
+      - architecture-dates
+      - never-ranked
+      - unreadable-time
+      interactions:
+      - age-counts-up
+    scenario: tests/scenarios/triage-shell.sh
+  - id: triage-folds-remembered
+    capability: triage pages
+    acceptance: A section the reader opened or closed stays that way across refreshes,
+      and a closed one says when its items changed
+    origin:
+    - spec:2026-12-batch-triage-shell#R7
+    - spec:2026-12-batch-triage-shell#R8
+    - spec:2026-12-batch-triage-shell#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - changed-mark
+      - first-visit-no-mark
+      - scripts-off
+      interactions:
+      - close-survives-reload
+      - open-survives-reload
+      - rerender-marks-closed-section
+      - open-clears-mark
+      - link-opens-without-being-remembered
+      - show-all-survives-reload
+      - wave-time-survives-batches-reload
+    scenario: tests/scenarios/triage-shell.sh
+  - id: triage-overview
+    capability: triage pages
+    acceptance: 'Overview answers what to do next on one page: what needs the operator
+      grouped by kind, the waves under way with their progress, the next work, and the
+      changes since the last report folded'
+    origin:
+    - spec:2026-12-batch-triage-shell#R10
+    - spec:2026-12-batch-triage-shell#R11
+    - spec:2026-12-batch-triage-shell#R12
+    - spec:2026-12-batch-triage-shell#R13
+    - spec:2026-12-batch-triage-shell#R14
+    - spec:2026-12-batch-triage-shell#R15
+    - spec:2026-12-batch-triage-shell#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - overview-top
+      - needs-grouped
+      - needs-empty
+      - active-wave-summary
+      - no-active-wave
+      - next-up-over-ten
+      - other-waves-closed
+      - all-batches-closed
+      interactions:
+      - show-all-needs
+      - show-all-next-up
+      - batch-link-opens-card
+      - wave-link-from-history
+      - kind-filter-both-sections
+    scenario: tests/scenarios/triage-shell.sh
+  - id: triage-shell-docs
+    capability: triage pages
+    acceptance: The fr-triage skill, the guides and the CLI reference name Overview,
+      its command and its file
+    origin:
+    - spec:2026-12-batch-triage-shell#R17
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+amendments:
+  - row: triage-page-names
+    op: reword
+    base: 0
+    acceptance: Each triage page's nav title, file, command and fragment directory share
+      one name (overview, issues, batches, origins, architecture, history); `fr triage
+      backlog`/`render`/`board` still work as aliases and a render removes the old-named
+      file
+    why: super-fr#2310 replaces the Backlog page with Overview; its old names stay as
+      aliases
+  - row: triage-backlog-issues-split
+    op: reword
+    base: 0
+    acceptance: Overview holds the decisions and a separate Issues page holds the lists;
+      the wave sections filter by several issue kinds at once
+    why: super-fr#2310 replaces the Backlog page with Overview
+  - row: triage-board-first-screen
+    op: reword
+    base: 2
+    acceptance: The first page opens with Needs you now, the active waves with a per-batch
+      Tier column and Next up; Since last report is a transitions table in a collapsed
+      section, with the other unfinished waves and the batches.
+    why: super-fr#2310 puts attention first and folds the changes
+  - row: triage-nav-present-pages
+    op: reword
+    base: 0
+    acceptance: Every triage page, the batch board included, navigates only to the pages
+      the scope has (Overview, Issues, Batches, Origins, Architecture, History), and
+      rendering any page brings every existing page's nav up to date.
+    why: super-fr#2310 renames the Backlog page to Overview
