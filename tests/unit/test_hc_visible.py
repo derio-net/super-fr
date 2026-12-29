@@ -533,8 +533,9 @@ def test_a_finished_terminal_with_the_label_is_no_worker(world: World) -> None:
 
 def test_one_workers_hc_failure_leaves_the_others_shown(world: World) -> None:
     """l-tests-r7: one worker's failed `hc label` is its reason only."""
-    first, second = _worker(world, "t20", "acme/app/run/batch-b1"), _worker(
-        world, "t21", "acme/app/run/batch-b2"
+    first, second = (
+        _worker(world, "t20", "acme/app/run/batch-b1"),
+        _worker(world, "t21", "acme/app/run/batch-b2"),
     )
     world.label_fails.add("t20")
     views = hc_visible.show([(first, "b1"), (second, "b2")])
@@ -545,8 +546,9 @@ def test_one_workers_hc_failure_leaves_the_others_shown(world: World) -> None:
 def test_an_hc_get_with_no_address_is_that_workers_reason_only(world: World) -> None:
     """l-errors-r2: hc answering nothing for one terminal makes that item unreadable, with the
     address `hc ls` gave and `hc attach`; the other worker is still shown."""
-    first, second = _worker(world, "t20", "acme/app/run/batch-b1"), _worker(
-        world, "t21", "acme/app/run/batch-b2"
+    first, second = (
+        _worker(world, "t20", "acme/app/run/batch-b1"),
+        _worker(world, "t21", "acme/app/run/batch-b2"),
     )
     world.get_empty.add("t20")
     views = hc_visible.show([(first, "b1"), (second, "b2")])
