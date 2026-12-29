@@ -14,7 +14,8 @@ Plain functions over `DriverPorts`: nothing here imports `fr.commands`, `fr_disp
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -166,6 +167,20 @@ def show_pass(
             continue
         for line in lines or ():
             ports.err_console(f"warning: {line}", markup=False, soft_wrap=True)
+
+
+@contextmanager
+def showing_after(ports: DriverPorts, runner: object, facts: Facts, batch: Batch) -> Iterator[None]:
+    """Show *batch*'s recorded worker once the block (its forge writes) ends, by a return or
+    by an `Exception` such as a failed member label (R9); the block's own error still comes
+    out. A stop request (`KeyboardInterrupt`, `SystemExit`) shows nothing, and an interrupt
+    while showing leaves the forge writes done."""
+    try:
+        yield
+    except Exception:
+        show_batch(ports, runner, facts, batch)
+        raise
+    show_batch(ports, runner, facts, batch)
 
 
 def show_batch(ports: DriverPorts, runner: object, facts: Facts, batch: Batch) -> None:

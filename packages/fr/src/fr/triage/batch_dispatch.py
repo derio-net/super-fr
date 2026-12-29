@@ -12,6 +12,7 @@ runner, the adapter, the checkout, the console and every refusal through a `Driv
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -71,7 +72,7 @@ from fr.triage.path_match import Unread
 from fr.triage.plan_overlap import batch_plans
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
 from fr.triage.queue_handback import renewal
-from fr.triage.session_tabs import show_batch
+from fr.triage.session_tabs import showing_after
 from fr.triage.wave_overlap import overlap_brief_lines
 
 if TYPE_CHECKING:
@@ -722,12 +723,12 @@ def _record_missing(
     )
     after = _with_event(judgements, batch, event)
     ports.write(target, after, facts, read=judgements.batches)
-    show_batch(ports, runner, facts, _find(ports, after, batch.id))  # R9: the recorded run
-    _report_forge_writes(
-        ports,
-        _forge_writes(ports, client, owner_repo, _find(ports, after, batch.id), probe.id),
-        batch,
-    )
+    with showing_after(ports, runner, facts, _find(ports, after, batch.id)):  # R9
+        _report_forge_writes(
+            ports,
+            _forge_writes(ports, client, owner_repo, _find(ports, after, batch.id), probe.id),
+            batch,
+        )
     ports.console(f"recorded and repaired batch {batch.id}", markup=False)
 
 
@@ -981,13 +982,16 @@ def dispatch_batch(
             code=1,
         )
     dispatched = _after(event)
-    if not read_errors:  # `batch dispatch` itself: a driver pass shows its workers at its end
-        # R9: once the event is saved, before the forge writes, which may stop the command;
-        # showing is soft and changes neither them nor their exit code.
-        show_batch(ports, runner, facts, _find(ports, dispatched, batch.id))
-    _report_forge_writes(
-        ports,  # 6.7
-        _forge_writes(ports, client, owner_repo, _find(ports, dispatched, batch.id), item.id),
-        batch,
-    )
+    # `batch dispatch` itself shows its worker after the forge writes, also when one fails;
+    # a driver pass (`read_errors`) shows its workers once, at its end.
+    with (
+        showing_after(ports, runner, facts, _find(ports, dispatched, batch.id))
+        if not read_errors
+        else nullcontext()
+    ):
+        _report_forge_writes(
+            ports,  # 6.7
+            _forge_writes(ports, client, owner_repo, _find(ports, dispatched, batch.id), item.id),
+            batch,
+        )
     ports.console(f"dispatched batch {batch.id}", markup=False)
