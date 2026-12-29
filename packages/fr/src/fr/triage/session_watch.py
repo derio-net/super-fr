@@ -802,9 +802,11 @@ class SessionWatch:
             )  # fmt: skip
             if delivery.outcome == "undelivered" and said:
                 continue
-            shown = record if o.batch in record.batches else gone
+            left = o.batch not in record.batches  # its batch left the record: its wait ended
+            shown = gone if left else record
             wait = _wait_of(shown, o)
-            lines.append(notice_line(o.batch, wait, shown, now, key in job.opened, delivery.note))
+            opened = key in job.opened
+            lines.append(notice_line(o.batch, wait, shown, now, opened, delivery.note, left))
         return record, lines
 
     def _finish(self, job: _Job) -> None:
@@ -894,17 +896,21 @@ def notice_line(
     now: datetime,
     opened: bool = False,
     note: str | None = None,
+    left: bool = False,
 ) -> str:
     """The line of a notice to the orchestrator (R14, R15): the wait as its own line says it
-    (`wait:` for the first line of a wait that just opened), and how the notice went."""
+    (`wait:` for the first line of a wait that just opened), and how the notice went. A wait
+    that ended, or whose batch *left* the record, is said to have ended and is not tried
+    again."""
     entry = record.batches.get(batch)
+    ended = left or wait.ended is not None
     head = "wait" if opened else "notice"
-    if wait.ended is not None and not opened:
+    if ended and not opened:
         head = "notice for a wait that ended"
     if entry is None:
         return f"{head}: {batch}: {activity.notice_state(wait)}"
     line = f"{head}: {_described(batch, entry, wait, now)}; {activity.notice_state(wait)}"
-    if wait.delivery == "undelivered":
+    if wait.delivery == "undelivered" and not ended:
         line += "; fr tries again"
     elif wait.delivery == "uncertain":
         line += "; not sent again at this level"

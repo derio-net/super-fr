@@ -487,7 +487,9 @@ def due(record: Record, now: datetime, retry_after: timedelta = timedelta(0)) ->
             if _rank(level) > _rank(wait.level):
                 owed.append(Owed(batch, wait, level))
             elif wait.level is not None and wait.delivery == "undelivered":
-                if wait.tried_at is None or now - wait.tried_at >= retry_after:
+                since = None if wait.tried_at is None else now - wait.tried_at
+                # a try time ahead of the clock (it stepped back) holds no retry back
+                if since is None or since < timedelta(0) or since >= retry_after:
                     owed.append(Owed(batch, wait, wait.level))
                 elif alert_owed(wait, wait.level, wait.delivery):
                     owed.append(Owed(batch, wait, wait.level, send=False))

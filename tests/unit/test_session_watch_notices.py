@@ -720,3 +720,56 @@ def test_with_no_alert_command_no_level_counts_as_alerted_and_a_later_one_runs(
     clock.sleep(15)
     watch.tick()
     assert [run[:2] for run in alert.runs] == [("escalation", 1)]
+
+
+# ------------------------------------------------------------------ review p2-r15, p2-r16
+
+
+@pytest.mark.parametrize("how", ["answered", "left"])
+def test_a_late_undelivered_outcome_of_an_ended_wait_says_it_ended_and_no_retry(
+    tmp_path: Path, how: str
+) -> None:
+    """p2-r15: the wait ended while its notice was held; nothing is tried again."""
+    entered, release = threading.Event(), threading.Event()
+    refused = act.Delivery("undelivered", "hc refused the send to terminal t5 (blocked)", "t5")
+
+    class Holds(Orchestrator):
+        def __call__(self, scope_id: str, text: str) -> act.Delivery:
+            self.texts.append(text)
+            entered.set()
+            release.wait(5)
+            return refused
+
+    hc, orch = Runner({ITEM_A: _asks()}), Holds()
+    clock, said = Clock(), Said()
+    watch = SessionWatch(
+        tmp_path, clock, None, lambda name: hc, said, scope_id=SCOPE,
+        load_alerter=lambda name: orch, interval=0.01,
+    )  # fmt: skip
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.start()
+    assert entered.wait(5)
+    if how == "answered":
+        hc.answers[ITEM_A] = act.Seen(status="working", changed_at=T0)
+    else:
+        watch.publish(act.Published((), frozenset({REPO})))  # the batch left flight
+    assert _until(lambda: any("wait ended" in x for x in said.kinds("wait")))
+    release.set()
+    assert _until(lambda: any("undelivered" in x for x in said.kinds("wait")))
+    assert watch.stop()
+    (late,) = [x for x in said.kinds("wait") if "undelivered" in x]
+    assert late.startswith("notice for a wait that ended: a"), late
+    assert "fr tries again" not in late
+    assert len(orch.texts) == 1
+
+
+def test_a_clock_that_steps_back_does_not_hold_a_retry_back(tmp_path: Path) -> None:
+    """p2-r16."""
+    draft = act.Delivery("undelivered", "a draft is in the input box of terminal t5", "t5")
+    hc, orch = Runner({ITEM_A: _asks(T0 - timedelta(minutes=20))}), Orchestrator(draft)
+    watch, clock, _ = _watch(tmp_path, hc, orch)
+    watch.publish(act.Published((_flight(),), frozenset({REPO})))
+    watch.tick()
+    clock.now = T0 - timedelta(minutes=10)  # the host's clock is corrected back
+    watch.tick()
+    assert len(orch.texts) == 2
