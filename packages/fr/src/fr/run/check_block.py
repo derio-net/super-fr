@@ -343,7 +343,7 @@ def _entries(text: str) -> Iterator[_Entry]:
             continue
         # `**unrelated:** x`: the marks that close the key, right after its colon, are no part
         # of its value. A list bullet before the key opens nothing.
-        head = head[2:] if head[:2] in ("- ", "* ") else head
+        head = re.sub(r"^(?:[-*]\s+|-)", "", head)
         opened = head[: len(head) - len(head.lstrip(_MARKS))]
         if opened and head[-1] not in _MARKS:
             value = value.removeprefix(opened[::-1])

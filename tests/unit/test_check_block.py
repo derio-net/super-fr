@@ -243,7 +243,8 @@ def test_marks_alone_are_no_plain_none(value: str) -> None:
 @pytest.mark.parametrize(
     "key",
     ["**unrelated:**", "*unrelated:*", "_unrelated:_", "__unrelated:__", "- **`unrelated:`**",
-     "**unrelated**:", "* **unrelated:**", "* `unrelated:`", "* unrelated:", "- unrelated:"],
+     "**unrelated**:", "* **unrelated:**", "* `unrelated:`", "* unrelated:", "- unrelated:",
+     "-  **unrelated:**", "*   **unrelated:**", "-\t_unrelated:_", "-**unrelated:**"],
 )  # fmt: skip
 def test_the_marks_around_the_key_are_no_part_of_its_value(key: str) -> None:
     changed = Changed(("src/fix.py", "src/other.py", "_", "*", "__", "**", "none"))
