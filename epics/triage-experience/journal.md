@@ -40,3 +40,8 @@ The operator resolved fr-operations Q4 (D4): show new wayfinding charts automati
 ### import-dependencies · decision · Separate suggested and declared dependencies
 
 The operator resolved fr-operations Q5 (D5): the Product Owner, Architect and Orchestrator can suggest links. Keep them distinct with reasons and provenance; only confirmed, applicable prerequisites constrain execution.
+
+<!-- fr:journal kind=decision scope=epic id=import-workstreams created=2026-12-29T08:10:39+00:00 imported=epic:fr-operations#lifecycle-workstreams -->
+### import-workstreams · decision · One initiative card with optional expansion
+
+The operator resolved fr-operations Q6 (D6): show one initiative card with a breakdown by default and optionally expand its workstreams into their own stages.
