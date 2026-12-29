@@ -325,8 +325,8 @@ the window ([waits and notices](#waits-and-notices)).
    `fr triage drive status` prints the label with your scope's id.
 2. Turn off its prompt predictions. For omp, set `composer.predictions: false` in its
    settings. For Claude Code, set `promptSuggestionEnabled: false`. fr types nothing into a
-   box that shows text, and it cannot tell a prediction from a draft.
-3. Set the `alert` command in `scope.yaml` (see below), so you hear of a wait that the
+   box that shows text. It cannot tell a prediction from a draft.
+3. Set the `alert` command in `scope.yaml` (see below). Then you hear of a wait that the
    orchestrator does not get.
 
 With the default settings a prediction can stay in the box for hours. A wait then never reaches
@@ -346,23 +346,23 @@ question in the same session is a new wait, and starts again at the first notice
 
 **The orchestrator.** fr looks it up for each notice:
 
-1. the one live terminal labelled `fr_orchestrator=<scope id>`;
-2. else the driver's own terminal, when a coding agent runs in front there;
-3. else the parent of the driver's terminal.
+1. The one live terminal labelled `fr_orchestrator=<scope id>`.
+2. Else the driver's own terminal, when a coding agent runs in front there.
+3. Else the parent of the driver's terminal.
 
 `fr triage drive status` names the label with your scope's id. Set it with
 `hc label <terminal> fr_orchestrator=<scope id>`. With two or more labelled terminals the
-label does not decide, and each notice says so. fr never sends a notice to a terminal that
-has an `fr_item` label: that is a batch's terminal.
+label does not decide, and each notice says so. A terminal with an `fr_item` label is a
+batch's terminal, and fr never sends a notice there.
 
 **When fr types.** fr types a notice only when all of these hold:
 
-- omp, Claude or OpenCode runs in front in the orchestrator's terminal;
-- hc reports it idle, done or working;
+- omp, Claude or OpenCode runs in front in the orchestrator's terminal.
+- hc reports it idle, done or working.
 - fr sees that its input box is empty.
 
 A draft, a form, an error, a screen that fr cannot read or another harness means that fr
-types nothing. fr sends with `--if idle` or `--if working`, so hc refuses when the status
+types nothing. The send has `--if idle` or `--if working`, so hc refuses when the status
 changed. A done terminal is read again just before the send. fr never presses keys in the
 orchestrator's terminal and never uses `--force`. A notice to a working harness lands in its
 turn.
@@ -385,19 +385,23 @@ your draft and submits both.
 
 **When a notice does not arrive.** fr saves its intent before the send, then the outcome.
 A notice that hc refused, or that fr did not send, is undelivered. fr says why once, and tries
-again 15 seconds after each try, until it arrives, a later notice replaces it, or the wait ends. When fr
-cannot tell whether a notice arrived (a timeout, or a driver that stopped during the send), it
-is unsure. fr never sends it again at that level.
+again 15 seconds after each try. It stops when the notice arrives, a later notice replaces it,
+or the wait ends. Sometimes fr cannot tell whether a notice arrived: a timeout, or a driver
+that stopped during the send. Such a notice is unsure. fr never sends it again at that level.
 
 **The alert command.** Add an `alert` argument list to the scope's `scope.yaml`, like
-`publish`. fr runs it with no shell, in the scope's state folder, with a limit of 20 seconds.
-`{level}` (`new`, `reminder`, `escalation`), `{count}`, `{text}` (the notice) and `{scope_id}`
-are filled in each word. It runs for an escalation, and for a notice that did not arrive or may
-not have, once per wait and level. fr reads `scope.yaml` for each notice, so a command you add
-while the driver runs counts. fr saves the notice's outcome before the command runs; a command cut by a
-stop or a crash is not run again. A failure is one warning that names each batch and level it ran
-for, the program and its exit code, never its arguments:
-`the alert command failed for a (escalation), b (reminder): curl exited 22`.
+`publish`. It runs with no shell, in the scope's state folder, with a limit of 20 seconds.
+In each word, fr fills in `{level}` (`new`, `reminder`, `escalation`), `{count}`, `{text}` (the
+notice) and `{scope_id}`. The command runs for an escalation, and for a notice that did not
+arrive or may not have. It runs once per wait and level. For each notice, fr reads `scope.yaml`
+again, so a command you add while the driver runs counts. The notice's outcome is saved before
+the command runs. When a stop or a crash cuts a command, fr does not run it again. A failure is one
+warning. It names each batch and level the command ran for, the program and its exit code. It
+never shows the arguments. For example:
+
+```text
+the alert command failed for a (escalation), b (reminder): curl exited 22
+```
 
 ```yaml
 alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-message", "{text}"]
@@ -407,10 +411,12 @@ alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-messag
 Batches and Backlog pages show each open wait with its last notice: the terminal it went to,
 or why it did not arrive. `fr triage drive status` shows them too, and the orchestrator's
 terminal or why there is none. When the `alert` command failed for the wait's last notice, all
-three end the wait's line with `; the alert command failed: <cause>`. When no Herdr tab shows
-the worker, or fr cannot tell, its row on the Backlog page and the hint on its batch's card say
-so ([the board](#workers-in-herdr-tabs)). When fr cannot use `hc`, the
-cause says so: `hc is not on PATH`, `no answer in time`, or the kind of hc's error.
+three say so. The wait's line then ends with `; the alert command failed: <cause>`.
+
+Sometimes no Herdr tab shows the worker, or fr cannot tell. Then its row on the Backlog page
+and the hint on its batch's card say so ([the board](#workers-in-herdr-tabs)). When fr cannot
+use `hc`, the cause says so: `hc is not on PATH`, `no answer in time`, or the kind of hc's
+error.
 
 **What fr cannot see.** Classic herdr and Claude cloud sessions report a block without a
 reason. Such a session shows as "blocked, reason unknown" and gets no notices. The cloud's

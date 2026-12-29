@@ -1294,9 +1294,7 @@ def test_a_finished_name_answer_falls_through_like_not_found(hc: FakeHc) -> None
     assert _status_of(hc, item) == "idle"  # still found by its label
 
 
-def test_notes_say_what_a_blocked_session_needs_and_never_its_text(
-    hc: FakeHc, app: FakeApp
-) -> None:
+def test_notes_say_what_a_blocked_session_needs(hc: FakeHc, app: FakeApp) -> None:
     """R17: a question's or a permission prompt's text never leaves the session; the kind
     alone says what it needs. An error keeps hc's message. Each in a tab: no hidden note."""
     item = _item()
