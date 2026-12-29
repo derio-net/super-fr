@@ -374,3 +374,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-epic-relationships--epic-relationships-p3 created=2026-12-29T23:07:36+00:00 -->
 ### phase-split-2026-12-batch-epic-relationships--epic-relationships-p3 · decision · ask: parent-only publication is issue 2325, a request of its own
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-epic-relationships--epic-relationships-p1 created=2026-12-29T23:07:44+00:00 -->
+### tier-2026-12-batch-epic-relationships--epic-relationships-p1 · decision · Phase 1 changes the readiness gate that every run start on an epic child relies on, and moves an artifact kind
