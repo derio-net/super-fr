@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-relationships
 workflow: fr-goal@2
 branch: feat/batch-epic-relationships
 started: '2026-12-29T22:37:39+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-29T22:50:45+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-29T22:51:26+00:00'
+    state: done
+    at: '2026-12-29T23:05:05+00:00'
     units:
       step/spec-review:
         attempts:
@@ -109,11 +109,22 @@ steps:
             predecessor: f608f0dc4f4a5e143238083df566b328f8737e9befcd2ef05ad34100918bd79b
             revision: e922cbed9c7586bc0d3925a6733b073e15f143b4498cf86f8f21bdd9035b86f3
             transitions: []
+            receipt: 3e1a0d792e309dfaf8822b76f8760c1e7343fd14a67e9ed980c6409bae0831f6
+            results:
+              spec: 2f518a1f0185d31cea8ab334ac51a558ae5bc368454bdf97f955199c230b23a1
+          agent: SpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: c0c98586-864d-4f10-897f-5e5112a576e0
+          returned: '2026-12-29T23:04:37+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17
   plan:
     state: pending
   plan-review:
