@@ -440,7 +440,10 @@ def notices() -> None:
     w.at(14.02)
     watch.tick()  # type: ignore[attr-defined]
     w.check(len(w.sent()) == 3, "a draft gets nothing typed")
-    w.check("escalation notice undelivered: the input box of terminal t5 holds text" in w.lines()[-1], "a draft is said")
+    w.check(
+        "escalation notice undelivered: the input box of terminal t5 holds text" in w.lines()[-1],
+        "a draft is said",
+    )
     w.at(14.3)
     watch.tick()  # type: ignore[attr-defined]
     w.check(len(w.lines()) == said + 1, "the same reason is said once")
