@@ -307,52 +307,7 @@ steps:
           reviewer: SpecPlanReview3
           findings: earlier-review-s1,earlier-review-s2,earlier-review-s3,earlier-review-s4,earlier-review-s5,earlier-review-s6,earlier-review-s7,earlier-review-s8,earlier-review-s9,earlier-review-s10,earlier-review-s11,earlier-review-s12,earlier-review-s13,earlier-review-s14,earlier-review-s15,s16,s17,s18,s19,s20
   plan-review:
-    state: running
-    at: '2026-12-29T23:47:39+00:00'
-    units:
-      step/plan-review:
-        attempts:
-        - dispatched: '2026-12-29T23:47:39+00:00'
-          ticket:
-            id: 1c9bf898909bcb81337f415be61354dc89e649d5103f01097933c05dd3736abf
-            number: 1
-            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-queue-delivery-evidence
-            station: engine
-            terms:
-              step: plan-review
-              kind: cli
-              agent: null
-              tier: null
-              skills: []
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - spec
-              - plan
-              emits: []
-              evidence: []
-              executor: engine
-              station_defaulted: false
-            references:
-              spec: spec:2026-12-batch-queue-delivery-evidence
-              plan: plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence
-            effect: command
-            inputs:
-              spec: b5f4c17f0ad7d920dd85156210e8e7abd10a03c6f6c2186d1dcc4fa9937fc618
-              plan: cb127bc493c5717052e13d22e7e53293c28787c6779d5769ab67413a991deeba
-            product_head: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
-            code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
-            changes: []
-            predecessor: 60c54fb3547aed9e0caf56b6f75f573cda28699def8aa2747b2fc9b6b22edb19
-            revision: 1c01fd8afaaa811841c875ed2988938ffd3b7aee5f679d493168aadbc5214006
-            transitions: []
+    state: pending
   implement:
     state: pending
     members:
