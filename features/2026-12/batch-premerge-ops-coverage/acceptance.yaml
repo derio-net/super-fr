@@ -135,6 +135,10 @@ rows:
     origin:
     - spec:2026-12-batch-premerge-ops-coverage#R26
     - spec:2026-12-batch-premerge-ops-coverage#R27
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_skill_manual_step_answer.py#test_each_skill_answers_a_manual_step_with_its_op
+    status: ci
+    notes: The five skills say an agent answers a manual step with its op and fr ops
+      command, corrects the op and hands over no loose commands; a unit test pins it
+      in CI and docs/ops.md describes the loop.
