@@ -357,7 +357,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T13:17:26+00:00'
           ticket:
@@ -408,7 +408,7 @@ steps:
             code_tree: 9137d5e09c6345ddad9b5991c75aee923e27db5129ccf1e208287c2d0e88154e
             changes: []
             predecessor: c0820b7633bc6f3114930c921f20e235c906d71b549e9fcfa2b7d65adf9f65c0
-            revision: 9f46e497e2f9b0d98acc9d592f0a6df5f0513c82b71b81523902cc9ef479f8c6
+            revision: 237973bb92586ca83d6aa8bf357a67e3d3d020465fe36a8bc50e2a1bfe9edeb0
             transitions:
             - predecessor: fe74ac2215593037c5c1ef637fa947fc7d574ae890a265516e19e1f791bdb326
               event: fix-check
@@ -473,9 +473,27 @@ steps:
                 session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
                 request: review-rounds-feat-batch-prerequisite-ancestry-db9e43b784be
                 allowed: One more round
+            - predecessor: 9f46e497e2f9b0d98acc9d592f0a6df5f0513c82b71b81523902cc9ef479f8c6
+              event: fix-checked
+              results:
+                round: '4'
+                checker: CheckerP1d
+                answers: p1-r16=fixed,p1-r17=fixed
+            receipt: e6f77285326663ac5da6f54d8ac16aa8da14fbec2417b3e396f2503133800ffb
+            results:
+              journal:plan: ac7977fecd15606752aa316440366d69e9aa392cb52e271b7ab86228605309f7
             journaled: 7
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
+          returned: '2026-12-30T14:44:29+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: ReviewerP1
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17
+          fix_checks: 1:CheckerP1:230d938dc6eb..5ed88629d2fa;2:CheckerP1b:5ed88629d2fa..ed3af54edefb;3:CheckerP1c:ed3af54edefb..a9b02ec0cbf6;4:CheckerP1d:a9b02ec0cbf6..85bf56bf133b
   journal-check:
     state: pending
   lens-review:

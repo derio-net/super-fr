@@ -35,3 +35,144 @@ A new leaf module with one git helper (`_git`) and one error wording (`_words`) 
 ### no-refactor-p1-t3 · discovery · no-refactor-because P1.T3 (phase 1)
 
 A scenario script, its one-line test and documentation; the scenario's repeated assertion became its `refused` helper as it was written, so nothing was left to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · A repository git refuses to read (dubious ownership, or none) yields "no record", so a checkout lacking a landing passes; read with `git config --local` (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · The printed recovery (`git branch -D`, then rerun) drops the record, and the rerun checks out a stale origin/<b> without the landing (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · Recovery steps cannot be carried out for a workspace, a local or remote branch without one, external mode (`--base` ignored) and `fr run start` (no `--base`) (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · An empty `fr-requires` value is filtered out and read as no record instead of raising (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · A mistaken `--requires` blocks the branch with no documented removal, the refusal says nothing changed though the record did, and invalid branch names are recorded (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · `down` then `up` of a branch still at its `fr-start` treats it as new and does not restore its own preserved records (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · Every reused local branch with no record makes an extra `fr-start` config read that can fail the `up`; read it only when landings exist (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · The printed scratch-worktree merge stops on a conflict before its cleanup, leaving the branch checked out in an unnamed temporary directory, and neither the message nor the rerun gives a way on (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · The printed rerun drops the original command's --stealth and --repo, so following it after `fr run start --stealth` makes a repo-placement workspace that the stealth start then refuses (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · `fr run start` adds "After that, run `fr run start` again" to every RequiresError, including an unreadable or malformed record that prints no recovery step (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · For a new branch the steps only say to wait and rerun, with no fetch or `--unshallow`: a shallow clone, or a rerun with `--no-fetch`, is refused forever though origin's default branch holds the landing (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · In external mode, following the steps of a refused `fr run start` on a new branch detaches HEAD and starts the run there: the branch is never created and the run file is left uncommitted (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · "Run the same `fr isolation up` again" repeats a `--base` that lacks the landing, so the numbered steps are refused every time (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r14 · finding [open] (reviewer: in scope) · In a single-branch clone of another branch the printed fetch brings no origin/<default>, so `remote set-head origin --auto` fails and the merge of origin/HEAD has nothing to merge (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r15 · finding [open] (reviewer: in scope) · The external-mode merge step gives no conflict guidance, though the explainer and the skill say the message does (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r16 · finding [open] (reviewer: in scope) · The printed fetch takes the default branch's name from the clone's cached origin/HEAD without asking origin: after origin renames its default branch, step 1 fails on a missing ref and a reused workspace is refused every time (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17 created=2026-12-30T14:43:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r17 · finding [open] (reviewer: in scope) · With origin/HEAD unset, a default branch not called main and no forge answer, a `--no-fetch` rerun still looks for origin/main after the printed fetch and is refused every time, though the explainer says it finds the fetched branch (phase 1)
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-30T14:43:55+00:00 phase=1 -->
+### p1-review · review · Independent review of phase 1: 17 in-scope findings over one review and four fix checks, all fixed (phase 1)
+
+ReviewerP1 raised p1-r1 to p1-r7 over ebbf5e5f..230d938d. Fix checks by fresh agents: CheckerP1 (p1-r8 to p1-r10), CheckerP1b (p1-r11 to p1-r15), CheckerP1c (p1-r16, p1-r17), CheckerP1d (none). The operator allowed the fourth round.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: A repository git refuses to read (dubious ownership, or none) yields "no record", so a checkout lacking a landing passes; read with `git config --local` (phase 1)
+
+f40eb0fe4c: the record is read and written with git config --local, so an unreadable repository raises; tested.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: The printed recovery (`git branch -D`, then rerun) drops the record, and the rerun checks out a stale origin/<b> without the landing (phase 1)
+
+f40eb0fe4c, ed3af54ede: no recovery deletes a branch, and the rerun carries --requires for every landing.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: Recovery steps cannot be carried out for a workspace, a local or remote branch without one, external mode (`--base` ignored) and `fr run start` (no `--base`) (phase 1)
+
+f40eb0fe4c, ed3af54ede: one way out per kind of start; the tests run the printed steps.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: An empty `fr-requires` value is filtered out and read as no record instead of raising (phase 1)
+
+f40eb0fe4c: an empty value raises; tested.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: A mistaken `--requires` blocks the branch with no documented removal, the refusal says nothing changed though the record did, and invalid branch names are recorded (phase 1)
+
+f40eb0fe4c: the refusal says the record stays and prints how to take out one landing; invalid branch names are refused first.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: `down` then `up` of a branch still at its `fr-start` treats it as new and does not restore its own preserved records (phase 1)
+
+f40eb0fe4c: fr-start is dropped once the first worktree exists.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: Every reused local branch with no record makes an extra `fr-start` config read that can fail the `up`; read it only when landings exist (phase 1)
+
+f40eb0fe4c: fr-start is read only when the branch has landings.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: The printed scratch-worktree merge stops on a conflict before its cleanup, leaving the branch checked out in an unnamed temporary directory, and neither the message nor the rerun gives a way on (phase 1)
+
+ed3af54ede: the merge happens in a named worktree, with conflict guidance and a separate remove step.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: The printed rerun drops the original command's --stealth and --repo, so following it after `fr run start --stealth` makes a repo-placement workspace that the stealth start then refuses (phase 1)
+
+ed3af54ede: the last step repeats the same command, so its options stay.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: `fr run start` adds "After that, run `fr run start` again" to every RequiresError, including an unreadable or malformed record that prints no recovery step (phase 1)
+
+ed3af54ede: only a refused start (StartRefusedError) carries recovery text.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: For a new branch the steps only say to wait and rerun, with no fetch or `--unshallow`: a shallow clone, or a rerun with `--no-fetch`, is refused forever though origin's default branch holds the landing (phase 1)
+
+a9b02ec0cb: every kind starts with a fetch, with --unshallow in a shallow clone.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: In external mode, following the steps of a refused `fr run start` on a new branch detaches HEAD and starts the run there: the branch is never created and the run file is left uncommitted (phase 1)
+
+a9b02ec0cb: external mode makes the branch instead of detaching HEAD.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: "Run the same `fr isolation up` again" repeats a `--base` that lacks the landing, so the numbered steps are refused every time (phase 1)
+
+a9b02ec0cb: the last step says to drop or change a stale --base.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r14 -->
+### p1-r14-resolved · finding [fixed] · resolves p1-r14: In a single-branch clone of another branch the printed fetch brings no origin/<default>, so `remote set-head origin --auto` fails and the merge of origin/HEAD has nothing to merge (phase 1)
+
+a9b02ec0cb: the fetch names origin's default branch with an explicit refspec.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r15 -->
+### p1-r15-resolved · finding [fixed] · resolves p1-r15: The external-mode merge step gives no conflict guidance, though the explainer and the skill say the message does (phase 1)
+
+a9b02ec0cb: the external merge step uses the shared conflict wording.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r16 -->
+### p1-r16-resolved · finding [fixed] · resolves p1-r16: The printed fetch takes the default branch's name from the clone's cached origin/HEAD without asking origin: after origin renames its default branch, step 1 fails on a missing ref and a reused workspace is refused every time (phase 1)
+
+85bf56bf13: origin is asked for its default branch first; tested after a rename.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17-resolved created=2026-12-30T14:43:55+00:00 phase=1 state=fixed resolves=p1-r17 -->
+### p1-r17-resolved · finding [fixed] · resolves p1-r17: With origin/HEAD unset, a default branch not called main and no forge answer, a `--no-fetch` rerun still looks for origin/main after the printed fetch and is refused every time, though the explainer says it finds the fetched branch (phase 1)
+
+85bf56bf13: a step records the default branch's name in the clone; tested with it unset and out of date.
