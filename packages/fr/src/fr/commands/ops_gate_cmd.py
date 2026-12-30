@@ -21,6 +21,7 @@ from fr.git_policy.writer import RemoteWriteGate, gate_for
 
 if TYPE_CHECKING:
     from fr.ops.gate import Gate, GateTarget
+    from fr.ops.load import LoadedOp
     from fr.ops.placement import Located
     from fr.run.model import RunState
 
@@ -684,15 +685,18 @@ def _target(
     )
 
 
-def recorded_open(root: Path, state: RunState, repo: str, pr: int, forge: Any) -> list[str]:
-    """What the gate's own evidence of run *state* leaves open before the merge, for `fr ops
-    publish` (`fr.ops.gate.recorded_open`), read where the ops-pre unit left it, with this
-    host's record of that unit, and judged on the PR's live head. Asks nothing and runs no op.
+def recorded_open(
+    root: Path, state: RunState, repo: str, pr: int, forge: Any, passed: str
+) -> list[str]:
+    """What is open before the merge although the `ops-pre` pass given for PR head *passed* is on
+    the PR, for `fr ops publish`, judged on the PR's live head. First what any machine can tell:
+    the product code moved since *passed*, so no proof the pass stood on counts. Then the gate's
+    own evidence (`fr.ops.gate.recorded_open`), read where the ops-pre unit left it, and only
+    with this host's record of the unit behind that pass. Asks nothing and runs no op.
     `StageFailed` says why it cannot be read."""
     from fr.acceptance.model import AcceptanceError
     from fr.ops import gate as engine
     from fr.ops.placement import locate_run
-    from fr.ops.publish import PASSED_ELSEWHERE
     from fr.ops.source import run_source
     from fr.run.cursors import RunLookupError
     from fr.scratch import ScratchError
@@ -703,7 +707,8 @@ def recorded_open(root: Path, state: RunState, repo: str, pr: int, forge: Any) -
     plan_rel = emitted.get("plan")
     prompt = _prompt()
     try:
-        journal = None if plan_rel else run_source(root, state.run, state=state).journal_name
+        source = run_source(root, state.run, state=state)
+        journal = None if plan_rel else source.journal_name
         located = locate_run(root, state.run, None)
         target = _target(root, located, repo, pr, plan_rel, journal, "")
         gate = engine.Gate(
@@ -711,20 +716,65 @@ def recorded_open(root: Path, state: RunState, repo: str, pr: int, forge: Any) -
             engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
             RemoteWriteGate("ask", "ask", prompt),
         )  # fmt: skip
-        # stage 1 records the head once it is done: before that, the pin and the cut are of a
-        # unit only begun here, and what it was given is not yet told from its own evidence
-        if gate.state.head() is None or (
-            target.placement != "repo" and gate.state.artifact_pin() is None
-        ):
-            raise engine.StageFailed(
-                f"this machine has no finished record of that unit for run {state.run}: "
-                f"{PASSED_ELSEWHERE}"
-            )
+        live = _live_head(gate)
+        proven = _proven_ops(source.load().ops)
+        if proven and engine.build_moved(gate, OpsWorkspace(root), passed, live):
+            return [
+                f"op {', '.join(proven)}: the pass was given for {passed[:12]}, and the product "
+                f"code of PR #{pr} changed since (the build moved, the op did not)"
+            ]
+        if (moved := _ops_moved_here(gate, root, passed)) is not None:
+            return [moved]
         with _evidence_checkout(gate, root) as tree:
-            return engine.recorded_open(gate, tree, _live_head(gate))
+            return engine.recorded_open(gate, tree, live)
     except (AcceptanceError, GitError, RunLookupError, ScratchError, SettingsError, OSError,
             ValueError) as exc:  # fmt: skip
         raise engine.StageFailed(str(exc), code=2) from exc
+
+
+def _proven_ops(ops: Sequence[LoadedOp]) -> list[str]:
+    """The pre-merge ops that a pass stood on by a proof or an attestation, which is bound to the
+    build (R15): those that name a row which no op closes by a check."""
+    pre = [lo.op for lo in ops if lo.op.phase == "pre-merge"]
+    checked = {r for op in pre if op.check is not None and not op.is_proof for r in op.rows}
+    return [op.id for op in pre if set(op.rows) - checked]
+
+
+def _ops_moved_here(gate: Gate, root: Path, passed: str) -> str | None:
+    """Hold this host's record of the ops-pre unit to the pass given for PR head *passed*: its
+    evidence tells nothing of a pass that another machine gave, whether later or with other ops,
+    and `StageFailed` says so. Stage 1 records the head once it is done; before that the unit is
+    only begun here. Under quiet the ops can move while the head does not. A schema-2 pass names
+    the ops it was given for, which are the ones now, so a record of others is not the one behind
+    it; a schema-1 pass names none, and the returned line says that they moved since this machine
+    passed them."""
+    from fr.ops.gate import StageFailed
+    from fr.ops.placement import artifact_checkout
+    from fr.ops.publish import PASSED_ELSEWHERE
+    from fr.ops.refresh import _artifact_drift
+    from fr.run.model import workflow_schema
+
+    t, own = gate.target, gate.state.head()
+    given = f"the pass on PR #{t.pr} was given for {passed[:12]}, and this machine"
+    if own is None:
+        raise StageFailed(f"{given} has no finished record of that unit: {PASSED_ELSEWHERE}")
+    if own != passed:
+        raise StageFailed(f"{given}'s record of that unit is for {own[:12]}: {PASSED_ELSEWHERE}")
+    if (co := artifact_checkout(gate)) is None:
+        return None
+    pin = gate.state.artifact_pin()
+    if pin is None:
+        raise StageFailed(f"{given} has no artifact pin of that unit: {PASSED_ELSEWHERE}")
+    if t.planless:  # its ops are the declaration the run pinned; a changed one is delivered again
+        return None
+    seen = gate.state.artifact_seen() or pin
+    d = _artifact_drift(co, OpsWorkspace(root), t.plan, None, seen, co.head(), "pre-merge")
+    moved = ", ".join([*d.added, *d.removed, *d.changed])
+    if not moved:
+        return None
+    if workflow_schema(t.run) == 2:
+        raise StageFailed(f"{given}'s record of that unit is of other ops: {PASSED_ELSEWHERE}")
+    return f"the ops changed since this machine passed them ({moved})"
 
 
 def _live_head(gate: Gate) -> str:

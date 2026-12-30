@@ -296,7 +296,7 @@ def test_a_schema_1_pass_goes_when_a_closed_op_with_no_row_changed(make_rig: Any
     rig.passed()
     rig.change_ops(ops_text(WALK, PLAIN.replace("Turn the flag on", "Turn both flags on")))
     done = rig.publish()
-    assert done.exit_code == 0 and "nothing says that it was given for" in done.output, done.output
+    assert done.exit_code == 0 and "the ops changed since the head" in done.output, done.output
     assert _gates(rig) == ["gate:ops-pre"]
 
 
@@ -417,11 +417,77 @@ def test_a_pass_is_judged_on_the_prs_live_head_by_the_host_that_passed_it(
 
     commit(rig.root, {"app.txt": "changed\n"}, "feat: the code moves")
     pushed()
+    # the pass names its head, so the PR alone tells this, on any host (p3-r16)
+    monkeypatch.setenv("FR_OPS_GATE_DIR", str(tmp_path / "a-host-with-no-record"))
     done = rig.publish()
     assert done.exit_code == 0, done.output
     assert "pre-merge work is open: op walk-live" in done.output
     assert "the build moved, the op did not" in done.output, done.output
     assert _gates(rig) == ["gate:ops-pre"]
+
+
+@pytest.mark.scenario  # the unit's stages on three hosts
+@pytest.mark.parametrize("workflow", ["fr-goal@1", "fr-goal@2"])
+def test_only_the_host_whose_record_is_behind_the_pass_judges_it(
+    operator: None,
+    make_rig: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    workflow: str,
+) -> None:
+    """p3-r16: hosts share the PR; each has its own gate record and its own ops branch. One whose
+    record is of an older head keeps a pass given later elsewhere; what the PR tells alone (its
+    ops changed) takes the pass off on any host."""
+    rig = make_rig(ops_text(WALK), workflow=workflow)
+    here = ""
+
+    def host(name: str) -> None:
+        nonlocal here
+        if here:
+            down = ["isolation", "down", "--repo", str(rig.root), "--branch", OPS_BRANCH]
+            isolated_fr([*down, "--force"], rig.root)
+            git(rig.root, "branch", "-m", OPS_BRANCH, f"kept-{here}")
+        if git(rig.root, "branch", "--list", f"kept-{name}").strip():
+            git(rig.root, "branch", "-m", f"kept-{name}", OPS_BRANCH)
+        monkeypatch.setenv("FR_OPS_GATE_DIR", str(tmp_path / f"gate-{name}"))
+        here = name
+
+    def stays() -> None:
+        done = rig.publish()
+        assert done.exit_code == 0 and "nothing changed" in done.output, done.output
+        assert rig.writes() == [] and "gate:ops-pre-passed" in rig.forge.pr["labels"]
+
+    host("a")
+    rig.pass_the_gate("walk-live")
+    host("b")  # the same head, passed on both: both judge it
+    rig.pass_the_gate("walk-live")
+    stays()
+    host("a")
+    stays()
+
+    commit(rig.root, {"app.txt": "changed\n"}, "feat: the code moves")
+    git(rig.root, "push", "-q", "origin", "feat/walk")
+    rig.forge.pr["head_oid"] = git(rig.root, "rev-parse", "HEAD").strip()
+    host("c")
+    rig.pass_the_gate("walk-live")
+    stays()
+    host("a")
+    _refused(rig, "the machine where `fr ops gate` passed the run", "was given for")
+    assert "gate:ops-pre-passed" in rig.forge.pr["labels"]
+
+    rig.change_ops(ops_text(WALK, PLAIN))
+    rig.forge.pr["head_oid"] = git(rig.root, "rev-parse", "HEAD").strip()
+    done = rig.publish()
+    assert done.exit_code == 0, done.output
+    assert _gates(rig) == ["gate:ops-pre"]
+
+
+@pytest.mark.parametrize("workflow", ["fr-goal@1", "fr-goal@2"])
+def test_a_pass_with_no_marker_behind_it_is_not_judged(make_rig: Any, workflow: str) -> None:
+    """p3-r16: a label put on by hand, or whose marker no trusted account wrote, names no head."""
+    rig = make_rig(ops_text(WALK), workflow=workflow)
+    rig.forge.hand_label("gate:ops-pre-passed")
+    _refused(rig, "no marker", "the machine where `fr ops gate` passed the run")
 
 
 def test_a_schema_1_pass_for_a_head_that_is_not_here_is_not_judged(make_rig: Any) -> None:

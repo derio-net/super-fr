@@ -108,11 +108,12 @@ def test_a_planned_pass_refused_for_unpublished_ops_names_the_publish_that_clear
     assert _labelled(forge, "gate:ops-pre-passed")
 
 
-def test_a_schema_1_pass_under_quiet_goes_once_the_ops_are_on_the_artifact_branch(
+def test_a_schema_1_pass_under_quiet_is_not_judged_where_no_record_of_it_is(
     tmp_path: Path, feature: tuple[Path, Path, Path, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """R18: another machine pushed to `fr` meanwhile, and the printed pull and push publish the
-    ops. R19: no PR head holds them, so nothing says that a schema-1 pass was given for them."""
+    ops. R19: no PR head holds them, so only the record of the host that passed the run says
+    which ops a schema-1 pass was given for (p3-r16)."""
     primary, ws, here, fid = feature
     _planned(ws, here, fid, [_check(tmp_path / "applied")])
     meta = _publishable(here, fid)
@@ -133,9 +134,9 @@ def test_a_schema_1_pass_under_quiet_goes_once_the_ops_are_on_the_artifact_branc
     for command in re.findall(r"`(git -C [^`]+)`", refused.output):
         subprocess.run(shlex.split(command), check=True, capture_output=True)
     done = invoke(ws, "ops", "publish", "--run", fid)
-    assert done.exit_code == 0, done.output
-    assert "nothing says that it was given for the ops as they are now" in done.output
-    assert _labelled(forge, "gate:ops-pre") and "gate:ops-pre-passed" not in forge.pr["labels"]
+    assert done.exit_code == 2 and "nothing written" in done.output, done.output
+    assert "the machine where `fr ops gate` passed the run" in done.output
+    assert "gate:ops-pre-passed" in forge.pr["labels"]
 
 
 def test_the_refusal_names_the_cut_again_while_the_workspace_lacks_the_pr_head(
@@ -208,12 +209,100 @@ def _prove_as_printed(why: str, primary: Path) -> None:
     assert code == 0, out
 
 
+@pytest.mark.scenario  # the unit's stages on three hosts
+@pytest.mark.parametrize("workflow", [None, "fr-goal@1"])
+def test_only_the_host_whose_record_is_behind_the_pass_judges_it_under_quiet(
+    tmp_path: Path,
+    feature: tuple[Path, Path, Path, str],
+    monkeypatch: pytest.MonkeyPatch,
+    workflow: str | None,
+) -> None:
+    """p3-r16: as `test_ops_publish` has it under `repo`. The ops are on `fr` here, so the PR
+    head does not move with them: a schema-2 pass names their digest, and for a schema-1 one only
+    the record of the host that passed the run says which they were."""
+    import shutil
+
+    primary, ws, here, fid = feature
+    op = {"id": "walk-live", "phase": "pre-merge", "summary": "Walk it", "check": "proof",
+          "rows": ["live"]}  # fmt: skip
+    _planned(ws, here, fid, [op])
+    meta = _publishable(here, fid)
+    forge = pr_forge(primary, "feat/x")
+    _delivered(ws, here, fid, forge, workflow)
+    _seam(monkeypatch, forge, primary)
+    elsewhere = "the machine where `fr ops gate` passed the run"
+
+    def host(name: str, at: str | None = None) -> None:
+        """Act on host *name*, its `fr` worktree at commit *at* when it is not up to date."""
+        branch = f"chore/ops-{fid}--p"  # it holds no evidence under quiet; another host has none
+        down = ["isolation", "down", "--repo", str(primary), "--branch", branch]
+        isolated_fr([*down, "--force"], primary)
+        if git(primary, "branch", "--list", branch).strip():
+            git(primary, "branch", "-q", "-D", branch)
+        monkeypatch.setenv("FR_OPS_GATE_DIR", str(tmp_path / f"gate-{name}"))
+        if at is not None:
+            git(here, "reset", "-q", "--hard", at)
+
+    def passes() -> str:
+        """The unit passes here and its records are pushed; the `fr` worktree's commit."""
+        _prove_as_printed(run(gate_of(primary, fid, forge, Answers())[0], "ops-pre").why, primary)
+        result = run(gate_of(primary, fid, forge, Answers())[0], "ops-pre")
+        assert result.ok, result
+        git(here, "push", "-q", "origin", "fr")
+        return git(here, "rev-parse", "HEAD").strip()
+
+    def published(code: int = 0) -> str:
+        labels = list(forge.pr["labels"])
+        done = invoke(ws, "ops", "publish", "--run", fid)
+        assert done.exit_code == code, done.output
+        if code:
+            assert forge.pr["labels"] == labels and "gate:ops-pre-passed" in labels
+        return str(done.output)
+
+    host("a")
+    published()
+    first = passes()
+    host("b")
+    second = passes()
+    assert "nothing changed" in published()
+    host("a", first)  # the same head, passed on both: both judge it
+    assert "nothing changed" in published()
+
+    commit(ws, {"app.txt": "changed\n"}, "feat: the code moves")
+    git(ws, "push", "-q", "origin", "feat/x")
+    forge.pr["head_oid"] = git(ws, "rev-parse", "HEAD").strip()
+    host("c", second)
+    third = passes()
+    assert "nothing changed" in published()
+    host("a", first)  # behind: the proof made on the new head is not in this worktree
+    assert elsewhere in published(2)
+
+    host("c", third)
+    shutil.copytree(tmp_path / "gate-c", tmp_path / "gate-d")  # passed this head too
+    changed = {**op, "summary": "Walk it, as corrected"}
+    ops = str(meta.parent.relative_to(here) / "ops.yaml")
+    corrected = commit(here, {ops: _ops([changed])}, "chore(ops): correct")
+    git(here, "push", "-q", "origin", "fr")
+    host("a")
+    if workflow is not None:
+        assert elsewhere in published(2)  # nothing on the PR tells it
+        host("c")
+    assert "labels removed: gate:ops-pre-passed" in published()
+
+    if workflow is None:  # passed again at the same head; the marker names the new digest
+        host("c2")
+        fourth = passes()
+        host("d", corrected)
+        assert elsewhere in published(2)
+        host("c2", fourth)
+        assert "nothing changed" in published()
+
+
 @pytest.mark.scenario  # the unit's stages, five times over
 def test_a_pass_under_quiet_is_judged_on_the_prs_live_head_by_the_host_that_passed_it(
     tmp_path: Path, feature: tuple[Path, Path, Path, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R15, R19 (p3-r14, p3-r15) under quiet, for a schema-2 run (a schema-1 pass always comes
-    off there): as `test_ops_publish` has it under `repo`."""
+    """R15, R19 (p3-r14, p3-r15) under quiet: as `test_ops_publish` has it under `repo`."""
     primary, ws, here, fid = feature
     op = {"id": "walk-live", "phase": "pre-merge", "summary": "Walk it", "check": "proof",
           "rows": ["live"]}  # fmt: skip

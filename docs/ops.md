@@ -251,14 +251,17 @@ It removes `gate:ops-pre-passed` when that pass no longer covers what the run ow
 obligations changed, the pass was given for others, or a pre-merge op or a row it names is open.
 It reads what is open from the gate's own evidence, and judges each proof on the PR's head as it
 is now: a code commit pushed after the pass takes the pass off, a clean merge of the default
-branch does not. A run of a schema-1 workflow (`fr-goal@1`)
-publishes no digest. Its pass stays only when the ops at the PR head it was given for are the
-ones now; under quiet no PR head holds them, so the pass always comes off.
+branch does not. A run of a schema-1 workflow (`fr-goal@1`) publishes no digest. Under `repo` its
+ops are compared with the ones at the PR head the pass was given for; under quiet no PR head
+holds them, so only the machine that passed the run can tell that they changed.
 
-Under `repo` and under quiet, only the machine where the gate passed the run can tell which
-evidence is the gate's own: its record of the unit is kept there, outside every checkout. So
-publish there while a pass is on the PR; elsewhere the command refuses and the pass stays. With no
-pass on, any machine will do. If that machine or its record is gone, run `fr ops gate --run <id>
+What the PR tells by itself takes the pass off on any machine: another digest, or, when a proof
+or an attestation closed a row, product code that changed since the head the pass names. For the
+rest, only the machine whose pass is on the PR
+can tell which evidence is the gate's own: its record of the unit is kept there, outside every
+checkout. A machine with no record, or with one for another head or for other ops, refuses, and
+the pass stays. So does every machine for a pass label with no marker behind it. With no pass on,
+any machine will do. If that machine or its record is gone, run `fr ops gate --run <id>
 --yes --gate ops-pre` on the one you have. It asks for the proofs again, because none from before
 counts there, and the pass can then be judged there.
 

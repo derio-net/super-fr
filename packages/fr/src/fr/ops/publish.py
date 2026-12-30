@@ -78,9 +78,10 @@ def _refuse(why: str) -> PublishRefused:
     return PublishRefused(f"{why}; {NOTHING}")
 
 
-OpenWork = Callable[[Path, "RunState", str, int, Any], list[str]]
-"""What the gate's own evidence leaves open before the merge, for `(root, run, repo, PR, forge)`:
-`fr.commands.ops_gate_cmd.recorded_open`. Raises `StageFailed` when it cannot be read."""
+OpenWork = Callable[[Path, "RunState", str, int, Any, str], list[str]]
+"""What is open before the merge although a pass is on the PR, for `(root, run, repo, PR, forge,
+the head the pass was given for)`: `fr.commands.ops_gate_cmd.recorded_open`. Raises `StageFailed`
+when it cannot be read."""
 
 
 def publish(
@@ -108,7 +109,11 @@ def publish(
     why = None
     if passed:
         why = _stale_pass(
-            source, exit_, owed, on_pr, lambda: open_work(root, state, repo, number, gh)
+            source,
+            exit_,
+            owed,
+            on_pr,
+            lambda head: open_work(root, state, repo, number, gh, head),
         )
     pr = (repo, number, labels)
     return _write(root, state, pr_ref, gh, pr, exit_, why, (on_pr.owed, owed))
@@ -423,12 +428,13 @@ def _stale_pass(
     exit_: Exit,
     owed: Owed | None,
     on_pr: _Markers,
-    open_work: Callable[[], list[str]],
+    open_work: Callable[[str], list[str]],
 ) -> str | None:
-    """Why the `ops-pre` pass on the PR no longer covers what the run owes (R19), or None. A
-    schema-2 pass names the obligations it was given for; a schema-1 pass names only a head, so
-    it stands only where the ops at that head are the ones here. Then *open_work* says what the
-    gate's own evidence leaves open; unknown refuses."""
+    """Why the `ops-pre` pass on the PR no longer covers what the run owes (R19), or None. First
+    what the PR tells on any machine: a schema-2 pass names the obligations it was given for; a
+    schema-1 pass names only a head, and under `repo` that head holds its ops. Then *open_work*
+    says what is open since the head the pass names. A pass with no marker names none, and what
+    is not known refuses: the pass may be good."""
     from fr.gates import PRE_MERGE_GATE
     from fr.ops.gate import StageFailed
 
@@ -437,13 +443,18 @@ def _stale_pass(
     if PRE_MERGE_GATE not in exit_.gates:
         return None
     given = on_pr.release
+    if given is None:
+        raise _refuse(
+            "the PR has the ops-pre pass label and no marker of that pass by an account with write "
+            f"access, so what it was given for is not known: {PASSED_ELSEWHERE}"
+        )
     if owed is not None:
-        if given is None or given.digest != owed.digest:
+        if given.digest != owed.digest:
             return f"it was not given for these obligations (digest {owed.digest})"
-    elif given is None or not _same_ops_at(source, given.head):
-        return "nothing says that it was given for the ops as they are now"
+    elif not _same_ops_at(source, given.head):
+        return f"the ops changed since the head it was given for ({given.head[:12]})"
     try:
-        left = open_work()
+        left = open_work(given.head)
     except StageFailed as exc:
         raise _refuse(f"whether the pre-merge ops are closed cannot be read: {exc.why}") from exc
     return f"pre-merge work is open: {'; '.join(left)}" if left else None
@@ -451,14 +462,15 @@ def _stale_pass(
 
 def _same_ops_at(source: OpsSource, head: str) -> bool:
     """Whether the ops at the PR head *head* are the ones here: under `repo` they are files of
-    the PR. Under quiet no PR head holds them, so nothing can say it. A head that is not here
-    refuses."""
+    the PR. Under quiet no PR head holds them, so it tells no difference: the record of the
+    machine that passed the run does (`fr.commands.ops_gate_cmd.recorded_open`). A head that is
+    not here refuses."""
     from fr.artifacts.paths import outside_repo
     from fr.triage.gitseam import GitError, git, git_ok
 
     folder, specs = _ops_files(source)
     if outside_repo(source.root) is not None:
-        return False
+        return True
     try:
         git(["rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"], folder)
         return git_ok(["diff", "--quiet", head, "--", *specs], folder)
