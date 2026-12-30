@@ -562,8 +562,15 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "run-found-anywhere",
         "host-capacity",
         "isolation-requires",
+        "prerequisite-landings",
     }
     assert on_disk == here
+
+
+def test_prerequisite_landings(installed: Path, tmp_path: Path) -> None:
+    """Spec 2026-12-batch-prerequisite-ancestry: a dependent starts only from its prerequisites'
+    landings, exactly once, or with a waiver; the stub worker enters isolation itself."""
+    _scenario("prerequisite-landings", installed, tmp_path)
 
 
 def test_solo_tickets(installed: Path, tmp_path: Path) -> None:
