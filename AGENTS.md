@@ -805,8 +805,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     as a code PR at stage 8, before the close-out, only when the ops committed product files
     the default branch lacks. `publish.py` (spec `2026-12-batch-premerge-ops-coverage`
     R17-R20) is `fr ops publish --run <id>`: a delivered run's changed ops reach its open PR
-    through `sync_exit_labels`, with no new delivery; it checks everything before its first
-    write, puts the `ops-pre` hold on before it takes a stale pass off, and never adds a pass.
+    through `publish_obligations` and `sync_exit_labels`, with no new delivery. It checks
+    everything before its first write and never adds a pass. The obligations marker goes first
+    (a new digest voids the old pass at once), then the `ops-pre` hold, then a stale pass comes
+    off; a failed write says how the PR reads now. A schema-1 run has no marker, so it reads as
+    passed until its pass is off. What the pass left open is read by the gate's own reader
+    (`fr.ops.gate.recorded_open`), under `repo` on the ops branch.
     CLI:
     `fr ops {status,apply,attest,prove,trust,seal,secret,clip,scratch,stub,publish,gate}`
     (`commands/ops_cmd.py`, `commands/ops_gate_cmd.py`); the whole group is gated by the
@@ -909,9 +913,9 @@ carries `-m "not scenario"`: the `scenario` marker (every test of
 `tests/integration/test_install_sh.py`, every test of
 `tests/integration/test_scenarios.py` but its cheap
 `test_every_scenario_script_has_a_test_here` tripwire, the slow drift test of
-`tests/unit/test_ops_pre_unit_quiet.py`, the slow publish test of
-`tests/unit/test_ops_publish_quiet.py` and the rarer routes of
-`tests/unit/test_ops_moved_head.py`) is deselected from a plain
+`tests/unit/test_ops_pre_unit_quiet.py`, the slow publish tests of
+`tests/unit/test_ops_publish.py` and `tests/unit/test_ops_publish_quiet.py`, and the rarer
+routes of `tests/unit/test_ops_moved_head.py`) is deselected from a plain
 local run. `-m ""` runs the whole suite. CI's `collect` and `test` jobs replace
 `addopts`, so they run every test;
 `tests/unit/test_scenario_tier_commands.py` pins each command line. `--fr-scope

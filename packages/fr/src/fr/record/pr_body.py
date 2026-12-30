@@ -127,7 +127,7 @@ in the render but are not required. `Post-merge
 verification owed` (spec 2026-09-28 §F) lists the acceptance rows only a live
 run after merge can move; `Pre-merge verification owed` (spec
 2026-10-06-verification-strategies §D, R12) the operator-driven ones to walk
-before it, each with its exact walk command; `Manual operations` (spec
+before it, each with its ops and their gate command or why it has none; `Manual operations` (spec
 2026-10-22-fr-ops R13) the plan's ops with their recorded state, `None.` when
 it has none; `PR settle` (spec 2026-11-23-pr-readiness-wait R7) each `git.settle` key's
 effective mode, its source and an override's reason; `Shape of the change` (spec

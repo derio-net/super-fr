@@ -262,14 +262,14 @@ walk: the op's record and the row's walk go in one commit. `ops-pre` passes only
 such row has a walk that neither the PR head nor the artifact pin carried. A proof or an
 attestation of such an op is bound to the PR head it was made on and to the op's text. After
 a change to the product code, or to the op, the stage says which moved and prints the
-command that records it again. A merge of the default branch that leaves the diff the same
-keeps the proof.
+command that records it again. A clean merge of the default branch keeps the proof, and so does
+a commit that only changes fr's own files.
 
 An op corrected after `deliver` reaches the open PR with `fr ops publish --run <id>`, run in
-the feature's workspace once the change is committed and pushed. It holds the PR with
-`gate:ops-pre`, replaces the obligations marker, and takes off a `gate:ops-pre-passed` that
-no longer covers the run. The next `--gate ops-pre` asks you to trust the op again and runs it.
-The [fr ops guide](../ops.md) has the whole loop.
+the feature's workspace once the change is committed and pushed. It replaces the obligations
+marker, holds the PR with `gate:ops-pre`, and takes off a `gate:ops-pre-passed` that no longer
+covers the run. If it stops half-way, it says how the PR reads and you run it again. The next
+`--gate ops-pre` asks you to trust the op again and runs it. The [fr ops guide](../ops.md) has the whole loop.
 
 ## What happens to the Test Plan steps?
 

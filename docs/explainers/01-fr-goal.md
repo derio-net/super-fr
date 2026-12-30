@@ -1391,9 +1391,15 @@ outside the repository.
 
 `deliver` accepts the log only if it belongs to this
 run and this strategy, covers exactly the code now on the branch, and has
-every step passing. A promise that needs you to drive it appears in the PR
-body under **Pre-merge verification owed**. It comes with the exact command to
-run and a checkbox for you to tick once you have.
+every step passing.
+
+A promise that needs you to drive it before the merge has an operation in the
+plan that names it, or a written reason why nobody walks it yet. Without one of
+the two, `fr plan self-review` and `deliver` refuse the run. The PR body lists
+the promise under **Pre-merge verification owed**, with its operations and the
+one command that runs them, `fr ops gate --run <id> --gate ops-pre`, or with the
+reason. There is nothing to tick: closing the operation records the walk (the
+[fr ops guide](../ops.md) has the details).
 
 Some promises only a live, operator-driven run can prove: the kind of claim no
 unit test can settle. The PR body lists them under **Post-merge verification

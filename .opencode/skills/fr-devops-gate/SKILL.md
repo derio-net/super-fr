@@ -75,7 +75,7 @@ a body-like line shows only `exit N`). Read it before confirming anything:
 ## Attest, or write a check?
 
 Attest an UNVERIFIABLE op only when no probe could tell (if a command could read the result, write that `check:`; an op with a `check:` cannot be attested), at a terminal: `fr isolation
-exec --branch chore/ops-<slug> -- fr ops attest <op> --note "<what you did and saw>" --plan <plan>` (a runbook op too). A `check: proof` op closes only by a recorded proof: run it by
+exec --branch chore/ops-<slug> -- fr ops attest <op> --note "<what you did and saw>" --plan <plan>` (a runbook op too; add `--run <id>` for an op that names rows). A `check: proof` op closes only by a recorded proof: run it by
 hand, then the same with `fr ops prove <op> --note "<what you ran and saw>"`.
 
 When only a person can close an op, the stage runs the ops that do not need it, then stops
