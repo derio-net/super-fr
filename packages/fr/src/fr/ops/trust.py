@@ -301,10 +301,38 @@ def artifact_entries(plan: Path, ops_config: tuple[str, bytes] | None) -> dict[s
         for path in sorted(plan.rglob("*")):
             rel = path.relative_to(plan).as_posix()
             if path.is_file() and rel != PLAN_JOURNAL:
-                out[f"{ARTIFACT_PREFIX}plan/{rel}"] = _blob(path.read_bytes())
+                data = path.read_bytes()
+                if rel == OPS_YAML:
+                    data = _ops_as_pinned(data)
+                out[f"{ARTIFACT_PREFIX}plan/{rel}"] = _blob(data)
     if ops_config is not None:
         out[f"{ARTIFACT_PREFIX}{ops_config[0]}"] = _blob(ops_config[1])
     return dict(sorted(out.items()))
+
+
+OPS_YAML = "ops.yaml"
+
+
+def _ops_as_pinned(data: bytes) -> bytes:
+    """A plan's `ops.yaml` as a grant read it before `rows:` (spec
+    2026-12-batch-premerge-ops-coverage, Compatibility): a stamp above the kind's `pinned_at`
+    read at it when the file carries neither new key, so the stamp-only hop 3 -> 4 asks for no
+    new trust. A lower stamp, and a file that uses a new key, are hashed as they are."""
+    import yaml
+
+    from fr.artifacts.ops_rows import rows_keys
+    from fr.artifacts.registry import ARTIFACT_KINDS, as_pinned
+
+    try:
+        text = data.decode()
+        parsed = yaml.safe_load(text)
+    except UnicodeDecodeError, yaml.YAMLError:
+        return data
+    stamp = parsed.get("schema_version") if isinstance(parsed, dict) else None
+    pinned_at = ARTIFACT_KINDS["ops"].pinned_at or 0
+    if not isinstance(stamp, int) or stamp <= pinned_at or rows_keys(parsed):
+        return data
+    return as_pinned("plan", OPS_YAML, text).encode()
 
 
 def _ops_config(root: Path) -> tuple[str, bytes] | None:

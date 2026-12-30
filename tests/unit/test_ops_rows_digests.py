@@ -120,3 +120,36 @@ def test_an_op_that_names_rows_digests_them(tmp_path: Path, monkeypatch) -> None
     fp = fingerprint(load_ops(plan, tmp_path).ops, OpsConfig(), tmp_path)
     assert fp["seal"] != SEAL_DIGEST and fp["promote"] == PROMOTE_DIGEST
     assert _owed_digest(tmp_path, monkeypatch, plan) != OWED_DIGEST
+
+
+ARTIFACT_TREE = {
+    "artifact:plan/_meta.yaml": "d746ae5528a6e9d7638dd500cf9250015be8d7cb",
+    "artifact:plan/ops.yaml": "926130123dcfb434ba2256cf9a6ab42cc9b6eab4",
+}
+"""p1-r3: the quiet and stealth trust tree of the fixture plan, computed by fr 11.14.0."""
+
+
+def test_the_trust_tree_of_a_plan_keeps_its_hash_across_the_ops_stamp_hop(
+    tmp_path: Path,
+) -> None:
+    """p1-r3: the stamp-only hop 3 -> 4 moves no grant; a file that uses a new key does."""
+    from fr.ops.trust import artifact_entries
+    from fr.run.ticket_inputs import pinned_digest
+
+    plan = _plan(tmp_path)
+    (plan / "_meta.yaml").write_text("slug: p\n")
+    assert artifact_entries(plan, None) == ARTIFACT_TREE
+    v4 = OPS_YAML.replace("schema_version: 3", "schema_version: 4")
+    (plan / "ops.yaml").write_text(v4)
+    assert artifact_entries(plan, None) == ARTIFACT_TREE
+    assert pinned_digest("plan", "ops.yaml", v4) == pinned_digest("plan", "ops.yaml", OPS_YAML)
+    rows = v4.replace(
+        "    commands: [sops -e secrets/ci.yaml]\n",
+        "    commands: [sops -e secrets/ci.yaml]\n    rows: [cloud-live-walk]\n",
+    )
+    (plan / "ops.yaml").write_text(rows)
+    assert (
+        artifact_entries(plan, None)["artifact:plan/ops.yaml"]
+        != ARTIFACT_TREE["artifact:plan/ops.yaml"]
+    )
+    assert pinned_digest("plan", "ops.yaml", rows) != pinned_digest("plan", "ops.yaml", OPS_YAML)
