@@ -1,16 +1,6 @@
 {
   "schema": 1,
   "batches": {
-    "prerequisite-ancestry": {
-      "column": "proposed",
-      "column_since": "2026-12-30T10:48:55.276866Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-12-30T10:48:55.276866Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "closeout-stale-migrate": {
       "column": "proposed",
       "column_since": "2026-12-25T10:17:37.267960Z",
@@ -177,6 +167,34 @@
           "first_seen": false
         }
       ],
+      "truncated": false
+    },
+    "prerequisite-ancestry": {
+      "column": "running",
+      "column_since": "2026-12-30T12:01:10.890661Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-30T12:01:10.890661Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-30T10:48:55.276866Z",
+          "end": "2026-12-30T12:01:10.890661Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "worker-capacity": {
+      "column": "running",
+      "column_since": "2026-12-30T12:01:10.890661Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-30T12:01:10.890661Z",
+      "wait_first_seen": true,
+      "intervals": [],
       "truncated": false
     },
     "triage-shell": {
