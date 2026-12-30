@@ -419,6 +419,42 @@ Under `repo`, closing an epic archives the file without rewriting the issue.
 A named check of an archived epic compares the index using the original live file
 link. Check and repair the index before closing: closed epics cannot be republished.
 
+## Publish a parent before the split
+
+A chart with no sub-feature yet can get its tracking parent, so the work has an issue to
+point at while the design goes on:
+
+```sh
+fr epic render payments-rework
+fr epic publish payments-rework --parent-only
+fr epic publish payments-rework --parent-only --yes
+```
+
+`--parent-only` is the ordinary publication with one refusal in front: a chart with any row
+in `Sub-features`. fr checks it on every run, the preview and `--yes` alike, so a child added
+after the preview stops the approval before anything reaches the forge. An approval of a
+parent alone never creates a child issue. The rest is the same: fr creates the parent,
+commits its number to the chart and writes an index with no children. Stealth still
+refuses, and an interrupted creation is recovered by its marker. With a parent already
+recorded, it only refreshes the index.
+
+After the split, publish without `--parent-only`. The preview lists the children to create
+and attach to the same parent; review and approve it as usual.
+
+`fr epic status` of a chart with no child prints `no sub-features yet: awaiting design`.
+Collection lists the parent under open epics without a feature, never among parents whose
+children are all closed. A ranked feature whose epic is open, fully read and childless
+shows `awaiting design`. Publishing the parent ranks nothing and makes nothing ready; it
+creates no batch and no run. Ranking it is a judgement of its own.
+
+Keeping the chart unpublished is a choice too: an overview or an early exploration can stay
+a chart only. That does not make it private: under quiet, everyone who can read the
+repository can read it on the `fr` branch. The wayfinding skill offers the parent after the
+review of a saved, valid chart with no children and no parent, never under stealth. It
+records a decline in the epic journal as a `discovery` with the id `parent-unpublished`, and
+does not offer again unless you ask. The decline covers the parent alone: once the chart has
+children, the ordinary publication is open again.
+
 ## Deliver a child, not its parent
 
 Give `fr run start --issue` or `fr triage batch create` and `edit` a child issue.
@@ -453,7 +489,8 @@ features:
 `fr triage collect` reads native GitHub relationships separately from the
 epic index. The group follows the parent's children, including children not
 yet charted. It never writes that list back into the feature. An unavailable
-parent or child list shows `epic not collected`, not a confirmed empty group.
+parent or child list shows `epic not collected`, not a confirmed empty group. An open
+parent whose child list was read in full and is empty shows `awaiting design`.
 When membership is known but a child's state is not, the group lists the
 child and counts it as `unknown` separately from the open children.
 Recollect after upgrading from facts older than schema 26.
@@ -486,8 +523,8 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 | `fr epic child <issue> [--no-fetch]` | Prints the sub-feature an issue is, or says it is none. |
 | `fr epic links [<slug>] [--json] [--offline]` | Prints a chart's relationships with other charts, or every live chart's. Writes nothing. |
 | `fr epic render <slug>` | Prints the issue index without writing. |
-| `fr epic publish <slug> [--yes]` | Previews the issues, links and index. With `--yes`, publishes them. |
-| `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
+| `fr epic publish <slug> [--yes] [--parent-only]` | Previews the issues, links and index. With `--yes`, publishes them. `--parent-only` publishes the parent alone and refuses a chart with a sub-feature. |
+| `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run, or `no sub-features yet: awaiting design`. |
 | `fr epic close <slug> [--yes] [--offline]` | Previews, then with `--yes` closes the epic. Under `repo` it moves the epic and its journal to the archive in one commit. Under quiet and stealth it adds a closed record. |
 | `fr epic edit <slug>` | Quiet and stealth only. Writes a copy of the epic for you to edit, and prints its path. |
 | `fr epic save <slug>` | Quiet and stealth only. Checks the copy, then writes it into the epic root and pushes it. |
@@ -732,6 +769,9 @@ Then ask again.
 
 An import proves only that its source entry exists. Say in the import who decided it,
 or that the source does not say.
+
+For a chart with no children and no parent, the skill first offers a tracking parent (see
+"Publish a parent before the split").
 
 You can stop at a reviewed offline chart without publishing issues. Under quiet and
 stealth, offline checks skip issue reads, but saving a chart or journal writes to the
