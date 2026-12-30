@@ -422,7 +422,8 @@ def _commit_check_records(
     witness can tell when the run was triggered (spec 2026-11-30-queue-followups-2 R8d);
     `run_prs` the PR numbers that run's `pull_requests` lists ([] when none), which binds
     the run to one PR (review p3-sec1); `run_pr_bases` the base branch each of those entries
-    names, by PR number ({} when none; l-security-r1)."""
+    names, by PR number ({} when none; l-security-r1); `check_run_id` the check run's own id,
+    0 for a status context (spec 2026-12-batch-queue-delivery-evidence R3)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -456,6 +457,7 @@ def _commit_check_records(
                     "run_created_at": "",
                     "run_prs": [],
                     "run_pr_bases": {},
+                    "check_run_id": 0,
                 }
             )
             continue
@@ -478,6 +480,7 @@ def _commit_check_records(
                 "run_created_at": str((suite_of.get(suite) or {}).get("created_at") or ""),
                 "run_prs": _pr_numbers((suite_of.get(suite) or {}).get("pull_requests")),
                 "run_pr_bases": _pr_bases((suite_of.get(suite) or {}).get("pull_requests")),
+                "check_run_id": _run_id(src.get("id")),
             }
         )
     return out
@@ -1253,6 +1256,16 @@ class RealGhRestClient:
             else []
         )
         return _commit_check_records(runs, status.get("statuses") or [], actions, sha)
+
+    def check_annotations(self, repo: str, check_run_id: int) -> list[dict[str, Any]]:
+        """`GET check-runs/{id}/annotations`, every page (spec
+        2026-12-batch-queue-delivery-evidence R3). `RealGhClient.check_annotations` is this."""
+        return self._paged(f"repos/{repo}/check-runs/{check_run_id}/annotations")
+
+    def ruleset(self, repo: str, ruleset_id: int) -> Any:
+        """`GET rulesets/{id}` as GitHub answers it; the forge's error propagates (spec
+        2026-12-batch-queue-delivery-evidence R1). `RealGhClient.ruleset` is this method."""
+        return self._api(f"repos/{repo}/rulesets/{ruleset_id}")
 
     def pr_status_by_url(self, url: str) -> dict[str, Any] | None:
         """None on any failure, as the `GhClient` contract says."""

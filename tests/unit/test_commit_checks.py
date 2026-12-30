@@ -108,6 +108,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_created_at": "2026-10-08T14:44:42Z",
         "run_prs": [1088],
         "run_pr_bases": {1088: "main"},
+        "check_run_id": records["ci-ok"]["check_run_id"],
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -188,6 +189,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_created_at": "",
         "run_prs": [],
         "run_pr_bases": {},
+        "check_run_id": 0,
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
