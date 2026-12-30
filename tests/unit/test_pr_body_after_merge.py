@@ -250,3 +250,14 @@ def test_a_bold_lead_alone_on_its_line_is_a_heading(section: str) -> None:
     from fr.record.pr_body import handwritten_before_merge
 
     assert handwritten_before_merge(_body(section), minimal=False) == ["**Before merging**"]
+
+
+@pytest.mark.parametrize(
+    "lead", ["**Before merging**:", "**Before merging** —", "**Before merging**."]
+)
+def test_a_bold_lead_with_only_punctuation_after_it_is_a_heading(lead: str) -> None:
+    """p1-r22."""
+    from fr.record.pr_body import handwritten_before_merge
+
+    section = f"{lead}\n\n`kubectl delete ns x`"
+    assert handwritten_before_merge(_body(section), minimal=False) == [lead]

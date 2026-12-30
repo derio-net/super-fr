@@ -214,7 +214,7 @@ def _sections(
             exempt = level
         elif open_ is None and names_step(title, words):
             open_ = (raw.strip() if body else raw.rstrip(), i, level)
-            bold_alone = bold is not None and not raw[bold.end() :].strip()
+            bold_alone = bold is not None and not raw[bold.end() :].strip(" \t:.-—–")  # p1-r22
         if bold is not None and open_ is not None:
             prose.append(raw[bold.end() :])  # the rest of a lead line is text of its section
     close()
