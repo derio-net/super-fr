@@ -26,6 +26,10 @@ if TYPE_CHECKING:
     from fr.triage.model import QueueBlock, TriageConfig
 
 MALFORMED_RULES = "the forge's answer for the target's rules is malformed"
+ABSENT_OR_IGNORED = (
+    "fr may use no `queue:` block of the repo's .fr/triage.yaml: it is absent, or ignored "
+    "because the repo's configuration branch is not protected"
+)
 
 
 @dataclass(frozen=True)
@@ -108,7 +112,10 @@ def block_refusal(block: QueueBlock | None, versioned: bool) -> str | None:
 
 def config_lapse(config: TriageConfig) -> Enforcement | None:
     """`block_refusal` of a repo's collected configuration as the driver's answer (R7):
-    `lapsed` with the fact, None when the rest is for the clone and the forge to prove."""
+    `lapsed` with the fact, None when the rest is for the clone and the forge to prove. Collect
+    drops the block of an unprotected configuration branch, so an absent one may be either."""
+    if config.queue is None:
+        return Enforcement("lapsed", ABSENT_OR_IGNORED)
     why = block_refusal(config.queue, config.version is not None)
     return None if why is None else Enforcement("lapsed", why)
 
