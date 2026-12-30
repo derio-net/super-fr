@@ -98,7 +98,7 @@ batch_delivery() {  # A, B, C
   held='held b1: Approved, held: its evidence relies on the merge queue, and'
   FAKE_WEAKEN=bypass-actor
   drive
-  expect_grep "$held .*bypass it; next: restore the rule" "$out" "a lapse holds the batch and says what to do"
+  expect_grep "$held .*bypass it; next: restore what the reason names" "$out" "a lapse holds the batch and says what to do"
   run_fr out triage batch merge b1 --yes --repo derio-net/super-fr --dir "$STATE" --checkout "$CLONE"
   require_exit 2 "$out"
   expect_grep 'not ready: b1: Approved, held: its evidence relies on the merge queue' "$out" \
