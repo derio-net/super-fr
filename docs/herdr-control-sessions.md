@@ -506,15 +506,17 @@ recovery. Inspect the pane before you recover it manually. Never
 blindly resend a brief with uncertain uptake. See
 [`fr-herdr`](../packages/fr-herdr/README.md) for cache/observation limits.
 
-## The board's background read
+## The background read
 
-When the Batches page is drawn, the herdr runner reads the visible screen of an item's idle or
-done Claude agent panes, one `pane read` each. The read tells an idle prompt with background
-shells, monitors or subagents apart from a really idle one. It stops at the first pane of
-the item that shows background work. A working tab and another agent kind are never read. A
-pane that cannot be read, or that has no pane id, is skipped, and the background marks the
-runner already found stay. A failure of the whole read adds one note to the page and no
-background reading.
+When the driver, its session watch or a page reads the sessions, the herdr runner also
+reads the visible screen of an item's idle or done Claude agent panes, one `pane read` each.
+The read tells an idle prompt with background shells, monitors or subagents apart from a
+really idle one. It stops at the first pane of the item that shows background work. A working
+or blocked tab and another agent kind are never read, and a pane with no pane id is skipped.
+A pane that cannot be read leaves only its item unread, with the cause. The pages then show
+that item as unknown, and it keeps its worker slot, because a state fr cannot read is never a
+free slot. When herdr cannot list its agents, every idle or done item is unread in the same
+way. Working and blocked items keep their status.
 
 <!-- site:illustration robot-sizes -->
 

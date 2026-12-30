@@ -2,4 +2,3 @@ reviewed: 2026-12-30
 pages:
   docs/explainers/fr-triage.md: "still true after the driver's two limits (#2352): it points to the wave driver page, which now explains them"
   docs/explainers/index.md: "still true after the driver's two limits (#2352): its entry for the wave driver page names no limit"
-  docs/herdr-control-sessions.md: "still true after the driver's two limits (#2352): the worker limit reads the same sessions and changes nothing it says"
