@@ -181,6 +181,7 @@ def test_without_yes_a_hold_is_reported_and_no_brief_is_printed(world: Any) -> N
     text = _flat(out)
     assert code == 2, out
     assert "batch 'dep' is held: prerequisite pre is not proven (not-landed)" in text
+    assert text.endswith("To recover: run the same command again")  # no pass comes (p2-r23)
     assert landing in text and "brief:" not in out and runner.calls == []
     assert _branch(o) == "" and _record(o) == []
 
@@ -250,6 +251,7 @@ def test_a_branch_that_appears_stale_between_the_proof_and_the_launch_is_a_hold(
     monkeypatch.setattr(Checkout, "make_branch", raced)
     code, out = _dispatch(state, "dep", "--yes")
     assert code == 2 and "is held" in out
+    assert "run the same command again" in _flat(out) and "next pass" not in out  # p2-r23
     assert runner.dispatched == [] and _claims(client) == []
     assert _record(o)[0] and git(o.clone, "rev-parse", BRANCH) == old  # never moved
     judgements = load_judgements(state / "judgements.yaml")

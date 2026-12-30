@@ -257,6 +257,11 @@ def test_a_forge_answer_that_is_not_json_holds_its_dependent_alone(
     acts = _pass(driver, world_, batches)
     assert acts["free"][0] == "dispatch" and acts["dep"][0] == "held"
     assert "(landing-unread)" in acts["dep"][1]
+    # p2-r23: the waive it prints carries the driver's own options
+    assert (
+        "fr triage batch waive dep --after pre --reason '<why>' --org example-org`"
+        in acts["dep"][1]
+    )
 
 
 def test_a_failed_merged_pr_read_is_asked_once_per_pass(

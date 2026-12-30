@@ -327,6 +327,7 @@ def test_with_origin_head_unset_continuing_gives_the_steps_in_words(
 def test_the_way_on_names_the_retry_limit_the_pacer_keeps() -> None:
     """p2-r10: the hold's text says how many quiet passes still ask again, truthfully."""
     from fr.triage.pacing import QUEUE_TRIES
-    from fr.triage.prerequisites import AGAIN
+    from fr.triage.prerequisites import AGAIN, UNREAD_OBLIGATIONS
 
-    assert f"after {QUEUE_TRIES} passes in which nothing" in AGAIN
+    for text in (AGAIN, UNREAD_OBLIGATIONS):  # p2-r19: counted per hold, whatever changed
+        assert f"for {QUEUE_TRIES} passes; after that, the next pass that reads this" in text

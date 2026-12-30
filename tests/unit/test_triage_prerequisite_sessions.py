@@ -94,6 +94,7 @@ def test_replace_refuses_a_session_whose_branch_lacks_a_recorded_landing(stale_e
     assert result.exit_code == 2, result.output
     text = " ".join(result.output.split())
     assert "replacement refused: prerequisite pre is not proven (stale-start)" in text
+    assert text.endswith("Then run the same command again.")  # a command: no pass comes (p2-r23)
     op: FakeOperation = stale_env[3]
     assert "execute" not in op.calls and path.read_bytes() == before
 

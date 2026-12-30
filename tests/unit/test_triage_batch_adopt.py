@@ -892,3 +892,32 @@ def test_a_waived_landing_alone_still_runs_the_record_step(
     code, out = _adopt(tmp_path, *_args("--yes"))
     assert code == 0, out
     assert calls == [proof]
+
+
+def test_a_refused_adoption_prints_its_way_out_with_the_scope(world: Any) -> None:
+    """p2-r23: a prerequisite that can never be met refuses the adoption with the waive and the
+    edit that recover it, each with the options of the state it read, so it runs as printed."""
+    tmp_path = world[0]
+    path = tmp_path / "judgements.yaml"
+    text = (
+        path.read_text()
+        .replace(
+            '    ids: ["super-fr#577", "super-fr#575"]\n',
+            '    ids: ["super-fr#577", "super-fr#575"]\n    after: [gone]\n',
+            1,
+        )
+        .replace("schema: 2\n", "schema: 21\n", 1)
+    )
+    text += (
+        '  - id: gone\n    title: Gone\n    ids: ["super-fr#420"]\n    events:\n'
+        "      - {kind: dispatch, at: '2026-09-25T10:00:00Z', runner: fake, handle: h,"
+        " branch: feat/batch-gone}\n"
+        "      - {kind: cancel, at: '2026-09-25T11:00:00Z', reason: dropped}\n"
+    )
+    path.write_text(text)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    flat = " ".join(out.split())
+    assert code == 2, out
+    assert (
+        f"fr triage batch waive lifecycle --after gone --reason '<why>' --repo {REPO} --dir" in flat
+    )
