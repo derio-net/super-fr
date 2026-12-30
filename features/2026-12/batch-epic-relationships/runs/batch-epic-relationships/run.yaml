@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-relationships
 workflow: fr-goal@2
 branch: feat/batch-epic-relationships
 started: '2026-12-29T22:37:39+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -712,8 +712,11 @@ steps:
           findings: p3-r1,p3-r2,p3-r3,p3-r4
           fix_checks: 1:FixCheckP3:c700b642c8b3..e6a8f0f8f776
   journal-check:
-    state: running
-    at: '2026-12-30T03:03:08+00:00'
+    state: done
+    at: '2026-12-30T03:03:22+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p1-r10
     units:
       step/journal-check:
         attempts:
@@ -758,6 +761,10 @@ steps:
             predecessor: c948da22dd26aac465e263b105ef92888c3bacccbcfb870bf907824a905a6bff
             revision: bfa01e7990859be4afb842bc2475bab298ea9c6c6cd213af7ef791ce6e28dc00
             transitions: []
+            receipt: bd8df07959a8ff08ecf7cf5141b9f472e3fec85c680ef76d04de6799fd925617
+            results: {}
+          returned: '2026-12-30T03:03:22+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
