@@ -309,7 +309,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     for its own checks, and the driver says why once. The queue has two kinds of entry: a
     batch's pull request, and a pull request you add yourself (below). Both enter under one
     rule: open, approved at its head, its own checks green, no conflict, and no `gate:ops-pre`
-    still open. fr's own close-out, archive and housekeeping pull requests are not entries:
+    still open. A batch whose delivery relies on the merge queue also needs the queue proven
+    enforced in that pass ([below](#when-does-it-merge-and-what-does-it-refuse)). fr's own
+    close-out, archive and housekeeping pull requests are not entries:
     in a repo the driver serves, a close-out opens no pull request at all. A record an
     older driver wrote with such an entry shows that entry as `legacy`. If a collected
     close-out from that driver blocks a placement move, stop the driver and
@@ -800,10 +802,12 @@ repo with one, that the repo still meets every condition: the `queue:` block, th
 with their strict gate checks and force-push block, and empty bypass lists. Until then the
 card reads "Approved, held: its evidence relies on the merge queue, and <reason>", and
 `fr triage batch merge` says the same. When a condition no longer holds, the batch leaves its
-train. Restore the rule the reason names, or have the session deliver again on the current
-base: it reopens the run's `deliver` step, fetches the base, and gives a full-suite log or CI
-from a pull-request run started since the base moved. The workflow shapes reference has the
-commands. When the read failed for now, the driver reads it again on the next pass, and an open
+train. Restore what the reason names, or have the session deliver again on the current
+base: it reopens the run's `deliver` step, fetches the base, and gives a full-suite log. CI
+counts then only from a newer pull-request run that also reports the new base. Reopening a debug
+run also reopens its declaration and its review, so the fix is reviewed again first. The
+workflow shapes reference has the commands. When the read failed for now, the driver reads
+it again on the next pass, and an open
 train that holds such a batch waits as it is, landing nothing. The driver says the cause once,
 and once it has lasted `queue.stall_hours` it asks for you on every pass. The hold does not
 change whether the batch counts as delivered, whether a red pull request goes back to its

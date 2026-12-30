@@ -69,7 +69,9 @@ the driver refuses that repo until you choose `train` or `none`.
 These rulesets are also what lets a batch's green CI stay proof when `main` moves on
 (queue-verified delivery, in the workflow shapes reference). fr reads them: a bypass actor on
 any ruleset that supplies the strict gate rule or the force-push block, or a bypass list the
-account fr reads with cannot see, keeps the current-base rule, and fr names that fact. On
+account fr reads with cannot see, keeps the current-base rule for new proof, and fr names that
+fact. Proof already recorded under the queue is refused from then on, and a delivered batch that
+relies on it is held until you restore the rule or its session delivers again. On
 pull-request runs this repo's `ci-ok` prints the merge commit it tested as an
 `fr-tested-merge` notice. In another repo, have every gate check's job print it too:
 `echo "::notice title=fr-tested-merge::$GITHUB_SHA"`.

@@ -483,8 +483,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `approved-fr` recorded as a queue `approval`, settled by `approval.settle_entry_approval`).
     Every entry is admitted by one rule (`readiness.operator_readiness` / `batch_readiness`):
     open, approved at a recorded head, its own head green, not conflicting, `gate:ops-pre`
-    settled. No close-out, archive, export or housekeeping PR is an entry; `closeout_revive.py`
-    is gone. Each PR the
+    settled, and for a batch whose evidence relies on the merge queue the forge's enforcement
+    proven this pass (`wave_queue.queue_unproven`). No close-out, archive, export or
+    housekeeping PR is an entry; `closeout_revive.py` is gone. Each PR the
     queue knows has one state (R31, `wave_queue.states`, `STATE_KINDS`), which the queue line,
     the board, the PR marker comment and `fr triage queue list` print; an operator entry whose
     own head is red or conflicting is a Need at once (R32). A repo with no `queue.ci`, a forge merge queue on its base,
@@ -931,8 +932,9 @@ proves the head against the base its CI tested, read from the `fr-tested-merge` 
 nothing; everywhere else the current-base rule stands. Merge `main` into a PR only for a
 named blocker (a conflict, an upstream fix it needs, an integration failure that needs a
 change in it), never because it is behind; a proof the current-base rule refuses because
-`main` moved is renewed with a full-suite log, or a pull-request run started since. `--fr-scope` also names, on
-one line, the changed paths no test reaches beyond the smoke set, and on another the
+`main` moved is renewed with a full-suite log (`tests: ci` needs a newer pull-request run that
+also reports the new base, which GitHub may not give after a push). `--fr-scope` also names,
+on one line, the changed paths no test reaches beyond the smoke set, and on another the
 test files `ast` could not parse. A file that is neither selected nor names a marker the
 tier keeps is not collected at all, and a change to fr's own run artifacts (a plan's
 `_meta.yaml`, a cursor) selects nothing by its file name.
