@@ -24,7 +24,7 @@ journal:
     phase: 2
   - kind: decision
     id: premerge-walk-evidence
-    title: An op's walk names `ops: <op> (<entry>), …`, and N/A walks no row
+    title: "An op's walk names `ops: <op> (<entry>), …`, and N/A walks no row"
     body: |
       `fr.ops.row_walks` writes a passing walk once every pre-merge op naming the row is closed as DONE by a record that counts; its evidence lists each op's latest entry, so a walk already written for the same entries is not written twice. A record that closes an op as N/A walks nothing. A failing walk goes only over a passing walk whose evidence starts with `ops: `. The walker of the last closer names the walk: the harness and model a proof or attestation names, else `fr-ops-probe` and `op:<id>`.
     phase: 2
