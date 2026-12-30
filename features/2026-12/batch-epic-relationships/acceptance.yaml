@@ -58,9 +58,15 @@ rows:
       prerequisites or overviews, and names what is involved.
     origin:
     - spec:2026-12-batch-epic-relationships#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_check.py#test_check_refuses_each_broken_reference_and_cycle
+      - super-fr:tests/unit/test_epic_links.py#test_a_chart_that_lacks_a_child_another_chart_names_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_epic_links
+    status: ci
+    notes: 'Unit and scenario tests run in CI''s full suite on PR #2338; the installed
+      candidate walked the scenario.'
     verify: candidate
     scenario: tests/scenarios/epic-links.sh
   - id: epic-links-public-index
