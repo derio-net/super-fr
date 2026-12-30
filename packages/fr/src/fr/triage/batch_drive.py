@@ -35,14 +35,12 @@ from fr.checkstate import bucket_verdict
 from fr.labels import awaiting_ops_pre, gate_held
 from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import (
-    UNSATISFIABLE,
     BatchStage,
     ForeignPr,
     QueueEntry,
     batch_item_id,
     batch_pr,
     dispatch_start,
-    meets_dependency,
     recorded_branch,
 )
 from fr.triage.batch_drive_types import (  # noqa: F401 - re-exported, triage-leaves-split R1
@@ -100,6 +98,7 @@ from fr.triage.model import (
     QueueRecord,
 )
 from fr.triage.pr_gates import gate_actions
+from fr.triage.prerequisites import StartProof, pass_gate
 
 if TYPE_CHECKING:  # `fr.triage.readiness` imports this module; both read at run time lazily
     from fr.triage.wave_queue import (
@@ -236,6 +235,10 @@ class Snapshot:
     # ("" none, None unread), for an `after` on it and for its close-out (`_lifecycles`)
     dep_lifecycle: Mapping[str, str | None] = field(default_factory=dict)
     closeout_lifecycle: Mapping[str, str | None] = field(default_factory=dict)
+    # 2026-12-batch-prerequisite-ancestry R1-R6: batch id -> its landings' proof, read (by the
+    # driver; False: the board's offline view) only for one whose prerequisites are satisfied
+    proofs: Mapping[str, StartProof] = field(default_factory=dict)
+    proofs_read: bool = False
     archives: Mapping[str, tuple[LivePr, ...]] = field(default_factory=dict)  # repo -> PRs
     existing: frozenset[str] = frozenset()  # runner item ids live now
     # What was reported already: a head sha whose CI failed, or a `ForeignPr.key`.
@@ -1270,7 +1273,6 @@ def drive_pass(snap: Snapshot) -> Pass:
     # A refused repo is operator work, not a reason to poll forever.
     in_flight = {b for b in driven
                  if stages.get(b) in IN_FLIGHT and snap.repos.get(b) not in refused}  # fmt: skip
-    by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
     pending, blocked = 0, archives_blocked + closeouts_held + queue_needs + len(placed)
     requests = {r: v for r, v in snap.queue_pending.items() if r not in refused}
@@ -1293,24 +1295,11 @@ def drive_pass(snap: Snapshot) -> Pass:
             blocked += 1
             actions.append(Action("blocked", batch.id, snap.rejected[batch.id]))
             continue
-        dead = [
-            f"{d} is {stages.get(d, 'unknown')}"
-            for d in batch.after
-            if d not in by_id or stages.get(d) in UNSATISFIABLE
-        ]
-        if dead:
-            blocked += 1
-            actions.append(Action("blocked", batch.id, f"waits on {'; '.join(dead)}"))
-            continue
-        if any(
-            not meets_dependency(
-                stages.get(d),
-                labels=snap.dep_labels.get(d, ()),
-                lifecycle=snap.dep_lifecycle.get(d, ""),
-            )
-            for d in batch.after
-        ):
-            pending += 1
+        if (gate := pass_gate(batch, snap)) is not None:  # R1-R6: held before the cap counts it
+            kind, why = gate
+            blocked, pending = blocked + (kind == "blocked"), pending + (kind != "blocked")
+            if kind != "waiting":
+                actions.append(Action(kind, batch.id, why))
             continue
         if batch.id in snap.refused:
             pending += 1
@@ -1336,6 +1325,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     # 5. Close the sessions of finished batches. Never work remaining (R10): the
     # summary does not see it.
     if snap.close_sessions:
+        by_id = {b.id: b for b in snap.batches}
 
         def finished(bid: str) -> bool:
             b = by_id.get(bid)

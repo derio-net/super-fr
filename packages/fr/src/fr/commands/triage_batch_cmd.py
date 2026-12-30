@@ -620,7 +620,7 @@ def _write(
 def _wave_columns(batch: Batch, batches: list[Batch], facts: Facts | None) -> str:
     """The `batch list` wave, dependency and close-out columns (wave-driver §A)."""
     deps = ",".join(
-        f"{d}({dependency_state(d, batches, facts)})" if facts is not None else d
+        f"{d}({dependency_state(batch, d, batches, facts)})" if facts is not None else d
         for d in batch.after
     )
     closeout = closeout_state(batch)

@@ -430,7 +430,7 @@ class SnapshotMixin(DriverState):
         close: dict[str, str | None] = {}
         for b in batches:
             open_ = stages.get(b.id) in LANDED and closeout_event(b) is None
-            if not (b.id in waited and stages.get(b.id) == "merged") and not open_:
+            if not (b.id in waited and stages.get(b.id) in LANDED) and not open_:
                 continue
             life = self._lifecycle_of(facts, b)
             if b.id in waited:

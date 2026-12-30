@@ -148,18 +148,16 @@ def blocked_dependencies(
     satisfies `after` cuts the chain, even in a refused repo."""
     if not refused:
         return []
-    from fr.triage.batch import meets_dependency
+    from fr.triage.batch import dependency_state_at
     from fr.triage.batch_drive_types import Action
 
     dependants: dict[str, list[str]] = {}
     pending: list[tuple[str, str]] = []
+    by_id = {b.id: b for b in snap.batches}
     for batch in snap.batches:
         repo = snap.repos.get(batch.id, "")
         if repo in refused:
-            if not meets_dependency(
-                snap.stages.get(batch.id), labels=snap.dep_labels.get(batch.id, ())
-            ):
-                pending.append((batch.id, refused[repo]))
+            pending.append((batch.id, refused[repo]))
         elif snap.stages.get(batch.id) == "proposed":
             for dep in batch.after:
                 dependants.setdefault(dep, []).append(batch.id)
@@ -167,6 +165,12 @@ def blocked_dependencies(
     while pending:
         parent, why = pending.pop()
         for child in dependants.get(parent, ()):
+            met = dependency_state_at(
+                by_id[child], parent, snap.stages.get(parent),
+                labels=snap.dep_labels.get(parent, ()),
+            ) == "satisfied"  # fmt: skip
+            if met and snap.repos.get(parent, "") in refused:
+                continue
             if child not in blocked:
                 blocked[child] = (parent, why)
                 pending.append((child, why))

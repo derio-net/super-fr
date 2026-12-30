@@ -473,7 +473,9 @@ def column_of(
     if stage == "left-scope":
         return "done"
     if not batch.events:
-        waiting = any(dependency_state(d, batches, facts) != "satisfied" for d in batch.after)
+        waiting = any(
+            dependency_state(batch, d, batches, facts) != "satisfied" for d in batch.after
+        )
         return "waiting" if waiting else "proposed"
     if (lane := lane_of(batch, facts, stop, approval, driver_reruns)) is not None:
         return lane.lane
@@ -618,7 +620,9 @@ def fallback_hint(
     if column == "proposed":
         return HINT_QUEUED if selected else HINT_NOT_DRIVEN
     if column == "waiting":
-        pending = [d for d in batch.after if dependency_state(d, batches, facts) != "satisfied"]
+        pending = [
+            d for d in batch.after if dependency_state(batch, d, batches, facts) != "satisfied"
+        ]
         return "waits on " + ", ".join(pending)
     if column == "running":
         return HINT_RUNNING
@@ -731,7 +735,7 @@ def _card(
     lane = lane_of(batch, facts, stop, approval, reruns)
     column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
     stage = derive_batch_stage(batch, facts)
-    deps = tuple(Dep(d, dependency_state(d, batches, facts)) for d in batch.after)
+    deps = tuple(Dep(d, dependency_state(batch, d, batches, facts)) for d in batch.after)
     repo = batch_repo(batch, facts)
     dispatch, closeout = last_dispatch(batch), closeout_event(batch)
     status: BoardStatus | None = None

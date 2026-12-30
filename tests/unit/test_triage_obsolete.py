@@ -11,9 +11,9 @@ from typing import Any
 from fr.triage.batch import (
     CLOSED_OUT,
     dependency_state,
+    dependency_state_at,
     derive_batch_stage,
     is_open,
-    meets_dependency,
 )
 from fr.triage.batch_drive import drive_pass, finished_waves
 from fr.triage.model import Batch, Facts, Issue, Judgements
@@ -62,7 +62,7 @@ def _batch(bid: str, ids: list[int], **kw: Any) -> Batch:
 def _judgements(*batches: Batch) -> Judgements:
     return Judgements.model_validate(
         {
-            "schema": 3,
+            "schema": 21,
             "tiers": [{"n": 1, "title": "Now"}],
             "issues": {k: {"tier": 1} for b in batches for k in b.ids},
             "batches": [b.model_dump(mode="json") for b in batches],
@@ -108,20 +108,40 @@ def test_obsolete_is_closed_out_and_not_open() -> None:
 # --------------------------------------------------------------- dependencies
 
 
-def test_obsolete_and_merged_meet_a_dependency() -> None:
-    assert meets_dependency("obsolete") and meets_dependency("merged")
-    assert not meets_dependency("proposed") and not meets_dependency("cancelled")
+WAIVED = {"prerequisite": "a", "stage": "obsolete", "reason": "fixed elsewhere",
+          "at": "2026-09-26T12:00:00Z"}  # fmt: skip
 
 
-def test_a_batch_after_an_obsolete_one_is_satisfied() -> None:
-    batches = [_batch("a", [1]), _batch("b", [2], after=["a"])]
-    assert dependency_state("a", batches, _facts(*_closed(1), _issue(2))) == "satisfied"
+def test_obsolete_no_longer_meets_a_dependency_and_merged_does() -> None:
+    """2026-12-batch-prerequisite-ancestry R10: an obsolete batch has no landing."""
+    b = _batch("b", [2], after=["a"])
+    states = {s: dependency_state_at(b, "a", s) for s in ("obsolete", "merged", "cancelled")}
+    assert states == {"obsolete": "unsatisfiable", "merged": "satisfied",
+                      "cancelled": "unsatisfiable"}  # fmt: skip
+    assert dependency_state_at(b, "a", "proposed") == "waiting"
 
 
-def test_the_drive_dispatches_a_batch_after_an_obsolete_one_and_never_the_obsolete_one() -> None:
-    batches = [_batch("a", [1], wave=1), _batch("b", [2], wave=1, after=["a"])]
+def test_a_batch_after_an_obsolete_one_is_unsatisfiable_until_it_is_waived() -> None:
     facts = _facts(*_closed(1), _issue(2))
+    b = _batch("b", [2], after=["a"])
+    assert dependency_state(b, "a", [_batch("a", [1]), b], facts) == "unsatisfiable"
+    waived = _batch("b", [2], after=["a"], waivers=[WAIVED])
+    assert dependency_state(waived, "a", [_batch("a", [1]), waived], facts) == "satisfied"
+
+
+def test_the_drive_blocks_a_batch_after_an_obsolete_one_until_it_is_waived() -> None:
+    """Never the obsolete one: it is blocked, with the waiver and the edit that recover it,
+    and dispatched once waived."""
+    facts = _facts(*_closed(1), _issue(2))
+    batches = [_batch("a", [1], wave=1), _batch("b", [2], wave=1, after=["a"])]
     plan = drive_pass(drive_snapshot(facts, _judgements(*batches)))
+    assert [a.batch for a in plan.actions if a.kind == "dispatch"] == []
+    blocked = next(a for a in plan.actions if a.kind == "blocked" and a.batch == "b")
+    assert "a is obsolete" in blocked.detail
+    assert "fr triage batch waive b --after a --reason" in blocked.detail
+    assert "fr triage batch edit b" in blocked.detail
+    waived = [batches[0], _batch("b", [2], wave=1, after=["a"], waivers=[WAIVED])]
+    plan = drive_pass(drive_snapshot(facts, _judgements(*waived)))
     assert [a.batch for a in plan.actions if a.kind == "dispatch"] == ["b"]
 
 

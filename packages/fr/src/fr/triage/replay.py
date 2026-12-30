@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from fr.triage.batch import batch_pr, dependency_labels, derive_batch_stage, meets_dependency
+from fr.triage.batch import batch_pr, dependency_state, derive_batch_stage
 from fr.triage.components import card_tone
 from fr.triage.dwell import Entry, Ledger
 from fr.triage.history_waves import MERGED_STAGES, batch_end, first_dispatch, wave_rows
@@ -106,10 +106,16 @@ def _marks(b: Batch, facts: Facts, sighted: datetime) -> list[_Mark]:
 
 
 def _dependency_met(
-    dep: Batch, facts: Facts, ledger: Ledger, snapshots: Snapshots, now: datetime
+    b: Batch,
+    dep: Batch,
+    batches: Sequence[Batch],
+    facts: Facts,
+    ledger: Ledger,
+    snapshots: Snapshots,
+    now: datetime,
 ) -> datetime | None:
-    """When *dep* came to satisfy an `after` on it (merged, or obsolete); None if never."""
-    if not meets_dependency(derive_batch_stage(dep, facts), labels=dependency_labels(dep, facts)):
+    """When *dep* came to satisfy *b*'s `after` on it (`dependency_state`); None if never."""
+    if dependency_state(b, dep.id, batches, facts) != "satisfied":
         return None
     end = batch_end(dep, facts)
     return end.at if end is not None else _first_sighting(dep, ledger, snapshots, now)
@@ -185,7 +191,11 @@ def batch_spans(
     """Where *b* stood over time: rebuilt from events, then the ledger laid over them (§C)."""
     sighted = _first_sighting(b, ledger, snapshots, now)
     by_id = {x.id: x for x in judgements.batches}
-    met = [_dependency_met(by_id[d], facts, ledger, snapshots, now) for d in b.after if d in by_id]
+    met = [
+        _dependency_met(b, by_id[d], judgements.batches, facts, ledger, snapshots, now)
+        for d in b.after
+        if d in by_id
+    ]
     ready = None if any(m is None for m in met) else max((m for m in met if m), default=None)
     spans = _event_spans(_marks(b, facts, sighted), sighted, bool(met), ready)
     entry = ledger.batches.get(b.id)

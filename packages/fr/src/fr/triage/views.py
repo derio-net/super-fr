@@ -50,11 +50,11 @@ from fr.triage.batch import (
     batch_item_id,
     batch_pr,
     batch_repo,
+    dependency_state_at,
     dependency_why,
     derive_batch_stage,
     foreign_batch_prs,
     is_open,
-    meets_dependency,
     merged_labels,
     pr_open_queue,
 )
@@ -885,7 +885,10 @@ def next_up(
             continue
         labels = snap.dep_labels
         unmerged = [
-            d for d in b.after if not meets_dependency(snap.stages.get(d), labels=labels.get(d, ()))
+            d
+            for d in b.after
+            if dependency_state_at(b, d, snap.stages.get(d), labels=labels.get(d, ()))
+            != "satisfied"
         ]
         if unmerged:
             owed = [
