@@ -546,6 +546,8 @@ def board_proofs(
     by_id = {b.id: b for b in batches}
 
     def here(batch: Batch) -> bool:
+        if not batch.after or stages.get(batch.id) != "proposed":
+            return False  # no proof is asked of it: its clone is not read
         repos = {batch_repo(by_id[d], facts) for d in batch.after if d in by_id}
         return all(r and clone_path(r) is not None for r in {*repos, batch_repo(batch, facts)})
 

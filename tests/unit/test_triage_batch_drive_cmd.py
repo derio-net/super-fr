@@ -336,6 +336,7 @@ def test_conflict_payload_uses_primary_checkout(
     tmp_path, world, checkout, runner, train, monkeypatch
 ):
     primary = tmp_path / "primary"
+    subprocess.run(["git", "init", "-q", str(primary)], check=True)  # its branch record is read
     monkeypatch.setattr(checkout, "main_worktree", lambda: primary)
     _one_conflicted(world, tmp_path)
     train.script[101] = _conflict_error()
@@ -695,6 +696,8 @@ def checkout_fixture(
 ) -> DriveCheckout:
     fake = DriveCheckout(tmp_path / "clone", world)
     fake.path.mkdir()
+    # a repository: the driver reads a batch branch's record of landings in it (R14)
+    subprocess.run(["git", "init", "-q", str(fake.path)], check=True)
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     _recording_queue(monkeypatch, world)
     return fake
