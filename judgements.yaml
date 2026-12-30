@@ -14,6 +14,16 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2352":
+    tier: 3
+    theme: worker-capacity
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#2351", "super-fr#2189"]
+    detail: "Wave 40 blocked #2351 at five unmerged batches with one worker working. cap_occupants counts by stage across the scope, not worker activity, including deferred #2289 outside the selection."
+    note: "Separate active worker and outstanding work limits, explain both on the board, preserve host admission and prerequisite holds, and test resumed work and restart. Coordinate the shared dispatch boundary with #2351."
   "super-fr#2351":
     tier: 2
     theme: prerequisite-ancestry
@@ -60646,6 +60656,22 @@ batches:
     Coordinate changes to driver selection and handoff with #2337. Leave the PR draft; do not approve
     or merge.'
   order: 4
+  wave: 40
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
+- id: worker-capacity
+  title: Separate active worker capacity from the outstanding PR budget
+  ids:
+  - super-fr#2352
+  rationale: 'Reproduce the five-batch wave 40 hold in a disposable fixture. Distinguish active sessions,
+    outstanding batches and host limits, including renewed work, uncertain activity and restarts. Explain
+    each admission decision in the driver and board. Coordinate the shared dispatch boundary with #2351;
+    keep prerequisite proof independent and preserve gates. Never change live waves to test this. Leave
+    the PR draft; do not approve or merge.'
+  order: 17
   wave: 40
   bump: minor
   launch:
