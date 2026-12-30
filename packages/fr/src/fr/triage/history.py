@@ -23,7 +23,9 @@ from fr.triage.components import (
     BOARD_CSS,
     COLUMN_SCRIPT,
     GRID_CSS,
+    PILL_CSS,
     REPORT_CSS,
+    WAVE_REPORT_CSS,
     Linker,
     board_column,
     fold,
@@ -57,15 +59,6 @@ CSS = (
 .stage-list { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem;
   margin-top: 6px; }
 .mono { font-family: var(--mono); font-size: .92em; }
-.pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
-  background: var(--muted); white-space: nowrap; }
-.pill.bstage-dispatched, .pill.bstage-pr-open { background: var(--live); }
-.pill.bstage-merged { background: var(--accent); }
-.pill.bstage-partial { background: var(--sev-2); }
-.pill.bstage-cancelled, .pill.bstage-abandoned, .pill.bstage-obsolete { background: var(--sev-4); }
-.pill.bstage-left-scope { background: var(--muted); }
-.pill.bstage-proposed { background: transparent; color: var(--muted);
-  border: 1px solid var(--line); }
 .scroll { overflow-x: auto; max-width: 100%; }
 table.waves { border-collapse: collapse; width: 100%; }
 table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-align: top; }
@@ -74,8 +67,6 @@ table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-al
 .wave-detail[hidden] { display: none; }
 .wave-report table { border-collapse: collapse; }
 .wave-report th, .wave-report td { padding: 2px 8px; text-align: left; }
-.wave-scroll { overflow-x: auto; max-width: 100%; }
-.wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
 /* A wave's report sits in a cell of the waves table: with no width of its own its table
    would widen that table, and the report would scroll with it. Width 0 keeps it out of the
    table's sizing; it then takes the cell's width, at most the viewport's less the page's
@@ -111,6 +102,8 @@ nav.sticky a { color: var(--accent); text-decoration: none; }
 .replay-tone { display: block; height: 3px; border-radius: 2px; margin: 3px 0 2px; }
 """
     + BOARD_CSS
+    + PILL_CSS
+    + WAVE_REPORT_CSS
 )
 
 

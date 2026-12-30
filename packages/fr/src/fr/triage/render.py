@@ -31,6 +31,7 @@ from fr.triage.batch_drive import finished_waves
 from fr.triage.check import CLEARING_RULE, CheckResult, classify
 from fr.triage.components import (
     GRID_CSS,
+    PILL_CSS,
     Linker,
     batch_href,
     fold,
@@ -149,8 +150,6 @@ details.row > summary::-webkit-details-marker { display: none; }
   border-radius: 4px; padding: 0 6px; }
 .sevtag-high { color: var(--sev-1); border-color: var(--sev-1); }
 .sevtag-med { color: var(--sev-2); border-color: var(--sev-2); }
-.pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
-  background: var(--muted); white-space: nowrap; }
 .pill.stage-pr-draft, .pill.stage-pr-ready { background: var(--live); }
 .pill.stage-merged { background: var(--accent); }
 .pill.stage-blocked { background: var(--sev-2); }
@@ -173,13 +172,6 @@ details.batch { background: var(--surface); border: 1px solid var(--line);
 details.batch > summary { cursor: pointer; padding: 8px 12px; display: flex; flex-wrap: wrap;
   gap: 4px 10px; align-items: baseline; overflow-wrap: anywhere; }
 details.batch > .detail { padding: 4px 12px 10px; }
-.pill.bstage-dispatched, .pill.bstage-pr-open { background: var(--live); }
-.pill.bstage-merged { background: var(--accent); }
-.pill.bstage-partial { background: var(--sev-2); }
-.pill.bstage-cancelled, .pill.bstage-abandoned, .pill.bstage-obsolete { background: var(--sev-4); }
-.pill.bstage-left-scope { background: var(--muted); }
-.pill.bstage-proposed { background: transparent; color: var(--muted);
-  border: 1px solid var(--line); }
 .merge-order { margin: 8px 0 0; padding-left: 22px; font-size: .9rem; }
 .merge-order li { margin: 2px 0; overflow-wrap: anywhere; }
 .detail { padding: 4px 12px 12px; border-top: 1px dashed var(--line); font-size: .92rem; }
@@ -214,6 +206,7 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .next .why { color: var(--muted); font-size: .88rem; display: block; }
 """
     + GRID_CSS
+    + PILL_CSS
     + """
 @media (max-width: 480px) {
   .title { flex-basis: 100%; }

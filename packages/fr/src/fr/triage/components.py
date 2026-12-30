@@ -219,6 +219,25 @@ phone width (a 390px page never scrolls as a whole) instead of wrapping letter b
 whose rows read as records (the wave table, gh#1001): under 480px each row is a card and
 each cell is labelled from its `data-label`, so nothing scrolls at all."""
 
+PILL_CSS = """
+.pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
+  background: var(--muted); white-space: nowrap; }
+.pill.bstage-dispatched, .pill.bstage-pr-open { background: var(--live); }
+.pill.bstage-merged { background: var(--accent); }
+.pill.bstage-partial { background: var(--sev-2); }
+.pill.bstage-cancelled, .pill.bstage-abandoned, .pill.bstage-obsolete { background: var(--sev-4); }
+.pill.bstage-left-scope { background: var(--muted); }
+.pill.bstage-proposed { background: transparent; color: var(--muted);
+  border: 1px solid var(--line); }
+"""
+"""A batch's stage pill (`bstage-<stage>`), on the Backlog's cards and every wave table."""
+
+WAVE_REPORT_CSS = """
+.wave-scroll { overflow-x: auto; max-width: 100%; }
+.wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
+"""
+"""A queue report and a wave's time table, on the Batches and History pages."""
+
 TABS_CSS = """
 [hidden] { display: none !important; }
 .tabs [role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0;

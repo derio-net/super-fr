@@ -17,7 +17,14 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
-from fr.triage.components import BOARD_CSS, COLUMN_SCRIPT, board_column, stamp_text, when
+from fr.triage.components import (
+    BOARD_CSS,
+    COLUMN_SCRIPT,
+    WAVE_REPORT_CSS,
+    board_column,
+    stamp_text,
+    when,
+)
 from fr.triage.dwell import (
     Ledger,
     TimeRow,
@@ -105,8 +112,6 @@ section.wave-time td.time { white-space: nowrap; }
 section.wave-time th, section.wave-time td { padding: 4px 8px; text-align: left;
   vertical-align: top; }
 section.wave-time td.longest { overflow-wrap: anywhere; }
-.wave-scroll { overflow-x: auto; max-width: 100%; }
-.wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
 .wait-owners { display: block; font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
 .owners { margin: 2px 0 6px; font-size: .78rem; color: var(--muted); }
 .owners span { display: block; overflow-wrap: anywhere; }
@@ -138,6 +143,7 @@ button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .card[hidden] { display: none; }
 """
     + BOARD_CSS
+    + WAVE_REPORT_CSS
 )
 
 # One constant script: the shared column toggles, copy buttons, the reload timer, and the
