@@ -291,26 +291,16 @@ def seen_of(observation: Any) -> activity.Seen:
 
 def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen | str]:
     """What *runner* says of *probes*, as an `activity.Reader` answers: each observation from
-    a `SessionObserver`, or why it could not read the session, else each status with no reason
-    and no time, with the background work of a `SessionActivity`: a failed background read
-    leaves every session asked about unread, never idle (l-errors-r6). Raising is a failed
-    read."""
-    from fr_dispatch.protocols import SessionActivity, SessionObserver
+    a `SessionObserver` (background work included), or why it could not read the session,
+    else each status with no reason and no time. Raising is a failed read."""
+    from fr_dispatch.protocols import SessionObserver
 
     if isinstance(runner, SessionObserver):
         got = runner.observe_sessions(probes)
         return {k: v if isinstance(v, str) else seen_of(v) for k, v in got.items()}
-    statuses = runner.session_statuses(probes)
-    background: frozenset[str] = frozenset()
-    if isinstance(runner, SessionActivity):
-        try:
-            background = frozenset(runner.session_background(probes))
-        except Exception as exc:  # noqa: BLE001 - unread, never idle
-            why = f"its background work could not be read ({one_line(exc)})"
-            return dict.fromkeys(statuses, why)
     return {
-        k: activity.Seen(status=v if v in _STATUSES else "unknown", background=k in background)
-        for k, v in statuses.items()
+        k: activity.Seen(status=v if v in _STATUSES else "unknown")
+        for k, v in runner.session_statuses(probes).items()
     }
 
 

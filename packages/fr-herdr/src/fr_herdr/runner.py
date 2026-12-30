@@ -63,7 +63,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fr_dispatch.launch import validate_model
-from fr_dispatch.protocols import AdoptTarget
+from fr_dispatch.protocols import AdoptTarget, SessionObservation
 
 from fr_herdr import managed, omp, opencode, restart
 from fr_herdr._herdr import (
@@ -229,38 +229,39 @@ class HerdrRunner:
     def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
         """The items whose idle or done Claude session has background work (spec
         2026-11-27-board-session-state R3): one `tab list` and one `agent list`, then one
-        `pane read` per Claude agent pane of an idle tab, asked of
-        `restart.has_background_work`. A working or blocked tab is never read, and neither
-        is another agent kind. A pane with no id, or one that cannot be read, is skipped."""
+        `pane read` per Claude agent pane of an idle tab (`_background_of`). A pane with no
+        id, or one that cannot be read, is skipped."""
         tabs = _list_tabs()
         idle = [i for i in items if _status_of(_tabs_labelled(tabs, i.id)) in ("idle", "done")]
         if not idle:
             return frozenset()
         agents = _list_agents()
-        found: set[str] = set()
-        for item in idle:
-            panes = {str(t.get("tab_id")) for t in _tabs_labelled(tabs, item.id)}
-            for agent in agents:
-                if (
-                    str(agent.get("tab_id")) not in panes
-                    or _HARNESSES.get(str(agent.get("agent"))) != "claude"
-                ):
-                    continue
-                pane = agent.get("pane_id")
-                if not pane:
-                    continue
-                try:  # one unreadable pane never loses the marks already found (r1)
-                    screen = str(
-                        _run_herdr(
-                            ["pane", "read", str(pane), "--source", "visible", "--ansi"]
-                        ).get("raw", "")
-                    )
-                except Exception:  # noqa: BLE001
-                    continue
-                if restart.has_background_work(screen):
-                    found.add(item.id)
-                    break
-        return frozenset(found)
+        return frozenset(i.id for i in idle if _background_of(tabs, agents, i.id) is True)
+
+    def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation | str]:
+        """`SessionObserver` (batch-worker-capacity l-errors-r8, r9): each item's status from
+        one `tab list`, as `session_statuses` gives it, with no reason and no time (herdr
+        gives neither), and for an idle or done one whether background work runs. An idle or
+        done item whose agents cannot be listed, or whose pane cannot be read, has the cause
+        instead, so one bad pane hides no other. A failed `tab list` raises."""
+        tabs = _list_tabs()
+        statuses = {i.id: _status_of(_tabs_labelled(tabs, i.id)) for i in items}
+        out: dict[str, SessionObservation | str] = {
+            k: SessionObservation(status=v) for k, v in statuses.items()
+        }
+        idle = [k for k, v in statuses.items() if v in ("idle", "done")]
+        if not idle:
+            return out
+        try:
+            agents = _list_agents()
+        except Exception as exc:  # noqa: BLE001 - unread, never idle
+            return {**out, **dict.fromkeys(idle, f"herdr could not list its agents: {exc}")}
+        for key in idle:
+            got = _background_of(tabs, agents, key)
+            out[key] = got if isinstance(got, str) else (
+                SessionObservation(status=statuses[key], background=got)
+            )  # fmt: skip
+        return out
 
     def focus(self, item: WorkItem) -> bool:
         """Select the item's workspace, then its tab; False when it has no tab (spec §B)."""
@@ -726,6 +727,38 @@ def _close_tab(tab: str | None) -> None:
         pass
 
 
+def _background_of(
+    tabs: list[dict[str, Any]], agents: list[dict[str, Any]], item_id: str
+) -> bool | str:
+    """Whether an item's idle tab has background work: one `pane read` per Claude agent pane
+    of its tabs, asked of `restart.has_background_work`, stopping at the first that shows it.
+    Another agent kind is never read, and a pane with no id is skipped. When no pane shows
+    background work and one could not be read, why it could not (r1: one unreadable pane
+    never loses a mark already found)."""
+    panes = {str(t.get("tab_id")) for t in _tabs_labelled(tabs, item_id)}
+    unread = ""
+    for agent in agents:
+        pane = agent.get("pane_id")
+        if (
+            str(agent.get("tab_id")) not in panes
+            or _HARNESSES.get(str(agent.get("agent"))) != "claude"
+            or not pane
+        ):
+            continue
+        try:
+            screen = str(
+                _run_herdr(["pane", "read", str(pane), "--source", "visible", "--ansi"]).get(
+                    "raw", ""
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 - said, never a free slot
+            unread = unread or f"its pane {pane} could not be read: {exc}"
+            continue
+        if restart.has_background_work(screen):
+            return True
+    return unread or False
+
+
 def _close_workspace(workspace: str | None) -> None:
     """Best-effort close of a workspace this dispatch created."""
     if workspace is None:
@@ -744,6 +777,7 @@ if TYPE_CHECKING:
         SessionFocuser,
         SessionInspector,
         SessionMessenger,
+        SessionObserver,
         SessionRestarter,
     )
 
@@ -756,3 +790,4 @@ if TYPE_CHECKING:
     _messages: SessionMessenger = HerdrRunner()
     _restarts: SessionRestarter = HerdrRunner()
     _adopts: SessionAdopter = HerdrRunner()
+    _observes: SessionObserver = HerdrRunner()

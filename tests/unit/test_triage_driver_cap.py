@@ -704,35 +704,68 @@ def test_an_unreadable_ledger_keeps_a_rehoming_runners_batch_in_flight_as_unknow
     assert _driver(tmp_path)._read_workers(facts, judgements) == {}
 
 
-class Background(ReadingRunner):
-    """Classic herdr: statuses, and background work through `session_background`."""
+def test_classic_herdr_workers_keep_their_slots_through_an_unreadable_pane(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r8, r9: through the classic herdr runner, an idle worker whose pane cannot
+    be read keeps its slot as unread, one with background work counts as working, and a
+    working and a blocked one keep their status."""
+    from fr_herdr.runner import HerdrRunner
 
-    def __init__(self, fail: bool = False) -> None:
-        super().__init__("idle")
-        self.fail = fail
+    from tests.unit.test_session_activity import _agent, _Herdr, _screen, _tab
 
-    def session_background(self, items: Any) -> frozenset[str]:
-        if self.fail:
-            raise RuntimeError("pane read failed")
-        return frozenset(i.id for i in items)
-
-
-@pytest.mark.parametrize(
-    ("fail", "words"),
-    [
-        (False, WORKING),
-        (True, "state unknown: its background work could not be read (pane read failed)"),
-    ],
-)
-def test_an_idle_worker_with_background_work_holds_its_slot(
-    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
-    fail: bool, words: str,
-) -> None:  # fmt: skip
-    """l-errors-r6: a failed background read is unread, never idle."""
-    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: Background(fail))
-    _one_live_two_proposed(world, tmp_path)
+    item = f"{REPO}/run/batch-{{}}".format
+    _Herdr(
+        tabs=[_tab(item("d1"), "t1", "idle"), _tab(item("d2"), "t2", "working"),
+              _tab(item("d3"), "t3", "blocked"), _tab(item("d4"), "t4", "idle")],
+        agents=[_agent(f"t{n}", f"p{n}") for n in range(1, 5)],
+        screens={"p1": "RAISE", "p4": _screen("screen-background.json")},
+    ).install(monkeypatch)  # fmt: skip
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: HerdrRunner())
+    for i in range(1, 5):
+        world.issues[i] = "open"
+    _state(tmp_path, world, *(_cmd_batch(f"d{i}", i, events=_dispatch_event(f"d{i}"))
+                              for i in range(1, 5)))  # fmt: skip
     facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
-    assert _driver(tmp_path)._read_workers(facts, judgements) == {"d1": words}
+    assert _driver(tmp_path)._read_workers(facts, judgements) == {
+        "d1": "state unknown: its pane p1 could not be read: pane read failed",
+        "d2": WORKING,
+        "d3": drive_limits.BLOCKED,
+        "d4": WORKING,
+    }
+
+
+class FlakyReading(ReadingRunner):
+    """Reads working, or fails while `fail` is set."""
+
+    fail = False
+
+    def session_statuses(self, items: Any) -> dict[str, str]:
+        if self.fail:
+            raise RuntimeError("hc timed out")
+        return super().session_statuses(items)
+
+
+def test_a_worker_left_unread_is_saved_as_watched_and_read_again_by_the_next_driver(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r7: past 24 hours, a failed read leaves the batch in the record's `watched`,
+    and the next driver process reads it again and counts it once it works."""
+    fake = FlakyReading("working")
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    world.issues[1] = "open"
+    _state(tmp_path, world, _cmd_batch("c1", 1, events=CANCELLED_LONG_AGO))
+    drive_limits.save_record(tmp_path, drive_limits.Record(
+        at=NOW, max_inflight=4, max_workers=4, outstanding={}, workers={"c1": WORKING}
+    ))  # fmt: skip
+    fake.fail = True
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None and record.watched == ("c1",) and record.workers == {}, out
+    fake.fail = False
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None and record.workers == {"c1": WORKING}, out
 
 
 class ConflictWorks(ReadingRunner):
