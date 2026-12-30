@@ -3,12 +3,13 @@ run: 2026-12-batch-prerequisite-ancestry
 step: implement-phase
 item: phase/2
 ticket: 4a7c877c473bdb9f0bbc894589f145c4a3ddaa41f09ef3e7c41446bac3dee4b9
-outcome: blocked
-ticks: [P2.T1.S1, P2.T1.S2, P2.T1.S3, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2, P2.T3.S3, P2.T4.S1, P2.T4.S2, P2.T4.S3]
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T1.S3, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2, P2.T3.S3, P2.T4.S1, P2.T4.S2, P2.T4.S3, P2.T4.S4, P2.T5.S1, P2.T5.S2]
 refactor:
   P2.T1: "dependency_state_at is the one rule; meets_dependency, its last callers (placement_gate, replay, views, kanban, batch list, drive_pass) and the pass's dead/meets checks went with it"
   P2.T2: "prerequisites.py reuses fr.isolation.requires (missing, start_of, check's steps) rather than a second ancestry check; nothing duplicated was left"
   P2.T3: "_cloud_preflight moved to cloud_brief.py and the pass's checks to prerequisites.pass_gate; the driver's runner rule became prerequisites.runs_here, shared with the board"
+  P2.T5: "a scenario, its test and documentation; the scenario's repeated pass became World.drive and its recovery-following became follow() as they were written, so nothing was left to clean"
 journal:
   - kind: decision
     id: p2-record-through-requires
@@ -23,13 +24,27 @@ journal:
   - kind: decision
     id: p2-board-not-checked
     title: The board never reports a missing proof as unproven; it reads `not checked here`
-    body: "`drive_snapshot` builds `proofs_read=False`; a batch whose repositories have no clone gets no proof, so `pass_gate` says NOT_CHECKED and `next_up` never calls it next. The driver's snapshot sets `proofs_read=True`, so a missing answer there is NOT_PROVEN, a hold."
+    body: "`drive_snapshot` builds `proofs_read=False`; a batch whose repositories have no clone gets no proof, so `pass_gate` says NOT_CHECKED and `next_up` never calls it next. The driver's snapshot sets `proofs_read=True`, so a missing answer there is NOT_PROVEN, a hold. `board_proofs` reads a clone only for a proposed batch with prerequisites."
     phase: 2
-  - kind: finding
-    id: p2-unfinished
-    title: Phase 2 stopped at its request budget with P2.T4.S4, P2.T5.S1 and P2.T5.S2 not done
-    body: "Not done: the REFACTOR P2.T4.S4 (batch_dispatch._no_clone and prerequisites.fetched_once say the same refusal; no other duplicate found yet); the scenario tests/scenarios/prerequisite-landings.sh and its test in tests/integration/test_scenarios.py; docs/explainers/fr-wave-driver.md, the fr-triage SKILL.md (schema 21, `waivers`, `batch waive`), AGENTS.md, the three sync scripts, `fr docs check`, the change fragment. Also not run: the fast tier, the whole tests/unit/test_triage_*.py set after commit 97466afb6b (earlier sets green), the integration tests that dispatch a batch. Acceptance rows are not set: `fr acceptance set-status`/`amend` for dependent-starts-from-landed-prerequisites, waived-prerequisite-is-explicit, held-dependent-says-why, continued-sessions-keep-their-prerequisites, worker-refuses-a-start-without-its-prerequisites, and the amend of batch-obsolete-stage's level from test_the_drive_dispatches_a_batch_after_an_obsolete_one_and_never_the_obsolete_one to tests/unit/test_triage_obsolete.py#test_the_drive_blocks_a_batch_after_an_obsolete_one_until_it_is_waived."
+  - kind: decision
+    id: p2-scenario-driver-pass
+    title: The scenario runs the driver's pass decisions and its real dispatch, not the whole loop
+    body: "fixtures/prerequisite-landings.py runs each pass as the driver does with --yes (`pass_proofs` over a fetched clone, `drive_pass`, `dispatch_batch` with `read_errors=True`, a lost proof held as `_act` holds it) over real repositories, FakeGhClient and a stub runner that runs the installed `fr isolation up --requires` itself. The lease, claims sync, collect and page writes of `fr triage batch drive` are left out: a fake forge for all of them is the merge-train scenarios' size. With the pass gate broken to ignore holds, the scenario failed (a batch dispatched through a failed fetch); restored, it passes through the candidate install."
     phase: 2
-    review_scope: in
+  - kind: discovery
+    id: p2-replace-fixtures-are-repositories
+    title: Fake clones in the replace and drive-command tests are now `git init`ed repositories
+    body: "`batch replace`, the idle restart and a fresh recovery session read the batch branch's record in the clone and fail closed when git cannot read it, so the fixtures whose clone path was a bare directory (test_triage_batch_replace's env, test_triage_batch_drive_cmd's checkout and primary worktree) now make it a repository."
+    phase: 2
+  - kind: discovery
+    id: p2-superseded-host-failures
+    title: The two test_isolation_superseded failures are the host's, on origin/main too
+    body: "`test_nul_delimited_history_preserves_path_identity[a\\udcffb]` and `test_cr_and_non_utf8_names_cannot_take_credit_for_siblings` fail with `OSError: [Errno 92] Illegal byte sequence` in pathlib's mkdir of a non-UTF-8 name on APFS; origin/main's copy of the file fails the same here, and this branch changes neither the test nor fr/isolation/superseded."
+    phase: 2
+  - kind: discovery
+    id: p2-change-fragment-unchecked-locally
+    title: scripts/check-change-fragment.py could not judge the fragment before the push
+    body: "Under quiet the script reads the fragment from origin/fr by GITHUB_HEAD_REF; the fragment (`schema_version: 1`, `bump: minor`) is committed on the local fr checkout (8b57d9739e) and is read there once the driver pushes."
+    phase: 2
 resolves: []
 evidence: {}
