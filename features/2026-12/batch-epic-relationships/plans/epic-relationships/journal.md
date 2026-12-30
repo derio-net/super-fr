@@ -209,3 +209,78 @@ the chart is published. A created issue takes the next number above the highest.
 ### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
 
 links.recorded was written as the one place that accepts a recorded disclosure, and Source.superseded applies it to the current version and every saved one through one inner function; nothing was left to fold.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-30T02:28:06+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Under quiet, related charts are read before the fetch: the first check calls a refreshed index drift, and publish --yes says nothing to change while the index is behind (phase 2)
+
+publish.py `Source.read`; reproduced with a second host.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-30T02:28:06+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · Under repo, the authoritative render uses the checkout's related charts, so an older branch reports the default branch's correct index as drift (phase 2)
+
+publish.py; reproduced.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-30T02:28:06+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · A closed epic's index becomes permanent drift when a related chart later gets an issue, and publish refuses closed epics (phase 2)
+
+publish.py `superseded` returned nothing for a closed epic.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-30T02:28:06+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · The drift message and the guide do not name a related chart's changed number or removed child as a cause, and blame an outside edit (phase 2)
+
+index.py and docs/epics.md.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-30T02:28:06+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Under repo, publish discloses issue numbers from uncommitted edits of other charts; discarding the edit leaves drift that publish refuses (phase 2)
+
+publish.py; reproduced.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-30T02:28:06+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · fr epic check rebuilds every chart for each published epic (N x N reads, about 1 s per epic here) instead of sharing one input (phase 2)
+
+epic_cmd.py and publish.py.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-30T02:28:06+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · No test covers a forged child issue number: disabling that check in links.recorded leaves the R11 tests green (phase 2)
+
+test_epic_publish.py.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-30T02:28:06+00:00 phase=2 -->
+### review-p2 · review · Phase 2 review: seven findings (phase 2)
+
+Findings p2-r1 to p2-r7, all fixed and checked in one round.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-30T02:28:06+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Under quiet, related charts are read before the fetch: the first check calls a refreshed index drift, and publish --yes says nothing to change while the index is behind (phase 2)
+
+d19d19b639: fetch first, then read the related charts at the fetched tip.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-30T02:28:06+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: Under repo, the authoritative render uses the checkout's related charts, so an older branch reports the default branch's correct index as drift (phase 2)
+
+The authoritative render uses the charts at the default branch.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-30T02:28:06+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: A closed epic's index becomes permanent drift when a related chart later gets an issue, and publish refuses closed epics (phase 2)
+
+A closed chart whose block renders with its recorded numbers gives a note, not a problem.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-30T02:28:06+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: The drift message and the guide do not name a related chart's changed number or removed child as a cause, and blame an outside edit (phase 2)
+
+9b9cdb3fdb: the message and the guide name the cause.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-30T02:28:06+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Under repo, publish discloses issue numbers from uncommitted edits of other charts; discarding the edit leaves drift that publish refuses (phase 2)
+
+An index write refuses while a chart whose numbers it shows differs from HEAD.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-30T02:28:06+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: fr epic check rebuilds every chart for each published epic (N x N reads, about 1 s per epic here) instead of sharing one input (phase 2)
+
+One build per ref for the whole command, pinned by a test.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-30T02:28:06+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: No test covers a forged child issue number: disabling that check in links.recorded leaves the R11 tests green (phase 2)
+
+The drift test covers parent number, child issue and child id.

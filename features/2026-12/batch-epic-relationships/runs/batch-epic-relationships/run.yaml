@@ -478,7 +478,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T01:51:42+00:00'
           ticket:
@@ -529,7 +529,7 @@ steps:
             code_tree: 84c1e1286fc413cbf049426730d8145912c87d56b50578e8ccb5d2ce272fcbd9
             changes: []
             predecessor: 705f06d9de65ed34732d82b28ebaa1ee7b0cf8bd7e0b86d6113fc708a86d324c
-            revision: ed496cb70c7d9ea6cafa94916ec2a7e38bc9e94aee6cdb17c1c19793a918724a
+            revision: a7dfbcd4964446b1eb513122ecee999ccb7f139ed0127f166b6e3ce20b088d55
             transitions:
             - predecessor: 97f1a2c79ad12e31e52ac9ee1c4b3edeb46da6a55655696ccfd93bd0ec030c7f
               event: fix-check
@@ -541,9 +541,27 @@ steps:
                 findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7
                 opened: '2026-12-30T02:25:58.299768+00:00'
                 session: c0c98586-864d-4f10-897f-5e5112a576e0
+            - predecessor: ed496cb70c7d9ea6cafa94916ec2a7e38bc9e94aee6cdb17c1c19793a918724a
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckP2
+                answers: p2-r1=fixed,p2-r2=fixed,p2-r3=fixed,p2-r4=fixed,p2-r5=fixed,p2-r6=fixed,p2-r7=fixed
+            receipt: a4bd8fe7c905626abca84a44347a878f0367f017a01cd0bc4f0eb6bf54d7c048
+            results:
+              journal:plan: 3021fce80c8499bf0694d1432f2d681825d7b7ff03849f1802e1e098d0500409
             journaled: 37
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: c0c98586-864d-4f10-897f-5e5112a576e0
+          returned: '2026-12-30T02:28:38+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: ReviewPhase2
+          visual: none
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7
+          fix_checks: 1:FixCheckP2:8c3e119bfa9b..70ef6855a635
   journal-check:
     state: pending
   lens-review:
