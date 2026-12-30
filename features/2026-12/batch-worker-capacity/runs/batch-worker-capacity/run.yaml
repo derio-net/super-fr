@@ -3,7 +3,7 @@ run: 2026-12-batch-worker-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-worker-capacity
 started: '2026-12-30T12:03:17+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -303,8 +303,8 @@ steps:
           returned: '2026-12-30T13:13:49+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-30T14:29:38+00:00'
+    state: done
+    at: '2026-12-30T15:57:43+00:00'
     members:
     - implement-phase
     - review-phase
@@ -374,7 +374,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T14:29:38+00:00'
           ticket:
@@ -425,7 +425,7 @@ steps:
             code_tree: 3693bad45f2b301a31d91a66c77e78b668a424a420f65516e0b08eb33fd92e11
             changes: []
             predecessor: a7914d0d9a872bab298c891893b520eed1e96e8476f876cdb1eba0418d33b2da
-            revision: 7c7ca71da6228bb5b01d2bc1b18efa18baaffeddb61ca0795369a567a98a76d6
+            revision: 1442a8ed14ebff0cbcb32e2ddb2470de131844f59a4258186f8af45caa15edda
             transitions:
             - predecessor: d670db4a96b8899250a49020bd40ce73a9575748e94c3c4c089a521d4abb11e3
               event: claim
@@ -474,10 +474,28 @@ steps:
                 findings: p1-r15,p1-r16
                 opened: '2026-12-30T15:54:55.212834+00:00'
                 session: 702803c9-292c-43c2-9683-258c5120c431
+            - predecessor: 7c7ca71da6228bb5b01d2bc1b18efa18baaffeddb61ca0795369a567a98a76d6
+              event: fix-checked
+              results:
+                round: '3'
+                checker: FixCheckThree
+                answers: p1-r15=fixed,p1-r16=fixed
+            receipt: d2de958118fbe0a225761521e9d6a3de0ba343c16b4f5e357d9b379d547622d4
+            results:
+              journal:plan: b859cc09a8a58e6d699479eeb4bbabd16db2fcc432420ce817fc3087a5ae6e05
             journaled: 5
           agent: PhaseReview
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 702803c9-292c-43c2-9683-258c5120c431
+          returned: '2026-12-30T15:57:41+00:00'
+          outcome: done
+        evidence:
+          review: phase-1-review
+          reviewer: PhaseReview
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16
+          fix_checks: 1:FixCheckOne:fa8fbdf1da14..19ccc767a9aa;2:FixCheckTwo:19ccc767a9aa..4a7608ca4f87;3:FixCheckThree:4a7608ca4f87..74e85afa139f
   journal-check:
     state: pending
   lens-review:
