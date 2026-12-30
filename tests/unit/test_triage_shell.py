@@ -139,7 +139,7 @@ def six(present: Sequence[str] = KEYS, *, at: datetime | None = AT) -> dict[str,
             refresh=0, notes=[], present=present,
         ),
         "origins": render_origins(
-            _origins_facts(f.scope), Origins(), present=present, rendered_at=at
+            _origins_facts("Example-Org/Widgets"), Origins(), present=present, rendered_at=at
         ),
         "architecture": render_architecture(
             f, jd, subsystems=_subsystems(), measured={},

@@ -75,6 +75,7 @@ code, .mono { font-family: var(--mono); font-size: .85em; }
 section.held > h2, section.activity > h2, section.queue > h2, section.wave-time > h2 {
   margin: 0 0 8px; }
 .empty { margin: 32px 0; color: var(--muted); }
+section.queue, section.wave-time { margin-top: 16px; }
 .held { margin-top: 16px; background: color-mix(in srgb, var(--line) 35%, transparent);
   border-radius: 8px; padding: 10px; }
 .activity { margin-top: 16px; background: color-mix(in srgb, var(--line) 35%, transparent);

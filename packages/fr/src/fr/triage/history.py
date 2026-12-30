@@ -90,9 +90,8 @@ nav.sticky a { color: var(--accent); text-decoration: none; }
 .replay-tick { position: absolute; width: 8px; height: 14px; margin-left: -4px; padding: 0;
   border: 0; border-radius: 2px; background: var(--accent); cursor: pointer; }
 #replay-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
-/* The replay (`.wide`) takes the page's whole width, as the Batches board does (gh#1842);
-   its snapshot panel keeps the content width. */
-#replay-panel { max-width: var(--max); }
+/* The replay (`.wide`) takes the page's whole width for its board, as the Batches board does
+   (gh#1842); the shell keeps the rest of it at the content width. */
 .replay-card { background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
   padding: 3px 6px;
   margin-bottom: 6px; font-size: .8rem; overflow-wrap: anywhere; }

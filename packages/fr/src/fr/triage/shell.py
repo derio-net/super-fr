@@ -84,25 +84,29 @@ h3 { font-size: 1rem; font-weight: 600; }
   background: var(--surface); border-bottom: 1px solid var(--line); }
 .topbar-in { max-width: calc(var(--max) + 2 * var(--pad)); height: 100%; margin: 0 auto;
   padding: 0 var(--pad); display: flex; align-items: center; gap: 20px; }
-.topbar .scope { flex: 0 1 auto; min-width: 0; max-width: 40%; overflow: hidden;
+.topbar .scope { flex: 0 0 auto; max-width: 40%; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; font: 500 .85rem var(--mono); }
-nav.pages { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center;
+nav.pages { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center;
   gap: 18px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font-size: .9rem; }
 nav.pages::-webkit-scrollbar { display: none; }
 nav.pages a { color: var(--muted); text-decoration: none; padding: 2px 0;
   border-bottom: 2px solid transparent; }
 nav.pages a[aria-current="page"] { color: var(--ink); font-weight: 600;
   border-bottom-color: var(--accent); }
-main { display: grid; padding-bottom: 48px;
+main, main > .wide:not(.board) { display: grid;
   grid-template-columns: minmax(var(--pad), 1fr) minmax(0, var(--max)) minmax(var(--pad), 1fr); }
-main > * { grid-column: 2; min-width: 0; }
-main > .wide { grid-column: 1 / -1; padding-left: var(--pad); padding-right: var(--pad); }
+main { padding-bottom: 48px; }
+main > *, main > .wide:not(.board) > * { grid-column: 2; min-width: 0; }
+main > .wide { grid-column: 1 / -1; }
+main > .board.wide { padding-left: var(--pad); padding-right: var(--pad); }
+main > .wide > .board { grid-column: 1 / -1; margin-left: var(--pad); margin-right: var(--pad); }
 main p, main .lede { max-width: 80ch; }
 header.mast { padding: 24px 0 14px; border-bottom: 2px solid var(--ink); }
 header.mast h1 { margin: 0; overflow-wrap: anywhere; }
 header.mast .goal { margin: 4px 0 0; font-size: 1.05rem; }
 header.mast .sources { max-width: none; margin: 8px 0 0; color: var(--muted);
   font-size: .85rem; overflow-wrap: anywhere; }
+.sources .source { display: inline-block; }
 .sources time { font-family: var(--mono); font-size: .92em; color: var(--ink); }
 header.mast .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 header.mast .count { background: var(--surface); border: 1px solid var(--line);
@@ -125,9 +129,10 @@ details[open] > summary > .changed { display: none; }
     + "\n"
 )
 """The CSS every page carries, byte for byte, after the font rules and before its own: the
-tokens, the base type, the top bar, the width (children up to `--max`, `.wide` the whole
-window), the masthead, the footer, and the tab and fold styles. `--bar` is the top bar's
-height, `--local` a page's own sticky bar's (0 without one); anchors land below both."""
+tokens, the base type, the top bar, the width (children up to `--max`; a `.wide` child's
+board edge to edge, the rest of it at the content width), the masthead, the footer, and the
+tab and fold styles. `--bar` is the top bar's height, `--local` a page's own sticky bar's (0
+without one); anchors land below both."""
 
 # The age of each source date (R6), from the `datetime` of its `<time>`, refreshed every 30
 # seconds. A date (`YYYY-MM-DD`) counts UTC days; a time counts seconds, minutes, hours, days.
