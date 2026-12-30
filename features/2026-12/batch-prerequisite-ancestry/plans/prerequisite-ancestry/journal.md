@@ -231,3 +231,138 @@ _cloud_preflight moved to cloud_brief.py and the pass's checks to prerequisites.
 ### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
 
 a scenario, its test and documentation; the scenario's repeated pass became World.drive and its recovery-following became follow() as they were written, so nothing was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · On GitLab and Gitea the new typed-obligations read raises UnsupportedForgeOperation, which READ_ERRORS does not hold: read_board (the pages) and batch adopt crash where the board gave a proof before (phase 2)
+
+Returned by CheckerP2 to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · batch adopt skips its record step when every prerequisite is waived, so a waived landing stays in the branch's record and isolation up, restart and replace still refuse (phase 2)
+
+Returned by CheckerP2 to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · batch waive stamps the plain clock while a waiver older than the prerequisite's last event no longer counts: with clock skew it prints "waived" and the batch stays blocked (phase 2)
+
+Returned by CheckerP2 to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · The gate reason (StartProof.gate) carries PR label text uncleaned, so batch dispatch, batch adopt and the driver's hold line can print control characters from a malformed gate label (phase 2)
+
+Returned by CheckerP2 to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · The driver's pages read every merged prerequisite's PR comments again on each render, although the pass has just read the same typed obligations (phase 2)
+
+Returned by CheckerP2 to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · The default-branch adopt test claims the record is written before the workspace is entered, but reversing the two steps leaves the tests green (phase 2)
+
+Returned by CheckerP2 to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Phase 2's git init in the drive checkout fixture broke test_triage_default_checkout.py, whose clone into that directory failed at fd0054b66; already fixed at e62a32bf0 in tests/unit/test_triage_default_checkout.py (phase 2)
+
+Returned by CheckerP2 to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r1 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r1 · finding [open] (reviewer: in scope) · A prerequisite in a repository with no clone raises typer.Exit out of the proof and stops the whole driver (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r2 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r2 · finding [open] (reviewer: in scope) · `batch dispatch` by hand launches past a held ops-post gate (waived or not) and past an unwaived partial prerequisite (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r3 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r3 · finding [open] (reviewer: in scope) · An unreadable workspace raises PermissionError out of `prove` and aborts every pass instead of holding one batch (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r4 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r4 · finding [open] (reviewer: in scope) · Following the printed recovery for a stale origin-only branch leads to the "already on origin" refusal, which stops the driver (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r5 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r5 · finding [open] (reviewer: in scope) · Every stale-start hold runs its own `git ls-remote` (up to 60 s), per batch, on each pass and each board render (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r6 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r6 · finding [open] (reviewer: in scope) · One live batch in an uncloned repository makes the idle restart skip every session (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r7 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r7 · finding [open] (reviewer: in scope) · A hand dispatch can never prove a cross-repository prerequisite, and its recovery names a next pass that does not exist (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r8 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r8 · finding [open] (reviewer: in scope) · After origin changes its default branch the hold uses the cached old name and prints advice that is wrong or never clears (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r9 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2a-r9 · finding [open] (reviewer: in scope) · A waiver does not cover a landing already in the branch's record, so the batch launches into a worker refusal (phase 2)
+
+Returned by ReviewerP2a to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r1 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r1 · finding [open] (reviewer: in scope) · `batch adopt` and hand `batch dispatch` never ask the stage and gate rule: a prerequisite owing ops-post, or an unwaived partial one, is accepted and launched (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r10 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r10 · finding [open] (reviewer: in scope) · The replay ends a waived dependent's waiting span at the prerequisite's end, not at the waiver (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r11 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r11 · finding [open] (reviewer: in scope) · The `--after` help still says obsolete meets it, and AGENTS.md:377 and herdr-control-sessions.md:550 still say writers stamp schema 20 (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r2 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r2 · finding [open] (reviewer: in scope) · Forge and git text in a hold is printed uncleaned by `batch dispatch`, `batch adopt` and the driver: a token and control characters reach the terminal (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r3 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r3 · finding [open] (reviewer: in scope) · R14 and lost-proof wiring is untested: removing adopt's proof, the restart exclusion or the executor's hold catch leaves the tests I ran green (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r4 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r4 · finding [open] (reviewer: in scope) · The scenario never runs `batch drive`, the real stop after the launch (event not written) or the chain's second start; a loop test with a real proof is feasible and missing (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r5 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r5 · finding [open] (reviewer: in scope) · Pages and `queue list` read one merged PR once per dependent per render, and run a `git ls-remote` per stale start, on every driver pass too (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r6 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r6 · finding [open] (reviewer: in scope) · A waived left-scope prerequisite makes `board_proofs` skip the batch, so the pages say "not checked here" for a batch the driver would start (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r7 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r7 · finding [open] (reviewer: in scope) · `batch edit` keeps the waiver of a removed prerequisite, and it counts again when the prerequisite is added back or returns to the same stage (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r8 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r8 · finding [open] (reviewer: in scope) · The printed `fr triage batch waive` and `edit` recovery commands carry no scope arguments and exit 2 as printed (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r9 created=2026-12-30T19:23:25+00:00 phase=2 state=open review_scope=in -->
+### p2b-r9 · finding [open] (reviewer: in scope) · Adopt with a prerequisite in another repository is always refused with "the next pass checks again", which is untrue for adopt, replace and hand dispatch (phase 2)
+
+Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.

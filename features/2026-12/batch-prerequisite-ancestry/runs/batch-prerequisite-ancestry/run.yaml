@@ -625,6 +625,8 @@ steps:
             journaled: 53
           harness: omp
           session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
+          returned: '2026-12-30T19:23:25+00:00'
+          outcome: abandoned
   journal-check:
     state: pending
   lens-review:
