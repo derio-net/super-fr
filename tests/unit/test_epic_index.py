@@ -7,10 +7,18 @@ import json
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.epic.index import IndexBlockError, check_index, find_index, patch_index, render_index
-from fr.epic.model import parse_epic
+from fr.epic.index import (
+    IndexBlockError,
+    check_index,
+    find_index,
+    index_data,
+    patch_index,
+    render_index,
+)
+from fr.epic.links import Charts, charts_from, disclosure
+from fr.epic.model import Epic, parse_epic
 
-from tests.unit.epic_helpers import EPIC
+from tests.unit.epic_helpers import EPIC, RELATIONSHIP_ROWS, charted
 
 REPO = "derio-net/super-fr"
 LINK = f"https://github.com/{REPO}/blob/main/{ARTIFACT_ROOT}/epics/demo.md"
@@ -174,3 +182,180 @@ def test_third_version_is_bounded_and_never_overwritten(change: str) -> None:
     assert len(diff) < 2200 and len(diff.splitlines()) < 50
     with pytest.raises(IndexBlockError, match="reconcile"):
         patch_index(third, "demo", current, authoritative=authoritative, observed=third)
+
+
+# --- relationships in the published index (spec 2026-12-batch-epic-relationships R9, R10) ----
+
+GOLDEN = (
+    "<!-- fr-epic:demo -->\nThe café.\nStill here.\n\n"
+    f"[Demo epic]({LINK})\n\n**Decisions**\n\n- D1: One.\n- D2: Two.\n\n"
+    "**Sub-features**\n\n- S1 · first · #1191: The first.\n"
+    "- S2 · second · — · needs: S1: The second.\n\n"
+    "**Open questions**\n\n- Q1: A question? (blocks: S2)\n\n**Non-goals**\n\nNone.\n\n"
+    "<!-- fr-epic-data: eyJzbHVnIjoiZGVtbyIsInN1Yl9mZWF0dXJlcyI6W3siaWQiOiJTMSIsImlzc3VlIjoiIz"
+    "ExOTEiLCJuZWVkcyI6W119LHsiaWQiOiJTMiIsImlzc3VlIjpudWxsLCJuZWVkcyI6WyJTMSJdfV19 -->\n"
+    "<!-- /fr-epic -->"
+)
+
+ROWS = (
+    RELATIONSHIP_ROWS
+    + "| L4 | needs | | epic:observe | Shares the queue. | |\n"
+    + "| L5 | needs | S1 | epic:hidden#S3 | Waits on the secret plan. | D2 |\n"
+    + "| L6 | related | | epic:quiet-plans | A quiet reason. | |\n"
+)
+
+
+def _other(issue: str | None = None, s2: str = "") -> str:
+    """Another chart: its parent *issue* (none by default) and the issue of its S2."""
+    text = EPIC.replace("| second | |", f"| second | {s2} |")
+    return text.replace("fr_schema: 1\n", f"fr_schema: 1\nissue: {issue}\n") if issue else text
+
+
+def _charts(text: str) -> tuple[Charts, Epic]:
+    texts = {
+        "demo": ("demo.md", text),
+        "ops": ("ops.md", _other(f"{REPO}#40")),
+        "observe": ("observe.md", _other(f"{REPO}#41", "#42")),
+        "hidden": ("hidden.md", _other()),
+        "quiet-plans": ("quiet-plans.md", _other()),
+    }
+    charts = charts_from(texts, closed=frozenset, specs=list)
+    return charts, charts.charts["demo"].epic
+
+
+def _disclosed(text: str = charted(SOURCE, ROWS)) -> str:
+    charts, epic = _charts(text)
+    return render_index(epic, "demo", LINK, repo=REPO, disclosure=disclosure(charts, epic, REPO))
+
+
+def _payload(block: str) -> dict[str, object]:
+    data = block.splitlines()[-2].removeprefix("<!-- fr-epic-data: ").removesuffix(" -->")
+    decoded: dict[str, object] = json.loads(base64.b64decode(data))
+    return decoded
+
+
+def test_a_chart_without_relationships_keeps_its_bytes() -> None:
+    assert render() == GOLDEN
+    assert _disclosed(SOURCE) == GOLDEN
+    # A table with no rows is no relationship either.
+    assert _disclosed(charted(SOURCE, "")) == GOLDEN
+
+
+def test_a_disclosed_row_names_issues_reason_and_whether_it_binds() -> None:
+    block = _disclosed()
+    section = block.split("**Relationships**\n\n", 1)[1].split("\n\n**Non-goals**", 1)[0]
+    assert block.index("**Open questions**") < block.index("**Relationships**")
+    assert section.splitlines() == [
+        "- L1 · part-of #40: The overview explains the split.",
+        "- L2 · S2 needs S2 of #41 (#42) · prerequisite: Reads its observation contract.",
+        "- L3 · related #1730: Existing owner.",
+        "- L4 · needs #41 · suggestion: Shares the queue.",
+        "- 2 relationships to charts with no issue, 1 of them a prerequisite",
+    ]
+    assert "S2 needs S1 of #41 (no issue yet)" in _disclosed(
+        charted(SOURCE, ROWS).replace("epic:observe#S2", "epic:observe#S1")
+    )
+
+
+def test_a_chart_with_no_parent_issue_is_only_counted() -> None:
+    block = _disclosed()
+    decoded = json.dumps(_payload(block))
+    for secret in ("hidden", "quiet-plans", "Waits on the secret plan", "A quiet reason", "S3"):
+        assert secret not in block and secret not in decoded
+
+
+def test_the_machine_line_carries_each_row_with_its_null_pattern() -> None:
+    block = _disclosed()
+    links = _payload(block)["links"]
+
+    def row(lid: str, kind: str, source: str | None, binding: bool, *target: str | None) -> dict:
+        epic, child, issue = target
+        return {"id": lid, "kind": kind, "from": source, "binding": binding,
+                "epic": epic, "child": child, "issue": issue}  # fmt: skip
+
+    assert links == [
+        row("L1", "part-of", None, False, "#40", None, None),
+        row("L2", "needs", "S2", True, "#41", "S2", "#42"),
+        row("L3", "related", None, False, None, None, "#1730"),
+        row("L4", "needs", None, False, "#41", None, None),
+        row("L5", "needs", "S1", True, None, None, None),
+        row("L6", "related", None, False, None, None, None),
+    ]
+    parsed = find_index(block, "demo")
+    assert parsed and [link.id for link in parsed.data.links] == [f"L{n}" for n in range(1, 7)]
+    assert parsed.data.links[4].binding and not parsed.data.links[4].disclosed
+
+
+def _links(*links: dict[str, object]) -> dict[str, object]:
+    rows = [{"id": "S1", "issue": None, "needs": []}, {"id": "S2", "issue": "#2", "needs": []}]
+    return {"slug": "demo", "sub_features": rows, "links": list(links)}
+
+
+GOOD = {"id": "L1", "kind": "needs", "from": "S1", "binding": True,
+        "epic": "#7", "child": "S2", "issue": "#8"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": "L0"},
+        {"id": "S1"},
+        {"id": 1},
+        {"kind": "blocks"},
+        {"from": "S9"},
+        {"from": 1},
+        {"binding": 1},
+        {"binding": "true"},
+        {"epic": "7"},
+        {"epic": "#0"},
+        {"issue": "org/repo#8"},
+        {"child": "L1"},
+        {"surprise": None},
+        # null patterns
+        {"epic": None},
+        {"epic": None, "child": None},
+        {"child": None},
+        {"kind": "needs", "epic": None, "child": None, "binding": False},
+        {"from": None},
+        {"kind": "part-of", "binding": False},
+        {"kind": "part-of", "from": "S1", "binding": False, "child": None, "issue": None},
+        {"kind": "part-of", "from": None, "binding": True, "child": None, "issue": None},
+        {"kind": "related", "binding": True},
+        {"binding": True, "child": None, "issue": None},
+    ],
+)
+def test_every_malformed_links_list_is_refused(change: dict[str, object]) -> None:
+    with pytest.raises(IndexBlockError):
+        find_index(_encoded(json.dumps(_links({**GOOD, **change}))))
+
+
+@pytest.mark.parametrize(
+    "links",
+    [
+        "{}",
+        '"L1"',
+        '[["L1"]]',
+        json.dumps([GOOD, GOOD]),
+    ],
+)
+def test_a_links_key_that_is_no_list_of_rows_is_refused(links: str) -> None:
+    raw = json.dumps(_links()).replace('"links": []', f'"links": {links}')
+    with pytest.raises(IndexBlockError):
+        find_index(_encoded(raw))
+
+
+def test_an_empty_links_list_is_refused_in_a_block_and_kept_in_facts() -> None:
+    with pytest.raises(IndexBlockError, match="links"):
+        find_index(_encoded(json.dumps(_links())))
+    assert index_data(_links(), "demo", facts=True).links == ()
+    legal = [
+        GOOD,
+        {**GOOD, "id": "L2", "issue": None},
+        {**GOOD, "id": "L3", "epic": None, "child": None, "issue": None},
+        {**GOOD, "id": "L4", "kind": "related", "binding": False, "epic": None, "child": None},
+        {**GOOD, "id": "L5", "kind": "part-of", "binding": False, "from": None, "child": None,
+         "issue": None},
+        {**GOOD, "id": "L6", "binding": False, "from": None, "child": None, "issue": None},
+    ]  # fmt: skip
+    parsed = find_index(_encoded(json.dumps(_links(*legal))))
+    assert parsed and len(parsed.data.links) == 6

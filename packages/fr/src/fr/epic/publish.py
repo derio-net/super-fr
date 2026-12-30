@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,8 +16,9 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.layout import layout_for
 from fr.artifacts.view import _git as _git_bytes
 from fr.artifacts.view import _objects
+from fr.epic import links
 from fr.epic import root as epic_root
-from fr.epic.check import Problem, check_epic, check_published, locate_epic
+from fr.epic.check import Problem, check_epic, check_published, checkout_charts, locate_epic
 from fr.epic.guards import read_issue_record
 from fr.epic.index import find_index, patch_index, render_index
 from fr.epic.model import Epic, EpicError, parse_epic
@@ -100,6 +101,8 @@ class Source:
     text: str
     epic: Epic
     archived: bool
+    charts: links.Charts
+    """Every chart as a reader of the checkout sees it: what the index discloses of others."""
     tip: str = "HEAD"
     """The commit whose history holds this chart's saved versions."""
     authoritative: str | None = None
@@ -173,6 +176,7 @@ class Source:
             text,
             parse_epic(text),
             archived,
+            checkout_charts(root),
         )
         if online:
             if placement == paths.QUIET:
@@ -195,8 +199,18 @@ class Source:
                 source.authoritative = source.render(parse_epic(reference))
         return source
 
-    def render(self, epic: Epic | None = None) -> str:
-        return render_index(epic or self.epic, self.slug, self.link, repo=self.repo)
+    def disclosure(self, epic: Epic | None = None) -> Mapping[str, links.Disclosed]:
+        """What the index of *epic* (this chart by default) may say of the charts it names."""
+        return links.disclosure(self.charts, epic or self.epic, self.repo)
+
+    def render(
+        self, epic: Epic | None = None, disclosure: Mapping[str, links.Disclosed] | None = None
+    ) -> str:
+        """*epic* (this chart by default) as its index, with *disclosure* (what the charts it
+        names hold now, by default)."""
+        epic = epic or self.epic
+        told = self.disclosure(epic) if disclosure is None else disclosure
+        return render_index(epic, self.slug, self.link, repo=self.repo, disclosure=told)
 
     def superseded(self, issue_body: str) -> str | None:
         """The commit of the earlier saved chart whose render is, byte for byte, the index
@@ -245,7 +259,7 @@ class Source:
         return None
 
     def validate(self) -> None:
-        problems = check_epic(self.root, self.slug, path=self.path)
+        problems = check_epic(self.root, self.slug, path=self.path, charts=self.charts)
         if problems:
             raise EpicError("; ".join(p.message for p in problems))
         if self.archived:
@@ -479,6 +493,7 @@ class Forge:
             existing=existing,
             recovery=recovery,
             file_link=source.link,
+            disclosure=source.disclosure(),
             authoritative=source.authoritative,
             branch=BranchState.SAFE,
             placement=source.placement,

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import yaml
 
 from fr.epic.index import find_index, patch_index, render_index
+from fr.epic.links import Disclosed
 from fr.epic.model import Epic, parse_epic
 from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
 
@@ -121,6 +122,7 @@ def plan_publication(
     existing: Mapping[QualifiedIssue, IssueEvidence],
     recovery: Mapping[str, tuple[IssueEvidence, ...]],
     file_link: str,
+    disclosure: Mapping[str, Disclosed] | None = None,
     authoritative: str | None,
     branch: BranchState,
     placement: str,
@@ -135,7 +137,8 @@ def plan_publication(
     A create includes immediate reporting and saving its ID before continuing. A
     recovered ID needs only the save. Later steps name roles, not invented numbers.
     *revision*: the commit of the earlier saved chart the caller proved the parent's
-    index to be, so that exact index may be replaced.
+    index to be, so that exact index may be replaced. *disclosure*: what the index may say
+    of the charts this one names (`fr.epic.links.disclosure`).
     """
     if not writes_enabled or placement not in ("repo", "quiet"):
         raise ValueError(f"issue publication disabled under {placement}")
@@ -147,7 +150,7 @@ def plan_publication(
             raise ValueError(f"cannot save issue IDs on {branch.value} branch")
         if not source_ready:
             raise ValueError("dirty or stale epic source")
-    checkout = render_index(epic, slug, file_link, repo=repo)
+    checkout = render_index(epic, slug, file_link, repo=repo, disclosure=disclosure)
     actions: list[Action] = []
     seen: set[QualifiedIssue] = set()
     known: dict[str, IssueEvidence] = {}

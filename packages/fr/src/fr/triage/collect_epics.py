@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -48,7 +48,7 @@ def _index(raw: dict[str, Any], config: TriageConfig, viewer: str | None) -> Epi
         return None
     if parsed is None:
         return None
-    index = EpicIndex.model_validate(asdict(parsed.data))
+    index = EpicIndex.model_validate(parsed.data.payload())
     if config._owner_repo and config.pr_authors:
         # Decide before truncation, including for a parent with no Issue row.
         index._owner_only = (

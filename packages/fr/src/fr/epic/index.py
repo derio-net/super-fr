@@ -1,4 +1,5 @@
-"""The human-readable epic index and its single machine-readable line (R13)."""
+"""The human-readable epic index and its single machine-readable line (R13), with the
+relationships it may disclose (spec 2026-12-batch-epic-relationships R9, R10)."""
 
 from __future__ import annotations
 
@@ -7,16 +8,29 @@ import binascii
 import difflib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from fr.epic.model import Epic, SubFeature, brief_first_paragraph, needs_cycle
+from fr.epic.links import Disclosed
+from fr.epic.model import (
+    BARE_ISSUE_RE,
+    REPO_ISSUE_RE,
+    Epic,
+    Relationship,
+    SubFeature,
+    brief_first_paragraph,
+    needs_cycle,
+)
 from fr.forge_body import replace_hidden
 from fr.issue_relations import QualifiedIssue
 
 _RESERVED = re.compile(r"<!--\s*/?fr-epic\b", re.IGNORECASE)
 _CONTROL = re.compile(r"<!--\s*/?fr[-:]", re.IGNORECASE)
 _SUB_ID = re.compile(r"S[1-9][0-9]*")
+_LINK_ID = re.compile(r"L[1-9][0-9]*")
+_ISSUE = re.compile(r"#[1-9][0-9]*")
+_LINK_KEYS = frozenset({"id", "kind", "from", "binding", "epic", "child", "issue"})
 _OPEN = re.compile(r"<!-- fr-epic:([^\s/:#<>]+) -->")
 _CLOSE = "<!-- /fr-epic -->"
 _DATA = re.compile(r"<!-- fr-epic-data: ([A-Za-z0-9+/=]+) -->")
@@ -34,9 +48,63 @@ class SubFeatureData:
 
 
 @dataclass(frozen=True)
+class LinkData:
+    """One row of a chart's Relationships as its index shows it: for a target chart with a
+    parent issue, that issue (`epic`), the child the row names and the child's issue; for a
+    `related` issue, `issue` alone; for any other target, nothing (R9)."""
+
+    id: str
+    kind: str
+    source: str | None
+    """The `S<n>` of this chart the row is from (`from`), `None` for the whole chart."""
+    binding: bool
+    epic: str | None
+    child: str | None
+    issue: str | None
+
+    @property
+    def disclosed(self) -> bool:
+        return self.epic is not None or self.issue is not None
+
+    def payload(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "from": self.source,
+            "binding": self.binding,
+            "epic": self.epic,
+            "child": self.child,
+            "issue": self.issue,
+        }
+
+    def text(self, why: str) -> str:
+        """The row as the index prints it: the same fields as `payload`, and its reason."""
+        if self.epic is None:
+            target = str(self.issue)
+        elif self.child is None:
+            target = self.epic
+        else:
+            target = f"{self.child} of {self.epic} ({self.issue or 'no issue yet'})"
+        source = f"{self.source} " if self.source else ""
+        binds = ""
+        if self.kind == "needs":
+            binds = " · prerequisite" if self.binding else " · suggestion"
+        return f"- {self.id} · {source}{self.kind} {target}{binds}: {why}"
+
+
+@dataclass(frozen=True)
 class IndexData:
     slug: str
     sub_features: tuple[SubFeatureData, ...]
+    links: tuple[LinkData, ...] = ()
+
+    def payload(self) -> dict[str, Any]:
+        """The decoded form of the machine line, as collected facts store it."""
+        rows = [{"id": r.id, "issue": r.issue, "needs": list(r.needs)} for r in self.sub_features]
+        out: dict[str, Any] = {"slug": self.slug, "sub_features": rows}
+        if self.links:
+            out["links"] = [link.payload() for link in self.links]
+        return out
 
 
 @dataclass(frozen=True)
@@ -62,11 +130,43 @@ def _decode(encoded: str, slug: str) -> IndexData:
     return index_data(payload, slug)
 
 
-def index_data(payload: object, slug: str) -> IndexData:
-    """Validate decoded index data, including when a reader loads collected facts."""
+def _link(item: object, children: Mapping[str, SubFeatureData]) -> LinkData:
+    """One entry of `links`, with the null pattern its kind allows."""
+    if not isinstance(item, dict) or item.keys() != _LINK_KEYS:
+        raise IndexBlockError("invalid link fields")
+    lid, kind, source, binding = item["id"], item["kind"], item["from"], item["binding"]
+    epic, child, issue = item["epic"], item["child"], item["issue"]
+    if not isinstance(lid, str) or not _LINK_ID.fullmatch(lid):
+        raise IndexBlockError("invalid link id")
+    if kind not in ("part-of", "needs", "related") or type(binding) is not bool:
+        raise IndexBlockError(f"invalid kind or binding for {lid}")
+    if source is not None and (not isinstance(source, str) or source not in children):
+        raise IndexBlockError(f"{lid} is from no listed sub-feature")
+    for value, pattern in ((epic, _ISSUE), (child, _SUB_ID), (issue, _ISSUE)):
+        if value is not None and (not isinstance(value, str) or not pattern.fullmatch(value)):
+            raise IndexBlockError(f"invalid target of {lid}")
+    whole = epic is not None and child is None and issue is None
+    one = epic is not None and child is not None
+    hidden = epic is None and child is None and issue is None
+    alone = epic is None and child is None and issue is not None
+    legal = {
+        "part-of": source is None and not binding and (whole or hidden),
+        "needs": (one or hidden) if binding else (whole or one or hidden),
+        "related": not binding and (whole or one or hidden or alone),
+    }
+    if not legal[kind] or (binding and source is None):
+        raise IndexBlockError(f"invalid target of {lid}")
+    return LinkData(lid, kind, source, binding, epic, child, issue)
+
+
+def index_data(payload: object, slug: str, *, facts: bool = False) -> IndexData:
+    """Validate decoded index data, including when a reader loads collected facts. A block
+    holds `links` only when it has one (fr leaves the key out otherwise); the facts form
+    (*facts*) always has the list, empty or not."""
     if not _OPEN.fullmatch(f"<!-- fr-epic:{slug} -->") or slug.startswith("."):
         raise IndexBlockError("invalid epic index slug")
-    if not isinstance(payload, dict) or payload.keys() != {"slug", "sub_features"}:
+    keys = {"slug", "sub_features"}
+    if not isinstance(payload, dict) or payload.keys() not in (keys, keys | {"links"}):
         raise IndexBlockError("invalid fr-epic-data fields")
     if payload["slug"] != slug or not isinstance(payload["sub_features"], list):
         raise IndexBlockError("invalid fr-epic-data slug or sub_features")
@@ -98,7 +198,13 @@ def index_data(payload: object, slug: str) -> IndexData:
             raise IndexBlockError(f"unknown dependency for {row.id}")
     if needs_cycle(SubFeature(r.id, "", r.issue, r.needs, "") for r in rows.values()):
         raise IndexBlockError("dependency cycle in epic index")
-    return IndexData(slug, tuple(rows.values()))
+    links = payload.get("links", [])
+    if not isinstance(links, list) or (not links and "links" in payload and not facts):
+        raise IndexBlockError("invalid or empty links")
+    found = tuple(_link(item, rows) for item in links)
+    if len({link.id for link in found}) != len(found):
+        raise IndexBlockError("duplicate link id")
+    return IndexData(slug, tuple(rows.values()), found)
 
 
 def find_index(text: str, slug: str | None = None) -> ParsedBlock | None:
@@ -127,8 +233,46 @@ def find_index(text: str, slug: str | None = None) -> ParsedBlock | None:
     return ParsedBlock(block, _decode(data[1], name), start)
 
 
-def render_index(epic: Epic, slug: str, file_link: str, *, repo: str) -> str:
-    """Render a validated epic with same-repo issues in one canonical spelling."""
+def _links(
+    rows: tuple[Relationship, ...], disclosure: Mapping[str, Disclosed], repo: str
+) -> list[LinkData]:
+    """Each row as the index may show it: its target chart's numbers from *disclosure*, a
+    `related` issue from its own To cell, any other target undisclosed."""
+    found = []
+    for row in rows:
+        issue = epic = child = None
+        if BARE_ISSUE_RE.match(row.target) or REPO_ISSUE_RE.match(row.target):
+            issue = f"#{QualifiedIssue.parse(row.target, repo=repo).number}"
+        elif (told := disclosure.get(row.id)) is not None:
+            epic, child, issue = told.epic, told.child, told.issue
+        found.append(LinkData(row.id, row.kind, row.source, row.binding, epic, child, issue))
+    return found
+
+
+def _relationships(rows: tuple[Relationship, ...], links: list[LinkData]) -> list[str]:
+    """The Relationships section: each disclosed row, then one count of the others."""
+    shown = [link.text(row.why) for row, link in zip(rows, links, strict=True) if link.disclosed]
+    hidden = [link for link in links if not link.disclosed]
+    if hidden:
+        bound = sum(link.binding for link in hidden)
+        count = f"- {len(hidden)} relationship{'s' * (len(hidden) > 1)} to charts with no issue"
+        if bound:
+            count += f", {bound} of them {'a prerequisite' if bound == 1 else 'prerequisites'}"
+        shown.append(count)
+    return shown
+
+
+def render_index(
+    epic: Epic,
+    slug: str,
+    file_link: str,
+    *,
+    repo: str,
+    disclosure: Mapping[str, Disclosed] | None = None,
+) -> str:
+    """Render a validated epic with same-repo issues in one canonical spelling. *disclosure*:
+    what the index may say of each row's target chart (`fr.epic.links.disclosure`); a row it
+    leaves out is counted, never named."""
     from fr.debt.render import redact
 
     if not _OPEN.fullmatch(f"<!-- fr-epic:{slug} -->") or slug.startswith("."):
@@ -165,15 +309,19 @@ def render_index(epic: Epic, slug: str, file_link: str, *, repo: str) -> str:
         blocks = f" (blocks: {', '.join(q.blocks)})" if q.blocks else ""
         questions.append(f"- {q.id}: {q.question}{blocks}")
     section("Open questions", questions)
+    links = _links(epic.relationships, disclosure or {}, repo)
+    if links:
+        section("Relationships", _relationships(epic.relationships, links))
     section("Non-goals", [epic.sections.get("Non-goals", "").strip() or "_(none)_"])
     human = "\n".join(lines)
     if _CONTROL.search(human):
         raise IndexBlockError("reserved marker in authored epic content")
     if redact(human) != human:
         raise IndexBlockError("remove credentials or private paths from epic content")
-    raw = json.dumps(
-        {"slug": slug, "sub_features": members}, ensure_ascii=False, separators=(",", ":")
-    )
+    data: dict[str, Any] = {"slug": slug, "sub_features": members}
+    if links:
+        data["links"] = [link.payload() for link in links]
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     encoded = base64.b64encode(raw.encode()).decode("ascii")
     return f"<!-- fr-epic:{slug} -->\n{human}\n\n<!-- fr-epic-data: {encoded} -->\n{_CLOSE}"
 

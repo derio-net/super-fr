@@ -1,5 +1,5 @@
-"""Relationships across charts (spec 2026-12-batch-epic-relationships R2-R8): charts in, links
-with states out.
+"""Relationships across charts (spec 2026-12-batch-epic-relationships R2-R11): charts in, links
+with states out, and what a published index may disclose of them.
 
 Pure: no console, no command, no forge beyond the `IssueStates` port. The input, `Charts`, is
 every chart (live and closed), the ones that cannot be read with why, and, read only when a
@@ -33,6 +33,7 @@ from fr.epic.model import (
 )
 from fr.epic.ready import IssueStates, State, delivered
 from fr.epic.speclink import SpecLink
+from fr.issue_relations import QualifiedIssue
 
 SCHEMA: Final = 1
 """The version of `document`'s JSON contract."""
@@ -260,6 +261,62 @@ def held(charts: Charts, slug: str, child: str, issues: IssueStates) -> list[str
             named = row.target.removeprefix("epic:")
             reasons.append(f"{row.id}: {child} needs {named} ({row.why}): {cause}")
     return reasons
+
+
+# --- what a published index discloses (R9, R11) ----------------------------------------------
+
+
+@dataclass(frozen=True)
+class Disclosed:
+    """What the published index of a chart says of a row's target chart: its parent issue
+    (`epic`), the child the row names and that child's issue, each `#<n>`; `issue` is `None`
+    until the child has one. A row to a chart with no parent issue has none: it is counted."""
+
+    epic: str
+    child: str | None = None
+    issue: str | None = None
+
+
+def _numbers(charts: Charts, target: str, repo: str) -> Disclosed | None:
+    """What the chart the To cell *target* names holds now; `None` when it names no chart or
+    one with no parent issue, or a number outside *repo*."""
+    m = EPIC_REF_RE.match(target)
+    chart = charts.charts.get(m["slug"]) if m is not None else None
+    if m is None or chart is None or chart.epic.issue is None:
+        return None
+    sub = chart.child(m["child"])
+    try:
+        epic = f"#{QualifiedIssue.parse(chart.epic.issue, repo=repo).number}"
+        issue = (
+            f"#{QualifiedIssue.parse(sub.issue, repo=repo).number}" if sub and sub.issue else None
+        )
+    except ValueError:
+        return None
+    return Disclosed(epic, m["child"], issue)
+
+
+def disclosure(charts: Charts, epic: Epic, repo: str) -> dict[str, Disclosed]:
+    """What the index of *epic* may say of each row's target chart, by row id (R9)."""
+    found = {row.id: _numbers(charts, row.target, repo) for row in epic.relationships}
+    return {lid: told for lid, told in found.items() if told is not None}
+
+
+def recorded(
+    charts: Charts, epic: Epic, published: Mapping[str, Disclosed], repo: str
+) -> Mapping[str, Disclosed] | None:
+    """*published*, the disclosure an index of *epic* was rendered with, when each target in it
+    still names the parent issue and child its chart holds now, and the child's issue or none
+    yet: the input that renders *epic* as published (R11). `None` when one does not: a number
+    no chart holds is an edit."""
+    rows = {row.id: row for row in epic.relationships}
+    for lid, then in published.items():
+        row = rows.get(lid)
+        now = _numbers(charts, row.target, repo) if row is not None else None
+        if now is None or (then.epic, then.child) != (now.epic, now.child):
+            return None
+        if then.issue not in (None, now.issue):
+            return None
+    return published
 
 
 # --- what `fr epic check` refuses -------------------------------------------------------------
