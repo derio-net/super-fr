@@ -466,3 +466,44 @@ def test_one_recut_settles_a_moved_head_through_the_unit(rig: Rig) -> None:
     assert passed.ok, (passed, said)
     released = [r for c in forge.comments if (r := parse_release(c["body"])) is not None]
     assert released[-1].head == head
+
+
+def test_an_fr_only_commit_then_a_clean_merge_keeps_the_proof_and_a_code_commit_does_not(
+    tmp_path: Path,
+) -> None:
+    """R15, real git: the proof's code holds through a corrected op (fr's own files) followed by
+    a clean merge of the default branch; a code commit among them moves the build."""
+    from fr.artifacts.paths import ARTIFACT_ROOT
+    from fr.commands.ops_gate_cmd import HostCheckout, OpsWorkspace
+    from fr.ops.gate import Gate, GateTarget, HostGateState, build_moved
+
+    from tests.unit.test_ops_gate import PLAN, REPO, FakeForge, FakePrompt, _state, auto_remote
+
+    root = make_repo(tmp_path)
+    git(root, "checkout", "-q", "-b", "feat/x")
+    proved = commit(root, {"app.txt": "1\n"}, "feat: x")
+    commit(root, {f"{ARTIFACT_ROOT}/plans/p/ops.yaml": "corrected\n"}, "chore(ops): the op")
+
+    def merge_main(name: str) -> None:
+        git(root, "checkout", "-q", "main")
+        commit(root, {name: "main's\n"}, f"feat: {name}")
+        git(root, "push", "-q", "origin", "main")
+        git(root, "checkout", "-q", "feat/x")
+        git(root, "merge", "-q", "--no-edit", "main")
+
+    def moved() -> bool:
+        head = git(root, "rev-parse", "HEAD").strip()
+        state = HostGateState(tmp_path / f"state-{head}.json")
+        state.mark(1, head=head)
+        state.set_cut(head)
+        target = GateTarget(run=_state(), repo=REPO, pr=5, plan_rel=PLAN, profile="ops",
+                            primary=root)  # fmt: skip
+        gate = Gate(target, HostCheckout(root), FakeForge(), FakePrompt(), [].append, state,
+                    auto_remote())  # fmt: skip
+        return build_moved(gate, OpsWorkspace(root), proved)
+
+    merge_main("other.txt")
+    assert not moved()
+    commit(root, {"app.txt": "2\n"}, "feat: the code moves")
+    merge_main("more.txt")
+    assert moved()
