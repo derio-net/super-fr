@@ -105,6 +105,43 @@ assert.strictEqual(load(page(), store).get("prs").open, false, "the next visit i
 
 
 @needs_node
+def test_a_hash_link_opens_a_section_the_reader_closed_and_keeps_it_stored_closed() -> None:
+    _node("""
+const store = memory();
+const key = "fr-triage:o/r:issues:fold:prs";
+const page = () => [details("prs", { "data-rev": "q1" }, [new El("div", { id: "pr-7" })])];
+let p = load(page(), store);
+p.click(p.summary("prs"));
+p.click(p.summary("prs"));
+assert.strictEqual(JSON.parse(store.data[key]).open, false, "the reader left it closed");
+const before = JSON.stringify(store.data);
+p = load(page(), store, { hash: "#pr-7" });
+assert.strictEqual(p.get("prs").open, true, "the link wins over what is stored");
+assert.ok(p.get("pr-7").scrolled);
+assert.strictEqual(JSON.stringify(store.data), before, "and changes none of it");
+""")
+
+
+@needs_node
+def test_a_link_followed_on_the_open_page_opens_the_section_around_its_target() -> None:
+    """A new hash fires `hashchange`; a link to the hash already shown fires only a click."""
+    _node("""
+const store = memory();
+const link = new El("a", { href: "#pr-7" });
+link.hash = "#pr-7"; link.pathname = "/page.html";
+const p = load([link, details("prs", {}, [new El("div", { id: "pr-7" })])], store);
+p.click(link);
+assert.strictEqual(p.get("prs").open, false, "a new hash is the browser's to announce");
+p.go("#pr-7");
+assert.ok(p.get("prs").open && p.get("pr-7").scrolled);
+p.click(p.summary("prs"));
+p.get("pr-7").scrolled = false;
+p.click(link);
+assert.ok(p.get("prs").open && p.get("pr-7").scrolled, "the same link works again");
+""")
+
+
+@needs_node
 def test_an_inner_section_is_seen_only_when_what_is_around_it_is_open() -> None:
     _node("""
 const store = memory();

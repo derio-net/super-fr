@@ -15,9 +15,10 @@ from pathlib import Path
 import pytest
 from fr.triage.components import NAV_BLOCK, PAGES, strip_nav
 from fr.triage.fragments import Entry, Resolved
+from fr.triage.model import Scope
 from fr.triage.origins import OriginsFacts
 from fr.triage.shell import FONT_FILES, SHELL_CSS, Source, font_faces, page_shell
-from fr.triage.snapshot import take_snapshot
+from fr.triage.snapshot import Snapshot, take_snapshot
 
 from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import busy
@@ -114,11 +115,25 @@ def _origins_facts(scope: str, collected_at: str = "2026-12-29T22:00:00Z") -> Or
     return OriginsFacts(scope=scope, since="2026-09-01", collected_at=collected_at, issues=[])
 
 
+def _snapshots() -> list[tuple[datetime, Snapshot]]:
+    """Three snapshots, the newest neither first nor last."""
+    snap = take_snapshot(*busy(), acceptance=None)
+    return [
+        (datetime(2026, 12, 28, 9, 0, tzinfo=UTC), snap),
+        (datetime(2026, 12, 29, 21, 5, tzinfo=UTC), snap),
+        (datetime(2026, 12, 27, 9, 0, tzinfo=UTC), snap),
+    ]
+
+
 def six(
-    present: Sequence[str] = KEYS, *, at: datetime | None = AT, collected: str | None = None
+    present: Sequence[str] = KEYS,
+    *,
+    at: datetime | None = AT,
+    collected: str | None = None,
+    snapshots: Sequence[tuple[datetime, Snapshot]] | None = None,
 ) -> dict[str, str]:
     """The six pages from the shared fixtures, each linking *present*; *collected* replaces
-    both facts files' collect time."""
+    both facts files' collect time and *snapshots* the ones History reads."""
     from fr.triage.architecture import GENERATED as A
     from fr.triage.architecture import render_architecture
     from fr.triage.history import GENERATED as H
@@ -131,7 +146,7 @@ def six(
     from tests.unit.test_triage_architecture import _subsystems
 
     f, jd = busy()
-    snaps = [(datetime(2026, 12, 29, 21, 5, tzinfo=UTC), take_snapshot(f, jd, acceptance=None))]
+    snaps = _snapshots() if snapshots is None else snapshots
     origins = _origins_facts("Example-Org/Widgets")
     if collected is not None:
         f = f.model_copy(update={"collected_at": collected})
@@ -180,6 +195,31 @@ def test_every_page_is_written_through_the_shell(key: str) -> None:
     assert re.search(rf'<body data-scope="[^"]+" data-page="{key}"', page)
     assert f"<style>{font_faces()}{SHELL_CSS}" in page
     assert page.count("<!DOCTYPE html>") == 1
+
+
+@pytest.mark.parametrize(
+    ("scope", "name"),
+    [
+        (Scope("repo", "Example-Org/Widgets"), "example-org--widgets"),
+        (Scope("org", "Example-Org"), "example-org"),
+        (Scope.group(["Example-Org/Widgets", "example-org/gears"]),
+         "example-org--gears+example-org--widgets"),
+    ],
+    ids=["repo", "org", "group"],
+)  # fmt: skip
+def test_origins_names_its_scope_as_every_other_page_does(
+    tmp_path: Path, scope: Scope, name: str
+) -> None:
+    """The origins facts hold the scope's target; the bar and the key its folds are stored
+    under hold its name, as the forge facts of the other five pages do."""
+    from fr.commands.triage_origins_cmd import write_origins
+    from fr.triage.origins import write_facts
+
+    assert scope.name == name
+    write_facts(tmp_path / "origins-facts.json", _origins_facts(scope.target))
+    page = write_origins(scope, tmp_path, now=AT).path.read_text(encoding="utf-8")
+    assert f'<span class="scope">{name}</span>' in _bar(page)
+    assert f'<body data-scope="{name}" data-page="origins"' in page
 
 
 @pytest.mark.parametrize("name", RENDERERS)
@@ -258,6 +298,10 @@ def test_each_page_names_its_sources_in_order_with_exact_utc_times(key: str) -> 
         )
 
 
+def test_history_with_no_snapshot_says_never() -> None:
+    assert _sources(six(snapshots=[])["history"])[1] == "latest snapshot never"
+
+
 def test_a_ranking_is_a_date_and_a_missing_or_unreadable_time_is_plain_text() -> None:
     from fr.triage.shell import source_html
 
@@ -334,6 +378,43 @@ def test_the_age_script_counts_from_a_fixed_clock() -> None:
         " (today)", " (19 min ago)", " (19 min ago)", " (15 min ago)", "",
     ]  # fmt: skip
     assert intervals == [30000]
+
+
+# A bar whose nav shows *width* px of six 100 px links, *here* the current one (-1: none); what
+# it is scrolled to once `BAR_SCRIPT` ran. `offsetLeft` counts from the page, as in a browser.
+BAR_HARNESS = """
+function scrolled(width, here) {
+  const left = 40;
+  const nav = new El("nav", { class: "pages" }, [0, 1, 2, 3, 4, 5].map((i) => {
+    const a = new El("a", i === here ? { "aria-current": "page" } : {});
+    a.offsetLeft = left + 100 * i; a.offsetWidth = 100;
+    return a;
+  }));
+  Object.assign(nav, { offsetLeft: left, clientWidth: width, scrollWidth: Math.max(600, width),
+                       scrollLeft: 0 });
+  openPage(new El("body", {}, [new El("div", { class: "topbar" }, [nav])]), %s);
+  return nav.scrollLeft;
+}
+"""
+
+
+@needs_node
+def test_the_bar_script_brings_the_current_link_into_view_and_only_when_it_must() -> None:
+    """R3: on a phone the bar shows about two links, and History is the sixth."""
+    from fr.triage.shell import BAR_SCRIPT
+
+    run_node(
+        DOM
+        + BAR_HARNESS % json.dumps(BAR_SCRIPT)
+        + """
+for (const here of [2, 5]) {
+  const x = scrolled(250, here);
+  assert.ok(x <= 100 * here && 100 * (here + 1) <= x + 250, here + " is cut off at " + x);
+}
+assert.strictEqual(scrolled(600, 5), 0, "every link fits");
+assert.strictEqual(scrolled(250, -1), 0, "no current link");
+"""
+    )
 
 
 # ------------------------------------------------------ review p1-r5, p1-r1, p1-r3, p1-r6, p1-r7

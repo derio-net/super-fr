@@ -286,6 +286,23 @@ def test_an_old_name_says_the_new_one_then_does_the_same(tmp_path: Path, old: st
     assert "<h1>Overview</h1>" in (state / "overview.html").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("old", ["backlog", "render"])
+def test_an_old_name_takes_the_options_of_the_new_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old: str
+) -> None:
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    monkeypatch.chdir(bare)
+    opened: list[str] = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    state = _state(tmp_path)
+    mx = _matrix(tmp_path / "elsewhere", {"row-z": "unwired"})
+    code, out = _invoke(state, old, "--open", "--matrix", str(mx))
+    assert code == 0, out
+    assert opened == [(state / "overview.html").resolve().as_uri()]
+    assert _stored_acceptance(state) == {"row-z": "unwired"}
+
+
 def test_the_aliases_are_hidden_from_help() -> None:
     out = CliRunner().invoke(app, ["triage", "--help"]).output
     assert "overview" in out and "batches" in out
