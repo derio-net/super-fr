@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.epic import check
 from fr.epic.check import Problem, check_epic, check_spec_links
 from fr.epic.model import EpicError
 
@@ -263,3 +264,18 @@ def test_ready_holds_the_child_a_binding_row_names_after_its_own_reasons(repo: P
     assert check_epic(repo, "demo", ready_for="S1", issues=issues) == []
     write_spec(repo, "2026-10-01-a", "demo#S1", archived=True)
     assert check_epic(repo, "demo", ready_for="S2", issues=_States({"#22": "closed"})) == []
+
+
+def test_a_slug_the_charts_do_not_hold_is_refused_not_skipped(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n"
+    write_epic(repo, text=charted(EPIC, rows))
+    write_epic(repo, "observe", OBSERVE)
+    # As on a filesystem that ignores case: `Demo` finds the file the charts hold as `demo`.
+    found = check.locate_epic
+    monkeypatch.setattr(check, "locate_epic", lambda root, slug: found(root, slug.lower()))
+    with pytest.raises(EpicError, match="no epic 'Demo'"):
+        check_epic(repo, "Demo", ready_for="S2", issues=_States({"#22": "open"}))
+    with pytest.raises(EpicError, match="no epic 'Demo'"):
+        check_epic(repo, "Demo")

@@ -151,9 +151,13 @@ def check_epic(
     problems += _decisions(root, slug, epic)
     if charts is None:
         charts = checkout_charts(root, {slug: path} if edited else None)
+    if slug not in charts.charts:
+        # the file was found by another spelling (a filesystem that ignores case): the charts
+        # are keyed by the stored one, so no check of another chart could find this one
+        why = charts.unread.get(slug)
+        raise EpicError(f"no epic {slug!r}" + (f": {why}" if why else ""))
     problems += _cross_file(root, slug, epic, charts.specs_of(slug))
-    if slug in charts.charts:
-        problems += [Problem(code, why) for code, why in relationship_problems(charts, slug)]
+    problems += [Problem(code, why) for code, why in relationship_problems(charts, slug)]
     if ready_for is not None:
         problems += _readiness(root, slug, epic, ready_for, issues or OfflineIssues(), charts)
     return problems
@@ -342,6 +346,5 @@ def _readiness(
         reasons = ready(epic, sub_feature, charts.specs_of(slug), issues)
     except EpicError as e:
         return [Problem("not-ready", str(e))]
-    if slug in charts.charts:
-        reasons += held(charts, slug, sub_feature, issues)
+    reasons += held(charts, slug, sub_feature, issues)
     return [Problem("not-ready", reason) for reason in reasons]
