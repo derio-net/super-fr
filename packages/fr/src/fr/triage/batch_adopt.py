@@ -418,7 +418,7 @@ def adopt_batch(
     steps: list[tuple[str, Callable[[], object]]] = []
     if renames:
         steps.append((f"rename {old} to {new}", _rename))
-    if proof is not None and proof.landings:  # R14: on the batch's branch, after the rename
+    if proof is not None and (proof.landings or proof.dropped):  # R14: after the rename
         record = (f"record {new}'s landings", lambda: ensure_start(proof, checkout, COMMAND_AGAIN))
         steps.append(record)
     if publish:
@@ -796,7 +796,7 @@ def _adopt_from_default(
             ports.say(warning)
 
     steps: list[tuple[str, Callable[[], object]]] = [(f"enter workspace {where}", _enter)]
-    if proof is not None and proof.landings:  # R14: recorded before `up` enters it
+    if proof is not None and (proof.landings or proof.dropped):  # R14: before `up` enters it
         steps.insert(0, (f"record {new}'s landings", lambda: record_landings(proof, checkout)))
     if session.session:
         steps.append((f"bind session {session.session}", _bind))
