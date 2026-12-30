@@ -7,9 +7,10 @@ fr_schema: 1
 
 A change to how fr reports a result should not change how it decides or commits
 that result. A caller asking for one answer should not have to start the whole
-CLI or reconstruct an answer from terminal text. Explore a one-way boundary
-inside the existing Python package, with run resolution as the write example
-and acceptance reporting as the read example.
+CLI or reconstruct an answer from terminal text. Keep one Python installation.
+Commands call operations in the domains that own them; those operations never
+call back into commands. Run resolution is the write example and acceptance
+reporting the read example.
 
 This follows the November architecture sweep (#1318), not another inventory of
 large files. At `ebbf5e5f4ae4`, seven modules outside the CLI import `fr.commands`
@@ -22,7 +23,7 @@ a reason for a common service framework.
   rendering should not change the result consumed by a record.
 - `fr acceptance status` and `summary` ask separately for the matrix and for
   contested and retired rows. Under quiet and stealth that can repeat the fold.
-  `fr.debt.engine.acceptance_debt` already takes these from one result.
+  The debt report in `fr.debt.engine` already uses one result.
 - `fr.cli` imports all command families at entry. Compare cold invocations of
   `fr --identity`, `fr run check --idle` and `fr acceptance status --brief`
   before and after each relevant change. Distinguish imports, folds and Git
@@ -30,9 +31,9 @@ a reason for a common service framework.
 
 Each child should stand on its own. Use existing verdicts, the run write ledger
 and the acceptance fold rather than introducing parallel rules. Compare outputs,
-exit statuses and the effects that did and did not land. Keep exceptions visible
-as the boundary shrinks. The first useful changes need not wait for a package
-reorganisation.
+exit statuses and the effects that did and did not land. Start by guarding
+against new reverse imports. Remove exceptions as their owners move the logic.
+The finish line is zero engine imports of commands, not fewer lines per file.
 
 ## Vocabulary
 
@@ -48,6 +49,7 @@ reorganisation.
 ## Decisions
 | ID | Decision | Journal |
 |----|----------|---------|
+| D1 | Keep one installation and enforce a one-way boundary across the existing fr package. Remove engine imports of commands and guard against their return. Include all eight children. | one-way-package |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -64,7 +66,6 @@ reorganisation.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q1 | How far should independence from the CLI go in this epic: two example operations, an enforced boundary across the existing fr package, or a separately installable engine? | S1, S2, S3, S4, S5, S6, S7, S8 |
 | Q2 | If inputs change during an acceptance report, is one completed observation sufficient, or should the report detect changes and withhold the result? | S7 |
 | Q3 | Should startup improvements be judged by what gets loaded, with timings reported, or also by a latency budget on a reference machine? | S8 |
 
