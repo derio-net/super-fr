@@ -18,9 +18,17 @@ rows:
     - spec:2026-12-batch-epic-relationships#R5
     - spec:2026-12-batch-epic-relationships#R6
     - spec:2026-12-batch-epic-relationships#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_cmd.py#test_links_shows_each_group_with_its_charts_and_no_empty_one
+      - super-fr:tests/unit/test_epic_cmd.py#test_links_json_is_the_versioned_contract
+      - super-fr:tests/unit/test_epic_intake.py#test_child_names_the_links_command_only_when_there_are_links
+      - super-fr:tests/unit/test_epic_intake.py#test_links_under_a_placement_marks_a_closed_chart_and_leaves_its_rows_out
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_epic_links
+    status: ci
+    notes: 'Unit and scenario tests run in CI''s full suite on PR #2338; the installed
+      candidate walked the scenario.'
     verify: candidate
     scenario: tests/scenarios/epic-links.sh
   - id: epic-links-readiness
