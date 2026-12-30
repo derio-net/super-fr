@@ -198,3 +198,47 @@ def test_a_relationships_table_in_a_fence_is_prose() -> None:
     )
     epic = parse_epic(EXAMPLE.replace("A station is a place work happens.\n", fenced))
     assert epic.relationships == ()
+
+
+RELATIONSHIPS_TABLE = (
+    "## Relationships\n| ID | Kind | From | To | Why | Decision |\n"
+    "|----|------|------|----|-----|----------|\n"
+    "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n\n"
+)
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "```\n~~~\n```\n",
+        "~~~\n```\n~~~\n",
+        "```\n```text\n```\n",
+        "````\n```\n````\n",
+        "```\n````\n",
+    ],
+    ids=["tildes-in-backticks", "backticks-in-tildes", "info-string", "longer", "longer-close"],
+)
+def test_a_fence_closes_only_with_its_own_marker(fence: str) -> None:
+    text = EXAMPLE.replace("fr_schema: 1", "fr_schema: 2").replace(
+        "A station is a place work happens.\n", "A station is a place work happens.\n" + fence
+    )
+    epic = parse_epic(text.replace("## Non-goals", RELATIONSHIPS_TABLE + "## Non-goals"))
+    assert [r.id for r in epic.relationships] == ["L1"]
+    assert epic.section_order[-2:] == ("Relationships", "Non-goals")
+
+
+@pytest.mark.parametrize("fence", ["```\n", "~~~~\n~~~\n", "```\n~~~\n"])
+def test_a_fence_open_at_the_end_of_the_file_is_refused(fence: str) -> None:
+    text = EXAMPLE.replace(
+        "A station is a place work happens.\n", "A station is a place work happens.\n" + fence
+    )
+    line = text.splitlines().index(fence.splitlines()[0]) + 1
+    with pytest.raises(EpicError, match=f"line {line}: a code fence that is never closed"):
+        parse_epic(text)
+
+
+def test_a_table_line_in_a_fence_of_a_section_body_is_prose() -> None:
+    text = EXAMPLE.replace(
+        "## Open questions\n", "```\n~~~\n| S9 | x | | | y |\n```\n\n## Open questions\n", 1
+    )
+    assert [s.id for s in parse_epic(text).sub_features] == ["S1", "S2", "S3"]

@@ -11,7 +11,7 @@ grammar (an id, a reference, a cycle, the order of sections) is the structure va
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Final
@@ -53,7 +53,7 @@ EPIC_REF_RE: Final = re.compile(rf"^epic:(?P<slug>{SLUG})(?:#(?P<child>S[1-9]\d*
 # The same shape as `fr.artifacts.registry._FRONT_MATTER_RE`, defined here because the
 # registry imports `fr.artifacts.structure` at load, which imports this module.
 _FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
-_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
 
@@ -134,8 +134,28 @@ class Epic:
         return RELATIONSHIPS in self.section_order
 
 
-def _is_fence(line: str) -> bool:
-    return _FENCE_RE.match(line) is not None
+def _fenced(lines: list[str], first_line: int) -> Iterator[tuple[int, str, bool]]:
+    """Each line with its index and whether it is a code fence or inside one. As in CommonMark,
+    a fence closes only with a line of the character that opened it, at least as long and with
+    nothing after it; a fence still open at the end is an `EpicError` naming its line
+    (*first_line* is the file line of `lines[0]`): what it hides would be skipped silently."""
+    opened: tuple[str, int] | None = None
+    for index, line in enumerate(lines):
+        m = _FENCE_RE.match(line)
+        if m is None:
+            yield index, line, opened is not None
+            continue
+        marker = m[1]
+        if opened is None:
+            opened = (marker, index)
+        elif marker[0] == opened[0][0] and len(marker) >= len(opened[0]) and not m[2].strip():
+            opened = None
+        yield index, line, True
+    if opened is not None:
+        raise EpicError(
+            f"line {first_line + opened[1]}: a code fence that is never closed "
+            f"(close it with {opened[0]})"
+        )
 
 
 def _cells(line: str) -> list[str]:
@@ -177,17 +197,10 @@ def _table(
         )
     rows: list[tuple[list[str], int]] = []
     ended = False
-    in_fence = False
-    for offset, line in enumerate(lines[start + 2 :], start=start + 2):
-        number = first_line + offset
-        if _is_fence(line):
-            in_fence = not in_fence
+    for offset, line, fenced in _fenced(lines[start + 2 :], first_line + start + 2):
+        number = first_line + start + 2 + offset
+        if fenced or not line.lstrip().startswith("|"):
             ended = True
-            continue
-        if not line.lstrip().startswith("|"):
-            ended = True
-            continue
-        if in_fence:
             continue
         if ended:
             raise EpicError(
@@ -239,13 +252,11 @@ def parse_epic(text: str) -> Epic:
     every_heading: list[int] = []
     current: list[str] | None = None
     heading = ""  # the heading a line is under, "" above the first
-    in_fence = False
-    for index in range(skip, len(lines)):
-        line = lines[index]
-        number = index + 1
-        if _is_fence(line):
-            in_fence = not in_fence
-        elif not in_fence and line.startswith("## "):
+    for offset, line, in_fence in _fenced(lines[skip:], skip + 1):
+        number = skip + offset + 1
+        if in_fence:
+            pass
+        elif line.startswith("## "):
             name = line[3:].strip()
             order.append(name)
             every_heading.append(number)
@@ -262,12 +273,11 @@ def parse_epic(text: str) -> Epic:
                 starts[name] = number + 1
                 heading_lines[name] = number
             continue
-        elif not in_fence and line.startswith("# ") and title is None and not order:
+        elif line.startswith("# ") and title is None and not order:
             title, title_line = line[2:].strip(), number
             continue
         elif (
-            not in_fence
-            and heading != RELATIONSHIPS
+            heading != RELATIONSHIPS
             and line.lstrip().startswith("|")
             and tuple(_cells(line)) == RELATIONSHIP_HEADERS
         ):
