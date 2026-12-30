@@ -3,6 +3,7 @@ recording issue store; then publish `ops`, and `triage`'s index is behind until 
 
 import base64
 import json
+import subprocess
 
 from fr.cli import app
 from fr.epic.index import find_index
@@ -19,6 +20,10 @@ def run(*args, code=0):
         raise result.exception
     assert result.exit_code == code, (args, result.exit_code, result.output)
     return result.output
+
+
+def git(*args):
+    subprocess.run(["git", *args], check=True)
 
 
 def index(number):
@@ -50,6 +55,11 @@ run("check", "triage")
 run("publish", "ops", "--yes")
 overview = max(issue for issue, row in forge.issues.items() if row["title"] == "Operations")
 before = forge.writes()
+# The default branch still publishes the index as it is, so it stays current until ops's
+# number lands there.
+run("check", "triage")
+git("push", "-q", "origin", "HEAD:main")
+git("fetch", "-q", "origin")
 stale = run("check", "triage", code=1)
 assert "index-behind" in stale and "related chart" in stale and "reconcile" not in stale, stale
 assert "update parent index" in run("publish", "triage") and forge.writes() == before
