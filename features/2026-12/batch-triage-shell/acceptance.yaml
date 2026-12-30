@@ -17,9 +17,19 @@ rows:
     - spec:2026-12-batch-triage-shell#R2
     - spec:2026-12-batch-triage-shell#R3
     - spec:2026-12-batch-triage-shell#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_shell.py#test_every_page_is_written_through_the_shell
+      - super-fr:tests/unit/test_triage_shell.py#test_no_renderer_writes_its_own_document
+      - super-fr:tests/unit/test_triage_shell.py#test_origins_names_its_scope_as_every_other_page_does
+      - super-fr:tests/unit/test_triage_shell.py#test_no_page_sizes_a_section_heading_apart_from_the_shell
+      - super-fr:tests/unit/test_triage_shell.py#test_the_current_bar_link_has_the_weight_of_the_others
+      - super-fr:tests/unit/test_triage_shell.py#test_the_bar_script_brings_the_current_link_into_view_and_only_when_it_must
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_shell
+    status: ci
+    notes: Shipped by super-fr#2310. One shell writes the six pages; layout and sticky
+      bars seen in a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
@@ -50,9 +60,14 @@ rows:
       nothing'
     origin:
     - spec:2026-12-batch-triage-shell#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_shell.py#test_five_font_faces_embed_the_shipped_files_and_the_licence_ships_beside_them
+      - super-fr:tests/unit/test_triage_shell.py#test_nothing_in_the_document_loads_from_the_network
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_shell
+    status: ci
+    notes: Shipped by super-fr#2310. Fonts are embedded; fr's own markup loads nothing.
     verify: candidate
     scenario: tests/scenarios/triage-shell.sh
   - id: triage-shell-source-dates
