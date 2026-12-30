@@ -211,6 +211,15 @@ def _named(landing: Landing) -> str:
     return f"{landing.label} {landing.sha}" if landing.label else landing.sha
 
 
+def refusal(problem: str, steps: Iterable[str]) -> RequiresError:
+    """The one refusal of a start, for every caller (`up` in each mode, `fr run start`):
+    what is wrong, that nothing changed, and how to recover."""
+    return RequiresError(
+        f"{problem}. Nothing was made, switched or changed. To recover: {'; '.join(steps)}; "
+        "then run this again"
+    )
+
+
 def check(
     root: Path,
     branch: str,
@@ -229,7 +238,7 @@ def check(
     if not gaps:
         return
     lacks = "; ".join(f"{_named(m.landing)} ({m.why})" for m in gaps)
-    steps = []
+    steps: list[str] = []
     if any(m.why == "absent" for m in gaps):
         steps.append("`git fetch origin` brings a commit the clone lacks")
     if any(m.shallow for m in gaps):
@@ -244,20 +253,20 @@ def check(
         steps.append(
             "fetch origin once its default branch holds them, or give --base a commit that does"
         )
-    raise RequiresError(
+    raise refusal(
         f"{branch} would start at {where} ({commit[:12]}), which lacks a landing recorded for "
-        f"the branch: {lacks}. Nothing was made, switched or changed. To recover: "
-        f"{'; '.join(steps)}; then run this again"
+        f"the branch: {lacks}",
+        steps,
     )
 
 
 def local_head_refusal(branch: str, landings: tuple[Landing, ...], reason: str) -> RequiresError:
     """The refusal of a new branch with recorded landings that would start at local
     HEAD because origin's default branch could not be had (*reason*)."""
-    return RequiresError(
+    return refusal(
         f"{branch} requires {', '.join(_named(ln) for ln in landings)}, and fr will not start "
-        f"{branch} from local HEAD: {reason}. Nothing was made, switched or changed. To "
-        "recover: retry once origin answers, or give --base a commit that holds them"
+        f"{branch} from local HEAD: {reason}",
+        ["retry once origin answers, or give --base a commit that holds them"],
     )
 
 
