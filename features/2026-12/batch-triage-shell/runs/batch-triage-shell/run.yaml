@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-shell
 workflow: fr-goal@2
 branch: feat/batch-triage-shell
 started: '2026-12-29T22:37:34+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -561,8 +561,11 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6
           fix_checks: 1:Phase2Check:aa84b6f9108c..9f2922ca7f87
   journal-check:
-    state: running
-    at: '2026-12-30T02:41:00+00:00'
+    state: done
+    at: '2026-12-30T02:41:12+00:00'
+    exit: 0
+    stdout: |
+      2 out-of-scope finding(s): p2-r5, p2-r6
     units:
       step/journal-check:
         attempts:
@@ -607,6 +610,10 @@ steps:
             predecessor: 0b97cae632e55aa6b769cb69422f8dce9707995370f863f904a19d8b04277dce
             revision: d682f34abfc15ff7df78b0144cdf60cd0ddfd419d2a9a5a3d9c47e331ec72b5d
             transitions: []
+            receipt: cf69ef24d2cf423ff3e958c2888a32836f6188f99b372a594ea89c8a1c173cd4
+            results: {}
+          returned: '2026-12-30T02:41:12+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
