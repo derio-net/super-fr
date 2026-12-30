@@ -167,3 +167,47 @@ def test_the_debug_checklist_lists_the_uncovered_rows(
     assert shown.exit_code == 0, shown.output
     assert "live (client-live)" in shown.output and "rows_without_op" in shown.output
     assert "walk-live" in shown.output
+
+
+def test_the_stub_binds_the_shapes_default_strategy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r1: a row with no `verify:` takes the shape's default, as `deliver` reads it."""
+    from types import SimpleNamespace
+
+    plan_dir = _plan(tmp_path, monkeypatch)
+    root = Path.cwd()
+    (root / ".fr").mkdir(exist_ok=True)
+    (root / ".fr" / "candidate-install").write_text("#!/bin/sh\n")
+    (root / ".fr" / "candidate-install").chmod(0o755)
+    frag = next((root / "docs" / "acceptance" / "features").glob("*.yaml"))
+    frag.write_text(frag.read_text().replace("    verify: client-live\n", ""))
+    (root / SPEC_REL).write_text(
+        (root / SPEC_REL)
+        .read_text()
+        .replace(
+            "## Implementation Plans",
+            "## Verification\n\n- nothing: none — none\n\n## Implementation Plans",
+        )
+    )
+    monkeypatch.setattr(
+        "fr.workflow.resolve.workflow_for_plan",
+        lambda plan, *a, **k: SimpleNamespace(verification="client-live"),
+    )
+    shown = _stub(plan_dir.resolve())
+    assert shown.exit_code == 0, shown.output
+    assert "walk-live" in shown.output, shown.output
+
+
+def test_the_stub_says_when_the_walk_op_exists_but_names_no_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r6: never "nothing missing" while self-review refuses the row."""
+    ops = (
+        "schema_version: 4\nops:\n  - {id: walk-live, summary: s, phase: pre-merge, check: proof}\n"
+    )
+    plan_dir = _plan(tmp_path, monkeypatch, ops)
+    shown = _stub(plan_dir.resolve())
+    assert shown.exit_code == 0, shown.output
+    assert "`walk-live` exists" in shown.output and "rows: [live]" in shown.output
+    assert "no pre-merge row without an op" not in shown.output

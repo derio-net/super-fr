@@ -87,8 +87,16 @@ def test_a_repo_authored_operator_strategy_is_owed(tmp_path: Path) -> None:
     assert owed.acceptance == "lab holds"
 
 
-def test_an_unresolvable_strategy_is_left_to_its_own_check(tmp_path: Path) -> None:
-    assert owed_rows([_row("x", verify="no-such")], SpecVerification(tmp_path)) == []
+def test_an_unresolvable_strategy_is_refused_never_covered(tmp_path: Path) -> None:
+    """p1-r4: unknown is never "nothing owed": the row is kept, refused and named."""
+    (owed,) = owed_rows([_row("x", verify="no-such")], SpecVerification(tmp_path))
+    assert owed.id == "x" and owed.strategy == "no-such" and owed.error
+    found = coverage([owed], [], {}, None)
+    assert found.unresolved == (owed,) and not found.missing and found.refused
+    message = coverage_message(found)
+    assert message is not None and "`x` (no-such)" in message and "does not resolve" in message
+    named = coverage([owed], [_op("a", ("x",))], {}, None)
+    assert named.refused and not named.problems  # an op naming it is no unknown id
 
 
 def test_a_walked_row_is_owed_and_says_so(tmp_path: Path) -> None:
@@ -158,17 +166,29 @@ def test_a_check_cannot_walk_a_row_that_names_harnesses() -> None:
 
 
 def test_the_message_names_each_row_its_strategy_the_file_and_the_stub() -> None:
+    from dataclasses import replace
+
     got = coverage([LIVE, CLIENT], [_op("a", ("ghost",))], {}, None)
-    text = coverage_message(got, where="the plan's ops.yaml", stub="fr ops stub --plan p")
+    text = coverage_message(replace(got, stub="fr ops stub --plan p"))
+    assert text is not None
     for needed in ("`live` (prerelease)", "`client` (client-live)", "ops.yaml", "fr ops stub"):
         assert needed in text, text
     assert "`ghost`" in text
-    debug = coverage_message(got, where="the debug followup", stub="fr ops stub --run r")
+    debug = coverage_message(replace(got, where="the debug followup", stub="fr ops stub --run r"))
+    assert debug is not None
     assert "the debug followup" in debug and "fr ops stub --run r" in debug
 
 
 def test_nothing_to_say_is_none() -> None:
-    assert coverage_message(Coverage(), where="w", stub="s") is None
+    assert coverage_message(Coverage()) is None
+
+
+def test_a_covering_op_that_still_has_the_stub_check_is_refused() -> None:
+    """p1-r11: the op `fr ops stub` writes covers its row only once someone finished it."""
+    found = coverage([LIVE], [_op("walk-live", ("live",), check="TODO")], {}, None)
+    assert found.unfinished == ("walk-live",) and found.refused
+    message = coverage_message(found)
+    assert message is not None and "`walk-live`" in message and "check: TODO" in message
 
 
 @pytest.mark.parametrize("none", [None, "n"])
@@ -316,9 +336,35 @@ def test_under_quiet_the_rows_are_the_own_features(tmp_path: Path) -> None:
 def test_acceptance_or_gates_off_leave_nothing_to_check(
     repo: Path, monkeypatch: pytest.MonkeyPatch, feature: str
 ) -> None:
+    """R8 turns off the refusals; with gates off (acceptance on) the rows are still listed
+    (p1-r2)."""
     monkeypatch.setattr("fr.settings.disabled", lambda root, f: f == feature)
-    assert run_coverage(repo, _planned(repo, None)) is None
-    assert run_coverage(repo, _debug(repo, FOLLOWUP)) is None
+    planned = run_coverage(repo, _planned(repo, None))
+    debug = run_coverage(repo, _debug(repo, FOLLOWUP))
+    if feature == "acceptance":
+        assert planned is None and debug is None
+        return
+    assert planned is not None and [r.id for r in planned.missing] == ["live"]
+    assert not planned.refused and coverage_message(planned) is None
+    assert debug is not None and not debug.refused
+
+
+def test_a_recorded_plan_missing_from_the_checkout_raises(repo: Path) -> None:
+    """p1-r10: a plan the run recorded and nobody can find is a read error, never no ops."""
+    import shutil
+
+    state = _planned(repo, None)
+    shutil.rmtree(repo / PLAN_REL)
+    with pytest.raises(CoverageError, match="plan"):
+        run_coverage(repo, state)
+
+
+def test_a_debug_run_with_no_acceptance_rows_needs_no_merge_base(repo: Path) -> None:
+    """p1-r5: a repo that never wrote a fragment has no row to read, so no history is asked."""
+    git(repo, "checkout", "-q", "--orphan", "alone")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "unrelated")
+    found = run_coverage(repo, _debug(repo, FOLLOWUP))
+    assert found is not None and found.rows == () and not found.refused
 
 
 def test_an_unreadable_fragment_raises(repo: Path) -> None:
@@ -344,5 +390,6 @@ def test_unreadable_plan_ops_raise(repo: Path) -> None:
 def test_no_merge_base_raises(repo: Path) -> None:
     git(repo, "checkout", "-q", "--orphan", "alone")
     git(repo, "commit", "-q", "--allow-empty", "-m", "unrelated")
-    with pytest.raises(CoverageError, match="merge-base"):
+    _fragment(repo, "2026-12-01-fix", [_row_of("new", "2026-12-01-fix", verify="prerelease")])
+    with pytest.raises(CoverageError, match="no common history.*unshallow"):
         run_coverage(repo, _debug(repo, FOLLOWUP))

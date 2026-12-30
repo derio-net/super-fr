@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from fr.ops.load import LoadedOp, OpsConfig, OpSet
     from fr.ops.record_commit import Recording
     from fr.ops.source import OpsSource
+    from fr.parser import Plan
     from fr.run.model import RunState
 
 ops_app = typer.Typer(
@@ -92,19 +93,28 @@ def plan_of_current_branch(repo_root: Path) -> Path | None:
 
 
 def _walk_stubs(
-    root: Path, spec_rel: str, plan_dir: Path, taken: set[str]
-) -> list[dict[str, object]]:
+    root: Path, plan: Plan, plan_dir: Path, taken: set[str]
+) -> tuple[list[dict[str, object]], list[str]]:
     """`fr ops stub`'s `walk-<row-id>` ops (spec 2026-12-batch-premerge-ops-coverage R9): one
     per row of the plan's spec a person walks before the merge that no op names, with the
-    walk's commands for this branch and its run. `CoverageError` naming an unreadable input."""
-    from fr.ops.coverage import OwedRow, plan_coverage
-    from fr.ops.stub import propose_walks, walk_commands
+    walk's commands for this branch and its run; and a line for each row whose
+    `walk-<row-id>` exists but does not name it (p1-r6). `CoverageError` naming an unreadable
+    input."""
+    from fr.ops.coverage import OwedRow, plan_coverage, plan_shape_default
+    from fr.ops.stub import propose_walks, walk_commands, walk_op_id
     from fr.run.adopt import current_branch
     from fr.verification.resolve import resolve_strategy
 
-    found = plan_coverage(root, spec_rel, plan_dir)
+    assert plan.spec_path is not None
+    found = plan_coverage(root, plan.spec_path, plan_dir, plan_shape_default(plan))
     if found is None:
-        return []
+        return [], []
+    named = [
+        f"fr ops stub: op `{walk_op_id(r.id)}` exists but does not name row `{r.id}`: add "
+        f"`rows: [{r.id}]` to it"
+        for r in found.missing
+        if walk_op_id(r.id) in taken
+    ]
     runs = {state.run for state in _branch_runs(root)}
     run = runs.pop() if len(runs) == 1 else "<run-id>"
     branch = current_branch(root) or "<branch>"
@@ -113,7 +123,7 @@ def _walk_stubs(
         manifest = resolve_strategy(row.strategy, root)
         return walk_commands(manifest, row.id, row.scenario, run, branch)
 
-    return propose_walks(found.missing, taken, commands)
+    return propose_walks(found.missing, taken, commands), named
 
 
 def render_text(rows: list[dict[str, object]], *, explain: bool) -> str:
@@ -915,11 +925,16 @@ def stub(
             source=parsed.spec_path,
         )
         new_spec = apply_edits(spec_text, edits)
-        new_ops += _walk_stubs(
-            root, parsed.spec_path, plan_dir, existing | {str(o["id"]) for o in new_ops}
+        walks, named = _walk_stubs(
+            root, parsed, plan_dir, existing | {str(o["id"]) for o in new_ops}
         )
+        new_ops += walks
     except (StubError, OpsLoadError, ValueError, OSError, TestPlanHeadingError) as e:
         _refuse(str(e), "stub")  # a `CoverageError` too: it names the read that failed
+    for line in named:
+        typer.echo(line)
+    if not new_ops and named:
+        return
     if not new_ops:
         typer.echo(
             "fr ops stub: no ops-post command step without an op pointer, and no pre-merge "

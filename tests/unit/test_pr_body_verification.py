@@ -353,3 +353,32 @@ def test_a_url_on_another_host_does_not_normalise_when_the_host_is_given(
     normalised to this repo's issue. Given the forge host, a URL on another host (or
     any URL, when the host is unknown) names no issue here."""
     assert normalize_issue_ref(written, IDENTITY, host=host) == want
+
+
+def test_with_gates_off_the_body_still_lists_the_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r2: R8 turns off the refusals, never the row's trace in the body."""
+    root = _repo(tmp_path)
+    _matrix(root, [{"id": "client-row", "verify": "client-live"}])
+    monkeypatch.setattr("fr.settings.disabled", lambda r, f: f == "gates")
+    pre = _pre(root)
+    assert "`client-row` (client-live)" in pre and "artifacts.gates: off" in pre
+
+
+def test_a_strategy_that_does_not_resolve_is_printed(tmp_path: Path) -> None:
+    """p1-r4: a misspelled strategy is said, never `None.`."""
+    root = _repo(tmp_path)
+    _matrix(root, [{"id": "typo", "verify": "client-lvie"}])
+    pre = _pre(root)
+    assert "`typo` (client-lvie)" in pre and "does not resolve" in pre
+
+
+def test_a_walked_row_with_a_reason_reads_as_walked() -> None:
+    """p1-r9: a reason on a walked row never makes the body say it was not walked."""
+    from fr.ops.coverage import OwedRow, coverage
+    from fr.record.pr_body import pre_merge_rows_lines
+
+    walked = OwedRow("done", "prerelease", walked=True, acceptance="it holds")
+    (line,) = pre_merge_rows_lines(coverage([walked], [], {"done": "a lab walked it"}, None), "r")
+    assert "— walked" in line and "not walked" not in line

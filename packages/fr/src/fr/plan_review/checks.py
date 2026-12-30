@@ -692,19 +692,27 @@ def _premerge_coverage_issues(plan: Plan) -> list[ReviewIssue]:
     written reason, or while the rows the ops name are wrong (`fr.ops.coverage`). An input that
     cannot be read is a warning: the checks that own that input report it, and `deliver`
     refuses it."""
-    from fr.ops.coverage import CoverageError, coverage_message, plan_coverage
+    from dataclasses import replace
+
+    from fr.ops.coverage import (
+        CoverageError,
+        coverage_message,
+        plan_coverage,
+        plan_shape_default,
+    )
 
     root = plan.repo_root
     spec_rel = plan.spec_path or plan.meta.spec
     if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
         return []
     try:
-        found = plan_coverage(root, spec_rel, plan.dir)
+        found = plan_coverage(root, spec_rel, plan.dir, plan_shape_default(plan))
     except CoverageError as e:
         return [ReviewIssue(severity="warn", message=f"pre-merge rows not checked: {e}")]
     if found is None:
         return []
-    message = coverage_message(found)
+    # an unresolved strategy and a stub's TODO each have their own error here (p1-r4, p1-r11)
+    message = coverage_message(replace(found, unresolved=(), unfinished=()))
     issues = [] if message is None else [ReviewIssue(severity="error", message=message)]
     return issues + _print_only_scenarios(root, found)
 

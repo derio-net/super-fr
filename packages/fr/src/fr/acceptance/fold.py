@@ -431,6 +431,8 @@ def branch_row_ids(root: Path, layout: Layout) -> frozenset[str]:
     working = {
         rel: parse_fragment(text, source=rel) for rel, text in _working_fragments(layout).items()
     }
+    if not working:
+        return frozenset()  # no row at all: no history to ask (p1-r5)
     if layout.placement != REPO:
         return frozenset(
             {r.id for f in working.values() for r in f.rows}
@@ -438,7 +440,13 @@ def branch_row_ids(root: Path, layout: Layout) -> frozenset[str]:
         )
     run = git_runner(root)
     ref, _ = _merged_ref(root, None)
-    base = _checked(run(["merge-base", "HEAD", ref], None), f"merge-base HEAD {ref}")
+    found = run(["merge-base", "HEAD", ref], None)
+    if found.returncode != 0:
+        raise FoldError(
+            f"no common history with {ref}, so this branch's rows cannot be told from the merged "
+            "ones: fetch its history (`git fetch --unshallow`) and try again"
+        )
+    base = found.stdout
     at_base = _tip_fragments(run, base.decode().strip())
     ids: set[str] = set()
     for rel, now in working.items():

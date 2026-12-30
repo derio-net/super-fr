@@ -1346,13 +1346,17 @@ def pre_merge_rows_lines(found: Coverage, run: str) -> list[str]:
     for row in found.rows:
         head = f"- `{row.id}` ({row.strategy}) — {row.acceptance}"
         ops = found.covered.get(row.id)
-        if ops:
+        if row.error is not None:
+            lines.append(f"{head} — strategy does not resolve: {row.error}")
+        elif ops:
             named = ", ".join(f"`{o}`" for o in ops)
             lines.append(f"{head} — walked by op {named}: {gate}")
-        elif row.id in found.left_out:
-            lines.append(f"{head} — not walked before this merge: {found.left_out[row.id]}")
         elif row.walked:
             lines.append(f"{head} — walked")
+        elif row.id in found.left_out:
+            lines.append(f"{head} — not walked before this merge: {found.left_out[row.id]}")
+        elif not found.enforced:
+            lines.append(f"{head} — no op names this row (not checked: `artifacts.gates: off`)")
         else:
             lines.append(f"{head} — no op names this row: `{found.stub}` proposes one")
     return lines

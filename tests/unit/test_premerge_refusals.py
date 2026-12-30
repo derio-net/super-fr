@@ -241,3 +241,97 @@ def test_the_debug_resolve_refuses_an_uncovered_row_and_writes_nothing(
     path.write_text(yaml.safe_dump(fields))
     passed = cli("run", "resolve", "r", "--step", "debug", "--record", str(path))
     assert passed.exit_code == 0, passed.output
+
+
+# --- the review's findings ------------------------------------------------------------------
+
+
+def test_self_review_binds_the_shapes_default_strategy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r1: a row with no `verify:` and no section line takes the shape's default, as
+    `deliver` reads it, so self-review sees the gap first."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "fr.workflow.resolve.workflow_for_plan",
+        lambda plan, *a, **k: SimpleNamespace(verification="client-live"),
+    )
+    root = _repo(tmp_path, matrix=True)
+    install = root / ".fr" / "candidate-install"
+    install.parent.mkdir(parents=True, exist_ok=True)
+    install.write_text("#!/bin/sh\n")
+    install.chmod(0o755)
+    write_matrix_fragments(
+        root,
+        "schema_version: 4\norg: derio-net\nrepo: own\nrows:\n" + _row("plain") + _row("other"),
+    )
+    (root / SPEC_REL).write_text(
+        "# Toy\n\n## Requirements\n\nR1. x\n\n## Verification\n\n- other: none — nothing\n\n"
+        "## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
+    )
+    plan_dir = _create_plan(root)
+    errors = [i.message for i in self_review(parse_plan(plan_dir)) if i.severity == "error"]
+    assert any("`plain` (client-live)" in e for e in _premerge(errors)), errors
+
+
+def test_self_review_reports_an_unresolved_strategy_once(tmp_path: Path) -> None:
+    """p1-r4: self-review's own Verification check names it; coverage does not again."""
+    root = _repo(tmp_path, matrix=True)
+    write_matrix_fragments(
+        root,
+        "schema_version: 4\norg: derio-net\nrepo: own\nrows:\n"
+        + _row("typo", "    verify: client-lvie\n"),
+    )
+    (root / SPEC_REL).write_text(
+        "# Toy\n\n## Requirements\n\nR1. x\n\n"
+        "## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
+    )
+    errors = [
+        i.message for i in self_review(parse_plan(_create_plan(root))) if i.severity == "error"
+    ]
+    assert len([e for e in errors if "client-lvie" in e]) == 1, errors
+
+
+def _typo_run(repo: Path, ops: str | None = None):  # type: ignore[no-untyped-def]
+    from tests.unit.test_ops_coverage import _fragment, _row_of
+
+    state = _planned(repo, ops)
+    _fragment(repo, "2026-12-01-walk", [_row_of("typo", verify="client-lvie")])
+    return state
+
+
+def test_deliver_refuses_an_unresolved_strategy(repo: Path) -> None:
+    """p1-r4: unknown is never covered at deliver."""
+    from fr.run.deliver import deliver_coverage_gate
+
+    said = _refusal(lambda: deliver_coverage_gate(repo, _typo_run(repo)))
+    assert "`typo` (client-lvie)" in said and "does not resolve" in said
+
+
+def test_the_debug_resolve_refuses_an_unresolved_strategy(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r4: a typo in a debug row's `verify:` does not switch R7 off."""
+    from fr.ops.coverage import owed_rows
+    from fr.run.followup import parse_followup, refuse_uncovered
+    from fr.verification.rows import SpecVerification
+
+    from tests.unit.test_ops_coverage import _row
+
+    rows = owed_rows([_row("typo", verify="client-lvie")], SpecVerification(repo))
+    monkeypatch.setattr("fr.ops.coverage.feature_rows", lambda root: rows)
+    with pytest.raises(ValueError, match="does not resolve"):
+        refuse_uncovered(repo, "d1", parse_followup(FOLLOWUP))
+
+
+def test_deliver_refuses_an_op_that_still_has_the_stub_check(repo: Path) -> None:
+    """p1-r11: a late stub nobody finished does not pass deliver."""
+    from fr.run.deliver import deliver_coverage_gate
+
+    said = _refusal(
+        lambda: deliver_coverage_gate(
+            repo, _planned(repo, "schema_version: 4\nops:\n" + OP.replace("proof", "TODO"))
+        )
+    )
+    assert "`walk-live`" in said and "check: TODO" in said
