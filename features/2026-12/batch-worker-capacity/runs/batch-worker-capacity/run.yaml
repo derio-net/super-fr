@@ -354,8 +354,12 @@ steps:
             code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
             changes: []
             predecessor: 5689a8a8b81710c9fe2a2c84b16d30b71ac1dfff2bda29fd3418a5d86bd2b1ef
-            revision: 8a7647adf4a94af46b7c44826fc4457ea47d4363d8d36c918326bf82107a55fa
-            transitions: []
+            revision: 6a69ed7a98b90beaabd61b83726cb1904fae16ee81149b84f1c7abdf69d9ee59
+            transitions:
+            - predecessor: 8a7647adf4a94af46b7c44826fc4457ea47d4363d8d36c918326bf82107a55fa
+              event: claim
+              results: {}
+          agent: DriveLimitsPhase
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
