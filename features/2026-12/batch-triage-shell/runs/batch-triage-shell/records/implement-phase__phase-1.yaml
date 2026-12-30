@@ -90,13 +90,26 @@ journal:
   - kind: discovery
     id: p1-overview-states
     phase: 1
-    title: The overview-* states are the Backlog page here; show-all-survives-reload waits for phase 2
+    title: The overview-* states are the Backlog page here
     body: |
       In this phase the page is still `backlog`, already through the shell, so the
-      overview-desktop, -phone, -dark and -dates shots are of it. The "Show all" lists are
-      Overview's (R12, phase 2): FOLD_SCRIPT already keeps any `details[data-remember]` (the node
-      test and the Time per wave blocks show it), and the show-all-survives-reload capture is
-      owed by phase 2, once the lists exist.
+      overview-desktop, -phone, -dark and -dates shots are of it. show-all-survives-reload is
+      captured on the Backlog's Next up, whose "Show all" this phase already has (decision
+      p1-show-all-pulled-forward).
+  - kind: decision
+    id: p1-show-all-pulled-forward
+    phase: 1
+    title: The shared "Show all" control and Next up's use of it come forward from phase 2
+    body: |
+      Row triage-folds-remembered is linked to this phase and names show-all-survives-reload,
+      and fr refused the record without a shot of it; the plan is pinned, so the smallest
+      piece of R12 moved here instead of the capture moving out. `components.show_all(rows,
+      shown, id_)` shows the first rows and keeps the rest in a plain `<details data-remember>`
+      with a fixed id under "Show all <n>" (n the total; no control when the rows fit; it opens
+      with scripts off), and the Backlog's Next up uses it with its first 10 rows and the id
+      `next-up-all`. Needs you now's groups, the section order and the rename stay in phase 2.
+      Its shot comes from /tmp/triage-shell-evidence/p1/capture_showall.py over the render
+      script's variant d (more batches, so Next up holds 13 rows).
 resolves: []
 evidence: {}
 visual:
@@ -145,4 +158,5 @@ visual:
       - {path: /tmp/triage-shell-evidence/p1/shots/open-clears-mark.png, shows: [open-clears-mark]}
       - {path: /tmp/triage-shell-evidence/p1/shots/link-opens-without-being-remembered.png, shows: [link-opens-without-being-remembered]}
       - {path: /tmp/triage-shell-evidence/p1/shots/wave-time-survives-batches-reload.png, shows: [wave-time-survives-batches-reload]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/show-all-survives-reload.png, shows: [show-all-survives-reload]}
       - {path: /tmp/triage-shell-evidence/p1/shots/scripts-off.png, shows: [scripts-off]}
