@@ -279,8 +279,13 @@ class Disclosed:
 
 def _numbers(charts: Charts, target: str, repo: str) -> Disclosed | None:
     """What the chart the To cell *target* names holds now; `None` when it names no chart or
-    one with no parent issue, or a number outside *repo*."""
+    one with no parent issue, or a number outside *repo*. `EpicError` when that chart cannot be
+    read: whether it has a parent issue is not known."""
     m = EPIC_REF_RE.match(target)
+    if m is not None and m["slug"] in charts.unread:
+        raise EpicError(
+            f"cannot read epic {m['slug']}, which a relationship names: {charts.unread[m['slug']]}"
+        )
     chart = charts.charts.get(m["slug"]) if m is not None else None
     if m is None or chart is None or chart.epic.issue is None:
         return None
@@ -307,14 +312,13 @@ def recorded(
     """*published*, the disclosure an index of *epic* was rendered with, when each target in it
     still names the parent issue and child its chart holds now, and the child's issue or none
     yet: the input that renders *epic* as published (R11). `None` when one does not: a number
-    no chart holds is an edit."""
-    rows = {row.id: row for row in epic.relationships}
+    no chart holds is an edit. `EpicError` when a chart a row names cannot be read."""
+    now = {row.id: _numbers(charts, row.target, repo) for row in epic.relationships}
     for lid, then in published.items():
-        row = rows.get(lid)
-        now = _numbers(charts, row.target, repo) if row is not None else None
-        if now is None or (then.epic, then.child) != (now.epic, now.child):
+        held = now.get(lid)
+        if held is None or (then.epic, then.child) != (held.epic, held.child):
             return None
-        if then.issue not in (None, now.issue):
+        if then.issue not in (None, held.issue):
             return None
     return published
 

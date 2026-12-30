@@ -1659,3 +1659,18 @@ def test_after_the_split_the_ordinary_publication_keeps_the_parent(
     assert all(forge.issues[REPO, n].parent == PARENT for n in (2, 3))
     assert _creates(forge) == 3
     invoke("check", "demo")
+
+
+def test_an_unreadable_related_chart_is_named_not_reported_as_an_edited_index(
+    linked: Path, forge: FakeGhClient
+) -> None:
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    invoke(*PUBLISH)
+    (linked / OTHER_REL).write_text("no front matter\n")
+    git(linked, "commit", "-qam", "break other")
+    count = forge.attempted_mutations
+    message = invoke("check", "demo", code=1)
+    assert "publication: cannot read epic other" in message and "reconcile" not in message
+    message = invoke(*PUBLISH, code=2)
+    assert "other, which cannot be read" in message and "reconcile" not in message
+    assert forge.attempted_mutations == count

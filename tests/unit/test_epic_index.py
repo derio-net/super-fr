@@ -15,8 +15,8 @@ from fr.epic.index import (
     patch_index,
     render_index,
 )
-from fr.epic.links import Charts, charts_from, disclosure
-from fr.epic.model import Epic, parse_epic
+from fr.epic.links import Charts, Disclosed, charts_from, disclosure, recorded
+from fr.epic.model import Epic, EpicError, parse_epic
 
 from tests.unit.epic_helpers import EPIC, RELATIONSHIP_ROWS, charted
 
@@ -368,3 +368,17 @@ def test_drift_names_a_related_chart_only_when_the_index_has_links() -> None:
     cause = "a chart it names changed"
     assert cause not in (check_index(plain.replace("One.", "Edited."), "demo", plain) or "")
     assert cause in (check_index(linked.replace("One.", "Edited."), "demo", linked) or "")
+
+
+def test_an_unreadable_related_chart_is_named_never_taken_for_one_with_no_issue() -> None:
+    epic = _charts(charted(SOURCE, ROWS))[1]
+    texts = {
+        "demo": ("demo.md", charted(SOURCE, ROWS)),
+        "ops": ("ops.md", _other(f"{REPO}#40")),
+        "observe": ("observe.md", "no front matter\n"),
+    }
+    unreadable = charts_from(texts, closed=frozenset, specs=list)
+    with pytest.raises(EpicError, match="cannot read epic observe"):
+        disclosure(unreadable, epic, REPO)
+    with pytest.raises(EpicError, match="cannot read epic observe"):
+        recorded(unreadable, epic, {"L1": Disclosed("#40")}, REPO)
