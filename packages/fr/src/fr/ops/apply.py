@@ -197,6 +197,8 @@ def undo_text(lo: LoadedOp) -> str:
 def confirmation_text(lo: LoadedOp) -> str:
     """What the prompt shows: the op, and for a mutating one its side effects and undo."""
     text = f"apply {lo.op.id} — {lo.op.summary}"
+    if lo.op.rows:
+        text += f"\n  walks the acceptance rows: {', '.join(lo.op.rows)}"
     if lo.op.mutating:
         effects = "; ".join(lo.op.side_effects) or "(none declared)"
         text += f"\n  MUTATING. side effects: {effects}\n  undo: {undo_text(lo)}"

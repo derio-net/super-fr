@@ -649,6 +649,8 @@ def describe(ops: Sequence[LoadedOp], config: OpsConfig, repo_root: Path) -> str
     for lo in ops:
         op = lo.op
         lines.append(f"{op.id}  [{op.phase}]  {op.summary}  ({lo.where})")
+        if op.rows:
+            lines.append(f"    rows (closing it walks them): {', '.join(op.rows)}")
         for name in PROBE_FIELDS:
             value = getattr(op, name)
             if value is None:
