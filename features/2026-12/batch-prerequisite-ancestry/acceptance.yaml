@@ -62,9 +62,12 @@ rows:
     origin:
     - spec:2026-12-batch-prerequisite-ancestry#R14
     - spec:2026-12-batch-prerequisite-ancestry#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_prerequisite_sessions.py
+    status: ci
+    notes: unit tests of replace, the idle restart, the fresh start and adopt over throwaway
+      repositories, run in CI
     verify: none
   - id: worker-refuses-a-start-without-its-prerequisites
     capability: isolation
