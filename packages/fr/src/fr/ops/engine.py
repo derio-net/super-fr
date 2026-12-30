@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from fr.ops.evidence import OpEvidence
+from fr.ops.evidence import OpEvidence, unbound
 from fr.ops.identity import IdentityError, IdentityResolver
 from fr.ops.load import LoadedOp
 from fr.ops.mask import (
@@ -186,16 +186,20 @@ def _evaluate(
             return replace(row, state="CANNOT-VERIFY", reason=f"na_if: {reason}")
     if op.is_proof:
         ev = journal.latest(op.id, runbook=lo.runbook)
-        if ev is not None and ev.result == "proof":
+        why = unbound(lo, ev) if ev is not None else None
+        if ev is not None and ev.result == "proof" and why is None:
             row = replace(row, state="DONE", how="proof")
         else:
-            row = replace(row, reason=(ev.reason if ev else None) or "awaiting a recorded proof")
+            reason = why or (ev.reason if ev else None) or "awaiting a recorded proof"
+            row = replace(row, reason=reason)
     elif op.check is None:
         ev = journal.latest(op.id, runbook=lo.runbook)
-        if ev is not None and ev.result == "attested":
+        why = unbound(lo, ev) if ev is not None else None
+        if ev is not None and ev.result == "attested" and why is None:
             row = replace(row, state="DONE", how="attested")
         else:
-            row = replace(row, state="UNVERIFIABLE", reason="no check: attest it, or write a check")
+            reason = why or "no check: attest it, or write a check"
+            row = replace(row, state="UNVERIFIABLE", reason=reason)
     else:
         row = _check(lo, row, runner, identities)
     if row.state in NOT_DONE and op.disables:

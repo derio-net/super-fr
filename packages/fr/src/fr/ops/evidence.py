@@ -46,6 +46,36 @@ class OpEvidence:
     phase: str | None = None
     attested_by: str | None = None
     entry_id: str | None = None
+    head: str | None = None
+    """The PR head a proof or an attestation of an op that names rows was made on (R15)."""
+    text: str | None = None
+    """The digest of the op's definition it was made for (`fr.ops.trust.op_text`, R15)."""
+    harness: str | None = None
+    model: str | None = None
+    """Who walked the op's rows (R11)."""
+
+
+BOUND_RESULTS = frozenset({"proof", "attested"})
+"""The records a person makes, which are bound to what they proved (R15); a check is looked
+at again on each run, so it is bound to nothing."""
+
+
+def unbound(lo: LoadedOp, ev: OpEvidence) -> str | None:
+    """Why *ev* no longer counts for *lo*, or None while it does (spec
+    2026-12-batch-premerge-ops-coverage R15): a proof or an attestation of an op that names rows
+    counts only while it records the PR head it was made on and the digest of the op's
+    definition, and that digest is the op's now. Every other record counts as before. The one
+    predicate `recorded_close` and `fr.ops.engine.status` share; only the DevOps stage knows
+    the PR head, so whether `head` still holds is its own question."""
+    if not lo.op.rows or ev.result not in BOUND_RESULTS:
+        return None
+    from fr.ops.trust import op_text
+
+    if not ev.head or not ev.text:
+        return f"its {ev.result} names no PR head or op text; record it again"
+    if ev.text != op_text(lo.op):
+        return f"the op changed since its {ev.result} was recorded; record it again"
+    return None
 
 
 def _evidence(entry: JournalEntry) -> tuple[str, OpEvidence] | None:
@@ -62,6 +92,10 @@ def _evidence(entry: JournalEntry) -> tuple[str, OpEvidence] | None:
         phase=fields.get("phase"),
         attested_by=fields.get("attested_by"),
         entry_id=entry.id,
+        head=fields.get("head"),
+        text=fields.get("text"),
+        harness=fields.get("harness"),
+        model=fields.get("model"),
     )
 
 
@@ -79,12 +113,13 @@ def recorded_close(lo: LoadedOp, ev: OpEvidence | None) -> str | None:
         recorded closes it. Runs no probe (R13, R14): a legacy `status:` closes the op; an
     `na` entry while the op still carries `na_if` (R7); a
         `proof` op only a `proof` entry; a checkless op only an `attested` one (an apply-only
-        op's `result: open` "applied; no check" never does); any other op a `done` entry."""
+        op's `result: open` "applied; no check" never does); any other op a `done` entry. A
+        record that no longer counts (`unbound`) closes nothing."""
     if lo.legacy == "done":
         return "DONE (legacy)"
     if lo.legacy == "n/a":
         return "N/A (legacy)"
-    if ev is None:
+    if ev is None or unbound(lo, ev) is not None:
         return None
     op = lo.op
     if ev.result == "na":
@@ -103,6 +138,8 @@ def recorded_state(lo: LoadedOp, ev: OpEvidence | None) -> str:
         return closed
     if ev is None:
         return "never checked"
+    if (why := unbound(lo, ev)) is not None:
+        return f"{ev.result}, which does not count: {why}"
     return f"{ev.result}" + (f": {ev.reason}" if ev.reason else "")
 
 
@@ -167,6 +204,10 @@ def record_op(
     identity: str | None = None,
     reason: str | None = None,
     attested_by: str | None = None,
+    head: str | None = None,
+    text: str | None = None,
+    harness: str | None = None,
+    model: str | None = None,
     created: str | None = None,
     journal: Path | None = None,
     read: Sequence[Path] = (),
@@ -209,6 +250,10 @@ def record_op(
             reason=reason,
             phase=phase,
             attested_by=attested_by,
+            head=head,
+            text=text,
+            harness=harness,
+            model=model,
         ),
     )
     append_journal_entry(path, plan_slug, entry)

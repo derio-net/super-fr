@@ -76,7 +76,7 @@ def test_local_journal_and_optional_product_edit(
     before = fixture.tip()
     output = _migrate(product)
     assert "configuration branch" not in output and "uncommitted" in output, output
-    assert "journal-schema=7" in journal.read_text()
+    assert "journal-schema=8" in journal.read_text()
     assert fixture.tip() == before and git(placement, "rev-parse", "HEAD").strip() == before
     assert not _commands(_migrate(product))
     _run_advice(output, tmp_path, placement, *([product] if mixed else []))
@@ -200,7 +200,7 @@ def test_ignored_journal_is_named_as_local_not_published(
     journal.parent.mkdir()
     journal.write_text(STALE)
     output = _migrate(fixture.root, "--path", str(journal))
-    assert "journal-schema=7" in journal.read_text()
+    assert "journal-schema=8" in journal.read_text()
     assert any(
         "ignored" in line and "uncommitted" in line and str(journal) in line
         for line in output.splitlines()
@@ -295,7 +295,7 @@ def test_named_epic_is_not_migrated_by_the_feature_writer(
     fixture = placed(paths.QUIET, tmp_path)
     monkeypatch.chdir(fixture.root)
     journal = paths.epic_write_root(fixture.root) / JOURNAL_REL
-    text = STALE if stale else STALE.replace("schema=5", "schema=7")
+    text = STALE if stale else STALE.replace("schema=5", "schema=8")
     commit_placement(fixture, {journal: text})
     output = _migrate(fixture.root, "--path", str(journal))
     assert journal.read_text() == text and not _commands(output)

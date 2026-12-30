@@ -15,7 +15,7 @@ trap 'cd /; rm -rf "$root"' EXIT
 # ticket, and a cursor at 14 whose ticket does not say how far the journal went.
 upgraded() {
   local cursor="$ART/runs/$RUN.yaml" was
-  sed -i.bak '1s/journal-schema=7/journal-schema=6/' "$JOURNAL" && rm -f "$JOURNAL.bak"
+  sed -i.bak '1s/journal-schema=8/journal-schema=6/' "$JOURNAL" && rm -f "$JOURNAL.bak"
   "$(candidate_python)" - "$RUN" "$KEY" "$JOURNAL" <<'PY' || fail 'the older cursor'
 import hashlib
 import sys
@@ -41,8 +41,8 @@ PY
   out="$(env -u FR_SKIP_MIGRATION fr migrate artifacts --yes 2>&1)"; RC=$?
   require_exit 0 "$out"
   grep -q '^schema_version: 15$' "$cursor" || fail 'the cursor was not migrated'
-  head -1 "$JOURNAL" | grep -q 'journal-schema=7' || fail 'the journal was not migrated'
-  [ "$(cat "$cursor" "$JOURNAL" | sed 's/^schema_version: 15$/schema_version: 14/; s/journal-schema=7/journal-schema=6/')" = "$was" ] \
+  head -1 "$JOURNAL" | grep -q 'journal-schema=8' || fail 'the journal was not migrated'
+  [ "$(cat "$cursor" "$JOURNAL" | sed 's/^schema_version: 15$/schema_version: 14/; s/journal-schema=8/journal-schema=6/')" = "$was" ] \
     || fail "the hops changed more than the stamps: $(git diff)"
   git diff --quiet || git_ci commit -qam 'test(run): migrated' || fail 'commit the migration'
 }

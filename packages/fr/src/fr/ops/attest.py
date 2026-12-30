@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from fr.ops.apply import Prompt, Record
+from fr.ops.binding import Binding
 from fr.ops.engine import Journal, Runner, StatusRow, runner_secrets, status
 from fr.ops.identity import IdentityResolver
 from fr.ops.load import LoadedOp
@@ -55,7 +56,10 @@ def attest_op(
     journal: Journal,
     prompt: Prompt,
     record: Record,
+    binding: Binding | None = None,
 ) -> StatusRow:
+    """Record `result: attested` for a checkless op; *binding*: what it is bound to, for an op
+    that names rows (`fr.ops.binding.bind`)."""
     op = lo.op
     if op.is_proof:
         raise AttestRefused(
@@ -71,7 +75,9 @@ def attest_op(
         raise AttestRefused(f"op {op.id!r} is {row.label}; only an UNVERIFIABLE op is attested")
     if not prompt.confirm(f"{lead}attest {op.id} — {op.summary}\n  as done by you, noting: {note}"):
         raise AttestRefused("not confirmed; nothing written")
-    record(op=op.id, result="attested", phase=op.phase, reason=clean, attested_by="operator")
+    bound = binding.fields() if binding is not None else {}
+    record(op=op.id, result="attested", phase=op.phase, reason=clean, attested_by="operator",
+           **bound)  # fmt: skip
     return replace(row, state="DONE", how="attested", reason=None)
 
 
@@ -84,8 +90,10 @@ def prove_op(
     journal: Journal,
     prompt: Prompt,
     record: Record,
+    binding: Binding | None = None,
 ) -> StatusRow:
-    """Record `result: proof` for a `check: proof` op. The note says what proved it."""
+    """Record `result: proof` for a `check: proof` op. The note says what proved it; *binding*
+    as for `attest_op`."""
     op = lo.op
     if not op.is_proof:
         how = "attest it (`fr ops attest`)" if op.check is None else "its check closes it"
@@ -99,5 +107,7 @@ def prove_op(
         f"{lead}prove {op.id} — {op.summary}\n  as proved by you, noting: {note}"
     ):
         raise AttestRefused("not confirmed; nothing written")
-    record(op=op.id, result="proof", phase=op.phase, reason=clean, attested_by="operator")
+    bound = binding.fields() if binding is not None else {}
+    record(op=op.id, result="proof", phase=op.phase, reason=clean, attested_by="operator",
+           **bound)  # fmt: skip
     return replace(row, state="DONE", how="proof", reason=None)

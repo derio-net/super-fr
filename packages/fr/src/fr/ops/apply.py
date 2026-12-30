@@ -118,6 +118,10 @@ class Record(Protocol):
         identity: str | None = None,
         reason: str | None = None,
         attested_by: str | None = None,
+        head: str | None = None,
+        text: str | None = None,
+        harness: str | None = None,
+        model: str | None = None,
     ) -> object: ...
 
 

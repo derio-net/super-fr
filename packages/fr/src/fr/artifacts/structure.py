@@ -196,6 +196,14 @@ def validate_journal(path: Path) -> list[str]:
             f"carries `same-as` on {', '.join(linked)} but is stamped journal schema {version} "
             "— it needs schema 7"
         )
+    from fr.artifacts.journal_op_binding import is_bound
+
+    bound = [e.id for e in entries if e.kind == "op" and is_bound(e.body)]
+    if bound and version is not None and version < 8:
+        problems.append(
+            f"carries `head`, `text`, `harness` or `model` on op entr(ies) {', '.join(bound)} "
+            f"but is stamped journal schema {version} — they need schema 8"
+        )
     from fr.artifacts.gate_names import JOURNAL_VERSION, OLD_NAMES, old_journal_gates
 
     if version is not None and version >= JOURNAL_VERSION:

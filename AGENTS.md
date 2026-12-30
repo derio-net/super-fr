@@ -30,7 +30,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     records folds to exactly what it did before `resolve` existed. fr-goal &
     fr-debugging write it as they run. The matrix's counterpart verb is
     `fr acceptance set-status` (in-place, beside `add`): a registry of CURRENT
-    state, deliberately not a log. The `journal` kind is at version 7: `owed` (2),
+    state, deliberately not a log. The `journal` kind is at version 8: `owed` (2),
     `op` (3) and `lens` (4, spec `2026-11-12-review-lenses` §3.B) are entry kinds a
     lower stamp cannot hold, so the write that appends one stamps the journal. A
     `lens` entry (`lens=<id>`, `step=<step>` when a step record added it, title = the
@@ -47,7 +47,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     them in the same write. Version 7 (spec `2026-12-batch-review-convergence` R16) adds the
     header token `same-as=<id>` on a finding that came back as a later one; a write carrying
     it stamps the journal, and `fr.journal.model.superseded` is the one reader of the link
-    (stamp-only hop `fr.artifacts.journal_same_as`).
+    (stamp-only hop `fr.artifacts.journal_same_as`). Version 8 (spec
+    `2026-12-batch-premerge-ops-coverage` R11, R15) adds the `op` entry's body lines `head`,
+    `text`, `harness` and `model`: what a proof or an attestation of an op that names rows is
+    bound to (`fr.ops.binding`); `fr.ops.evidence.unbound` is the one predicate that says whether
+    it still counts (stamp-only hop `fr.artifacts.journal_op_binding`).
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/fr/epics/<slug>.md` under `repo`, the shared epic root's `epics/` on the placement
     branch under quiet and stealth; stamp `fr_schema` in the front matter, born

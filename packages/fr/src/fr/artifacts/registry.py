@@ -644,7 +644,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 7: `same-as` on a finding that came back (spec
             # `2026-12-batch-review-convergence` R16), migration `fr.artifacts.journal_same_as`
             # — stamp-only.
-            current_version=7,
+            # 8: `head`, `text`, `harness` and `model` in an `op` entry's body (spec
+            # `2026-12-batch-premerge-ops-coverage` R11, R15), migration
+            # `fr.artifacts.journal_op_binding` — stamp-only.
+            current_version=8,
             locator=repo_glob("journal", "**/*.md"),
             clean=("journal-specs", "journal-plans", "journal-debug", "journal-epics"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",

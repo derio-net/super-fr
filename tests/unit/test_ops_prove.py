@@ -12,6 +12,10 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
+from tests.unit.ops_row_support import planned
+
+__all__ = ["planned"]
+
 runner = CliRunner()
 PLAN_REL = f"{ARTIFACT_ROOT}/plans/p"
 OPS = """schema_version: 1
@@ -225,3 +229,74 @@ def test_a_proof_op_with_an_apply_is_applied_once_then_awaits_its_proof(
     assert marker.read_text().count("x") == 1
     assert _prove("drill", "--note", "drill passed").exit_code == 0
     assert "DONE (proof)" in _status("drill")
+
+
+# --- a proof of an op that names rows is bound to the PR head and the op's text (R15) -------
+
+
+def test_a_proof_of_an_op_that_names_rows_records_its_head_and_text(planned: Path) -> None:
+    from fr.ops.load import load_ops
+    from fr.ops.trust import op_text
+
+    from tests.unit.ops_row_support import PLAN_REL as ROWS_PLAN
+    from tests.unit.ops_row_support import journal as row_journal
+    from tests.unit.ops_row_support import ops
+
+    res = ops("prove", "walk-live", "--note", "walked it live")
+    assert res.exit_code == 0, res.output
+    head = subprocess.run(["git", "-C", str(planned), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, check=True).stdout.strip()  # fmt: skip
+    (lo,) = [x for x in load_ops(planned / ROWS_PLAN, planned).ops if x.op.id == "walk-live"]
+    body = row_journal(planned)
+    for line in (f"head: {head}", f"text: {op_text(lo.op)}", "harness: operator",
+                 "model: human"):  # fmt: skip
+        assert line in body, line
+    assert "DONE (proof)" in ops("status", "walk-live").output
+
+
+def test_a_changed_op_or_an_unbound_proof_reads_open_everywhere(planned: Path) -> None:
+    """R15: `fr ops status`, `fr gate pass` and `fr run dod` read the op's items through the
+    one predicate, so all of them read OPEN once the op's text moved."""
+    from fr.ops.holds import gate_items, pre_merge_op_items
+    from fr.run.dod import definition_of_done
+    from fr.run.model import load_run_state
+
+    from tests.unit.ops_row_support import OPS as ROWS_OPS
+    from tests.unit.ops_row_support import ops, write_ops
+
+    assert ops("prove", "walk-live", "--note", "walked").exit_code == 0
+    assert ops("prove", "plain", "--note", "done").exit_code == 0
+    state = load_run_state(planned, "r1")
+
+    def read() -> dict[str, bool]:
+        items = {i.what: i.discharged for i in pre_merge_op_items(planned, state)}
+        gated = {i.what: i.discharged for i in gate_items(planned, state, "ops-post")
+                 if i.what.startswith("op ")}  # fmt: skip
+        dod = {i.what: i.discharged
+               for g in definition_of_done(planned, state).groups for i in g.items
+               if i.what.startswith("op ")}  # fmt: skip
+        assert items == gated == dod
+        return items
+
+    assert read() == {"op walk-live [pre-merge]": True, "op plain [pre-merge]": True}
+    write_ops(planned, ROWS_OPS.replace("Walk the live row", "Walk the live row again")
+              .replace("summary: no row", "summary: still no row"))  # fmt: skip
+    assert read() == {"op walk-live [pre-merge]": False, "op plain [pre-merge]": True}
+    status = ops("status", "walk-live")
+    assert "OPEN" in status.output and "the op changed" in status.output
+    assert "DONE (proof)" in ops("status", "plain").output
+
+
+def test_prove_refuses_an_op_that_names_rows_when_the_pr_head_cannot_be_told(
+    planned: Path,
+) -> None:
+    from tests.unit.ops_row_support import journal as row_journal
+    from tests.unit.ops_row_support import ops
+
+    subprocess.run(["git", "-C", str(planned), "branch", "-m", "feat/walk", "elsewhere"],
+                   check=True)  # fmt: skip
+    subprocess.run(["git", "-C", str(planned), "update-ref", "-d",
+                    "refs/remotes/origin/feat/walk"], check=True)  # fmt: skip
+    res = ops("prove", "walk-live", "--note", "walked")
+    assert res.exit_code == 2 and "feat/walk" in res.output and "nothing written" in res.output
+    assert "op walk-live" not in row_journal(planned)

@@ -402,9 +402,9 @@ def test_the_journal_and_record_hops_only_move_the_stamp_and_refuse_a_link_befor
     from fr.artifacts.runner import MIGRATIONS
     from fr.journal.model import serialize_entry
 
-    assert artifact_kind("journal").current_version == 7
+    assert artifact_kind("journal").current_version >= 7
     assert artifact_kind("record").current_version >= 15
-    (journal_hop,) = MIGRATIONS.chain("journal", 6)
+    journal_hop = MIGRATIONS.chain("journal", 6)[0]
     record_hop = MIGRATIONS.chain("record", 14)[0]
     plain = tmp_path / "j.md"
     plain.write_text("<!-- fr:journal-schema=6 -->\n" + serialize_entry(_entry("p1-r1")))

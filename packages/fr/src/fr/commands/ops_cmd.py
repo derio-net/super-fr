@@ -146,6 +146,10 @@ RUNBOOK_OPTION = typer.Option("--runbook", help="Also select every op in the rep
 RUN_OPTION = typer.Option(
     "--run", help="A run's ops instead of a plan's: a planless fix's pinned declaration."
 )
+HARNESS_OPTION = typer.Option(
+    "--harness", help="The harness that walked the op's rows (default: operator)."
+)
+MODEL_OPTION = typer.Option("--model", help="The model that walked them (default: human).")
 
 
 def _interactive() -> bool:
@@ -651,11 +655,14 @@ def attest(
     plan: Annotated[Path | None, PLAN_OPTION] = None,
     runbook: Annotated[bool, RUNBOOK_OPTION] = False,
     run: Annotated[str | None, RUN_OPTION] = None,
+    harness: Annotated[str, HARNESS_OPTION] = "operator",
+    model: Annotated[str, MODEL_OPTION] = "human",
 ) -> None:
     """Close an UNVERIFIABLE op as DONE (attested), at a terminal, in an ops profile.
 
-    Status and the PR body always show it apart from a checked op."""
-    _close_by_word("attest", op_id, note, plan, runbook, run)
+    Status and the PR body always show it apart from a checked op. For an op that names
+    acceptance rows the record names the PR head and the op's text, and walks the rows."""
+    _close_by_word("attest", op_id, note, plan, runbook, run, harness=harness, model=model)
 
 
 @ops_app.command("prove")
@@ -665,19 +672,31 @@ def prove(
     plan: Annotated[Path | None, PLAN_OPTION] = None,
     runbook: Annotated[bool, RUNBOOK_OPTION] = False,
     run: Annotated[str | None, RUN_OPTION] = None,
+    harness: Annotated[str, HARNESS_OPTION] = "operator",
+    model: Annotated[str, MODEL_OPTION] = "human",
 ) -> None:
     """Record the proof of a `check: proof` op as DONE (proof), at a terminal, in an ops profile.
 
     No probe can close such an op; this records what you ran and saw. Status and the
-    PR body show it apart from an attested op."""
-    _close_by_word("prove", op_id, note, plan, runbook, run)
+    PR body show it apart from an attested op. For an op that names acceptance rows the record
+    names the PR head and the op's text, and walks the rows."""
+    _close_by_word("prove", op_id, note, plan, runbook, run, harness=harness, model=model)
 
 
 def _close_by_word(
-    verb: str, op_id: str, note: str, plan: Path | None, runbook: bool, run: str | None = None
+    verb: str,
+    op_id: str,
+    note: str,
+    plan: Path | None,
+    runbook: bool,
+    run: str | None = None,
+    *,
+    harness: str = "operator",
+    model: str = "human",
 ) -> None:
     """`attest` and `prove`: one op, closed on the operator's word, recorded once."""
     from fr.ops.attest import AttestRefused, attest_op, prove_op
+    from fr.ops.binding import BindingError, bind
 
     _require_ops_profile(verb, plan, run)
     sel = _select(verb, op_id, plan, runbook, None, with_needs=True, run=run)
@@ -688,6 +707,13 @@ def _close_by_word(
         _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", verb)
     _require_trust(verb, sel, runbook)
     _require_post_merge_ready(verb, sel, [lo])
+    for value, flag in ((harness, "--harness"), (model, "--model")):
+        if not value.strip() or "\n" in value or "\r" in value:
+            _refuse(f"{flag} must be one non-empty line", verb)
+    try:
+        binding = bind(sel.source, lo, harness.strip(), model.strip())
+    except BindingError as e:
+        _refuse(f"{e}; nothing written", verb)
     runner, identities, journal = _runners(sel)
     close = prove_op if verb == "prove" else attest_op
     try:
@@ -700,6 +726,7 @@ def _close_by_word(
                 journal=journal,
                 prompt=_prompt(),
                 record=_recorder(sel, rec),
+                binding=binding,
             )
     except AttestRefused as e:
         _refuse(str(e), verb)
