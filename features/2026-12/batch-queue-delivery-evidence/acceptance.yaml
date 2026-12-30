@@ -20,9 +20,16 @@ rows:
     - spec:2026-12-batch-queue-delivery-evidence#R6
     - spec:2026-12-batch-queue-delivery-evidence#R8
     - spec:2026-12-batch-queue-delivery-evidence#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_queue_ci_evidence.py
+      - super-fr:tests/unit/test_queue_reuse_recovery.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_queue_delivery_evidence
+      - super-fr:tests/integration/test_queue_evidence_regression.py
+    status: ci
+    notes: The installed candidate delivers after two main advances and recovers an
+      interrupted delivery; the queue regression runs over real git.
     verify: candidate
     scenario: tests/scenarios/queue-delivery-evidence.sh
   - id: queue-evidence-lapse
