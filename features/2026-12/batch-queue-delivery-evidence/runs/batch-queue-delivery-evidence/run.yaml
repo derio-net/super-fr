@@ -713,8 +713,10 @@ steps:
           lenses: docs-accuracy=29:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=32:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8;security=40:l-security-r1,l-security-r2;tests=47:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9
           fix_checks: 1:LensFixCheck1:754c80cf6e06..a9b0896e12b9
   deliver:
-    state: running
-    at: '2026-12-30T05:51:35+00:00'
+    state: done
+    at: '2026-12-30T06:21:23+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2342
     units:
       step/deliver:
         attempts:
@@ -826,8 +828,19 @@ steps:
             predecessor: a201e57cf6d63e7492adddb93612ad96f4f31b554d2738ffe5dc7982b42669d5
             revision: c0f9974af66b54c6db2c82a8edfa5635ed6aac76600a0f78b637d55165459b4a
             transitions: []
+            receipt: 6694890ff86f8742448537b98f73e5036d5b0dc3225e3fa57e7bd1f7eae1f5e4
+            results: {}
           harness: omp
           session: 175cd017-713d-43a6-9db1-e309859d47cf
+          returned: '2026-12-30T06:16:27+00:00'
+          outcome: done
+        evidence:
+          tests: ci:57e174a31aab909cd005ca5953eeb70b72a07f10+ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf;landing=queue;proof=3c21204b4fe224f55183e4f9fda4fa435c516a58.8526c82bba8d44ca7768bbd047bbee64305068c9258d2c61255a18a308b8d2b9;tree=07badf3a7c0d94e39e953ad827d3e1fc43667740a2f48fd890545822b623d3f0
+          walk: 20261230T055916Z.log@494473e5f1a7
+          proportionality: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf:928da8982eb77e47546739b452e431aedec71568b94504e0fbb780e537c1a409
+          docs: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf:2fbdfc54aca1219caa34614952e6518c037411b391158062593ca49dff21e693
+          visual: none
+          settle: managed
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

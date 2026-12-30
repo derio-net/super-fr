@@ -436,3 +436,10 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-30T06:21:25+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the installed build is walked before merge, and the queue's landing path is unchanged.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
