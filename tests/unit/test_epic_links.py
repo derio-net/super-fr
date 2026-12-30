@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.epic.links import Charts, charts_from, document, held, problems, view
+from fr.epic.links import Charts, charts_from, document, held, lines, problems, view
 from fr.epic.ready import OfflineIssues, State
 from fr.epic.speclink import SpecLink
 
@@ -48,7 +48,9 @@ def fleet(*, observe: str | None = None, specs: tuple[SpecLink, ...] = (), **mor
         "observe": chart(OBSERVE, s2="#22") if observe is None else observe,
         **more,
     }
-    return charts_from({s: (f"epics/{s}.md", t) for s, t in texts.items()}, closed=(), specs=specs)
+    return charts_from(
+        {s: (f"epics/{s}.md", t) for s, t in texts.items()}, closed=lambda: (), specs=lambda: specs
+    )
 
 
 def _state(charts: Charts, issues: Counting | OfflineIssues, link: str = "triage#L2") -> str | None:
@@ -132,12 +134,30 @@ def test_readiness_holds_only_the_child_the_row_names() -> None:
     assert held(fleet(), "triage", "S2", Counting({"#22": "closed"})) == []
 
 
-def test_a_binding_row_with_malformed_ends_holds() -> None:
-    rows = "| L1 | needs | | epic:observe#S2 | Whole chart. | D1 |\n"
+@pytest.mark.parametrize(
+    ("source", "target", "holds"),
+    [
+        ("", "epic:observe#S2", ("S1", "S2")),
+        ("first", "epic:observe#S2", ("S1", "S2")),
+        ("S2", "epic:observe", ("S2",)),
+        ("S2", "observe#S2", ("S2",)),
+        ("S2", "#22", ("S2",)),
+    ],
+)
+def test_a_binding_row_with_malformed_ends_holds_the_children_it_may_name(
+    source: str, target: str, holds: tuple[str, ...]
+) -> None:
+    """A well-formed From names the one child held, whatever To holds; any other From may
+    name every child."""
+    rows = f"| L1 | needs | {source} | {target} | Malformed. | D1 |\n"
     charts = fleet(triage=chart(rows))
     for child in ("S1", "S2"):
-        [reason] = held(charts, "triage", child, Counting({"#22": "closed"}))
-        assert "L1" in reason and "not two children" in reason
+        reasons = held(charts, "triage", child, Counting({"#22": "closed"}))
+        if child in holds:
+            [reason] = reasons
+            assert reason.startswith(f"L1: {child} needs") and "unknown" not in reason
+        else:
+            assert reasons == []
 
 
 def test_each_chart_sees_its_overview_siblings_parts_dependents_and_related() -> None:
@@ -235,3 +255,58 @@ def test_an_unrelated_unreadable_chart_is_listed_but_no_problem() -> None:
     assert problems(charts, "triage") == []
     assert [u for u, _ in view(charts, "triage", OfflineIssues()).unread] == ["broken"]
     assert document(charts, view(charts, None, OfflineIssues()))["unread"][0]["slug"] == "broken"
+
+
+def test_links_shows_a_row_whose_to_does_not_parse_and_rows_that_share_an_id() -> None:
+    rows = TRIAGE + (
+        "| L4 | needs | S1 | observe#S2 | A typo. | D2 |\n"
+        "| L3 | needs | S1 | epic:observe#S1 | Same id. | |\n"
+    )
+    charts = fleet(triage=chart(rows, s2="#12"))
+    shown = view(charts, "triage", OfflineIssues())
+    pre = [(s.link.id, s.link.kind, s.state) for s in shown.groups["prerequisites"]]
+    assert pre == [
+        ("triage#L2", "needs", "unknown"),
+        ("triage#L4", "needs", "unknown"),
+        ("triage#L3", "needs", "proposed"),
+    ]
+    assert [(s.link.id, s.link.kind) for s in shown.groups["related"]] == [("triage#L3", "related")]
+    [typo] = [d for d in document(charts, shown)["links"] if d["id"] == "triage#L4"]
+    assert typo["to"] == {"epic": None, "child": None, "issue": None, "raw": "observe#S2"}
+    assert typo["state"] == "unknown"
+    text = "\n".join(lines(charts, shown))
+    assert "  triage#L4: triage#S1 needs observe#S2 [unknown] — A typo." in text
+
+
+def test_specs_and_closed_records_are_read_only_when_a_judgement_needs_them() -> None:
+    asked: list[str] = []
+
+    def specs() -> tuple[SpecLink, ...]:
+        asked.append("specs")
+        return ()
+
+    def closed() -> tuple[str, ...]:
+        asked.append("closed")
+        return ()
+
+    texts = {
+        "ops": chart(s1="#1", s2="#2"),
+        "triage": chart(TRIAGE, s1="#11", s2="#12"),
+        "observe": chart(OBSERVE, s1="#21", s2="#22"),
+    }
+    charts = charts_from(
+        {s: (f"epics/{s}.md", t) for s, t in texts.items()}, closed=closed, specs=specs
+    )
+    assert held(charts, "triage", "S2", Counting({"#22": "open"})) != []
+    assert problems(charts, "triage") == []
+    assert asked == [], "every target has an issue and nothing asks which chart is closed"
+    held(charts, "observe", "S2", Counting({}))
+    view(charts, None, OfflineIssues())
+    assert asked == ["closed"]
+    no_issue = {**texts, "observe": chart(OBSERVE, s1="#21")}
+    charts = charts_from(
+        {s: (f"epics/{s}.md", t) for s, t in no_issue.items()}, closed=closed, specs=specs
+    )
+    held(charts, "triage", "S2", Counting({}))
+    held(charts, "triage", "S2", Counting({}))
+    assert asked == ["closed", "specs"]

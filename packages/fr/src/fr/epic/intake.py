@@ -119,7 +119,7 @@ class Landed:
     def charts(self, specs: list[SpecLink]) -> Charts:
         """The input of `fr.epic.links`, with *specs* proving delivery."""
         files = {slug: (f"epic:{slug}", text) for slug, text in self.texts.items()}
-        return charts_from(files, closed=self.closed, specs=specs)
+        return charts_from(files, closed=lambda: self.closed, specs=lambda: specs)
 
 
 def landed(root: Path, view: ArtifactView) -> Landed:

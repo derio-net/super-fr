@@ -218,10 +218,10 @@ def links_cmd(
         if slug is not None and slug not in charts.charts:
             why = charts.unread.get(slug)
             _die(f"cannot read epic {slug}: {why}" if why else f"no epic {slug!r}")
-        if slug is not None and charts.charts[slug].closed:
+        if slug is not None and slug in charts.closed:
             _die(f"epic {slug} is closed: ask a live epic that names it")
         issues = links.ReadOnce(_issues(root, offline))
-        live = sorted(s for s, c in charts.charts.items() if not c.closed)
+        live = sorted(set(charts.charts) - charts.closed)
         asked = [slug] if slug is not None else [None] if as_json else live
         shown = [links.view(charts, name, issues) for name in asked]
     except (EpicError, SettingsError) as e:

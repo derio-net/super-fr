@@ -25,7 +25,7 @@ from fr.epic.links import Charts, charts_from, held
 from fr.epic.links import problems as relationship_problems
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, ready
-from fr.epic.speclink import SpecLink, malformed_keys, spec_links, spec_name, specs_naming
+from fr.epic.speclink import SpecLink, malformed_keys, spec_links, spec_name
 from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
 from fr.journal.model import (
     JournalEntry,
@@ -84,18 +84,18 @@ def live_slugs(root: Path) -> list[str]:
 
 def checkout_charts(root: Path, edited: Mapping[str, Path] | None = None) -> Charts:
     """Every chart as a reader of the checkout sees it, live and closed (archived under
-    `repo`), with the specs that name each: the input `fr.epic.links` judges. *edited* reads
-    a chart from that file instead (`fr epic save`'s copy)."""
-    from fr.epic.root import closed
+    `repo`): the input `fr.epic.links` judges. The specs that name each and the closed records
+    are read when first asked for, once. *edited* reads a chart from that file instead
+    (`fr epic save`'s copy)."""
+    from fr.epic import root as epic_root
 
     layout = layout_for(Path(root), read_only=True)
-    shut = set(closed(root))
     live = layout.held(EPIC_KINDS[0])
     places = dict(live)
+    archived: dict[str, Path] = {}
     if layout.archives:
         archived = {s: p for s, p in layout.held(EPIC_KINDS[1]).items() if s not in live}
         places |= archived
-        shut |= set(archived)
     names = {slug: layout.name_of(path) for slug, path in places.items()}
     places |= dict(edited or {})
     texts: dict[str, tuple[str, str]] = {}
@@ -105,7 +105,12 @@ def checkout_charts(root: Path, edited: Mapping[str, Path] | None = None) -> Cha
             texts[slug] = (names.get(slug, str(path)), path.read_text())
         except (OSError, UnicodeError) as e:
             unread[slug] = str(e)
-    return charts_from(texts, closed=shut, specs=spec_links(root), unread=unread)
+    return charts_from(
+        texts,
+        closed=lambda: {*archived, *epic_root.closed(root)},
+        specs=lambda: spec_links(root),
+        unread=unread,
+    )
 
 
 def load_epic(root: Path, slug: str) -> LoadedEpic:
@@ -144,9 +149,9 @@ def check_epic(
     except EpicError:
         return problems  # the structure problem is the parse error; nothing else can be read
     problems += _decisions(root, slug, epic)
-    problems += _cross_file(root, slug, epic)
     if charts is None:
         charts = checkout_charts(root, {slug: path} if edited else None)
+    problems += _cross_file(root, slug, epic, charts.specs_of(slug))
     if slug in charts.charts:
         problems += [Problem(code, why) for code, why in relationship_problems(charts, slug)]
     if ready_for is not None:
@@ -272,7 +277,8 @@ def _answered(root: Path, where: str, entry: JournalEntry) -> list[Problem]:
     return []
 
 
-def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
+def _cross_file(root: Path, slug: str, epic: Epic, links: list[SpecLink]) -> list[Problem]:
+    """*links*: the specs that name epic *slug*."""
     problems: list[Problem] = []
     files = epic_files(root, slug)
     if any(a for _, a in files) and any(not a for _, a in files):
@@ -281,7 +287,6 @@ def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
                 "slug-duplicate", f"epic {slug} exists both live and archived: one file per slug"
             )
         )
-    links = specs_naming(root, slug)
     layout = layout_for(root, read_only=True)
     held = {s.id for s in epic.sub_features}
     live_by_sub: dict[str, list[SpecLink]] = {}
@@ -331,7 +336,7 @@ def _readiness(
     root: Path, slug: str, epic: Epic, sub_feature: str, issues: IssueStates, charts: Charts
 ) -> list[Problem]:
     try:
-        reasons = ready(epic, sub_feature, specs_naming(root, slug), issues)
+        reasons = ready(epic, sub_feature, charts.specs_of(slug), issues)
     except EpicError as e:
         return [Problem("not-ready", str(e))]
     if slug in charts.charts:

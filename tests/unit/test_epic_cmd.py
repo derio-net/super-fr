@@ -565,3 +565,50 @@ def test_links_json_is_the_versioned_contract(repo: Path) -> None:
     every = json.loads(_invoke("links", "--json", "--offline").stdout)
     assert [c["slug"] for c in every["charts"]] == ["observe", "ops", "triage"]
     assert {link["id"] for link in every["links"]} >= {"observe#S2>S1", "ops#S2>S1"}
+
+
+def test_links_says_that_a_chart_is_closed(repo: Path) -> None:
+    _fleet(repo)
+    write_epic(repo, "observe", _titled("Observe", s2="#22"), archived=True)
+    (repo / _file("observe")).unlink()
+    shown = _invoke("links", "triage", "--offline").stdout
+    assert (
+        f"    observe: Observe ({ARTIFACT_ROOT}/implemented/epics/observe.md, no issue, closed)"
+        in shown
+    )
+
+
+def test_check_reads_the_specs_and_closed_records_as_often_for_one_chart_as_for_three(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Charts without relationships pay for no extra read: the specs are read as often for one
+    chart as for three, and the closed records no more than before relationships (once to list
+    the charts, once to locate each)."""
+    from fr.epic import root as epic_root
+    from fr.epic import speclink
+
+    def reads(*slugs: str) -> tuple[int, int]:
+        for slug in slugs:
+            write_epic(repo, slug)
+            add_entries(repo, slug, decision("d1"), decision("d2"))
+        counted = {"specs": 0, "closed": 0}
+        real_specs, real_closed = speclink.read_specs, epic_root.closed
+
+        def specs(root: Path) -> speclink.Specs:
+            counted["specs"] += 1
+            return real_specs(root)
+
+        def shut(root: Path) -> dict[str, str]:
+            counted["closed"] += 1
+            return real_closed(root)
+
+        with monkeypatch.context() as m:
+            m.setattr(speclink, "read_specs", specs)
+            m.setattr(epic_root, "closed", shut)
+            assert _invoke("check", "--offline").exit_code == 0
+        return counted["specs"], counted["closed"]
+
+    one = reads("a")
+    three = reads("b", "c")
+    assert three[0] == one[0]
+    assert (one[1], three[1]) == (1 + 1, 1 + 3)
