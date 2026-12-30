@@ -1,2 +1,0 @@
-bump: minor
-summary: "The wave driver counts outstanding batches (--max-inflight) and active workers (--max-workers) apart, and a runner that refuses a start no longer ends the driver"
