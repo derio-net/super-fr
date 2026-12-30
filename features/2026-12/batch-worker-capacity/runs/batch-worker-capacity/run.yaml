@@ -688,7 +688,63 @@ steps:
           lenses: docs-accuracy=22:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12;errors=31:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6;tests=46:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
           fix_checks: 1:LensFixCheck:74e85afa139f..9896fc81d934;2:LensFixCheckTwo:9896fc81d934..1f55ad85d272;3:LensFixCheckThree:1f55ad85d272..c9d255c5e859;4:LensFixCheckFour:c9d255c5e859..c3e77361624f
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-30T18:30:59+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-30T18:30:59+00:00'
+          ticket:
+            id: cd65acac74cc83fbc8ae97a0aa4ac8febe0b7c9cc2047055f895cb53cf7f1d91
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-worker-capacity
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-worker-capacity
+              plan: plan:2026-12-batch-worker-capacity--drive-limits
+            effect: agent
+            inputs:
+              spec: 38ad0689130cae30e5d06fe6d8b53cbe376f71481c438a5a0344d0a77c288a9b
+              plan: 0e2b631a4273ebbb1b84e2728b600e3cb1e53b433543d7e1013adf97e9edbee6
+            product_head: c3e77361624f39d69c12d3054cb0e09fd634dfb8
+            code_tree: 37067792e7724bc9b00e0b58dbad19de4de742ef907ba6313913be3d2f97d78f
+            changes: []
+            predecessor: e7f105a86fd6360cc5208fa929c17a7dc70f0eed61acc3f69f4aa7ec32521cc0
+            revision: ffd7cc5fd9d72e4fe27634e525ff4a004ea22f522662916f44ed67e9c924c783
+            transitions: []
+          harness: omp
+          session: 702803c9-292c-43c2-9683-258c5120c431
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
