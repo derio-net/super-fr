@@ -88,3 +88,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_waiting_pr_holds_no_session_slot
     why: super-fr#2352 replaced this test with the limits it now checks
+  - row: driver-cap-one-rule
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_cap.py#test_the_planner_dispatches_both_and_reports_its_sets
+    why: super-fr#2352 replaced this test with the limits it now checks
