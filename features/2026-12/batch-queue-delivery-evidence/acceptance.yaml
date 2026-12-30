@@ -58,8 +58,14 @@ rows:
       the current base of its target branch.
     origin:
     - spec:2026-12-batch-queue-delivery-evidence#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_queue_ci_evidence.py
+      - super-fr:tests/unit/test_solo_ci.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_queue_delivery_evidence
+    status: ci
+    notes: The same main advance on a branch no batch owns still needs current-base
+      proof; the older current-base tests pass unedited.
     verify: candidate
     scenario: tests/scenarios/queue-delivery-evidence.sh
