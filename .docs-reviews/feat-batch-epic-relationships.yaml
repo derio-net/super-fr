@@ -3,3 +3,4 @@ pages:
   docs/explainers/fr-acceptance.md: "The logical grammar now shares the epic slug expression; the slugs a row may cite are unchanged."
   docs/reference/acceptance-matrix.md: "The logical grammar now shares the epic slug expression; the slugs a row may cite are unchanged."
   docs/explainers/fr-brainstorming-and-plan.md: "fr-wayfinding now reads and records relationships between charts and offers a tracking parent for a chart with no children; it still charts an epic before any spec, as the page says."
+  docs/explainers/fr-wave-driver.md: "The fr-triage skill now names facts 28, the cross-chart order warning and awaiting design; the driver page's parent and dispatch rules are unchanged."
