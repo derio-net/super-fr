@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.batch import is_open
-from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, NativeParent, issue_key
+from fr.triage.model import (
+    Batch,
+    EpicIndex,
+    Facts,
+    Feature,
+    Issue,
+    Judgements,
+    NativeParent,
+    issue_key,
+)
 from fr.triage.sets import is_set_apart
 
 
@@ -55,6 +64,20 @@ class UnmetNeed:
     unjudged: bool = False
     """A binding prerequisite in another chart has no issue in the index: the chart is not
     published or the child has no issue yet, so it cannot be judged."""
+
+
+def _prerequisites(
+    index: EpicIndex, repo: str, indexed: Mapping[str, QualifiedIssue]
+) -> Iterator[tuple[str, QualifiedIssue | None]]:
+    """(child, the issue it needs) for each prerequisite the index records: a Needs within
+    the chart whose child has an issue, and a binding link to another chart, whose issue is
+    `None` when the index has none to give."""
+    for row in index.sub_features:
+        yield from ((row.id, indexed[before]) for before in row.needs if before in indexed)
+    for link in index.links:
+        if link.binding and link.from_ is not None:
+            issue = QualifiedIssue.parse(link.issue, repo=repo) if link.issue else None
+            yield link.from_, issue
 
 
 class EpicRelationships:
@@ -149,21 +172,13 @@ class EpicRelationships:
                 for row in index.sub_features
                 if row.issue is not None
             }
-            for row in index.sub_features:
-                member = indexed.get(row.id)
+            for sid, need in _prerequisites(index, repo, indexed):
+                member = indexed.get(sid)
                 if member is None or states.get(member) != "open":
                     continue
-                for before in row.needs:
-                    need = indexed.get(before)
-                    if need is not None and states.get(need) == "open":
-                        needs[member].add(need)
-            for link in index.links:
-                member = indexed.get(link.from_) if link.binding and link.from_ else None
-                if member is None or states.get(member) != "open":
-                    continue
-                if link.issue is None:
+                if need is None:
                     unjudged.add(member)
-                elif states.get(need := QualifiedIssue.parse(link.issue, repo=repo)) == "open":
+                elif states.get(need) == "open":
                     needs[member].add(need)
         batch_members = {
             batch.id: {item for k in batch.ids if (item := self._identity(k)) is not None}
