@@ -343,8 +343,8 @@ class SessionReads:
     statuses: dict[str, BoardStatus]
     notes: list[str]
     session_notes: dict[str, str]
-    # Item ids whose session is idle with background work (`SessionActivity`, spec
-    # 2026-11-27-board-session-state R3); empty from a runner that cannot say
+    # Item ids whose session is idle with background work (a `SessionObserver`'s
+    # `background`, spec 2026-11-27-board-session-state R3); empty from a runner that cannot say
     background: frozenset[str] = frozenset()
     # Each read session as the activity record keeps it (wait-alerts R8): the pages observe
     # the record with these, in memory

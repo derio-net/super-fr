@@ -226,24 +226,14 @@ class HerdrRunner:
         tabs = _list_tabs()
         return {item.id: _status_of(_tabs_labelled(tabs, item.id)) for item in items}
 
-    def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
-        """The items whose idle or done Claude session has background work (spec
-        2026-11-27-board-session-state R3): one `tab list` and one `agent list`, then one
-        `pane read` per Claude agent pane of an idle tab (`_background_of`). A pane with no
-        id, or one that cannot be read, is skipped."""
-        tabs = _list_tabs()
-        idle = [i for i in items if _status_of(_tabs_labelled(tabs, i.id)) in ("idle", "done")]
-        if not idle:
-            return frozenset()
-        agents = _list_agents()
-        return frozenset(i.id for i in idle if _background_of(tabs, agents, i.id) is True)
-
     def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation | str]:
         """`SessionObserver` (batch-worker-capacity l-errors-r8, r9): each item's status from
         one `tab list`, as `session_statuses` gives it, with no reason and no time (herdr
-        gives neither), and for an idle or done one whether background work runs. An idle or
-        done item whose agents cannot be listed, or whose pane cannot be read, has the cause
-        instead, so one bad pane hides no other. A failed `tab list` raises."""
+        gives neither), and for an idle or done one whether background work runs (spec
+        2026-11-27-board-session-state R3: one `agent list`, then `_background_of`). An idle
+        or done item whose agents cannot be listed, or whose pane cannot be read, has the
+        cause instead (`_cause`), so one bad pane hides no other. A failed `tab list`
+        raises."""
         tabs = _list_tabs()
         statuses = {i.id: _status_of(_tabs_labelled(tabs, i.id)) for i in items}
         out: dict[str, SessionObservation | str] = {
@@ -255,7 +245,7 @@ class HerdrRunner:
         try:
             agents = _list_agents()
         except Exception as exc:  # noqa: BLE001 - unread, never idle
-            return {**out, **dict.fromkeys(idle, f"herdr could not list its agents: {exc}")}
+            return {**out, **dict.fromkeys(idle, _cause("agent list", exc))}
         for key in idle:
             got = _background_of(tabs, agents, key)
             out[key] = got if isinstance(got, str) else (
@@ -651,9 +641,12 @@ def _list_tabs() -> list[dict[str, Any]]:
 
 
 def _list_agents() -> list[dict[str, Any]]:
-    """Every agent herdr detects, launched by it or not (`herdr agent list`)."""
+    """Every agent herdr detects, launched by it or not (`herdr agent list`). An answer that
+    holds no list is refused, as by `_list_tabs`: read as no agents, it would read no pane."""
     result = _run_herdr(["agent", "list"]).get("result")
-    agents = result.get("agents", []) if isinstance(result, dict) else []
+    agents = result.get("agents") if isinstance(result, dict) else None
+    if not isinstance(agents, list):
+        raise HerdrError("herdr agent list returned no list of agents")
     return [a for a in agents if isinstance(a, dict)]
 
 
@@ -752,11 +745,30 @@ def _background_of(
                 )
             )
         except Exception as exc:  # noqa: BLE001 - said, never a free slot
-            unread = unread or f"its pane {pane} could not be read: {exc}"
+            unread = unread or _cause("pane read", exc)
             continue
         if restart.has_background_work(screen):
             return True
     return unread or False
+
+
+def _cause(command: str, exc: BaseException) -> str:
+    """Why `herdr <command>` failed, short, on one line and in fr's own words: its error code
+    or exit status, never herdr's output, which may quote what a pane shows (l-errors-r11)."""
+    under = exc.__cause__
+    if isinstance(exc, HerdrError) and exc.code:
+        why = f"herdr error {exc.code}"
+    elif isinstance(under, FileNotFoundError):
+        why = "herdr is not on PATH"
+    elif isinstance(under, subprocess.TimeoutExpired):
+        why = "no answer in time"
+    elif isinstance(under, subprocess.CalledProcessError):
+        why = f"exit {under.returncode}"
+    elif isinstance(exc, HerdrError):
+        why = "no answer fr can read"
+    else:
+        why = type(exc).__name__
+    return f"herdr {command} failed ({why})"
 
 
 def _close_workspace(workspace: str | None) -> None:

@@ -966,8 +966,9 @@ def build_board(
     (triage-claims R13), and *now* marks expired ones. *notes* are blocked sessions'
     notes by item id, from a runner that gives them (cloud-triage R15); a blocked card's
     hint carries its note. *background* are the item ids whose session sits idle while
-    background work runs (`SessionActivity`, spec 2026-11-27-board-session-state R3): it
-    changes a card's wait, never its column or hint. *reads* are the driver's live answers
+    background work runs (a `SessionObserver`'s `background`, spec
+    2026-11-27-board-session-state R3): it changes a card's wait, never its column or hint.
+    *reads* are the driver's live answers
     (`drive_snapshot`): the column, the card and the verdict judge the approval, the red PR
     and the held queue as the driver would (triage-board-fixes R1-R3). *limits* is the last
     driver's record on this host: the plan counts with it (batch-worker-capacity R11)."""

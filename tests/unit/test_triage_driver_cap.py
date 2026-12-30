@@ -728,11 +728,44 @@ def test_classic_herdr_workers_keep_their_slots_through_an_unreadable_pane(
                               for i in range(1, 5)))  # fmt: skip
     facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
     assert _driver(tmp_path)._read_workers(facts, judgements) == {
-        "d1": "state unknown: its pane p1 could not be read: pane read failed",
+        "d1": "state unknown: herdr pane read failed (RuntimeError)",
         "d2": WORKING,
         "d3": drive_limits.BLOCKED,
         "d4": WORKING,
     }
+
+
+def test_herdrs_own_output_never_reaches_the_drivers_lines_or_the_record(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r11: a failed `pane read` is said in fr's own words, on one line."""
+    import subprocess
+    from types import SimpleNamespace
+
+    from fr_herdr import _herdr
+    from fr_herdr import runner as herdr_runner
+    from fr_herdr.runner import HerdrRunner
+
+    from tests.unit.test_session_activity import _agent, _tab
+
+    def run(argv: list[str], **kw: Any) -> Any:
+        raise subprocess.CalledProcessError(1, argv, stderr="PANESECRET shown\nsecond line")
+
+    monkeypatch.setattr(
+        herdr_runner, "_list_tabs", lambda: [_tab(f"{REPO}/run/batch-d1", "t1", "idle")]
+    )
+    monkeypatch.setattr(herdr_runner, "_list_agents", lambda: [_agent("t1", "p1")])
+    real = {k: getattr(subprocess, k) for k in ("CalledProcessError", "TimeoutExpired")}
+    monkeypatch.setattr(_herdr, "subprocess", SimpleNamespace(run=run, **real))  # herdr's alone
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: HerdrRunner())
+    world.issues[1] = "open"
+    _state(tmp_path, world, _cmd_batch("d1", 1, events=_dispatch_event("d1")))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    text = (tmp_path / drive_limits.RECORD_FILE).read_text()
+    assert "PANESECRET" not in out and "PANESECRET" not in text, out
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None
+    assert record.workers == {"d1": "state unknown: herdr pane read failed (exit 1)"}
 
 
 class FlakyReading(ReadingRunner):
