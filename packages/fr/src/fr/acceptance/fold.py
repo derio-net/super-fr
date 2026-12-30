@@ -421,6 +421,33 @@ def _working_fragments(layout: Layout) -> dict[str, str]:
     }
 
 
+def branch_row_ids(root: Path, layout: Layout) -> frozenset[str]:
+    """The rows this checkout's branch adds or amends (spec 2026-12-batch-premerge-ops-coverage
+    R7): what a run that emits no spec answers for. Under quiet and stealth, every row its own
+    feature's fragments define or amend. Under `repo`, every row a fragment of the working tree
+    defines that it did not at the merge base with the default ref, and every row an amendment
+    appended since names. Every failure (a fragment that does not parse, no merge base) is an
+    `AcceptanceError` naming the read: unknown is never "none"."""
+    working = {
+        rel: parse_fragment(text, source=rel) for rel, text in _working_fragments(layout).items()
+    }
+    if layout.placement != REPO:
+        return frozenset(
+            {r.id for f in working.values() for r in f.rows}
+            | {a.row for f in working.values() for a in f.amendments}
+        )
+    run = git_runner(root)
+    ref, _ = _merged_ref(root, None)
+    base = _checked(run(["merge-base", "HEAD", ref], None), f"merge-base HEAD {ref}")
+    at_base = _tip_fragments(run, base.decode().strip())
+    ids: set[str] = set()
+    for rel, now in working.items():
+        then = at_base.get(rel)
+        ids |= {r.id for r in now.rows} - ({r.id for r in then.rows} if then else set())
+        ids |= {a.row for a in now.amendments[len(then.amendments) if then else 0 :]}
+    return frozenset(ids)
+
+
 def _stamp_after(row: Row, amendment: SetStatus) -> LocalStamp | None:
     """The row's `local` stamp after *amendment* (spec 2026-11-14-acceptance-local-status
     §A): a set-status that carries a stamp puts it on the row; one that moves the row

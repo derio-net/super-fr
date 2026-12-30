@@ -1,0 +1,310 @@
+"""Which acceptance rows a person walks before the merge, and whether a tracked op names each
+(spec 2026-12-batch-premerge-ops-coverage R2, R5, R6, R8, R12).
+
+The one definition. `owed_rows`, `coverage` and `coverage_message` are pure over data; the
+loaders bind their inputs: `plan_coverage` for a plan and its spec (`fr plan self-review`,
+spec-review before a plan exists), `run_coverage` for a run (`deliver`, the PR body, the stub),
+and `debug_coverage` for a planless debug run's declaration (the `debug` resolve). None of the
+callers decides coverage again.
+
+A row is owed when its effective strategy is pre-merge and operator-driven
+(`fr.verification.effective`'s order). It is covered when a pre-merge op names it in `rows:`,
+left out when `rows_without_op:` gives its reason or a whole-file `none:` leaves out every row,
+and missing otherwise. A walked row is never missing. An input that cannot be read raises
+`CoverageError` with the read error: unknown is never "covered".
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fr.ops.model import PROOF, TODO_CHECK, Op
+
+if TYPE_CHECKING:
+    from fr.acceptance.model import Row
+    from fr.run.followup import Followup
+    from fr.run.model import RunState
+    from fr.verification.rows import SpecVerification
+
+WALKED = "walked"
+
+
+class CoverageError(ValueError):
+    """An input of the coverage check could not be read; the message names the read."""
+
+
+@dataclass(frozen=True)
+class OwedRow:
+    """A row a person walks before the merge: its id, its effective strategy, the harnesses it
+    names, and whether it is walked already."""
+
+    id: str
+    strategy: str
+    harnesses: tuple[str, ...] = ()
+    walked: bool = False
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """What `coverage` found: every owed row, which ops name each covered one, each left-out
+    row's reason, the rows with neither, and the R6 and R12 problems."""
+
+    rows: tuple[OwedRow, ...] = ()
+    covered: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    left_out: Mapping[str, str] = field(default_factory=dict)
+    missing: tuple[OwedRow, ...] = ()
+    problems: tuple[str, ...] = ()
+
+    @property
+    def refused(self) -> bool:
+        return bool(self.missing or self.problems)
+
+
+def owed_rows(rows: Iterable[Row], verification: SpecVerification) -> list[OwedRow]:
+    """The rows whose effective strategy is pre-merge and operator-driven, walked or not. A
+    strategy that does not resolve is left to `row_verification_issues`, which reports it."""
+    from fr.verification.model import RESERVED, StrategyError
+    from fr.verification.resolve import resolve_strategy
+
+    out: list[OwedRow] = []
+    for row in rows:
+        name = verification.strategy(row)
+        if name is None or name == RESERVED:
+            continue
+        try:
+            manifest = resolve_strategy(name, verification.repo_root)
+        except StrategyError:
+            continue
+        if manifest.when == "pre-merge" and manifest.driver == "operator":
+            out.append(OwedRow(row.id, name, tuple(row.harnesses), row.status == WALKED))
+    return out
+
+
+def _closes_by_check(op: Op) -> bool:
+    return op.check is not None and op.check not in (PROOF, TODO_CHECK)
+
+
+def coverage(
+    rows: Sequence[OwedRow],
+    ops: Iterable[Op],
+    left_out: Mapping[str, str],
+    none: str | None,
+) -> Coverage:
+    """Which of *rows* the pre-merge *ops* cover, which `rows_without_op:` (*left_out*) or a
+    whole-file `none:` (*none*) leaves out, which have neither, and the problems: an id that
+    is no owed row, a row both covered and left out, a blank reason, and an op that closes by
+    a check naming a row that names harnesses (R6, R12)."""
+    known = {r.id: r for r in rows}
+    covered: dict[str, list[str]] = {}
+    problems: list[str] = []
+    for op in ops:
+        if op.phase != "pre-merge":
+            continue
+        for rid in op.rows:
+            row = known.get(rid)
+            if row is None:
+                problems.append(
+                    f"op `{op.id}` names `{rid}` in `rows:`, which is no acceptance row of this "
+                    "run that a person walks before the merge"
+                )
+                continue
+            covered.setdefault(rid, []).append(op.id)
+            if row.harnesses and _closes_by_check(op):
+                problems.append(
+                    f"op `{op.id}` closes by a check, but row `{rid}` names harnesses "
+                    f"({', '.join(row.harnesses)}): a check walks no harness; close it by "
+                    "`check: proof` or an attestation"
+                )
+    for rid, reason in left_out.items():
+        if rid not in known:
+            problems.append(
+                f"`rows_without_op:` names `{rid}`, which is no acceptance row of this run that "
+                "a person walks before the merge"
+            )
+        elif rid in covered:
+            problems.append(
+                f"row `{rid}` is both proved by op {', '.join(f'`{o}`' for o in covered[rid])} "
+                "and left out by `rows_without_op:`; keep one"
+            )
+        if not reason.strip():
+            problems.append(f"`rows_without_op:` leaves out `{rid}` with no written reason")
+    out_by: dict[str, str] = {r: why for r, why in left_out.items() if r in known}
+    if none is not None:
+        out_by.update({r.id: none for r in rows if r.id not in covered and not r.walked})
+    missing = tuple(r for r in rows if not r.walked and r.id not in covered and r.id not in out_by)
+    return Coverage(
+        tuple(rows),
+        {rid: tuple(ids) for rid, ids in covered.items()},
+        out_by,
+        missing,
+        tuple(problems),
+    )
+
+
+def coverage_message(found: Coverage, *, where: str, stub: str, owed: bool = False) -> str | None:
+    """The refusal: each missing row with its strategy, then each problem, then both fixes,
+    naming *where* the op or the reason goes and the *stub* command that writes the op. With
+    *owed* (spec review, before a plan exists) the rows are said as rows that will need ops.
+    None when there is nothing to say."""
+    if not found.refused:
+        return None
+    lines: list[str] = []
+    if found.missing:
+        if owed:
+            lines.append(
+                "pre-merge rows that will need ops: a person walks these acceptance rows "
+                f"before the merge, so {where} must name each in an op's `rows:`, or leave it "
+                "out with a reason:"
+            )
+        else:
+            lines.append(
+                "pre-merge rows with no op: a person walks these acceptance rows before the "
+                f"merge, and no op in {where} names them:"
+            )
+        lines += [f"  `{r.id}` ({r.strategy})" for r in found.missing]
+    if found.problems:
+        lines.append(f"the rows the ops in {where} name are wrong:")
+        lines += [f"  {p}" for p in found.problems]
+    lines.append(
+        f"Fix: `{stub}` proposes an op `walk-<row-id>` per row (`rows: [<row-id>]`, the walk's "
+        "commands, `check: TODO`): read its commands and give it `check: proof` or a real "
+        "check. Or, when nobody walks a row before this merge, write "
+        f"`rows_without_op: {{<row-id>: <reason>}}` in {where}."
+    )
+    return "\n".join(lines)
+
+
+# --- the loaders ---------------------------------------------------------------------
+
+
+def _off(repo_root: Path) -> bool:
+    """R8: with acceptance rows or gates off there is nothing to check."""
+    from fr.settings import disabled
+
+    return disabled(repo_root, "acceptance") or disabled(repo_root, "gates")
+
+
+def _spec_rows(repo_root: Path, spec_rel: str, shape_default: str | None) -> list[OwedRow]:
+    from fr.acceptance.model import AcceptanceError
+    from fr.requirements import load_spec_matrix, rows_citing
+    from fr.verification.rows import spec_verification
+    from fr.verification.spec_section import SectionError
+
+    try:
+        matrix, spec_ref = load_spec_matrix(repo_root, spec_rel)
+        verification = spec_verification(repo_root, spec_rel, shape_default)
+    except (AcceptanceError, SectionError, OSError) as exc:
+        raise CoverageError(f"cannot read the rows of {spec_rel}: {exc}") from exc
+    return owed_rows(rows_citing(matrix, spec_ref), verification)
+
+
+def plan_coverage(
+    repo_root: Path,
+    spec_rel: str,
+    plan_dir: Path | None,
+    shape_default: str | None = None,
+) -> Coverage | None:
+    """The coverage of the rows citing *spec_rel* by the ops of *plan_dir* (`ops.yaml` and the
+    `# manual-operation` blocks of its phase files; none before the plan exists). None under
+    R8. `CoverageError` naming what could not be read."""
+    from fr.ops.load import OpsLoadError, load_ops, ops_left_out, ops_none
+
+    if _off(repo_root):
+        return None
+    rows = _spec_rows(repo_root, spec_rel, shape_default)
+    if plan_dir is None:
+        return coverage(rows, (), {}, None)
+    try:
+        ops = [lo.op for lo in load_ops(plan_dir, repo_root).ops]
+        left_out, none = ops_left_out(plan_dir), ops_none(plan_dir)
+    except (OpsLoadError, OSError) as exc:
+        raise CoverageError(f"cannot read the ops of {plan_dir}: {exc}") from exc
+    return coverage(rows, ops, left_out, none)
+
+
+def feature_rows(repo_root: Path) -> list[OwedRow]:
+    """The owed rows of a run that emits no spec: those its own feature adds or amends
+    (`fr.acceptance.fold.branch_row_ids`), each judged by its own `verify:` alone, as a
+    run with no `## Verification` section is."""
+    from fr.acceptance.fold import branch_row_ids, effective
+    from fr.acceptance.model import AcceptanceError
+    from fr.artifacts.layout import layout_for
+    from fr.settings import SettingsError
+    from fr.verification.rows import SpecVerification
+
+    try:
+        layout = layout_for(repo_root, read_only=True)
+        ids = branch_row_ids(repo_root, layout)
+        rows = [r for r in effective(repo_root, layout=layout).matrix.rows if r.id in ids]
+    except (AcceptanceError, SettingsError, OSError) as exc:
+        raise CoverageError(f"cannot read the acceptance rows of this branch: {exc}") from exc
+    return owed_rows(rows, SpecVerification(repo_root))
+
+
+def debug_coverage(repo_root: Path, declaration: Followup) -> Coverage | None:
+    """The coverage of a debug run's feature rows by its *declaration* (R7). None under R8."""
+    if _off(repo_root):
+        return None
+    return coverage(
+        feature_rows(repo_root), declaration.ops, declaration.rows_without_op, declaration.none
+    )
+
+
+def run_coverage(repo_root: Path, state: RunState) -> Coverage | None:
+    """The coverage of run *state*: a planned run's spec rows by its plan's ops, a debug run's
+    feature rows by its declaration. None under R8, and for a run with neither a spec nor a
+    declaration. `CoverageError` naming what could not be read."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.requirements import run_spec
+    from fr.run.followup import is_debug
+    from fr.settings import SettingsError
+    from fr.verification.exit import run_plan_dir
+    from fr.verification.rows import shape_default
+
+    if is_debug(state):
+        from fr.artifacts.layout import layout_for
+        from fr.run.followup import declaration_path, parse_followup
+
+        if _off(repo_root):
+            return None
+        try:
+            path = declaration_path(layout_for(repo_root, read_only=True), state.run)
+            declaration = parse_followup(path.read_text())
+        except (ValueError, SettingsError, OSError) as exc:
+            raise CoverageError(f"cannot read the followup of run {state.run}: {exc}") from exc
+        return debug_coverage(repo_root, declaration)
+    spec_rel = run_spec(state)
+    if spec_rel is None:
+        return None
+    try:
+        plan_dir = run_plan_dir(repo_root, state)
+        default = shape_default(repo_root, state)
+    except (AcceptanceError, ValueError, OSError) as exc:
+        raise CoverageError(f"cannot read run {state.run}'s plan: {exc}") from exc
+    return plan_coverage(repo_root, spec_rel, plan_dir, default)
+
+
+DEBUG_WHERE = "the debug followup (`followup:` in the debug step's record)"
+
+
+def plan_stub(repo_root: Path, plan_dir: Path | None) -> str:
+    """The command that writes a plan's missing ops (`fr ops stub --plan <dir>`)."""
+    if plan_dir is None:
+        return "fr ops stub --plan <plan-dir>"
+    shown = plan_dir.relative_to(repo_root) if plan_dir.is_relative_to(repo_root) else plan_dir
+    return f"fr ops stub --plan {shown}"
+
+
+def run_message(repo_root: Path, state: RunState, found: Coverage) -> str | None:
+    """`coverage_message` for run *state*: the plan's `ops.yaml` and its stub, or the debug
+    followup and `fr ops stub --run`."""
+    from fr.run.followup import is_debug
+    from fr.verification.exit import run_plan_dir
+
+    if is_debug(state):
+        return coverage_message(found, where=DEBUG_WHERE, stub=f"fr ops stub --run {state.run}")
+    stub = plan_stub(repo_root, run_plan_dir(repo_root, state))
+    return coverage_message(found, where="the plan's ops.yaml", stub=stub)
