@@ -11,8 +11,8 @@ covers:
 
 A verification strategy says how a change is proven before (or after) it merges.
 A run's spec names one in its `## Verification` section. `fr verification walk`
-runs the pre-merge ones. `deliver` does not finish a run whose walk is owed
-and not there. This page is for the person who writes a strategy, or makes a repo
+runs the agent-driven pre-merge ones. `deliver` does not finish a run whose agent-driven walk is
+owed and not there. This page is for the person who writes a strategy, or makes a repo
 usable by one.
 
 A planless debug fix declares verification in its reviewed `followup`.
@@ -39,8 +39,8 @@ A row on a pre-merge strategy the operator drives (`client-live`, `prerelease`, 
 own with `when: pre-merge` and `driver: operator`) is walked by a person, so it has a tracked
 op: a pre-merge op that names it in `rows:`, or a written reason in `rows_without_op:`.
 `fr plan self-review` and `deliver` refuse the run until each such row that is not walked
-has one (see the fr ops guide, "Rows a person walks before the merge"). Closing the op
-records the row's walk in the same commit.
+has one (see the fr ops guide, "Rows a person walks before the merge"). Closing the op (the
+last one, when several name the row) records the row's walk in the same commit.
 
 ## Resolution order
 

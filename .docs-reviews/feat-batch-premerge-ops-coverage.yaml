@@ -1,6 +1,5 @@
 reviewed: 2026-12-30
 pages:
-  docs/explainers/fr-acceptance.md: "still true after fold.py gained branch_row_ids, the one reader of the rows a debug branch adds or amends; the page's statuses and walks are unchanged, and walks an op writes are in the reference and the ops guide"
   docs/explainers/fr-triage.md: "still true after gitseam's replay of the ops workspace onto a moved PR head; the page does not describe the DevOps stage's git work"
   docs/explainers/fr-brainstorming-and-plan.md: "still true after both skills gained the paragraph on answering a manual step with its op; the page's brainstorm and plan steps are unchanged"
   docs/explainers/index.md: "still true after fr-goal's skill gained its paragraph on answering a manual step with its op; the front page's flow is unchanged"

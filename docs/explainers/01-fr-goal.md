@@ -1398,8 +1398,8 @@ plan that names it, or a written reason why nobody walks it yet. Without one of
 the two, `fr plan self-review` and `deliver` refuse the run. The PR body lists
 the promise under **Pre-merge verification owed**, with its operations and the
 one command that runs them, `fr ops gate --run <id> --gate ops-pre`, or with the
-reason. There is nothing to tick: closing the operation records the walk (the
-[fr ops guide](../ops.md) has the details).
+reason. There is nothing to tick: closing the operation (the last one, when several name the
+promise) records the walk (the [fr ops guide](../ops.md) has the details).
 
 Some promises only a live, operator-driven run can prove: the kind of claim no
 unit test can settle. The PR body lists them under **Post-merge verification

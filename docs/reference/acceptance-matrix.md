@@ -197,7 +197,7 @@ the rename is not an in-place edit of a merged row.
 | `not-implemented` | Nothing exists yet. Debt. |
 | `failing` | Known red. Fails CI on purpose until fixed or reclassified with a reason. |
 
-A gate counts a row as walked only when its status is `walked` and its latest walk passed.
+A post-merge gate counts a row as walked only when its status is `walked` and its latest walk passed.
 The latest walk is the walk with the latest `at`. If a later walk failed, the row is not
 walked, and the gate stays held.
 
@@ -209,7 +209,8 @@ parent with open children or when the child list cannot be verified.
 
 A pre-merge op can name rows the same way: `rows: [<id>, …]` in `ops.yaml`, or in a debug
 run's `followup`. Closing the op (`fr ops apply`, `attest` or `prove`) adds a passing walk to
-each row it names, in the same commit as the op's evidence. The `ops-pre` gate judges those
+each row it names, once every op that names the row is closed and one of them is DONE. The walk
+is in the same commit as the evidence of the op that closed last. The `ops-pre` gate judges those
 rows by the ops and their walks each time, never by the row's status (see the
 [fr ops guide](../ops.md), "Rows a person walks before the merge").
 
