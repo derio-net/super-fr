@@ -3,7 +3,7 @@ run: 2026-12-batch-worker-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-worker-capacity
 started: '2026-12-30T12:03:17+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-30T12:34:55+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-30T12:35:36+00:00'
+    state: done
+    at: '2026-12-30T12:36:55+00:00'
+    emitted:
+      plan: plans/drive-limits
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 10fa759a5a22ea3582520bb60b77ade58591ed8af7b8ee01ee637316626e69e5
+            receipt: 773ca3779310419cda8db2f9cb99039d34c77e6f8a2d273e0188feb108c37ea8
+            results:
+              spec: 10fa759a5a22ea3582520bb60b77ade58591ed8af7b8ee01ee637316626e69e5
           harness: omp
           session: 702803c9-292c-43c2-9683-258c5120c431
+          returned: '2026-12-30T12:36:55+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
