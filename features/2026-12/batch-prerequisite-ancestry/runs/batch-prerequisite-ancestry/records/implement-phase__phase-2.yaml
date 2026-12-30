@@ -1,0 +1,35 @@
+schema_version: 15
+run: 2026-12-batch-prerequisite-ancestry
+step: implement-phase
+item: phase/2
+ticket: 4a7c877c473bdb9f0bbc894589f145c4a3ddaa41f09ef3e7c41446bac3dee4b9
+outcome: blocked
+ticks: [P2.T1.S1, P2.T1.S2, P2.T1.S3, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2, P2.T3.S3, P2.T4.S1, P2.T4.S2, P2.T4.S3]
+refactor:
+  P2.T1: "dependency_state_at is the one rule; meets_dependency, its last callers (placement_gate, replay, views, kanban, batch list, drive_pass) and the pass's dead/meets checks went with it"
+  P2.T2: "prerequisites.py reuses fr.isolation.requires (missing, start_of, check's steps) rather than a second ancestry check; nothing duplicated was left"
+  P2.T3: "_cloud_preflight moved to cloud_brief.py and the pass's checks to prerequisites.pass_gate; the driver's runner rule became prerequisites.runs_here, shared with the board"
+journal:
+  - kind: decision
+    id: p2-record-through-requires
+    title: The dispatch writes the record through fr.isolation.requires.record; only the branch goes through gitseam.Checkout.make_branch
+    body: "The record's owner is `fr.isolation.requires`, which the worker reads; a second writer of the same git config keys in gitseam would be a second convention. The branch is made by `Checkout.make_branch` (`git branch --no-track`), which fails rather than moves a branch that appeared meanwhile."
+    phase: 2
+  - kind: decision
+    id: p2-adopt-default-records-only
+    title: Adopting a session on the default branch records the landings and makes no branch; `fr isolation up` makes it
+    body: "Making the branch before `up` would make a re-run of a stopped adopt refuse the branch as one that already exists (`reusable_workspace` with no workspace). The record is written first, so the `up` that enters the workspace checks its new start against it (phase 1)."
+    phase: 2
+  - kind: decision
+    id: p2-board-not-checked
+    title: The board never reports a missing proof as unproven; it reads `not checked here`
+    body: "`drive_snapshot` builds `proofs_read=False`; a batch whose repositories have no clone gets no proof, so `pass_gate` says NOT_CHECKED and `next_up` never calls it next. The driver's snapshot sets `proofs_read=True`, so a missing answer there is NOT_PROVEN, a hold."
+    phase: 2
+  - kind: finding
+    id: p2-unfinished
+    title: Phase 2 stopped at its request budget with P2.T4.S4, P2.T5.S1 and P2.T5.S2 not done
+    body: "Not done: the REFACTOR P2.T4.S4 (batch_dispatch._no_clone and prerequisites.fetched_once say the same refusal; no other duplicate found yet); the scenario tests/scenarios/prerequisite-landings.sh and its test in tests/integration/test_scenarios.py; docs/explainers/fr-wave-driver.md, the fr-triage SKILL.md (schema 21, `waivers`, `batch waive`), AGENTS.md, the three sync scripts, `fr docs check`, the change fragment. Also not run: the fast tier, the whole tests/unit/test_triage_*.py set after commit 97466afb6b (earlier sets green), the integration tests that dispatch a batch. Acceptance rows are not set: `fr acceptance set-status`/`amend` for dependent-starts-from-landed-prerequisites, waived-prerequisite-is-explicit, held-dependent-says-why, continued-sessions-keep-their-prerequisites, worker-refuses-a-start-without-its-prerequisites, and the amend of batch-obsolete-stage's level from test_the_drive_dispatches_a_batch_after_an_obsolete_one_and_never_the_obsolete_one to tests/unit/test_triage_obsolete.py#test_the_drive_blocks_a_batch_after_an_obsolete_one_until_it_is_waived."
+    phase: 2
+    review_scope: in
+resolves: []
+evidence: {}
