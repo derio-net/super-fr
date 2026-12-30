@@ -203,7 +203,7 @@ def test_a_hold_is_asked_again_each_pass_and_an_unrelated_move_holds_nothing(
     assert proofs()["dep"].hold is None
 
 
-def test_the_driver_keeps_a_merged_answer_for_the_process_and_reads_an_unproving_one_again() -> (
+def test_the_driver_keeps_a_merged_answer_for_the_process_and_an_unproving_one_for_the_pass() -> (
     None
 ):
     calls: list[int] = []
@@ -224,4 +224,5 @@ def test_the_driver_keeps_a_merged_answer_for_the_process_and_reads_an_unproving
         view(REPO, 11)
     again = ReadsMixin._landing_view(driver, None)  # type: ignore[arg-type]  # a later pass
     again(REPO, 10)
-    assert calls == [10, 11, 11, 11]
+    again(REPO, 11)  # an answer that proves nothing is asked again on the next pass (p2-r17)
+    assert calls == [10, 11, 11]

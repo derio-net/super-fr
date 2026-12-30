@@ -9,6 +9,7 @@ worktrees, and `rename_branch` a fake acting on that clone (the real one is
 
 from __future__ import annotations
 
+import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -200,6 +201,8 @@ def runner(monkeypatch: pytest.MonkeyPatch) -> AdoptRunner:
 @pytest.fixture
 def checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gh: FakeGhClient) -> AdoptCheckout:
     fake = AdoptCheckout(tmp_path / "clone", gh.remote_branches)
+    # a repository: dispatch and adopt read the branch's record of landings (p2-r12)
+    subprocess.run(["git", "init", "-q", str(fake.path)], check=True)
     gh.remote_branches.add((REPO, OLD))
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     return fake

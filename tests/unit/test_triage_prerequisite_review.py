@@ -321,4 +321,12 @@ def test_with_origin_head_unset_continuing_gives_the_steps_in_words(
 
     monkeypatch.setattr(requires, "run_network", network)
     why = continuing(o.clone, "feat/batch-b")
-    assert why is not None and "origin/HEAD is not set" in why
+    assert why is not None and "has no origin/HEAD, so fr names no default branch" in why
+
+
+def test_the_way_on_names_the_retry_limit_the_pacer_keeps() -> None:
+    """p2-r10: the hold's text says how many quiet passes still ask again, truthfully."""
+    from fr.triage.pacing import QUEUE_TRIES
+    from fr.triage.prerequisites import AGAIN
+
+    assert f"after {QUEUE_TRIES} passes in which nothing" in AGAIN
