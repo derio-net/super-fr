@@ -699,11 +699,14 @@ def _premerge_coverage_issues(plan: Plan) -> list[ReviewIssue]:
         coverage_message,
         plan_coverage,
         plan_shape_default,
+        refusals_off,
     )
 
     root = plan.repo_root
+    if root is None or refusals_off(root):  # R8: nothing is refused or read (p1-r15)
+        return []
     spec_rel = plan.spec_path or plan.meta.spec
-    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+    if not spec_rel or is_cross_repo_spec(spec_rel):
         return []
     try:
         found = plan_coverage(root, spec_rel, plan.dir, plan_shape_default(plan))

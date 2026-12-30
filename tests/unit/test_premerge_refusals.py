@@ -335,3 +335,33 @@ def test_deliver_refuses_an_op_that_still_has_the_stub_check(repo: Path) -> None
         )
     )
     assert "`walk-live`" in said and "check: TODO" in said
+
+
+# --- fix check round 1 -----------------------------------------------------------------------
+
+
+def test_with_gates_off_no_refusing_caller_reads_an_input(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """p1-r15: R8 turns R3, R4, R6 and R7 off, so an unreadable input refuses nothing."""
+    from fr.ops.coverage import CoverageError
+    from fr.parser import Plan
+    from fr.plan_review.checks import _premerge_coverage_issues
+    from fr.run.deliver import deliver_coverage_gate, warn_premerge_rows
+    from fr.run.followup import parse_followup, refuse_uncovered
+
+    def unreadable(*a: object, **k: object) -> object:
+        raise CoverageError("cannot read anything")
+
+    for name in ("run_coverage", "plan_coverage", "debug_coverage", "feature_rows"):
+        monkeypatch.setattr(f"fr.ops.coverage.{name}", unreadable)
+    monkeypatch.setattr("fr.settings.disabled", lambda root, f: f == "gates")
+    state = _planned(repo, "schema_version: 4\nops: [: broken\n")
+    deliver_coverage_gate(repo, state)
+    said: list[Say] = []
+    warn_premerge_rows(repo, state, said.append)
+    assert said == []
+    refuse_uncovered(repo, "d1", parse_followup(FOLLOWUP))
+    plan = Plan.__new__(Plan)
+    object.__setattr__(plan, "repo_root", repo)
+    assert _premerge_coverage_issues(plan) == []

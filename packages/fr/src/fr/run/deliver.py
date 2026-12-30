@@ -302,8 +302,10 @@ def deliver_coverage_gate(repo_root: Path, state: RunState) -> None:
     acceptance row a person walks before the merge has neither an op that names it nor a written
     reason, or while the rows the ops name are wrong, for a planned run and a debug run alike,
     before the PR body is rendered. An input that cannot be read refuses, naming the read."""
-    from fr.ops.coverage import CoverageError, coverage_message, run_coverage
+    from fr.ops.coverage import CoverageError, coverage_message, refusals_off, run_coverage
 
+    if refusals_off(repo_root):  # R8: nothing is refused, so nothing is read (p1-r15)
+        return
     try:
         found = run_coverage(repo_root, state)
         message = coverage_message(found) if found is not None else None
@@ -317,9 +319,11 @@ def warn_premerge_rows(repo_root: Path, state: RunState, warn: Warn) -> None:
     """Spec 2026-12-batch-premerge-ops-coverage R4: the spec review resolved, so warn about
     the rows a person walks before the merge that no op names: against the plan when there is
     one, else as rows that will need ops. Advisory: a read that fails is said, never refused."""
-    from fr.ops.coverage import CoverageError, coverage_message, run_coverage
+    from fr.ops.coverage import CoverageError, coverage_message, refusals_off, run_coverage
     from fr.verification.exit import run_plan
 
+    if refusals_off(repo_root):  # R8 (p1-r15)
+        return
     try:
         found = run_coverage(repo_root, state)
         owed = run_plan(state) is None  # before the plan: rows that will need ops

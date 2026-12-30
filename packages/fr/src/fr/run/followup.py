@@ -364,8 +364,10 @@ def refuse_uncovered(root: Path, run: str, declaration: Followup) -> None:
     feature a person walks before the merge that *declaration* neither proves by an op nor
     leaves out by a reason, and each wrong row it names. The `debug` resolve asks it before
     anything is written; `deliver` asks the same of the declaration on disk."""
-    from fr.ops.coverage import coverage_message, debug_coverage
+    from fr.ops.coverage import coverage_message, debug_coverage, refusals_off
 
+    if refusals_off(root):  # R8: nothing is refused, so nothing is read (p1-r15)
+        return
     found = debug_coverage(root, run, declaration)
     message = coverage_message(found) if found is not None else None
     if message is not None:
