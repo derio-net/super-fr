@@ -283,3 +283,8 @@ The record with fr-start is written before the branch is made.
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 created=2026-12-30T12:44:16+00:00 -->
 ### tier-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 · decision · the proof gates every dependent dispatch and must stay exactly-once across restarts
+
+<!-- fr:journal kind=decision scope=spec id=review-limit-p2-answered-by-delegate created=2026-12-30T23:51:50+00:00 -->
+### review-limit-p2-answered-by-delegate · decision · Phase 2's extra review round was chosen by the operator's orchestrator session, on the operator's delegation
+
+Request review-rounds-feat-batch-prerequisite-ancestry-4d9def8386a6 (open: p2-r24, p2-r25) was answered 'One more round' in the form by the orchestrating agent, not typed by the operator. The delegation was read in that session's transcript: an operator turn of 2026-12-30 22:35 local time says: if session reviewers ask for a 3rd review, you decide based on the context and answer them so they can continue. fr's own record of the form names no delegate; this entry does.
