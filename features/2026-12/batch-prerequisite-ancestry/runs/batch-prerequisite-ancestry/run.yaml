@@ -408,7 +408,7 @@ steps:
             code_tree: 9137d5e09c6345ddad9b5991c75aee923e27db5129ccf1e208287c2d0e88154e
             changes: []
             predecessor: c0820b7633bc6f3114930c921f20e235c906d71b549e9fcfa2b7d65adf9f65c0
-            revision: 00172c2ed26d02997368db59070b02cbfe98440087684c29e7578a8bab174a87
+            revision: 4b31e16bb3261b803f3cc7782231fc417737308807dbb630f3111790f8599adf
             transitions:
             - predecessor: fe74ac2215593037c5c1ef637fa947fc7d574ae890a265516e19e1f791bdb326
               event: fix-check
@@ -436,6 +436,23 @@ steps:
                 tree: c3dbdc5a90c8c726c76a41c5470a78416c0dd002a61453853bf994a984d03ca6
                 findings: p1-r3,p1-r8,p1-r9,p1-r10
                 opened: '2026-12-30T14:04:38.990948+00:00'
+                session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
+            - predecessor: 00172c2ed26d02997368db59070b02cbfe98440087684c29e7578a8bab174a87
+              event: fix-checked
+              results:
+                round: '2'
+                checker: CheckerP1b
+                answers: p1-r3=fixed,p1-r8=fixed,p1-r9=fixed,p1-r10=fixed
+                raised: p1-r11:in,p1-r12:in,p1-r13:in,p1-r14:in,p1-r15:in
+            - predecessor: 00172c2ed26d02997368db59070b02cbfe98440087684c29e7578a8bab174a87
+              event: fix-check
+              results:
+                round: '3'
+                from: ed3af54edefb838210ae6a1d3d157a0b6f327634
+                to: a9b02ec0cbf602571192a503e446c798f3ccced7
+                tree: d911e3f5f5c50a13a90d6003dfea6d9413414381996e840656f835077ed41d28
+                findings: p1-r11,p1-r12,p1-r13,p1-r14,p1-r15
+                opened: '2026-12-30T14:30:26.553415+00:00'
                 session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
             journaled: 7
           harness: omp
