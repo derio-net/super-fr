@@ -805,3 +805,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2344.
 ### l-docs-accuracy-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2345] · resolves l-docs-accuracy-r7: fr-audit SKILL.md:97-99 says unnamed sections are appended before the fragments and waves live on History/Origins; the code appends after all entries and sends waves to Overview
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2345.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved-2 created=2026-12-30T05:08:33+00:00 state=open resolves=l-docs-accuracy-r8 tracked_by=https://github.com/derio-net/super-fr/issues/2346 -->
+### l-docs-accuracy-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2346] · resolves l-docs-accuracy-r8: fr-wave-driver.md:985 says every Needs you now row links a pull request or issue; a stopped driver has no link and several rows link the batch card
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2346.
