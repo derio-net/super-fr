@@ -319,3 +319,48 @@ is installed, so it proves no forge write; the shell half checks the journal hol
 ### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
 
 Text only: the skill was folded to fit its 120 lines in the same step, and the guide section is new; no code to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-30T03:02:15+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · The skill never says a decline covers the parent alone, and steps 1-3 are not limited to charts with children, so an agent can re-offer the declined parent or treat a split chart as barred (phase 3)
+
+fr-wayfinding SKILL.md; R13.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-30T03:02:15+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · The skill says collection shows an unranked parent as awaiting design (the board shows that only once ranked), and the guide credits collection with a list that `fr triage check` prints (phase 3)
+
+SKILL.md and docs/epics.md; R12.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-30T03:02:15+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · The interruption, no-title-match and keep-open rules now sit only in the ordinary publication step, so an uncertain parent-only creation can be followed by a fresh offer and a false decline (phase 3)
+
+Caused by the restructuring of the publication steps.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-30T03:02:15+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · A ranked open epic whose trusted index lists sub-features but whose native links are gone shows `awaiting design` (phase 3)
+
+triage/render.py `_features_table`.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-12-30T03:02:15+00:00 phase=3 -->
+### review-p3 · review · Phase 3 review: four findings (phase 3)
+
+Findings p3-r1 to p3-r4, all fixed and checked in one round.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-30T03:02:15+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: The skill never says a decline covers the parent alone, and steps 1-3 are not limited to charts with children, so an agent can re-offer the declined parent or treat a split chart as barred (phase 3)
+
+e6a8f0f8f7: the skill stops after a decline, says what it covers, and names the charts the ordinary steps are for.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-30T03:02:15+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: The skill says collection shows an unranked parent as awaiting design (the board shows that only once ranked), and the guide credits collection with a list that `fr triage check` prints (phase 3)
+
+The skill and the guide name `fr triage check`, and the board state once ranked.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-30T03:02:15+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: The interruption, no-title-match and keep-open rules now sit only in the ordinary publication step, so an uncertain parent-only creation can be followed by a fresh offer and a false decline (phase 3)
+
+The rules moved to the paragraph that governs both paths.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-30T03:02:15+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: A ranked open epic whose trusted index lists sub-features but whose native links are gone shows `awaiting design` (phase 3)
+
+An epic whose index lists sub-features keeps its count; tested.
