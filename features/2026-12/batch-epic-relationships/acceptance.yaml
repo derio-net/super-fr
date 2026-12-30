@@ -39,9 +39,17 @@ rows:
     origin:
     - spec:2026-12-batch-epic-relationships#R3
     - spec:2026-12-batch-epic-relationships#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_check.py#test_ready_holds_the_child_a_binding_row_names_after_its_own_reasons
+      - super-fr:tests/unit/test_epic_links.py#test_readiness_holds_only_the_child_the_row_names
+      - super-fr:tests/unit/test_epic_links.py#test_a_target_that_cannot_be_judged_is_unknown_and_holds
+      - super-fr:tests/unit/test_epic_intake.py#test_a_target_with_no_issue_is_freed_only_by_an_archive_that_landed
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_epic_links
+    status: ci
+    notes: 'Unit and scenario tests run in CI''s full suite on PR #2338; the installed
+      candidate walked the scenario.'
     verify: candidate
     scenario: tests/scenarios/epic-links.sh
   - id: epic-links-integrity
