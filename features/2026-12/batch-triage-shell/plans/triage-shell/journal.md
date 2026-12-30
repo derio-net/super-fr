@@ -96,3 +96,102 @@ script's variant d (more batches, so Next up holds 13 rows).
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 The browser pass is evidence: the two defects it showed (Origins' bar named the scope by its target, the History replay's controls sat at the window edge at 2200px) were fixed in place with a test for the first; nothing it added needed cleaning.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-30T01:10:04+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · Backticks after some letters turn into accents (phase 1)
+
+- **Where:** `packages/fr/src/fr/triage/shell.py:77` (`body` rule), with the fonts listed at lines 40-46.
+- **Problem:** The embedded IBM Plex Sans files have a `mark` feature that treats the spacing backtick as a combining accent. `` `herdr` `` renders as `herdr̀ ` followed by a gap, and `` `a` `` as `` `à ``.
+- **Evidence:** I compared fonts side by side in `p1-review/probe/tick.png`. The Google-served Plex Sans used before this change renders the same text correctly. It shows in the masthead notes of a real Batches page. The fixtures miss it because their backticks follow `:` or `}`.
+- **Fix:** Add `font-feature-settings: "mark" 0;` to `body`. I checked that this renders correctly with the font files unmodified. Add a check for the rule.
+- **Scope:** in, because swapping the font files caused it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-30T01:10:04+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · The "changed" mark comes back after the reader has read the section (phase 1)
+
+- **Where:** `packages/fr/src/fr/triage/components.py:392-407` (click handler), with `shell.py:125` hiding the mark by CSS only.
+- **Problem:** When a link opens a marked section, the mark is hidden but not cleared. When the reader then closes the section, the mark reappears, and it is still there on the next visit. R8 says opening clears the mark, and the design defines `seen` as the set last shown while open.
+- **Evidence:** Reproduced in the browser, in `probe/link-open-then-close-marked.png`.
+- **Fix:** In the click handler, when `d.open` is true, call `see(x)` for `d` and the folds inside it before toggling. The link itself still stores nothing. Add a node test for link-open, reader-close, reload.
+- **Scope:** in, because the mark and its script are new here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-30T01:10:04+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · Prose runs well past 80 characters (phase 1)
+
+- **Where:** `packages/fr/src/fr/triage/shell.py:103` and `:117`.
+- **Problem:** `80ch` is 80 widths of the digit `0`, which is wider than average text. I measured lines of 101 to 109 characters on Issues, Batches, History, Origins and Architecture. Masthead notes are `li`, so they have no cap and run the full 1392px. R3 allows at most 80.
+- **Fix:** Use about `62ch` and apply it to `header.mast .notes li` too. Check it by measuring a rendered line, not the CSS value.
+- **Scope:** in, because this cap is the change's implementation of R3.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-30T01:10:04+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · Batches loses its scroll position when a "Time per wave" block is remembered open (phase 1)
+
+- **Where:** `packages/fr/src/fr/triage/kanban_render.py:214`, with the script order set at `shell.py:295`.
+- **Problem:** The page script restores the scroll position first, then the shell script opens the blocks above it. The shifted position is saved, so it drifts further on every visit.
+- **Evidence:** On the fixture page, four returns gave 600, 734, 868, 1002, 1136. With the blocks closed it stayed at 600. A plain reload is fine because the browser restores the position itself.
+- **Fix:** Restore the position after the shell script has run, for example on `DOMContentLoaded`, and skip it when the URL has a hash.
+- **Scope:** in, because the blocks only started reopening with this change.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-30T01:10:04+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · An unreadable collect time crashes Backlog and Batches (phase 1)
+
+- **Where:** `packages/fr/src/fr/triage/views.py:126-131`, called at line 279.
+- **Problem:** R5 says such a time is shown as written. `fr triage backlog` and `fr triage batches` both end in a `ValueError` traceback instead. Issues, History and Architecture render it. The journal records only the Backlog case, and the `unreadable-time` shot is of Issues.
+- **Fix:** Let the views treat "now" as unknown when the time cannot be parsed. Otherwise narrow R5 in the spec and refuse with a clean error. Test all the pages, not only `source_html`.
+- **Scope:** in, because R5 is this phase's contract, although the raise is older code and needs a hand-edited facts file.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-30T01:10:04+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · Heading sizes still differ between pages (phase 1)
+
+- **Where:** `packages/fr/src/fr/triage/components.py:153` and `:158-159`, and `render.py:195`.
+- **Problem:** Section titles are 16.8px on Backlog and Issues but 18.4px on the other four pages. The Backlog's `.decide h3` is 15.2px against 16px elsewhere. R4 asks for the same heading sizes on every page.
+- **Fix:** Drop the local `font-size` values so folds and `.decide h3` inherit the shell's `h2` and `h3` sizes.
+- **Scope:** in, because R4 is delivered in this phase.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-30T01:10:04+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · The bar's links move between pages (phase 1)
+
+- **Where:** `packages/fr/src/fr/triage/shell.py:92-95`.
+- **Problem:** The current link is weight 600, so it is wider and pushes the later links. History's left edge ranges from 569.4px to 572.8px at 1440px. R2 asks for the same position, and `capture.py` compares only the left edge of the whole nav.
+- **Fix:** Use one weight for all links and keep the ink colour and underline for the current one, or reserve the bold width.
+- **Scope:** in, because the bar is new here.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-30T01:10:04+00:00 phase=1 -->
+### review-p1 · review · Phase 1 review: seven in-scope findings, all fixed and checked (phase 1)
+
+Independent review by Phase1Review over spec, code and its own browser run raised p1-r1 to p1-r7. Fix checks: Phase1Check found six fixed and p1-r5 open; Phase1Check3 found p1-r3 and p1-r5 fixed and nothing new.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-30T01:10:04+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: Backticks after some letters turn into accents (phase 1)
+
+body switches off the fonts' `mark` feature; font files unmodified (f0e48b9e75). Checked in the browser by Phase1Check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-30T01:10:04+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: The "changed" mark comes back after the reader has read the section (phase 1)
+
+closing a section a link opened counts as having seen it (f0e48b9e75), node test and browser.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-30T01:10:04+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: Prose runs well past 80 characters (phase 1)
+
+prose and masthead notes capped at 55ch: the longest rendered line is 77 characters on fixtures, 79 on real state (f0e48b9e75, c05cee3610).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-30T01:10:04+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: Batches loses its scroll position when a "Time per wave" block is remembered open (phase 1)
+
+Batches restores its scroll after the shell reopened the blocks, not over a hash (f0e48b9e75).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-30T01:10:04+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: An unreadable collect time crashes Backlog and Batches (phase 1)
+
+page_now falls back to the render time in every page path, the activity record included; the driver stays strict (f0e48b9e75, c05cee3610).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-30T01:10:04+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: Heading sizes still differ between pages (phase 1)
+
+the local heading sizes are gone (f0e48b9e75).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-30T01:10:04+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: The bar's links move between pages (phase 1)
+
+one weight for every bar link (f0e48b9e75).

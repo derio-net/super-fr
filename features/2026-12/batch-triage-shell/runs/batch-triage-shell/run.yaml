@@ -311,7 +311,7 @@ steps:
         evidence:
           visual: triage-shell-one-frame:20:90189033766b,triage-shell-source-dates:8:b51dea97ba5c,triage-folds-remembered:10:c5e108301d96
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T00:28:12+00:00'
           ticket:
@@ -362,7 +362,7 @@ steps:
             code_tree: 7bdd09b3afe4353ad3942539bc7840a1e62ef5dba308e3f41f7e31f100c1fd10
             changes: []
             predecessor: bf7e2cd498d28f24824dbc4682069b54e5cf800d9a1d392480842daacc5d84cd
-            revision: 11f068192bb338e477b4acee343de551f96e6863b88ed710342ce23606e6924d
+            revision: 885f5e8cb9602b889ef451c07914facb746897e357728d63a622656dce44322a
             transitions:
             - predecessor: 97e1c0aaa8c4a767c2db5e2bf20248c8519e63a1579f77be72e047d44980292d
               event: fix-check
@@ -390,9 +390,27 @@ steps:
                 findings: p1-r3,p1-r5
                 opened: '2026-12-30T01:02:17.613660+00:00'
                 session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
+            - predecessor: 11f068192bb338e477b4acee343de551f96e6863b88ed710342ce23606e6924d
+              event: fix-checked
+              results:
+                round: '2'
+                checker: Phase1Check3
+                answers: p1-r3=fixed,p1-r5=fixed
+            receipt: 80b26c93741283dc6343b9f07c18738c5262f33958cbceaa389e19ff4a128fa0
+            results:
+              journal:plan: 757e7abefd7cb8d1293decca2e73195cf792d2fbef8760156678ad07ce62c295
             journaled: 12
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
+          returned: '2026-12-30T01:10:41+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: Phase1Review
+          visual: triage-shell-one-frame:19:6e5375b6c43e,triage-shell-source-dates:9:5f07402b71cb,triage-folds-remembered:10:c5e108301d96
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7
+          fix_checks: 1:Phase1Check:814296b5c974..f0e48b9e7524;2:Phase1Check3:f0e48b9e7524..c05cee3610e2
   journal-check:
     state: pending
   lens-review:
