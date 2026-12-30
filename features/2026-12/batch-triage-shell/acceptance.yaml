@@ -77,9 +77,19 @@ rows:
     origin:
     - spec:2026-12-batch-triage-shell#R5
     - spec:2026-12-batch-triage-shell#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_shell.py#test_each_page_names_its_sources_in_order_with_exact_utc_times
+      - super-fr:tests/unit/test_triage_shell.py#test_history_with_no_snapshot_says_never
+      - super-fr:tests/unit/test_triage_shell.py#test_a_ranking_is_a_date_and_a_missing_or_unreadable_time_is_plain_text
+      - super-fr:tests/unit/test_triage_shell.py#test_the_age_script_counts_from_a_fixed_clock
+      - super-fr:tests/unit/test_triage_shell.py#test_every_page_renders_a_collect_time_it_cannot_read_as_written
+      - super-fr:tests/unit/test_triage_page_writers.py#test_a_command_writes_its_page_from_facts_with_an_unreadable_collect_time
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_shell
+    status: ci
+    notes: Shipped by super-fr#2310. Exact UTC times on the server side, ages counted
+      in the browser.
     verify: candidate
     visual:
       states:
