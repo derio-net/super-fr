@@ -311,6 +311,7 @@ def drive_snapshot(
         queue_pending=pending,
         queue_removed=removed,
         refused_builds=reads.refused_builds if reads is not None else {},
+        enforcement_since=reads.enforcement_since if reads is not None else {},
     )
 
 

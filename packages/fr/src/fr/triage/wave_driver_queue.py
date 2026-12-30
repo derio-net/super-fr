@@ -595,7 +595,8 @@ class QueueMixin(DriverState):
         """Whether the forge enforces the merge queue's proof, asked once this pass for each
         repo with a pr-open batch whose evidence relies on it, and for no other (spec
         2026-12-batch-queue-delivery-evidence R7): a repo with no queue record yet too. A
-        repo collect skipped, or whose read failed for now, is `unread` and read again."""
+        repo collect skipped, or whose read failed for now, is `unread` and read again; since
+        when is kept in memory for `wave_queue._unread_warns`."""
         skipped = set(skip)
         relying = {repos[e.batch.id] for e in queue if e.batch.id in repos
                    and e.pr.cursor is not None and e.pr.cursor.queue_evidence}  # fmt: skip
@@ -616,6 +617,10 @@ class QueueMixin(DriverState):
                 out[repo] = read_enforcement(client, checkout, repo, facts.config_for(repo))
             if out[repo].state == "unread":
                 self._queue_again.add(repo)
+        was, now = self._told.enforcement_since, self.ports.now()
+        self._told.enforcement_since = {
+            r: was.get(r, now) for r, answer in out.items() if answer.state == "unread"
+        }
         return out
 
     def _unread_witness(self, repo: str, key: str, line: str) -> None:

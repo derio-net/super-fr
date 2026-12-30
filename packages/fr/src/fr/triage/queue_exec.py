@@ -1452,10 +1452,11 @@ def read_enforcement(
 ) -> Enforcement:
     """R1's facts for *repo*'s default branch as the driver and the board read them (spec
     2026-12-batch-queue-delivery-evidence R7), from the facts' collected *config* and
-    `required_names`: `proven`, `lapsed` with the fact, or `unread` with the cause of a read
-    that failed for now (the default branch, a protection read or a fetch of the tip behind
-    the gate set, a forge read). A failed read is never a disproved fact."""
+    `required_names`: `proven`, `lapsed` with the fact (a forge that cannot answer is one), or
+    `unread` with the cause of a read that failed for now (git, a protection read or a fetch
+    of the tip behind the gate set, a forge read). A failed read is never a disproved fact."""
     from fr.config.protection import ProtectionReadError, UncheckedTipError
+    from fr.git import GitUnavailableError
     from fr.queue_enforcement import config_lapse, unenforced
 
     if (lapsed := config_lapse(config)) is not None:  # no clone, no forge read
@@ -1468,8 +1469,14 @@ def read_enforcement(
     try:
         gates = required_names(client, checkout, repo, default)
         why = unenforced(client, repo, default, block, versioned, gates, default)
+    except UnsupportedForgeOperation as exc:
+        return Enforcement("lapsed", str(exc))
     except TriageError as exc:
-        unread = isinstance(exc.__cause__, ProtectionReadError | UncheckedTipError)
+        failed = (GitError, GitUnavailableError, ProtectionReadError, UncheckedTipError)
+        cause: BaseException | None = exc
+        while cause is not None and not isinstance(cause, failed):
+            cause = cause.__cause__
+        unread = cause is not None
         return Enforcement("unread" if unread else "lapsed", str(exc))
     except FORGE_ERRORS as exc:
         return Enforcement("unread", f"a forge read failed: {exc}")

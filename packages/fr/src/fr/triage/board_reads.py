@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,8 @@ class BoardReads:
     # repo -> whether the forge enforces the merge queue, as the driver reads it
     # (queue-delivery-evidence R7); a repo absent here reads `unread`
     enforcement: Mapping[str, Enforcement] = field(default_factory=dict)
+    # repo -> since when the driver could not read that, on the driver's own page
+    enforcement_since: Mapping[str, datetime] = field(default_factory=dict)
 
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
@@ -222,7 +225,8 @@ def read_board(
     holds = _holds(queued, facts, clone_of, notes)
     enforcement = _enforcement(queue, facts, forge_of, clone_of)
     return BoardReads(approvals, reruns, holds, notes.lines(), operators,
-                      dict(told.refused_builds), enforcement)  # fmt: skip
+                      dict(told.refused_builds), enforcement,
+                      dict(told.enforcement_since))  # fmt: skip
 
 
 def _enforcement(

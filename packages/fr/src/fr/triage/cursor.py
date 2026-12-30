@@ -112,14 +112,19 @@ def cursor_position(doc: object, branch: str) -> CursorPosition | None:
 
 def _relies_on_queue(steps: Mapping[str, Any]) -> bool:
     """Whether `deliver`'s `tests` evidence relies on the merge queue (spec
-    2026-12-batch-queue-delivery-evidence R7): `;landing=queue`, also inside a reuse."""
+    2026-12-batch-queue-delivery-evidence R7), or may: `;landing=queue`, also inside a reuse,
+    or a witness this fr cannot read, as a newer one may have written. A step with none (its
+    shape asks for no tests) relies on nothing."""
     from fr.run.witness import parse_witness
 
     units = _step(steps, DELIVER).get("units")
     for unit in units.values() if isinstance(units, Mapping) else ():
         evidence = unit.get("evidence") if isinstance(unit, Mapping) else None
         tests = evidence.get("tests") if isinstance(evidence, Mapping) else None
-        if isinstance(tests, str) and (parsed := parse_witness(tests)) is not None and parsed.queue:
+        if tests is None:
+            continue
+        parsed = parse_witness(tests) if isinstance(tests, str) else None
+        if parsed is None or parsed.queue:
             return True
     return False
 

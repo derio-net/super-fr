@@ -10,16 +10,18 @@ unapproved batch and a red one read as they do without it.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fr.queue_enforcement import Enforcement
-from fr.triage.approval import Unlabelled
+from fr.triage.approval import DriverVerdicts, Unlabelled
 from fr.triage.cursor import cursor_position, fold_positions
 from fr.triage.label_trust import Unread
 from fr.triage.model import CursorPosition, Facts
 from fr.triage.readiness import batch_readiness
-from fr.triage.wave_queue import QueueConfig, plan_queue
+from fr.triage.wave_queue import QueueConfig, SlotCheck, plan_queue, states
 
 from tests.unit.test_triage_readiness import HEAD, _batch, _live, _qs
 from tests.unit.test_wave_queue_planner import (
@@ -41,7 +43,7 @@ LAPSED = Enforcement("lapsed", "ruleset 7 lets 1 actor(s) bypass it")
 UNREAD = Enforcement("unread", "a forge read failed: HTTP 502")
 
 
-def _doc(tests: str) -> dict[str, Any]:
+def _doc(tests: Any) -> dict[str, Any]:
     unit = {"state": "done", "evidence": {"tests": tests}}
     deliver = {"state": "done", "units": {"step/deliver": unit}}
     return {"run": "r1", "branch": "feat/batch-b1", "cursor": "deliver",
@@ -60,10 +62,20 @@ def _doc(tests: str) -> dict[str, Any]:
         (f"reused:phase/1:{CURRENT}", False),
         ("log@0123456789ab;base=b;landing=queue;tree=t", True),
         ("log@0123456789ab;base=b;tree=t", False),
+        # p1b-r4: a form this fr cannot read, as a newer one may write, may rely on the queue
+        (QUEUE.replace(";tree=t", ";runs=3;tree=t"), True),
+        (f"reused:phase/1:{QUEUE};runs=3", True),
+        (CURRENT.replace(";tree=t", ";runs=3;tree=t"), True),
+        ({"ci": "a"}, True),
+        # what an older fr recorded reads
+        ("ci:" + "a" * 40 + "+unknown;tree=t", False),
+        ("full.log@0123456789ab", False),
+        ("ci", False),
+        (None, False),
     ],  # fmt: skip
 )
 def test_the_cursor_reads_queue_evidence_from_delivers_tests_evidence(
-    tests: str, relies: bool
+    tests: Any, relies: bool
 ) -> None:
     position = cursor_position(_doc(tests), "feat/batch-b1")
     assert position is not None and position.kind == "deliver-done"
@@ -141,6 +153,20 @@ def test_a_snapshot_nobody_filled_reads_unread() -> None:
     assert r.kind == "queue-unproven" and not r.admits and "not read" in r.verdict
 
 
+@pytest.mark.parametrize(("answer", "tone"), [(LAPSED, "tone-move"), (UNREAD, "tone-wait")])
+def test_the_queue_line_and_the_card_say_whose_move_a_hold_is(
+    answer: Enforcement, tone: str
+) -> None:
+    """p1b-r8: the queue line keeps what "it" is, and a lapse has the operator's colour."""
+    from fr.triage.kanban_render import _tone
+
+    qs = _relying(enforcement=answer)
+    assert _tone(batch_readiness(_batch(), qs)) == tone
+    line = states(qs)[_batch().id]
+    assert line.startswith("waiting: its evidence relies on the merge queue, and ")
+    assert answer.why in line
+
+
 @pytest.mark.parametrize("answer", [LAPSED, UNREAD])
 def test_an_unapproved_relying_batch_reads_as_today(answer: Enforcement) -> None:
     r = batch_readiness(_batch(), _relying(enforcement=answer, approved=None))
@@ -170,7 +196,8 @@ def _train_qs(answer: Enforcement, relies: set[str], **kw: Any) -> Any:
     record = _record(_open(), {"kind": "train_open", "at": "2026-11-20T10:00:00Z",
                                "members": [{"batch": "a"}, {"batch": "b"}], "base": MAIN},
                      _built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))  # fmt: skip
-    qs = _planner_qs([A, B], OPEN, records=(record,), config=QueueConfig(ci="push"), **kw)
+    qs = _planner_qs([A, B], OPEN, records=(record,), config=QueueConfig(ci="push"),
+                     slots={"s1": SlotCheck("green"), "s2": SlotCheck("green")}, **kw)  # fmt: skip
     cursors = {k: (h, replace_position(p, queue_evidence=k in relies), r)  # type: ignore[union-attr]
                for k, (h, p, r) in qs.cursors.items()}  # fmt: skip
     return replace(qs, cursors=cursors, enforcement=answer)
@@ -179,9 +206,24 @@ def _train_qs(answer: Enforcement, relies: set[str], **kw: Any) -> Any:
 def test_an_unread_answer_leaves_an_open_train_with_a_relying_member_as_it_is() -> None:
     plan = plan_queue(_train_qs(UNREAD, {"b"}))
     assert plan.train_waits
-    assert not [a for a in plan.actions if a.kind in ("queue-land", "queue-rebuild", "queue-end")]
-    warns = [a.detail for a in plan.actions if a.kind == "queue-warn" and "enforces" in a.detail]
-    assert len(warns) == 1 and "HTTP 502" in warns[0]
+    (warn,) = plan.actions  # green slots and all: it lands, rebuilds and ends nothing
+    assert warn.kind == "queue-warn" and "enforces" in warn.detail and "HTTP 502" in warn.detail
+    landed = plan_queue(_train_qs(PROVEN, {"b"}))
+    assert "queue-land" in [a.kind for a in landed.actions]
+
+
+def test_an_answer_unread_for_stall_hours_is_a_need_every_pass() -> None:
+    """p1b-r6: the escalation of an unread approval, from when the driver saw it first."""
+    qs = _train_qs(UNREAD, {"b"})
+    (warn,) = plan_queue(replace(qs, enforcement_since=qs.now)).actions
+    for hours in (4, 24 * 30):
+        late = replace(qs, now=qs.now + timedelta(hours=hours), enforcement_since=qs.now,
+                       warned=frozenset({warn.key}))  # fmt: skip
+        (need,) = plan_queue(late).actions
+        assert (need.kind, need.entries, need.batch) == ("queue-need", ("b",), "b")
+        assert "HTTP 502" in need.detail and "approved-fr label off b" in need.detail
+        recent = late.now - timedelta(hours=1)
+        assert plan_queue(replace(late, enforcement_since=recent)).actions == ()
 
 
 def test_the_unread_cause_is_said_once() -> None:
@@ -306,6 +348,52 @@ def test_a_gate_set_read_that_failed_for_now_is_unread(
     assert answer.state == ("lapsed" if cause == "other" else "unread")
 
 
+def _gate_read(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, error: Exception) -> Enforcement:
+    from fr.triage import queue_exec
+
+    def failed(*_: Any) -> list[str]:
+        raise error
+
+    monkeypatch.setattr(queue_exec, "required_names", failed)
+    return _read(tmp_path)
+
+
+def test_a_failed_git_read_of_the_gate_set_is_unread(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage.gitseam import GitError
+
+    answer = _gate_read(tmp_path, monkeypatch, GitError("git show failed: cannot fork"))
+    assert answer.state == "unread" and "cannot fork" in answer.why
+
+
+def test_git_that_could_not_answer_for_the_configuration_space_is_unread(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.git import GitUnavailableError
+    from fr.settings import SettingsError
+
+    def space(*_: Any) -> Any:
+        try:
+            raise GitUnavailableError("git timed out")
+        except GitUnavailableError as exc:
+            raise SettingsError(str(exc)) from exc
+
+    monkeypatch.setattr("fr.config.space.config_space", space)
+    answer = _read(tmp_path)
+    assert answer.state == "unread" and "timed out" in answer.why
+
+
+def test_a_forge_that_cannot_name_the_gate_set_has_lapsed(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.ghclient import UnsupportedForgeOperation
+
+    error = UnsupportedForgeOperation("required_check_names", "gitlab")
+    answer = _gate_read(tmp_path, monkeypatch, error)
+    assert answer.state == "lapsed" and "gitlab" in answer.why
+
+
 def test_an_unreadable_default_branch_is_unread() -> None:
     from fr.triage.errors import TriageError
     from fr.triage.queue_exec import read_enforcement
@@ -325,6 +413,9 @@ class _Driver:
         self._queue_again: set[str] = set()
         self.reads: list[str] = []
         self.checkout, self.forge = checkout, client
+        self._told = DriverVerdicts()
+        self.time = datetime(2026, 12, 1, tzinfo=UTC)
+        self.ports = SimpleNamespace(now=lambda: self.time)
 
     def _fetched_reader(self, repo: str) -> Any:
         self.reads.append(repo)
@@ -367,6 +458,29 @@ def test_the_driver_asks_once_per_repo_and_never_without_a_relying_batch(tmp_pat
     skipped = QueueMixin._enforcement_reads(driver, _Facts(), two, repos, (REPO,))  # type: ignore[arg-type]
     assert skipped[REPO] == Enforcement("unread", "collect did not read it this pass")
     assert driver.reads == [REPO]  # a skipped repo is not read
+
+
+def test_the_driver_remembers_since_when_the_answer_is_unread(tmp_path: Any) -> None:
+    """p1b-r6: the first pass that could not read it, whatever each read then said; a pass
+    that read it, or that relies on nothing, starts afresh."""
+    from fr.gh import GhError
+    from fr.triage.gitseam import Checkout
+
+    from tests.unit.test_queue_ci_evidence import world
+
+    w = world(tmp_path)
+    driver = _Driver(Checkout(w.root), w.client)
+    rules, start = w.client.branch_rule_replies, driver.time  # type: ignore[attr-defined]
+    relying, repos = [_entry(RELYING)], {"b1": REPO}
+    for hour in (0, 1):
+        driver.time = start + timedelta(hours=hour)
+        down = {(REPO, "main"): GhError(f"HTTP 50{hour}")}
+        w.client.branch_rule_replies = down  # type: ignore[attr-defined]
+        assert _reads(driver, _Facts(), relying, repos)[REPO].state == "unread"
+        assert driver._told.enforcement_since == {REPO: start}
+    w.client.branch_rule_replies = rules  # type: ignore[attr-defined]
+    assert _reads(driver, _Facts(), relying, repos)[REPO].state == "proven"
+    assert driver._told.enforcement_since == {}
 
 
 def test_an_offline_board_holds_a_relying_batch() -> None:
@@ -449,3 +563,17 @@ def test_the_pass_and_the_merge_command_say_the_reason_and_the_next_move(
     refused = merge_refusal(["a"], got)
     assert refused.startswith("not ready: a: ") and said in refused and move in refused
     assert "a" in drive_pass(replace(snap, queue_enforcement={DRIVE_REPO: PROVEN})).ready
+
+
+def test_the_drivers_board_says_since_when_the_answer_is_unread() -> None:
+    """p1b-r6: the page the driver writes shows the Need it raised, from its own memory."""
+    from tests.unit.test_triage_board_reads import _read, _world
+    from tests.unit.triage_board_fixtures import DELIVERED
+    from tests.unit.triage_board_fixtures import REPO as BOARD_REPO
+
+    told, since = DriverVerdicts(), datetime(2026, 12, 1, tzinfo=UTC)
+    told.enforcement_since = {BOARD_REPO: since}
+    relying = {**DELIVERED["cursor"], "queue_evidence": True}
+    reads, _, _ = _read(*_world(cursor=relying), told=told)
+    assert reads.enforcement[BOARD_REPO].state == "unread"
+    assert reads.enforcement_since == {BOARD_REPO: since}

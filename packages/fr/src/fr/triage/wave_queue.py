@@ -27,6 +27,7 @@ from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided, undecided
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import conflict_decision, red_decision
+from fr.triage.label_trust import Unread
 from fr.triage.model import (
     ApprovalEvent,
     Batch,
@@ -281,6 +282,7 @@ class QueueSnapshot:
     # queue-delivery-evidence R7: whether this pass proved the forge enforces the queue's
     # proof; a batch whose evidence relies on it is admitted only when `proven`
     enforcement: Enforcement = field(default_factory=Enforcement)
+    enforcement_since: datetime | None = None  # when the driver first saw it `unread`
 
 
 @dataclass(frozen=True)
@@ -991,37 +993,43 @@ def _unread_warns(
     qs: QueueSnapshot, record: QueueRecord, members: Sequence[str]
 ) -> list[QueueAction]:
     """Why the train of *members* waits (`_unread_train`) and what lets it go on: said once per
-    member and cause, and a Need on every pass after `stall_hours`. For a cause no later read can
-    change they count from the later of the train's last build and the member's last push (as
-    `queue_handback._unread`); for any other, from when the driver first saw it (`Unread.since`,
-    in memory: a restarted driver counts again), so one failed read asks for nobody."""
+    member (or, for the enforcement read, per repo) and cause, and a Need on every pass after
+    `stall_hours`. For a cause no later read can change they count from the later of the train's
+    last build and the member's last push (as `queue_handback._unread`); for any other, from
+    when the driver first saw it (`Unread.since`, in memory: a restarted driver counts again),
+    so one failed read asks for nobody."""
     built = [e.at for e in record.events if isinstance(e, QueueTrainOpenEvent | QueueBuiltEvent)]
     batches = {b.id for b in qs.batches}
-    out: list[QueueAction] = []
-    relying = _enforcement_unread(qs, members)
-    said = f"queue-enforcement\0{qs.repo}\0{qs.enforcement.why}"
-    if relying and said not in qs.warned:  # said once per cause, as an unread label is
-        line = (f"the train {', '.join(members)} waits as it is: {', '.join(relying)} relies "
-                f"on the merge queue, and whether the forge enforces it is unknown "
-                f"({qs.enforcement.why}). The next pass reads it again.")  # fmt: skip
-        out.append(QueueAction("queue-warn", qs.repo, line, key=said))
+    waits: list[tuple[tuple[str, ...], str, Unread, str, str]] = []
+    if relying := _enforcement_unread(qs, members):
+        named = ", ".join(relying)
+        waits.append((
+            relying, "queue-enforcement", Unread(qs.enforcement.why, since=qs.enforcement_since),
+            f"the evidence of {named} relies on the merge queue, and whether the forge enforces "
+            f"it is unknown ({qs.enforcement.why}). ",
+            "Clear that cause, or take the "
+            f"{APPROVED_FR.name} label off {named} to let the train go on without it"))  # fmt: skip
     for key in members:
         cause = undecided(qs.approvals.get(key))
         if cause is None:
             continue
-        told = (f"whether {key} is still approved cannot be told: {cause.why}. "
-                + ("No later pass can tell it. " if cause.lasting else ""))  # fmt: skip
-        remedy = ("To let the train go on without it, take the "
-                  f"{APPROVED_FR.name} label off {key}")  # fmt: skip
-        train = f"the train {', '.join(members)}"
-        times = (max(built, default=None), qs.head_changed.get(key))
+        waits.append((
+            (key,), f"queue-unread\0{key}", cause,
+            f"whether {key} is still approved cannot be told: {cause.why}. "
+            + ("No later pass can tell it. " if cause.lasting else ""),
+            f"To let the train go on without it, take the {APPROVED_FR.name} label off {key}",
+        ))  # fmt: skip
+    train = f"the train {', '.join(members)}"
+    out: list[QueueAction] = []
+    for entries, what, cause, told, remedy in waits:
+        only = entries[0] if len(entries) == 1 and entries[0] in batches else ""
+        times = (max(built, default=None), *(qs.head_changed.get(k) for k in entries))
         start = max((t for t in times if t), default=None) if cause.lasting else cause.since
         if start is not None and qs.now - start >= timedelta(hours=qs.config.stall_hours):
             out.append(QueueAction(
                 "queue-need", qs.repo, f"{train} has not moved for {qs.config.stall_hours} h: "
-                f"{told}{remedy}", entries=(key,),
-                batch=key if key in batches else ""))  # fmt: skip
-        elif (warned := f"queue-unread\0{qs.repo}\0{key}\0{cause.key}") not in qs.warned:
+                f"{told}{remedy}", entries=entries, batch=only))  # fmt: skip
+        elif (warned := f"{what}\0{qs.repo}\0{cause.key}") not in qs.warned:
             again = "" if cause.lasting else "The next pass reads it again. "
             out.append(QueueAction("queue-warn", qs.repo, f"{train} waits as it is: {told}{again}"
                                    f"{remedy}", key=warned))  # fmt: skip
@@ -1659,7 +1667,9 @@ def _verdict_state(r: Readiness, pr: LivePr) -> str:
         return f"waiting: not delivered: {r.reason}"
     if kind == "ci-running":
         return "waiting: CI running"
-    if kind in ("queue-held", "other-base", "approval-unread", "queue-unproven"):
+    if kind == "queue-unproven":
+        return f"waiting: its evidence relies on the merge queue, and {r.reason}"
+    if kind in ("queue-held", "other-base", "approval-unread"):
         return f"waiting: {r.reason}"
     return "ready" if r.admits else "waiting: not admitted"
 

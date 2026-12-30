@@ -359,6 +359,7 @@ class Snapshot:
     wave_queues: Mapping[str, QueueConfig] = field(default_factory=dict)
     queue_records: tuple[QueueRecord, ...] = ()
     queue_enforcement: Mapping[str, Enforcement] = field(default_factory=dict)  # R7 per repo
+    enforcement_since: Mapping[str, datetime] = field(default_factory=dict)  # `unread` since
     queue_slots: Mapping[str, SlotCheck] = field(default_factory=dict)
     # Each queue repo's default branch name: an entry based on any other is refused.
     queue_defaults: Mapping[str, str] = field(default_factory=dict)
@@ -978,6 +979,7 @@ def queue_snapshot(
         final_envs=snap.final_envs.get(repo), envs_unread=snap.envs_unread.get(repo, ""),
         refused_build=snap.refused_builds.get(repo),
         enforcement=snap.queue_enforcement.get(repo, Enforcement()),
+        enforcement_since=snap.enforcement_since.get(repo),
     )  # fmt: skip
 
 

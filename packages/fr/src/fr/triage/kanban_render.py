@@ -335,6 +335,8 @@ _BAD = frozenset(
     {"ci-red", "conflicting", "approval-voided", "refused", "other-base", "queue-held"}
 )
 _MOVE = frozenset({"ready-for-approval", "gate-held"})
+_MOVE_IF_THEIRS = "queue-unproven"
+"""A lapse is the operator's move; a failed read is the driver's, which only waits."""
 _OK = frozenset({"merges-next", "queued-behind"})
 
 
@@ -345,7 +347,8 @@ def _tone(r: Readiness) -> str:
         return "tone-ok"
     if r.kind in _BAD:
         return "tone-bad"
-    return "tone-move" if r.kind in _MOVE else "tone-wait"
+    theirs = r.kind == _MOVE_IF_THEIRS and r.facts.whose_move == "the operator"
+    return "tone-move" if r.kind in _MOVE or theirs else "tone-wait"
 
 
 def _verdict(r: Readiness) -> str:

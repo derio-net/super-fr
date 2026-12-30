@@ -241,11 +241,13 @@ class Told:
 
 class DriverVerdicts(dict[tuple[str, str], Told]):
     """What the driver's own pages show of its memory: (repo, entry key) -> what it decided, and
-    in *refused_builds* repo -> the build its queue is refused."""
+    in *refused_builds* repo -> the build its queue is refused, and in *enforcement_since* repo ->
+    when it first could not read whether the forge enforces the queue (since it last could)."""
 
     def __init__(self) -> None:
         super().__init__()
         self.refused_builds: dict[str, RefusedBuild] = {}
+        self.enforcement_since: dict[str, datetime] = {}
 
 
 def undecided_why(verdict: ApprovalVerdict | None) -> str:
