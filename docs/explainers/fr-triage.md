@@ -331,6 +331,10 @@ prerequisite covers the warning;
 an earlier wave alone does not. This advice does not schedule work, change readiness or
 replace the independent rules for closing a parent.
 
+A binding prerequisite in another chart, as the index discloses it, counts as a need too.
+When the index has no issue for it, the warning says it cannot be judged. Facts keep these
+from schema 28; recollect if yours predate it.
+
 You triage open pull requests in the same loop. Each carries an intent anchor, the thing
 that says what the PR is for: the issue it closes, a spec, a debug journal, or none. You mark
 it `delivers`, `partial`, `drift` or `unanchored` with one line. It is shallow by design: never a code review.

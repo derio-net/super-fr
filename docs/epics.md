@@ -339,6 +339,30 @@ each commit lands on `fr` immediately.
   reads the parent and compares GitHub's child list, not each child issue. On GitLab
   and Gitea it does not inspect the children's `Part of` lines.
 
+**Relationships in the index.** When the chart has rows in `## Relationships`, the index
+adds a `Relationships` section after the open questions. It shows a row only when its target
+chart has a parent issue, and then by number: the kind, `From`, the target's parent issue, the
+child and its issue (or `no issue yet`), the reason, and for `needs` whether it is a
+prerequisite or a suggestion. A `related` issue is shown by its number. Rows to charts with no
+parent issue are one count, such as `2 relationships to charts with no issue, 1 of them a
+prerequisite`. Their slug, title, child and reason appear nowhere in the block.
+
+The machine line then carries `links`, one entry per row: `id`, `kind`, `from` (an `S<n>` or
+null), `binding`, and the target as the text shows it, `epic` (the parent issue), `child` and
+`issue`. A row the index does not show keeps its `id`, `kind`, `from` and `binding`, with all
+three targets null, so a reader never takes a hidden prerequisite as free. A chart with no
+rows renders exactly as before.
+
+This keeps unpublished charts out of the issue tracker and out of collected facts. It does
+not make them private: under `repo` and quiet, everyone who can read the repository can read
+every chart, under quiet on the `fr` branch. Your own text (the brief, decisions, a `Why`) is
+published as written, so keep the names of unpublished charts out of it, and read the render
+before you publish.
+
+An fr older than this one reads an index with `links` as invalid. Upgrade fr wherever
+issues are read, such as a triage collector, before you publish a chart that has
+relationships.
+
 Write your own notes outside `<!-- fr-epic:payments-rework -->` and `<!-- /fr-epic -->`.
 fr retains them. `check` compares only the block against the checkout and the file on
 the last-fetched default branch (under quiet, fr fetches the `fr` branch).
@@ -350,6 +374,14 @@ with that commit, and `publish` previews the refresh. fr looks only at the histo
 version you publish. That is the fetched `fr` branch under quiet and your branch under
 `repo`. A block put back to an earlier saved version by hand counts too. Under `repo`, commit
 every version before you publish it, or a later refresh cannot recognize it.
+
+**Refresh after a related chart changes.** The index shows the issue numbers of other
+charts, so it falls behind when one of them is published or a target child gets its issue.
+fr renders each version with the numbers the block itself shows, as long as each target
+chart still holds them, or the child had no issue yet. `check` then reports `index-behind`,
+saying that the index holds an older issue number of a related chart, and `publish`
+refreshes it. A number in the block that the target chart does not hold is an edit, and
+drift.
 
 **Drift.** Any other block is refused, and `--yes` does not override that. The
 likely causes are:
@@ -432,6 +464,12 @@ needs another open issue, the board warns unless the batch explicitly comes
 `after` a batch containing that issue. An earlier wave alone does not count.
 The warning never schedules work, and `after` does not make an open need
 ready.
+
+A binding prerequisite in another chart counts too, as the index shows it: the warning names
+it while its issue is open. A suggestion never warns. When the index has no issue for it,
+because the target chart is not published or the child has no issue yet, the warning says
+that a prerequisite in another chart cannot be judged from the index. Facts keep an index's
+`links` from schema 28. Older facts hold none, so recollect after upgrading.
 
 ## The commands
 
