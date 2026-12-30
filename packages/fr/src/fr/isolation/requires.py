@@ -283,20 +283,24 @@ class StartRefusedError(RequiresError):
         )
 
 
-def _origin_default(root: Path, run: Runner) -> str | None:
-    """The name of origin's default branch: `origin/HEAD` when the clone knows it, else
-    origin's own answer (`ls-remote --symref`, bounded), else None. Asking origin, not
-    guessing, keeps the printed fetch from naming a branch origin does not have."""
+def _known_default(root: Path, run: Runner) -> str | None:
+    """The default branch this clone's `origin/HEAD` names, which may be out of date."""
     sym = _git(run, root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     name = (sym.stdout or "").strip()
-    if sym.returncode == 0 and name.startswith("origin/"):
-        return name.removeprefix("origin/")
+    known = sym.returncode == 0 and name.startswith("origin/")
+    return name.removeprefix("origin/") if known else None
+
+
+def _origin_default(root: Path, run: Runner) -> str | None:
+    """The name of origin's default branch: origin's own answer (`ls-remote --symref`,
+    bounded), since it may have been renamed; what the clone knows only when origin does
+    not answer; else None."""
     res = run_network(run, root, ["git", "ls-remote", "--symref", "origin", "HEAD"])
     for line in (res.stdout or "").splitlines() if res.returncode == 0 else []:
         ref, _, head = line.partition("\t")
         if head == "HEAD" and ref.startswith("ref: refs/heads/"):
             return ref.removeprefix("ref: refs/heads/")
-    return None
+    return _known_default(root, run)
 
 
 def _merge(where: str, ref: str) -> str:
@@ -339,8 +343,12 @@ def _steps(
     fetch = f"`git -C {r} fetch{deepen} origin {spec}`"
     if kind == "new":  # a fetch again needs no --unshallow: the first one made it whole
         checks = " or ".join(f"`git -C {r} merge-base --is-ancestor {sha} {ref}`" for sha in shas)
+        # a `--no-fetch` rerun takes the name from the clone, so the clone must know it
+        known = _known_default(root, run) == default
+        tell = [] if known else [f"`git -C {r} remote set-head origin {shlex.quote(default)}`"]
         return [
             fetch,
+            *tell,
             f"if {ref} still lacks a landing, which {checks} shows by exiting non-zero, wait "
             "until origin's default branch holds every landing, then "
             f"`git -C {r} fetch origin {spec}`",

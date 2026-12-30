@@ -257,6 +257,41 @@ def test_each_printed_recovery_ends_in_an_accepted_start(
     _accepted(res, w, land, external)
 
 
+def _rename_default(w: World) -> None:
+    for where in (w.origin, w.upstream):  # a bare repository's HEAD follows the rename
+        _git(where, "branch", "-m", "main", "trunk")
+
+
+def test_a_default_branch_origin_renamed_is_fetched_by_its_new_name(tmp_path: Path) -> None:
+    w = _world(tmp_path, "full")  # its origin/HEAD says main
+    argv = _argv("up", w)
+    assert _invoke(argv).exit_code == 0
+    _rename_default(w)
+    land = _commit_landing(w)
+    _git(w.upstream, "push", "-q", "origin", "trunk")
+    requires.record(w.clone, "feat/x", [Landing(land, "batch-1")])
+
+    res = _follow(_refused(_invoke(argv)), argv)
+
+    _accepted(res, w, land, external=False)
+
+
+@pytest.mark.parametrize("clone", ["full", "single"])  # origin/HEAD out of date, and unset
+def test_a_no_fetch_rerun_finds_a_default_branch_not_called_main(
+    clone: str, tmp_path: Path
+) -> None:
+    w = _world(tmp_path, clone)
+    _rename_default(w)
+    land = _commit_landing(w)
+    requires.record(w.clone, "feat/x", [Landing(land, "batch-1")])
+    argv = _argv("up", w, "--no-fetch")
+
+    text = _refused(_invoke(argv))
+    res = _follow(text, argv, land=lambda: _git(w.upstream, "push", "-q", "origin", "trunk"))
+
+    _accepted(res, w, land, external=False)
+
+
 def test_a_merge_that_stops_is_resolved_where_the_message_says(tmp_path: Path) -> None:
     w = _world(tmp_path, "full")
     _git(w.clone, "switch", "-q", "-c", "feat/x")

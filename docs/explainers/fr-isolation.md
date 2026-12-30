@@ -191,8 +191,8 @@ way out, as numbered steps of one command each. Run them in order.
 
 The first step fetches origin's default branch by name, with an explicit refspec, so it
 works in a `--single-branch` clone of another branch too. In a shallow clone it adds
-`--unshallow`. fr takes the name from `origin/HEAD`, or else asks origin with
-`git ls-remote --symref origin HEAD`. When neither answers, the message says so in words
+`--unshallow`. fr asks origin for the name with `git ls-remote --symref origin HEAD`, or
+else takes it from the clone's `origin/HEAD`. When neither answers, the message says so in words
 and prints no fetch. The next steps depend on where the start was found:
 
 - for a workspace, merge origin's default branch in the workspace;
@@ -201,7 +201,9 @@ and prints no fetch. The next steps depend on where the start was found:
   the local branch from `origin/<b>`. Merge origin's default branch there, then remove that
   worktree;
 - for a new branch, if origin's default branch still lacks a landing, wait until it holds
-  every landing, then fetch again with the command the message prints;
+  every landing, then fetch again with the command the message prints. When the clone does
+  not know the branch's current name, a step before that records it, so a `--no-fetch`
+  rerun finds the branch too;
 - in external mode, merge origin's default branch into the checkout. When the checkout is
   on another branch, first switch to the branch, or make it with `git switch -c` when it
   does not exist yet, so `fr isolation up` and `fr run start` both find it.
@@ -212,8 +214,7 @@ and commit. The last step is to run the same command again. For `fr isolation up
 command keeps its other options, such as `--repo` and `--stealth`. If the refused `up` had
 a `--base` that lacks a landing, run it without that `--base`, or with one that holds them.
 For `fr run start`, the record in this clone does the same, so it is just the same
-command. After the first step, a `--no-fetch` rerun finds the fetched branch. Nothing
-printed deletes a branch or a workspace or writes to origin. A landing recorded by mistake
+command. Nothing printed deletes a branch or a workspace or writes to origin. A landing recorded by mistake
 comes out alone with the `git config --local --unset-all branch.<b>.fr-requires '^<commit>'`
 command the message prints for it.
 
