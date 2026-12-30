@@ -18,6 +18,7 @@ collects no failure.
 from __future__ import annotations
 
 import datetime as _dt
+import re
 import sys
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -76,11 +77,22 @@ def _now() -> str:
     return _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _walks(lo: LoadedOp, ev: OpEvidence | None) -> bool:
-    """Whether *ev* closes *lo* as DONE by a record that counts: an N/A op walks no row."""
+def closed_as(lo: LoadedOp, ev: OpEvidence | None) -> str | None:
+    """`DONE` or `N/A` when *ev* closes *lo* by a record that counts, else None."""
     from fr.ops.evidence import recorded_close
 
-    return ev is not None and (recorded_close(lo, ev) or "").startswith("DONE")
+    label = recorded_close(lo, ev) if ev is not None else None
+    return None if label is None else label.split(" ", 1)[0]
+
+
+_CITED = re.compile(r"([^\s,()]+) \(([^\s,()]+)\)")
+
+
+def cited(walk: Walk) -> list[tuple[str, str]]:
+    """The `(op, entry id)` pairs a passing walk an op wrote names; `[]` for any other."""
+    if walk.outcome != "pass" or not op_walk(walk):
+        return []
+    return _CITED.findall(walk.evidence[len(OPS_EVIDENCE) :])
 
 
 def walker(lo: LoadedOp, ev: OpEvidence) -> tuple[str, str]:
@@ -105,9 +117,10 @@ class OpRows:
 
     root: Path
     run: RunState
-    feature: str | None
-    """The fragment a merged row's amendment goes to: the run's spec; None for a debug run,
-    whose own feature's fragment the writer finds."""
+    features: Mapping[str, str | None]
+    """Per row, the feature whose fragment a merged row's amendment goes to: the run's spec;
+    for a debug run the one fragment of its branch that amends the row (`_amending_fragment`),
+    None when none does (a row still pending moves in place)."""
     owed: Mapping[str, OwedRow]
     """Every pre-merge, operator-driven row of the run, by id, with its effective strategy."""
     namers: Mapping[str, tuple[LoadedOp, ...]]
@@ -128,12 +141,29 @@ class OpRows:
             raise RowWalkError(f"the acceptance rows cannot be read: {exc}") from exc
 
     def _writes(self, items: Sequence[AcceptanceItem]) -> tuple[dict[Path, str], list[str]]:
+        from fr.acceptance.amend import NO_FEATURE
         from fr.record.apply import RecordRefusedError, acceptance_writes
 
-        try:
-            return acceptance_writes(self.root, items, feature=self.feature)
-        except RecordRefusedError as exc:
-            raise RowWalkError(f"the walk cannot be written: {exc}") from exc
+        writes: dict[Path, str] = {}
+        lines: list[str] = []
+        for feature in dict.fromkeys(self.features.get(i.id) for i in items):
+            mine = [i for i in items if self.features.get(i.id) == feature]
+            try:
+                got, said = acceptance_writes(self.root, mine, feature=feature)
+            except RecordRefusedError as exc:
+                hint = ""
+                if NO_FEATURE in str(exc):
+                    hint = (
+                        f"; row(s) {', '.join(i.id for i in mine)} merged with another feature "
+                        "and no fragment of this branch amends them: amend each in this "
+                        "branch's own fragment first (`fr acceptance amend --id <row> --op "
+                        "set-status --status walk-owed --notes '<why>' --why '<why>' --feature "
+                        "<this branch's spec slug>`), then run this again"
+                    )
+                raise RowWalkError(f"the walk cannot be written: {exc}{hint}") from exc
+            writes.update(got)
+            lines += said
+        return writes, lines
 
     def check(self) -> None:
         """R10 step 1: every named row is readable and its fragment holds no uncommitted
@@ -178,13 +208,21 @@ class OpRows:
         for rid in sorted(set(row_ids) & set(self.namers)):
             row, strategy = rows[rid], self.owed[rid].strategy
             evs = [(lo, latest(lo)) for lo in self.namers[rid]]
-            if all(_walks(lo, ev) for lo, ev in evs):
-                closed = [(lo, ev) for lo, ev in evs if ev is not None]
-                named = ", ".join(f"{lo.op.id} ({ev.entry_id})" for lo, ev in closed)
+            states = [closed_as(lo, ev) for lo, ev in evs]
+            # every op naming it closed, and one at least DONE (R10): an op that does not
+            # apply here is closed, and walks nothing by itself
+            if all(states) and "DONE" in states:
+                done = [(lo, ev) for (lo, ev), s in zip(evs, states, strict=True)
+                        if s == "DONE" and ev is not None]  # fmt: skip
+                named = ", ".join(f"{lo.op.id} ({ev.entry_id})" for lo, ev in done)
                 evidence = OPS_EVIDENCE + named
                 if any(w.outcome == "pass" and w.evidence == evidence for w in row.walks):
                     continue
-                lo, ev = max(closed, key=lambda pair: _stamp(pair[1]))
+                # the walker is the closer of a harness the row still owes (R11), the last
+                # closer only when none names one
+                owed = set(owed_harnesses(row)) if row.harnesses else set()
+                pool = [(lo, ev) for lo, ev in done if walker(lo, ev)[0] in owed] or done
+                lo, ev = max(pool, key=lambda pair: _stamp(pair[1]))
                 harness, model = walker(lo, ev)
                 walk = Walk(strategy=strategy, harness=harness, model=model, outcome="pass",
                             at=at, evidence=evidence)  # fmt: skip
@@ -288,6 +326,51 @@ def resolve(
         rid: tuple(lo for lo in ops if lo.op.phase == "pre-merge" and rid in lo.op.rows)
         for rid in sorted(named)
     }
-    rows = OpRows(source.root, run, _feature(run), owed, namers, evidence)
+    feature = _feature(run)
+    features = {
+        rid: feature if feature is not None else _amending_fragment(source.root, rid)
+        for rid in namers
+    }
+    rows = OpRows(source.root, run, features, owed, namers, evidence)
     rows.check()
     return rows
+
+
+def _amending_fragment(root: Path, rid: str) -> str | None:
+    """The feature of the one acceptance fragment this branch added or changed that amends
+    row *rid*: where a debug run, which names no spec, amends a merged row (R7, R10). None
+    under quiet and stealth (the branch's own feature takes it) and when no such fragment
+    exists or no default ref says what merged. Raises `RowWalkError` when several do."""
+    from fr.acceptance.fragment import parse_fragment
+    from fr.acceptance.model import AcceptanceError
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import outside_repo
+    from fr.git import GitUnavailableError, git_answer, remote_default_ref
+
+    if outside_repo(root) is not None:
+        return None
+    folder = layout_for(root, read_only=True).path("acceptance-fragment")
+    default = remote_default_ref(root)
+    if not isinstance(default, str):
+        return None  # no default ref: no row is merged here, so each moves in place
+    found: list[str] = []
+    try:
+        top = Path(git_answer(root, "rev-parse", "--show-toplevel").stdout.strip())
+        for path in sorted(folder.glob("*.yaml")):
+            text = path.read_text()
+            frag = parse_fragment(text, source=path.name)
+            if not any(a.row == rid for a in frag.amendments):
+                continue
+            rel = path.resolve().relative_to(top.resolve()).as_posix()
+            shown = git_answer(root, "show", f"{default}:{rel}")
+            if shown.returncode == 0 and shown.stdout == text:
+                continue  # as the default branch holds it: another feature's amendment
+            found.append(frag.feature)
+    except (AcceptanceError, GitUnavailableError, OSError, ValueError) as exc:
+        raise RowWalkError(f"the fragments that amend row {rid} cannot be read: {exc}") from exc
+    if len(found) > 1:
+        raise RowWalkError(
+            f"row {rid} is amended in several fragments of this branch ({', '.join(found)}), "
+            "so where its walk goes cannot be told: keep its amendments in one"
+        )
+    return found[0] if found else None

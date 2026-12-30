@@ -175,7 +175,9 @@ def _derive(
         pre = [
             *pre_merge_op_items(repo_root, run, exclude_op_entries=exclude_op_entries),
             # spec 2026-12-batch-premerge-ops-coverage R14: the rows its ops name
-            *pre_merge_row_items(repo_root, run, exclude_walks=exclude_walks),
+            *pre_merge_row_items(
+                repo_root, run, exclude_walks=exclude_walks, exclude_op_entries=exclude_op_entries
+            ),  # fmt: skip
         ]
         pre_items = tuple(DodItem(i.what, i.discharged, i.why) for i in pre if i.what not in listed)
         groups.insert(0, DodGroup(f"gate:{PRE_MERGE_GATE}", pre_items))

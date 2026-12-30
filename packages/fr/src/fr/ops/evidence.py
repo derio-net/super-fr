@@ -108,6 +108,16 @@ def fold(entries: Iterable[JournalEntry]) -> dict[str, OpEvidence]:
     return dict(found)
 
 
+def history(entries: Iterable[JournalEntry]) -> dict[str, list[OpEvidence]]:
+    """Op id -> every entry of it, oldest first, ordered as `fold` orders them."""
+    found = [e for e in (_evidence(entry) for entry in entries) if e is not None]
+    found.sort(key=lambda pair: journal_stamp_as_utc(pair[1].created))
+    out: dict[str, list[OpEvidence]] = {}
+    for op, ev in found:
+        out.setdefault(op, []).append(ev)
+    return out
+
+
 def recorded_close(lo: LoadedOp, ev: OpEvidence | None) -> str | None:
     """The DONE/N/A label the RECORDED evidence alone gives `lo`, or `None` when nothing
         recorded closes it. Runs no probe (R13, R14): a legacy `status:` closes the op; an
@@ -168,6 +178,17 @@ class JournalEvidence:
         self.plan_slug = plan_slug
         self._plan: dict[str, OpEvidence] | None = None
         self._every: dict[str, OpEvidence] | None = None
+        self._history: dict[str, list[OpEvidence]] | None = None
+
+    def _files(self) -> Sequence[Path]:
+        found = self.journals
+        return journal_files(self.repo_root, "plan", self.plan_slug) if found is None else found
+
+    def history(self, op_id: str) -> list[OpEvidence]:
+        """Every entry of the plan op *op_id*, oldest first (`history`)."""
+        if self._history is None:
+            self._history = history(e for path in self._files() for e in entries_at(path))
+        return self._history.get(op_id, [])
 
     def latest(self, op_id: str, *, runbook: bool) -> OpEvidence | None:
         if runbook:
@@ -177,10 +198,7 @@ class JournalEvidence:
                 )
             return self._every.get(op_id)
         if self._plan is None:
-            found = self.journals
-            if found is None:
-                found = journal_files(self.repo_root, "plan", self.plan_slug)
-            self._plan = fold(e for path in found for e in entries_at(path))
+            self._plan = fold(e for path in self._files() for e in entries_at(path))
         return self._plan.get(op_id)
 
 

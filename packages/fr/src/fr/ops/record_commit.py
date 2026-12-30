@@ -138,12 +138,13 @@ class Recording:
 
     def walks(self, write: Callable[[], list[Path]], what: str) -> None:
         """Run *write*, which writes the walks an op closed earlier still owes (R13), and commit
-        them as a record is."""
+        them as a record is: never over a journal that already had uncommitted changes."""
+        held = self._dirty_now()
         written = write()
         if not written:
             return
         self._walked += [p for p in written if p not in self._walked]
-        self._commit(_Named(f"walk-{what}"), held=False, phase=None)
+        self._commit(_Named(f"walk-{what}"), held=held, phase=None)
 
     def _commit(self, entry: Any, *, held: bool, phase: str | None) -> None:
         from fr.artifacts.commit import StealthPushError

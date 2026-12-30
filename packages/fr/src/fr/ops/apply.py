@@ -258,6 +258,7 @@ def apply_ops(
     known: set[str] | None = None,
     outside: Sequence[LoadedOp] = (),
     settle: Callable[[LoadedOp], list[str]] | None = None,
+    again: bool = False,
 ) -> ApplyResult:
     """Apply `ops` in dependency order, stopping at the first failure. Raises
     `OrderError` (cycle / unknown need) before anything runs, `ApplyRefused` when a
@@ -265,7 +266,9 @@ def apply_ops(
     to run. `outside` are ops the selection needs but does not include: each must
     already be DONE or N/A. *settle*: for an op already closed by its record, the walks of
     the rows it names that its closure still owes, written with no apply run (spec
-    2026-12-batch-premerge-ops-coverage R13); the lines it returns say so."""
+    2026-12-batch-premerge-ops-coverage R13); the lines it returns say so. *again*: an op its
+    check closes is recorded again, as a new entry (the DevOps stage, whose earlier record of
+    it the PR head or the artifact pin carries, R14)."""
     ordered = order(list(ops), known=known)
     result = ApplyResult()
 
@@ -317,7 +320,10 @@ def apply_ops(
         op = lo.op
         row = row_of(lo)
         if row.state in ("DONE", "N/A"):
-            if recorded_close(lo, journal.latest(op.id, runbook=lo.runbook)) is None:
+            if again and row.how == "checked":
+                keep(op=op.id, result="done", phase=op.phase, reason=FOUND_DONE)
+                step(op.id, "skipped", f"{op.id}: {row.label} — checked again; recorded it")
+            elif recorded_close(lo, journal.latest(op.id, runbook=lo.runbook)) is None:
                 # R7: record the closure observed, once; a rerun then writes nothing.
                 if row.state == "DONE":
                     keep(op=op.id, result="done", phase=op.phase, reason=FOUND_DONE)

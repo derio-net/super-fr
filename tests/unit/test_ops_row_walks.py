@@ -369,3 +369,128 @@ def test_a_debug_runs_op_walks_the_row_its_feature_adds(
     (walk,) = row["walks"]
     assert walk["evidence"] == "ops: enable (op-enable-1)" and row["status"] == "walked"
     assert str(fragment.relative_to(root)) in _last_commit_files(root)
+
+
+# --- review p2-r4, p2-r7, p2-r8, p2-r9, p2-r10, p2-r11 -------------------------------------
+
+
+def test_an_owed_walk_never_commits_a_journal_already_dirty(planned: Path, tmp_path: Path) -> None:
+    """p2-r4: the walk an earlier closure owes is written, but a hand edit already in the
+    journal is never committed with it."""
+    marker = tmp_path / "applied"
+    marker.write_text("")
+    check = f"    check: test -f {marker}\n    apply: 'true'\n"
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check))
+    assert ops("apply", "walk-live", "--yes").exit_code == 0
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check + "    rows: [live]\n"))
+    (path,) = (planned / "docs/fr/journals/plans").glob("*.md")
+    path.write_text(path.read_text() + "\nA hand edit nobody committed.\n")
+    res = ops("apply", "walk-live", "--yes")
+    assert res.exit_code == 0, res.output
+    assert "not committed" in res.output and _walks(planned)
+    assert "A hand edit" not in git(planned, "show", "HEAD:" + str(path.relative_to(planned)))
+
+
+def test_again_records_a_closed_check_as_a_new_entry_with_a_new_walk(planned: Path) -> None:
+    """p2-r7: `--again` is how the stage gets a walk its pin or PR head does not carry; a plain
+    rerun with nothing owed writes nothing."""
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", "    check: 'true'\n"
+                                                         "    rows: [live]\n"))  # fmt: skip
+    assert ops("apply", "walk-live", "--yes").exit_code == 0
+    before = journal(planned)
+    assert ops("apply", "walk-live", "--yes").exit_code == 0
+    assert journal(planned) == before and len(_walks(planned)) == 1
+    res = ops("apply", "walk-live", "--yes", "--again")
+    assert res.exit_code == 0, res.output
+    assert [w["evidence"] for w in _walks(planned)] == [
+        "ops: walk-live (op-walk-live-1)", "ops: walk-live (op-walk-live-2)"
+    ]  # fmt: skip
+
+
+def test_a_row_is_walked_once_every_op_is_closed_and_one_is_done(planned: Path) -> None:
+    """p2-r8: an op closed N/A is closed; with another DONE the row is walked."""
+    write_ops(planned, "schema_version: 4\nops:\n"
+              + _op("skip", "    check: 'false'\n    na_if: 'true'\n    rows: [live]\n")
+              + _op("walk-live", "    check: proof\n    rows: [live]\n"))  # fmt: skip
+    assert ops("apply", "skip", "--yes").exit_code == 0  # recorded N/A
+    assert _walks(planned) == []
+    assert ops("prove", "walk-live", "--note", "walked").exit_code == 0
+    (walk,) = _walks(planned)
+    assert walk["evidence"] == "ops: walk-live (op-walk-live-1)"
+
+
+def test_the_walker_is_the_closer_of_an_owed_harness(planned: Path) -> None:
+    """p2-r11: the last closer does not pick the harness; the one still owed does."""
+    data = yaml.safe_load((planned / FRAGMENT).read_text())
+    data["rows"][0]["harnesses"] = ["claude-code", "opencode"]
+    (planned / FRAGMENT).write_text(yaml.safe_dump(data, sort_keys=False))
+    commit(planned, "harnesses")
+    write_ops(planned, "schema_version: 4\nops:\n" + "".join(
+        _op(o, "    check: proof\n    rows: [live]\n") for o in ("a", "b")))  # fmt: skip
+    assert (
+        ops("prove", "a", "--note", "x", "--harness", "claude-code", "--model", "m").exit_code == 0
+    )
+    assert ops("prove", "b", "--note", "y").exit_code == 0
+    (walk,) = _walks(planned)
+    assert walk["harness"] == "claude-code"
+    # the command the stage prints for the harness still owed, run as printed
+    res = ops("prove", "b", "--run", "r1", "--note", "z", "--harness", "opencode", "--model", "m")
+    assert res.exit_code == 0, res.output
+    assert [w["harness"] for w in _walks(planned)] == ["claude-code", "opencode"]
+    assert rows(planned)["live"]["status"] == "walked"
+
+
+def test_two_runs_of_one_plan_name_the_run_to_pass(planned: Path) -> None:
+    """p2-r10: the refusal names `--run <id>`, which then works; an unreadable run is said."""
+    from fr.run.model import load_run_state, save_run_state
+
+    second = load_run_state(planned, "r1").model_copy(update={"run": "r2"})
+    save_run_state(planned, second)
+    commit(planned, "r2")
+    res = ops("prove", "walk-live", "--note", "x")
+    assert res.exit_code == 2 and "`--run r1`" in res.output and "`--run r2`" in res.output
+    assert ops("prove", "walk-live", "--run", "r1", "--note", "x").exit_code == 0
+    (planned / "docs/fr/runs/r2.yaml").write_text("schema_version: [\n")
+    commit(planned, "broken")
+    res = ops("prove", "walk-live", "--note", "again")
+    assert res.exit_code == 2 and "cannot be read: r2" in res.output, res.output
+
+
+def test_a_debug_run_amends_a_merged_row_in_its_branchs_one_fragment(tmp_path: Path) -> None:
+    """p2-r9: under `repo` the walk of a merged row goes to the one fragment of the branch that
+    amends it; several refuse."""
+    from fr.ops.row_walks import RowWalkError, _amending_fragment
+    from fr.record.apply import acceptance_writes
+    from fr.record.model import AcceptanceItem
+
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    folder = root / FRAGMENTS_REL
+    folder.mkdir(parents=True)
+    row = {"id": "live", "capability": "c", "acceptance": "it holds", "status": "walk-owed",
+           "origin": ["spec:earlier#R1"], "verify": "prerelease"}  # fmt: skip
+    (folder / "earlier.yaml").write_text(yaml.safe_dump(
+        {"schema_version": 2, "feature": "earlier", "repo": "o/r", "rows": [row]}))  # fmt: skip
+    commit(root, "earlier")
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", "-b", "fix")
+    amend = {"row": "live", "op": "set-status", "base": 0, "why": "w", "status": "walk-owed",
+             "notes": "n"}  # fmt: skip
+    (folder / "bug.yaml").write_text(yaml.safe_dump(
+        {"schema_version": 2, "feature": "bug", "repo": "o/r", "amendments": [amend]}))  # fmt: skip
+    commit(root, "bug")
+    assert _amending_fragment(root, "live") == "bug"
+    walk = {"strategy": "prerelease", "harness": "operator", "model": "human", "outcome": "pass",
+            "at": "2026-12-30T10:00:00Z", "evidence": "ops: e (op-e-1)"}  # fmt: skip
+    item = AcceptanceItem.model_validate({"id": "live", "status": "walked", "notes": "w",
+                                          "walk": walk})  # fmt: skip
+    writes, _ = acceptance_writes(root, [item], feature="bug")
+    assert (
+        list(writes) == [folder / "bug.yaml"] and "ops: e (op-e-1)" in writes[folder / "bug.yaml"]
+    )
+    (folder / "other.yaml").write_text(yaml.safe_dump(
+        {"schema_version": 2, "feature": "other", "repo": "o/r",
+         "amendments": [amend]}))  # fmt: skip
+    with pytest.raises(RowWalkError, match="several fragments"):
+        _amending_fragment(root, "live")

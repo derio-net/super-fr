@@ -60,20 +60,25 @@ def run_of(source: OpsSource) -> RunState:
     except (SettingsError, OSError) as exc:
         raise BindingError(f"the runs here cannot be read: {exc}") from exc
     want = source.plan_dir.resolve()
-    for path in held.values():
+    unread: list[str] = []
+    for name, path in held.items():
         try:
             state = parse_run_state(path.read_text())
             plan = run_plan_dir(source.root, state, layout=layout)
-        except RunStateError, OSError, ValueError:
+        except (RunStateError, OSError, ValueError) as exc:
+            unread.append(f"{name} ({exc})")  # unknown is never "not this plan's run"
             continue
         if plan is not None and plan.resolve() == want:
             found[state.run] = state
-    if len(found) != 1:
-        which = ", ".join(sorted(found)) or "none"
-        raise BindingError(
-            f"which run's PR the plan {source.selector} proves cannot be told (runs: {which})"
-        )
-    return next(iter(found.values()))
+    if len(found) == 1 and not unread:
+        return next(iter(found.values()))
+    which = ", ".join(sorted(found)) or "none"
+    said = f"; runs that cannot be read: {', '.join(unread)}" if unread else ""
+    name = ", ".join(f"`--run {r}`" for r in sorted(found)) or "`--run <id>`"
+    raise BindingError(
+        f"which run's PR the plan {source.selector} proves cannot be told (runs: {which}"
+        f"{said}): name the run with {name} beside the plan"
+    )
 
 
 def pr_head(root: Path, branch: str) -> str:
@@ -90,10 +95,15 @@ def pr_head(root: Path, branch: str) -> str:
             sha = base.stdout.strip()
             if base.returncode == 0 and sha:
                 return sha
-            raise BindingError(f"HEAD and the feature's branch {branch} share no commit here")
+            raise BindingError(
+                f"HEAD and the feature's branch {branch} share no commit here (a shallow "
+                f"clone?): `git fetch --unshallow origin {branch}`"
+            )
     except GitUnavailableError as exc:
         raise BindingError(f"git cannot be read: {exc}") from exc
-    raise BindingError(f"the feature's branch {branch} is not here (fetch it first)")
+    raise BindingError(
+        f"the feature's branch {branch} is not here: `git fetch origin {branch}:{branch}`"
+    )
 
 
 def bind(source: OpsSource, lo: LoadedOp, harness: str, model: str) -> Binding | None:

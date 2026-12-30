@@ -206,8 +206,15 @@ def _source(verb: str, plan: Path | None, run: str | None) -> OpsSource:
 
     if run is None:
         return plan_source(*_plan_dir(verb, plan))
-    if plan is not None:
-        _refuse("--run and --plan name two sources: pass one", verb)
+    if plan is not None:  # the plan of a named run (the DevOps stage passes both)
+        root, plan_dir = _plan_dir(verb, plan)
+        try:
+            named = run_source(root, run)
+        except SourceError as e:
+            _refuse(str(e), verb)
+        if named.plan_dir is None or named.plan_dir.resolve() != plan_dir.resolve():
+            _refuse(f"--run {run} and --plan {plan} name two sources: pass one", verb)
+        return named
     try:
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
@@ -612,6 +619,14 @@ def apply(
         bool, typer.Option("--yes-mutating", help="Also confirm mutating ops.")
     ] = False,
     run: Annotated[str | None, RUN_OPTION] = None,
+    again: Annotated[
+        bool,
+        typer.Option(
+            "--again",
+            help="Record an op its check closes again, as a new entry with a new walk of its "
+            "rows (the DevOps stage passes it when the earlier record does not count there).",
+        ),
+    ] = False,
 ) -> None:
     """Apply one op, or a whole phase, in `needs` order; stop at the first failure.
 
@@ -659,6 +674,7 @@ def apply(
                 known={lo.op.id for lo in sel.opset.ops},
                 outside=_outside_needs(sel),
                 settle=settle,
+                again=again,
             )
     except ApplyRefused as e:
         for step in e.result.steps if e.result else ():

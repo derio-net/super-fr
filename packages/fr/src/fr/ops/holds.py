@@ -270,26 +270,89 @@ def pre_merge_op_items(
     )
 
 
+ALL_NA = "every op naming it is N/A, so nothing walks it"
+"""Why a row whose every op is closed N/A holds (R10): its fix is `rows_without_op:`."""
+
+
+def _entry_counts(
+    lo: LoadedOp | None,
+    entry_id: str,
+    journal: JournalEvidence,
+    exclude_op_entries: Callable[[str], Set[str]] | None,
+    moved: Callable[[str], bool] | None,
+) -> bool:
+    """Whether the op entry *entry_id* still counts (R14, R15): its op is named, the entry is
+    there, no exclusion names it, its record still closes the op (`recorded_close`: the op's
+    text), no later `failed` or `open` record of the op took it back, and, with *moved* (the
+    DevOps stage, which knows the PR head), a proof or attestation was made on this build."""
+    from fr.ops.evidence import BOUND_RESULTS, recorded_close
+
+    if lo is None:
+        return False
+    entries = journal.history(lo.op.id)
+    at = next((i for i, ev in enumerate(entries) if ev.entry_id == entry_id), None)
+    if at is None:
+        return False
+    ev = entries[at]
+    if exclude_op_entries is not None and entry_id in exclude_op_entries(lo.op.id):
+        return False
+    if recorded_close(lo, ev) is None:
+        return False
+    if any(later.result in ("failed", "open") for later in entries[at + 1 :]):
+        return False
+    return not (moved is not None and ev.result in BOUND_RESULTS and ev.head and moved(ev.head))
+
+
+def stale_walks(
+    row: Row,
+    ops: Sequence[LoadedOp],
+    journal: JournalEvidence,
+    exclude_op_entries: Callable[[str], Set[str]] | None = None,
+    moved: Callable[[str], bool] | None = None,
+) -> set[Walk]:
+    """The passing walks of *row* that an op wrote and that no longer count: one entry they
+    cite does not (`_entry_counts`). The one rule the ops-pre gate and `fr run dod` share."""
+    from fr.ops.row_walks import cited, op_walk
+
+    by_id = {lo.op.id: lo for lo in ops}
+    out: set[Walk] = set()
+    for walk in row.walks:
+        if walk.outcome != "pass" or not op_walk(walk):
+            continue
+        pairs = cited(walk)
+        counts = (_entry_counts(by_id.get(o), e, journal, exclude_op_entries, moved)
+                  for o, e in pairs)  # fmt: skip
+        if not pairs or not all(counts):
+            out.add(walk)
+    return out
+
+
 def pre_merge_row_items(
     repo_root: Path,
     state: RunState,
     *,
     exclude_walks: Mapping[str, Collection[Walk]] | None = None,
+    exclude_op_entries: Callable[[str], Set[str]] | None = None,
+    moved: Callable[[str], bool] | None = None,
     layout: Layout | None = None,
 ) -> list[GateItem]:
     """The rows the `ops-pre` gate's ops name (spec 2026-12-batch-premerge-ops-coverage R14):
-    each walked only by a passing walk per harness it names, *exclude_walks* (what the PR head
-    and the artifact pin carry, inside the DevOps stage) left out, and never by its status. None
-    under `artifacts.acceptance: off`. Raises `fr.ops.load.OpsLoadError` and `AcceptanceError`
-    when the ops or the rows cannot be read."""
+    each walked only by a passing walk per harness it names, never by its status; a walk that
+    *exclude_walks* names (what the PR head and the artifact pin carry, inside the DevOps
+    stage) and an op-written walk whose entries no longer count (`stale_walks`) left out. A row
+    whose every op is closed N/A says so (`ALL_NA`). None under `artifacts.acceptance: off`.
+    Raises `fr.ops.load.OpsLoadError` and `AcceptanceError` when an input cannot be read."""
     from fr.acceptance.fold import effective
-    from fr.acceptance.walks import row_walked
+    from fr.ops.row_walks import closed_as
     from fr.settings import disabled
 
     if disabled(repo_root, "acceptance"):
         return []
-    loaded = _run_ops(repo_root, state, layout)
-    ops = [lo for lo in (loaded[0] if loaded else ()) if lo.op.phase == "pre-merge"]
+    loaded = run_ops(repo_root, state, layout)
+    if loaded is None:
+        return []
+    every, journal, _ = loaded
+    ops = [lo for lo in every if lo.op.phase == "pre-merge"]
     named = sorted({rid for lo in ops for rid in lo.op.rows})
     if not named:
         return []
@@ -302,12 +365,18 @@ def pre_merge_row_items(
             out.append(GateItem(what, False, "no such acceptance row here"))
             continue
         skip = set((exclude_walks or {}).get(rid, ()))
-        done = row_walked(row, skip)
-        out.append(GateItem(what, done, "walked" if done else row_reason(row, skip)))
+        skip |= stale_walks(row, ops, journal, exclude_op_entries, moved)
+        if row_walked(row, skip):
+            out.append(GateItem(what, True, "walked"))
+            continue
+        namers = [lo for lo in ops if rid in lo.op.rows]
+        states = {closed_as(lo, journal.latest(lo.op.id, runbook=False)) for lo in namers}
+        why = ALL_NA if states == {"N/A"} else row_reason(row, skip)
+        out.append(GateItem(what, False, why))
     return out
 
 
-def _run_ops(
+def run_ops(
     repo_root: Path, state: RunState, layout: Layout | None
 ) -> tuple[Sequence[LoadedOp], JournalEvidence, list[Path]] | None:
     """The run's ops, the port of their evidence and the journals it reads: the plan's, or a
@@ -356,7 +425,7 @@ def _op_items(
     evidence entry unless `exclude_op_entries` names it (`_run_ops`)."""
     from fr.ops.evidence import recorded_close, recorded_state
 
-    loaded = _run_ops(repo_root, state, layout)
+    loaded = run_ops(repo_root, state, layout)
     if loaded is None:
         return []
     ops, journal, journals = loaded
