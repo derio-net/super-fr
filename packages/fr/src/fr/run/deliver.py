@@ -297,6 +297,39 @@ def deliver_prose_gate(repo_root: Path, state: RunState) -> None:
         raise RunRefusal((Say(f"refused: {refusal}", markup=False, soft_wrap=True),), 2)
 
 
+def deliver_coverage_gate(repo_root: Path, state: RunState) -> None:
+    """Spec 2026-12-batch-premerge-ops-coverage R3, R6, R7, R12: refuse `deliver` while an
+    acceptance row a person walks before the merge has neither an op that names it nor a written
+    reason, or while the rows the ops name are wrong, for a planned run and a debug run alike,
+    before the PR body is rendered. An input that cannot be read refuses, naming the read."""
+    from fr.ops.coverage import CoverageError, coverage_message, run_coverage
+
+    try:
+        found = run_coverage(repo_root, state)
+        message = coverage_message(found) if found is not None else None
+    except CoverageError as e:
+        message = f"the pre-merge rows cannot be checked: {e}"
+    if message is not None:
+        raise RunRefusal((Say(f"refused: {message}", markup=False, soft_wrap=True),), 2)
+
+
+def warn_premerge_rows(repo_root: Path, state: RunState, warn: Warn) -> None:
+    """Spec 2026-12-batch-premerge-ops-coverage R4: the spec review resolved, so warn about
+    the rows a person walks before the merge that no op names: against the plan when there is
+    one, else as rows that will need ops. Advisory: a read that fails is said, never refused."""
+    from fr.ops.coverage import CoverageError, coverage_message, run_coverage
+    from fr.verification.exit import run_plan
+
+    try:
+        found = run_coverage(repo_root, state)
+        owed = run_plan(state) is None  # before the plan: rows that will need ops
+        message = coverage_message(found, owed=owed) if found is not None else None
+    except CoverageError as e:
+        message = f"the pre-merge rows cannot be checked: {e}"
+    if message is not None:
+        warn(Say(f"warning: {message}", markup=False, soft_wrap=True))
+
+
 def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn) -> None:
     """Render the PR body fr owns, then refuse `deliver` until the LIVE PR
     carries every required section (spec 2026-09-25 §5.C.4). The render is

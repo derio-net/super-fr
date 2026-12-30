@@ -17,7 +17,7 @@ and missing otherwise. A walked row is never missing. An input that cannot be re
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -30,6 +30,8 @@ if TYPE_CHECKING:
     from fr.verification.rows import SpecVerification
 
 WALKED = "walked"
+PLAN_WHERE = "the plan's ops.yaml"
+DEBUG_WHERE = "the debug followup (`followup:` in the debug step's record)"
 
 
 class CoverageError(ValueError):
@@ -57,6 +59,10 @@ class Coverage:
     left_out: Mapping[str, str] = field(default_factory=dict)
     missing: tuple[OwedRow, ...] = ()
     problems: tuple[str, ...] = ()
+    where: str = PLAN_WHERE
+    """Where an op or a reason for the rows goes, as the message names it."""
+    stub: str = "fr ops stub --plan <plan-dir>"
+    """The command that writes the missing ops."""
 
     @property
     def refused(self) -> bool:
@@ -144,13 +150,17 @@ def coverage(
     )
 
 
-def coverage_message(found: Coverage, *, where: str, stub: str, owed: bool = False) -> str | None:
+def coverage_message(
+    found: Coverage, *, where: str | None = None, stub: str | None = None, owed: bool = False
+) -> str | None:
     """The refusal: each missing row with its strategy, then each problem, then both fixes,
-    naming *where* the op or the reason goes and the *stub* command that writes the op. With
-    *owed* (spec review, before a plan exists) the rows are said as rows that will need ops.
-    None when there is nothing to say."""
+    naming *where* the op or the reason goes and the *stub* command that writes the op (default:
+    the ones *found* carries). With *owed* (spec review, before a plan exists) the rows are said
+    as rows that will need ops. None when there is nothing to say."""
     if not found.refused:
         return None
+    where = where if where is not None else found.where
+    stub = stub if stub is not None else found.stub
     lines: list[str] = []
     if found.missing:
         if owed:
@@ -215,14 +225,15 @@ def plan_coverage(
     if _off(repo_root):
         return None
     rows = _spec_rows(repo_root, spec_rel, shape_default)
+    stub = plan_stub(repo_root, plan_dir)
     if plan_dir is None:
-        return coverage(rows, (), {}, None)
+        return replace(coverage(rows, (), {}, None), stub=stub)
     try:
         ops = [lo.op for lo in load_ops(plan_dir, repo_root).ops]
         left_out, none = ops_left_out(plan_dir), ops_none(plan_dir)
     except (OpsLoadError, OSError) as exc:
         raise CoverageError(f"cannot read the ops of {plan_dir}: {exc}") from exc
-    return coverage(rows, ops, left_out, none)
+    return replace(coverage(rows, ops, left_out, none), stub=stub)
 
 
 def feature_rows(repo_root: Path) -> list[OwedRow]:
@@ -244,13 +255,15 @@ def feature_rows(repo_root: Path) -> list[OwedRow]:
     return owed_rows(rows, SpecVerification(repo_root))
 
 
-def debug_coverage(repo_root: Path, declaration: Followup) -> Coverage | None:
-    """The coverage of a debug run's feature rows by its *declaration* (R7). None under R8."""
+def debug_coverage(repo_root: Path, run: str, declaration: Followup) -> Coverage | None:
+    """The coverage of debug run *run*'s feature rows by its *declaration* (R7). None under
+    R8."""
     if _off(repo_root):
         return None
-    return coverage(
+    found = coverage(
         feature_rows(repo_root), declaration.ops, declaration.rows_without_op, declaration.none
     )
+    return replace(found, where=DEBUG_WHERE, stub=f"fr ops stub --run {run}")
 
 
 def run_coverage(repo_root: Path, state: RunState) -> Coverage | None:
@@ -275,7 +288,7 @@ def run_coverage(repo_root: Path, state: RunState) -> Coverage | None:
             declaration = parse_followup(path.read_text())
         except (ValueError, SettingsError, OSError) as exc:
             raise CoverageError(f"cannot read the followup of run {state.run}: {exc}") from exc
-        return debug_coverage(repo_root, declaration)
+        return debug_coverage(repo_root, state.run, declaration)
     spec_rel = run_spec(state)
     if spec_rel is None:
         return None
@@ -287,24 +300,9 @@ def run_coverage(repo_root: Path, state: RunState) -> Coverage | None:
     return plan_coverage(repo_root, spec_rel, plan_dir, default)
 
 
-DEBUG_WHERE = "the debug followup (`followup:` in the debug step's record)"
-
-
 def plan_stub(repo_root: Path, plan_dir: Path | None) -> str:
     """The command that writes a plan's missing ops (`fr ops stub --plan <dir>`)."""
     if plan_dir is None:
         return "fr ops stub --plan <plan-dir>"
     shown = plan_dir.relative_to(repo_root) if plan_dir.is_relative_to(repo_root) else plan_dir
     return f"fr ops stub --plan {shown}"
-
-
-def run_message(repo_root: Path, state: RunState, found: Coverage) -> str | None:
-    """`coverage_message` for run *state*: the plan's `ops.yaml` and its stub, or the debug
-    followup and `fr ops stub --run`."""
-    from fr.run.followup import is_debug
-    from fr.verification.exit import run_plan_dir
-
-    if is_debug(state):
-        return coverage_message(found, where=DEBUG_WHERE, stub=f"fr ops stub --run {state.run}")
-    stub = plan_stub(repo_root, run_plan_dir(repo_root, state))
-    return coverage_message(found, where="the plan's ops.yaml", stub=stub)

@@ -683,6 +683,26 @@ def _ops_gap_issues(plan: Plan) -> list[ReviewIssue]:
     return issues
 
 
+def _premerge_coverage_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-12-batch-premerge-ops-coverage R3, R6, R12: an error while a row of the
+    plan's spec that a person walks before the merge has neither an op that names it nor a
+    written reason, or while the rows the ops name are wrong (`fr.ops.coverage`). An input that
+    cannot be read is a warning: the checks that own that input report it, and `deliver`
+    refuses it."""
+    from fr.ops.coverage import CoverageError, coverage_message, plan_coverage
+
+    root = plan.repo_root
+    spec_rel = plan.spec_path or plan.meta.spec
+    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        found = plan_coverage(root, spec_rel, plan.dir)
+    except CoverageError as e:
+        return [ReviewIssue(severity="warn", message=f"pre-merge rows not checked: {e}")]
+    message = coverage_message(found) if found is not None else None
+    return [] if message is None else [ReviewIssue(severity="error", message=message)]
+
+
 def _ops_print_only_issues(plan: Plan) -> list[ReviewIssue]:
     """gh#1614: an error per op whose `apply:` only prints (`fr.ops.lint.print_only`).
     Such an apply exits 0 and changes nothing, so the op would look applied while the

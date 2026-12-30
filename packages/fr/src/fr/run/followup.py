@@ -359,6 +359,19 @@ def obligations(
     return Obligations(gates, source=plan)
 
 
+def refuse_uncovered(root: Path, run: str, declaration: Followup) -> None:
+    """Spec 2026-12-batch-premerge-ops-coverage R7: `ValueError` naming each row of the run's
+    feature a person walks before the merge that *declaration* neither proves by an op nor
+    leaves out by a reason, and each wrong row it names. The `debug` resolve asks it before
+    anything is written; `deliver` asks the same of the declaration on disk."""
+    from fr.ops.coverage import coverage_message, debug_coverage
+
+    found = debug_coverage(root, run, declaration)
+    message = coverage_message(found) if found is not None else None
+    if message is not None:
+        raise ValueError(message)
+
+
 def resolve_proof(
     root: Path,
     state: RunState,

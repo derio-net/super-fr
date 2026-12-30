@@ -2095,7 +2095,13 @@ def _apply_record(
     counts: dict[str, int] = {}
     if record.followup is not None:
         from fr.artifacts.layout import layout_for
-        from fr.run.followup import DEBUG, declaration_path, followup_digest, is_debug
+        from fr.run.followup import (
+            DEBUG,
+            declaration_path,
+            followup_digest,
+            is_debug,
+            refuse_uncovered,
+        )
         from fr.settings import SettingsError
 
         if (
@@ -2111,6 +2117,7 @@ def _apply_record(
             from fr.journal.model import journal_write_path
 
             record.followup.policy(repo_root)
+            refuse_uncovered(repo_root, state.run, record.followup)  # premerge-ops-coverage R7
             layout = layout_for(repo_root)
             if ctx.scope != "debug" or not ctx.slug:
                 raise ValueError("followup requires an owned debug journal")

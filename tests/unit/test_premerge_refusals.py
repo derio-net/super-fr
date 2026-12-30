@@ -1,0 +1,195 @@
+"""Where a run is stopped while a row a person walks before the merge has no op (spec
+2026-12-batch-premerge-ops-coverage R3, R4, R6, R7, R12): `fr plan self-review`, the
+spec-review warning, the `debug` resolve and `deliver`."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.parser import parse as parse_plan
+from fr.plan_ops import self_review
+from fr.run.verdict import RunRefusal, Say
+
+from tests.unit.acceptance_helpers import write_matrix_fragments
+from tests.unit.test_ops_coverage import FOLLOWUP, _debug, _planned, repo
+from tests.unit.test_plan_acceptance_links import _create_plan, _repo
+
+__all__ = ["repo"]
+
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md"
+ORIGIN = f"own:{SPEC_REL}#R1"
+
+
+def _row(rid: str, extra: str = "") -> str:
+    return (
+        f"  - id: {rid}\n"
+        '    capability: "Cap"\n'
+        f'    acceptance: "{rid}"\n'
+        f'    origin: ["{ORIGIN}"]\n'
+        "    status: walk-owed\n"
+        f"{extra}"
+    )
+
+
+def _review(tmp_path: Path, ops: str | None, *, harnesses: bool = False) -> list[str]:
+    root = _repo(tmp_path, matrix=True)
+    live = "    verify: prerelease\n    scenario: s.sh\n"
+    if harnesses:
+        live += "    harnesses: [claude-code]\n"
+    write_matrix_fragments(
+        root, "schema_version: 4\norg: derio-net\nrepo: own\nrows:\n" + _row("live", live)
+    )
+    (root / SPEC_REL).write_text(
+        "# Toy\n\n## Requirements\n\nR1. x\n\n"
+        "## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
+    )
+    plan_dir = _create_plan(root)
+    if ops is not None:
+        (plan_dir / "ops.yaml").write_text(ops)
+    return [i.message for i in self_review(parse_plan(plan_dir)) if i.severity == "error"]
+
+
+def _premerge(errors: list[str]) -> list[str]:
+    return [e for e in errors if "pre-merge rows" in e or "rows the ops" in e]
+
+
+OP = "  - {id: walk-live, summary: Walk it, phase: pre-merge, check: proof, rows: [live]}\n"
+
+
+def test_self_review_refuses_a_row_with_no_op(tmp_path: Path) -> None:
+    (error,) = _premerge(_review(tmp_path, None))
+    assert "`live` (prerelease)" in error and "ops.yaml" in error and "fr ops stub" in error
+
+
+def test_self_review_passes_a_covered_or_left_out_row(tmp_path: Path) -> None:
+    assert _premerge(_review(tmp_path / "a", "schema_version: 4\nops:\n" + OP)) == []
+    left = "schema_version: 4\nrows_without_op: {live: only a lab walks it}\n"
+    assert _premerge(_review(tmp_path / "b", left)) == []
+
+
+@pytest.mark.parametrize(
+    ("ops", "says"),
+    [
+        ("schema_version: 4\nops:\n" + OP.replace("[live]", "[live, ghost]"), "`ghost`"),
+        ("schema_version: 4\nrows_without_op: {phantom: r}\nops:\n" + OP, "`phantom`"),
+        ("schema_version: 4\nrows_without_op: {live: r}\nops:\n" + OP, "both"),
+    ],
+)
+def test_self_review_refuses_each_wrong_row(tmp_path: Path, ops: str, says: str) -> None:
+    (error,) = _premerge(_review(tmp_path, ops))
+    assert says in error, error
+
+
+def test_self_review_refuses_a_check_on_a_harnessed_row(tmp_path: Path) -> None:
+    ops = "schema_version: 4\nops:\n" + OP.replace("check: proof", "check: 'true'")
+    (error,) = _premerge(_review(tmp_path, ops, harnesses=True))
+    assert "harnesses" in error and "`walk-live`" in error
+
+
+# --- deliver and the spec-review warning ------------------------------------------------
+
+
+def _refusal(call: object) -> str:
+    with pytest.raises(RunRefusal) as refused:
+        call()  # type: ignore[operator]
+    assert refused.value.exit_code == 2
+    return "\n".join(s.text for s in refused.value.lines)
+
+
+def test_deliver_refuses_a_planned_run_with_a_row_and_no_op(repo: Path) -> None:
+    from fr.run.deliver import deliver_coverage_gate
+
+    said = _refusal(lambda: deliver_coverage_gate(repo, _planned(repo, None)))
+    assert "`live` (prerelease)" in said and "fr ops stub --plan" in said
+    ops = "schema_version: 4\nops:\n" + OP
+    deliver_coverage_gate(repo, _planned(repo, ops))  # covered: no refusal
+
+
+def test_deliver_refuses_a_debug_run_naming_the_followup(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.ops.coverage import OwedRow
+    from fr.run.deliver import deliver_coverage_gate
+
+    monkeypatch.setattr(
+        "fr.ops.coverage.feature_rows", lambda root: [OwedRow("live", "client-live")]
+    )
+    said = _refusal(lambda: deliver_coverage_gate(repo, _debug(repo, FOLLOWUP)))
+    assert "`live` (client-live)" in said and "debug followup" in said
+    assert "fr ops stub --run d1" in said
+    left = FOLLOWUP + "rows_without_op: {live: no client to walk}\n"
+    deliver_coverage_gate(repo, _debug(repo, left))
+
+
+def test_deliver_refuses_an_unreadable_input_naming_it(repo: Path) -> None:
+    from fr.run.deliver import deliver_coverage_gate
+
+    state = _planned(repo, "schema_version: 4\nops: [: broken\n")
+    said = _refusal(lambda: deliver_coverage_gate(repo, state))
+    assert "cannot be checked" in said and "ops" in said
+
+
+def test_spec_review_warns_of_rows_that_will_need_ops(repo: Path) -> None:
+    from fr.run.deliver import warn_premerge_rows
+
+    state = _planned(repo, None)
+    del state.steps["plan"]
+    said: list[Say] = []
+    warn_premerge_rows(repo, state, said.append)
+    (warning,) = said
+    assert warning.text.startswith("warning:") and "will need ops" in warning.text
+    assert "`live`" in warning.text
+
+
+# --- the debug resolve: refused before anything is written (R7) ---------------------------
+
+
+def test_the_debug_resolve_refuses_an_uncovered_row_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.layout import layout_for, repo_rel
+    from fr.journal.model import append_journal_entry
+    from fr.ops.coverage import OwedRow
+    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
+    from fr.run.followup import declaration_path
+
+    from tests.unit.shipped_env import defaults_root
+    from tests.unit.test_fr_debugging_shape import _entry
+    from tests.unit.test_run_cli import _brief_of, _invoke, _write_shape
+    from tests.unit.test_run_cli import _repo as _run_repo
+    from tests.unit.test_solo_debug import SHAPE
+
+    root, shipped = _run_repo(tmp_path), tmp_path / "shipped"
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    _write_shape(shipped, "fr-debugging", SHAPE)
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "workflows")))
+    monkeypatch.setattr("fr.ops.coverage.feature_rows", lambda r: [OwedRow("live", "client-live")])
+
+    def cli(*args: str):  # type: ignore[no-untyped-def]
+        return _invoke(root, shipped, list(args))
+
+    assert cli("run", "start", "fr-debugging", "--branch", "b", "--run-id", "r").exit_code == 0
+    ticket = _brief_of(cli("run", "advance", "r").output)["unit"]["ticket"]
+    journal = repo_rel("journal-debug", "bug")
+    append_journal_entry(root / journal, "bug", _entry("root-cause", "cause"))
+    append_journal_entry(root / journal, "bug", _entry("finding", "defect", state="fixed"))
+    fields = {
+        "schema_version": RECORD_SCHEMA_VERSION, "run": "r", "step": "debug", "ticket": ticket,
+        "outcome": "done", "emitted": {"debug": journal},
+        "followup": yaml.safe_load(FOLLOWUP),
+    }  # fmt: skip
+    path = record_path(root, "r", "debug")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(fields))
+    refused = cli("run", "resolve", "r", "--step", "debug", "--record", str(path))
+    assert refused.exit_code == 2, refused.output
+    assert "`live` (client-live)" in refused.output and "fr ops stub --run r" in refused.output
+    assert not declaration_path(layout_for(root), "r").exists()
+    fields["followup"]["rows_without_op"] = {"live": "no client to walk"}  # type: ignore[index]
+    path.write_text(yaml.safe_dump(fields))
+    passed = cli("run", "resolve", "r", "--step", "debug", "--record", str(path))
+    assert passed.exit_code == 0, passed.output
