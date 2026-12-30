@@ -3,7 +3,7 @@ run: 2026-12-batch-queue-delivery-evidence
 workflow: fr-goal-light@2
 branch: feat/batch-queue-delivery-evidence
 started: '2026-12-29T22:38:50+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -362,8 +362,8 @@ steps:
           returned: '2026-12-30T00:05:36+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-30T02:37:34+00:00'
+    state: done
+    at: '2026-12-30T03:50:39+00:00'
     members:
     - implement-phase
     - review-phase
@@ -488,7 +488,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T02:37:34+00:00'
           ticket:
@@ -539,7 +539,7 @@ steps:
             code_tree: 4bd87d77f0763fb3d475dc579e8d4cc60c3dc479f7e01c7fd1ef9fc3c3ac595c
             changes: []
             predecessor: 1dd77bf4f4e18fb49f25229219f78b4069ad58f2c00d833df37876dfbcdf0122
-            revision: aa15e35624d5f311553eaac46ddb198c8f00f73461ebe80669cf901b0ce0eb52
+            revision: 224e8c44f66b649c2b2d88cde5e0a3b4952cfbf3db00aa00075a3573fa51a5d1
             transitions:
             - predecessor: a58b1690960b6b53e4c2bdb73f44b0918c6dbffd5ca6cf65b1a9357f61382408
               event: claim
@@ -554,10 +554,27 @@ steps:
                 findings: p1a-r1,p1a-r2,p1a-r3,p1a-r4,p1a-r5,p1a-r6,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5,p1b-r6,p1b-r7,p1b-r8,p1b-r9
                 opened: '2026-12-30T03:45:44.149473+00:00'
                 session: 175cd017-713d-43a6-9db1-e309859d47cf
+            - predecessor: aa15e35624d5f311553eaac46ddb198c8f00f73461ebe80669cf901b0ce0eb52
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheck1
+                answers: p1a-r1=fixed,p1a-r2=fixed,p1a-r3=fixed,p1a-r4=fixed,p1a-r5=fixed,p1a-r6=fixed,p1b-r1=fixed,p1b-r2=fixed,p1b-r3=fixed,p1b-r4=fixed,p1b-r5=fixed,p1b-r6=fixed,p1b-r7=fixed,p1b-r8=fixed,p1b-r9=fixed
+            receipt: 350913600775af61c116205d33aa984a23546fee6821a6f0d210cce98d15c80b
+            results:
+              journal:plan: c33fdd35b847167152fcdedfb7006e54208cecb66b87ac0fad0477673c973f93
             journaled: 14
           agent: ReviewWorkerProof
           harness: omp
           session: 175cd017-713d-43a6-9db1-e309859d47cf
+          returned: '2026-12-30T03:50:35+00:00'
+          outcome: done
+        evidence:
+          review: review-phase-1
+          reviewer: ReviewWorkerProof
+          visual: none
+          findings: f-repo-enforced-today,p1a-r1,p1a-r2,p1a-r3,p1a-r4,p1a-r5,p1a-r6,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5,p1b-r6,p1b-r7,p1b-r8,p1b-r9
+          fix_checks: 1:FixCheck1:8260b399b0c0..754c80cf6e06
   journal-check:
     state: pending
   lens-review:
