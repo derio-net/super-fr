@@ -204,8 +204,8 @@ def test_a_raising_runner_reports_nothing_idle_and_the_failure_once(
 def test_a_runner_that_will_not_load_says_what_is_lost_not_closing(
     tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Said once, with what the first reader loses: the worker limit reads before the idle
-    probe (batch-worker-capacity R3), and an unread worker keeps its slot."""
+    """Each reader says what it loses: the worker limit, which tries the runner again every
+    pass (batch-worker-capacity p1-r2), and the idle probe."""
     import typer
 
     def refuse(name: str) -> Any:
@@ -215,7 +215,7 @@ def test_a_runner_that_will_not_load_says_what_is_lost_not_closing(
     _dispatched(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code in (0, 3), out
-    assert out.count("could not be loaded") == 1
+    assert "idle sessions are not reported" in out
     assert "its workers are not read, so each keeps its slot" in out
     assert "sessions are not closed" not in out
 

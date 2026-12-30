@@ -146,6 +146,7 @@ def test_batch_merge_reads_no_worker_and_leaves_no_limits_record(
     code, out = _merge(tmp_path, "b1", "--yes")
     assert code == 0, out
     assert read == [] and "worker limit" not in out
+    assert "outstanding" not in out and "workers " not in out  # p1-r8: no counts, no limits
     assert not (tmp_path / "drive-limits.json").exists()
 
 

@@ -378,7 +378,7 @@ class ExecuteMixin(DriverState):
                 if not self.yes:
                     self.ports.say(action_line(action))
                     continue
-                action = self._substitute(action)  # a start that did not happen left room
+                action = self._substitute(action, facts)  # a start that did not happen left room
                 outcome, did = self._act(action, facts)
                 acted = acted or did
                 if did and action.kind == "dispatch":
@@ -407,7 +407,8 @@ class ExecuteMixin(DriverState):
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             doing = summary_breakdown(self, plan.in_flight - self._unstarted | self._substituted)
-            self.ports.emit("pass", f"{summary_line(summary, doing)}; {self._slot_counts(plan)}")
+            counts = "" if self.queue_only else f"; {self._slot_counts(plan)}"  # p1-r8
+            self.ports.emit("pass", summary_line(summary, doing) + counts)
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here

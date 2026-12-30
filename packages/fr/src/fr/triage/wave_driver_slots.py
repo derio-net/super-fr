@@ -23,14 +23,14 @@ from fr.triage import drive_limits
 from fr.triage.activity import Item, Seen
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, derive_batch_stage, last_dispatch
 from fr.triage.batch_dispatch import RunnerDispatchError, dispatch_batch
-from fr.triage.batch_drive import Pass
+from fr.triage.batch_drive import IN_FLIGHT, Pass
 from fr.triage.batch_drive_types import Action
 from fr.triage.errors import TriageError
 from fr.triage.model import Batch, Facts, Judgements, load_judgements, load_scope_facts
 from fr.triage.session_watch import session_items
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_driver_ports import DriverState
-from fr.triage.wave_driver_snapshot import _find
+from fr.triage.wave_driver_snapshot import _chosen, _find
 
 _UNREAD = "its workers are not read, so each keeps its slot"
 
@@ -53,6 +53,10 @@ class SlotsMixin(DriverState):
     _substituted: set[str]
     _rehomed_now: frozenset[str]
     _limit_held: dict[str, tuple[drive_limits.LimitName, ...]]
+    _down: dict[str, int]  # per pass: runner -> its starts in a row that did not happen
+    _down_said: set[str]  # per pass: the runners whose stop was said
+    _judged: tuple[tuple[int, int], Judgements] | None  # per pass: the file's stat, parsed
+    _kept_limits: drive_limits.Record | None  # the record this driver could not write
 
     # ------------------------------------------------------------------ the reading
 
@@ -69,9 +73,11 @@ class SlotsMixin(DriverState):
         sessions: dict[str, tuple[tuple[str, str], ...]] = {}
         by_runner: dict[str, list[Item]] = {}
         elsewhere: set[str] = set()
+        missing: list[str] = []  # in flight, but the facts do not name its repo (p1-r3)
         for b in drive_limits.candidates(batches, stages, landed, previous, now):
             repo = batch_repo(b, facts)
             if repo is None:
+                missing += [b.id] if stages.get(b.id) in IN_FLIGHT else []
                 continue
             items = session_items(repo, b, self.workspace_prefix)
             sessions[b.id] = tuple((i.id, i.runner or "") for i in items)
@@ -97,13 +103,17 @@ class SlotsMixin(DriverState):
             rehomed=self._rehome_times(sessions),
             previous=previous,
         )
-        return drive_limits.active_workers(batches, stages, landed, reading, now)
+        out = drive_limits.active_workers(batches, stages, landed, reading, now)
+        return {**dict.fromkeys(missing, drive_limits.unknown_words(drive_limits.NO_REPO)), **out}
 
     def _observe_runner(self, name: str, items: Sequence[Item]) -> dict[str, Seen | str]:
-        """What runner *name* says of *items*, or, for each, why it could not say."""
-        runner = self._try_runner(name, _UNREAD)
+        """What runner *name* says of *items*, or, for each, why it could not say. A runner
+        that could not be loaded is tried again on every pass (p1-r2); each cause is said
+        once."""
+        runner, failed = self.ports.try_load(name, self.runner)
         if runner is None:
-            why = f"runner `{name}` could not be loaded"  # `_try_runner` said why, once
+            why = f"runner `{name}` could not be loaded ({failed})"
+            self._report_once(f"workers\0load\0{name}\0{failed}", f"{why}; {_UNREAD}")
         elif not any(callable(getattr(runner, m, None))
                      for m in ("observe_sessions", "session_statuses")):  # fmt: skip
             why = f"runner `{name}` cannot report session status"
@@ -149,6 +159,35 @@ class SlotsMixin(DriverState):
         self._planned = frozenset(a.batch for a in plan.actions if a.kind == "dispatch")
         self._started, self._substituted, self._limit_held = set(), set(), {}
         self._rehomed_now = frozenset(rehomed)
+        self._down, self._down_said, self._judged = {}, set(), None
+
+    def _judgements_now(self) -> Judgements:
+        """`judgements.yaml`, parsed again only once a write changed it (p1-r9)."""
+        path = self.target / "judgements.yaml"
+        stat = path.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        if self._judged is None or self._judged[0] != key:
+            self._judged = (key, load_judgements(path))
+        return self._judged[1]
+
+    def _runner_of(self, facts: Facts, batch: Batch, repo: str) -> str:
+        """The runner a start of *batch* goes to; "" when its launch does not resolve, which
+        `dispatch_batch` then meets and says."""
+        try:
+            return str(self._launch(facts, batch, repo).runner)
+        except Exception:  # noqa: BLE001 - the start itself reports it
+            return ""
+
+    def _runner_down(self, name: str) -> str | None:
+        """p1-r4: once two starts in a row on runner *name* did not happen, it is asked no
+        more this pass: the line that says so, in full once a pass; None while it is asked."""
+        if not name or self._down.get(name, 0) < 2:
+            return None
+        if name in self._down_said:
+            return f"not started: runner `{name}` is not asked again this pass (said above)"
+        self._down_said.add(name)
+        return (f"not started: runner `{name}` did not start two batches in a row: it is not "
+                "asked again this pass")  # fmt: skip
 
     def _not_started(self, batch_id: str) -> None:
         """A start that did not happen holds no slot; a planned one stays pending."""
@@ -178,18 +217,24 @@ class SlotsMixin(DriverState):
     def _max_workers(self) -> int:
         return self.max_workers if self.max_workers is not None else self.max_inflight
 
-    def _substitute(self, action: Action) -> Action:
+    def _substitute(self, action: Action, facts: Facts) -> Action:
         """A batch a limit held in the plan, asked again at its place in the order (R10):
-        a dispatch when a planned start that did not happen left room for it."""
+        a dispatch when a planned start that did not happen left room for it, unless its
+        runner is asked no more this pass (p1-r4)."""
         named = drive_limits.limits_named(action.detail) if action.kind == "held" else ()
         if not named:
             return action
         detail = action.detail
         if len(self._unstarted) > len(self._substituted):  # only a start that did not happen
-            judgements = load_judgements(self.target / "judgements.yaml")
+            judgements = self._judgements_now()
             again = self._slot_hold(judgements)
             if again is None:
-                wave = _find(self.ports, judgements.batches, action.batch).wave
+                batch = _find(self.ports, judgements.batches, action.batch)
+                repo = batch_repo(batch, facts)
+                down = self._runner_down(self._runner_of(facts, batch, repo) if repo else "")
+                if down is not None:
+                    return replace(action, detail=down)
+                wave = batch.wave
                 return replace(
                     action, kind="dispatch", detail=f"wave {'-' if wave is None else wave}"
                 )
@@ -218,6 +263,11 @@ class SlotsMixin(DriverState):
             return (f"planned, but the executor counts {len(out)} outstanding against "
                     f"{drive_limits.OUTSTANDING_OPTION} {self.max_inflight} (plan: "
                     f"{', '.join(sorted(self.last_pass.outstanding))})", False)  # fmt: skip
+        name = self._runner_of(facts, batch, repo)
+        if (down := self._runner_down(name)) is not None:
+            self._not_started(batch.id)
+            self._cap_refused = "held"
+            return down, False
         try:
             with self.ports.capture_console():  # dispatch_batch's own plan: one line here
                 dispatch_batch(
@@ -228,13 +278,13 @@ class SlotsMixin(DriverState):
                 )  # fmt: skip
         except RunnerDispatchError as exc:
             self._not_started(batch.id)
+            self._down[name] = self._down.get(name, 0) + 1
             return self._dispatch_failed(batch, str(exc), exc.__cause__), False
+        self._down[name] = 0
         self._started.add(batch.id)
         if batch.id not in self._planned:
             self._substituted.add(batch.id)
-        after = _find(
-            self.ports, load_judgements(self.target / "judgements.yaml").batches, batch.id
-        )
+        after = _find(self.ports, self._judgements_now().batches, batch.id)
         event = last_dispatch(after)
         assert event is not None
         return f"dispatched to {event.runner} as {batch_item_id(repo, batch.id)}", True
@@ -243,7 +293,7 @@ class SlotsMixin(DriverState):
         """Both counts as a pass ends with them (R9): what the executor counted, or, in plan
         mode, the plan's sets with its starts."""
         if self.yes:
-            out, workers = self._slot_sets(load_judgements(self.target / "judgements.yaml"))
+            out, workers = self._slot_sets(self._judgements_now())
         else:
             planned = {a.batch for a in plan.actions if a.kind == "dispatch"}
             out, workers = {**plan.outstanding}, {**plan.workers}
@@ -257,15 +307,20 @@ class SlotsMixin(DriverState):
 
     def _record_limits(self) -> None:
         """Leave `drive-limits.json`: both limits, both sets with their words, the named
-        batches and what a limit held. A failed write is one warning per cause."""
-        out, workers = self._slot_sets(load_judgements(self.target / "judgements.yaml"))
+        batches as resolved (p1-r7) and what a limit held. A failed write is one warning per
+        cause, and the driver keeps the record itself for its own wake (p1-r5)."""
+        judgements = self._judgements_now()
+        out, workers = self._slot_sets(judgements)
+        named = _chosen(self.ports, judgements.batches, self.named) if self.named else None
         record = drive_limits.Record(
             at=self.ports.now(), max_inflight=self.max_inflight, max_workers=self._max_workers(),
-            named=tuple(self.named) if self.named else None, outstanding=out, workers=workers,
-            held=self._limit_held,
+            named=tuple(b.id for b in named) if named is not None else None, outstanding=out,
+            workers=workers, held=self._limit_held,
         )  # fmt: skip
+        self._kept_limits = record
         try:
             drive_limits.save_record(self.target, record)
+            self._kept_limits = None
         except OSError as exc:
             cause = f"{type(exc).__name__}: {exc.strerror or exc}"
             self._report_once(
@@ -279,7 +334,7 @@ class SlotsMixin(DriverState):
         either limit is still full, so an outstanding hold leaves the pass quiet."""
         if self.pace is not None and self.pace.essential:
             return frozenset()
-        record, _ = drive_limits.load_record(self.target)
+        record = self._kept_limits or drive_limits.load_record(self.target)[0]
         if record is None or not record.held or len(record.outstanding) >= self.max_inflight:
             return frozenset()
         try:
@@ -290,7 +345,9 @@ class SlotsMixin(DriverState):
         if len(self._read_workers(facts, judgements)) >= self._max_workers():
             return frozenset()
         repos: set[str] = set()
-        for b in judgements.batches:
-            if b.id in record.held and (repo := batch_repo(b, facts)) is not None:
+        for b in judgements.batches:  # one still proposed: a held batch may have started since
+            if b.id not in record.held or derive_batch_stage(b, facts) != "proposed":
+                continue
+            if (repo := batch_repo(b, facts)) is not None:
                 repos.add(repo)
         return frozenset(repos)

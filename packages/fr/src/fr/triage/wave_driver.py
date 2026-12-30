@@ -25,7 +25,7 @@ from fr.triage.batch_merge import MergeContext
 from fr.triage.ci_rerun import RerunMemo
 from fr.triage.claim_sync import SyncResult
 from fr.triage.code_identity import CodeIdentity
-from fr.triage.drive_limits import LimitName
+from fr.triage.drive_limits import LimitName, Record
 from fr.triage.driver import HOST, Driver
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.ledger import LedgerRead
@@ -113,6 +113,10 @@ class WaveDriver(
         self._substituted: set[str] = set()  # per pass: started in a failed start's room
         self._rehomed_now: frozenset[str] = frozenset()  # per pass: what `_drift` re-homed
         self._limit_held: dict[str, tuple[LimitName, ...]] = {}  # per pass: a limit's holds
+        self._down: dict[str, int] = {}  # per pass: runner -> its failed starts in a row
+        self._down_said: set[str] = set()  # per pass: the runners said to be asked no more
+        self._judged: tuple[tuple[int, int], Judgements] | None = None  # per pass: parsed
+        self._kept_limits: Record | None = None  # the record this driver could not write
         self.warned: set[str] = set()
         self.reported: set[str] = set()  # merge and dispatch refusals already printed in full
         self.read_failures: set[str] = set()  # forge read failures, since the last good pass

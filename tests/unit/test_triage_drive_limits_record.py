@@ -236,3 +236,51 @@ def test_drive_status_while_another_host_drives_says_where_the_reading_is(tmp_pa
     out = _status(tmp_path).output
     assert "limits: read on the host that drives" in out and "h-bbbb2222" in out
     assert "outstanding 1 of 4" not in out
+
+
+# ------------------------------------------------------------------ review p1 (phase review)
+
+
+def _driver(tmp_path: Path, checkout: DriveCheckout, **kw: Any) -> Any:
+    return make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True, **kw,
+    )  # fmt: skip
+
+
+def test_a_held_batch_that_started_since_wakes_no_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: Any
+) -> None:
+    """p1-r5: the record's held batch is no longer proposed, so a free slot wakes nothing."""
+    world.issues[1] = world.issues[2] = "open"
+    events = {b: _dispatch_event(b) for b in ("b1", "b2")}
+    _state(tmp_path, world, _batch("b1", 1, events=events["b1"]),
+           _batch("b2", 2, events=events["b2"]))  # fmt: skip
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: ReadingRunner("idle"))
+    save_record(tmp_path, _record())
+    assert _driver(tmp_path, checkout, max_workers=1)._wake_repos() == frozenset()
+
+
+def test_holds_the_record_could_not_keep_wake_from_the_drivers_memory(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: Any
+) -> None:
+    """p1-r5: the record cannot be written, so the driver wakes from what it held itself."""
+    fake = _held_world(world, tmp_path, "working", monkeypatch)
+    (tmp_path / drive_limits.RECORD_FILE).mkdir()  # in the way of the file
+    driver = _driver(tmp_path, checkout, max_workers=1)
+    driver.run_pass()
+    assert driver._wake_repos() == frozenset()  # b1 still works
+    fake.status = "idle"
+    assert driver._wake_repos() == frozenset({REPO})
+
+
+def test_the_record_names_the_batches_as_resolved(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: Any
+) -> None:
+    """p1-r7: ids typed in upper case are recorded as the batches' own ids."""
+    from tests.unit.test_triage_batch_drive_cmd import _drive
+
+    _held_world(world, tmp_path, "working", monkeypatch)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "B1", "B2")
+    record, _ = load_record(tmp_path)
+    assert record is not None and record.named == ("b1", "b2"), out

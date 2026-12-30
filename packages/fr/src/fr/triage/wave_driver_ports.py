@@ -160,6 +160,7 @@ class DriverState(Protocol):
     _substituted: set[str]
     _pass_workers: Mapping[str, str] | None = None
     _rehomed: dict[str, datetime]  # item id -> when this driver re-homed it
+    _rehomed_now: frozenset[str] = frozenset()  # per pass: the batches `_drift` re-homed
     workspace_prefix: str
     keep_sessions: bool
     checkout_paths: dict[str, Path]
@@ -268,7 +269,9 @@ class DriverState(Protocol):
 
     def group_of(self, batch: Batch) -> str: ...
 
-    def _offer(self, name: str, target: Any, brief: str) -> tuple[str | None, str]: ...
+    def _offer(
+        self, name: str, target: Any, brief: str, batch: Batch
+    ) -> tuple[str | None, str]: ...
 
     def runner(self, name: str) -> RunnerLike: ...
 
@@ -406,7 +409,7 @@ class DriverState(Protocol):
 
     def _not_started(self, batch_id: str) -> None: ...
 
-    def _substitute(self, action: Action) -> Action: ...
+    def _substitute(self, action: Action, facts: Facts) -> Action: ...
 
     def _start(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str

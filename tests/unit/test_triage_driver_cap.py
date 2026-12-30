@@ -288,7 +288,7 @@ class RaisingRunner(FakeRunner):
     [
         ("cannot", "runner `fake` cannot report session status"),
         ("raises", "runner `fake` could not be read (tab list failed)"),
-        ("missing", "runner `fake` could not be loaded"),
+        ("missing", "runner `fake` could not be loaded (RuntimeError: not installed)"),
         ("unknown", "the runner cannot tell"),
     ],
 )
@@ -407,3 +407,188 @@ def test_an_archive_conflict_hand_back_takes_a_slot_before_any_start(
     driver._slots_begin(plan, frozenset())
     held = driver._slot_hold(load_judgements(path))
     assert held is not None and "a1 (just handed work)" in held
+
+
+# ------------------------------------------------------------ review p1 (phase review)
+
+
+class Messaging(ReadingRunner):
+    """A reading runner that takes messages (`SessionMessenger`) and records them."""
+
+    def __init__(self) -> None:
+        super().__init__("idle")
+        self.messages: list[str] = []
+
+    def message(self, item: Any, text: str) -> None:
+        self.messages.append(item.id)
+
+
+def _driver(tmp_path: Path, **kw: Any) -> Any:
+    kw.setdefault("max_inflight", 4)
+    return make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, yes=True, **kw
+    )
+
+
+def test_a_batch_rehomed_this_pass_is_handed_nothing(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r1: a red hand-back to a batch `_drift` re-homed in this pass sends nothing, writes
+    no event and says why; the conflict hand-backs ask the same `_offer`."""
+    from types import SimpleNamespace
+
+    from fr.triage.wave_driver_recovery import REHOMING
+
+    fake = Messaging()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-d1", [1])
+    _state(tmp_path, world, _cmd_batch("d1", 1, events=_dispatch_event("d1")))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text().replace("schema: 3\n", "schema: 9\n", 1))
+    real = batch_drive.drive_pass
+
+    def plan(snap: Snapshot) -> Pass:
+        red = Action("warn", "d1", "CI failing", pr=101, head="sha-101", red=True)
+        got = real(snap)
+        return replace(got, actions=(red, *got.actions))
+
+    monkeypatch.setattr(triage_batch_cmd, "drive_pass", plan)
+    monkeypatch.setattr(WaveDriver, "_drift", lambda self, facts, snap: frozenset({"d1"}))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert "its session is being re-homed: nothing sent, retried later" in out, out
+    assert fake.messages == []
+    (d1,) = load_judgements(path).batches
+    assert "red_handback" not in [e.kind for e in d1.events]
+    driver = _driver(tmp_path)
+    driver._rehomed_now = frozenset({"d1"})
+    target = SimpleNamespace(id=f"{REPO}/run/batch-d1")
+    assert driver._offer("fake", target, "the brief", d1) == (REHOMING, "")
+    assert fake.messages == []
+
+
+def test_a_runner_that_failed_to_load_is_read_again_on_the_next_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r2: one failed load does not keep its workers' slots for the life of the driver."""
+    fake = ReadingRunner("idle")
+    tries: list[str] = []
+
+    def load(name: str) -> Any:
+        tries.append(name)
+        if len(tries) == 1:
+            raise RuntimeError("not yet")
+        return fake
+
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", load)
+    _one_live_two_proposed(world, tmp_path)
+    driver = _driver(tmp_path)
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    first = driver._read_workers(facts, judgements)
+    assert first["d1"].startswith("state unknown: runner `fake` could not be loaded"), first
+    assert driver._read_workers(facts, judgements) == {}
+
+
+def test_a_batch_in_flight_whose_repo_the_facts_cut_keeps_its_worker_slot(
+    tmp_path: Path, world: World, checkout: DriveCheckout, reading: ReadingRunner
+) -> None:
+    """p1-r3: a repo list cut at its limit says nothing of the batch's worker."""
+    from fr.triage.model import Truncation
+
+    reading.status = "working"
+    _one_live_two_proposed(world, tmp_path)
+    cut = world.facts().model_copy(
+        update={
+            "repos": [],
+            "warnings": [Truncation(source="repos", target="derio-net", limit=100)],
+        }  # fmt: skip
+    )
+    got = _driver(tmp_path)._read_workers(cut, load_judgements(tmp_path / "judgements.yaml"))
+    assert got == {"d1": "state unknown: its repo is not in the facts"}
+
+
+def test_a_runner_that_started_none_of_two_batches_is_not_asked_again_this_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+) -> None:
+    """p1-r4: two starts in a row did not happen on one runner: the pass asks it no more."""
+    for i in range(1, 6):
+        world.issues[i] = "open"
+    _state(tmp_path, world, *(_cmd_batch(f"p{i}", i) for i in range(1, 6)))
+    runner.fail = RuntimeError("tab busy")
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "1")
+    assert code == 1, out
+    assert runner.calls.count("dispatch") == 2, out
+    assert out.count("did not start two batches in a row") == 1, out
+    assert len([ln for ln in out.splitlines() if "is not asked again this pass" in ln]) == 3, out
+
+
+def test_a_runner_that_cannot_be_loaded_is_not_started_and_the_pass_goes_on(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r6: R10's one exception is the live session with no recorded dispatch."""
+
+    def load(name: str) -> Any:
+        raise RuntimeError("not installed")
+
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", load)
+    world.issues[1] = "open"
+    _state(tmp_path, world, _cmd_batch("p1", 1))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code == 1, out
+    (line,) = _lines(out, "dispatch")
+    assert "not started: runner `fake` could not be loaded" in line, out
+
+
+def test_a_substitute_whose_claim_is_lost_is_left_alone(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The spec's owed case: p1 is refused, so p2 takes its slot, but p2's claim was lost."""
+    from tests.unit.test_triage_batch_drive_cmd import _put, _stale_claims
+
+    fake = RefusesFirst()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    _one_live_two_proposed(world, tmp_path)
+    _put(world, 3, "s-22222222", "theirs", cid=5)
+    _stale_claims(world)
+    _one_live_two_proposed(world, tmp_path)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "2")
+    assert fake.dispatched == [], out
+    assert any(
+        ln.startswith("dispatch p2: held: super-fr#3 is claimed by triage scope s-22222222")
+        for ln in _lines(out, "dispatch")
+    ), out
+
+
+def test_held_batches_after_a_failed_start_read_the_judgements_once(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r9: nothing writes between holds, so the file is parsed once, not once a batch."""
+    from fr.triage import wave_driver_slots
+
+    for i in range(1, 31):
+        world.issues[i] = "open"
+    _state(tmp_path, world, *(_cmd_batch(f"p{i}", i) for i in range(1, 31)))
+    driver = _driver(tmp_path, max_inflight=1)
+    full = {"x": "its PR is open"}
+    driver.last_pass = Pass(actions=(), summary=Summary(in_flight=1, merged=0, pending=0,
+                                                        closing=0), outstanding=full)  # fmt: skip
+    driver._slots_begin(driver.last_pass, ())
+    driver._unstarted.add("p1")
+    loads: list[Path] = []
+    real = wave_driver_slots.load_judgements
+    monkeypatch.setattr(wave_driver_slots, "load_judgements",
+                        lambda p: loads.append(p) or real(p))  # fmt: skip
+    detail = drive_limits.full_line("outstanding", 1, full)
+    for i in range(2, 31):
+        driver._substitute(Action("held", f"p{i}", detail), world.facts())
+    assert len(loads) == 1
+
+
+def test_the_loop_command_carries_the_worker_limit() -> None:
+    argv = triage_batch_cmd.loop_command(
+        batch_ids=None, scope=triage_batch_cmd._scope(REPO, None), scope_args=["--repo", REPO],
+        max_inflight=5, max_workers=2, interval=triage_batch_cmd.DEFAULT_INTERVAL,
+        workspace_prefix="drive", keep_sessions=False, checkout=None, toplevel=None,
+    )  # fmt: skip
+    assert argv[argv.index("--max-workers") + 1] == "2"
+    assert argv[argv.index("--max-inflight") + 1] == "5"

@@ -484,9 +484,8 @@ class ForgeReadError(Exception):
 
 
 class RunnerDispatchError(Exception):
-    """A runner's `dispatch` raised, or in a driver pass it refused, so nothing started and
-    nothing was written (gh#931). `batch dispatch` exits 1 with it; the driver reports it once
-    per cause and dispatches again on a later pass, as it does a refused merge (rg-4)."""
+    """A start that did not happen, nothing written: `dispatch` raised, or in a driver pass the
+    runner refused or could not be loaded (gh#931, R10). Reported per cause, tried again later."""
 
 
 def _reservation(
@@ -826,7 +825,10 @@ def dispatch_batch(
         ports.fail(str(exc))
     launch = resolved.launch
     runner_name, model = str(launch.runner), str(launch.model)
-    runner = (load or ports.load_runner)(runner_name)  # step 1
+    runner, unloaded = (ports.try_load(runner_name, load or ports.load_runner) if read_errors
+                        else ((load or ports.load_runner)(runner_name), ""))  # step 1  # fmt: skip
+    if runner is None:  # a driver pass goes on to the next batch (batch-worker-capacity R10)
+        raise RunnerDispatchError(f"runner `{runner_name}` could not be loaded ({unloaded})")
     reserved = _reservation(  # step 2
         ports,
         checkout,
@@ -940,12 +942,11 @@ def dispatch_batch(
         target, _after(event), facts, read=judgements.batches, dry_run=True,
         read_errors=read_errors,
     )  # fmt: skip
-    refusal = None if runner.can_dispatch(item) else "does not take run-unit work"
-    if refusal is None and (why := runner.preflight([item])):
-        refusal = f"refused: {why}"
-    if refusal is not None:  # a driver pass goes on to the next batch (batch-worker-capacity R10)
-        if read_errors:
-            raise RunnerDispatchError(f"runner `{runner_name}` {refusal}")
+    refusal = "" if runner.can_dispatch(item) else "does not take run-unit work"
+    refusal = refusal or (f"refused: {why}" if (why := runner.preflight([item])) else "")
+    if refusal and read_errors:  # a driver pass goes on to the next batch (R10)
+        raise RunnerDispatchError(f"runner `{runner_name}` {refusal}")
+    if refusal:
         ports.fail(f"runner `{runner_name}` {refusal}")
     if item.id in runner.existing_dispatches([item]):
         ports.fail(f"runner `{runner_name}` already holds {item.id} live; nothing written")

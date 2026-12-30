@@ -54,6 +54,7 @@ JUST_HANDED = "just handed work"
 UNKNOWN = "state unknown"
 NOT_READ = "not read"
 CANNOT_TELL = "the runner cannot tell"
+NO_REPO = "its repo is not in the facts"
 STAGE_WORDS: Mapping[str, str] = {
     "dispatched": "dispatched, no PR yet",
     "pr-open": "its PR is open",
