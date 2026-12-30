@@ -1294,19 +1294,26 @@ def build_moved(gate: Gate, tree: OpsTree, recorded: str) -> bool:
     """Whether the PR's product code moved since *recorded*, the head a proof was made on
     (R15): not when it is the pinned PR head, when their code trees are the same
     (`fr.run.code_tree`, fr's own artifacts left out) or when the PR head follows it by a clean
-    succession. Unknown is moved."""
+    succession. Unknown is moved. The succession may start at any later commit of the PR whose
+    code tree is still the proof's: a commit of fr's own files (a corrected op) and a clean merge
+    of the default branch after it keep the proof together, as each does alone."""
     from fr.git import GitUnavailableError
     from fr.run.code_tree import code_tree
+    from fr.triage.gitseam import GitError, git
 
     head = gate.pinned_head()
     if recorded == head:
         return False
+    starts = [recorded]
     try:
-        if code_tree(tree.path, recorded) == code_tree(tree.path, head):
+        proved = code_tree(tree.path, recorded)
+        if proved == code_tree(tree.path, head):
             return False
-    except GitUnavailableError, OSError, UnicodeDecodeError:
+        chain = git(["rev-list", "--first-parent", f"{recorded}..{head}"], tree.path).split()
+        starts += [c for c in reversed(chain) if code_tree(tree.path, c) == proved]
+    except GitUnavailableError, GitError, OSError, UnicodeDecodeError:
         pass  # the trees cannot be compared; a clean succession may still say
-    return not gate.host.pr_succession(recorded, head)
+    return not any(gate.host.pr_succession(start, head) for start in starts)
 
 
 def _unclosed(
@@ -3269,12 +3276,18 @@ def _cut(gate: Gate, recorded: set[int]) -> bool:
     """Stage 1 is done while its record stands AND its workspace does: an operator who
     took the workspace down to re-cut it from a moved head (`redo_stage_1`) gets stage 1
     again, as long as nothing was merged yet. So does one whose workspace was asked to be brought
-    to another head: only stage 1 can tell what it holds now (p2-r18)."""
+    to another head: only stage 1 can tell what it holds now (p2-r18). And so does one whose
+    workspace was cut again from another head than the one stage 1 recorded: a stage 1 that
+    stopped there (for a proof on the new build) is taken up on that cut by the next run, and
+    stage 2 judges the head it finished on."""
     if 1 not in recorded:
         return False
     if _merged(gate, recorded):
         return True
     if gate.state.asked():
+        return False
+    cut, head = gate.state.cut(), gate.state.head()
+    if cut is not None and head is not None and cut != head:
         return False
     return gate.host.workspace(gate.target.ops_branch) is not None
 

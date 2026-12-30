@@ -426,3 +426,43 @@ def test_a_recorded_stage_1_is_not_done_while_another_head_was_asked_for(rig: Ri
     gate, said = gate_of(rig.primary, "r1", pr_forge(rig.primary, "feat/walk"), Answers())
     result = run(gate, "ops-pre")
     assert result.failed == 1 and "was cut from" in result.why, (result, said)
+
+
+def _unit(rig: Rig, forge: Any) -> Any:
+    """`fr ops gate --run r1 --gate ops-pre` as the base clone builds it; its result."""
+    from fr.ops.gate import run
+
+    gate, said = gate_of(rig.primary, "r1", forge, Answers())
+    result = run(gate, "ops-pre")
+    return result, said
+
+
+@pytest.mark.scenario  # the unit's stages, five times over
+def test_one_recut_settles_a_moved_head_through_the_unit(rig: Rig) -> None:
+    """A moved head takes one re-cut: stage 1 stops there for a proof on the new build, the next
+    run takes it up on that cut, and stage 2 judges the head stage 1 finished on."""
+    from fr.verification.lifecycle import parse_release
+
+    from tests.unit.ops_unit_support import publish
+
+    forge = pr_forge(rig.primary, "feat/walk")
+    publish(rig.ws, "r1", forge)
+    first, said = _unit(rig, forge)
+    assert first.ok, (first, said)
+    commit(rig.ws, {"app.txt": "2\n"}, "feat: more")
+    head = forge.pr["head_oid"] = rig.push()
+    moved, _ = _unit(rig, forge)
+    assert not moved.ok, moved
+    (down,) = re.findall(r"`fr (isolation down [^`]+)`", moved.why)
+    code, out = isolated_fr([*shlex.split(down), "--force"], rig.primary)
+    assert code == 0, out
+    asked, _ = _unit(rig, forge)
+    assert not asked.ok and "ops prove walk-live" in asked.why, asked
+    assert "the build moved, the op did not" in asked.why, asked
+    rig.prove("at the new head")
+
+    passed, said = _unit(rig, forge)
+
+    assert passed.ok, (passed, said)
+    released = [r for c in forge.comments if (r := parse_release(c["body"])) is not None]
+    assert released[-1].head == head

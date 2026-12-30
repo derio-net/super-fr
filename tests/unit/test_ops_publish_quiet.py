@@ -21,6 +21,7 @@ from tests.unit.ops_unit_support import (
     debug_run,
     gate_of,
     invoke,
+    isolated_fr,
     operator,
     pr_forge,
     publish,
@@ -155,3 +156,54 @@ def test_a_debug_run_publishes_while_its_declaration_holds_and_names_its_review_
     assert not [c for c in forge.calls if c[0] in ("labels", "comment", "edit_comment")]
     assert f"`fr run reshape {fid} --reopen-debug --yes`" in refused.output, refused.output
     assert _marker(forge) == published
+
+
+def _prove_as_printed(why: str, primary: Path) -> None:
+    """Run the `fr ops prove` the unit printed, as printed, with a note for its placeholder."""
+    (found,) = set(re.findall(r"`(fr isolation exec [^`]* -- fr ops prove walk-live [^`]*)`", why))
+    argv = [a if a != "<what proved it>" else "walked it" for a in shlex.split(found)[1:]]
+    code, out = isolated_fr(argv, primary, terminal=True)
+    assert code == 0, out
+
+
+@pytest.mark.scenario  # the unit's stages, five times over
+def test_one_recut_settles_a_moved_head_through_the_unit_under_quiet(
+    feature: tuple[Path, Path, Path, str],
+) -> None:
+    """A moved head takes one re-cut: stage 1 stops there for a proof on the new build, the next
+    run takes it up on that cut, and stage 2 judges the head stage 1 finished on."""
+    from fr.verification.lifecycle import parse_release
+
+    primary, ws, here, fid = feature
+    op = {"id": "walk-live", "phase": "pre-merge", "summary": "Walk it", "check": "proof",
+          "rows": ["live"]}  # fmt: skip
+    _planned(ws, here, fid, [op])
+    git(here, "push", "-q", "origin", "fr")
+    forge = pr_forge(primary, "feat/x")
+    publish(ws, fid, forge)
+
+    def unit() -> Any:
+        gate, said = gate_of(primary, fid, forge, Answers())
+        return run(gate, "ops-pre"), said
+
+    open_, _ = unit()
+    assert not open_.ok, open_
+    _prove_as_printed(open_.why, primary)
+    first, said = unit()
+    assert first.ok, (first, said)
+    commit(ws, {"app.txt": "moved\n"}, "feat: more")
+    git(ws, "push", "-q", "origin", "feat/x")
+    head = forge.pr["head_oid"] = git(ws, "rev-parse", "HEAD").strip()
+    moved, _ = unit()
+    (down,) = re.findall(r"`fr (isolation down [^`]+)`", moved.why)
+    code, out = isolated_fr([*shlex.split(down), "--force"], primary)
+    assert code == 0, out
+    asked, _ = unit()
+    assert not asked.ok and "the build moved, the op did not" in asked.why, asked
+    _prove_as_printed(asked.why, primary)
+
+    passed, said = unit()
+
+    assert passed.ok, (passed, said)
+    released = [r for c in forge.comments if (r := parse_release(c["body"])) is not None]
+    assert released[-1].head == head
