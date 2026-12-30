@@ -145,8 +145,8 @@ rows:
     status: ci
     notes: fr ops publish puts a delivered run's changed ops on its open PR (the hold,
       the marker, the withdrawn pass) and refuses what R18 lists, writing nothing; unit
-      tests under repo and quiet run in CI. The scenario ops-premerge-publish.sh covers
-      part one (quiet); its repo part is not written yet.
+      tests under repo and quiet and both parts of ops-premerge-publish.sh (quiet and
+      repo) run in CI.
     scenario: tests/scenarios/ops-premerge-publish.sh
   - id: ops-answer-with-the-op
     capability: Manual operations
