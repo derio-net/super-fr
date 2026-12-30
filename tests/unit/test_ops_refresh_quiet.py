@@ -697,6 +697,27 @@ def test_a_pre_merge_op_changed_after_stage_1_asks_reopens_and_goes_back_to_stag
     assert gate.state.artifact_pin() == pin
 
 
+def test_the_stages_unpushed_records_are_sent_with_the_update(quiet: tuple) -> None:  # type: ignore[type-arg]
+    """Stage 1 and `fr ops prove` commit their records and leave them unpushed, so an op changed
+    elsewhere finds the checkout and origin apart: the records are replayed over the change."""
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    git(checkout, "config", "user.name", "t")
+    git(checkout, "config", "user.email", "t@example.invalid")
+    record = f"{FEATURE}/plans/p/journal.md"
+    _commit(checkout, {record: "# p\n"}, "chore(ops): p op-pre-1")
+    tip = _changed_pre_op(seed)
+    with pytest.raises(Restart, match="back to stage 1"):
+        refresh_pre(gate, tree)
+    head = git(checkout, "rev-parse", "HEAD").strip()
+    assert (checkout / record).exists() and head == gate.state.artifact_seen()
+    assert git(checkout, "rev-parse", "HEAD~1").strip() == tip
+    assert git(seed, "ls-remote", "origin", "refs/heads/fr").split()[0] == head
+    assert len(gate.prompt.asked) == 1  # type: ignore[attr-defined]
+
+
 def test_a_post_merge_op_that_moved_is_no_drift_for_the_ops_pre_unit(quiet: tuple) -> None:  # type: ignore[type-arg]
     from fr.ops.refresh import refresh_pre
 

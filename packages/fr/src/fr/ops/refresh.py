@@ -445,6 +445,27 @@ def refresh_pre(gate: Gate, tree: OpsTree) -> None:
     _update_artifact(gate, tree, co, back_to_stage_1, phase="pre-merge")
 
 
+def _send_own_records(gate: Gate, tree: OpsTree, co: ArtifactCheckout, tip: str) -> None:
+    """When the checkout and the diffed *tip* each hold commits the other lacks, push the
+    checkout's (`push_placement`, which replays them over what others pushed): the stage's own
+    records, which stage 1, `fr ops prove` and a stage that stopped commit and leave unpushed. No
+    fast-forward could take *tip* otherwise. A push that is refused (a commit there that fr
+    cannot vouch for, a conflict) refuses, and the update stays pending."""
+    from fr.ops.placement_writes import push_placement
+
+    head = co.head()
+    if co.is_ancestor(head, tip) or co.is_ancestor(tip, head):
+        return
+    try:
+        push_placement(gate, tree, co)
+    except Exception as exc:  # noqa: BLE001 — git's and the push's own words
+        raise StageFailed(
+            f"the artifact checkout {co.toplevel} has commits that origin lacks, and they cannot "
+            f"be pushed over {tip[:12]}: {exc}; nothing was updated",
+            code=2,
+        ) from exc
+
+
 def _update_artifact(
     gate: Gate,
     tree: OpsTree,
@@ -454,9 +475,10 @@ def _update_artifact(
     phase: str | None = None,
 ) -> None:
     """The update both units share (`refresh_artifact`, `refresh_pre`): the drift since the
-    commit the stage last saw, asked about, the changed and added ops reopened, the checkout
-    fast-forwarded and the commit recorded. *restart* forgets the stages the drift sends the
-    run back to and names the one to restart at, or None; *phase* narrows the ops compared."""
+    commit the stage last saw, asked about, the changed and added ops reopened, the checkout's
+    own unpushed records sent, the checkout fast-forwarded and the commit recorded. *restart*
+    forgets the stages the drift sends the run back to and names the one to restart at, or None;
+    *phase* narrows the ops compared."""
     from fr.ops.gate import valid_sha
     from fr.ops.placement import missing_pin, working_entry_ids
     from fr.requirements import run_spec
@@ -489,6 +511,7 @@ def _update_artifact(
             ops, _ = gate.state.reopened()
             gate.state.set_reopened(ops | reopen, before)
         gate.state.set_pending_merge(tip)  # settled by the next run if the update fails
+        _send_own_records(gate, tree, co, tip)
         head = co.fast_forward_to(tip)  # exactly the diffed commit; refuses, left pending
         if head == tip:
             break
