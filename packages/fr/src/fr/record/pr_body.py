@@ -40,13 +40,13 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
     from fr.issue_relations import CloseVerdict, QualifiedIssue
     from fr.lenses.accumulate import LensEntry
+    from fr.ops.coverage import Coverage
     from fr.ops.model import Op
     from fr.run.cost import PhaseRow, Summary
     from fr.run.model import RunState
     from fr.settings.model import Settings
     from fr.usage.file import SessionEntry
     from fr.verification.exit import Exit
-    from fr.ops.coverage import Coverage
     from fr.verification.rows import SpecVerification
 
 __all__ = [
