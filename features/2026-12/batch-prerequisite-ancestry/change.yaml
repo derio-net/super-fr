@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: A batch with prerequisites starts only once each prerequisite's merge commit is on the default branch and in its worker's checkout, a hold says why and how to recover, `fr triage batch waive` lets it start without one, and `fr isolation up --requires` refuses a checkout that lacks one
