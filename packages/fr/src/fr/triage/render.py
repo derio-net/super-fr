@@ -36,6 +36,7 @@ from fr.triage.components import (
     batch_href,
     fold,
     page,
+    show_all,
     skew_banner,
     stamp_text,
     tabs,
@@ -196,6 +197,8 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .decide li { margin: 3px 0; overflow-wrap: anywhere; }
 .decide .quiet { color: var(--muted); font-size: .9rem; margin: 4px 0; }
 .decide ul.cards { padding: 0; list-style: none; }
+details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
+  margin: 4px 0; }
 .need { padding: 6px 10px; background: var(--surface);
   border: 1px solid var(--line); border-left: 4px solid var(--sev-1); border-radius: 6px; }
 .need .kind { font-size: .75rem; font-family: var(--mono); color: var(--sev-1);
@@ -518,6 +521,9 @@ def _duplicates_block(duplicates: Sequence[Nested]) -> str:
         f'<p class="dupes"><strong>Duplicates</strong></p><ul class="dupes">{"".join(lines)}</ul>'
     )
 
+
+NEXT_UP_SHOWN = 10
+"""Next up's rows shown before its "Show all" (spec 2026-12-batch-triage-shell R12)."""
 
 PAIRS_SHOWN = 10
 """Pairs listed per candidate group on the board; the rest read "+N more"."""
@@ -1020,7 +1026,7 @@ def _next_section(facts: Facts, judgements: Judgements, linker: Linker | None = 
             f'<span class="tag">{deps}</span>{_sev_pill(r.severity)}'
             f'<span class="why">{inline(r.reason, linker)}</span></li>'
         )
-    return section(f'<ul class="cards">{"".join(items)}</ul>', len(rows))
+    return section(show_all(items, NEXT_UP_SHOWN, "next-up-all"), len(rows))
 
 
 KINDS = ("defect", "feature", "parked", "unkinded")

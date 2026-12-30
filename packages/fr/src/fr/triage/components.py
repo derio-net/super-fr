@@ -746,6 +746,21 @@ def fold(
     )
 
 
+def show_all(rows: Sequence[str], shown: int, id_: str) -> str:
+    """A list of *rows* (trusted `<li>` HTML) that shows its first *shown* and keeps the rest
+    behind "Show all <n>", *n* the total: a plain `<details>` with the fixed id *id_*, which
+    `FOLD_SCRIPT` remembers (`data-remember`) and which opens with scripts off. No row is
+    dropped; when the rows fit there is no control (spec 2026-12-batch-triage-shell R12)."""
+    head = '<ul class="cards">' + "".join(rows[:shown]) + "</ul>"
+    if len(rows) <= shown:
+        return head
+    return (
+        f'{head}<details id="{_esc(id_)}" class="show-all" data-remember>'
+        f"<summary>Show all {len(rows)}</summary>"
+        f'<ul class="cards">{"".join(rows[shown:])}</ul></details>'
+    )
+
+
 Moment = datetime
 """The type of a render's moment, for a module that must not import a clock module itself
 (render.py, whose clock-freedom a test checks structurally)."""

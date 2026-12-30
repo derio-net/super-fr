@@ -258,3 +258,42 @@ def test_the_wave_time_blocks_are_remembered_by_their_wave() -> None:
         WaveTime(40, ("a",), (), ()), hidden=False
     )
     assert 'id="wave-time-none" data-remember ' in wave_block(WaveTime(None, (), (), ()), False)
+
+
+# ------------------------------------------------------- "Show all" (spec R12, pulled forward)
+
+
+def test_show_all_shows_the_first_rows_and_keeps_the_rest_in_a_remembered_details() -> None:
+    from fr.triage.components import show_all
+
+    rows = [f"<li>r{i}</li>" for i in range(12)]
+    html = show_all(rows, 10, "next-up-all")
+    head, rest = html.split('<details id="next-up-all"', 1)
+    assert head == '<ul class="cards">' + "".join(rows[:10]) + "</ul>"
+    assert rest.startswith(' class="show-all" data-remember><summary>Show all 12</summary>')
+    assert rest.endswith('<ul class="cards">' + "".join(rows[10:]) + "</ul></details>")
+    fits = show_all(rows[:10], 10, "next-up-all")
+    assert fits == '<ul class="cards">' + "".join(rows[:10]) + "</ul>", "no control when they fit"
+
+
+def test_next_up_shows_ten_rows_and_every_other_behind_show_all() -> None:
+    import re
+
+    from fr.triage.render import render_backlog
+
+    from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
+
+    f = facts([issue(n) for n in range(1, 15)])
+    jd = judgements(
+        {f"widgets#{n}": j(1, kind="defect") for n in range(1, 15)},
+        [batch(f"b{n:02}", [n], wave=1) for n in range(1, 15)],
+    )
+    page = render_backlog(f, jd)
+    section = page[
+        page.index('id="next-up"') : page.index("</details>", page.index('id="next-up-all"'))
+    ]
+    head, rest = section.split('<details id="next-up-all"', 1)
+    shown, hidden = re.findall(r'data-next="batch"', head), re.findall(r'data-next="batch"', rest)
+    total = len(shown) + len(hidden)
+    assert len(shown) == 10 and total == 14, "no row is dropped"
+    assert f"<summary>Show all {total}</summary>" in rest and "data-remember" in rest
