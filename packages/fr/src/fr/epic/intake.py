@@ -111,15 +111,19 @@ def landed_view(root: Path, *, fetch: bool) -> ArtifactView:
 
 @dataclass(frozen=True)
 class Landed:
-    """Every chart that landed, live and closed, by slug; and which are closed."""
+    """Every chart that landed, live and closed, by slug; which are closed; and the closed ones
+    that cannot be read, with why (a target only, so only the rows aimed at it are unknown)."""
 
     texts: dict[str, str]
     closed: frozenset[str]
+    unread: dict[str, str]
 
     def charts(self, specs: list[SpecLink]) -> Charts:
         """The input of `fr.epic.links`, with *specs* proving delivery."""
         files = {slug: (f"epic:{slug}", text) for slug, text in self.texts.items()}
-        return charts_from(files, closed=lambda: self.closed, specs=lambda: specs)
+        return charts_from(
+            files, closed=lambda: self.closed, specs=lambda: specs, unread=self.unread
+        )
 
 
 def landed(root: Path, view: ArtifactView) -> Landed:
@@ -129,9 +133,16 @@ def landed(root: Path, view: ArtifactView) -> Landed:
         layout = layout_for(root, read_only=True)
         live = layout.held("epic")
         old = layout.held("epic-archived") if layout.archives else {}
-        files = {**old, **live}
-        texts = {slug: path.read_text(errors="surrogateescape") for slug, path in files.items()}
-        return Landed(texts, frozenset({*(set(old) - set(live)), *closed(root)}))
+        texts = {slug: path.read_text(errors="surrogateescape") for slug, path in live.items()}
+        unread: dict[str, str] = {}
+        for slug, path in old.items():
+            if slug in live:
+                continue
+            try:
+                texts[slug] = path.read_text(errors="surrogateescape")
+            except OSError as e:
+                unread[slug] = str(e)
+        return Landed(texts, frozenset({*(set(old) - set(live)), *closed(root)}), unread)
     try:
         texts = view.epics()
         archived: dict[str, str] = {}
@@ -143,7 +154,7 @@ def landed(root: Path, view: ArtifactView) -> Landed:
             }
     except SettingsError as e:
         raise EpicError(f"cannot read the charts: {e}") from e
-    return Landed({**archived, **texts}, frozenset({*archived, *closed(root)}))
+    return Landed({**archived, **texts}, frozenset({*archived, *closed(root)}), {})
 
 
 def child_of(root: Path, issue: str, own: str | None, charts: Landed) -> EpicChild | None:

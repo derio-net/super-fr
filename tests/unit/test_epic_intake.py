@@ -672,3 +672,38 @@ def test_child_names_the_links_command_only_when_there_are_links(
     write_epic(root, "observe", OBSERVE)
     write_epic(root, text=BOUND)
     assert _child(root, "12").stdout.splitlines()[2:] == ["relationships: fr epic links demo"]
+
+
+def test_an_unreadable_archived_chart_holds_only_the_child_that_names_it_with_no_remote(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    archived = write_epic(root, "observe", OBSERVE, archived=True)
+    archived.chmod(0)
+    try:
+        assert run_intake(root, 11)[0] == ""
+        refusal, _ = run_intake(root, 12)
+        assert "L1: S2 needs observe#S2" in refusal and "chart observe cannot be read" in refusal
+        assert _child(root, "11").exit_code == 0
+    finally:
+        archived.chmod(0o644)
+
+
+def test_a_target_with_no_issue_is_freed_only_by_an_archive_that_landed(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """The target child is judged by the specs that landed: an archive only in the checkout,
+    committed or not, proves nothing."""
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", EPIC)
+    _commit(root)
+    _land(tmp_path, root)
+    write_spec(root, "2026-10-01-observe-two", "observe#S2", archived=True)
+    assert "L1: S2 needs observe#S2" in run_intake(root, 12)[0], "an archive not committed"
+    _commit(root)
+    assert "L1: S2 needs observe#S2" in run_intake(root, 12)[0], "an archive not pushed"
+    git(root, "push", "-q", "origin", "HEAD:main")
+    refusal, notice = run_intake(root, 12)
+    assert not refusal and "epic: demo#S2" in notice
