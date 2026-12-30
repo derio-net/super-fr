@@ -1250,9 +1250,16 @@ def _notice_of(client: Any, repo: str, name: str, result: dict[str, Any]) -> str
     check_run = result.get("check_run_id")
     if not isinstance(check_run, int) or isinstance(check_run, bool) or check_run <= 0:
         return None
+    try:
+        annotations = client.check_annotations(repo, check_run)
+    except ValueError as exc:  # a reply that is not JSON: no proof, and not "no notice"
+        raise CiEvidenceRefused(
+            f"tests: ci — the forge's list of notices on {name}'s check run is malformed "
+            f"({exc}); resolve again"
+        ) from exc
     notes = [
         a.get("message")
-        for a in client.check_annotations(repo, check_run)
+        for a in annotations
         if isinstance(a, dict)
         and a.get("annotation_level") == "notice"
         and a.get("title") == TESTED_MERGE_TITLE

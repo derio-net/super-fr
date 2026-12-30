@@ -513,6 +513,17 @@ def test_a_rules_reply_that_is_not_json_leaves_the_current_base_rule(
     assert "changed" in verdict.refusal[0].text and "malformed" in verdict.refusal[0].text
 
 
+def test_a_notice_list_that_is_not_json_is_refused_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never read as "no notice": the live merge ref here would have proven the run."""
+    w = world(tmp_path)
+    monkeypatch.setattr(w.client, "check_annotations", lambda *a, **k: json.loads("<html>"))
+    verdict = _verdict(w, monkeypatch)
+    assert verdict.witness is None and verdict.exit_code == 2
+    assert "list of notices on ci-ok's check run is malformed" in verdict.refusal[0].text
+
+
 def timed_out() -> SettingsError:
     """`read_at_default`'s error when git gave no answer: a `SettingsError` whose cause is
     git's."""
