@@ -9,8 +9,9 @@ from captures, each one derived at serve time for the scenario's own commits:
   (`tests/fixtures/github_rest/commit_checks/green-head/`), its runs naming PR 1080 at that
   commit against `main`, created just after the scenario's merge commit was written;
 - the `ci-ok` check run's annotations: the captured `ci-lane` annotation
-  (`tests/fixtures/github_rest/queue_enforcement/annotations-162815645434.json`) retitled
-  `fr-tested-merge`, whose message is `FAKE_TESTED_MERGE` (none when it is empty);
+  (`tests/fixtures/github_rest/queue_enforcement/annotations-162815645434.json`), then the
+  same one retitled `fr-tested-merge`, whose message is `FAKE_TESTED_MERGE` (only the first
+  when it is empty);
 - `rules/branches/main` and `rulesets/<id>`: this repo's rules and rulesets captured
   2026-12-30 (`tests/fixtures/github_rest/queue_enforcement/`), with the one fact
   `FAKE_WEAKEN` names weakened; `outage` answers HTTP 502 for every ruleset;

@@ -8,8 +8,9 @@ about, each from captures DERIVED for the scenario's own commits:
 - a commit's check runs, status and Actions runs: the captured `green-head` moment
   (`tests/fixtures/github_rest/commit_checks/green-head/`), its runs listing PR 1080 at that
   commit against `main`, created just after the scenario's merge commit was written;
-- the ci-ok check run's annotations: the captured ci-lane annotation retitled
-  `fr-tested-merge` with FAKE_TESTED_MERGE as its message (none when that is empty);
+- the ci-ok check run's annotations: the captured ci-lane annotation, then the same one
+  retitled `fr-tested-merge` with FAKE_TESTED_MERGE as its message (only the first when that
+  is empty);
 - `rules/branches/main` and `rulesets/<id>`: this repo's captured rules
   (`tests/fixtures/github_rest/queue_enforcement/`), weakened by FAKE_WEAKEN; `outage` has
   every ruleset read answer HTTP 502;
@@ -63,10 +64,8 @@ def check_runs(sha: str) -> dict:
 
 def annotations() -> list:
     merge = env("FAKE_TESTED_MERGE")
-    if not merge:
-        return []
-    (shape,) = load("queue_enforcement", "annotations-162815645434.json")
-    return [dict(shape, title="fr-tested-merge", message=merge)]
+    (lane,) = load("queue_enforcement", "annotations-162815645434.json")
+    return [lane, dict(lane, title="fr-tested-merge", message=merge)] if merge else [lane]
 
 
 def rules() -> object:
