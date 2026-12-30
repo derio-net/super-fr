@@ -1061,8 +1061,10 @@ def publish(
     """Publish a delivered run's changed ops on its open PR: its gate labels and its marker.
 
     Run it from the feature's workspace once the changed ops are committed and pushed. It needs
-    no new delivery and no new PR head. It removes gate:ops-pre-passed when that pass no longer
-    covers what the run owes, and never adds a pass. A refusal writes nothing."""
+    no new delivery. Under the `repo` placement the ops are files of the PR, so the commit that
+    changes them moves the PR head; under quiet the head stays. It removes gate:ops-pre-passed
+    when that pass no longer covers what the run owes, and never adds a pass. A refusal writes
+    nothing."""
     from fr.commands.ops_gate_cmd import recorded_open
     from fr.git import repo_root
     from fr.ops.publish import PublishRefused

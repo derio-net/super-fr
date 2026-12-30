@@ -88,6 +88,7 @@ def _uncovered_rows(root: Path, at: Layout, run: str) -> list[str]:
         if r.error is not None
         else f"row {r.id} ({r.strategy}): a person walks it before the merge. Name it in a "
         f"pre-merge op's `rows:` (`{walk_op_id(r.id)}`, its commands, a real `check:`), or "
-        f"leave it out with `rows_without_op: {{{r.id}: <reason>}}`"
+        f"leave it out with `rows_without_op: {{{r.id}: <reason>}}` beside the fix's other "
+        "steps (a fix with no other step says `none: <reason>` instead)"
         for r in uncovered_feature_rows(root, declaration)
     ]

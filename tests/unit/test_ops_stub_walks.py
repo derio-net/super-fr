@@ -166,6 +166,7 @@ def test_the_debug_checklist_lists_the_uncovered_rows(
     shown = cli("ops", "stub", "--run", "r")
     assert shown.exit_code == 0, shown.output
     assert "live (client-live)" in shown.output and "rows_without_op" in shown.output
+    assert "a fix with no other step says `none: <reason>`" in shown.output
     assert "walk-live" in shown.output
 
 
