@@ -397,3 +397,396 @@ The links to finished waves already named an id History does not have before thi
 ### p2-r6-resolved · finding [out-of-scope] · resolves p2-r6: At phone width the Next up tags break in the middle and split their borders (phase 2)
 
 The inline tag style on these rows is older than this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-triage.md:100 says needs are grouped "by who or what must act" but the code groups by kind of need, and its wave counts omit "merged with issues still open"
+
+- **Where:** `docs/explainers/fr-triage.md:100-101`.
+- **Wrong:**
+  - The guide says needs are "grouped by who or what must act". The code groups them by kind of need: `render.py` `_needs_section` (about line 996) keys on `NEED_LABELS` (`views.py:452`), for example "Failing CI", "Stale dispatch" and "Unplaced issue". The skill has it right ("one group per label").
+  - The list "merged, in flight, waiting or ended" leaves out the fifth count, "merged with issues still open" (`WAVE_COUNTS` in `render.py`, for `partial` batches). That is the count that signals unfinished work.
+- **Fix:** write "grouped by the kind of need (failing CI, a stale dispatch, an unplaced issue, and so on)", and add "merged with issues still open" to the list.
+- **Scope:** in, because this change wrote the sentence.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-triage.md:99 says which Overview sections start open or closed but not that the page remembers them or marks a closed one "changed"
+
+- **Where:** `docs/explainers/fr-triage.md:99-104`.
+- **Wrong:** "Three sections start open … Three start closed" holds only until the reader toggles one. After that, `FOLD_SCRIPT` restores the stored state on each load (`components.py:380`, `:406`). It also puts a `changed` pill on a closed section whose contents differ from what the reader last saw. No touched page explains that pill, although the same guide does document the Batches page's memory (lines 492-495).
+- **Fix:** add "The page remembers in your browser each section you open or close, and marks a closed one `changed` when its contents differ from what you last saw."
+- **Scope:** in, because this change adds the behaviour and rewrote this paragraph.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-triage.md:586 says History's top bar links its sections; the top bar now links the pages and the section links are a second bar below it
+
+- **Where:** `docs/explainers/fr-triage.md:585-586`.
+- **Wrong:** "A bar at the top of the screen stays in view and links to its three sections." The bar at the top is now the shared one, which holds the scope and the page links (`shell.py` `top_bar`, `.topbar` at `top: 0`). The section links are a second bar stuck below it (`history.py:79`, `top: var(--bar)`).
+- **Fix:** write "The bar at the top of every page links the pages. On History, a second bar below it stays in view and links to its three sections."
+- **Scope:** in, because this change added the shared bar and moved the section bar.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · AGENTS.md:360 says components.py holds the phone gutter, which this change removed; padding is in shell.py, which AGENTS.md never names
+
+- **Where:** `AGENTS.md:360`.
+- **Wrong:** this change removed `GUTTER_CSS`. No "gutter" remains anywhere under `packages/fr/src/fr/triage`. The page padding is now `--pad` in `SHELL_CSS` (`shell.py`), and `AGENTS.md` never mentions `shell.py`.
+- **Fix:** drop "the phone gutter", and add "`shell.py`'s `page_shell` is the one document every page is written into (fonts, top bar, masthead, source dates, page padding)".
+- **Scope:** in, because the change edited this line and left the stale part.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · The docs stamp says fr-audit.md names no triage page or command, but it describes the architecture page and `fr triage architecture render`
+
+- **Where:** `.docs-reviews/feat-batch-triage-shell.yaml:3`.
+- **Wrong:** it says the audit page "names no triage page or command". `docs/explainers/fr-audit.md:169-186` describes the architecture page, gives the command `fr triage architecture render`, and links fr-triage for "the other pages in that family". The page is still true, but not for the stated reason.
+- **Fix:** write "still true after the shared page shell and the Overview rename: the architecture page's command, inputs and generated sections are unchanged, and the page never names Backlog".
+- **Scope:** in, because this change adds the stamp.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · fr-audit SKILL.md:71 still says four triage pages and calls the first "board"; the registry has six and that page is Overview
+
+- **Where:** `plugins/super-fr/skills/fr-audit/SKILL.md:71`, plus its two mirrors.
+- **Wrong:** "Four triage pages answer: 'What do I do next?' (board)…". `PAGES` (`components.py:81`) has six, and the page with that goal is Overview. Line 108 of the same skill was updated to `fr triage overview`, so the skill now uses two names for one page. "Each holds hand-written analysis in fragments" is also false for Batches, which has no fragment directory.
+- **Fix:** name the six pages from the registry with Overview first, and say that every page except Batches takes fragments. Then regenerate the mirrors.
+- **Scope:** in. The count was already stale, but this is the page being renamed, in a file the change edited for that rename.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-30T04:58:10+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: out of scope) · fr-audit SKILL.md:97-99 says unnamed sections are appended before the fragments and waves live on History/Origins; the code appends after all entries and sends waves to Overview
+
+- **Where:** `plugins/super-fr/skills/fr-audit/SKILL.md:97-99`.
+- **Wrong:**
+  - It says an unnamed generated section is appended "before the fragments". `resolve_manifest` (`fragments.py`) returns `[*order, *appended]`, so it comes after every listed entry, fragments included. The fr-triage skill says this correctly, so the two skills contradict each other.
+  - It says waves now live on "the history and origins pages". `architecture.py` `MOVED` sends `waves` to Overview.
+- **Fix:** write "appended after the entries the manifest lists", and "waves are on Overview, finished ones on History".
+- **Scope:** out, because both errors predate this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-30T04:58:10+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: out of scope) · fr-wave-driver.md:985 says every Needs you now row links a pull request or issue; a stopped driver has no link and several rows link the batch card
+
+- **Where:** `docs/explainers/fr-wave-driver.md:985-986`.
+- **Wrong:** in `views.py` `needs_you`, the "Driver stopped" row, the first item that sentence lists, has no link (`href` is None). Blocked-batch, post-merge and merge-conflict rows link to the batch's card (`#batch-<id>`).
+- **Fix:** write "one row per item, most linking the pull request, the issue or the batch's card".
+- **Scope:** out, because the link claim was already wrong. This change only replaced the page name in the sentence.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-30T04:58:10+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: out of scope) · fr-triage SKILL.md tells the reader to set keys in .fr/triage.yaml and .fr/settings.yaml without saying they live on the configuration branch under quiet and stealth
+
+- **Where:** `plugins/super-fr/skills/fr-triage/SKILL.md:17`, `:103` and `:107`, plus its mirrors.
+- **Wrong:** it tells the reader to set keys in "the repo's `.fr/triage.yaml`" and "that repo's `.fr/settings.yaml`" without naming the branch. The driver serves only quiet and stealth repos, where those files are on the configuration branch, not the product branch. Both guides say so (`fr-wave-driver.md`, opening section; `fr-triage.md`, the `triage.state_repo` paragraph).
+- **Fix:** add one sentence under "Pages and state": "Every `.fr/` file named here is in the repo's configuration space: `fr-config` under quiet, the tracking repo's configuration branch under stealth."
+- **Scope:** out, because the omission predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · shell._moment re-implements timestamps.parse_aware, which AGENTS.md names the one aware-timestamp reader
+
+- **Where:** `packages/fr/src/fr/triage/shell.py:202-211`
+- **What goes wrong:** it repeats `fromisoformat`, then `ValueError` gives None, then naive gives None. That is `timestamps.parse_aware`. `AGENTS.md:362-364` names `parse_aware` the one such reader and guards it with `test_triage_timestamps.py`. The copy escapes that scan only because its body differs, so the two can drift.
+- **Fix:** `return parse_aware(at) if isinstance(at, str) else at`, or inline that in `source_html`. Every caller already passes an aware datetime, a date or None.
+- **Scope:** in, because the function is new here.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · _page_manifest adds a fourth copy of the "manifest does not name" note; it belongs in fragments.py beside moved_notes
+
+- **Where:** `packages/fr/src/fr/commands/triage_cmd.py:1409-1413`. The older copies are `triage_architecture_cmd.py:102`, `triage_history_cmd.py:66` and `triage_origins_cmd.py:187`.
+- **What goes wrong:** the same sentence now lives in four places, so a wording change needs four edits.
+- **Fix:** add `appended_notes(resolved) -> list[str]` in `fragments.py`, beside `moved_notes` and `renamed_notes`. Call it from all four, with `_page_manifest` adding its page-title prefix as it does for `moved_notes`.
+- **Scope:** in, because this change wrote the fourth copy.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · backlog_command and render_command are identical and need a seven-argument helper; one function under two hidden command names does it
+
+- **Where:** `packages/fr/src/fr/commands/triage_cmd.py:1568-1609`
+- **What goes wrong:** `backlog_command` and `render_command` have the same signature and body. `_old_overview_name` exists only to join them, so each option is spelled out three times.
+- **Fix:** write one function under both `@triage_app.command("backlog", hidden=True)` and `@triage_app.command("render", hidden=True)`. Give it `ctx: typer.Context`, print `ctx.info_name`, then call `overview_command`. I ran this shape in a scratch Typer app: each name printed itself and both stayed hidden.
+- **Scope:** in, because the helper and the second alias are new.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · remove_legacy now builds and returns a list of removed paths that no caller or test reads
+
+- **Where:** `packages/fr/src/fr/triage/components.py:587-599`
+- **What goes wrong:** both callers (`triage_cmd.py:1509`, `triage_kanban_cmd.py:775`) ignore the result, and no test reads it. The accumulator and its docstring clause are dead weight.
+- **Fix:** return `None`, and loop `(state_dir / name).unlink(missing_ok=True)`.
+- **Scope:** in, because this change rewrote the return value into a list.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · origins._scope_name guesses a Scope back from a string although write_origins already holds that Scope
+
+- **Where:** `packages/fr/src/fr/triage/origins.py:935-941`, used at `:972`
+- **What goes wrong:** it works out repo, org or group from `/` and `,` in a string, then rebuilds a `Scope` to read `.name`. Its only production caller, `write_origins`, has that `Scope`, and `load_scope_origins_facts` has already checked that they match.
+- **Fix:** pass `scope=scope.name` into `render_origins` as a keyword, update the test calls, and delete `_scope_name`.
+- **Scope:** in, because the helper is new.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · the count-pill CSS (.counts, .count, .count b) is written in both shell.py and render.py
+
+- **Where:** `packages/fr/src/fr/triage/shell.py:111-114` and `packages/fr/src/fr/triage/render.py:105-108`
+- **What goes wrong:** the masthead moved to the shell, but its `.counts`, `.count` and `.count b` rules were copied rather than moved. Overview and Issues now carry both copies.
+- **Fix:** keep one set in the shell with the selectors that need it (`header.mast .counts, .decide .counts`, and `header.mast .count, button.count, .need-group .count`). Delete the three rules in `render.py`. Don't use a bare `.count`, because the board columns use that class.
+- **Scope:** in, because the shell's copy is new.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · FOLD_SCRIPT's click handler repeats one see() loop twice under guards that see() makes needless
+
+- **Where:** `packages/fr/src/fr/triage/components.py:401-410`
+- **What goes wrong:** the same `folds.forEach(... see(x) ...)` line sits before and after the toggle, each inside `if (d.open)`. The reader has to work out why. `see()` already does nothing for a section that is not shown, so neither guard changes anything.
+- **Fix:** add `function seeInside(d) { folds.forEach(...); }` and call it once before and once after the toggle, with a comment: "what was open was read; what opens now is read".
+- **Scope:** in, because the script is new.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · active_waves returns active and other unfinished waves, so its name hides half its result
+
+- **Where:** `packages/fr/src/fr/triage/views.py:957`
+- **What goes wrong:** it returns `(active, other)`, and the second half is every other unfinished wave plus the batches with no wave. The name hides half the result.
+- **Fix:** rename it to `split_unfinished_waves`, with its uses in `render.py`, the `batch_stages` docstring, `test_triage_board_views.py` and `AGENTS.md:353`.
+- **Scope:** in, because the function is new.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · the new script tests carry three separate fake DOMs and four copies of the node runner and skip rule
+
+- **Where:**
+  - DOMs: `tests/unit/test_triage_fold_script.py:32`, `test_triage_board_views.py:636`, `test_triage_components.py:181`
+  - Runner and skip rule: those three files, plus `test_triage_shell.py:307-334`
+- **What goes wrong:** the two phases and a review fix each wrote their own `El` class with its own small selector engine. Each file also repeats the "skip without node, except in CI" rule and the `subprocess.run(["node", "-e", ...])` block. A new selector in a script means finding the right fake to extend.
+- **Fix:** add one `tests/unit/node_dom.py` holding `needs_node`, `run_node(program)` and one `El` with the fullest selector matcher (the one in `KIND_HARNESS`). Keep only each script's own setup in its test file.
+- **Scope:** in, because all three harnesses are new.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r10 · finding [open] (reviewer: in scope) · Next up's ten-row "Show all" is tested twice, once by each phase
+
+- **Where:** `tests/unit/test_triage_fold_script.py:275-299` and `tests/unit/test_triage_board_views.py:470-483`
+- **What goes wrong:** both render more than ten batches and check ten shown, none dropped and the "Show all" label. The second also covers the exact-fit case, so the first adds nothing.
+- **Fix:** delete `test_next_up_shows_ten_rows_and_every_other_behind_show_all` from the fold-script file.
+- **Scope:** in, because phase 1 wrote one and phase 2 the other.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r11 · finding [open] (reviewer: in scope) · the shape file says kanban.py goes through page_shell, but it only passes page_now into the board's plan
+
+- **Where:** the shape file's line `kanban.py, kanban_render.py, history.py, origins.py, architecture.py   # through page_shell`, against `packages/fr/src/fr/triage/kanban.py:512-525, 977`
+- **What goes wrong:** `kanban.py` never calls the shell. Its only change passes `page_now` into the plan, so a PR reader is told the wrong thing.
+- **Fix:** drop `kanban.py` from that line and add `kanban.py  # the board's plan decides at page_now`.
+- **Scope:** in, because the shape file describes this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r12 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-simplicity-r12 · finding [open] (reviewer: in scope) · AGENTS.md still says components.py holds the phone gutter and never names shell.py
+
+- **Where:** `AGENTS.md:360`
+- **What goes wrong:** this change deleted `GUTTER_CSS` from `components.py`; the gutter is now `--pad` in `shell.py`. The edited sentence still credits `components.py`, and nothing in the file mentions the module that now writes every page.
+- **Fix:** remove "the phone gutter" from the `components.py` clause and add "`shell.py`'s `page_shell` writes every page's document (fonts, top bar, masthead, source dates, gutter)".
+- **Scope:** in, because this change moved the code and edited that sentence.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r13 created=2026-12-30T04:58:10+00:00 state=open review_scope=out -->
+### l-simplicity-r13 · finding [open] (reviewer: out of scope) · origins._batch_ref builds by hand the link components.batch_href already returns
+
+- **Where:** `packages/fr/src/fr/triage/origins.py:886-890`
+- **What goes wrong:** it quotes `batch-<id>` and joins it to Overview's file name, which is exactly what `components.batch_href` does. This rename had to edit both.
+- **Fix:** `href = batch_href(batch_id)`, and drop the `urllib.parse` import if nothing else in the file uses it.
+- **Scope:** out, because the duplicate is older; this change only swapped the page key in it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test checks what the "changed" mark compares: dropping the batch stage or emptying a fold's items passes every test
+
+- **What goes wrong:** R8 depends on each fold passing the right `items`. The tests only check that `data-rev` is 12 hex digits, and a constant hash passes that. These breaks all survived:
+  - the stage dropped from All batches and from both wave sections
+  - an empty set for Since last report, Needs you now, Next up, PRs and the origin groups
+  - no set at all for "Earlier queue reports"
+
+  With any of them, a closed section would never say "changed" for real news, such as a batch going from waiting to merged.
+- **Where:** `tests/unit/test_triage_board_views.py:123`, `tests/unit/test_triage_fold_script.py:235`, `tests/unit/test_triage_history.py:127`, `tests/scenarios/triage-shell.sh`. The code is `render.py:566-1568`, `history.py:539` and `origins.py:875`.
+- **Fix:** For each fold in the spec's table, render twice with one identity changed and assert that fold's `data-rev` differs. For batches and waves, change only the stage. Also render once with only a title changed and assert it stays the same.
+- **Scope:** in, because the identity table is new in this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · "A link always wins" is tested only with nothing stored, so a stored closed state overriding the link passes
+
+- **What goes wrong:** The hash-link test never has the reader close the section first, so no `open: false` is stored. Applying the stored state after the link's reveal survived. A reader who had closed All batches would then follow a card link to a closed section.
+- **Where:** `tests/unit/test_triage_fold_script.py:164`; code in `components.py`, `FOLD_SCRIPT`.
+- **Fix:** Add a node case: open and then close the section by click, reload with the hash, and assert it is open, scrolled to, and storage is unchanged.
+- **Scope:** in, because remembered state and its order against links are new here.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · Links followed while the page is open are untested for folds: removing the fold script's hashchange listener passes
+
+- **What goes wrong:** Removing the fold script's `hashchange` listener survived. The harness collects those listeners but never fires them. Next up's batch and wave links point at Overview itself, so in the browser they take exactly this path. The click path for a link to the hash already shown has no fold test either.
+- **Where:** `components.py:428`; harness in `tests/unit/test_triage_fold_script.py` (`load`).
+- **Fix:** Give the harness a `go(hash)` that sets `location.hash` and fires `hashchange`, as the tabs harness already does. Assert that a closed section opens. Add a case for clicking a link to the current hash.
+- **Scope:** in, because All batches and Other unfinished waves are now closed by default, so R15 depends on this path.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · BAR_SCRIPT, which brings the current page's link into view on a phone, has no test
+
+- **What goes wrong:** Deleting the line that sets `scrollLeft` survived. On a phone, History's own link would start off screen, against R3. No unit test or scenario mentions `BAR_SCRIPT`; only the one-time browser evidence covers it.
+- **Where:** `packages/fr/src/fr/triage/shell.py:179`.
+- **Fix:** Add a node test with a stub nav. When the nav is wider than its box, the current link ends up inside the visible range. When it fits, or has no current link, nothing moves.
+- **Scope:** in, because the script is new.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The scope name on Origins is tested for a single repo only, so a wrong bar scope and storage key for a repo group passes
+
+- **What goes wrong:** Replacing `_scope_name` with a plain `/` to `--` swap survived. For a repo group, Origins would then show a different scope in its bar from the other five pages, and would store its folds under a different key. All the shell fixtures and the scenario use one repo.
+- **Where:** `packages/fr/src/fr/triage/origins.py:935`; `tests/unit/test_triage_shell.py:119` and `:169`.
+- **Fix:** Parametrize over a repo, an org and a two-repo group. Assert that the Origins page's `data-scope` and bar scope equal `Scope(...).name`.
+- **Scope:** in, because `_scope_name` is new and exists for this case.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The old names backlog and render are not tested with --open or --matrix, so dropping both options passes
+
+- **What goes wrong:** R10 says `fr triage backlog` and `fr triage render` do "the same". Making both drop `--open` and `--matrix` survived, because the test passes only `--repo` and `--dir`. A script running `fr triage backlog --open` would quietly stop opening the page.
+- **Where:** `tests/unit/test_triage_render_command.py:278`; code in `triage_cmd.py`, `_old_overview_name`.
+- **Fix:** For each old name, invoke it with `--open` and `--matrix`. Assert that the browser gets `overview.html` and that the stored snapshot holds the matrix rows.
+- **Scope:** in, because this forwarding helper is new.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-30T04:58:10+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · History's "latest snapshot" date is tested with one snapshot, so showing the oldest passes
+
+- **What goes wrong:** Changing `max` to `min` survived. History would then date itself by its oldest snapshot. The fixture holds a single snapshot, so the two are equal.
+- **Where:** `packages/fr/src/fr/triage/history.py:572`; `tests/unit/test_triage_shell.py:136` and `:248`.
+- **Fix:** Give the fixture two snapshots, with the newest not last, and assert the newest time. Add a case with no snapshots that expects `latest snapshot never`.
+- **Scope:** in, because this source date is new.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-30T04:58:10+00:00 -->
+### review-lenses · review · Lens review: docs-accuracy, simplicity and tests
+
+Three fresh reviewers read the whole diff, one lens each: 25 in-scope findings, all fixed and checked by LensCheck in one round, and 4 out of scope that predate this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-triage.md:100 says needs are grouped "by who or what must act" but the code groups by kind of need, and its wave counts omit "merged with issues still open"
+
+the guide now says needs are grouped by kind of need. Its wave counts include "merged with issues still open". Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-triage.md:99 says which Overview sections start open or closed but not that the page remembers them or marks a closed one "changed"
+
+the guide says the page remembers sections you open or close and marks a closed one `changed`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-triage.md:586 says History's top bar links its sections; the top bar now links the pages and the section links are a second bar below it
+
+the guide says the top bar links the pages, and History's second bar links its three sections. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: AGENTS.md:360 says components.py holds the phone gutter, which this change removed; padding is in shell.py, which AGENTS.md never names
+
+`AGENTS.md` no longer mentions the phone gutter and now names `shell.py`'s `page_shell`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: The docs stamp says fr-audit.md names no triage page or command, but it describes the architecture page and `fr triage architecture render`
+
+the docs stamp gives the true reason. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: fr-audit SKILL.md:71 still says four triage pages and calls the first "board"; the registry has six and that page is Overview
+
+the fr-audit skill names all six pages and says every page but Batches takes fragments. Both mirrors are synced. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-30T04:58:10+00:00 state=open resolves=l-docs-accuracy-r7 out_of_scope=true -->
+### l-docs-accuracy-r7-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r7: fr-audit SKILL.md:97-99 says unnamed sections are appended before the fragments and waves live on History/Origins; the code appends after all entries and sends waves to Overview
+
+Both sentences in the fr-audit skill predate this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-30T04:58:10+00:00 state=open resolves=l-docs-accuracy-r8 out_of_scope=true -->
+### l-docs-accuracy-r8-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r8: fr-wave-driver.md:985 says every Needs you now row links a pull request or issue; a stopped driver has no link and several rows link the batch card
+
+The claim that every row links a PR or issue predates this change, which replaced only the page name in the sentence.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-30T04:58:10+00:00 state=open resolves=l-docs-accuracy-r9 out_of_scope=true -->
+### l-docs-accuracy-r9-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r9: fr-triage SKILL.md tells the reader to set keys in .fr/triage.yaml and .fr/settings.yaml without saying they live on the configuration branch under quiet and stealth
+
+The fr-triage skill never named the configuration branch; the omission predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: shell._moment re-implements timestamps.parse_aware, which AGENTS.md names the one aware-timestamp reader
+
+`_moment` is gone; `source_html` uses `parse_aware`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: _page_manifest adds a fourth copy of the "manifest does not name" note; it belongs in fragments.py beside moved_notes
+
+`appended_notes` in `fragments.py` replaces the four copies of the note. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: backlog_command and render_command are identical and need a seven-argument helper; one function under two hidden command names does it
+
+one function, `old_overview_command`, serves both hidden names. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: remove_legacy now builds and returns a list of removed paths that no caller or test reads
+
+`remove_legacy` returns `None`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: origins._scope_name guesses a Scope back from a string although write_origins already holds that Scope
+
+`render_origins` takes a required `scope=`; `_scope_name` is deleted. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: the count-pill CSS (.counts, .count, .count b) is written in both shell.py and render.py
+
+the count-pill CSS lives only in `shell.py`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: FOLD_SCRIPT's click handler repeats one see() loop twice under guards that see() makes needless
+
+`seeInside(d)` is called once before and once after the toggle, with no guards. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: active_waves returns active and other unfinished waves, so its name hides half its result
+
+`active_waves` is now `split_unfinished_waves` everywhere. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: the new script tests carry three separate fake DOMs and four copies of the node runner and skip rule
+
+`tests/unit/node_dom.py` holds one `El`, `openPage`, `run_node` and `needs_node`, used by all four test files. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r10 -->
+### l-simplicity-r10-resolved · finding [fixed] · resolves l-simplicity-r10: Next up's ten-row "Show all" is tested twice, once by each phase
+
+the duplicate Next up test is deleted. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r11 -->
+### l-simplicity-r11-resolved · finding [fixed] · resolves l-simplicity-r11: the shape file says kanban.py goes through page_shell, but it only passes page_now into the board's plan
+
+the shape file gives kanban.py its own line. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r12-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-simplicity-r12 -->
+### l-simplicity-r12-resolved · finding [fixed] · resolves l-simplicity-r12: AGENTS.md still says components.py holds the phone gutter and never names shell.py
+
+`AGENTS.md` no longer mentions the phone gutter and now names `shell.py`'s `page_shell`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r13-resolved created=2026-12-30T04:58:10+00:00 state=open resolves=l-simplicity-r13 out_of_scope=true -->
+### l-simplicity-r13-resolved · finding [out-of-scope] · resolves l-simplicity-r13: origins._batch_ref builds by hand the link components.batch_href already returns
+
+The hand-built link is older; this change only swapped the page key in it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test checks what the "changed" mark compares: dropping the batch stage or emptying a fold's items passes every test
+
+the new `test_triage_fold_marks.py` covers every fold in the spec's table. A changed identity changes `data-rev`; a changed title or text does not. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: "A link always wins" is tested only with nothing stored, so a stored closed state overriding the link passes
+
+a hash link opens a section the reader had stored closed, and storage is unchanged. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: Links followed while the page is open are untested for folds: removing the fold script's hashchange listener passes
+
+`hashchange` and a click on the already-shown hash are both tested for folds. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: BAR_SCRIPT, which brings the current page's link into view on a phone, has no test
+
+`BAR_SCRIPT` is tested for a narrow nav, one that fits, and one with no current link. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The scope name on Origins is tested for a single repo only, so a wrong bar scope and storage key for a repo group passes
+
+the Origins scope name is tested for a repo, an org and a group through `write_origins`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The old names backlog and render are not tested with --open or --matrix, so dropping both options passes
+
+both old command names are tested with `--open` and `--matrix`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-30T04:58:10+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: History's "latest snapshot" date is tested with one snapshot, so showing the oldest passes
+
+the fixture has three snapshots with the newest in the middle, plus a no-snapshot case that expects `never`. Checked by LensCheck.
