@@ -390,9 +390,9 @@ def test_a_pending_pr_holds_before_the_label_sync_writes_the_forge(
     rendered: list[object] = []
     real_render = deliver.deliver_pr_gate
 
-    def gate(*a: object) -> None:
+    def gate(*a: object, **k: object) -> None:
         rendered.append(a)
-        real_render(*a)  # type: ignore[arg-type]
+        real_render(*a, **k)  # type: ignore[arg-type]
 
     monkeypatch.setattr(deliver, "deliver_pr_gate", gate)
     monkeypatch.setattr(deliver, "deliver_label_sync", lambda *a: synced.append(a))

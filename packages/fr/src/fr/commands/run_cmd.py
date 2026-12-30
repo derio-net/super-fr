@@ -3106,13 +3106,11 @@ def _resolve_body(
             deliver.deliver_acceptance_gate(repo_root, _say)
             deliver.deliver_run_leftovers_gate(repo_root, state)
             deliver.deliver_leftovers_gate(repo_root, state)
+            tests = units.evidence_of(state.steps[step_id], flat_key).get("tests")
             local_stamps = deliver.deliver_local_stamp_plan(
-                repo_root,
-                state,
-                units.evidence_of(state.steps[step_id], flat_key).get("tests"),
-                _local_stamp_witness,
+                repo_root, state, tests, _local_stamp_witness
             )
-            deliver.deliver_pr_gate(repo_root, state, pr, _say)
+            deliver.deliver_pr_gate(repo_root, state, pr, _say, tests=tests)
             deliver.deliver_exit_guard(repo_root, state)
         if "settle" in step.evidence:  # R8: after every hard gate, before the forge write
             from fr.settle.witness import deliver_witness

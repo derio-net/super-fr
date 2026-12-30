@@ -337,8 +337,9 @@ def tests_witness(
     opened: str | None,
     holder: str | None,
 ) -> Verdict[str]:
-    """The test claim of a record or flag return. A failure never vouches for a tree."""
-    from fr.run.ci_evidence import CiEvidenceRefused, proof_base
+    """The test claim of a record or flag return. A failure never vouches for a tree.
+    A schema-2 log is bound to its base by `ci_evidence.log_base` (R10)."""
+    from fr.run.ci_evidence import CiEvidenceRefused, EnforcementUnread, log_base
     from fr.run.code_tree import code_tree
     from fr.run.evidence.ci import ci_tests_witness
 
@@ -362,13 +363,32 @@ def tests_witness(
         parsed = parse_witness(result.witness)
         if parsed is None or parsed.kind != "log":
             raise CiEvidenceRefused(f"{result.witness!r} is not a suite log's witness")
-        base = proof_base(root, state.base_branch or "")
-        witness = replace(parsed, base=base, tree=parsed.tree or code_tree(root)).text()
+        base, queue = log_base(root, None, state.branch, state.base_branch or "")
+        tree = parsed.tree or code_tree(root)
+        witness = replace(parsed, base=base, queue=queue, tree=tree).text()
+    except EnforcementUnread as exc:
+        return _unread_enforcement(key, exc, result.warnings)
     except (GitUnavailableError, CiEvidenceRefused) as exc:
         return Verdict(
             None, refusal=refusal(f"{key}: tests: {escape(str(exc))}"), warnings=result.warnings
         )
     return Verdict(witness, warnings=result.warnings)
+
+
+def _unread_enforcement(key: str, exc: Exception, warnings: tuple[Say, ...] = ()) -> Verdict[str]:
+    """A failed enforcement read leaves the unit pending, as a running gate does (spec
+    2026-12-batch-queue-delivery-evidence R1): nothing recorded, exit `CI_PENDING_EXIT`."""
+    from fr.run.ci_evidence import CI_PENDING_EXIT
+
+    return Verdict(
+        None,
+        refusal=refusal(
+            f"[yellow]{key}: tests: {escape(str(exc))}. Nothing was recorded: resolve "
+            "again.[/yellow]"
+        ),
+        warnings=warnings,
+        exit_code=CI_PENDING_EXIT,
+    )
 
 
 def latest_tests_witness(state: RunState) -> tuple[str, str] | None:
@@ -446,12 +466,17 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
             ),
         )
     if workflow_schema(state) == 2:
-        from fr.run.ci_evidence import CiEvidenceRefused, proof_base
+        from fr.run.ci_evidence import (
+            CiEvidenceRefused,
+            EnforcementUnread,
+            base_stands,
+            log_base,
+        )
         from fr.run.evidence.ci import ci_tests_witness
 
         if parsed.kind == "ci":
             current = ci_tests_witness(
-                key, repo_root, done=True, expected_base=state.base_branch or ""
+                key, repo_root, done=True, expected_base=state.base_branch or "", recorded=witness
             )
             if current.witness is None:
                 return current
@@ -461,12 +486,17 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
                 )
             return current
         try:
-            base = proof_base(repo_root, state.base_branch or "")
+            live, _ = log_base(
+                repo_root, None, state.branch, state.base_branch or "", recorded=parsed
+            )
+            stands = base_stands(repo_root, parsed, live)
+        except EnforcementUnread as exc:
+            return _unread_enforcement(key, exc)
         except CiEvidenceRefused as exc:
             return Verdict(None, refusal=refusal(f"{key}: tests: reuse — {escape(str(exc))}"))
-        if parsed.base != base:
+        if stands is not None:
             return Verdict(
-                None, refusal=refusal(f"{key}: tests: reuse — base changed; rerun the suite")
+                None, refusal=refusal(f"{key}: tests: reuse — {escape(stands)}; rerun the suite")
             )
     reused = replace(parsed, reused_from=unit).text()
     if "tests" not in unit_evidence(state, unit).get(UNOBSERVED, "").split(","):

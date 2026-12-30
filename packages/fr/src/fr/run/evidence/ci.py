@@ -21,11 +21,17 @@ from fr.run.verdict import Verdict
 
 
 def ci_tests_witness(
-    key: str, repo_root: Path, *, done: bool, expected_base: str | None = None
+    key: str,
+    repo_root: Path,
+    *,
+    done: bool,
+    expected_base: str | None = None,
+    recorded: str | None = None,
 ) -> Verdict[str]:
     """`tests: ci`: on a `done` resolve the `verify_ci` witness, else the bare
     claim (a failed unit vouches for no tree, and asks no forge). A pending gate
     refuses with `CI_PENDING_EXIT` and any other refusal with 2, both before any write.
+    *recorded* is the witness a `tests: reuse` rechecks, by the rule it recorded.
 
     gh#1395: a failed forge read (`FORGE_ERRORS`: a timeout, an EOF, a 5xx) exits
     `CI_PENDING_EXIT` too, in one line naming it — never a traceback and exit 1,
@@ -40,7 +46,9 @@ def ci_tests_witness(
     try:
         if expected_base is None:
             return Verdict(ci_evidence.verify_ci(repo_root))
-        return Verdict(ci_evidence.verify_ci(repo_root, expected_base=expected_base))
+        return Verdict(
+            ci_evidence.verify_ci(repo_root, expected_base=expected_base, recheck=recorded)
+        )
     except HostRefusedError as e:
         return Verdict(
             None,

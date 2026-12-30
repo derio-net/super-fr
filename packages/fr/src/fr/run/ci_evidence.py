@@ -908,6 +908,8 @@ def queue_rule(
     if isinstance(found, str):
         return found
     block, versioned = found
+    if (forge := _forge_refusal(root)) is not None:
+        return forge
     default = _live_default(root)
     if (why := configuration_refusal(base, block, versioned, default)) is not None:
         return why
@@ -918,6 +920,64 @@ def queue_rule(
     except FORGE_ERRORS as e:
         stderr = str(getattr(e, "stderr", "") or "")
         raise EnforcementUnread(" ".join(f"a forge read failed: {e} {stderr}".split())) from e
+
+
+def _forge_refusal(root: Path) -> str | None:
+    """Why this repo's forge cannot prove R1's facts, read from `fr services` with no forge
+    read: only GitHub's rulesets are read."""
+    from fr.services.model import ServicesError
+    from fr.services.resolve import resolve_services
+
+    try:
+        forge = resolve_services(root).forge.type
+    except ServicesError as e:
+        return f"fr services cannot be resolved: {e}"
+    return None if forge == "github" else f"the forge is {forge}, whose rules fr does not read"
+
+
+def log_base(
+    root: Path, client: Any, branch: str, base: str, *, recorded: Witness | None = None
+) -> tuple[str, bool]:
+    """`(base, whether the queue rule applies)` a local full-suite log on *branch* is bound
+    to (R10), or for a *recorded* log witness, the target's tip its base is rechecked
+    against. Under the queue rule a fresh log's base is the newest target commit HEAD holds
+    (the merge base with the tip fetched now), never the tip. The rule is a fresh log's by
+    R1, asked as `verify_ci` asks it; a recorded witness's is the one it recorded, and one
+    that relied on the queue is refused once R1 no longer holds. *client* None is built
+    only when the forge is asked."""
+    from fr._hosts import origin_slug
+    from fr.settle.managed import is_batch_branch
+
+    wanted = recorded.queue if recorded is not None else is_batch_branch(branch)
+    repo = origin_slug(root) if wanted else None
+    why: str | None = ""
+    if repo:
+        if client is None:
+            from fr.hostclient import client_for
+
+            client = client_for(root)
+
+        def gates() -> list[str]:
+            try:
+                return _gate_names(root, client, repo, base)
+            except CiEvidenceRefused:
+                return []  # none declared or required: `unenforced` names that
+
+        why = queue_rule(root, client, repo, branch, base, gates)
+    if recorded is not None and recorded.queue and why is not None:
+        raise CiEvidenceRefused(
+            "the recorded suite proof relies on the merge queue, and "
+            + (why or f"{branch} is not a batch branch")
+        )
+    if why is None:
+        live = queue_base(root, base)
+        return (live if recorded is not None else _merge_base(root, "HEAD", live)), True
+    try:
+        return proof_base(root, base), False
+    except CiEvidenceRefused as e:
+        if not why:
+            raise
+        raise CiEvidenceRefused(f"{e} (queue-verified delivery does not apply: {why})") from e
 
 
 def _queue_config(root: Path, client: Any) -> tuple[QueueBlock | None, bool] | str:
@@ -1234,13 +1294,16 @@ def verify_ci(
     request: Callable[..., Any] | None = None,
     expected_base: str | None = None,
     recovery: str | None = None,
+    recheck: str | None = None,
 ) -> str:
     """The `tests: ci` witness for a `done` resolve, or raise (§I steps 1-6).
 
     *client* is the repo's `GhClient` (`fr.hostclient.client_for` when None,
     resolved only after the checks that need no forge); *now* the clock the
     no-CI wait reads (p2-r5); *request* the CI request a stranded cancelled gate makes
-    (run-state-ci-cost R9; `fr.ci_request.request_ci` when None)."""
+    (run-state-ci-cost R9; `fr.ci_request.request_ci` when None). *recovery* is the
+    witness a publication recovery rechecks, *recheck* the one a reuse does: either
+    chooses the rule (§C) and offers its merge commit to `_tested_merge`."""
     from fr._hosts import origin_slug
     from fr.run.code_tree import code_tree
 
@@ -1263,8 +1326,8 @@ def verify_ci(
             gates.extend(_gate_names(repo_root, client, repo, base))
         return gates
 
-    recorded = parse_witness(recovery) if recovery else None
-    if recovery and (recorded is None or recorded.kind != "ci"):
+    recorded = parse_witness(recovery or recheck or "") if recovery or recheck else None
+    if (recovery or recheck) and (recorded is None or recorded.kind != "ci"):
         raise CiEvidenceRefused("the returned CI proof is malformed")
     queue, why = False, ""
     if expected_base is not None and (recorded is None or recorded.queue):

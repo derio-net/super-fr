@@ -1606,7 +1606,22 @@ def _ci_line(repo_root: Path, witness: Witness) -> str:
     except CiEvidenceRefused:
         gates = None
     named = ", ".join(gates) if gates else "the base branch's required checks"
-    return f"CI (`{named}`) green on `{witness.tested}` merged with `{witness.base or 'unknown'}`"
+    line = f"CI (`{named}`) green on `{witness.tested}` merged with `{witness.base or 'unknown'}`"
+    return f"{line}, the base it tested; {QUEUE_PROVES}" if witness.queue else line
+
+
+QUEUE_PROVES = "the merge queue verifies the combination that lands"
+"""What a witness relying on the queue says it does not prove (spec
+2026-12-batch-queue-delivery-evidence R6): the landing combination is the queue's."""
+
+
+def _log_line(witness: Witness) -> str:
+    """A log witness without its code tree, and for one relying on the queue the base it was
+    bound to (R6, R10)."""
+    shown = f"`{replace(witness, tree=None).text()}`"
+    if not witness.queue:
+        return shown
+    return f"{shown}, on `{witness.base}`, the newest target commit it holds; {QUEUE_PROVES}"
 
 
 def _tests(repo_root: Path, state: RunState) -> str | None:
@@ -1636,9 +1651,11 @@ def _tests(repo_root: Path, state: RunState) -> str | None:
                 f"`{tree}`, unchanged at delivery{caveat}."
             )
         return (
-            f"Full suite reused from `{source}` — `{replace(inner, tree=None).text()}`, on code "
-            f"tree `{tree}`, unchanged at delivery{caveat}."
+            f"Full suite reused from `{source}` — {_log_line(inner)}, on code tree `{tree}`, "
+            f"unchanged at delivery{caveat}."
         )
+    if parsed is not None and parsed.queue:
+        return f"Full suite run at delivery — {_log_line(parsed)}{caveat}."
     return f"Full suite run at delivery — `{witness}`{caveat}."
 
 

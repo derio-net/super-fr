@@ -26,7 +26,7 @@ def _check(root: Path, state: RunState, witness: str, pr: str | None) -> None:
         raise CiEvidenceRefused("the returned tests proof no longer covers the product tree")
     if pr is not None:
         identity = ci_evidence.delivery_pr(
-            root, client_for(root), base, state.branch, recovery=True
+            root, client_for(root), base, state.branch, recovery=True, witness=proof.text()
         )
         if not same_pr(identity["url"], pr):
             raise CiEvidenceRefused("the open PR changed after the delivery return")
@@ -36,10 +36,10 @@ def _check(root: Path, state: RunState, witness: str, pr: str | None) -> None:
             raise CiEvidenceRefused("the returned CI proof was replaced or its base changed")
     else:
         # The original log can live outside this checkout. Its committed witness, not
-        # some other unit's most recent log (or a new local file), is what we recheck.
-        if not FRESH_LOG_WITNESS.fullmatch(proof.log) or proof.base != ci_evidence.proof_base(
-            root, base
-        ):
+        # some other unit's most recent log (or a new local file), is what we recheck,
+        # by the rule it recorded.
+        live, _ = ci_evidence.log_base(root, None, state.branch, base, recorded=proof)
+        if not FRESH_LOG_WITNESS.fullmatch(proof.log) or ci_evidence.base_stands(root, proof, live):
             raise CiEvidenceRefused("the returned suite proof is invalid or its base changed")
 
 
