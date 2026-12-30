@@ -318,3 +318,33 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_pages_split.py#test_the_stamp_and_the_command_are_one_span
     why: super-fr#2310 moved the dates into the shared shell, whose tests replace these.
+  - row: triage-pages-driver-refresh
+    op: set-status
+    base: 0
+    status: ci
+    notes: super-fr#2310 renamed the test with the page; what it checks stays.
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-pages-driver-refresh
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_page_writers.py#test_write_overview_writes_both_pages_with_the_moment_passed_in
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-pages-driver-refresh
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_drive_pages.py#test_an_overview_write_that_raises_keeps_the_snapshot_owed
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-pages-driver-refresh
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_page_writers.py#test_write_backlog_writes_both_pages_with_the_moment_passed_in
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-pages-driver-refresh
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_drive_pages.py#test_a_backlog_write_that_raises_keeps_the_snapshot_owed
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
