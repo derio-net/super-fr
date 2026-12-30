@@ -246,10 +246,14 @@ def test_a_run_started_outside_a_workspace_enters_isolation_first(
 def test_an_existing_workspace_for_the_branch_is_reused_not_re_entered(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import subprocess
+
     import fr.run.workspace as workspace
 
+    # A recorded workspace lives in a repository's git dir, so the base is one: the
+    # landings recorded for the branch are read there, and a non-repository is refused.
     base = tmp_path / "base"
-    base.mkdir()
+    subprocess.run(["git", "init", "-q", str(base)], check=True)
     wt = tmp_path / "worktree"
     wt.mkdir()
 
