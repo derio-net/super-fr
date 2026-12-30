@@ -25,7 +25,11 @@ from fr.verification.rows import SpecVerification
 from fr.verification.spec_section import RowLine, Section
 
 from tests.unit.acceptance_helpers import FRAGMENTS_REL
+from tests.unit.clean_product import CleanProduct, clean_quiet, clean_stealthy
+from tests.unit.placement_product import _home
 from tests.unit.settings_repo import git, make_repo
+
+__all__ = ["_home", "clean_quiet", "clean_stealthy"]
 
 
 def _row(rid: str, **extra: object) -> Row:
@@ -310,26 +314,50 @@ def test_a_debug_run_answers_for_the_rows_its_branch_adds_and_amends(repo: Path)
     assert left is not None and not left.refused
 
 
-def test_under_quiet_the_rows_are_the_own_features(tmp_path: Path) -> None:
-    from fr.acceptance.fold import branch_row_ids
+@pytest.fixture(params=["clean_quiet", "clean_stealthy"])
+def placed(request: pytest.FixtureRequest) -> CleanProduct:
+    product: CleanProduct = request.getfixturevalue(request.param)
+    return product
 
-    own = tmp_path / "acceptance.yaml"
-    amend = {"row": "theirs", "op": "set-status", "base": 0, "why": "w", "status": "walk-owed",
-             "notes": "n"}  # fmt: skip
-    own.write_text(yaml.safe_dump({"schema_version": 2, "feature": "f", "repo": "o/r",
-                                   "rows": [_row_of("mine")], "amendments": [amend]}))  # fmt: skip
 
-    class Quiet:
-        placement = "quiet"
-        own_parts = ("f",)
+def test_quiet_and_stealth_bind_a_planned_and_a_debug_run(placed: CleanProduct) -> None:
+    """p1-r13: in a real placement the planned run reads its spec rows and its plan's ops from
+    the feature root, and a debug run the rows of its own feature."""
+    from fr.artifacts.layout import layout_for, repo_rel
+    from fr.run.followup import declaration_path
 
-        def held(self, kind: str, feature: str | None = None) -> dict[str, Path]:
-            return {"f": own}
-
-        def rel(self, kind: str, slug: str) -> str:
-            return f"features/2026-12/{slug}/acceptance.yaml"
-
-    assert branch_row_ids(tmp_path, Quiet()) == {"mine", "theirs"}  # type: ignore[arg-type]
+    placed.feature("a")
+    git(placed.root, "checkout", "-q", "feat/a")
+    fid = placed.feature_id("a")
+    row = {"id": "live", "capability": "c", "acceptance": "it holds", "status": "walk-owed",
+           "verify": "prerelease"}  # fmt: skip
+    placed.write_fragment("a", [row])
+    placed.write(
+        "a",
+        {
+            "spec.md": "# a\n\n## Requirements\n\nR1. It holds.\n",
+            "plans/p/_meta.yaml": "slug: p\n",
+            "plans/p/ops.yaml": "schema_version: 4\nrows_without_op: {live: only a lab walks it}\n",
+        },
+    )
+    started = "2026-12-01T00:00:00+00:00"
+    planned = RunState(
+        run="r1", workflow="fr-goal@2", branch="feat/a", started=started, cursor="deliver",
+        steps={
+            "design": StepRecord(state="done", emitted={"spec": repo_rel("spec", fid)}),
+            "plan": StepRecord(state="done", emitted={"plan": repo_rel("plan", f"{fid}--p")}),
+        },
+    )  # fmt: skip
+    found = run_coverage(placed.root, planned)
+    assert found is not None and [r.id for r in found.rows] == ["live"]
+    assert found.left_out == {"live": "only a lab walks it"} and not found.refused
+    path = declaration_path(layout_for(placed.root), fid)  # the feature's own run
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(FOLLOWUP)
+    debug = RunState(run=fid, workflow="fr-debugging@2", branch="feat/a", started=started,
+                     cursor="deliver", steps={})  # fmt: skip
+    owed = run_coverage(placed.root, debug)
+    assert owed is not None and [r.id for r in owed.missing] == ["live"] and owed.refused
 
 
 @pytest.mark.parametrize("feature", ["acceptance", "gates"])
