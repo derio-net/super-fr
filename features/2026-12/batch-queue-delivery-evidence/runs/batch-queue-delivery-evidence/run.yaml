@@ -539,11 +539,21 @@ steps:
             code_tree: 4bd87d77f0763fb3d475dc579e8d4cc60c3dc479f7e01c7fd1ef9fc3c3ac595c
             changes: []
             predecessor: 1dd77bf4f4e18fb49f25229219f78b4069ad58f2c00d833df37876dfbcdf0122
-            revision: 50edc34049a0b8226caf73a80ccef9314814c9e7284fb1ee08b8013c7f9c9e5f
+            revision: aa15e35624d5f311553eaac46ddb198c8f00f73461ebe80669cf901b0ce0eb52
             transitions:
             - predecessor: a58b1690960b6b53e4c2bdb73f44b0918c6dbffd5ca6cf65b1a9357f61382408
               event: claim
               results: {}
+            - predecessor: 50edc34049a0b8226caf73a80ccef9314814c9e7284fb1ee08b8013c7f9c9e5f
+              event: fix-check
+              results:
+                round: '1'
+                from: 8260b399b0c03c4dd067f92a388868c7a2600215
+                to: 754c80cf6e06e29b50593bb5b472009a92ef8816
+                tree: 040309cc68ebeba0c711fab609ade001767af560dc6f41966eb6343d8b45dba5
+                findings: p1a-r1,p1a-r2,p1a-r3,p1a-r4,p1a-r5,p1a-r6,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5,p1b-r6,p1b-r7,p1b-r8,p1b-r9
+                opened: '2026-12-30T03:45:44.149473+00:00'
+                session: 175cd017-713d-43a6-9db1-e309859d47cf
             journaled: 14
           agent: ReviewWorkerProof
           harness: omp
