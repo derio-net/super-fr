@@ -20,9 +20,17 @@ rows:
     - spec:2026-12-batch-premerge-ops-coverage#R6
     - spec:2026-12-batch-premerge-ops-coverage#R8
     - spec:2026-12-batch-premerge-ops-coverage#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_premerge_refusals.py#test_self_review_refuses_a_row_with_no_op
+      - super-fr:tests/unit/test_ops_coverage.py#test_a_row_with_neither_is_missing
+      - super-fr:tests/unit/test_ops_stub_walks.py#test_the_stub_appends_keeping_every_byte_then_self_review_refuses_the_todo
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ops_premerge_coverage
+    status: ci
+    notes: Self-review, the spec-review warning and deliver refuse a pre-merge row with
+      no op or a reason; the stub writes the op. Unit tests and the scenario run in
+      CI.
     scenario: tests/scenarios/ops-premerge-coverage.sh
   - id: premerge-row-left-out-with-reason
     capability: Manual operations
@@ -31,9 +39,15 @@ rows:
     origin:
     - spec:2026-12-batch-premerge-ops-coverage#R5
     - spec:2026-12-batch-premerge-ops-coverage#R23
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_pr_body_verification.py#test_a_row_left_out_says_it_is_not_walked_and_why
+      - super-fr:tests/unit/test_pr_body_verification.py#test_a_covered_row_names_its_ops_and_the_one_gate_command
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ops_premerge_coverage
+    status: ci
+    notes: A reason leaves a row out and the PR body shows it; a covered row names fr
+      ops gate and its ops. Unit tests and the scenario run in CI.
     scenario: tests/scenarios/ops-premerge-coverage.sh
   - id: debug-premerge-row-needs-op
     capability: Manual operations
