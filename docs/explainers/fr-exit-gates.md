@@ -53,6 +53,13 @@ has an operation with `phase: post-merge`. A plan whose operations fr cannot rea
 A pull request with no pre-merge operation has no `ops-pre` hold. The queue's CI checks
 still apply, including the acceptance amendments of earlier pull requests in its slot.
 
+An acceptance row that a person walks before the merge (`client-live`, `prerelease`) adds no
+gate of its own. The pre-merge operation that names it in `rows:` adds `ops-pre`, so the row
+is walked inside the DevOps stage, and `deliver` refuses a run where such a row has neither an
+operation nor a written reason. An operation added or corrected after delivery reaches the
+open pull request with `fr ops publish --run <id>`: it holds the merge again and takes off a
+pass that no longer covers the run (the [fr ops guide](../ops.md) has the details).
+
 The triage merge queue lands a pull request that holds `gate:ops-pre` only after the DevOps
 stage passed it (the label `gate:ops-pre-passed`, with a marker comment from the stage;
 the older `fr-queue:release` is read as the same pass).
