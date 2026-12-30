@@ -1,0 +1,140 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Separate the outstanding limit from the worker limit, and explain both
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - drive-limits-two
+  - drive-limits-no-overrun
+  - drive-limits-explained
+  - drive-limits-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/drive_limits.py
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/batch_drive.py
+  - packages/fr/src/fr/triage/batch_dispatch.py
+  - packages/fr/src/fr/triage/views.py
+  - packages/fr/src/fr/triage/kanban.py
+  - packages/fr/src/fr/triage/render.py
+  - packages/fr/src/fr/triage/wave_queue.py
+  - packages/fr/src/fr/triage/pacing.py
+  - packages/fr/src/fr/commands/triage_*.py
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/explainers/fr-wave-driver.md
+  - docs/host-capacity.md
+  - docs/reference/*.md
+  - .docs-reviews/*.yaml
+  - AGENTS.md
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - tests/integration/test_scenarios.py
+  - tests/unit/test_*.py
+  estimate_lines: 1600
+tasks:
+- number: 1
+  title: The rules (R2-R5, R8, R9)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red: tests/unit/test_triage_drive_limits.py over the pure module: the spec's "What counts" table, row by row, in flight and not in flight; one count for a batch with two sessions; each event kind of the 5-minute case, a later cancel, an event ahead of the clock, the 5-minute and 24-hour boundaries; no reading at all counts every batch in flight as `not read`; `outstanding` leaves out a batch outside the selection, a waiting gated PR and a refused repo; the hold line for each limit alone and for both, with option, number, occupants, why and what frees a slot.
+  - id: P1.T1.S2
+    text: |-
+      Green: write packages/fr/src/fr/triage/drive_limits.py (`outstanding`, `active_workers`, `hold`, the words). No import of a command module, fr_dispatch or typer.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: one place for each word the driver, the pages and `drive status` print.
+- number: 2
+  title: Planner, reading and executor (R1, R3-R8, R10)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: in tests/unit/test_triage_driver_cap.py the wave 40 mix as a Snapshot (one working, one in train, two delivered and done, one idle outside the selection) at max_inflight 5: the sixth batch is dispatched once; each limit full alone; a worker outside the selection that works counts against the worker limit only; a dependent batch still waits and takes no slot. Then driven through WaveDriver with a fake runner: an unread, raising or missing runner keeps its workers' slots; a red hand-back in the pass takes the slot of a planned start, which reads `held`; a second driver directly after a dispatch counts it; a runner that refuses in preflight or fails to dispatch holds no slot, does not stop the loop, exits 1 under --once and is tried again; `batch dispatch` keeps exit 2; `batch merge` reads no worker.
+  - id: P1.T2.S2
+    text: |-
+      Green: Snapshot.max_workers and workers, both sets on Pass, step 4 of drive_pass on `drive_limits.hold`, `cap_occupants` removed with every caller moved; the `observe` port and packages/fr/src/fr/triage/wave_driver_slots.py; the executor counts from the plan's sets, this pass's starts and the freshly loaded events; the preflight refusal of a driver's dispatch is RunnerDispatchError. `--max-workers` on `batch drive` and `drive pass`, through build_driver, loop_command and the supervised command.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: `_act` and `act_loose` no longer pass a count through every branch; module budgets and the 1,000-line layering limit hold.
+- number: 3
+  title: The record, the pages and the quiet pass (R9, R11, R12)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: tests for drive-limits.json (round trip, mode 0600, strict, unreadable is no record with a note, a failed write is one warning per cause and never fails the pass, absent from state_ref.REF_FILES); the pass line with both counts; the Batches page, Next up and `drive status` with a record (its limits, occupants, time, named selection) and without one; a held card names its limit; a quiet pass plans when a held batch's worker slot is free or a limit changed, stays quiet when not, and never below the quota floor.
+  - id: P1.T3.S2
+    text: |-
+      Green: write and read the record; `drive_snapshot`, `build_board`, `next_up` and `drive status` take it; the wake through `always` of Pacer.plan.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: no page counts anything itself; Next up prints the plan's own reason.
+- number: 4
+  title: The candidate scenario, the pages and the change fragment (R13)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: tests/scenarios/drive-limits.sh with its fixture, registered in tests/integration/test_scenarios.py, walking every case the spec's Verification lists against the installed `fr triage batch drive`, a stub forge and a stub hc in scratch directories; it fails before the change and never reads the operator's scope, hc core or window.
+  - id: P1.T4.S2
+    text: |-
+      Green: make it pass; update docs/explainers/fr-wave-driver.md ("Why is there a cap?"), docs/host-capacity.md, plugins/super-fr/skills/fr-triage/SKILL.md with both mirrors regenerated, the generated CLI reference, AGENTS.md's fr/triage paragraph, and a docs stamp for each covered page that stays true. Add the minor change fragment.
+  - id: P1.T4.S3
+    text: |-
+      Refactor: remove every remaining "in-flight cap" wording that means the old single limit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

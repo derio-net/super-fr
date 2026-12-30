@@ -174,3 +174,9 @@ after a dispatch; a dependent batch that keeps waiting; and a quiet pass after a
 ## Test Plan
 
 Nothing to walk: the candidate scenario covers every row before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-worker-capacity--drive-limits | `derio-net/super-fr` | `2026-12-batch-worker-capacity--drive-limits` | — |
