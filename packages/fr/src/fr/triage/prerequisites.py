@@ -25,6 +25,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.isolation.requires import (
     Landing,
@@ -79,11 +80,21 @@ READ_ERRORS: tuple[type[BaseException], ...] = (
     TriageError,
     IsolationError,
     OSError,
+    UnsupportedForgeOperation,
     *FORGE_ERRORS,
 )
 """What one batch's reads may raise: git and the clone (`TriageError`, `GitError`), the record
-(`RequiresError`), the file system and the forge. Each is that batch's hold; anything else is a
-programming error and is not hidden."""
+(`RequiresError`), the file system and the forge, a read its backend does not implement
+(`UnsupportedForgeOperation`: GitLab and Gitea list no PR comments) included. Each is that
+batch's hold; anything else is a programming error and is not hidden."""
+
+UNREAD_OBLIGATIONS = (
+    "its PR's typed obligations cannot be read, so whether its ops passed is unknown; they are "
+    "read again each time, but a forge that cannot list a PR's comments (GitLab, Gitea) never "
+    "answers, and a waiver does not lift it"
+)
+"""Why a merged prerequisite whose typed obligations are unread still waits (p2-r1): the same
+answer the driver's own read gives, said plainly."""
 
 REMOTE_RUNNERS = frozenset({CLOUD_RUNNER})
 """Runners whose sessions run on another host: the driver cannot read their start (R3)."""
@@ -164,6 +175,22 @@ class NoCloneError(TriageError):
     def __init__(self, repo: str, why: str = "") -> None:
         self.repo = repo
         super().__init__(f"no clone of {repo} here" + (f": {why}" if why else ""))
+
+
+class NoForgeError(TriageError):
+    """No forge client could be built for a repository: every read of it is unread (p2-r1)."""
+
+    def __init__(self, repo: str, why: str) -> None:
+        super().__init__(f"no forge client for {repo}: {why}")
+
+
+def forge_client(client_for: Callable[[str], Any], repo: str) -> Any:
+    """*repo*'s forge client; whatever building it raises is `NoForgeError`, an unread answer
+    for the batches that ask, as the driver's own read of the typed obligations has it."""
+    try:
+        return client_for(repo)
+    except Exception as exc:  # noqa: BLE001 — a client that cannot be built reads nothing
+        raise NoForgeError(repo, " ".join(str(exc).split()) or type(exc).__name__) from exc
 
 
 class PrerequisiteHoldError(TriageError):
@@ -278,7 +305,10 @@ def dependency_gate(
             dead.append(f"{d} is {stage or 'unknown'}; {recovery}")
         elif state == "waiting":
             why = dependency_why(stage, labels.get(d, ()), lifecycle.get(d, ""))
-            waits.append(f"{d} ({why or f'it is {stage}'})")
+            if labels.get(d, ()) is not None and lifecycle.get(d, "") is None:
+                why = f"{UNREAD_OBLIGATIONS}: to start without it, remove it from `after` with "
+                why += _edit(batch, d, scope)
+            waits.append(f"{d} ({clean_text(why) if why else f'it is {stage}'})")
     if dead:
         return "blocked", f"waits on {'; '.join(dead)}"
     if waits:
@@ -687,10 +717,11 @@ def continuing(root: Path, branch: str, again: str = AGAIN) -> str | None:
 # ------------------------------------------------------------------ the callers' reads
 
 
-def obligations_of(dep: Batch, facts: Facts, client: Any) -> str | None:
+def obligations_of(dep: Batch, facts: Facts, client_for: Callable[[str], Any]) -> str | None:
     """Why *dep*'s merged PR's typed obligations still owe an `ops-post` pass, read through
-    *client* as the driver reads them (`SnapshotMixin._lifecycle_of`): "" none, None unread,
-    which is never met (spec 2026-12-batch-workflow-solo §D)."""
+    *client_for*'s client as the driver reads them (`SnapshotMixin._lifecycle_of`): "" none,
+    None unread (no client, or a forge that cannot list comments), which is never met (spec
+    2026-12-batch-workflow-solo §D)."""
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
     from fr.verification.lifecycle import ops_dependency_why
@@ -699,6 +730,7 @@ def obligations_of(dep: Batch, facts: Facts, client: Any) -> str | None:
     if pr is None:
         return ""
     try:
+        client = forge_client(client_for, pr.repo)
         trust = TrustReader(client, pr.repo, approvers=facts.config_for(pr.repo).approvers)
         comments = client.list_issue_comments(pr.repo, pr.number)
         life = read_lifecycle_markers(comments, marker_writer(trust))
@@ -737,11 +769,10 @@ def command_reads(
         raise NoCloneError(asked, "this command reads only the clone of its batch's repository")
 
     def obligations(d: str) -> str | None:
-        dep = by_id[d]
-        return obligations_of(dep, facts, client_for(batch_repo(dep, facts) or repo))
+        return obligations_of(by_id[d], facts, client_for)
 
     return Reads(
-        view=view or (lambda r, n: client_for(r).pr_view(r, n)),
+        view=view or (lambda r, n: forge_client(client_for, r).pr_view(r, n)),
         clone=clone or own,
         local=local,
         labels=merged_labels(batches, stages, facts),
@@ -821,11 +852,14 @@ def board_proofs(
     clone_path: Callable[[str], Path | None],
     client_for: Callable[[str], Any],
     scope: Sequence[str] = (),
+    read: Mapping[str, str] | None = None,
 ) -> dict[str, StartProof]:
     """The pages' proofs (R12): the one gate and proof through the board's own clients and
     clones, with no fetch: `origin/<default>` as the clone last fetched it. Each merged PR is
-    viewed once per render. A batch one of whose repositories, a waived prerequisite's apart,
-    has no clone here gets none, so it reads as not checked, never ready."""
+    viewed once per render, and its typed obligations read once, unless *read* holds the
+    driver's answer of this pass (dep id -> why it owes, "" none). A batch one of whose
+    repositories, a waived prerequisite's apart, has no clone here gets none, so it reads as
+    not checked, never ready."""
     from fr.triage.gitseam import Checkout
 
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -851,12 +885,11 @@ def board_proofs(
         return Checkout(path)
 
     labels = merged_labels(batches, stages, facts)
-    lives: dict[str, str | None] = {}
+    lives: dict[str, str | None] = dict(read or {})
 
     def obligations(d: str) -> str | None:
         if d not in lives:
-            dep = by_id[d]
-            lives[d] = obligations_of(dep, facts, client_for(batch_repo(dep, facts) or ""))
+            lives[d] = obligations_of(by_id[d], facts, client_for)
         return lives[d]
 
     out: dict[str, StartProof] = {}

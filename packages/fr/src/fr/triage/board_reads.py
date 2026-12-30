@@ -55,7 +55,7 @@ from fr.triage.gitseam import Checkout
 from fr.triage.label_trust import TrustReader, Unread
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
-from fr.triage.prerequisites import StartProof, board_proofs
+from fr.triage.prerequisites import StartProof, board_proofs, forge_client
 from fr.triage.scope_config import scope_id
 from fr.triage.views import fact_approvals, facts_scope_args
 from fr.triage.wave_queue import QueueConfig, RefusedBuild
@@ -222,12 +222,18 @@ def read_board(
     holds = _holds(queued, facts, clone_of, notes)
     kept = told.landings
 
+    def client_of(repo: str) -> _Forge:  # a repo with no client: every proof read is unread
+        forge = forge_of(repo)
+        if forge._client is None and forge.error is not None:
+            raise forge.error
+        return forge
+
     def view(repo: str, number: int) -> Mapping[str, Any]:  # the driver's answer, else ours
-        return kept.get((repo, number)) or forge_of(repo).pr_view(repo, number)
+        return kept.get((repo, number)) or forge_client(client_of, repo).pr_view(repo, number)
 
     found = board_proofs(
         judgements.batches, facts, view=view, clone_path=lambda r: clone_of(r).path,
-        client_for=forge_of, scope=facts_scope_args(facts),
+        client_for=client_of, scope=facts_scope_args(facts), read=told.obligations,
     ) if proofs else {}  # fmt: skip
     return BoardReads(approvals, reruns, holds, notes.lines(), operators,
                       dict(told.refused_builds), found)  # fmt: skip

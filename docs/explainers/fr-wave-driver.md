@@ -86,7 +86,10 @@ same proof. A prerequisite in another repository is checked in that repository's
 driver one with `--checkout <owner/repo>=<path>`. Without one, the dependent is held, and the
 hold says to give the clone, waive the prerequisite or remove it from `after`. A command run by
 hand reads only its own clone, so it says the same, with "run the same command again" in place of
-the next pass.
+the next pass. A merged prerequisite whose typed obligations cannot be read waits, as the
+driver's own read has it. They are read again each time, but a forge that cannot list a pull
+request's comments (GitLab, Gitea) never answers, and a waiver does not lift it: to start the
+dependent without it, remove it from `after` with the printed `fr triage batch edit`.
 
 What it cannot prove **holds** the batch, and the hold says which prerequisite, the landing
 expected, what was found, and how to recover:
