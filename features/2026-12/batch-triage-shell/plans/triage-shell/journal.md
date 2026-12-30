@@ -810,3 +810,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2345.
 ### l-docs-accuracy-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2346] · resolves l-docs-accuracy-r8: fr-wave-driver.md:985 says every Needs you now row links a pull request or issue; a stopped driver has no link and several rows link the batch card
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2346.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved-2 created=2026-12-30T05:08:51+00:00 state=open resolves=l-docs-accuracy-r9 tracked_by=https://github.com/derio-net/super-fr/issues/2347 -->
+### l-docs-accuracy-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2347] · resolves l-docs-accuracy-r9: fr-triage SKILL.md tells the reader to set keys in .fr/triage.yaml and .fr/settings.yaml without saying they live on the configuration branch under quiet and stealth
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2347.
