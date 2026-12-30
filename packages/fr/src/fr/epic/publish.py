@@ -330,14 +330,23 @@ class Source:
             if mode.startswith("100"):
                 versions.setdefault(blob, commit)
         found = _objects(self.root, list(versions))
+        unread: EpicError | None = None
         for (blob, commit), entry in zip(versions.items(), found, strict=True):
             if entry is None:
                 raise EpicError(f"unreadable chart version {blob[:12]} of commit {commit[:12]}")
             try:
-                if renders(parse_epic(entry[2].decode().replace("\r\n", "\n"))):
-                    return Behind(commit)
+                epic = parse_epic(entry[2].decode().replace("\r\n", "\n"))
             except ValueError:
                 continue  # never publishable, so never the published version
+            try:
+                if renders(epic):
+                    return Behind(commit)
+            except EpicError as e:
+                unread = unread or e  # a chart this version names; another version may match
+            except ValueError:
+                continue
+        if unread is not None:
+            raise unread
         return None
 
     def validate(self) -> None:

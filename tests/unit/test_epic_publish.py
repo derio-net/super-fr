@@ -1676,6 +1676,22 @@ def test_an_unreadable_related_chart_is_named_not_reported_as_an_edited_index(
     assert forge.attempted_mutations == count
 
 
+def test_an_unreadable_chart_that_only_an_older_version_names_is_named_too(
+    linked: Path, forge: FakeGhClient
+) -> None:
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    invoke(*PUBLISH)
+    chart = (linked / REL).read_text()
+    kept = [line for line in chart.splitlines(keepends=True) if "epic:other" not in line]
+    (linked / REL).write_text("".join(kept))
+    git(linked, "commit", "-qam", "drop the rows to other")
+    assert "index-behind" in invoke("check", "demo", code=1)
+    (linked / OTHER_REL).write_text("no front matter\n")
+    git(linked, "commit", "-qam", "break other")
+    message = invoke("check", "demo", code=1)
+    assert "cannot read epic other" in message and "reconcile" not in message
+
+
 def test_a_closed_chart_whose_index_holds_its_own_older_chart_is_a_problem(
     quiet: tuple[Placed, Path], forge: FakeGhClient
 ) -> None:

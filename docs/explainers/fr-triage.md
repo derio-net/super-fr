@@ -334,7 +334,9 @@ an earlier wave alone does not. This advice does not schedule work, change readi
 replace the independent rules for closing a parent.
 
 A binding prerequisite in another chart, as the index discloses it, counts as a need too.
-When the index has no issue for it, the warning says it cannot be judged. Facts keep these
+When the index has no issue for it, or its issue's state cannot be read, the warning says it
+cannot be judged. An `after` naming the batch that holds a known issue covers it, whatever
+its state. Facts keep these
 from schema 28; recollect if yours predate it.
 
 You triage open pull requests in the same loop. Each carries an intent anchor, the thing

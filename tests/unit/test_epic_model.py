@@ -237,6 +237,23 @@ def test_a_fence_open_at_the_end_of_the_file_is_refused(fence: str) -> None:
         parse_epic(text)
 
 
+@pytest.mark.parametrize("later", ["", "\n```text\nAn aside.\n```\n"], ids=["alone", "then-fence"])
+@pytest.mark.parametrize(
+    "before",
+    [
+        "```fr epic links``` shows them.\n\n",
+        "```\n" + "\n".join(RELATIONSHIPS_TABLE.splitlines()[1:3]) + "\n| L9 | example |\n```\n\n",
+    ],
+    ids=["code-span", "fenced-example"],
+)
+def test_prose_before_the_relationships_table_never_hides_its_rows(before: str, later: str) -> None:
+    heading, table = RELATIONSHIPS_TABLE.split("\n", 1)
+    section = f"{heading}\n{before}{table}{later}\n"
+    text = EXAMPLE.replace("fr_schema: 1", "fr_schema: 2")
+    [row] = parse_epic(text.replace("## Non-goals", section + "## Non-goals")).relationships
+    assert (row.id, row.source, row.target) == ("L1", "S2", "epic:observe#S2")
+
+
 def test_a_table_line_in_a_fence_of_a_section_body_is_prose() -> None:
     text = EXAMPLE.replace(
         "## Open questions\n", "```\n~~~\n| S9 | x | | | y |\n```\n\n## Open questions\n", 1

@@ -136,13 +136,14 @@ class Epic:
 
 def _fenced(lines: list[str], first_line: int) -> Iterator[tuple[int, str, bool]]:
     """Each line with its index and whether it is a code fence or inside one. As in CommonMark,
-    a fence closes only with a line of the character that opened it, at least as long and with
-    nothing after it; a fence still open at the end is an `EpicError` naming its line
+    a backtick fence opens only with no backtick after it (else the line starts with a code
+    span), and a fence closes only with a line of the character that opened it, at least as
+    long and with nothing after it; a fence still open at the end is an `EpicError` naming its line
     (*first_line* is the file line of `lines[0]`): what it hides would be skipped silently."""
     opened: tuple[str, int] | None = None
     for index, line in enumerate(lines):
         m = _FENCE_RE.match(line)
-        if m is None:
+        if m is None or (opened is None and m[1][0] == "`" and "`" in m[2]):
             yield index, line, opened is not None
             continue
         marker = m[1]
@@ -170,7 +171,8 @@ def _cells(line: str) -> list[str]:
 def _table(
     body: str, headers: tuple[str, ...], first_line: int, section: str
 ) -> list[tuple[list[str], int]]:
-    """The rows of the first table in a section body, each with its file line number.
+    """The rows of the first table in a section body, each with its file line number. A table
+    in a code fence is prose.
 
     *first_line* is the file line of the body's first line. A section with no table has
     no rows; a header other than *headers*, a missing delimiter line, one whose cell count
@@ -178,8 +180,11 @@ def _table(
     table ended (a row split off by a blank line, a second table) is an `EpicError` naming
     the line: a row a reader sees and fr does not is never dropped silently.
     """
-    lines = body.splitlines()
-    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("|")), None)
+    walked = list(_fenced(body.splitlines(), first_line))
+    lines = [line for _, line, _ in walked]
+    start = next(
+        (i for i, ln, fenced in walked if not fenced and ln.lstrip().startswith("|")), None
+    )
     if start is None:
         return []
     head_no = first_line + start
@@ -197,8 +202,8 @@ def _table(
         )
     rows: list[tuple[list[str], int]] = []
     ended = False
-    for offset, line, fenced in _fenced(lines[start + 2 :], first_line + start + 2):
-        number = first_line + start + 2 + offset
+    for offset, line, fenced in walked[start + 2 :]:
+        number = first_line + offset
         if fenced or not line.lstrip().startswith("|"):
             ended = True
             continue

@@ -1111,6 +1111,10 @@ def test_a_prerequisite_in_another_chart_whose_state_is_unknown_cannot_be_judged
         (f"{REPO}#11", (), True)
     ]
     assert "or its issue's state cannot be read" in render_backlog(facts, judged)
+    first = {"id": "first", "title": "First", "ids": ["product#21"]}
+    later = {"id": "later", "title": "Later", "ids": ["product#11"], "after": ["first"]}
+    covered = _judged(11, 21, batches=[first, later])
+    assert "later" not in EpicRelationships(facts).batch_warnings(covered.batches)
 
 
 def test_a_closed_epic_with_no_child_does_not_await_design():

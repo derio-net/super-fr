@@ -181,6 +181,7 @@ class EpicRelationships:
         unread -= states.keys()  # an issue whose only observed state is unknown
         needs: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
         unjudged: set[QualifiedIssue] = set()
+        unknown: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
         for key, index in self.facts.epics.items():
             repo = QualifiedIssue.parse(key).repo
             if repo not in self.visible:
@@ -194,8 +195,10 @@ class EpicRelationships:
                 member = indexed.get(sid)
                 if member is None or states.get(member) != "open":
                     continue
-                if need is None or (cross and need in unread):
+                if need is None:
                     unjudged.add(member)
+                elif cross and need in unread:
+                    unknown[member].add(need)
                 elif states.get(need) == "open":
                     needs[member].add(need)
         batch_members = {
@@ -204,15 +207,16 @@ class EpicRelationships:
         }
         out = {}
         for batch in batches:
-            members = batch_members[batch.id].intersection({*needs, *unjudged})
+            members = batch_members[batch.id].intersection({*needs, *unjudged, *unknown})
             if not members or not is_open(batch, self.facts):
                 continue
             covered = set().union(*(batch_members[d] for d in batch.after if d in batch_members))
-            warnings = tuple(
-                UnmetNeed(member, tuple(sorted(unmet)), member in unjudged)
-                for member in sorted(members)
-                if (unmet := needs.get(member, set()) - covered) or member in unjudged
-            )
+            warnings = []
+            for member in sorted(members):
+                unmet = needs.get(member, set()) - covered
+                doubt = member in unjudged or bool(unknown.get(member, set()) - covered)
+                if unmet or doubt:
+                    warnings.append(UnmetNeed(member, tuple(sorted(unmet)), doubt))
             if warnings:
-                out[batch.id] = warnings
+                out[batch.id] = tuple(warnings)
         return out
