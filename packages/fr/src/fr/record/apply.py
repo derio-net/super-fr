@@ -35,7 +35,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -61,7 +61,13 @@ from fr.journal.model import (
     resolution_entry,
     spec_journal_slug,
 )
-from fr.record.model import AmendmentItem, StepRecord, allowed_sections, present_sections
+from fr.record.model import (
+    AcceptanceItem,
+    AmendmentItem,
+    StepRecord,
+    allowed_sections,
+    present_sections,
+)
 from fr.run.debug_journal import debug_slug
 from fr.run.steps import emitted_plan
 from fr.workflow.artifacts import journal_scope
@@ -1868,6 +1874,21 @@ def _acceptance_writes(
     for p in deleted:
         overlay.put(p, None)
     return counts, lines
+
+
+def acceptance_writes(
+    repo_root: Path, items: Sequence[AcceptanceItem], *, feature: str | None
+) -> tuple[dict[Path, str], list[str]]:
+    """*items* as the fragment writes a verb record of them would make (`_acceptance_writes`):
+    `{path: new text}`, built in memory and written nowhere, and one line per row. A row still
+    pending on this branch moves in place, a merged one by an amendment to *feature*'s
+    fragment. `fr ops` writes the walks of the rows an op proves with it, beside the op's own
+    entry, in one commit (spec 2026-12-batch-premerge-ops-coverage R10). Raises
+    `RecordRefusedError` naming what cannot be read or written."""
+    overlay = _Overlay()
+    record = StepRecord(acceptance=tuple(items))
+    _, lines = _acceptance_writes(record, overlay, repo_root, {}, default_feature=feature)
+    return {p: t for p, t in overlay.writes.items() if t is not None}, lines
 
 
 # --- the one line -------------------------------------------------------------

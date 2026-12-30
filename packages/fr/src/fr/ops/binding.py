@@ -42,7 +42,7 @@ class Binding:
         return {"head": self.head, "text": self.text, "harness": self.harness, "model": self.model}
 
 
-def _run_of(source: OpsSource) -> RunState:
+def run_of(source: OpsSource) -> RunState:
     """The run whose ops *source* reads: the run it names, else the one run that emitted its
     plan."""
     from fr.artifacts.layout import layout_for
@@ -103,5 +103,5 @@ def bind(source: OpsSource, lo: LoadedOp, harness: str, model: str) -> Binding |
 
     if not lo.op.rows:
         return None
-    head = pr_head(source.root, _run_of(source).branch)
+    head = pr_head(source.root, run_of(source).branch)
     return Binding(head=head, text=op_text(lo.op), harness=harness, model=model)

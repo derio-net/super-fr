@@ -244,8 +244,9 @@ def test_a_proof_of_an_op_that_names_rows_records_its_head_and_text(planned: Pat
 
     res = ops("prove", "walk-live", "--note", "walked it live")
     assert res.exit_code == 0, res.output
-    head = subprocess.run(["git", "-C", str(planned), "rev-parse", "HEAD"], capture_output=True,
-                          text=True, check=True).stdout.strip()  # fmt: skip
+    # the PR commit below fr's own: the merge base with the feature's branch
+    head = subprocess.run(["git", "-C", str(planned), "rev-parse", "origin/feat/walk"],
+                          capture_output=True, text=True, check=True).stdout.strip()  # fmt: skip
     (lo,) = [x for x in load_ops(planned / ROWS_PLAN, planned).ops if x.op.id == "walk-live"]
     body = row_journal(planned)
     for line in (f"head: {head}", f"text: {op_text(lo.op)}", "harness: operator",

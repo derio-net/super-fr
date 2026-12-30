@@ -12,7 +12,7 @@ terminal attached (`probe.run_interactive`) and so needs one.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -257,12 +257,15 @@ def apply_ops(
     yes_mutating: bool = False,
     known: set[str] | None = None,
     outside: Sequence[LoadedOp] = (),
+    settle: Callable[[LoadedOp], list[str]] | None = None,
 ) -> ApplyResult:
     """Apply `ops` in dependency order, stopping at the first failure. Raises
     `OrderError` (cycle / unknown need) before anything runs, `ApplyRefused` when a
     confirmation or terminal is missing — before the first apply, for every op still
     to run. `outside` are ops the selection needs but does not include: each must
-    already be DONE or N/A."""
+    already be DONE or N/A. *settle*: for an op already closed by its record, the walks of
+    the rows it names that its closure still owes, written with no apply run (spec
+    2026-12-batch-premerge-ops-coverage R13); the lines it returns say so."""
     ordered = order(list(ops), known=known)
     result = ApplyResult()
 
@@ -321,6 +324,8 @@ def apply_ops(
                 else:
                     keep(op=op.id, result="na", phase=op.phase)
                 step(op.id, "skipped", f"{op.id}: {row.label} — already done; recorded it")
+            elif settle is not None and settle(lo):
+                step(op.id, "skipped", f"{op.id}: {row.label} — already done; its rows walked")
             else:
                 step(op.id, "skipped", f"{op.id}: {row.label} — {ALREADY_DONE}")
             continue

@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from fr.ops.apply import TtyPrompt
     from fr.ops.load import LoadedOp, OpsConfig, OpSet
     from fr.ops.record_commit import Recording
+    from fr.ops.row_walks import OpRows
     from fr.ops.source import OpsSource
     from fr.parser import Plan
     from fr.run.model import RunState
@@ -464,9 +465,11 @@ def _runners(sel: Selection):  # type: ignore[no-untyped-def]
     )
 
 
-def _recorder(sel: Selection, rec: Recording):  # type: ignore[no-untyped-def]
+def _recorder(sel: Selection, rec: Recording, rows: OpRows | None = None):  # type: ignore[no-untyped-def]
     """`record_op` for the selected source, each entry committed as it is written (gh#1990):
-    a planless run's go to its debug journal, or its `after-merge/` part once it merged."""
+    a planless run's go to its debug journal, or its `after-merge/` part once it merged. With
+    *rows*, the walks an entry settles are written and committed with it (spec
+    2026-12-batch-premerge-ops-coverage R10)."""
     from fr.ops.evidence import record_op
 
     src = sel.source
@@ -479,9 +482,32 @@ def _recorder(sel: Selection, rec: Recording):  # type: ignore[no-untyped-def]
         return rec.write(
             lambda: record_op(sel.root, src.journal_name or src.key, **kw, **where),  # type: ignore[arg-type]
             phase=str(phase) if phase else None,
+            after=rows.after if rows is not None else None,
         )
 
     return record
+
+
+def _op_rows(verb: str, sel: Selection, selected: Sequence[LoadedOp]) -> OpRows | None:
+    """The rows the *selected* ops name, resolved before any op runs (R10): refuses (exit 2)
+    an unknown row, an unreadable fragment and one with uncommitted changes, nothing run."""
+    from fr.ops.evidence import JournalEvidence
+    from fr.ops.row_walks import RowWalkError, resolve
+
+    src = sel.source
+
+    def evidence() -> JournalEvidence:
+        return JournalEvidence(sel.root, src.key, src.journals())
+
+    try:
+        return resolve(src, sel.opset.ops, selected, evidence)
+    except RowWalkError as e:
+        _refuse(f"{e}; nothing ran", verb)
+
+
+def _say_walks(rows: OpRows | None) -> None:
+    for line in rows.lines if rows is not None else ():
+        typer.echo(f"row {line}")
 
 
 def _recording(sel: Selection):  # type: ignore[no-untyped-def]
@@ -602,10 +628,20 @@ def apply(
         _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", "apply")
     _require_trust("apply", sel, runbook)
     _require_post_merge_ready("apply", sel, sel.ordered)
+    rows = _op_rows("apply", sel, sel.ordered)
 
     runner, identities, journal = _runners(sel)
     try:
         with _recording(sel) as rec:
+
+            def settle(lo: LoadedOp) -> list[str]:
+                """R13: the walk an op closed earlier still owes, its apply not run."""
+                if rows is None or not lo.op.rows:
+                    return []
+                before = len(rows.lines)
+                rec.walks(lambda: rows.write(lo.op.rows), lo.op.id)
+                return rows.lines[before:]
+
             result = apply_ops(
                 sel.ordered,
                 runner=runner,
@@ -617,11 +653,12 @@ def apply(
                 identities=identities,
                 journal=journal,
                 prompt=_prompt(),
-                record=_recorder(sel, rec),
+                record=_recorder(sel, rec, rows),
                 yes=yes,
                 yes_mutating=yes_mutating,
                 known={lo.op.id for lo in sel.opset.ops},
                 outside=_outside_needs(sel),
+                settle=settle,
             )
     except ApplyRefused as e:
         for step in e.result.steps if e.result else ():
@@ -631,6 +668,7 @@ def apply(
         _refuse(str(e), "apply")
     for step in result.steps:
         typer.echo(step.message)
+    _say_walks(rows)
     if not result.steps:
         typer.echo("no ops selected")
     if result.needs_attestation:
@@ -714,6 +752,7 @@ def _close_by_word(
         binding = bind(sel.source, lo, harness.strip(), model.strip())
     except BindingError as e:
         _refuse(f"{e}; nothing written", verb)
+    rows = _op_rows(verb, sel, [lo])
     runner, identities, journal = _runners(sel)
     close = prove_op if verb == "prove" else attest_op
     try:
@@ -725,12 +764,13 @@ def _close_by_word(
                 identities=identities,
                 journal=journal,
                 prompt=_prompt(),
-                record=_recorder(sel, rec),
+                record=_recorder(sel, rec, rows),
                 binding=binding,
             )
     except AttestRefused as e:
         _refuse(str(e), verb)
     typer.echo(f"{op_id}: {row.label}")
+    _say_walks(rows)
 
 
 @ops_app.command("trust")

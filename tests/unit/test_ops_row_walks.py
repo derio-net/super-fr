@@ -1,0 +1,371 @@
+"""Closing an op that names rows walks them, in the commit of the op's own record (spec
+2026-12-batch-premerge-ops-coverage R10, R11, R13): `fr ops prove`, `attest` and `apply`."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from fr.cli import app
+
+from tests.unit.acceptance_helpers import FRAGMENTS_REL
+from tests.unit.clean_product import CleanProduct, clean_quiet, clean_stealthy
+from tests.unit.ops_row_support import (
+    FRAGMENT,
+    OPS,
+    cli,
+    commit,
+    journal,
+    ops,
+    planned,
+    prompt,
+    rows,
+    write_ops,
+)
+from tests.unit.placement_product import _home
+from tests.unit.settings_repo import git
+
+__all__ = ["_home", "clean_quiet", "clean_stealthy", "planned", "prompt"]
+
+
+def _last_commit_files(root: Path) -> set[str]:
+    return set(git(root, "show", "--name-only", "--format=", "HEAD").split())
+
+
+def _walks(root: Path, rid: str = "live") -> list[dict]:
+    return list(rows(root)[rid].get("walks") or [])
+
+
+def _op(oid: str, extra: str) -> str:
+    return f"  - id: {oid}\n    summary: {oid}\n    phase: pre-merge\n{extra}"
+
+
+def test_a_proof_writes_its_record_and_the_walk_in_one_commit(planned: Path) -> None:
+    res = ops("prove", "walk-live", "--note", "walked it live")
+    assert res.exit_code == 0, res.output
+    assert "row live: walked" in res.output
+    (walk,) = _walks(planned)
+    assert (walk["harness"], walk["model"], walk["strategy"], walk["outcome"]) == (
+        "operator", "human", "prerelease", "pass",
+    )  # fmt: skip
+    assert walk["evidence"] == "ops: walk-live (op-walk-live-1)"
+    assert rows(planned)["live"]["status"] == "walked"
+    changed = _last_commit_files(planned)
+    assert FRAGMENT in changed and any(p.endswith("journal.md") or "journals" in p
+                                       for p in changed)  # fmt: skip
+    assert git(planned, "status", "--porcelain").strip() == ""
+
+
+def test_an_attestation_walks_the_row(planned: Path) -> None:
+    write_ops(planned, OPS.replace("    check: proof\n    rows: [live]", "    rows: [live]"))
+    res = ops("attest", "walk-live", "--note", "did it by hand")
+    assert res.exit_code == 0, res.output
+    (walk,) = _walks(planned)
+    assert (walk["harness"], walk["model"]) == ("operator", "human")
+    assert rows(planned)["live"]["status"] == "walked"
+
+
+def test_a_passing_check_walks_the_row_as_the_probe(planned: Path) -> None:
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", "    check: 'true'\n"
+                                                         "    rows: [live]\n"))  # fmt: skip
+    res = ops("apply", "walk-live", "--yes")
+    assert res.exit_code == 0, res.output
+    (walk,) = _walks(planned)
+    assert (walk["harness"], walk["model"]) == ("fr-ops-probe", "op:walk-live")
+    assert FRAGMENT in _last_commit_files(planned)
+
+
+def test_two_ops_on_one_row_walk_it_once_both_are_closed(planned: Path) -> None:
+    both = "schema_version: 4\nops:\n" + "".join(
+        _op(o, "    check: proof\n    rows: [live]\n") for o in ("first", "second")
+    )
+    write_ops(planned, both)
+    assert ops("prove", "first", "--note", "one").exit_code == 0
+    assert _walks(planned) == [] and rows(planned)["live"]["status"] == "walk-owed"
+    assert ops("prove", "second", "--note", "two").exit_code == 0
+    (walk,) = _walks(planned)
+    assert walk["evidence"] == "ops: first (op-first-1), second (op-second-1)"
+
+
+def test_harness_and_model_reach_the_walk_and_a_second_harness_stays_owed(planned: Path) -> None:
+    data = yaml.safe_load((planned / FRAGMENT).read_text())
+    data["rows"][0]["harnesses"] = ["claude-code", "opencode"]
+    (planned / FRAGMENT).write_text(yaml.safe_dump(data, sort_keys=False))
+    commit(planned, "harnesses")
+    write_ops(planned, OPS)
+    res = ops("prove", "walk-live", "--note", "walked", "--harness", "claude-code",
+              "--model", "opus")  # fmt: skip
+    assert res.exit_code == 0, res.output
+    assert "still owed: opencode" in res.output
+    (walk,) = _walks(planned)
+    assert (walk["harness"], walk["model"]) == ("claude-code", "opus")
+    assert rows(planned)["live"]["status"] == "walk-owed"
+    assert "harness: claude-code" in journal(planned) and "model: opus" in journal(planned)
+
+
+def test_a_row_merged_by_an_earlier_feature_is_amended_into_the_branchs_fragment(
+    planned: Path,
+) -> None:
+    git(planned, "push", "-q", "origin", "HEAD:main")
+    git(planned, "fetch", "-q", "origin")
+    res = ops("prove", "walk-live", "--note", "walked")
+    assert res.exit_code == 0, res.output
+    data = yaml.safe_load((planned / FRAGMENT).read_text())
+    (amendment,) = data["amendments"]
+    assert amendment["row"] == "live" and amendment["status"] == "walked"
+    assert amendment["walk"]["evidence"] == "ops: walk-live (op-walk-live-1)"
+    assert data["rows"][0].get("walks") in (None, [])
+
+
+def _marker_ops(planned: Path, marker: Path) -> None:
+    check = f"    check: test -f {marker}\n    apply: touch {marker}\n    rows: [live]\n"
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check))
+
+
+def test_a_later_open_record_writes_a_failing_walk_and_walk_owed(
+    planned: Path, tmp_path: Path
+) -> None:
+    marker = tmp_path / "applied"
+    _marker_ops(planned, marker)
+    assert ops("apply", "walk-live", "--yes").exit_code == 0
+    assert rows(planned)["live"]["status"] == "walked"
+    write_ops(planned, "schema_version: 4\nops:\n" + _op(
+        "walk-live", f"    check: test -f {marker}.gone\n    apply: touch {marker}\n"
+                     "    rows: [live]\n"
+    ))  # fmt: skip
+    res = ops("apply", "walk-live", "--yes")
+    assert res.exit_code == 1, res.output
+    walks = _walks(planned)
+    assert [w["outcome"] for w in walks] == ["pass", "fail"]
+    assert "recorded open" in walks[-1]["evidence"]
+    assert rows(planned)["live"]["status"] == "walk-owed"
+    assert FRAGMENT in _last_commit_files(planned)
+
+
+def test_an_open_record_on_a_row_no_op_walked_writes_nothing(planned: Path, tmp_path: Path) -> None:
+    write_ops(planned, "schema_version: 4\nops:\n" + _op(
+        "walk-live", f"    check: 'false'\n    apply: touch {tmp_path / 'x'}\n    rows: [live]\n"
+    ))  # fmt: skip
+    before = (planned / FRAGMENT).read_text()
+    assert ops("apply", "walk-live", "--yes").exit_code == 1
+    assert (planned / FRAGMENT).read_text() == before
+    assert "result: open" in journal(planned)
+
+
+# --- the failure paths (R10's order of writes) ----------------------------------------------
+
+
+def _unchanged(planned: Path, res, says: str) -> None:  # type: ignore[no-untyped-def]
+    assert res.exit_code == 2 and says in res.output, res.output
+    assert "op walk-live" not in journal(planned)
+
+
+def test_an_unknown_row_refuses_before_the_op_runs(planned: Path) -> None:
+    write_ops(planned, OPS.replace("rows: [live]", "rows: [nope]"))
+    _unchanged(planned, ops("prove", "walk-live", "--note", "x"), "nope")
+
+
+def test_an_unreadable_fragment_refuses_before_the_op_runs(planned: Path) -> None:
+    (planned / FRAGMENT).write_text("rows: [: broken\n")
+    commit(planned, "broken")
+    write_ops(planned, OPS)
+    _unchanged(planned, ops("prove", "walk-live", "--note", "x"), "cannot")
+
+
+def test_a_dirty_fragment_refuses_before_the_op_runs(planned: Path, prompt) -> None:  # type: ignore[no-untyped-def]
+    (planned / FRAGMENTS_REL / "2026-12-01-walk.yaml").write_text(
+        (planned / FRAGMENT).read_text() + "# an edit nobody committed\n"
+    )
+    res = ops("prove", "walk-live", "--note", "x")
+    # trust refuses any uncommitted path first; either way nothing is recorded or walked
+    assert res.exit_code == 2 and "uncommitted" in res.output, res.output
+    assert "op walk-live" not in journal(planned) and prompt.asked == []
+
+
+def test_a_fragment_the_walk_finds_dirty_refuses(planned: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr("fr.ops.record_commit._dirty", lambda path: path.suffix == ".yaml")
+    _unchanged(planned, ops("prove", "walk-live", "--note", "x"), "uncommitted changes")
+
+
+def test_a_failed_commit_leaves_both_files_and_says_so(
+    planned: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*a: object, **k: object) -> object:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("fr.ops.placement_writes.commit_records", refuse)
+    head = git(planned, "rev-parse", "HEAD")
+    res = ops("prove", "walk-live", "--note", "walked")
+    assert res.exit_code == 0, res.output
+    assert "not committed" in res.output and "disk full" in res.output
+    assert "result: proof" in journal(planned) and _walks(planned)
+    assert git(planned, "rev-parse", "HEAD") == head
+
+
+def test_an_op_its_check_closed_before_it_named_the_row_gets_the_walk_from_apply(
+    planned: Path, tmp_path: Path
+) -> None:
+    marker = tmp_path / "applied"
+    marker.write_text("")
+    count = tmp_path / "runs"
+    check = f"    check: test -f {marker}\n    apply: echo run >> {count}\n"
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check))
+    assert ops("apply", "walk-live", "--yes").exit_code == 0  # found done, recorded
+    assert _walks(planned) == []
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check + "    rows: [live]\n"))
+    res = ops("apply", "walk-live", "--yes")
+    assert res.exit_code == 0, res.output
+    assert "its rows walked" in res.output
+    (walk,) = _walks(planned)
+    assert walk["harness"] == "fr-ops-probe"
+    assert not count.exists()  # its apply was never run
+    assert FRAGMENT in _last_commit_files(planned)
+    again = ops("apply", "walk-live", "--yes")
+    assert again.exit_code == 0 and len(_walks(planned)) == 1
+
+
+def test_a_proof_from_before_the_op_named_the_row_is_recorded_again(planned: Path) -> None:
+    write_ops(planned, OPS.replace("    rows: [live]\n", ""))
+    assert ops("prove", "walk-live", "--note", "before").exit_code == 0
+    write_ops(planned, OPS)
+    assert "OPEN" in ops("status", "walk-live").output
+    assert ops("prove", "walk-live", "--note", "again").exit_code == 0
+    assert len(_walks(planned)) == 1
+
+
+def test_the_journal_and_the_fragment_stay_committed_together(planned: Path) -> None:
+    assert ops("prove", "walk-live", "--note", "walked").exit_code == 0
+    shown = subprocess.run(["git", "-C", str(planned), "log", "-1", "--format=%s"],
+                           capture_output=True, text=True, check=True).stdout  # fmt: skip
+    assert "op-walk-live-1" in shown
+
+
+# --- under quiet and stealth: the record and the walk are one commit on the placement branch --
+
+
+@pytest.fixture(params=["clean_quiet", "clean_stealthy"])
+def placed(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prompt
+) -> tuple[CleanProduct, str]:  # type: ignore[no-untyped-def]
+    """Feature `a` holding run r1, its spec, its `prerelease` row `live` and its plan `p` with
+    `OPS`, pushed and trusted, inside an ops profile: the product and the `--plan` to name."""
+    from fr.artifacts.layout import repo_rel
+    from fr.run.model import RunState, StepRecord, dump_run_state
+
+    product: CleanProduct = request.getfixturevalue(request.param)
+    monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "trust"))
+    from fr.ops.load import OpsConfig
+
+    monkeypatch.setattr("fr.ops.profile.in_ops_profile", lambda *a, **k: True)
+    # the trust grant and the protected configuration space have their own tests; here the
+    # op set counts as trusted and `.fr/ops.yaml` as empty
+    monkeypatch.setattr("fr.ops.load.load_ops_config", lambda root: OpsConfig())
+    monkeypatch.setattr("fr.commands.ops_cmd._current_fingerprint", lambda *a: ({}, {}))
+    monkeypatch.setattr("fr.commands.ops_cmd._require_trust", lambda *a: None)
+    product.feature("a")
+    git(product.root, "checkout", "-q", "feat/a")
+    fid = product.feature_id("a")
+    row = {"id": "live", "capability": "c", "acceptance": "it holds", "status": "walk-owed",
+           "verify": "prerelease"}  # fmt: skip
+    product.write_fragment("a", [row])
+    state = RunState(
+        run=fid, workflow="fr-goal@2", branch="feat/a", started="2026-12-01T00:00:00+00:00",
+        cursor="deliver",
+        steps={
+            "design": StepRecord(state="done", emitted={"spec": repo_rel("spec", fid)}),
+            "plan": StepRecord(state="done", emitted={"plan": repo_rel("plan", f"{fid}--p")}),
+        },
+    )  # fmt: skip
+    run_path = product.layout().path("run", fid, feature=fid)
+    run_rel = run_path.relative_to(product.feature_root("a"))
+    product.write(
+        "a",
+        {
+            "spec.md": "# a\n\n## Requirements\n\nR1. It holds.\n",
+            "plans/p/_meta.yaml": "slug: p\n",
+            "plans/p/ops.yaml": OPS,
+            str(run_rel): dump_run_state(state),
+        },
+    )
+    return product, str(product.at("a", "plan", "p"))
+
+
+def test_quiet_and_stealth_commit_the_record_and_the_walk_together(
+    placed: tuple[CleanProduct, str],
+) -> None:
+    product, plan = placed
+    res = cli.invoke(app, ["ops", "prove", "walk-live", "--note", "walked", "--plan", plan])
+    assert res.exit_code == 0, res.output
+    fragment = product.feature_root("a") / "acceptance.yaml"
+    (walk,) = yaml.safe_load(fragment.read_text())["rows"][0]["walks"]
+    assert walk["evidence"] == "ops: walk-live (op-walk-live-1)"
+    top = Path(git(fragment.parent, "rev-parse", "--show-toplevel").strip())
+    changed = git(top, "show", "--name-only", "--format=", "HEAD").split()
+    assert str(fragment.relative_to(top)) in changed
+    assert any(p.endswith("journal.md") for p in changed), changed
+    assert git(top, "status", "--porcelain").strip() == ""
+
+
+def test_under_stealth_a_refused_push_takes_back_the_record_and_the_walk(
+    placed: tuple[CleanProduct, str],
+) -> None:
+    product, plan = placed
+    if product.space.placement != "stealth":
+        pytest.skip("only stealth pushes the record itself")
+    fragment = product.feature_root("a") / "acceptance.yaml"
+    top = Path(git(fragment.parent, "rev-parse", "--show-toplevel").strip())
+    before = fragment.read_text()
+    git(top, "remote", "set-url", "origin", str(top.parent / "gone.git"))
+    res = cli.invoke(app, ["ops", "prove", "walk-live", "--note", "walked", "--plan", plan])
+    assert res.exit_code == 2, res.output
+    assert fragment.read_text() == before
+    journals = "".join(p.read_text() for p in product.feature_root("a").rglob("journal.md"))
+    assert "op walk-live" not in journals
+
+
+# --- a debug run's row: its pinned declaration's op walks it too ----------------------------
+
+
+def test_a_debug_runs_op_walks_the_row_its_feature_adds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import ops_cmd
+    from fr.ops.coverage import OwedRow
+
+    from tests.unit.test_ops_run_source import Prompt, _commit
+    from tests.unit.test_solo_debug import _delivering
+
+    declaration = {
+        "schema_version": 2,
+        "ops": [{"id": "enable", "phase": "pre-merge", "summary": "Enable the flag",
+                 "check": "proof", "rows": ["live"]}],
+    }  # fmt: skip
+    monkeypatch.setattr(
+        "fr.ops.coverage.feature_rows", lambda root: [OwedRow("live", "prerelease")]
+    )
+    root, cli_ = _delivering(tmp_path, monkeypatch, declaration)
+    fragment = root / FRAGMENTS_REL / "bug.yaml"
+    fragment.parent.mkdir(parents=True, exist_ok=True)
+    fragment.write_text(yaml.safe_dump({
+        "schema_version": 2, "feature": "bug", "repo": "o/r",
+        "rows": [{"id": "live", "capability": "c", "acceptance": "it holds",
+                  "origin": ["spec:bug#R1"], "status": "walk-owed", "verify": "prerelease"}],
+    }, sort_keys=False))  # fmt: skip
+    _commit(root)
+    if "b" not in git(root, "branch", "--list", "b"):
+        git(root, "branch", "b")
+    monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "trust"))
+    monkeypatch.setattr("fr.ops.profile.in_ops_profile", lambda *a, **k: True)
+    monkeypatch.setattr(ops_cmd, "_prompt", Prompt)
+    monkeypatch.setattr(ops_cmd, "_interactive", lambda: True)
+    monkeypatch.setattr("typer.confirm", lambda *a, **k: True)
+    assert cli_("ops", "trust", "--run", "r").exit_code == 0
+    _commit(root)
+    res = cli_("ops", "prove", "enable", "--run", "r", "--note", "flag is on")
+    assert res.exit_code == 0, res.output
+    (row,) = yaml.safe_load(fragment.read_text())["rows"]
+    (walk,) = row["walks"]
+    assert walk["evidence"] == "ops: enable (op-enable-1)" and row["status"] == "walked"
+    assert str(fragment.relative_to(root)) in _last_commit_files(root)

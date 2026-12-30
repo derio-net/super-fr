@@ -49,7 +49,7 @@ class Prompt:
 
 def commit(root: Path, message: str = "change") -> None:
     git(root, "add", "-A")
-    git(root, "commit", "-qm", message)
+    git(root, "commit", "-q", "--allow-empty", "-m", message)
 
 
 def trust(root: Path) -> None:
@@ -64,6 +64,7 @@ def trust(root: Path) -> None:
         code_tree=tree_digest(tree),
     )
     grant_trust(root, Path(PLAN_REL).name, fp, tree=tree)
+    commit(root, "trust")  # the grant's audit line, as `fr ops trust` commits it
 
 
 def write_ops(root: Path, text: str) -> None:

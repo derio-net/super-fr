@@ -100,6 +100,9 @@ class Recording:
         self._left: dict[Path, bytes] = {}
         """What this command itself wrote and could not commit: still its own while the
         file holds exactly these bytes (review d-r7)."""
+        self._walked: list[Path] = []
+        """The acceptance fragments the walks of this command's records went to, committed
+        with the record that settled them (spec 2026-12-batch-premerge-ops-coverage R10)."""
 
     def _dirty_now(self) -> bool:
         from fr.git import GitUnavailableError
@@ -115,20 +118,38 @@ class Recording:
     def _files(self) -> list[Path]:
         return [self._journal] if self._journal is not None else _journals(self.root, self.slug)
 
-    def write(self, append: Callable[[], Any], *, phase: str | None = None) -> Any:
-        """Run *append*, which writes one entry to the plan's journal, and commit it; the
-        entry. The journal is judged right before the write, every time: an op may have
-        touched it since the last one."""
+    def write(
+        self,
+        append: Callable[[], Any],
+        *,
+        phase: str | None = None,
+        after: Callable[[Any], list[Path]] | None = None,
+    ) -> Any:
+        """Run *append*, which writes one entry to the plan's journal, then *after* (the walks
+        of the rows the entry settles, `fr.ops.row_walks.OpRows.after`), and commit both in one
+        commit; the entry. The journal is judged right before the write, every time: an op may
+        have touched it since the last one."""
         held = self._dirty_now()
         entry = append()
+        if after is not None:
+            self._walked += [p for p in after(entry) if p not in self._walked]
         self._commit(entry, held=held, phase=phase)
         return entry
+
+    def walks(self, write: Callable[[], list[Path]], what: str) -> None:
+        """Run *write*, which writes the walks an op closed earlier still owes (R13), and commit
+        them as a record is."""
+        written = write()
+        if not written:
+            return
+        self._walked += [p for p in written if p not in self._walked]
+        self._commit(_Named(f"walk-{what}"), held=False, phase=None)
 
     def _commit(self, entry: Any, *, held: bool, phase: str | None) -> None:
         from fr.artifacts.commit import StealthPushError
         from fr.ops.placement_writes import commit_records
 
-        paths = [p for p in self._files() if p.is_file()]
+        paths = [p for p in (*self._files(), *self._walked) if p.is_file()]
         if held:
             _say(
                 f"fr: {entry.id} recorded but not committed: the journal of {self.slug} "
@@ -148,6 +169,8 @@ class Recording:
             self._left = {p: p.read_bytes() for p in paths}
             return
         self._left = {} if done.committed else {p: p.read_bytes() for p in paths}
+        if done.committed:
+            self._walked = []
         self._push = self._push or (done.committed and phase == "post-merge")
 
     def send(self) -> None:
@@ -169,6 +192,13 @@ class Recording:
                 f"fr: the record is committed on the local `{QUIET_BRANCH}` branch but not "
                 f"pushed: {exc}; `fr push` or the gate's next stage sends it"
             )
+
+
+class _Named:
+    """What a commit of walks alone is named by (`Recording.walks`)."""
+
+    def __init__(self, id: str) -> None:  # noqa: A002 — the name an entry carries
+        self.id = id
 
 
 @contextmanager
