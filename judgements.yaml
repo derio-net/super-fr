@@ -1,5 +1,5 @@
 schema: 20
-ranked_at: 2026-12-29
+ranked_at: 2026-12-30
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,16 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2351":
+    tier: 2
+    theme: prerequisite-ancestry
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#2337"]
+    detail: "The wave driver checks stage and ops-post in meets_dependency, not the actual worker checkout. A new workspace can fall back to local HEAD in _cold_start_base. A reused branch can predate a required landing."
+    note: "Wave 40: require proof for every prerequisite in the actual worker branch before starting dependent work. Exercise fan-in, stale or unreachable refs, obsolete without a landing, and restart without duplicate dispatch. Preserve standalone isolation and prior gate holds."
   "super-fr#2337":
     tier: 3
     theme: queue-delivery-evidence
@@ -60508,6 +60518,22 @@ batches:
   - kind: cancel
     at: '2026-12-29T22:07:30.009311Z'
     reason: 'Group #2321 into origins-freshness in wave 40; retain both issues in one PR.'
+- id: prerequisite-ancestry
+  title: Verify prerequisite landings in the actual worker checkout
+  ids:
+  - super-fr#2351
+  rationale: 'Make automatic dependent dispatch safe across fresh, reused and resumed workers. Verify
+    all landing commits, not just forge state. Preserve ops-post holds, unrelated work and standalone
+    isolation. Test the wave 40 dependency shapes in an isolated fixture only, never on live batches.
+    Coordinate changes to driver selection and handoff with #2337. Leave the PR draft; do not approve
+    or merge.'
+  order: 4
+  wave: 40
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
