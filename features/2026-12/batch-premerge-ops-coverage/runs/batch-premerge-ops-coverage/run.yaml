@@ -3,7 +3,7 @@ run: 2026-12-batch-premerge-ops-coverage
 workflow: fr-goal@2
 branch: feat/batch-premerge-ops-coverage
 started: '2026-12-29T22:38:26+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -924,8 +924,11 @@ steps:
           findings: premerge-stage1-stale-after-recut,premerge-scenario-repo-part-missing,p3-r1,p3-r10,p3-r11,p3-r12,p3-r13,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r14,p3-r15,p3-r16,p3-r17,p3-r18
           fix_checks: 2:Phase3Checker2:b02115839e06..9ee828d5f7cf;3:Phase3Checker3:9ee828d5f7cf..a366fc83d909;4:Phase3Checker4:a366fc83d909..362322d0cb3b
   journal-check:
-    state: running
-    at: '2026-12-30T22:06:08+00:00'
+    state: done
+    at: '2026-12-30T22:06:20+00:00'
+    exit: 0
+    stdout: |
+      3 out-of-scope finding(s): p1-r25, p2-r19, p3-r18
     units:
       step/journal-check:
         attempts:
@@ -970,6 +973,10 @@ steps:
             predecessor: 38030210204966b2a024f01c3bbbbde78f191f514f399b37078b4fee88274646
             revision: 8af824746069629a1bd261d8aea5038cd4f1066f6d48e270a656d99b20fa91f5
             transitions: []
+            receipt: f13f194c07f319193a5cd22c60c7c45b0887854e480cfdbe0790d690ef7fb9d4
+            results: {}
+          returned: '2026-12-30T22:06:20+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
