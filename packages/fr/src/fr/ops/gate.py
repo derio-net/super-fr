@@ -418,6 +418,10 @@ class GateState(Protocol):
 
     def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None: ...
 
+    def set_passed(self, head: str) -> None: ...
+
+    def finished(self) -> str | None: ...
+
     def reopened(self) -> tuple[frozenset[str], frozenset[str]]: ...
 
     def set_reopened(self, ops: Iterable[str], before: Iterable[str]) -> None: ...
@@ -533,6 +537,18 @@ class HostGateState:
             data["head"] = head
         self._write(data)
 
+    def set_passed(self, head: str) -> None:
+        """Record that stage 2 passed `ops-pre` here at PR head *head*, or found that pass on the
+        PR. No stage is marked: stage 2 is done only once the PR merged."""
+        self._write({**self._data(), "passed": head})
+
+    def finished(self) -> str | None:
+        """The PR head this host finished the ops-pre unit for, with the ops it last saw
+        (`artifact_seen`), or None: while the unit is only begun, stopped before its pass, was sent
+        back to stage 1 (`forget`) or has done stage 1 again for another head."""
+        head, passed = self.head(), self._data().get("passed")
+        return head if head is not None and 1 in self.stages() and passed == head else None
+
     def reopened(self) -> tuple[frozenset[str], frozenset[str]]:
         """The ops a refresh reopened, and the plan-journal entry ids present at that
         refresh: none of those closes a reopened op (spec 2026-11-27-ops-gate-truth R6)."""
@@ -581,6 +597,8 @@ class HostGateState:
         stay, so the same run goes back to *from_stage* (R6)."""
         data = self._data()
         data["stages"] = sorted(n for n in self.stages() if n < from_stage)
+        if from_stage <= 2:
+            data.pop("passed", None)
         by = data.get("stages_by_instance")
         if isinstance(by, dict):  # every instance goes back too: one refresh, one workspace
             data["stages_by_instance"] = {
@@ -2157,6 +2175,7 @@ def stage_2(gate: Gate) -> None:
     # p1-r2: a label someone without write permission added is no pass, whatever marker
     untrusted = queue_label_untrusted(gate, OPS_PRE_PASSED) if has_label else None
     if has_label and untrusted is None and _release_marker_now(gate, binding) == (head, patch_id):
+        gate.state.set_passed(head)
         if not queued:
             gate.say(NO_QUEUE.format(repo=t.repo, default=gate.default, pr=t.pr))
         return  # already passed: the queue has it, or has not read the label yet
@@ -2172,6 +2191,7 @@ def stage_2(gate: Gate) -> None:
     write_release_marker(gate, head, patch_id, binding)  # first: the label implies a marker
     if not has_label or untrusted is not None:
         add_queue_label(gate, OPS_PRE_PASSED, readd=untrusted)
+    gate.state.set_passed(head)
     if not queued:
         gate.say(NO_QUEUE.format(repo=t.repo, default=gate.default, pr=t.pr))
         return

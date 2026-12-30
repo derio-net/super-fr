@@ -278,22 +278,35 @@ def test_only_the_host_whose_record_is_behind_the_pass_judges_it_under_quiet(
     assert elsewhere in published(2)
 
     host("c", third)
+    assert run(gate_of(primary, fid, forge, Answers())[0], "ops-pre").ok  # its workspace is up
     shutil.copytree(tmp_path / "gate-c", tmp_path / "gate-d")  # passed this head too
     changed = {**op, "summary": "Walk it, as corrected"}
     ops = str(meta.parent.relative_to(here) / "ops.yaml")
     corrected = commit(here, {ops: _ops([changed])}, "chore(ops): correct")
     git(here, "push", "-q", "origin", "fr")
-    host("a")
     if workflow is not None:
+        host("a")
         assert elsewhere in published(2)  # nothing on the PR tells it
         host("c")
     assert "labels removed: gate:ops-pre-passed" in published()
 
     if workflow is None:  # passed again at the same head; the marker names the new digest
-        host("c2")
+        # p3-r17: sent back to stage 1 by the corrected op, and stopped for its proof
+        stopped = run(gate_of(primary, fid, forge, Answers())[0], "ops-pre")
+        assert "ops prove walk-live" in stopped.why, stopped
+        unfinished = git(here, "rev-parse", "HEAD").strip()
+        host("c2", corrected)
         fourth = passes()
         host("d", corrected)
         assert elsewhere in published(2)
+        host("c", unfinished)
+        assert "no finished record" in published(2)
+        git(here, "pull", "-q", "--rebase", "origin", "fr")
+        git(here, "push", "-q", "origin", "fr")
+        done = run(gate_of(primary, fid, forge, Answers())[0], "ops-pre")
+        if not done.ok:
+            passes()
+        assert "nothing changed" in published()
         host("c2", fourth)
         assert "nothing changed" in published()
 

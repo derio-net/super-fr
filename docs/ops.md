@@ -259,9 +259,13 @@ What the PR tells by itself takes the pass off on any machine: another digest, o
 or an attestation closed a row, product code that changed since the head the pass names. For the
 rest, only the machine whose pass is on the PR
 can tell which evidence is the gate's own: its record of the unit is kept there, outside every
-checkout. A machine with no record, or with one for another head or for other ops, refuses, and
-the pass stays. So does every machine for a pass label with no marker behind it. With no pass on,
-any machine will do. If that machine or its record is gone, run `fr ops gate --run <id>
+checkout. A machine that has not finished the ops-pre unit refuses, and the pass stays: it never
+ran it, stopped in it, or was sent back to stage 1 by a changed op. So does one that finished it
+for another head or, on a run that publishes a digest, for other ops. So does every machine for a
+pass label with no marker behind it. On a schema-1 run under quiet nothing on the PR names the
+ops: a machine that finished the unit for that head takes the pass off when the ops changed since,
+even when another machine has passed the changed ops at the same head. With no pass on, any
+machine will do. If that machine or its record is gone, run `fr ops gate --run <id>
 --yes --gate ops-pre` on the one you have. It asks for the proofs again, because none from before
 counts there, and the pass can then be judged there.
 

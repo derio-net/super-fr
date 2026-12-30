@@ -743,18 +743,18 @@ def _proven_ops(ops: Sequence[LoadedOp]) -> list[str]:
 def _ops_moved_here(gate: Gate, root: Path, passed: str) -> str | None:
     """Hold this host's record of the ops-pre unit to the pass given for PR head *passed*: its
     evidence tells nothing of a pass that another machine gave, whether later or with other ops,
-    and `StageFailed` says so. Stage 1 records the head once it is done; before that the unit is
-    only begun here. Under quiet the ops can move while the head does not. A schema-2 pass names
-    the ops it was given for, which are the ones now, so a record of others is not the one behind
-    it; a schema-1 pass names none, and the returned line says that they moved since this machine
-    passed them."""
+    and `StageFailed` says so. The unit must be finished here (`GateState.finished`) for that head
+    and for the ops as they are now. Under quiet the ops can move while the head does not. A
+    schema-2 pass names the ops it was given for, which are the ones now, so a record of others
+    is not the one behind it; a schema-1 pass names none, and the returned line says that they
+    moved since this machine passed them."""
     from fr.ops.gate import StageFailed
     from fr.ops.placement import artifact_checkout
     from fr.ops.publish import PASSED_ELSEWHERE
     from fr.ops.refresh import _artifact_drift
     from fr.run.model import workflow_schema
 
-    t, own = gate.target, gate.state.head()
+    t, own = gate.target, gate.state.finished()
     given = f"the pass on PR #{t.pr} was given for {passed[:12]}, and this machine"
     if own is None:
         raise StageFailed(f"{given} has no finished record of that unit: {PASSED_ELSEWHERE}")
@@ -762,12 +762,10 @@ def _ops_moved_here(gate: Gate, root: Path, passed: str) -> str | None:
         raise StageFailed(f"{given}'s record of that unit is for {own[:12]}: {PASSED_ELSEWHERE}")
     if (co := artifact_checkout(gate)) is None:
         return None
-    pin = gate.state.artifact_pin()
-    if pin is None:
-        raise StageFailed(f"{given} has no artifact pin of that unit: {PASSED_ELSEWHERE}")
     if t.planless:  # its ops are the declaration the run pinned; a changed one is delivered again
         return None
-    seen = gate.state.artifact_seen() or pin
+    seen = gate.state.artifact_seen() or gate.state.artifact_pin()
+    assert seen is not None  # stage 1 pins before anything else, and a pass reads the pin
     d = _artifact_drift(co, OpsWorkspace(root), t.plan, None, seen, co.head(), "pre-merge")
     moved = ", ".join([*d.added, *d.removed, *d.changed])
     if not moved:

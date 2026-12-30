@@ -97,13 +97,13 @@ class Rig:
         assert state is not None
         return Path(state.worktree)
 
-    def pass_the_gate(self, *ops: str) -> None:
+    def pass_the_gate(self, *ops: str, prompt: Answers | None = None) -> None:
         """The real ops-pre unit from the operator's clone: it stops for each proof of *ops*,
         which is recorded in the ops workspace it made, and passes."""
         from fr.ops.gate import run
 
         def unit() -> Any:
-            gate, said = gate_of(self.root, "r1", self.forge, Answers())
+            gate, said = gate_of(self.root, "r1", self.forge, prompt or Answers())
             return run(gate, "ops-pre"), said
 
         stopped, said = unit()
@@ -480,6 +480,62 @@ def test_only_the_host_whose_record_is_behind_the_pass_judges_it(
     done = rig.publish()
     assert done.exit_code == 0, done.output
     assert _gates(rig) == ["gate:ops-pre"]
+
+
+@pytest.mark.scenario  # the unit's stages over real workspaces
+def test_a_host_that_closed_the_ops_and_never_passed_the_run_does_not_judge(
+    operator: None, make_rig: Any
+) -> None:
+    """p3-r17: stage 1 is done here, the pass was declined, and another host gave it. Confirmed
+    here too, with the same head and patch-id and so no new marker, it is this host's as well."""
+    from fr.ops.gate import run
+
+    rig = make_rig(ops_text(WALK))
+    with pytest.raises(AssertionError, match="was not confirmed"):
+        rig.pass_the_gate("walk-live", prompt=Answers("PASS ops-pre"))
+    rig.passed()
+    _refused(rig, "no finished record", "the machine where `fr ops gate` passed the run")
+    posted = len(rig.forge.comments)
+    assert run(gate_of(rig.root, "r1", rig.forge, Answers())[0], "ops-pre").ok
+    assert len(rig.forge.comments) == posted
+    done = rig.publish()
+    assert done.exit_code == 0 and rig.writes() == [], done.output
+
+
+@pytest.mark.parametrize(
+    ("record", "finished"),
+    [
+        ("", None),
+        ("stage-1", None),
+        ("stage-1 pass", "a"),
+        ("stage-1 pass sent-back", None),
+        ("stage-1 pass sent-back stage-1", None),
+        ("stage-1 pass sent-back stage-1 pass", "a"),
+        ("stage-1 pass new-head", None),
+        ("stage-1 pass new-head pass", "b"),
+        ("stage-1 pass stage-3 back-to-4", "a"),  # the unit after the merge starts again
+    ],
+)
+def test_a_record_is_finished_only_while_the_unit_is(
+    tmp_path: Path, record: str, finished: str | None
+) -> None:
+    from fr.ops.gate import HostGateState
+
+    state = HostGateState(tmp_path / "state.json")
+    head = "a" * 40
+    for step in record.split():
+        if step == "new-head":
+            head = "b" * 40
+        if step in ("stage-1", "new-head"):
+            state.set_cut(head)
+            state.mark(1, head=head)
+        elif step == "pass":
+            state.set_passed(head)
+        elif step == "stage-3":
+            state.mark(3)
+        else:
+            state.forget(1 if step == "sent-back" else 4)
+    assert state.finished() == (finished and finished * 40)
 
 
 @pytest.mark.parametrize("workflow", ["fr-goal@1", "fr-goal@2"])
