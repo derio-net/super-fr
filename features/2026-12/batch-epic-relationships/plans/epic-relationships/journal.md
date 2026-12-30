@@ -284,3 +284,38 @@ One build per ref for the whole command, pinned by a test.
 ### p2-r7-resolved · finding [fixed] · resolves p2-r7: No test covers a forged child issue number: disabling that check in links.recorded leaves the R11 tests green (phase 2)
 
 The drift test covers parent number, child issue and child id.
+
+<!-- fr:journal kind=decision scope=plan id=parent-only-refusal-after-read created=2026-12-30T02:50:39+00:00 phase=3 -->
+### parent-only-refusal-after-read · decision · The --parent-only refusal runs once per invocation, right after the chart is read and before any check or forge write (phase 3)
+
+`publish._parent_alone` is called from `publish()` alone, after `Source.read` and before
+`validate`, the preview and `--yes`; a child added after the preview stops the next
+invocation, and one added during `--yes` is caught by the existing `Source.unchanged`.
+The message names the children and the ordinary preview command.
+
+<!-- fr:journal kind=decision scope=plan id=status-awaiting-design-replaces-table created=2026-12-30T02:50:39+00:00 phase=3 -->
+### status-awaiting-design-replaces-table · decision · `fr epic status` of a chart with no child prints only `no sub-features yet: awaiting design`, no empty table header (phase 3)
+
+The run and spec warnings still follow. The table moved into `_status_table` unchanged.
+
+<!-- fr:journal kind=decision scope=plan id=awaiting-design-cell created=2026-12-30T02:50:39+00:00 phase=3 -->
+### awaiting-design-cell · decision · The ranked feature's state reads `awaiting design` when its native parent is open and read in full with no children (phase 3)
+
+`EpicRelationships.members` returns a native group only when it is complete, so the cell
+checks `members.native` open with no children; an incomplete read stays `epic not
+collected`, a closed childless parent keeps `0 open`. The existing test that pinned
+`0 open` for an open empty epic now expects `awaiting design`, as does the epics
+scenario's "Known empty group". Only `_features_table` changed in triage/render.py.
+
+<!-- fr:journal kind=discovery scope=plan id=parent-only-scenario-forge-half created=2026-12-30T02:50:39+00:00 phase=3 -->
+### parent-only-scenario-forge-half · discovery · The epic-parent-only scenario drives the forge half in Python on the shared recording forge (phase 3)
+
+`tests/scenarios/fixtures/epics/parent_only.py` records the decline with
+`fr journal add --scope epic` in the scenario's own repository while the recording forge
+is installed, so it proves no forge write; the shell half checks the journal holds
+`parent-unpublished`.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-30T02:50:39+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+Text only: the skill was folded to fit its 120 lines in the same step, and the guide section is new; no code to clean.
