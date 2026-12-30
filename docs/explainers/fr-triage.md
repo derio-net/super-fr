@@ -313,7 +313,9 @@ For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on
 use `epic: "example-repo#1189"` in `features`, instead of `ids`. Keep the rank, title,
 why and start. Membership comes from native children when the board is read, including
 children not listed in the epic index. A missing parent or an incomplete child list says
-`epic not collected`, not zero children. Recollect if your facts predate schema 26.
+`epic not collected`, not zero children. An open epic whose child list was read in full and
+is empty, and whose index lists no sub-features, shows `awaiting design`. Recollect if your
+facts predate schema 26.
 
 `check` reports a closed parent with open children, a parent whose complete nonempty child list
 is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
