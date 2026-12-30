@@ -42,9 +42,16 @@ rows:
     origin:
     - spec:2026-12-batch-prerequisite-ancestry#R9
     - spec:2026-12-batch-prerequisite-ancestry#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_waivers.py
+      - super-fr:tests/unit/test_triage_judgements_schema21.py
+      - super-fr:tests/unit/test_triage_obsolete.py#test_the_drive_blocks_a_batch_after_an_obsolete_one_until_it_is_waived
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_prerequisite_landings
+    status: ci
+    notes: unit tests of the rule, the schema and the verb, and the scenario's obsolete
+      case, run in CI
     verify: candidate
     scenario: tests/scenarios/prerequisite-landings.sh
   - id: held-dependent-says-why
