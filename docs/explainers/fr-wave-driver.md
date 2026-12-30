@@ -87,8 +87,9 @@ driver one with `--checkout <owner/repo>=<path>`. Without one, the dependent is 
 hold says to give the clone, waive the prerequisite or remove it from `after`. A command run by
 hand reads only its own clone, so it says the same, with "run the same command again" in place of
 the next pass. A merged prerequisite whose typed obligations cannot be read waits, as the
-driver's own read has it. They are read again each time, but a forge that cannot list a pull
-request's comments (GitLab, Gitea) never answers, and a waiver does not lift it: to start the
+driver's own read has it. The next pass reads them again, for 10 passes; after that, the next
+pass that reads the repository does. A forge that cannot list a pull request's comments (GitLab,
+Gitea) never answers, and a waiver does not lift it: to start the
 dependent without it, remove it from `after` with the printed `fr triage batch edit`, which
 takes an `--after` change at every stage a batch is dispatched from (proposed, cancelled or
 abandoned). A forge answer that cannot be read at all, whatever went wrong, is the same: that
@@ -108,10 +109,11 @@ expected, what was found, and how to recover:
 | `start-unread` | the workspace, the branch or its record cannot be read | what git says, at the path it names |
 | `branch-taken` | a batch never dispatched whose branch is already on origin | adopt the session working on it (`fr triage batch adopt`), or cancel the batch; nothing is deleted |
 
-A hold takes no in-flight slot and stops no other batch. Each pass checks it again: a hold makes
-the next pass a planned one even when nothing changed on the forge, for up to 10 passes, as the
-merge queue's own retry does; after that, the next pass that reads the repository does (one after
-a change, or the next full pass). The batch starts once the last landing arrives, with nothing
+A hold takes no in-flight slot and stops no other batch. The next pass checks it again, for 10
+passes; after that, the next pass that reads the repository does (one after a change on the
+forge or in the judgements, or the next full pass). Each hold counts its 10 passes on its own: a
+hold whose kind or finding changes is a new one, one that clears is forgotten, and neither another
+hold nor the merge queue's own retries use them up. The batch starts once the last landing arrives, with nothing
 more from you. A failed read of a merged pull request is asked once per pass and once per page
 render, however many batches wait on it. A later move of the default
 branch holds nothing. fr never changes a branch or workspace that exists, and the driver does not
@@ -119,10 +121,12 @@ replace, restart or start afresh a session whose branch lacks a landing recorded
 adopt` of a batch with prerequisites needs the same proof. `batch dispatch` of a batch that is
 already dispatched is refused as before, with no proof asked. A driver stopped at any point launches
 the batch once when it starts again. The Batches and Backlog pages show the hold; where they could
-not read the clones, or where a clone's `origin/HEAD` names no default branch, a batch with
+not read the clones, where a clone cannot be read, or where a clone's `origin/HEAD` names no
+default branch, a batch with
 prerequisites reads "its prerequisites' landings were not checked here" and is never shown as
 next: the pages never contact origin or write a clone. A batch that waits for a prerequisite's
-post-merge ops or for typed obligations that cannot be read is a Waiting card that says so. The
+post-merge ops or for typed obligations that cannot be read is a Waiting card that says so and
+waits for that prerequisite. The
 commands the pages print carry the page's own `--repo` or `--org` and `--dir` or
 `--workspace`, so they read the same state.
 
