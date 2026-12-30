@@ -810,7 +810,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (a new digest voids the old pass at once), then the `ops-pre` hold, then a stale pass comes
     off; a failed write says how the PR reads now. A schema-1 run has no marker, so it reads as
     passed until its pass is off. What the pass left open is read by the gate's own reader
-    (`fr.ops.gate.recorded_open`), under `repo` on the ops branch.
+    (`fr.ops.gate.recorded_open`), under `repo` on the ops branch, on the PR's live head and only
+    where this host's gate state records the unit.
     CLI:
     `fr ops {status,apply,attest,prove,trust,seal,secret,clip,scratch,stub,publish,gate}`
     (`commands/ops_cmd.py`, `commands/ops_gate_cmd.py`); the whole group is gated by the

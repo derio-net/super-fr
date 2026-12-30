@@ -27,6 +27,12 @@ if TYPE_CHECKING:
     from fr.verification.lifecycle import Owed, Release
 
 NOTHING = "nothing written"
+PASSED_ELSEWHERE = (
+    "publish on the machine where `fr ops gate` passed the run. If that machine or its record is "
+    "gone, go through the ops-pre unit of `fr ops gate` again on this one: it asks for the proofs "
+    "again, and its pass can then be judged here"
+)
+"""What to do where the evidence or the record of a pass is not on this machine."""
 
 
 class PublishRefused(Exception):  # noqa: N818 — a refusal, not a fault
@@ -445,17 +451,22 @@ def _stale_pass(
 
 def _same_ops_at(source: OpsSource, head: str) -> bool:
     """Whether the ops at the PR head *head* are the ones here: under `repo` they are files of
-    the PR. Under quiet no PR head holds them, so nothing can say it."""
+    the PR. Under quiet no PR head holds them, so nothing can say it. A head that is not here
+    refuses."""
     from fr.artifacts.paths import outside_repo
-    from fr.triage.gitseam import GitError, git_ok
+    from fr.triage.gitseam import GitError, git, git_ok
 
     folder, specs = _ops_files(source)
     if outside_repo(source.root) is not None:
         return False
     try:
+        git(["rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"], folder)
         return git_ok(["diff", "--quiet", head, "--", *specs], folder)
-    except GitError:
-        return False
+    except GitError as exc:
+        raise _refuse(
+            f"the PR head {head[:12]} that the pass was given for cannot be read here: "
+            f"{PASSED_ELSEWHERE}"
+        ) from exc
 
 
 # --- the writes -----------------------------------------------------------------------

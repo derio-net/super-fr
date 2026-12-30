@@ -249,10 +249,18 @@ nothing changed writes nothing.
 
 It removes `gate:ops-pre-passed` when that pass no longer covers what the run owes: the
 obligations changed, the pass was given for others, or a pre-merge op or a row it names is open.
-It reads what is open from the gate's own evidence: under `repo` that is on the ops branch, so
-run it on the machine where the gate passed. A run of a schema-1 workflow (`fr-goal@1`)
+It reads what is open from the gate's own evidence, and judges each proof on the PR's head as it
+is now: a code commit pushed after the pass takes the pass off, a clean merge of the default
+branch does not. A run of a schema-1 workflow (`fr-goal@1`)
 publishes no digest. Its pass stays only when the ops at the PR head it was given for are the
 ones now; under quiet no PR head holds them, so the pass always comes off.
+
+Under `repo` and under quiet, only the machine where the gate passed the run can tell which
+evidence is the gate's own: its record of the unit is kept there, outside every checkout. So
+publish there while a pass is on the PR; elsewhere the command refuses and the pass stays. With no
+pass on, any machine will do. If that machine or its record is gone, run `fr ops gate --run <id>
+--yes --gate ops-pre` on the one you have. It asks for the proofs again, because none from before
+counts there, and the pass can then be judged there.
 
 The marker is written first. A pass names the digest it was given for, so a new digest voids the
 old pass at once, whatever the labels say. Then the `gate:ops-pre` hold goes on, if it is not on
@@ -266,7 +274,8 @@ It refuses, and writes nothing, when: the run's `deliver` is not done; the PR is
 ops cannot be read, or self-review would refuse them (a row with no op, a wrong row, a
 `check: TODO`, the other op checks); under `repo`, the checkout is on another branch than the
 run's, or the PR is of another one; the ops are not committed, or `origin` holds others (it
-names the push, the pull, or both); the evidence of a pass cannot be read; the run's exit cannot
+names the push, the pull, or both); the evidence or the record of a pass, the PR's head, or a
+branch it is judged by cannot be read; the run's exit cannot
 be read; `forge.labels` is off, or the forge cannot label a PR; `forge.comments` is off while
 the run owes something; `artifacts.gates` is off; the run is under stealth. A debug run's
 changed declaration is reviewed again: `fr ops publish` names `fr run reshape <id>

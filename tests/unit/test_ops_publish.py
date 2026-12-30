@@ -352,6 +352,86 @@ def test_a_pass_stays_by_the_evidence_on_the_ops_branch(
     assert _gates(rig) == ["gate:ops-pre"]
 
 
+@pytest.mark.scenario  # the unit's stages over real workspaces, twice over
+@pytest.mark.parametrize("workflow", ["fr-goal@1", "fr-goal@2"])
+def test_a_pass_is_judged_on_the_prs_live_head_by_the_host_that_passed_it(
+    operator: None,
+    make_rig: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    workflow: str,
+) -> None:
+    """R15, R19 (p3-r14, p3-r15), a real pass: a host with no finished record of the unit judges
+    nothing; the way out it names is run. Then the commits after the pass are judged up to the
+    PR's live head, which stage 1 never saw."""
+    from fr.artifacts.paths import ARTIFACT_ROOT
+    from fr.ops.gate import run
+
+    rig = make_rig(ops_text(WALK), workflow=workflow)
+    rig.pass_the_gate("walk-live")
+    rig.forge.pr["labels"].remove("gate:ops-pre")
+
+    def stays() -> None:
+        done = rig.publish()
+        assert done.exit_code == 0 and "nothing changed" in done.output, done.output
+        assert rig.writes() == [] and _gates(rig) == ["gate:ops-pre-passed"]
+
+    def pushed() -> None:
+        git(rig.root, "push", "-q", "origin", "feat/walk")
+        rig.forge.pr["head_oid"] = git(rig.root, "rev-parse", "HEAD").strip()
+
+    stays()
+    # another host: no record, no ops workspace, no ops branch
+    monkeypatch.setenv("FR_OPS_GATE_DIR", str(tmp_path / "another-host"))
+    elsewhere = ("the machine where `fr ops gate` passed the run", "asks for the proofs again")
+    said = _refused(rig, *elsewhere)
+    assert "--artifact-pin" not in said and "isolation" not in said
+    down = ["isolation", "down", "--repo", str(rig.root), "--branch", OPS_BRANCH, "--force"]
+    assert isolated_fr(down, rig.root)[0] == 0
+    git(rig.root, "branch", "-q", "-D", OPS_BRANCH)
+    gate, _ = gate_of(rig.root, "r1", rig.forge, Answers())
+    assert not run(gate, "ops-pre").ok
+    _refused(rig, *elsewhere)  # the unit is only begun here: its evidence judges nothing
+    rig.pass_the_gate("walk-live")
+    stays()
+
+    commit(rig.root, {f"{ARTIFACT_ROOT}/notes.md": "fr's own\n"}, "chore(fr): notes")
+    pushed()
+    stays()
+    git(rig.root, "checkout", "-q", "main")
+    commit(rig.root, {"other.txt": "main's\n"}, "feat: main moves")
+    git(rig.root, "push", "-q", "origin", "main")
+    git(rig.root, "checkout", "-q", "feat/walk")
+    git(rig.root, "merge", "-q", "--no-edit", "main")
+    pushed()
+    stays()
+
+    head, rig.forge.pr["head_oid"] = rig.forge.pr["head_oid"], "d" * 40
+    _refused(rig, "d" * 12, "cannot be read")
+    rig.forge.pr["head_oid"] = head
+    origin = tmp_path / "origin.git"
+    main = git(rig.root, "rev-parse", "main").strip()
+    git(origin, "update-ref", "-d", "refs/heads/main")
+    _refused(rig, "whether the pre-merge ops are closed cannot be read")
+    git(origin, "update-ref", "refs/heads/main", main)
+
+    commit(rig.root, {"app.txt": "changed\n"}, "feat: the code moves")
+    pushed()
+    done = rig.publish()
+    assert done.exit_code == 0, done.output
+    assert "pre-merge work is open: op walk-live" in done.output
+    assert "the build moved, the op did not" in done.output, done.output
+    assert _gates(rig) == ["gate:ops-pre"]
+
+
+def test_a_schema_1_pass_for_a_head_that_is_not_here_is_not_judged(make_rig: Any) -> None:
+    """p3-r15: another clone may lack the head a pass names; that says nothing against it."""
+    rig = make_rig(ops_text(WALK), workflow="fr-goal@1")
+    rig.forge.pr["labels"] = _verification(rig)
+    rig.forge.passed_at("d" * 40)
+    _refused(rig, "d" * 12, "the machine where `fr ops gate` passed the run")
+
+
 def _refused(rig: Rig, *phrases: str) -> str:
     before = list(rig.forge.comments), list(rig.forge.pr["labels"])
     done = rig.publish()

@@ -398,12 +398,16 @@ class HostCheckout:
 
     def proof_covers(self, proved: str, head: str, at: Path) -> bool:
         from fr.git import GitUnavailableError
+        from fr.ops.gate import StageFailed
         from fr.triage.gitseam import Checkout, GitError
 
         try:
             return Checkout.at(at).proof_covers(proved, head)
-        except GitError, GitUnavailableError, OSError, UnicodeDecodeError:
-            return False
+        except (GitError, GitUnavailableError, OSError, UnicodeDecodeError) as exc:
+            raise StageFailed(
+                f"cannot tell whether the PR's head {head[:12]} is still the build proven at "
+                f"{proved[:12]}: {exc}"
+            ) from exc
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         from fr.git import GitUnavailableError
@@ -683,11 +687,12 @@ def _target(
 def recorded_open(root: Path, state: RunState, repo: str, pr: int, forge: Any) -> list[str]:
     """What the gate's own evidence of run *state* leaves open before the merge, for `fr ops
     publish` (`fr.ops.gate.recorded_open`), read where the ops-pre unit left it, with this
-    host's record of that unit. Asks nothing and runs no op. `StageFailed` says why it cannot
-    be read."""
+    host's record of that unit, and judged on the PR's live head. Asks nothing and runs no op.
+    `StageFailed` says why it cannot be read."""
     from fr.acceptance.model import AcceptanceError
     from fr.ops import gate as engine
     from fr.ops.placement import locate_run
+    from fr.ops.publish import PASSED_ELSEWHERE
     from fr.ops.source import run_source
     from fr.run.cursors import RunLookupError
     from fr.scratch import ScratchError
@@ -706,11 +711,38 @@ def recorded_open(root: Path, state: RunState, repo: str, pr: int, forge: Any) -
             engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
             RemoteWriteGate("ask", "ask", prompt),
         )  # fmt: skip
+        # stage 1 records the head once it is done: before that, the pin and the cut are of a
+        # unit only begun here, and what it was given is not yet told from its own evidence
+        if gate.state.head() is None or (
+            target.placement != "repo" and gate.state.artifact_pin() is None
+        ):
+            raise engine.StageFailed(
+                f"this machine has no finished record of that unit for run {state.run}: "
+                f"{PASSED_ELSEWHERE}"
+            )
         with _evidence_checkout(gate, root) as tree:
-            return engine.recorded_open(gate, tree)
+            return engine.recorded_open(gate, tree, _live_head(gate))
     except (AcceptanceError, GitError, RunLookupError, ScratchError, SettingsError, OSError,
             ValueError) as exc:  # fmt: skip
         raise engine.StageFailed(str(exc), code=2) from exc
+
+
+def _live_head(gate: Gate) -> str:
+    """The PR's head as the forge names it now, once the run's branch and the default branch,
+    which a merge in it is judged against, were read from `origin` and the commit is here."""
+    from fr.ops.gate import StageFailed, valid_sha
+    from fr.triage.gitseam import Checkout
+
+    t = gate.target
+    head = valid_sha(str(gate.view().get("head_oid") or ""), f"PR #{t.pr}'s head")
+    checkout = Checkout.at(t.primary)
+    for branch in (t.feature, gate.default):
+        checkout.refresh_remote_branch(branch)
+    if gate.host.rev_parse(head) is None:
+        raise StageFailed(
+            f"PR #{t.pr}'s head {head[:12]} cannot be read: it is not on origin/{t.feature}"
+        )
+    return head
 
 
 @contextmanager
@@ -719,6 +751,7 @@ def _evidence_checkout(gate: Gate, root: Path) -> Iterator[OpsWorkspace]:
     workspace or, without one, in a temporary checkout of it; under quiet the artifact branch,
     which the feature's own checkout *root* reads too."""
     from fr.ops.gate import StageFailed
+    from fr.ops.publish import PASSED_ELSEWHERE
     from fr.scratch import detached_worktree
 
     t = gate.target
@@ -734,8 +767,7 @@ def _evidence_checkout(gate: Gate, root: Path) -> Iterator[OpsWorkspace]:
     tip = gate.host.rev_parse(f"refs/heads/{t.ops_branch}")
     if tip is None:
         raise StageFailed(
-            f"the evidence is on the branch {t.ops_branch}, which is not here: run it on the "
-            "machine where `fr ops gate` passed the run"
+            f"the evidence is on the branch {t.ops_branch}, which is not here: {PASSED_ELSEWHERE}"
         )
     with detached_worktree(t.primary, tip, "fr-ops-publish-") as path:
         yield OpsWorkspace(path)

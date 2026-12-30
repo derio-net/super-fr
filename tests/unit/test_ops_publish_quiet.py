@@ -209,6 +209,80 @@ def _prove_as_printed(why: str, primary: Path) -> None:
 
 
 @pytest.mark.scenario  # the unit's stages, five times over
+def test_a_pass_under_quiet_is_judged_on_the_prs_live_head_by_the_host_that_passed_it(
+    tmp_path: Path, feature: tuple[Path, Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R15, R19 (p3-r14, p3-r15) under quiet, for a schema-2 run (a schema-1 pass always comes
+    off there): as `test_ops_publish` has it under `repo`."""
+    primary, ws, here, fid = feature
+    op = {"id": "walk-live", "phase": "pre-merge", "summary": "Walk it", "check": "proof",
+          "rows": ["live"]}  # fmt: skip
+    _planned(ws, here, fid, [op])
+    _publishable(here, fid)
+    forge = pr_forge(primary, "feat/x")
+    _delivered(ws, here, fid, forge)
+    _seam(monkeypatch, forge, primary)
+
+    def unit() -> Any:
+        return run(gate_of(primary, fid, forge, Answers())[0], "ops-pre")
+
+    def published(code: int = 0) -> str:
+        forge.calls.clear()
+        labels = list(forge.pr["labels"])
+        done = invoke(ws, "ops", "publish", "--run", fid)
+        assert done.exit_code == code, done.output
+        if code or "nothing changed" in done.output:
+            wrote = {c[0] for c in forge.calls}
+            assert not wrote & {"ensure_labels", "labels", "comment", "edit_comment"}
+            assert forge.pr["labels"] == labels and "gate:ops-pre-passed" in labels
+        return str(done.output)
+
+    def pushed() -> None:
+        git(ws, "push", "-q", "origin", "feat/x")
+        forge.pr["head_oid"] = git(ws, "rev-parse", "HEAD").strip()
+
+    published()  # with no pass on the PR this needs no record of the unit
+    _prove_as_printed(unit().why, primary)
+    assert unit().ok
+    assert "nothing changed" in published()
+    git(here, "push", "-q", "origin", "fr")
+    # another host, with the artifact branch as the first one pushed it
+    monkeypatch.setenv("FR_OPS_GATE_DIR", str(tmp_path / "another-host"))
+    said = published(2)
+    assert "the machine where `fr ops gate` passed the run" in said, said
+    assert "--artifact-pin" not in said and "isolation" not in said
+    down = ["isolation", "down", "--repo", str(primary), "--branch", f"chore/ops-{fid}--p"]
+    assert isolated_fr([*down, "--force"], primary)[0] == 0
+    asked = unit()
+    assert "the machine where `fr ops gate` passed the run" in published(2)  # only begun here
+    _prove_as_printed(asked.why, primary)
+    assert unit().ok
+    assert "nothing changed" in published()
+
+    commit(here, {"notes.md": "fr's own\n"})
+    git(here, "push", "-q", "origin", "fr")
+    assert "nothing changed" in published()
+    commit(primary, {"other.txt": "main's\n"}, "feat: main moves")
+    git(primary, "push", "-q", "origin", "main")
+    git(ws, "merge", "-q", "--no-edit", "main")
+    pushed()
+    assert "nothing changed" in published()
+
+    origin = tmp_path / "origin.git"
+    for branch in ("feat/x", "main"):
+        was = git(origin, "rev-parse", branch).strip()
+        git(origin, "update-ref", "-d", f"refs/heads/{branch}")
+        assert "whether the pre-merge ops are closed cannot be read" in published(2)
+        git(origin, "update-ref", f"refs/heads/{branch}", was)
+
+    commit(ws, {"app.txt": "changed\n"}, "feat: the code moves")
+    pushed()
+    assert "the build moved, the op did not" in published()
+    assert "gate:ops-pre" in forge.pr["labels"]
+    assert "gate:ops-pre-passed" not in forge.pr["labels"]
+
+
+@pytest.mark.scenario  # the unit's stages, five times over
 def test_one_recut_settles_a_moved_head_through_the_unit_under_quiet(
     feature: tuple[Path, Path, Path, str],
 ) -> None:

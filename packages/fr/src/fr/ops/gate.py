@@ -162,7 +162,7 @@ class GateHost(Protocol):
     def proof_covers(self, proved: str, head: str, at: Path) -> bool:
         """Whether an open PR's *head* still is the build proven at *proved*
         (`fr.triage.gitseam.Checkout.proof_covers`, read in the checkout *at*, whose placement
-        says which files are fr's own); False when git cannot say."""
+        says which files are fr's own); `StageFailed` when git cannot say."""
         ...
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
@@ -1202,14 +1202,18 @@ def _why_not_counted(gate: Gate, tree: OpsTree, lo: LoadedOp) -> str:
     """Why the record that closes *lo* does not count inside the stage (R16): the build moved
     since its proof, or the record came with the PR or is from before an update."""
     if (off := _off_build(gate, tree)(lo.op.id)) is not None:
-        t = gate.target
-        return (
-            f"its record {off[0]} was made on {off[1][:12]}, and the product code of PR #{t.pr} "
-            "changed since (the build moved, the op did not): record it again on this build; "
-        )
+        return f"{_build_moved_why(gate, off)}: record it again on this build; "
     return (
         "its record does not count here (it came with the PR, or is from before an update), "
         "and this stage did not do it; make sure it is done; "
+    )
+
+
+def _build_moved_why(gate: Gate, off: tuple[str, str]) -> str:
+    """What `_off_build` found of a record, in words."""
+    return (
+        f"its record {off[0]} was made on {off[1][:12]}, and the product code of PR "
+        f"#{gate.target.pr} changed since (the build moved, the op did not)"
     )
 
 
@@ -1241,17 +1245,17 @@ def _recorded_here(lo: LoadedOp, gate: Gate, tree: OpsTree, at_head: set[str]) -
     return ev is not None and ev.entry_id not in at_head and recorded_close(lo, ev) is not None
 
 
-def _excluded(gate: Gate, tree: OpsTree) -> Callable[[str], set[str]]:
+def _excluded(gate: Gate, tree: OpsTree, head: str | None = None) -> Callable[[str], set[str]]:
     """The plan-journal entry ids that close nothing, per op: the PR head's own, for an op a
     refresh reopened every entry from before that refresh (R6), and for an op that names rows
     a proof or an attestation made on a build the PR's product code has left (spec
-    2026-12-batch-premerge-ops-coverage R15). The one place that decides which records count
-    inside the stage."""
+    2026-12-batch-premerge-ops-coverage R15; *head*: see `build_moved`). The one place that
+    decides which records count inside the stage."""
     from fr.ops.refresh import closure_exclusions
 
     at_head = ops_placement.exclusions(gate, tree).entries_plan
     reopened = closure_exclusions(gate.state, at_head)
-    moved = _off_build(gate, tree)
+    moved = _off_build(gate, tree, head)
 
     def excluded(op_id: str) -> set[str]:
         off = moved(op_id)
@@ -1260,7 +1264,9 @@ def _excluded(gate: Gate, tree: OpsTree) -> Callable[[str], set[str]]:
     return excluded
 
 
-def _off_build(gate: Gate, tree: OpsTree) -> Callable[[str], tuple[str, str] | None]:
+def _off_build(
+    gate: Gate, tree: OpsTree, head: str | None = None
+) -> Callable[[str], tuple[str, str] | None]:
     """Per op id, `(entry id, head)` of its latest proof or attestation when that record is
     bound to a head (only an op that names rows records one) whose product code the PR's is no
     longer (R15, `build_moved`); else None. Read per op when first asked, and only while the PR
@@ -1281,7 +1287,7 @@ def _off_build(gate: Gate, tree: OpsTree) -> Callable[[str], tuple[str, str] | N
                 and ev.result in BOUND_RESULTS
                 and ev.head
                 and str(gate.view().get("state") or "") != "MERGED"
-                and build_moved(gate, tree, ev.head)
+                and build_moved(gate, tree, ev.head, head)
             ):
                 found[op_id] = (str(ev.entry_id), ev.head)
         return found[op_id]
@@ -1289,13 +1295,22 @@ def _off_build(gate: Gate, tree: OpsTree) -> Callable[[str], tuple[str, str] | N
     return off
 
 
-def build_moved(gate: Gate, tree: OpsTree, recorded: str) -> bool:
+def build_moved(gate: Gate, tree: OpsTree, recorded: str, head: str | None = None) -> bool:
     """Whether the PR's product code moved since *recorded*, the head a proof was made on
-    (R15): not when it is the pinned PR head, or when only commits of fr's own files and clean
-    merges of the default branch follow it, in any order (`GateHost.proof_covers`). Unknown is
-    moved."""
-    head = gate.pinned_head()
-    return recorded != head and not gate.host.proof_covers(recorded, head, tree.path)
+    (R15): not when it is the PR head judged, or when only commits of fr's own files and clean
+    merges of the default branch follow it, in any order (`GateHost.proof_covers`). The stages
+    judge the pinned head, where unknown is moved: they ask for the proof again. A caller that
+    names *head* (`fr ops publish`, the PR's live one) is refused instead (`StageFailed`): it
+    would take a pass off for a read that failed."""
+    judged = gate.pinned_head() if head is None else head
+    if recorded == judged:
+        return False
+    try:
+        return not gate.host.proof_covers(recorded, judged, tree.path)
+    except StageFailed:
+        if head is not None:
+            raise
+        return True
 
 
 def _unclosed(
@@ -2166,9 +2181,10 @@ def stage_2(gate: Gate) -> None:
     )
 
 
-def _row_items(gate: Gate, tree: OpsTree) -> list[GateItem]:
+def _row_items(gate: Gate, tree: OpsTree, head: str | None = None) -> list[GateItem]:
     """The rows the pre-merge ops name, as the ops-pre unit judges them: by the walks outside
-    what the PR head and the artifact pin carry, whose records still count (R14)."""
+    what the PR head and the artifact pin carry, whose records still count (R14; *head*: see
+    `build_moved`)."""
     from fr.acceptance.model import AcceptanceError
     from fr.ops.holds import pre_merge_row_items
     from fr.ops.load import OpsLoadError
@@ -2179,17 +2195,18 @@ def _row_items(gate: Gate, tree: OpsTree) -> list[GateItem]:
         return pre_merge_row_items(
             tree.path, gate.target.run,
             exclude_walks=ops_placement.exclusions(gate, tree).walks,
-            exclude_op_entries=_excluded(gate, tree),
-            moved=(lambda h: build_moved(gate, tree, h)) if open_pr else None,
+            exclude_op_entries=_excluded(gate, tree, head),
+            moved=(lambda h: build_moved(gate, tree, h, head)) if open_pr else None,
         )  # fmt: skip
     except (AcceptanceError, OpsLoadError, SettingsError, OSError) as exc:
         raise StageFailed(f"the rows the pre-merge ops name cannot be read: {exc}", code=2) from exc
 
 
-def recorded_open(gate: Gate, tree: OpsTree) -> list[str]:
+def recorded_open(gate: Gate, tree: OpsTree, head: str) -> list[str]:
     """One line per pre-merge op, and per row one names, that the evidence recorded in *tree*
-    leaves open, counted as the ops-pre unit counts it (`_excluded`, `_row_items`); no probe
-    runs. A journal that cannot be read refuses: it is unknown, never open."""
+    leaves open on the build of PR head *head*, counted as the ops-pre unit counts it
+    (`_excluded`, `_row_items`); no probe runs. A journal or a commit that cannot be read
+    refuses: it is unknown, never open."""
     from fr.acceptance.model import AcceptanceError
     from fr.ops.holds import _journal_problem, pre_merge_op_items, run_ops
     from fr.ops.load import OpsLoadError
@@ -2199,10 +2216,17 @@ def recorded_open(gate: Gate, tree: OpsTree) -> list[str]:
         loaded = run_ops(tree.path, run, None)
         if loaded is not None and (why := _journal_problem(tree.path, loaded[2])) is not None:
             raise StageFailed(f"the op evidence cannot be read: {why}", code=2)
-        ops = pre_merge_op_items(tree.path, run, exclude_op_entries=_excluded(gate, tree))
+        ops = pre_merge_op_items(tree.path, run, exclude_op_entries=_excluded(gate, tree, head))
     except (AcceptanceError, OpsLoadError, OSError) as exc:
         raise StageFailed(f"the op evidence cannot be read: {exc}", code=2) from exc
-    return [i.line for i in [*ops, *_row_items(gate, tree)] if not i.discharged]
+    off = _off_build(gate, tree, head)
+    lines = []
+    for item in ops:
+        if item.discharged:
+            continue
+        moved = off(item.what.split()[1])
+        lines.append(f"{item.what}: {_build_moved_why(gate, moved)}" if moved else item.line)
+    return lines + [i.line for i in _row_items(gate, tree, head) if not i.discharged]
 
 
 def row_holds(gate: Gate, tree: OpsTree, pre: Sequence[LoadedOp]) -> list[str]:
