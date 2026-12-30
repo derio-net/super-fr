@@ -22,17 +22,25 @@ from datetime import datetime
 from fr.triage import drive_limits
 from fr.triage.activity import Item, Seen
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, derive_batch_stage, last_dispatch
-from fr.triage.batch_dispatch import RunnerDispatchError, dispatch_batch
+from fr.triage.batch_dispatch import dispatch_batch
 from fr.triage.batch_drive import IN_FLIGHT, Pass
 from fr.triage.batch_drive_types import Action
 from fr.triage.errors import TriageError
 from fr.triage.model import Batch, Facts, Judgements, load_judgements, load_scope_facts
+from fr.triage.runner_ready import RunnerDispatchError
 from fr.triage.session_watch import session_items
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_snapshot import _chosen, _find
 
-_UNREAD = "its workers are not read, so each keeps its slot"
+_UNREAD = (
+    "its workers are not read, so each keeps its slot; one whose batch landed or last moved "
+    "over 24 hours ago holds none, and is read again on the next pass"
+)
+_LOST = (
+    "until a pass writes it again, a worker it saw past 24 hours is not read, a failed start "
+    "is tried in the usual order, and a held batch does not wake a quiet pass"
+)
 
 
 def _landings(batches: Iterable[Batch], facts: Facts) -> dict[str, datetime]:
@@ -59,6 +67,7 @@ class SlotsMixin(DriverState):
     _kept_limits: drive_limits.Record | None  # the record this driver could not write
     _failed_before: dict[str, datetime]  # per pass: when each proposed batch's start failed
     _failed_now: dict[str, datetime]  # per pass: the starts that failed in this pass
+    _watched: frozenset[str]  # past 24 hours: unread now, so read again (l-errors-r2)
 
     # ------------------------------------------------------------------ the reading
 
@@ -70,7 +79,7 @@ class SlotsMixin(DriverState):
         batches = judgements.batches
         stages = {b.id: derive_batch_stage(b, facts) for b in batches}
         landed = _landings(batches, facts)
-        record, _ = drive_limits.load_record(self.target)
+        record = self._limits_record()
         previous = record.previous() if record is not None else frozenset[str]()
         sessions: dict[str, tuple[tuple[str, str], ...]] = {}
         by_runner: dict[str, list[Item]] = {}
@@ -98,24 +107,49 @@ class SlotsMixin(DriverState):
                 f"runner `{name}` is not this driver's ({self.adapter.name}): its workers count "
                 "against the worker limit while their batches are in flight",
             )
+        rehomed, ledger_read = self._rehome_times(sessions)
         reading = drive_limits.Reading(
             sessions=sessions,
             seen=seen,
             elsewhere=frozenset(elsewhere),
-            rehomed=self._rehome_times(sessions),
+            rehomed=rehomed,
             previous=previous,
         )
         out = drive_limits.active_workers(batches, stages, landed, reading, now)
+        self._watched = drive_limits.still_watched(batches, stages, landed, reading, now)
         rehoming = [  # p1-r13: its runner still holds a re-home not yet recorded
             bid
             for bid, items in sessions.items()
             if any(self._rehome_pending(r, i) for i, r in items)
         ]
+        unledgered = [] if ledger_read else [  # l-errors-r4: a re-home under 5 minutes?
+            bid
+            for bid, items in sessions.items()
+            if stages.get(bid) in IN_FLIGHT and any(self._can_rehome(r) for _, r in items)
+        ]  # fmt: skip
         return {
             **dict.fromkeys(missing, drive_limits.unknown_words(drive_limits.NO_REPO)),
+            **dict.fromkeys(unledgered, drive_limits.unknown_words(drive_limits.NO_LEDGER)),
             **dict.fromkeys(rehoming, drive_limits.REHOMING),
             **out,
         }
+
+    def _limits_record(self) -> drive_limits.Record | None:
+        """The last record: the one this driver could not write first, else the file. An
+        unusable file is said once per cause, with what is lost (l-errors-r3)."""
+        if self._kept_limits is not None:
+            return self._kept_limits
+        record, unusable = drive_limits.load_record(self.target)
+        if unusable is not None:
+            self._report_once(f"limits\0read\0{unusable}", f"{unusable}; {_LOST}")
+        return record
+
+    def _can_rehome(self, name: str) -> bool:
+        """Whether runner *name*, carried by this driver, can re-home a session."""
+        if not self.adapter.carries(name):
+            return False
+        runner, _ = self.ports.try_load(name, self.runner)
+        return callable(getattr(runner, "rehome", None))
 
     def _rehome_pending(self, name: str, item_id: str) -> bool:
         """Whether runner *name* still holds a re-home of *item_id* (p1-r13), through its
@@ -135,7 +169,7 @@ class SlotsMixin(DriverState):
         """p1-r12: when each batch's start last failed, from this driver's record (kept in
         memory when it could not be written), so a new process rotates too; a batch no
         longer proposed forgets it. The planner tries those batches last."""
-        record = self._kept_limits or drive_limits.load_record(self.target)[0]
+        record = self._limits_record()
         failed = record.failed if record is not None else {}
         self._failed_before = {
             b.id: failed[b.id]
@@ -167,17 +201,22 @@ class SlotsMixin(DriverState):
 
     def _rehome_times(
         self, sessions: Mapping[str, Sequence[tuple[str, str]]]
-    ) -> dict[str, datetime]:
+    ) -> tuple[dict[str, datetime], bool]:
         """Batch id -> its latest re-home, from the drift ledger (`rehomes.yaml`) and what this
-        driver remembers itself (a ledger write that failed)."""
+        driver remembers itself (a ledger write that failed); and whether the ledger was read."""
         from fr.triage import drift
 
         times = dict(self._rehomed)
+        read = True
         try:
             ledger = drift.load_ledger(self.target)
         except TriageError as exc:
-            self._report_once(f"workers\0ledger\0{exc}", f"re-homes not read: {exc}")
-            ledger = drift.Ledger()
+            self._report_once(
+                f"workers\0ledger\0{exc}",
+                f"re-homes not read: {exc}; a batch in flight on a runner that can re-home "
+                "keeps its worker slot as state unknown until the ledger can be read",
+            )
+            ledger, read = drift.Ledger(), False
         for entry in ledger.rehomes:
             at = parse_aware(str(entry.get("at") or ""))
             item = str(entry.get("item") or "")
@@ -188,7 +227,7 @@ class SlotsMixin(DriverState):
             found = [times[item] for item, _ in items if item in times]
             if found:
                 out[bid] = max(found)
-        return out
+        return out, read
 
     # ------------------------------------------------------------------ the executor
 
@@ -358,7 +397,7 @@ class SlotsMixin(DriverState):
             named=tuple(b.id for b in named) if named is not None else None, outstanding=out,
             workers=workers, held=self._limit_held,
             failed={b: at for b, at in {**self._failed_before, **self._failed_now}.items()
-                    if b not in self._started},
+                    if b not in self._started}, watched=tuple(sorted(self._watched)),
         )  # fmt: skip
         self._kept_limits = record
         try:
@@ -377,7 +416,7 @@ class SlotsMixin(DriverState):
         either limit is still full, so an outstanding hold leaves the pass quiet."""
         if self.pace is not None and self.pace.essential:
             return frozenset()
-        record = self._kept_limits or drive_limits.load_record(self.target)[0]
+        record = self._limits_record()
         if record is None or not record.held or len(record.outstanding) >= self.max_inflight:
             return frozenset()
         try:

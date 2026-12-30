@@ -249,6 +249,25 @@ def test_past_24_hours_a_batch_the_last_reading_saw_working_counts_while_it_stil
     assert got == ({} if words is None else {"a": words})
 
 
+def test_past_24_hours_a_failed_read_keeps_the_batch_read_until_a_good_read_clears_it() -> None:
+    """l-errors-r2: working, unread, working again counts again; idle clears it for good."""
+    batches, item = [_worker("a", 1)], ITEM.format("a")
+    previous: frozenset[str] = frozenset({"a"})
+    got = []
+    for seen in (Seen(status="working"), "hc timed out", Seen(status="unknown"),
+                 Seen(status="working"), Seen(status="idle"), Seen(status="working")):  # fmt: skip
+        reading = Reading(sessions={"a": ((item, "fake"),)}, seen={item: seen}, previous=previous)
+        args = (batches, {"a": "merged"}, {"a": NOW - timedelta(days=3)}, reading, NOW)
+        workers = active_workers(*args)
+        record = drive_limits.Record(
+            at=NOW, max_inflight=4, max_workers=4, outstanding={}, workers=workers,
+            watched=tuple(drive_limits.still_watched(*args)),
+        )  # fmt: skip
+        previous = record.previous()
+        got.append(workers)
+    assert got == [{"a": WORKING}, {}, {}, {"a": WORKING}, {}, {}]
+
+
 def test_a_cancelled_batch_counts_24_hours_from_its_last_event() -> None:
     inside = _worker("a", 1, {"kind": "cancel", "at": _at(60 * 23)})
     outside = _worker("b", 2, {"kind": "cancel", "at": _at(60 * 25)})

@@ -56,6 +56,7 @@ NOT_READ = "not read"
 CANNOT_TELL = "the runner cannot tell"
 NO_REPO = "its repo is not in the facts"
 REHOMING = "being re-homed"  # its runner holds a re-home not yet recorded (p1-r1, p1-r13)
+NO_LEDGER = "the re-homes ledger cannot be read"  # l-errors-r4
 STAGE_WORDS: Mapping[str, str] = {
     "dispatched": "dispatched, no PR yet",
     "pr-open": "its PR is open",
@@ -237,6 +238,33 @@ def active_workers(
     return out
 
 
+def still_watched(
+    batches: Iterable[Batch],
+    stages: Mapping[str, str],
+    landed: Mapping[str, datetime],
+    reading: Reading,
+    now: datetime,
+) -> frozenset[str]:
+    """The batches past the 24 hours that the last reading saw working or blocked and this
+    read could not clear: a session unread, or one whose runner cannot tell (l-errors-r2).
+    Each holds no slot (R5), but is read again on the next pass, until a good read says it
+    is idle, done or absent."""
+    out = set()
+    for b in batches:
+        last = _last_at(b, landed)
+        if (
+            b.id not in reading.previous
+            or stages.get(b.id) in IN_FLIGHT
+            or (last is not None and now - min(last, now) < LOOK_BACK)
+        ):
+            continue
+        for item, runner in reading.sessions.get(b.id, ()):
+            words = _session_words(reading.seen.get(item))
+            if runner not in reading.elsewhere and words is not None and words.startswith(UNKNOWN):
+                out.add(b.id)
+    return frozenset(out)
+
+
 def _rank(words: str) -> int:
     if words in _ORDER:
         return _ORDER.index(words)
@@ -305,8 +333,9 @@ def counts_line(
 class Record(BaseModel):
     """`drive-limits.json`: what the last driver on this host counted, at *at*, with its
     limits, the batches it was named (None: the default selection), both sets with their
-    words, the batches a limit held with the limits that held them, and when each proposed
-    batch's start last failed (p1-r12). Host-local, never on the state ref."""
+    words, the batches a limit held with the limits that held them, when each proposed
+    batch's start last failed (p1-r12), and the batches past 24 hours still to read again
+    (`still_watched`). Host-local, never on the state ref."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
@@ -319,10 +348,12 @@ class Record(BaseModel):
     workers: dict[str, str]
     held: dict[str, tuple[LimitName, ...]] = Field(default_factory=dict)
     failed: dict[str, AwareDatetime] = Field(default_factory=dict)
+    watched: tuple[str, ...] = ()
 
     def previous(self) -> frozenset[str]:
-        """The batches this reading saw working or blocked: still read past 24 hours."""
-        return frozenset(b for b, why in self.workers.items() if why in _ORDER)
+        """The batches this reading saw working or blocked, and those it could not clear:
+        still read past 24 hours."""
+        return frozenset(b for b, why in self.workers.items() if why in _ORDER) | set(self.watched)
 
 
 def save_record(state_dir: Path, record: Record) -> None:
@@ -340,26 +371,28 @@ def load_record(state_dir: Path) -> tuple[Record | None, str | None]:
     except FileNotFoundError:
         return None, None
     except (OSError, ValueError) as exc:
-        return None, f"{path}: unreadable, so no limits are shown from it ({exc})"
+        return None, f"{path}: cannot be read ({exc})"
     try:
         return Record.model_validate_json(text), None
     except ValidationError as exc:
         errors = exc.errors()
         where = ".".join(str(p) for p in errors[0]["loc"]) if errors else ""
         why = f"{where or '(file)'}: {errors[0]['msg'] if errors else 'invalid'}"
-        return None, f"{path}: not usable, so no limits are shown from it ({why})"
+        return None, f"{path}: cannot be read ({why})"
 
 
-def record_lines(record: Record | None) -> list[str]:
+def record_lines(record: Record | None, unusable: str | None = None) -> list[str]:
     """What the pages and `drive status` say of the limits: those the last driver on this
     host ran with, both counts, who is in each and when that was read; with no record, that
-    there is none and the defaults the pages plan with."""
+    there is none, or that it cannot be read (*unusable*), and the defaults the pages use."""
+    defaults = (
+        f"the defaults ({OUTSTANDING_OPTION} {DEFAULT_MAX_INFLIGHT}, {WORKERS_OPTION} "
+        f"{DEFAULT_MAX_INFLIGHT}) and read no worker"
+    )
+    if record is None and unusable:  # l-errors-r5: a record is there, so a driver has run
+        return [f"limits: {unusable}, so the pages use {defaults}"]
     if record is None:
-        return [
-            f"limits: no driver has run on this host, so the pages use the defaults "
-            f"({OUTSTANDING_OPTION} {DEFAULT_MAX_INFLIGHT}, {WORKERS_OPTION} "
-            f"{DEFAULT_MAX_INFLIGHT}) and read no worker"
-        ]
+        return [f"limits: no driver has run on this host, so the pages use {defaults}"]
     when = record.at.isoformat()
     lines = [
         f"limits as the driver ran at {when}: {OUTSTANDING_OPTION} {record.max_inflight}, "
@@ -376,5 +409,5 @@ def record_lines(record: Record | None) -> list[str]:
 
 
 def page_notes(record: Record | None, unusable: str | None) -> list[str]:
-    """`record_lines` as one page note, after the note of a record that could not be read."""
-    return [*([unusable] if unusable else []), "; ".join(x.strip() for x in record_lines(record))]
+    """`record_lines` as one page note."""
+    return ["; ".join(x.strip() for x in record_lines(record, unusable))]

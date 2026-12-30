@@ -180,7 +180,7 @@ def test_a_runner_without_the_protocol_reports_no_background(
     assert reads.background == frozenset() and reads.notes == []
 
 
-def test_a_failed_background_read_is_one_note_and_statuses_are_kept(
+def test_a_failed_background_read_leaves_the_sessions_unread(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _setup(tmp_path, _dispatch_event("b1"))
@@ -189,5 +189,8 @@ def test_a_failed_background_read_is_one_note_and_statuses_are_kept(
     _use(monkeypatch, runner)
     facts, judgements = _loaded(tmp_path)
     reads = read_sessions(judgements, facts)
-    assert reads.statuses == {key: "idle"} and reads.background == frozenset()
-    assert reads.notes == ["runner `fake` could not read background work: pane read failed: boom"]
+    assert reads.statuses == {} and reads.background == frozenset() and reads.failed
+    assert reads.notes == [
+        "runner `fake` could not read 1 of 1 sessions: its background work could not be read "
+        "(pane read failed: boom); they show unknown"
+    ]

@@ -220,9 +220,16 @@ def test_the_page_note_names_both_limits_both_counts_who_is_in_each_and_when() -
 
 
 def test_without_a_record_the_page_note_says_so_and_names_the_defaults() -> None:
-    assert page_notes(None, "drive-limits.json: unreadable") == [
-        "drive-limits.json: unreadable",
+    assert page_notes(None, None) == [
         "limits: no driver has run on this host, so the pages use the defaults "
+        "(--max-inflight 4, --max-workers 4) and read no worker",
+    ]
+
+
+def test_an_unusable_record_says_only_that_it_cannot_be_read_and_the_defaults() -> None:
+    """l-errors-r5: a record is there, so a driver has run."""
+    assert page_notes(None, "drive-limits.json: cannot be read (x)") == [
+        "limits: drive-limits.json: cannot be read (x), so the pages use the defaults "
         "(--max-inflight 4, --max-workers 4) and read no worker",
     ]
 
@@ -241,6 +248,12 @@ def test_drive_status_prints_both_limits_from_this_hosts_record(tmp_path: Path) 
 
 def test_drive_status_with_no_record_says_so(tmp_path: Path) -> None:
     assert "limits: no driver has run on this host" in _status(tmp_path).output
+
+
+def test_drive_status_with_an_unusable_record_says_only_that(tmp_path: Path) -> None:
+    (tmp_path / "drive-limits.json").write_text("{", encoding="utf-8")
+    out = _status(tmp_path).output
+    assert "drive-limits.json: cannot be read" in out and "no driver has run" not in out
 
 
 def test_drive_status_while_another_host_drives_says_where_the_reading_is(tmp_path: Path) -> None:

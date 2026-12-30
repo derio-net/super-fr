@@ -72,6 +72,7 @@ from fr.triage.path_match import Unread
 from fr.triage.plan_overlap import batch_plans
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
 from fr.triage.queue_handback import renewal
+from fr.triage.runner_ready import RunnerDispatchError, runner_ready
 from fr.triage.session_tabs import showing_after
 from fr.triage.wave_overlap import overlap_brief_lines
 
@@ -481,11 +482,6 @@ class ForgeReadError(Exception):
     def __init__(self, message: str, *, code: int) -> None:
         super().__init__(message)
         self.code = code
-
-
-class RunnerDispatchError(Exception):
-    """A start that did not happen, nothing written: `dispatch` raised, or in a driver pass the
-    runner refused or could not be loaded (gh#931, R10). Reported per cause, tried again later."""
 
 
 def _reservation(
@@ -942,14 +938,7 @@ def dispatch_batch(
         target, _after(event), facts, read=judgements.batches, dry_run=True,
         read_errors=read_errors,
     )  # fmt: skip
-    refusal = "" if runner.can_dispatch(item) else "does not take run-unit work"
-    refusal = refusal or (f"refused: {why}" if (why := runner.preflight([item])) else "")
-    if refusal and read_errors:  # a driver pass goes on to the next batch (R10)
-        raise RunnerDispatchError(f"runner `{runner_name}` {refusal}")
-    if refusal:
-        ports.fail(f"runner `{runner_name}` {refusal}")
-    if item.id in runner.existing_dispatches([item]):
-        ports.fail(f"runner `{runner_name}` already holds {item.id} live; nothing written")
+    runner_ready(runner, runner_name, item, ports.fail, in_pass=read_errors)
     ports.write(
         target, _after(event), facts, read=judgements.batches, dry_run=True,
         read_errors=read_errors,

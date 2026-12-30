@@ -612,6 +612,129 @@ def test_two_batches_that_never_start_do_not_keep_a_third_from_starting(
     assert record is not None and set(record.failed) == {"p1", "p2"}
 
 
+class AskRaises(FakeRunner):
+    """Raises while asked whether it holds p1 live, as herdr does when its server is down."""
+
+    def existing_dispatches(self, items: Any) -> set[str]:
+        if any(i.id.endswith("batch-p1") for i in items):
+            raise RuntimeError("herdr did not answer")
+        return super().existing_dispatches(items)
+
+
+def test_a_runner_that_raises_while_asked_does_not_start_and_the_pass_goes_on(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r1: a raise from `existing_dispatches` is a start that did not happen."""
+    fake = AskRaises()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    for i in (1, 2):
+        world.issues[i] = "open"
+    _state(tmp_path, world, _cmd_batch("p1", 1), _cmd_batch("p2", 2))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "1")
+    assert [i.id for i in fake.dispatched] == [f"{REPO}/run/batch-p2"], out
+    assert "herdr did not answer" in out
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None and set(record.failed) == {"p1"}
+
+
+def test_a_pass_that_aborts_after_a_start_still_leaves_the_record(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-errors-r1: the record holds what is known when the pass aborts after acting."""
+
+    def boom(*args: Any, **kw: Any) -> None:
+        raise RuntimeError("the release could not be recorded")
+
+    monkeypatch.setattr(WaveDriver, "_record_released", boom)  # after the pass's actions
+    world.issues[1] = "open"
+    _state(tmp_path, world, _cmd_batch("p1", 1))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code != 0, out
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None and "p1" in record.outstanding, out
+
+
+def test_an_unusable_record_is_said_once_with_what_is_lost(
+    tmp_path: Path, world: World, checkout: DriveCheckout, reading: ReadingRunner
+) -> None:
+    """l-errors-r3."""
+    _one_live_two_proposed(world, tmp_path)
+    (tmp_path / drive_limits.RECORD_FILE).write_text("{", encoding="utf-8")
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert out.count("drive-limits.json: cannot be read") == 1, out
+    assert "a worker it saw past 24 hours is not read" in out
+
+
+CANCELLED_LONG_AGO = _dispatch_event("c1") + "      - {kind: cancel, at: 2026-10-01T11:00:00Z}\n"
+
+
+def test_the_worker_reading_prefers_the_record_it_could_not_write(
+    tmp_path: Path, world: World, checkout: DriveCheckout, reading: ReadingRunner
+) -> None:
+    """l-errors-r3: a worker seen working past 24 hours is read from the kept record."""
+    reading.status = "working"
+    world.issues[1] = "open"
+    _state(tmp_path, world, _cmd_batch("c1", 1, events=CANCELLED_LONG_AGO))
+    driver = _driver(tmp_path)
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    assert driver._read_workers(facts, judgements) == {}  # past 24 hours, not seen before
+    driver._kept_limits = drive_limits.Record(
+        at=NOW, max_inflight=4, max_workers=4, outstanding={}, workers={"c1": WORKING}
+    )
+    assert driver._read_workers(facts, judgements) == {"c1": WORKING}
+
+
+class Rehoming(ReadingRunner):
+    def rehome(self, item: Any, brief: str) -> str:
+        return "pending"
+
+
+def test_an_unreadable_ledger_keeps_a_rehoming_runners_batch_in_flight_as_unknown(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r4: a re-home under 5 minutes may be in the ledger fr cannot read."""
+    _one_live_two_proposed(world, tmp_path)
+    (tmp_path / "rehomes.yaml").write_text("rehomes: [\n", encoding="utf-8")
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: Rehoming())
+    got = _driver(tmp_path)._read_workers(facts, judgements)
+    assert got == {"d1": "state unknown: the re-homes ledger cannot be read"}
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: ReadingRunner())
+    assert _driver(tmp_path)._read_workers(facts, judgements) == {}
+
+
+class Background(ReadingRunner):
+    """Classic herdr: statuses, and background work through `session_background`."""
+
+    def __init__(self, fail: bool = False) -> None:
+        super().__init__("idle")
+        self.fail = fail
+
+    def session_background(self, items: Any) -> frozenset[str]:
+        if self.fail:
+            raise RuntimeError("pane read failed")
+        return frozenset(i.id for i in items)
+
+
+@pytest.mark.parametrize(
+    ("fail", "words"),
+    [
+        (False, WORKING),
+        (True, "state unknown: its background work could not be read (pane read failed)"),
+    ],
+)
+def test_an_idle_worker_with_background_work_holds_its_slot(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    fail: bool, words: str,
+) -> None:  # fmt: skip
+    """l-errors-r6: a failed background read is unread, never idle."""
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: Background(fail))
+    _one_live_two_proposed(world, tmp_path)
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    assert _driver(tmp_path)._read_workers(facts, judgements) == {"d1": words}
+
+
 def test_the_loop_command_carries_the_worker_limit() -> None:
     argv = triage_batch_cmd.loop_command(
         batch_ids=None, scope=triage_batch_cmd._scope(REPO, None), scope_args=["--repo", REPO],

@@ -119,6 +119,7 @@ class WaveDriver(
         self._kept_limits: Record | None = None  # the record this driver could not write
         self._failed_before: dict[str, datetime] = {}  # per pass: failed starts, as read
         self._failed_now: dict[str, datetime] = {}  # per pass: the starts that failed in it
+        self._watched: frozenset[str] = frozenset()  # past 24 hours, to read again (r2)
         self.warned: set[str] = set()
         self.reported: set[str] = set()  # merge and dispatch refusals already printed in full
         self.read_failures: set[str] = set()  # forge read failures, since the last good pass

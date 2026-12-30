@@ -1003,7 +1003,7 @@ def _limits_lines(target: Path, drives_elsewhere: str | None) -> None:
         )  # fmt: skip
         return
     record, note = drive_limits.load_record(target)
-    for line in [*([f"limits: {note}"] if note else []), *drive_limits.record_lines(record)]:
+    for line in drive_limits.record_lines(record, note):
         console.print(line, markup=False, soft_wrap=True)
 
 

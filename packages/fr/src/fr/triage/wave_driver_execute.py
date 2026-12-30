@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import replace
 
 from rich.markup import escape
@@ -410,6 +411,11 @@ class ExecuteMixin(DriverState):
             doing = summary_breakdown(self, plan.in_flight - self._unstarted | self._substituted)
             counts = "" if self.queue_only else f"; {self._slot_counts(plan)}"  # p1-r8
             self.ports.emit("pass", summary_line(summary, doing) + counts)
+        except BaseException:
+            if self.yes and not self.queue_only:  # l-errors-r1: what is known by then
+                with suppress(Exception):  # the abort's own error is the one raised
+                    self._record_limits()
+            raise
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
