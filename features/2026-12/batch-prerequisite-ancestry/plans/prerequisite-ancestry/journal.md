@@ -176,3 +176,58 @@ a9b02ec0cb: the external merge step uses the shared conflict wording.
 ### p1-r17-resolved · finding [fixed] · resolves p1-r17: With origin/HEAD unset, a default branch not called main and no forge answer, a `--no-fetch` rerun still looks for origin/main after the printed fetch and is refused every time, though the explainer says it finds the fetched branch (phase 1)
 
 85bf56bf13: a step records the default branch's name in the clone; tested with it unset and out of date.
+
+<!-- fr:journal kind=decision scope=plan id=p2-record-through-requires created=2026-12-30T17:00:01+00:00 phase=2 -->
+### p2-record-through-requires · decision · The dispatch writes the record through fr.isolation.requires.record; only the branch goes through gitseam.Checkout.make_branch (phase 2)
+
+The record's owner is `fr.isolation.requires`, which the worker reads; a second writer of the same git config keys in gitseam would be a second convention. The branch is made by `Checkout.make_branch` (`git branch --no-track`), which fails rather than moves a branch that appeared meanwhile.
+
+<!-- fr:journal kind=decision scope=plan id=p2-adopt-default-records-only created=2026-12-30T17:00:01+00:00 phase=2 -->
+### p2-adopt-default-records-only · decision · Adopting a session on the default branch records the landings and makes no branch; `fr isolation up` makes it (phase 2)
+
+Making the branch before `up` would make a re-run of a stopped adopt refuse the branch as one that already exists (`reusable_workspace` with no workspace). The record is written first, so the `up` that enters the workspace checks its new start against it (phase 1).
+
+<!-- fr:journal kind=decision scope=plan id=p2-board-not-checked created=2026-12-30T17:00:01+00:00 phase=2 -->
+### p2-board-not-checked · decision · The board never reports a missing proof as unproven; it reads `not checked here` (phase 2)
+
+`drive_snapshot` builds `proofs_read=False`; a batch whose repositories have no clone gets no proof, so `pass_gate` says NOT_CHECKED and `next_up` never calls it next. The driver's snapshot sets `proofs_read=True`, so a missing answer there is NOT_PROVEN, a hold. `board_proofs` reads a clone only for a proposed batch with prerequisites.
+
+<!-- fr:journal kind=decision scope=plan id=p2-scenario-driver-pass created=2026-12-30T17:00:01+00:00 phase=2 -->
+### p2-scenario-driver-pass · decision · The scenario runs the driver's pass decisions and its real dispatch, not the whole loop (phase 2)
+
+fixtures/prerequisite-landings.py runs each pass as the driver does with --yes (`pass_proofs` over a fetched clone, `drive_pass`, `dispatch_batch` with `read_errors=True`, a lost proof held as `_act` holds it) over real repositories, FakeGhClient and a stub runner that runs the installed `fr isolation up --requires` itself. The lease, claims sync, collect and page writes of `fr triage batch drive` are left out: a fake forge for all of them is the merge-train scenarios' size. With the pass gate broken to ignore holds, the scenario failed (a batch dispatched through a failed fetch); restored, it passes through the candidate install.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-replace-fixtures-are-repositories created=2026-12-30T17:00:01+00:00 phase=2 -->
+### p2-replace-fixtures-are-repositories · discovery · Fake clones in the replace and drive-command tests are now `git init`ed repositories (phase 2)
+
+`batch replace`, the idle restart and a fresh recovery session read the batch branch's record in the clone and fail closed when git cannot read it, so the fixtures whose clone path was a bare directory (test_triage_batch_replace's env, test_triage_batch_drive_cmd's checkout and primary worktree) now make it a repository.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-superseded-host-failures created=2026-12-30T17:00:01+00:00 phase=2 -->
+### p2-superseded-host-failures · discovery · The two test_isolation_superseded failures are the host's, on origin/main too (phase 2)
+
+`test_nul_delimited_history_preserves_path_identity[a\udcffb]` and `test_cr_and_non_utf8_names_cannot_take_credit_for_siblings` fail with `OSError: [Errno 92] Illegal byte sequence` in pathlib's mkdir of a non-UTF-8 name on APFS; origin/main's copy of the file fails the same here, and this branch changes neither the test nor fr/isolation/superseded.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-change-fragment-unchecked-locally created=2026-12-30T17:00:01+00:00 phase=2 -->
+### p2-change-fragment-unchecked-locally · discovery · scripts/check-change-fragment.py could not judge the fragment before the push (phase 2)
+
+Under quiet the script reads the fragment from origin/fr by GITHUB_HEAD_REF; the fragment (`schema_version: 1`, `bump: minor`) is committed on the local fr checkout (8b57d9739e) and is read there once the driver pushes.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-30T17:00:01+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+dependency_state_at is the one rule; meets_dependency, its last callers (placement_gate, replay, views, kanban, batch list, drive_pass) and the pass's dead/meets checks went with it
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-30T17:00:01+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+prerequisites.py reuses fr.isolation.requires (missing, start_of, check's steps) rather than a second ancestry check; nothing duplicated was left
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-30T17:00:01+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+_cloud_preflight moved to cloud_brief.py and the pass's checks to prerequisites.pass_gate; the driver's runner rule became prerequisites.runs_here, shared with the board
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-12-30T17:00:01+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+a scenario, its test and documentation; the scenario's repeated pass became World.drive and its recovery-following became follow() as they were written, so nothing was left to clean
