@@ -1,6 +1,16 @@
 {
   "schema": 1,
   "batches": {
+    "ci-reliability": {
+      "column": "proposed",
+      "column_since": "2026-12-30T16:29:58.835803Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-30T16:29:58.835803Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "origins-freshness": {
       "column": "proposed",
       "column_since": "2026-12-30T16:21:22.362360Z",
