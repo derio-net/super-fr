@@ -104,7 +104,7 @@ def _origins(at: datetime) -> str:
         scope="example-org/widgets", since="2026-09-01", collected_at="2026-11-18T08:00:00Z",
         issues=[],
     )  # fmt: skip
-    return render_origins(facts, Origins(), rendered_at=at)
+    return render_origins(facts, Origins(), scope="example-org--widgets", rendered_at=at)
 
 
 def _architecture(at: datetime) -> str:

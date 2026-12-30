@@ -36,6 +36,7 @@ from fr.triage.components import (
     page,
     when,
 )
+from fr.triage.timestamps import parse_aware
 
 FONT_FILES = (
     ("IBM Plex Sans", 400, "IBMPlexSans-Regular-Latin1.woff2"),
@@ -108,10 +109,11 @@ header.mast .sources { max-width: none; margin: 8px 0 0; color: var(--muted);
   font-size: .85rem; overflow-wrap: anywhere; }
 .sources .source { display: inline-block; }
 .sources time { font-family: var(--mono); font-size: .92em; color: var(--ink); }
-header.mast .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-header.mast .count { background: var(--surface); border: 1px solid var(--line);
-  border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
-header.mast .count b { font-family: var(--mono); font-weight: 500; }
+header.mast .counts, .decide .counts { display: flex; flex-wrap: wrap; gap: 8px;
+  margin-top: 12px; }
+header.mast .count, button.count, .need-group .count { background: var(--surface);
+  border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
+header.mast .count b, button.count b { font-family: var(--mono); font-weight: 500; }
 header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem;
   color: var(--sev-2); }
 header.mast .notes li { overflow-wrap: anywhere; }
@@ -199,24 +201,12 @@ class Source:
     at: datetime | date | str | None
 
 
-def _moment(at: datetime | date | str | None) -> datetime | date | None:
-    """*at* as an aware datetime or a date, or None when it is missing or unreadable."""
-    if at is None or isinstance(at, date) and not isinstance(at, datetime):
-        return at
-    if isinstance(at, str):
-        try:
-            at = datetime.fromisoformat(at)
-        except ValueError:
-            return None
-    return at if at.tzinfo is not None else None
-
-
 def source_html(source: Source) -> str:
     """*source* as the masthead shows it: the name, then `<time>` with the exact UTC time
     and an empty age the script fills; `never` or the text as written, with no `<time>`,
     when there is no time or fr cannot read it."""
     name = _esc(source.name)
-    moment = _moment(source.at)
+    moment = parse_aware(source.at) if isinstance(source.at, str) else source.at
     if moment is None:
         shown = _esc(str(source.at)) if source.at else "never"
         return f'<span class="source">{name} {shown}</span>'

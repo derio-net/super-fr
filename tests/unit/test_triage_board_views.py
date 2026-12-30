@@ -10,10 +10,7 @@ in the browser evidence; here the markup they act on is asserted.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
-import subprocess
 from typing import Any
 
 import pytest
@@ -23,13 +20,14 @@ from fr.triage.model import Facts, Judgements
 from fr.triage.render import render_issues, render_overview, wave_table
 from fr.triage.snapshot import diff_snapshots, take_snapshot
 from fr.triage.views import (
-    active_waves,
     batch_stages,
     drive_snapshot,
     needs_you,
     next_up,
+    split_unfinished_waves,
 )
 
+from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import (
     REPO,
     URL,
@@ -540,7 +538,7 @@ def _spread() -> tuple[Facts, Judgements]:
 
 def test_a_wave_with_a_dispatched_batch_is_active_and_a_finished_one_is_in_neither() -> None:
     f, jd = _spread()
-    active, other = active_waves(jd, batch_stages(f, jd))
+    active, other = split_unfinished_waves(jd, batch_stages(f, jd))
     assert list(active) == ["4", "2"], "highest wave first"
     assert [b.id for b in active["2"]] == ["two", "two-b"]
     assert list(other) == ["3", "none"], "the batches with no wave come last"
@@ -630,55 +628,8 @@ def test_no_active_wave_says_so_and_keeps_the_kind_toolbar() -> None:
     assert _blocks(sect) == []
 
 
-# Runs `KIND_FILTER_SCRIPT` against a small DOM: elements with attributes and children, and a
-# selector engine for what the script asks (`#id`, `.class`, `tag`, `[attr]`, `[attr="v"]`,
-# joined by spaces and commas).
+# The kind toolbar and both wave sections, opened once with `KIND_FILTER_SCRIPT`.
 KIND_HARNESS = """
-const vm = require("vm");
-const assert = require("assert");
-const SCRIPT = %s;
-class El {
-  constructor(tag, attrs, kids) {
-    this.tagName = tag.toUpperCase(); this.attrs = Object.assign({}, attrs || {});
-    this.hidden = "hidden" in this.attrs; this.children = []; this.parentElement = null;
-    this.listeners = [];
-    const self = this;
-    this.dataset = new Proxy({}, { get: (t, k) => self.attrs["data-" + k] });
-    (kids || []).forEach((k) => { k.parentElement = this; this.children.push(k); });
-  }
-  getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
-  setAttribute(n, v) { this.attrs[n] = String(v); }
-  addEventListener(t, f) { if (t === "click") { this.listeners.push(f); } }
-  click() { this.listeners.forEach((f) => f({ target: this })); }
-  all() { return this.children.reduce((acc, c) => acc.concat([c], c.all()), []); }
-  is(simple) {
-    const m = /^([a-z]+)?(?:#([\\w-]+))?(?:\\.([\\w-]+))?(?:\\[([\\w-]+)(?:="([^"]*)")?\\])?$/
-      .exec(simple);
-    if (m[1] && this.tagName !== m[1].toUpperCase()) { return false; }
-    if (m[2] && this.attrs.id !== m[2]) { return false; }
-    if (m[3] && (" " + (this.attrs.class || "") + " ").indexOf(" " + m[3] + " ") < 0) {
-      return false;
-    }
-    if (m[4] && (!(m[4] in this.attrs) || (m[5] !== undefined && this.attrs[m[4]] !== m[5]))) {
-      return false;
-    }
-    return true;
-  }
-  matches(sel) {
-    return sel.split(",").some((one) => {
-      const chain = one.trim().split(/\\s+/);
-      if (!this.is(chain.pop())) { return false; }
-      let n = this.parentElement;
-      while (chain.length && n) {
-        if (n.is(chain[chain.length - 1])) { chain.pop(); }
-        n = n.parentElement;
-      }
-      return chain.length === 0;
-    });
-  }
-  querySelectorAll(sel) { return this.all().filter((e) => e.matches(sel)); }
-  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
-}
 const row = (kinds) => new El("tr", { "data-kinds": kinds });
 const empty = () => new El("p", { class: "quiet kinds-empty", hidden: "" });
 const wave = (key, kids) => new El("div", { class: "wave", id: "wave-panel-" + key },
@@ -694,38 +645,29 @@ const body = new El("body", {}, [
     wave("3", [row("defect")]), wave("none", [row("unkinded")]),
   ]),
 ]);
-const document = { querySelector: (s) => body.querySelector(s),
-                   querySelectorAll: (s) => body.querySelectorAll(s) };
-vm.runInNewContext(SCRIPT, { document: document, Array: Array });
-const get = (key) => body.querySelector("#wave-panel-" + key);
-const shown = (key) => get(key).querySelectorAll("tr").map((r) => !r.hidden);
-const said = (key) => !get(key).querySelector("p").hidden;
+const p = openPage(body, %s);
+const wavePanel = (key) => p.get("wave-panel-" + key);
+const shown = (key) => wavePanel(key).querySelectorAll("tr").map((r) => !r.hidden);
+const said = (key) => !wavePanel(key).querySelector("p").hidden;
 """
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None and not os.environ.get("CI"),
-    reason="node is not installed (CI always runs it: a missing node there fails)",
-)
+@needs_node
 def test_the_kind_filter_hides_rows_in_both_wave_sections_and_says_when_a_block_is_empty() -> None:
     from fr.triage.render import KIND_FILTER_SCRIPT
 
     scenario = """
 assert.deepStrictEqual([shown("2"), shown("3"), shown("none")], [[true, true], [true], [true]]);
-buttons[0].click();  // defect off
+p.click(buttons[0]);  // defect off
 assert.deepStrictEqual([shown("2"), shown("3"), shown("none")], [[false, true], [false], [true]]);
 assert.deepStrictEqual([said("2"), said("3"), said("none")], [false, true, false]);
-buttons[1].click();  // feature off too
+p.click(buttons[1]);  // feature off too
 assert.deepStrictEqual([said("2"), said("3")], [true, true]);
-buttons[0].click();  // defect back on
+p.click(buttons[0]);  // defect back on
 assert.deepStrictEqual([shown("2"), shown("3")], [[true, false], [true]]);
 assert.deepStrictEqual([said("2"), said("3")], [false, false]);
 """
-    program = KIND_HARNESS % json.dumps(KIND_FILTER_SCRIPT) + scenario
-    done = subprocess.run(
-        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
-    )
-    assert done.returncode == 0, done.stderr
+    run_node(DOM + KIND_HARNESS % json.dumps(KIND_FILTER_SCRIPT) + scenario)
 
 
 # ------------------------------------------------- the page itself (R12), no patch

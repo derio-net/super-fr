@@ -375,6 +375,9 @@ FOLD_SCRIPT = """
     var entry = read(d.id) || {};
     if (entry.seen !== rev) { entry.seen = rev; write(d.id, entry); }
   }
+  function seeInside(d) {
+    folds.forEach(function (x) { if (d.contains(x)) { see(x); } });
+  }
   folds.forEach(function (d) {
     var entry = read(d.id);
     if (entry && typeof entry.open === "boolean") { d.open = entry.open; }
@@ -398,16 +401,13 @@ FOLD_SCRIPT = """
     var inner = e.target.closest("a[href], button, input, select, textarea, label");
     if (inner && s.contains(inner)) { return; }
     e.preventDefault();
-    if (d.open) {
-      folds.forEach(function (x) { if (x === d || d.contains(x)) { see(x); } });
-    }
+    // What was open was read; what opens now is read.
+    seeInside(d);
     d.open = !d.open;
     var entry = read(d.id) || {};
     entry.open = d.open;
     write(d.id, entry);
-    if (d.open) {
-      folds.forEach(function (x) { if (x === d || d.contains(x)) { see(x); } });
-    }
+    seeInside(d);
   });
   function reveal() {
     var id = "";
@@ -584,18 +584,13 @@ def fragment_dir(state_dir: Path, key: str) -> tuple[Path, str | None]:
     return state_dir / old, note
 
 
-def remove_legacy(state_dir: Path, key: str) -> list[Path]:
+def remove_legacy(state_dir: Path, key: str) -> None:
     """Delete each of page *key*'s old-named files from *state_dir* (triage-pages-ux R3), so
-    no stale copy stays beside the page; the paths removed. A file that cannot be removed
-    raises OSError, which the caller reports."""
+    no stale copy stays beside the page. A file that cannot be removed raises OSError, which
+    the caller reports."""
     entry = page(key)
-    removed = []
     for name in entry.legacy.files if entry.legacy else ():
-        old = state_dir / name
-        if old.is_file():
-            old.unlink()
-            removed.append(old)
-    return removed
+        (state_dir / name).unlink(missing_ok=True)
 
 
 NAV_BLOCK = re.compile(r'<nav class="pages"[^\n>]*>[^\n]*?</nav>')

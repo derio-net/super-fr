@@ -57,7 +57,6 @@ from fr.triage.views import (
     NEED_LABELS,
     UNWAVED,
     Need,
-    active_waves,
     batch_stages,
     batch_tier,
     cancelled_waves,
@@ -66,6 +65,7 @@ from fr.triage.views import (
     next_up,
     page_now,
     size_of,
+    split_unfinished_waves,
 )
 
 if TYPE_CHECKING:
@@ -102,10 +102,6 @@ CSS = (
 code, .mono { font-family: var(--mono); font-size: .92em; }
 code { background: var(--ground); border: 1px solid var(--line); border-radius: 4px;
   padding: 0 4px; overflow-wrap: anywhere; }
-.counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.count { background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
-  padding: 2px 10px; font-size: .85rem; }
-.count b { font-family: var(--mono); font-weight: 500; }
 button.count { font: inherit; font-size: .85rem; color: var(--ink); cursor: pointer; }
 button.count[aria-pressed="false"] { color: var(--muted); background: transparent;
   border-style: dashed; }
@@ -1197,7 +1193,7 @@ stage in exactly one group, so the counts add up to the wave's batches."""
 @dataclass(frozen=True)
 class _Waves:
     """What both wave sections draw from, computed once per render: the unfinished waves
-    split (`active_waves`), each batch's stage, and the batches that need you."""
+    split (`split_unfinished_waves`), each batch's stage, and the batches that need you."""
 
     active: dict[str, list[Batch]]
     other: dict[str, list[Batch]]
@@ -1209,7 +1205,7 @@ def _waves(facts: Facts, judgements: Judgements, needs: Sequence[Need]) -> _Wave
     """The waves of a render. A batch needs you when a row of *needs* names its id, its PR
     (`owner/repo#n`) or one of its issue keys; it counts once (R13)."""
     stages = batch_stages(facts, judgements)
-    active, other = active_waves(judgements, stages)
+    active, other = split_unfinished_waves(judgements, stages)
     refs = {r.ref.lower() for r in needs}
     needing = set()
     for b in judgements.batches:

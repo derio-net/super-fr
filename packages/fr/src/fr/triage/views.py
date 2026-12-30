@@ -954,7 +954,7 @@ def waves(judgements: Judgements) -> dict[str, list[Batch]]:
     return grouped
 
 
-def active_waves(
+def split_unfinished_waves(
     judgements: Judgements, stages: Mapping[str, str]
 ) -> tuple[dict[str, list[Batch]], dict[str, list[Batch]]]:
     """Overview's two wave sections (spec 2026-12-batch-triage-shell R13, R14): the active
@@ -980,7 +980,7 @@ def active_waves(
 
 def batch_stages(facts: Facts, judgements: Judgements) -> dict[str, str]:
     """Every batch's derived stage, by batch id: the *stages* `finished_waves` and
-    `active_waves` take."""
+    `split_unfinished_waves` take."""
     return {b.id: derive_batch_stage(b, facts) for b in judgements.batches}
 
 

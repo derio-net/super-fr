@@ -384,6 +384,7 @@ def test_a_pr_on_a_forge_the_inputs_do_not_know_stays_text() -> None:
             issues=[issue],
         ),
         origins,
+        scope="grp--proj",
     )
     row = _pr_row(page, "grp/proj#5")
     assert "grp/proj#5" in row and 'href="https://github.com/' not in row
@@ -417,7 +418,7 @@ def test_the_ended_cell_links_each_closing_pr_and_keeps_an_unsafe_one_as_text(
         facts = OriginsFacts(
             scope="a/b", since="2026-09-01", collected_at="2026-09-02T00:00:00Z", issues=[issue]
         )
-        return _row(render_origins(facts, Origins()), "b#1")
+        return _row(render_origins(facts, Origins(), scope="a--b"), "b#1")
 
     unsafe = row_for("javascript:alert(1)", "http://example.test/a/b/issues/1")
     assert "by #5" in unsafe and "javascript:" not in unsafe
@@ -453,7 +454,7 @@ def test_a_non_https_pr_url_is_never_an_href() -> None:
         prs=[MergedPr(repo="a/b", number=5, title="<img src=x onerror=1>",
                       url="javascript:alert(1)", merged_at="2026-09-02T00:00:00Z")],
     )  # fmt: skip
-    row = _pr_row(render_origins(facts, origins), "a/b#5")
+    row = _pr_row(render_origins(facts, origins, scope="a--b"), "a/b#5")
     assert "javascript:" not in row and "<img" not in row
     assert "&lt;img src=x onerror=1&gt;" in row  # the title is shown, as text
 

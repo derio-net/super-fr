@@ -932,15 +932,6 @@ def _conclusion(facts: OriginsFacts, origins: Origins, titles: Mapping[str, str]
     )
 
 
-def _scope_name(target: str) -> str:
-    """The scope's name, as every other page's facts record it, from the target the origins
-    facts record (`owner/repo`, `owner` or a group's `a/b,c/d`)."""
-    repos = target.split(",")
-    if len(repos) > 1:
-        return Scope.group(repos).name
-    return Scope(kind="repo" if "/" in target else "org", target=target).name
-
-
 def render_origins(
     facts: OriginsFacts,
     origins: Origins,
@@ -949,11 +940,13 @@ def render_origins(
     notes: Sequence[str] = (),
     present: Sequence[str] = ("origins",),
     *,
+    scope: str,
     rendered_at: datetime | None = None,
 ) -> str:
     """The defect-origins page: same inputs, same bytes. The generated sections (R7) and the
     authored fragments in the order *resolved* (the manifest) gives; with none, the default
-    order and no fragments."""
+    order and no fragments. *scope* is the scope's name (`Scope.name`), as every other page's
+    facts record it; the origins facts record its target."""
     titles = {b.id: b.title for b in judgements.batches} if judgements else {}
     missing = check_origins(facts, origins)
     linker = Linker.from_origins(facts)
@@ -969,7 +962,7 @@ def render_origins(
     body = splice(resolved, generated)
     return page_shell(
         "origins",
-        scope=_scope_name(facts.scope),
+        scope=scope,
         present=present,
         sources=[
             PageSource("defect facts", facts.collected_at),

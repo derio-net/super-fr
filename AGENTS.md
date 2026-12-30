@@ -350,14 +350,15 @@ uv workspace monorepo, version lockstepped across every manifest (see
     blocked** row on Overview does hold the text the cloud gives (`session_notes`).
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`
     over a driver `Snapshot` built from the facts and, when given, the driver's live answers
-    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs; `active_waves` splits
+    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs; `split_unfinished_waves` splits
     Overview's unfinished waves into active and other). `board_reads.read_board` reads
     those answers at render (a label's adder, for every labelled PR in a repo with an `approvers:` list; a cancelled-only red PR's re-run verdict, a repo held under
     `git.push`/`git.pr: ask`) through the driver's own rules, never writing the forge; every render reads
     them, the driver's pages through its `checkouts`. `issue_ref.parse_issue_ref` is the one parser of an issue
     reference for `fr triage admit` and `fr triage issue show`. `snapshot.py` stores/diffs the per-render
     snapshots (`render.py` reads no clock; the command passes it),
-    `components.py` holds the colour tokens, the phone gutter, the one `fold()` and the tab script authored fragments use (`[data-tabs]`). `Judgement.kind` and
+    `shell.py`'s `page_shell` writes every page's document (fonts, top bar, masthead, source dates, page padding);
+    `components.py` holds the colour tokens, the one `fold()` and the tab script authored fragments use (`[data-tabs]`). `Judgement.kind` and
     `Judgements.features` load on any schema; `check` has an `unplaced` set.
     **Timestamps:** `timestamps.py`'s `parse_aware` is the one reader of a forge or fact timestamp
     that must be timezone-aware (`None` for missing, unparseable or naive); a second function with

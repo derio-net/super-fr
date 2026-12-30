@@ -6,10 +6,7 @@ from __future__ import annotations
 import base64
 import html
 import json
-import os
 import re
-import shutil
-import subprocess
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta, timezone
 from importlib import resources
@@ -22,6 +19,7 @@ from fr.triage.origins import OriginsFacts
 from fr.triage.shell import FONT_FILES, SHELL_CSS, Source, font_faces, page_shell
 from fr.triage.snapshot import take_snapshot
 
+from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import busy
 
 HOSTILE = '<b x="1">&</b>'
@@ -146,7 +144,7 @@ def six(
             refresh=0, notes=[], present=present,
         ),
         "origins": render_origins(
-            origins, Origins(), present=present, rendered_at=at
+            origins, Origins(), present=present, scope=f.scope, rendered_at=at
         ),
         "architecture": render_architecture(
             f, jd, subsystems=_subsystems(), measured={},
@@ -304,10 +302,7 @@ console.log(JSON.stringify(out));
 """
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None and not os.environ.get("CI"),
-    reason="node is not installed (CI always runs it: a missing node there fails)",
-)
+@needs_node
 def test_the_age_script_counts_from_a_fixed_clock() -> None:
     from fr.triage.shell import AGE_SCRIPT
 
@@ -329,11 +324,7 @@ def test_the_age_script_counts_from_a_fixed_clock() -> None:
         json.dumps(AGE_SCRIPT),
         json.dumps("2026-12-30T00:20:30Z"),
     )
-    done = subprocess.run(
-        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
-    )
-    assert done.returncode == 0, done.stderr
-    first, later, intervals = json.loads(done.stdout)
+    first, later, intervals = json.loads(run_node(program))
     assert first == [
         " (20 s ago)", " (15 min ago)", " (3 h ago)", " (3 days ago)", " (1 day ago)",
         " (today)", " (0 s ago)", "", "", "",

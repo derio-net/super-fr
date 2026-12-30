@@ -70,7 +70,7 @@ from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.drive_errors import fail_exit
 from fr.triage.driver_record import view_inputs
 from fr.triage.errors import TriageError
-from fr.triage.fragments import moved_notes, resolve_manifest
+from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
 from fr.triage.intake import issue_reason
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
@@ -1406,11 +1406,7 @@ def _page_manifest(
     for name in resolved.missing:
         warn(f"manifest entry {name} has no file in {folder.name}/")
     notes = [fallback] if fallback else []
-    if resolved.appended:
-        notes.append(
-            f"{page(key).title}: the manifest does not name {', '.join(resolved.appended)}; "
-            "they are shown after the entries it lists, in the default order"
-        )
+    notes += [f"{page(key).title}: {a}" for a in appended_notes(resolved)]
     for note in [*notes, *(f"{page(key).title}: {m}" for m in moved_notes(resolved))]:
         warn(note)
     return resolved, notes
@@ -1565,45 +1561,23 @@ def overview_command(
         webbrowser.open(out.resolve().as_uri())
 
 
-def _old_overview_name(
-    old: str,
-    repo: str | None,
-    org: str | None,
-    dir_override: Path | None,
-    workspace: Path | None,
-    open_: bool,
-    matrix: Path | None,
+@triage_app.command("backlog", hidden=True)
+@triage_app.command("render", hidden=True)
+def old_overview_command(
+    ctx: typer.Context,
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+    open_: OpenOverviewOpt = False,
+    matrix: MatrixOpt = None,
 ) -> None:
-    """An old name of `fr triage overview` (spec 2026-12-batch-triage-shell R10): says the
-    new one, then runs it."""
-    err_console.print(f"fr triage {old} is now fr triage overview", markup=False, soft_wrap=True)
+    """An old name of `fr triage overview` (spec 2026-12-batch-triage-shell R10): says the new
+    one, then runs it."""
+    err_console.print(
+        f"fr triage {ctx.info_name} is now fr triage overview", markup=False, soft_wrap=True
+    )
     overview_command(
         repo=repo, org=org, dir_override=dir_override, workspace=workspace, open_=open_,
         matrix=matrix,
     )  # fmt: skip
-
-
-@triage_app.command("backlog", hidden=True)
-def backlog_command(
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-    open_: OpenOverviewOpt = False,
-    matrix: MatrixOpt = None,
-) -> None:
-    """The old name of `fr triage overview`: says so, then runs it."""
-    _old_overview_name("backlog", repo, org, dir_override, workspace, open_, matrix)
-
-
-@triage_app.command("render", hidden=True)
-def render_command(
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-    open_: OpenOverviewOpt = False,
-    matrix: MatrixOpt = None,
-) -> None:
-    """An old name of `fr triage overview`: says so, then runs it."""
-    _old_overview_name("render", repo, org, dir_override, workspace, open_, matrix)

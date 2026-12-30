@@ -4,17 +4,11 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
-import subprocess
 
 import pytest
 from fr.triage.components import FOLD_SCRIPT, fold, rev
 
-needs_node = pytest.mark.skipif(
-    shutil.which("node") is None and not os.environ.get("CI"),
-    reason="node is not installed (CI always runs it: a missing node there fails)",
-)
+from tests.unit.node_dom import DOM, needs_node, run_node
 
 
 def test_fold_items_write_a_rev_equal_for_the_same_set_in_any_order() -> None:
@@ -26,48 +20,9 @@ def test_fold_items_write_a_rev_equal_for_the_same_set_in_any_order() -> None:
     assert "data-rev" not in fold("s", "S", 2, "")
 
 
-# A small DOM: elements with attributes, children, `open`, `closest` over the selectors the
-# script uses, a document, a window and a storage. `load` runs the script once in a fresh
-# context, as a page load does.
+# Folds, a storage, and `load`: a page of *kids* opened once with `FOLD_SCRIPT`.
 HARNESS = """
-const vm = require("vm");
-const assert = require("assert");
 const SCRIPT = %s;
-class El {
-  constructor(tag, attrs, kids) {
-    this.tagName = tag.toUpperCase(); this.attrs = Object.assign({}, attrs || {});
-    this.id = this.attrs.id || ""; this.className = this.attrs.class || "";
-    this.open = "open" in this.attrs; this.children = []; this.parentElement = null;
-    this.textContent = "";
-    const self = this;
-    this.classList = { contains: (c) => (" " + self.className + " ").indexOf(" " + c + " ") >= 0 };
-    (kids || []).forEach((k) => this.appendChild(k));
-  }
-  appendChild(k) { k.parentElement = this; this.children.push(k); return k; }
-  removeChild(k) { this.children = this.children.filter((c) => c !== k); k.parentElement = null; }
-  getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
-  hasAttribute(n) { return n in this.attrs; }
-  get firstElementChild() { return this.children[0] || null; }
-  all() { return this.children.reduce((acc, c) => acc.concat([c], c.all()), []); }
-  matches(sel) {
-    return sel.split(",").some((one) => {
-      one = one.trim();
-      if (one[0] === ".") { return this.classList.contains(one.slice(1)); }
-      const m = /^([a-z]+)(\\[([a-z-]+)\\])?$/.exec(one);
-      return this.tagName === m[1].toUpperCase() && (!m[3] || this.hasAttribute(m[3]));
-    });
-  }
-  querySelector(sel) { return this.all().find((e) => e.matches(sel)) || null; }
-  closest(sel) {
-    for (let n = this; n; n = n.parentElement) { if (n.matches(sel)) { return n; } }
-    return null;
-  }
-  contains(x) {
-    for (let n = x; n; n = n.parentElement) { if (n === this) { return true; } }
-    return false;
-  }
-  scrollIntoView() { this.scrolled = true; }
-}
 function details(id, attrs, kids) {
   const a = Object.assign({ id: id, class: "fold" }, attrs || {});
   if (a.class === null) { delete a.class; }
@@ -84,42 +39,16 @@ function broken() {
 function load(kids, storage, opts) {
   opts = opts || {};
   const where = { "data-scope": opts.scope || "o/r", "data-page": opts.page || "issues" };
-  const body = new El("body", where, kids);
-  const on = { click: [], hashchange: [] };
-  const document = {
-    body: body,
-    querySelectorAll: (sel) => body.all().filter((e) => e.tagName === "DETAILS" && e.id),
-    getElementById: (id) => body.all().find((e) => e.id === id) || null,
-    createElement: (tag) => new El(tag, {}),
-    addEventListener: (t, f) => on[t].push(f),
-  };
-  vm.runInNewContext(SCRIPT, {
-    document: document, localStorage: storage, JSON: JSON, Array: Array,
-    window: { addEventListener: (t, f) => on[t].push(f) },
-    location: { hash: opts.hash || "", pathname: "/issues" },
-    decodeURIComponent: decodeURIComponent,
-  });
-  return {
-    get: (id) => document.getElementById(id),
-    marked: (id) => !!document.getElementById(id).firstElementChild.querySelector(".changed"),
-    click: (el) => {
-      const e = { target: el, defaultPrevented: false,
-                  preventDefault() { this.defaultPrevented = true; } };
-      on.click.forEach((f) => f(e));
-      return e;
-    },
-    summary: (id) => document.getElementById(id).firstElementChild.firstElementChild,
-  };
+  const p = openPage(new El("body", where, kids), SCRIPT, { hash: opts.hash, storage: storage });
+  p.marked = (id) => !!p.get(id).firstElementChild.querySelector(".changed");
+  p.summary = (id) => p.get(id).firstElementChild.firstElementChild;
+  return p;
 }
 """
 
 
 def _node(scenario: str) -> None:
-    program = HARNESS % json.dumps(FOLD_SCRIPT) + scenario
-    done = subprocess.run(
-        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
-    )
-    assert done.returncode == 0, done.stderr
+    run_node(DOM + HARNESS % json.dumps(FOLD_SCRIPT) + scenario)
 
 
 @needs_node
@@ -276,29 +205,6 @@ def test_show_all_shows_the_first_rows_and_keeps_the_rest_in_a_remembered_detail
     assert fits == '<ul class="cards">' + "".join(rows[:10]) + "</ul>", "no control when they fit"
 
 
-def test_next_up_shows_ten_rows_and_every_other_behind_show_all() -> None:
-    import re
-
-    from fr.triage.render import render_overview
-
-    from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
-
-    f = facts([issue(n) for n in range(1, 15)])
-    jd = judgements(
-        {f"widgets#{n}": j(1, kind="defect") for n in range(1, 15)},
-        [batch(f"b{n:02}", [n], wave=1) for n in range(1, 15)],
-    )
-    page = render_overview(f, jd)
-    section = page[
-        page.index('id="next-up"') : page.index("</details>", page.index('id="next-up-all"'))
-    ]
-    head, rest = section.split('<details id="next-up-all"', 1)
-    shown, hidden = re.findall(r'data-next="batch"', head), re.findall(r'data-next="batch"', rest)
-    total = len(shown) + len(hidden)
-    assert len(shown) == 10 and total == 14, "no row is dropped"
-    assert f"<summary>Show all {total}</summary>" in rest and "data-remember" in rest
-
-
 @needs_node
 def test_closing_a_section_a_link_opened_counts_as_having_seen_it() -> None:
     """Review p1-r2: the reader read it while it was open, so the mark does not come back."""
@@ -346,9 +252,4 @@ def test_batches_restores_its_scroll_once_the_shell_has_reopened_the_blocks(
     so the saved position is applied on DOMContentLoaded, and not over a hash link."""
     from fr.triage.kanban_render import SCRIPT
 
-    done = subprocess.run(
-        ["node", "-e", BOARD_HARNESS % (json.dumps(SCRIPT), hash_)],
-        capture_output=True, text=True, timeout=30, check=False,
-    )  # fmt: skip
-    assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout) == [[], after]
+    assert json.loads(run_node(BOARD_HARNESS % (json.dumps(SCRIPT), hash_))) == [[], after]

@@ -3,6 +3,7 @@ R12, R17; §D, §E, §I). Every input is an in-memory fixture."""
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -31,6 +32,7 @@ from fr.triage.model import Facts
 from fr.triage.origins import Origins, OriginsFacts, render_origins
 from fr.triage.render import inline, render_issues, render_overview
 
+from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import busy, facts, issue, j, judgements
 
 AT = datetime(2026, 11, 18, 9, 30, tzinfo=UTC)
@@ -79,6 +81,7 @@ def _every_page() -> dict[str, str]:
         "origins": render_origins(
             OriginsFacts(scope=f.scope, since="2026-01-01", collected_at=f.collected_at, issues=[]),
             Origins(),
+            scope=f.scope,
         ),
     }
 
@@ -154,8 +157,8 @@ def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None
 
 
 def _tree(html_text: str) -> list[Any]:
-    """*html_text* as nested `[tag, attrs, children]`, text dropped: what the node DOM below
-    is built from, so the script runs over the fixture's own markup."""
+    """*html_text* as nested `[tag, attrs, children]`, text dropped: what the node DOM is built
+    from, so the script runs over the fixture's own markup."""
     from html.parser import HTMLParser
 
     root: list[Any] = ["body", {}, []]
@@ -175,84 +178,32 @@ def _tree(html_text: str) -> list[Any]:
     return root
 
 
-# A small DOM for `TABS_SCRIPT`: elements with attributes, `hidden`, class lists, focus and
-# listeners, selectors of the forms the script uses (`[attr]`, `[attr="v"]`), a document, a
-# window and a location. `load(hash)` runs the script once, as a page load does.
+# `load(hash)`: the authored tab set opened once with `TABS_SCRIPT`.
 TABS_HARNESS = """
-const vm = require("vm");
-const assert = require("assert");
 const SCRIPT = %s;
 const TREE = %s;
-let focused = null;
-class El {
-  constructor(tag, attrs, kids) {
-    this.tagName = tag.toUpperCase(); this.attrs = Object.assign({}, attrs);
-    this.id = this.attrs.id || ""; this.hidden = "hidden" in this.attrs;
-    this.children = []; this.parentElement = null; this.on = {};
-    const cls = new Set((this.attrs.class || "").split(" ").filter(Boolean));
-    this.classList = { add: (c) => cls.add(c), contains: (c) => cls.has(c) };
-    kids.forEach((k) => { const e = new El(k[0], k[1], k[2]); e.parentElement = this;
-      this.children.push(e); });
-  }
-  getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
-  setAttribute(n, v) { this.attrs[n] = String(v); }
-  addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
-  fire(t, e) { (this.on[t] || []).forEach((f) => f(e)); return e; }
-  focus() { focused = this; }
-  all() { return this.children.reduce((acc, c) => acc.concat([c], c.all()), []); }
-  matches(sel) {
-    const m = /^\\[([\\w-]+)(?:="([^"]*)")?\\]$/.exec(sel);
-    return !!m && m[1] in this.attrs && (m[2] === undefined || this.attrs[m[1]] === m[2]);
-  }
-  querySelectorAll(sel) { return this.all().filter((e) => e.matches(sel)); }
-  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
-  contains(x) { for (let n = x; n; n = n.parentElement) { if (n === this) { return true; } }
-    return false; }
-  closest() { return null; }
-}
+const build = (node) => new El(node[0], node[1], node[2].map(build));
 function load(hash) {
-  const body = new El(TREE[0], TREE[1], TREE[2]);
-  const on = { click: [], hashchange: [] };
-  const location = { hash: hash || "", pathname: "/architecture.html" };
-  const document = {
-    querySelectorAll: (s) => body.querySelectorAll(s),
-    getElementById: (id) => body.all().find((e) => e.id === id) || null,
-    addEventListener: (t, f) => on[t].push(f),
-  };
-  vm.runInNewContext(SCRIPT, { document: document, location: location, Array: Array,
-    decodeURIComponent: decodeURIComponent,
-    window: { addEventListener: (t, f) => on[t].push(f) } });
-  const get = (id) => document.getElementById(id);
-  return {
-    get: get,
+  const p = openPage(build(TREE), SCRIPT, { hash: hash });
+  const get = p.get;
+  return Object.assign(p, {
     selected: () => ["a", "b", "c"].filter((k) =>
       get("pipe-tab-" + k).getAttribute("aria-selected") === "true"),
     shown: () => ["a", "b", "c"].filter((k) => !get("pipe-panel-" + k).hidden),
     order: () => ["a", "b", "c"].map((k) => get("pipe-tab-" + k).getAttribute("tabindex")),
     key: (k, name) => get("pipe-tab-" + k).fire("keydown",
       { key: name, prevented: false, preventDefault() { this.prevented = true; } }),
-    go: (h) => { location.hash = h; on.hashchange.forEach((f) => f()); },
-  };
+  });
 }
 """
 
 
 def _tabs_node(scenario: str) -> None:
-    import json
-    import os
-    import shutil
-    import subprocess
-
-    if shutil.which("node") is None and not os.environ.get("CI"):
-        pytest.skip("node is not installed (CI always runs it: a missing node there fails)")
     tree = json.dumps(_tree(TAB_FRAGMENT))
-    program = TABS_HARNESS % (json.dumps(TABS_SCRIPT), tree) + scenario
-    done = subprocess.run(
-        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
-    )
-    assert done.returncode == 0, done.stderr
+    run_node(DOM + TABS_HARNESS % (json.dumps(TABS_SCRIPT), tree) + scenario)
 
 
+@needs_node
 def test_the_tab_script_shows_the_row_and_only_the_selected_panel() -> None:
     """With the script the tab row shows, the set is marked live (`js`: its CSS then hides each
     panel's own heading visually), only the selected panel shows, and only its tab is in the
@@ -267,6 +218,7 @@ assert.deepStrictEqual(p.order(), ["-1", "0", "-1"]);
 """)
 
 
+@needs_node
 def test_the_tab_script_moves_with_the_arrows_home_and_end_and_a_click() -> None:
     _tabs_node("""
 const p = load("");
@@ -285,11 +237,12 @@ assert.deepStrictEqual([p.selected(), p.order()], [["c"], ["-1", "-1", "0"]]);
 e = p.key("c", "x");       // any other key does nothing
 assert.ok(!e.prevented);
 assert.deepStrictEqual(p.selected(), ["c"]);
-p.get("pipe-tab-b").fire("click", {});
+p.click(p.get("pipe-tab-b"));
 assert.deepStrictEqual([p.selected(), p.shown()], [["b"], ["b"]]);
 """)
 
 
+@needs_node
 def test_a_hash_naming_a_panel_or_an_element_in_one_selects_its_tab() -> None:
     _tabs_node("""
 let p = load("#inner-c");
