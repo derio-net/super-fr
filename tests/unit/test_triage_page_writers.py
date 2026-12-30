@@ -216,3 +216,18 @@ def test_a_legacy_file_that_cannot_be_removed_is_a_warning_not_a_failure(
         assert "old file was not removed" in result.output and "read-only" in result.output
     assert (state / "backlog.html").is_file() and (state / "issues.html").is_file()
     assert (state / "batches.html").is_file()
+
+
+@pytest.mark.parametrize("command", ["backlog", "batches"])
+def test_a_command_writes_its_page_from_facts_with_an_unreadable_collect_time(
+    tmp_path: Path, command: str
+) -> None:
+    """Spec 2026-12-batch-triage-shell R5 (review p1-r5): through the whole command, the
+    activity record's reads of the board included, not the render alone."""
+    state = _state(tmp_path)
+    facts = json.loads((state / "facts.json").read_text(encoding="utf-8"))
+    facts["collected_at"] = "2026-10-02 around noon"
+    (state / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+    _command(state, command)
+    page = (state / f"{command}.html").read_text(encoding="utf-8")
+    assert '<span class="source">forge facts 2026-10-02 around noon</span>' in page

@@ -100,7 +100,7 @@ main > *, main > .wide:not(.board) > * { grid-column: 2; min-width: 0; }
 main > .wide { grid-column: 1 / -1; }
 main > .board.wide { padding-left: var(--pad); padding-right: var(--pad); }
 main > .wide > .board { grid-column: 1 / -1; margin-left: var(--pad); margin-right: var(--pad); }
-main p, main .lede, header.mast .notes li { max-width: 58ch; }
+main p, main .lede, header.mast .notes li { max-width: 55ch; }
 header.mast { padding: 24px 0 14px; border-bottom: 2px solid var(--ink); }
 header.mast h1 { margin: 0; overflow-wrap: anywhere; }
 header.mast .goal { margin: 4px 0 0; font-size: 1.05rem; }
