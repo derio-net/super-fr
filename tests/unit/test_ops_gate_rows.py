@@ -1,11 +1,15 @@
 """The ops-pre unit and the rows its ops name (spec 2026-12-batch-premerge-ops-coverage R14,
 R15, R16): stage 2 passes only on a walk of each named row that neither the PR head nor the
 artifact pin carries, and on a proof bound to this build and to the op's text. The ports are
-`test_ops_gate`'s fakes; the ops workspace's files are real."""
+`test_ops_gate`'s fakes; the ops workspace's files are real. The tests that take `make_rig` run
+the unit and the commands it prints over real workspaces (`test_ops_publish`)."""
 
 from __future__ import annotations
 
+import re
+import shlex
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -15,7 +19,9 @@ from fr.ops.gate import run
 from fr.run.model import save_run_state
 
 from tests.unit.acceptance_helpers import FRAGMENTS_REL
+from tests.unit.ops_unit_support import Answers, gate_of, isolated_fr, operator
 from tests.unit.requirements_support import row, write_matrix
+from tests.unit.settings_repo import git, land_on_main
 from tests.unit.test_ops_gate import (
     HEAD,
     PLAN,
@@ -27,6 +33,10 @@ from tests.unit.test_ops_gate import (
     _record_stages,
     _state,
 )
+from tests.unit.test_ops_publish import WALK as WALK_OP
+from tests.unit.test_ops_publish import make_rig, ops_text
+
+__all__ = ["make_rig", "operator"]
 
 OTHER = "b" * 40
 OPS = """schema_version: 4
@@ -353,6 +363,83 @@ def test_the_rows_without_op_hint_applied_as_printed_clears_the_row(rows_root: P
     assert run(gate, "ops-pre").ok, said
 
 
+# --- the unit over real workspaces: the commands it prints, and acceptance rows off -----------
+
+
+def _unit(rig: Any) -> Any:
+    gate, _ = gate_of(rig.root, "r1", rig.forge, Answers())
+    return run(gate, "ops-pre")
+
+
+def _run_first_printed(rig: Any, why: str) -> list[str]:
+    """Run the first `fr` command *why* prints, as printed; all of them."""
+    printed = re.findall(r"`fr (isolation exec [^`]+)`", why)
+    assert printed, why
+    code, out = isolated_fr(shlex.split(printed[0]), rig.root)
+    assert code == 0, out
+    return printed
+
+
+def _live_walks(root: Path) -> list[dict[str, Any]]:
+    (live,) = [r for r in yaml.safe_load(_fragment(root).read_text())["rows"] if r["id"] == "live"]
+    return list(live.get("walks") or [])
+
+
+def test_stage_2_prints_the_attestation_a_harness_still_owes(operator: None, make_rig: Any) -> None:
+    """R16, l-tests-r6: the op is closed, attested on one of the row's two harnesses."""
+    rig = make_rig(ops_text(WALK_OP.replace(", check: proof", "")))
+    _set_row(rig.root, harnesses=["h1", "h2"])
+    git(rig.root, "commit", "-qam", "feat: two harnesses")
+    git(rig.root, "push", "-q", "origin", "feat/walk")
+    rig.forge.pr["head_oid"] = git(rig.root, "rev-parse", "HEAD").strip()
+    stopped = _unit(rig)
+    assert stopped.failed == 1, stopped
+    assert len(_run_first_printed(rig, stopped.why)) == 2  # one per harness: h1's is run
+
+    held = _unit(rig)
+    assert held.failed == 2 and "still owed on h2" in held.why, held
+    (command,) = _run_first_printed(rig, held.why)
+    assert "fr ops attest walk-live" in command and "--harness h2" in command
+
+    assert _unit(rig).ok
+    assert [w["harness"] for w in _live_walks(rig.ops_workspace)] == ["h1", "h2"]
+
+
+def test_stage_2_prints_the_check_recorded_again(operator: None, make_rig: Any) -> None:
+    """R16, l-tests-r6: a walk changed by hand is not the one `fr ops` wrote, so it does not
+    count, though the op is closed; only a new record brings a new walk."""
+    rig = make_rig(ops_text(WALK_OP.replace("check: proof", "check: 'true'")))
+    assert _unit(rig).ok
+    ops = rig.ops_workspace
+    text = _fragment(ops).read_text()
+    assert "model: op:walk-live" in text
+    _fragment(ops).write_text(text.replace("model: op:walk-live", "model: someone"))
+    git(ops, "commit", "-qam", "chore: a walk by hand")
+
+    held = _unit(rig)
+    assert held.failed == 2 and "row live (named by walk-live)" in held.why, held
+    (command,) = _run_first_printed(rig, held.why)
+    assert "fr ops apply walk-live" in command
+
+    assert _unit(rig).ok
+    assert [w["evidence"] for w in _live_walks(ops)] == [
+        "ops: walk-live (op-walk-live-1)", "ops: walk-live (op-walk-live-2)"
+    ]  # fmt: skip
+
+
+def test_with_acceptance_rows_off_an_op_that_names_one_closes_and_passes(
+    operator: None, make_rig: Any
+) -> None:
+    """R8, l-tests-r7: no walk is written and none is asked for."""
+    rig = make_rig(ops_text(WALK_OP))
+    git(rig.root, "checkout", "-q", "main")
+    land_on_main(rig.root, "artifacts:\n  acceptance: off\n")
+    git(rig.root, "checkout", "-q", "feat/walk")
+    rig.pass_the_gate("walk-live")
+    assert _live_walks(rig.ops_workspace) == []
+    assert "gate:ops-pre-passed" in rig.forge.pr["labels"]
+
+
 # --- what the unit says ----------------------------------------------------------------------
 
 
@@ -400,6 +487,17 @@ def test_a_row_whose_strategy_does_not_resolve_is_warned_about(rows_root: Path) 
     (line,) = [s for s in said if s.startswith("warning:") and "gone-strategy" in s]
     assert "a[2J[Hforged" in line and "does not resolve" in line and "cannot be told" in line
     assert not any("\x1b" in s for s in said)
+
+
+def test_a_coverage_that_cannot_be_read_is_warned_about(rows_root: Path) -> None:
+    """R14, l-tests-r8: the run delivered, so an unread section warns and the pass goes on."""
+    _proof(rows_root)
+    _set_row(rows_root, walks=[WALK])
+    (rows_root / SPEC).write_text(SPEC_TEXT.replace("- r2: prerelease", "- r2 prerelease"))
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    assert run(gate, "ops-pre").ok, said
+    (line,) = [s for s in said if s.startswith("warning:")]
+    assert "whether each pre-merge row has an op cannot be told: cannot read the rows of" in line
 
 
 def test_what_an_earlier_head_carried_stays_out_after_a_new_cut(rows_root: Path) -> None:

@@ -20,6 +20,7 @@ from fr.verification.labels import sync_exit_labels
 from fr.verification.lifecycle import parse_owed
 from typer.testing import CliRunner
 
+from tests.unit.acceptance_helpers import FRAGMENTS_REL
 from tests.unit.ops_row_support import Prompt
 from tests.unit.ops_unit_support import (
     OPS_ENV,
@@ -349,6 +350,27 @@ def test_a_pass_stays_by_the_evidence_on_the_ops_branch(
     done = rig.publish()
     assert done.exit_code == 0, done.output
     assert "pre-merge work is open: op walk-live" in done.output
+    assert _gates(rig) == ["gate:ops-pre"]
+
+
+def test_a_pass_goes_when_a_row_is_open_and_its_op_is_closed(operator: None, make_rig: Any) -> None:
+    """R19, l-tests-r4: the row alone holds it, as stage 2 would refuse it."""
+    import yaml
+
+    rig = make_rig(ops_text(WALK))
+    rig.pass_the_gate("walk-live")
+    ops = rig.ops_workspace
+    (path,) = (ops / FRAGMENTS_REL).glob("*.yaml")
+    data = yaml.safe_load(path.read_text())
+    assert data["rows"][0].pop("walks")
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    git(ops, "commit", "-qam", "chore(ops): the walk is gone")
+
+    done = rig.publish()
+
+    assert done.exit_code == 0, done.output
+    assert "pre-merge work is open: row live (ops-pre)" in done.output
+    assert "op walk-live" not in done.output
     assert _gates(rig) == ["gate:ops-pre"]
 
 
@@ -712,6 +734,16 @@ def test_labels_or_gates_off_are_refused_before_anything_is_read(
     git(rig.root, "checkout", "-q", "feat/walk")
     monkeypatch.setattr("fr.run.cursors.find_run", _unread)  # nothing of the run is read
     _refused(rig, said)
+
+
+def test_comments_off_refuse_ops_that_need_a_marker_before_any_write(make_rig: Any) -> None:
+    """l-tests-r8: refused with the other checks, not half way through the writes."""
+    rig = make_rig(ops_text(left_out=True))
+    git(rig.root, "checkout", "-q", "main")
+    land_on_main(rig.root, "forge:\n  comments: off\n")
+    git(rig.root, "checkout", "-q", "feat/walk")
+    rig.change_ops(ops_text(WALK))
+    _refused(rig, "run r1 owes ops-pre", "forge.comments: off", "its marker cannot be written")
 
 
 def _unread(*_a: object, **_k: object) -> None:
