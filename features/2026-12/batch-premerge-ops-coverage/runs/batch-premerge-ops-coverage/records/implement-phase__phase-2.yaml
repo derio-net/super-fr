@@ -1,0 +1,37 @@
+schema_version: 16
+run: 2026-12-batch-premerge-ops-coverage
+step: implement-phase
+item: phase/2
+ticket: 136c234120d11559c8330281ab9317d1d92b13ba5a722eba3b0389e3043ebf69
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T2.S3]
+refactor:
+  P2.T1: "New keys, one predicate (`fr.ops.evidence.unbound`) and one digest (`fr.ops.trust.op_text`, which the fingerprint now calls): nothing was left duplicated."
+  P2.T2: "closeout's walk builder moved to `fr.ops.row_walks.walk_item`, which `_row_walks` and the ops commands share; the in-memory fragment writes are `fr.record.apply.acceptance_writes` over the existing `_acceptance_writes`."
+journal:
+  - kind: discovery
+    id: premerge-order-dependent-followup
+    title: The order-dependent debug-resolve test was a load_settings bound at the followup module's first import
+    body: |
+      `fr.run.followup` imported `load_settings` at module level. Phase 1 made `deliver_pr_gate` the first importer of the module in `test_pr_body_after_merge.py`, while that test patched `fr.settings.load_settings`, so the module kept the patch for the rest of the process. The followup now looks it up when `policy` runs.
+    phase: 2
+  - kind: decision
+    id: premerge-proof-head-merge-base
+    title: A proof's head is the merge base of the ops workspace's HEAD and the run's branch, its remote-tracking ref first
+    body: |
+      `fr.ops.binding.pr_head` reads `refs/remotes/origin/<branch>`, else `refs/heads/<branch>`, and takes the merge base with HEAD. For a plan source the run is the one run that emitted the plan (`run_of`); none or several refuse, as does a branch that is not here. Only an op that names rows is bound; any other keeps today's rule.
+    phase: 2
+  - kind: decision
+    id: premerge-walk-evidence
+    title: An op's walk names `ops: <op> (<entry>), …`, and N/A walks no row
+    body: |
+      `fr.ops.row_walks` writes a passing walk once every pre-merge op naming the row is closed as DONE by a record that counts; its evidence lists each op's latest entry, so a walk already written for the same entries is not written twice. A record that closes an op as N/A walks nothing. A failing walk goes only over a passing walk whose evidence starts with `ops: `. The walker of the last closer names the walk: the harness and model a proof or attestation names, else `fr-ops-probe` and `op:<id>`.
+    phase: 2
+  - kind: discovery
+    id: premerge-debug-merged-row
+    title: A debug run under repo amends a merged row only into a fragment it can name
+    body: |
+      The walk of a debug run's row goes in place when the row is pending on the branch. A row merged on the default ref needs an amendment feature, which a debug run under `repo` does not name (no spec), so the walk refuses before the op runs with the record engine's NO_FEATURE message. Under quiet and stealth the branch's own feature takes it.
+    phase: 2
+resolves: []
+evidence: {}
