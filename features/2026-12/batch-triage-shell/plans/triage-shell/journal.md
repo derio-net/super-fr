@@ -815,3 +815,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2346.
 ### l-docs-accuracy-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2347] · resolves l-docs-accuracy-r9: fr-triage SKILL.md tells the reader to set keys in .fr/triage.yaml and .fr/settings.yaml without saying they live on the configuration branch under quiet and stealth
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2347.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r13-resolved-2 created=2026-12-30T05:09:11+00:00 state=open resolves=l-simplicity-r13 tracked_by=https://github.com/derio-net/super-fr/issues/2349 -->
+### l-simplicity-r13-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2349] · resolves l-simplicity-r13: origins._batch_ref builds by hand the link components.batch_href already returns
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2349.
