@@ -5,7 +5,7 @@ draft: false
 tldr: |
   Triage turns a backlog into batches, each one run and one pull request. The wave driver
   is the loop that takes those batches through to merged: it dispatches them in waves up to
-  a cap, merges what you approved, and closes out what landed. What it decides on is written down, so you can stop it and start it again.
+  two limits, merges what you approved, and closes out what landed. What it decides on is written down, so you can stop it and start it again.
 standalone: true
 standalone_style: broadsheet
 covers:
@@ -608,17 +608,20 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     alone: close it. The `fr triage state export` and `import` commands still copy the state
     by hand.
 
-4. **Dispatches what may start.** It counts the batches in flight (dispatched, or with an
-   open pull request) over every batch in the state file. A batch whose pull request is on
-   the waiting list (its wave's gates are not open) takes no slot, so later waves' finished
-   work never starves a batch of the open wave. The planning step and the step that
-   starts sessions read that one count: the plan names the batches that hold a slot, and the
-   second step counts from the plan, never from batch stages. If the second step must still
-   refuse a dispatch the plan ordered, it prints a warning with its own running count, the cap
-   and the batches the plan counted, never a plain hold. While that count is under the cap,
-   it starts the next batch by wave, then merge order, then id. It skips any batch with an
-   `after` that is not met (see above). A landing the queue made frees its slots on the next
-   pass, not in the pass that made it.
+4. **Dispatches what may start.** It starts the next batch by wave, then merge order, then
+   id, while both limits have room (see [Why are there two limits?](#why-are-there-two-limits)).
+   A batch with an `after` that is not met, one a claim or intake holds, and one that waits
+   for a live walk takes no slot: it is reported for that reason first. A pull request on the
+   waiting list (its wave's gates are not open) holds no outstanding slot, so later waves'
+   finished work never starves a batch of the open wave. The planning step and the step that
+   starts sessions count the same way: the plan names who holds each slot, and the second
+   step counts from the plan, adding what this pass started and handed back. A hand-back or
+   a re-home made earlier in the pass takes its worker slot at once, so a start the plan
+   ordered can then read `held` with the worker limit's words. If only the outstanding count
+   disagrees with the plan, it prints a warning with both counts, never a plain hold. A runner
+   that refuses or fails to start a batch is reported with its own words: that batch holds no
+   slot, the next batch may start in the same pass, and the refused one is tried again later.
+   A landing the queue made frees its slots on the next pass, not in the pass that made it.
 5. **Tidies.** The driver closes a finished batch's sessions: its own, its close-out's, and
    each session it started to resolve a conflict. One that is still working or blocked stays
    open until a later pass. It also closes a close-out session that
@@ -760,20 +763,53 @@ level: `the alert command failed for a (escalation), b (reminder): curl exited 2
 When a wait opens, the watch tells the orchestrator at once, again after 5 minutes, and an
 escalation after 15 minutes. It never types into a worker's terminal and never answers a
 form. [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how fr finds the
-orchestrator, when it types, how to label it and how to set the `alert` command. Nothing here
-changes scheduling: a waiting batch keeps its slot.
+orchestrator, when it types, how to label it and how to set the `alert` command. The worker
+limit reads the same sessions: a worker that waits for your answer still holds its slot, and
+one that is idle or done holds none.
 
 On herdr-core the question's text never leaves the session. It is not in the record, the log, a
 notice, the pages or the forge. A Claude cloud session is different: when it is blocked, its
 **Session blocked** row on the Backlog shows the text that the cloud gives. Think of that before
 you publish the pages of a scope with cloud sessions.
 
-## Why is there a cap?
+## Why are there two limits?
 
-`--max-inflight` (default 4) is the most batches that may be in flight, dispatched and
-unmerged, at once. It counts every batch in the scope's state, not only the ones you gave
-this run of `drive`. The cap exists because every in-flight batch is a live agent session
-and an open pull request somebody may have to review; a wave of fifteen would bury you.
+A batch in flight costs two things. Its pull request is work you may have to review. Its
+worker is an agent session that uses the host. These do not grow together: a delivered batch
+waiting for CI, the queue or your approval has a pull request but an idle worker. So the
+driver has two limits, and a batch starts only when both have room.
+
+- **The outstanding limit**, `--max-inflight` (default 4, 3 for the cloud driver's
+  `drive pass`), counts the batches of this drive that are dispatched and not landed. It counts
+  the batches you named, else the default selection. A batch outside them never counts. A
+  gated pull request on the waiting list does not count, and neither does a batch of a repo
+  the driver refuses. A batch of a repo this pass could not read still counts.
+- **The worker limit**, `--max-workers` (default: the same number as `--max-inflight`),
+  counts every active worker of the scope, in this drive or not, once per batch. A worker is
+  active when its runner says it works, or is idle with work in the background; when it waits
+  for your answer or is blocked; when it was started or handed work less than 5 minutes ago
+  (a runner may not list a new session yet); and when fr cannot read its state. A state fr
+  cannot read is never a free slot. A worker that is idle or done with nothing in the
+  background, or gone, holds no slot. A batch that landed or was cancelled is looked at for
+  24 hours, and after that only while its worker still works.
+
+When a limit holds a batch, the line names the limit with its option and number, each batch
+in it with why it counts, and what frees a slot:
+
+```text
+held new: the worker limit (--max-workers 2) is full: a (working), b (waits for your answer); a slot frees when one of them goes idle, finishes or is gone
+```
+
+Each pass that is not quiet ends with both counts, as in `outstanding 3 of 4, workers 2 of
+2`. The driver leaves what it counted in `drive-limits.json` in the state directory, on this
+host only. The Batches page, Next up on the Backlog and `fr triage drive status` show both
+limits from that record, with when it was read. Without one, they say so and use the
+defaults. When a worker goes idle, the next pass starts a held batch, even when nothing
+changed on the forge, unless the quota is below its floor.
+
+fr never stops a worker, closes a session or drops a pull request to free a slot. The
+host's own capacity ledger ([Host capacity](../host-capacity.md)) is a separate count, which
+the driver does not use yet.
 
 ## When does it merge, and what does it refuse?
 

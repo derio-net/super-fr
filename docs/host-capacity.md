@@ -23,6 +23,13 @@ asked again for 15 minutes has left the queue. It joins at the back when it retu
 Nothing reserves in it yet: the Local Router (S4-D) and the wave driver (S4-E) will. Until then
 `fr hosts capacity` shows an empty ledger, and sessions started any other way are not counted.
 
+The wave driver has two limits of its own ([Why are there two
+limits?](explainers/fr-wave-driver.md#why-are-there-two-limits)). `--max-inflight` counts the
+batches one drive has dispatched and not landed. `--max-workers` counts the active workers of
+one scope. Both are counts of one driver, not of the host: two drivers on one host each keep
+their own. The ledger is the one count for the whole host. Until the driver reserves in it, set
+`--max-workers` so that the drivers you run together fit the host.
+
 ## The four limits
 
 A new session starts only when all four allow it. A session that already runs is never touched.

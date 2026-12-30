@@ -307,10 +307,16 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`test_import_direction.py` `_SOFT_POINTS`).
     **The driver, dispatch and adopt live in `fr/triage`, behind one ports object** (2026-11-28
     spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
-    `drive pass` and `batch merge` run, composed of eight section mixins, `wave_driver_{reach,
-    snapshot,landing,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
-    read of a batch's run cursor), each subclassing the `DriverState` protocol so mypy checks it
-    alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
+    `drive pass` and `batch merge` run, composed of nine section mixins, `wave_driver_{reach,
+    snapshot,landing,reads,execute,recovery,queue,archive,slots}.py` (plus `wave_driver_items.py`,
+    the read of a batch's run cursor), each subclassing the `DriverState` protocol so mypy checks
+    it alone. Its two limits (2026-12 spec `batch-worker-capacity`, #2352) are one pure module,
+    `fr/triage/drive_limits.py`: what counts against `--max-inflight` (the drive's selection in
+    flight) and `--max-workers` (every active worker, a state fr cannot read included), their
+    words, the hold line and `drive-limits.json` (0600, host-local); `wave_driver_slots.py` reads
+    the workers through the `observe` port before each plan, counts again before each start
+    from the plan's sets, and writes that record, which the pages and `drive status` read.
+    `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
     and the structural protocols the moved code types against (`RunnerLike` and the session
     copies). `triage_batch_cmd.command_ports()` is the composition root: it fills each field
