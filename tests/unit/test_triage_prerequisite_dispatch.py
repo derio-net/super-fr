@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -19,11 +20,13 @@ import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.gh import GhError
+from fr.ghclient import UnsupportedForgeOperation
+from fr.isolation.requires import Landing, record, required
 from fr.triage import batch_dispatch
 from fr.triage.batch_dispatch import render_brief
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Issue, PullRequest, load_judgements
-from fr.triage.prerequisites import PrerequisiteHoldError, StartProof
+from fr.triage.prerequisites import PrerequisiteHoldError, StartProof, continuing
 from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
@@ -484,3 +487,84 @@ def test_a_forge_error_with_a_token_is_printed_clean(world: Any) -> None:
     assert code == 2, out
     assert "(landing-unread)" in out and secret not in out
     assert "\x1b" not in out and "\u202e" not in out and runner.dispatched == []
+
+
+# ------------------------------------------------- the reissued review (p2-r9, p2-r12, p2-r14)
+
+
+def _events(state: Path, *events: str) -> None:
+    """dep's own events, *events* (YAML flow lines), before any dispatch of this test."""
+    text = (state / "judgements.yaml").read_text()
+    lines = "".join(f"      - {e}\n" for e in events)
+    text = text.replace("    after: [pre]\n", f"    after: [pre]\n    events:\n{lines}", 1)
+    (state / "judgements.yaml").write_text(text)
+
+
+CANCELLED = (
+    f'{{kind: dispatch, at: "2026-12-29T09:00:00Z", runner: fake, handle: h0, branch: {BRANCH}}}',
+    '{kind: cancel, at: "2026-12-29T09:30:00Z", reason: dropped}',
+)
+
+
+def _run_printed(command: str) -> Any:
+    args = shlex.split(command)
+    assert args[0] == "fr"
+    return CliRunner().invoke(app, args[1:])
+
+
+def test_the_printed_edit_frees_a_cancelled_dependent_to_be_dispatched(world: Any) -> None:
+    """p2-r9: a cancelled dependent whose prerequisite's typed obligations can never be read
+    is refused with `batch edit … --no-after`; run as printed, it is accepted, and the next
+    dispatch launches the batch."""
+    state, o, client, runner = world
+    _events(state, *CANCELLED)
+    _land(o, client)
+    real = client.list_issue_comments
+
+    def gitea(repo: str, number: int) -> Any:
+        if number == 10:
+            raise UnsupportedForgeOperation("list_issue_comments", "gitea")
+        return real(repo, number)
+
+    client.list_issue_comments = gitea  # type: ignore[method-assign]
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 2, out
+    [edit] = [c for c in re.findall(r"`([^`]+)`", _flat(out)) if c.startswith("fr triage batch")]
+    assert edit.startswith("fr triage batch edit dep --no-after")
+    result = _run_printed(edit)
+    assert result.exit_code == 0, result.output
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 0, out
+    assert len(runner.dispatched) == 1
+
+
+def test_an_edit_that_removes_a_prerequisite_takes_its_landing_out_of_the_record(
+    world: Any,
+) -> None:
+    """p2-r12: the branch's record names `pre`'s landing and the branch lacks it; once `pre`
+    leaves `after`, dispatch takes the entry out (a local read only), keeps an entry with no
+    label (`--requires`), and launches."""
+    state, o, client, runner = world
+    git(o.clone, "branch", BRANCH, "main")
+    landing = _land(o, client)
+    own = git(o.clone, "rev-parse", "main")  # the branch holds it: an unlabelled entry stays
+    record(o.clone, BRANCH, [Landing(landing, "pre"), Landing(own, "")])
+    text = (state / "judgements.yaml").read_text().replace("    after: [pre]\n", "", 1)
+    (state / "judgements.yaml").write_text(text)
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 0, out
+    assert required(o.clone, BRANCH) == (Landing(own, ""),)
+    assert continuing(o.clone, BRANCH) is None and len(runner.dispatched) == 1
+
+
+def test_an_already_dispatched_batch_is_refused_before_any_proof(world: Any) -> None:
+    """p2-r14: dispatching a live batch again is refused with the old words; no landing hold
+    and no merge steps for a session's branch."""
+    state, o, client, runner = world
+    git(o.clone, "branch", BRANCH, "main")
+    _events(state, CANCELLED[0])
+    _land(o, client)
+    code, out = _dispatch(state, "dep", "--yes")
+    flat = _flat(out)
+    assert code == 2, out
+    assert "a batch is never started twice" in flat and "stale-start" not in flat

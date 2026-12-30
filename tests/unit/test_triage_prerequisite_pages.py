@@ -9,10 +9,13 @@ is cleaned. Throwaway repositories and a fake forge only.
 
 from __future__ import annotations
 
+import json
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
 from fr.triage.approval import DriverVerdicts
@@ -230,3 +233,91 @@ def test_the_driver_pages_reuse_the_obligations_the_pass_read(tmp_path: Path) ->
     proof = read_board(facts, judgements, lambda r: client, lambda r: o.clone, told=told)
     assert proof.proofs["dep"].reason is None
     assert [n for n, _ in client.calls if n == "list_issue_comments"] == []
+
+
+# ------------------------------------------------------ the reissued review (p2-r8 to p2-r17)
+
+
+def _no_comments(client: FakeGhClient) -> None:
+    def gitea(repo: str, number: int) -> Any:
+        raise UnsupportedForgeOperation("list_issue_comments", "gitea")
+
+    client.list_issue_comments = gitea  # type: ignore[method-assign]
+
+
+def test_the_card_of_a_dependent_the_gate_holds_waits_with_the_reason(tmp_path: Path) -> None:
+    """p2-r8: the Batches card of a dependent whose prerequisite's typed obligations are
+    unread is in the waiting column and says why and the way out, never "queued"."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+    _no_comments(client)
+    reads = _reads(o, client, judgements, facts)
+    board = build_board(facts, judgements, {}, reads=reads)
+    card = _card(board, "dep")
+    [column] = [col for col in board.columns if card in col.cards]
+    assert column.key == "waiting"
+    assert "cannot list a PR's comments" in card.hint and "fr triage batch edit dep" in card.hint
+
+
+@pytest.mark.parametrize("call", ["pr_view", "list_issue_comments"])
+def test_a_forge_answer_that_is_not_json_is_unread_and_the_page_is_written(
+    tmp_path: Path, call: str
+) -> None:
+    """p2-r11: any failure of the two forge reads is that batch's unread answer."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+
+    def garbled(repo: str, number: int) -> Any:
+        return json.loads("<html>a proxy's error page</html>")
+
+    setattr(client, call, garbled)
+    proof = _reads(o, client, judgements, facts).proofs["dep"]
+    assert proof.reason is not None
+
+
+def test_the_pages_print_commands_with_their_own_scope_arguments(tmp_path: Path) -> None:
+    """p2-r15: the page's own `--dir` is on every command its proofs and its gate print."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+    _no_comments(client)
+    args = ("--repo", REPO, "--dir", str(tmp_path / "state"))
+    reads = read_board(facts, judgements, lambda r: client, lambda r: o.clone, scope_args=args)
+    [row] = [r for r in next_up(facts, judgements, reads=reads) if r.ref == "dep"]
+    assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in row.reason
+
+
+def test_with_origin_head_unset_the_page_contacts_no_origin_and_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    """p2-r16: no `origin/HEAD`: the page names no default branch, runs no `set-head`, and the
+    dependent reads as not checked here."""
+    o, landing = _landed(tmp_path)
+    git(o.clone, "remote", "set-head", "origin", "--delete")
+    facts, judgements = _world()
+    before = _state(o)
+    reads = _reads(o, _client(landing), judgements, facts)
+    assert _state(o) == before and "dep" not in reads.proofs
+    [row] = [r for r in next_up(facts, judgements, reads=reads) if r.ref == "dep"]
+    assert row.reason == NOT_CHECKED
+
+
+def test_a_failed_merged_pr_read_is_asked_once_per_render(tmp_path: Path) -> None:
+    """p2-r17: four dependents of one PR whose view fails: one view in the render."""
+    o, landing = _landed(tmp_path)
+    more = [{"id": f"dep{i}", "title": "d", "ids": [f"demo#{i}"], "after": ["pre"], "wave": 1}
+            for i in (4, 5, 7)]  # fmt: skip
+    facts, judgements = _world(*more)
+    client = _client(landing)
+    calls: list[int] = []
+
+    def missing(repo: str, number: int) -> Any:
+        calls.append(number)
+        raise GhError("HTTP 404: Not Found")
+
+    client.pr_view = missing  # type: ignore[method-assign]
+    reads = _reads(o, client, judgements, facts)
+    assert all(reads.proofs[d].hold is not None for d in ("dep", "dep4", "dep5", "dep7"))
+    assert calls == [10]

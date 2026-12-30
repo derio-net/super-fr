@@ -1914,6 +1914,7 @@ def test_a_proof_lost_at_dispatch_holds_the_batch_and_the_pass_goes_on(
     assert code != 2, out
     flat = " ".join(out.split())
     assert "held: prerequisite b1 is not proven (not-landed)" in flat, out
+    assert "in flight 1 (1 unknown), merged 1, pending 1," in flat, out  # b2 is not in flight
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b3"]
     assert _events(tmp_path, "b2") == []
 

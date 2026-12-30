@@ -459,3 +459,20 @@ def test_the_record_is_written_before_the_workspace_is_entered(
     assert code == 1, out
     assert "stopped at the enter step" in out
     assert required(clone, NEW) == (Landing(_git(clone, "rev-parse", "origin/main"), "pre"),)
+
+
+def test_a_removed_prerequisites_landing_leaves_the_record_when_after_is_empty(
+    world: Any,
+) -> None:
+    """p2-r12: the batch waits for nothing now; its branch's record still names the landing
+    of `pre`, a batch it waited for: adopting from the default branch takes it out."""
+    from fr.isolation.requires import Landing, record, required
+
+    tmp_path, gh, runner, clone = world
+    with (tmp_path / "judgements.yaml").open("a", encoding="utf-8") as out:
+        out.write('  - id: pre\n    title: Pre\n    ids: ["super-fr#420"]\n')
+    sha = _git(clone, "rev-parse", "origin/main")
+    record(clone, NEW, [Landing("b" * 40, "pre")])
+    code, out = _adopt(tmp_path, *_main_args("--yes", "--no-hold"))
+    assert code == 0, out
+    assert required(clone, NEW) == () and sha

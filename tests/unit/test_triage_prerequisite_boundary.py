@@ -17,13 +17,21 @@ from typing import Any
 
 import pytest
 from fr.commands import triage_batch_cmd
+from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
 from fr.isolation.requires import Landing, record
-from fr.triage import prerequisites
+from fr.triage import prerequisites, wave_driver_execute
 from fr.triage.batch_drive import drive_pass
+from fr.triage.batch_drive_types import Action
 from fr.triage.gitseam import Checkout
 from fr.triage.model import Batch, Facts, Issue, Judgements, PullRequest
-from fr.triage.prerequisites import adopt_proof, dependency_gate
+from fr.triage.prerequisites import (
+    PrerequisiteHoldError,
+    adopt_proof,
+    command_reads,
+    dependency_gate,
+    prove,
+)
 from fr.triage.views import drive_snapshot
 
 from tests.unit.test_triage_batch_drive_restart import RestartingRunner
@@ -229,3 +237,81 @@ def test_the_gate_reason_is_clean_where_it_is_made() -> None:
                            {"pre": (label,)}, {"pre": ""})  # fmt: skip
     assert gate is not None and gate[0] == "waiting" and "Ops-Post" in gate[1]
     assert "\x1b" not in gate[1] and "\u202e" not in gate[1]
+
+
+# ------------------------------------------------------ the reissued review (p2-r11, p2-r17)
+
+
+def test_a_forge_answer_that_is_not_json_holds_its_dependent_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r11: a merged PR's view that raises `ValueError` (JSON the forge garbled) holds the
+    dependent; the pass goes on and starts an unrelated batch."""
+    o = origin(tmp_path)
+    forge = Forge()
+    forge.merged(REPO, 1, "f" * 40)
+    forge.error = ValueError("Expecting value: line 1 column 1 (char 0)")
+    driver = _driver(tmp_path, monkeypatch, forge, {REPO: o.clone})
+    world_ = facts((REPO, 1, "pre"), open_=(2, 3))
+    batches = [merged("pre", 1), batch("dep", 2, after=["pre"], wave=1), batch("free", 3, wave=1)]
+    acts = _pass(driver, world_, batches)
+    assert acts["free"][0] == "dispatch" and acts["dep"][0] == "held"
+    assert "(landing-unread)" in acts["dep"][1]
+
+
+def test_a_failed_merged_pr_read_is_asked_once_per_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r17: three dependents of one PR whose view fails: one view in the pass; the next
+    pass asks again."""
+    o = origin(tmp_path)
+    forge = Forge()
+    forge.merged(REPO, 1, "f" * 40)
+    forge.error = GhError("HTTP 404: Not Found")
+    driver = _driver(tmp_path, monkeypatch, forge, {REPO: o.clone})
+    world_ = facts((REPO, 1, "pre"), open_=(2, 3, 4))
+    batches = [merged("pre", 1), *(batch(f"d{n}", n, after=["pre"], wave=1) for n in (2, 3, 4))]
+    _pass(driver, world_, batches)
+    assert forge.calls == [(REPO, 1)]
+    _pass(driver, world_, batches)
+    assert forge.calls == [(REPO, 1), (REPO, 1)]
+
+
+def test_the_driver_proves_a_cross_repository_dependent_in_its_own_clones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r13: the dispatch the driver makes reads the other repository's landing in the
+    driver's clone of it, so it can launch there (a command reads only its own clone)."""
+    o, other = origin(tmp_path), origin(tmp_path, "other")
+    _, landing = other.land("feat/batch-pre")
+    forge = Forge()
+    forge.merged(OTHER, 1, landing)
+    driver = _driver(tmp_path, monkeypatch, forge, {REPO: o.clone, OTHER: other.clone})
+    world_ = facts((OTHER, 1, "pre"), open_=(2,))
+    batches = [merged("pre", 1, repo="other"), batch("dep", 2, after=["pre"], wave=1)]
+    data = {**_judgements(*batches).model_dump(mode="json", by_alias=True, exclude_defaults=True),
+            "schema": 21}  # fmt: skip
+    (tmp_path / "state" / "judgements.yaml").write_text(json.dumps(data))
+    proofs: list[Any] = []
+
+    def dispatching(target: Path, facts_: Facts, judgements: Any, dep: Batch, **kw: Any) -> None:
+        reads = command_reads(
+            dep,
+            judgements.batches,
+            facts_,
+            checkout=Checkout(o.clone),
+            repo=REPO,
+            client_for=lambda r: forge,
+            local=True,
+            scope=(),
+            view=kw.get("views"),
+            clone=kw.get("clones"),
+        )  # fmt: skip: the reads `dispatch_batch` assembles from what the driver gives it
+        proofs.append(prove(dep, judgements.batches, facts_, reads))
+        raise PrerequisiteHoldError(dep.id, "stopped before the claims")
+
+    monkeypatch.setattr(wave_driver_execute, "dispatch_batch", dispatching)
+    driver._label_seen, driver._unstarted = set(), set()  # what a pass starts with
+    driver._act(Action("dispatch", "dep", ""), world_, 0)
+    [proof] = proofs
+    assert proof.reason is None and proof.elsewhere == ((OTHER, Landing(landing, "pre")),)

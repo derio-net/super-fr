@@ -286,3 +286,39 @@ def test_a_waiver_is_stamped_no_earlier_than_the_prerequisites_last_move(
     assert result.exit_code == 0, result.output
     [after] = [x for x in load_judgements(state / "judgements.yaml").batches if x.id == "b"]
     assert dependency_state(after, "a", [a, after], facts(open_=(1, 2))) == "satisfied"
+
+
+def test_a_removed_prerequisites_recorded_landing_leaves_the_record(tmp_path: Path) -> None:
+    """p2-r12: `b` waits for `c` now; its branch's record still names the landing of `a`,
+    which it no longer waits for, and lacks it: the proof takes it out instead of holding."""
+    o = origin(tmp_path)
+    gone = "e" * 40  # a's landing, which b's branch lacks
+    _, landing = o.land("feat/batch-c")
+    forge = Forge()
+    forge.merged(REPO, 3, landing)
+    git(o.clone, "fetch", "-q", "origin")
+    git(o.clone, "branch", "feat/batch-b", "origin/main")
+    record(o.clone, "feat/batch-b", [Landing(gone, "a")])
+    world = facts((REPO, 1, "a"), (REPO, 3, "c"), open_=(2,))
+    b = batch("b", 2, after=["c"])
+    proof = proof_of(b, [merged("a", 1), merged("c", 3)], world, forge, {REPO: o})
+    assert proof.hold is None and proof.dropped == (Landing(gone, "a"),)
+
+
+def test_with_origin_head_unset_continuing_gives_the_steps_in_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r16: the session check names no default branch it cannot read locally, and asks
+    origin nothing."""
+    o = origin(tmp_path)
+    git(o.clone, "branch", "feat/batch-b")
+    _, landing = o.land("feat/batch-a")
+    record(o.clone, "feat/batch-b", [Landing(landing, "a")])
+    git(o.clone, "remote", "set-head", "origin", "--delete")
+
+    def network(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("origin contacted")
+
+    monkeypatch.setattr(requires, "run_network", network)
+    why = continuing(o.clone, "feat/batch-b")
+    assert why is not None and "origin/HEAD is not set" in why
