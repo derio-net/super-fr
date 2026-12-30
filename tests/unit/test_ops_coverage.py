@@ -78,7 +78,13 @@ def test_a_repo_authored_operator_strategy_is_owed(tmp_path: Path) -> None:
     )
     rows = [_row("lab", verify="lab-walk", harnesses=["claude-code"])]
     (owed,) = owed_rows(rows, SpecVerification(tmp_path))
-    assert owed == OwedRow("lab", "lab-walk", ("claude-code",), walked=False)
+    assert (owed.id, owed.strategy, owed.harnesses, owed.walked) == (
+        "lab",
+        "lab-walk",
+        ("claude-code",),
+        False,
+    )
+    assert owed.acceptance == "lab holds"
 
 
 def test_an_unresolvable_strategy_is_left_to_its_own_check(tmp_path: Path) -> None:

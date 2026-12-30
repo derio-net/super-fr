@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from fr.ops.load import LoadedOp, OpsConfig, OpSet
     from fr.ops.record_commit import Recording
     from fr.ops.source import OpsSource
+    from fr.run.model import RunState
 
 ops_app = typer.Typer(
     help="Manual operations of a plan: check, apply, attest, prove.",
@@ -51,33 +52,68 @@ def _refuse(message: str, verb: str = "status") -> NoReturn:
     raise typer.Exit(code=2)
 
 
-def plan_of_current_branch(repo_root: Path) -> Path | None:
-    """The plan dir recorded by the run whose `branch` is the one checked out
-    here; `None` when there is no such run, or the runs disagree. One that is not in the
-    checkout raises `AcceptanceError`."""
-    from fr.artifacts.emitted import inside
+def _branch_runs(repo_root: Path) -> list[RunState]:
+    """The readable runs whose `branch` is the one checked out here."""
     from fr.artifacts.layout import layout_for
     from fr.run.adopt import current_branch
     from fr.run.model import RunStateError, parse_run_state
 
     branch = current_branch(repo_root)
     if branch is None:
-        return None
-    plans: set[str] = set()
+        return []
+    found: list[RunState] = []
     for path in layout_for(repo_root, read_only=True).held("run").values():
         try:
             state = parse_run_state(path.read_text())
         except RunStateError, OSError:
             continue
-        if state.branch != branch:
-            continue
-        plans |= {
-            r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted
-        }
+        if state.branch == branch:
+            found.append(state)
+    return found
+
+
+def plan_of_current_branch(repo_root: Path) -> Path | None:
+    """The plan dir recorded by the run whose `branch` is the one checked out
+    here; `None` when there is no such run, or the runs disagree. One that is not in the
+    checkout raises `AcceptanceError`."""
+    from fr.artifacts.emitted import inside
+    from fr.artifacts.layout import layout_for
+
+    plans = {
+        r.emitted["plan"]
+        for state in _branch_runs(repo_root)
+        for r in state.steps.values()
+        if r.emitted and "plan" in r.emitted
+    }
     if len(plans) != 1:
         return None
     rel = plans.pop()
     return inside(layout_for(repo_root), rel, f"the plan {rel} of this branch's run")
+
+
+def _walk_stubs(
+    root: Path, spec_rel: str, plan_dir: Path, taken: set[str]
+) -> list[dict[str, object]]:
+    """`fr ops stub`'s `walk-<row-id>` ops (spec 2026-12-batch-premerge-ops-coverage R9): one
+    per row of the plan's spec a person walks before the merge that no op names, with the
+    walk's commands for this branch and its run. `CoverageError` naming an unreadable input."""
+    from fr.ops.coverage import OwedRow, plan_coverage
+    from fr.ops.stub import propose_walks, walk_commands
+    from fr.run.adopt import current_branch
+    from fr.verification.resolve import resolve_strategy
+
+    found = plan_coverage(root, spec_rel, plan_dir)
+    if found is None:
+        return []
+    runs = {state.run for state in _branch_runs(root)}
+    run = runs.pop() if len(runs) == 1 else "<run-id>"
+    branch = current_branch(root) or "<branch>"
+
+    def commands(row: OwedRow) -> list[str]:
+        manifest = resolve_strategy(row.strategy, root)
+        return walk_commands(manifest, row.id, row.scenario, run, branch)
+
+    return propose_walks(found.missing, taken, commands)
 
 
 def render_text(rows: list[dict[str, object]], *, explain: bool) -> str:
@@ -833,14 +869,15 @@ def stub(
     run: Annotated[str | None, typer.Option("--run", help="Preview a debug fix checklist.")] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Write ops.yaml and the spec edits.")] = False,
 ) -> None:
-    """Propose an op stub per ops-post command step of a plan's spec, or with --run
-    preview a planless fix's checklist.
+    """Propose an op stub per ops-post command step of a plan's spec and per acceptance row a
+    person walks before the merge that no op names, or with --run preview a planless fix's
+    checklist.
 
     With --plan: prints the stubs and the `(op: step-<n>)` pointers and writes nothing;
     `--yes` writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
-    stub's `check:` is `TODO`: replace it with a real probe (R11). With --run: a read-only
-    checklist of the debug run's cause and fixed findings, for its `followup` declaration;
-    it takes neither --plan nor --yes."""
+    stub's `check:` is `TODO`: replace it with a real probe (R11), or with `proof` for a walk a
+    person proves. With --run: a read-only checklist of the debug run's cause, fixed findings
+    and uncovered rows, for its `followup` declaration; it takes neither --plan nor --yes."""
     import yaml
 
     from fr.ops.load import OPS_FILE, OpsLoadError, load_ops, ops_none
@@ -878,10 +915,16 @@ def stub(
             source=parsed.spec_path,
         )
         new_spec = apply_edits(spec_text, edits)
+        new_ops += _walk_stubs(
+            root, parsed.spec_path, plan_dir, existing | {str(o["id"]) for o in new_ops}
+        )
     except (StubError, OpsLoadError, ValueError, OSError, TestPlanHeadingError) as e:
-        _refuse(str(e), "stub")
+        _refuse(str(e), "stub")  # a `CoverageError` too: it names the read that failed
     if not new_ops:
-        typer.echo("fr ops stub: no ops-post command step without an op pointer")
+        typer.echo(
+            "fr ops stub: no ops-post command step without an op pointer, and no pre-merge "
+            "row without an op"
+        )
         return
     ops_path = plan_dir / OPS_FILE
     try:

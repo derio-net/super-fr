@@ -5,6 +5,7 @@ spec-review warning, the `debug` resolve and `deliver`."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -132,6 +133,26 @@ def test_deliver_refuses_an_unreadable_input_naming_it(repo: Path) -> None:
     assert "cannot be checked" in said and "ops" in said
 
 
+def test_the_pr_body_lists_a_debug_runs_rows(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.ops.coverage import OwedRow
+    from fr.record.pr_body import _pre_merge_rows
+
+    rows = [OwedRow("live", "client-live", acceptance="it walks"), OwedRow("lab", "prerelease")]
+    monkeypatch.setattr("fr.ops.coverage.feature_rows", lambda root: rows)
+    followup = (
+        FOLLOWUP.replace(
+            "tester:",
+            "ops:\n- {id: walk-live, summary: s, phase: pre-merge, check: proof,"
+            " rows: [live]}\ntester:",
+        )
+        + "rows_without_op: {lab: no lab here}\n"
+    )
+    live, lab = _pre_merge_rows(repo, _debug(repo, followup))
+    assert "`live` (client-live) — it walks" in live and "`walk-live`" in live
+    assert "fr ops gate --run d1 --gate ops-pre" in live
+    assert "not walked before this merge: no lab here" in lab
+
+
 def test_spec_review_warns_of_rows_that_will_need_ops(repo: Path) -> None:
     from fr.run.deliver import warn_premerge_rows
 
@@ -147,14 +168,15 @@ def test_spec_review_warns_of_rows_that_will_need_ops(repo: Path) -> None:
 # --- the debug resolve: refused before anything is written (R7) ---------------------------
 
 
-def test_the_debug_resolve_refuses_an_uncovered_row_and_writes_nothing(
+def debug_at_its_step(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from fr.artifacts.layout import layout_for, repo_rel
+) -> tuple[Path, Any, Path, dict[str, Any]]:
+    """A debug run `r` at its `debug` step, its record written and not resolved, whose feature
+    adds the `client-live` row `live`: `(root, cli, record path, record fields)`."""
+    from fr.artifacts.layout import repo_rel
     from fr.journal.model import append_journal_entry
     from fr.ops.coverage import OwedRow
     from fr.record.model import RECORD_SCHEMA_VERSION, record_path
-    from fr.run.followup import declaration_path
 
     from tests.unit.shipped_env import defaults_root
     from tests.unit.test_fr_debugging_shape import _entry
@@ -185,6 +207,16 @@ def test_the_debug_resolve_refuses_an_uncovered_row_and_writes_nothing(
     path = record_path(root, "r", "debug")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(fields))
+    return root, cli, path, fields
+
+
+def test_the_debug_resolve_refuses_an_uncovered_row_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.layout import layout_for
+    from fr.run.followup import declaration_path
+
+    root, cli, path, fields = debug_at_its_step(tmp_path, monkeypatch)
     refused = cli("run", "resolve", "r", "--step", "debug", "--record", str(path))
     assert refused.exit_code == 2, refused.output
     assert "`live` (client-live)" in refused.output and "fr ops stub --run r" in refused.output

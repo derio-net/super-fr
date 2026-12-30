@@ -41,12 +41,14 @@ class CoverageError(ValueError):
 @dataclass(frozen=True)
 class OwedRow:
     """A row a person walks before the merge: its id, its effective strategy, the harnesses it
-    names, and whether it is walked already."""
+    names, whether it is walked already, its scenario and what it accepts."""
 
     id: str
     strategy: str
     harnesses: tuple[str, ...] = ()
     walked: bool = False
+    scenario: str | None = None
+    acceptance: str = ""
 
 
 @dataclass(frozen=True)
@@ -85,7 +87,9 @@ def owed_rows(rows: Iterable[Row], verification: SpecVerification) -> list[OwedR
         except StrategyError:
             continue
         if manifest.when == "pre-merge" and manifest.driver == "operator":
-            out.append(OwedRow(row.id, name, tuple(row.harnesses), row.status == WALKED))
+            walked = row.status == WALKED
+            harnesses = tuple(row.harnesses)
+            out.append(OwedRow(row.id, name, harnesses, walked, row.scenario, row.acceptance))
     return out
 
 
@@ -198,12 +202,15 @@ def _off(repo_root: Path) -> bool:
 
 
 def _spec_rows(repo_root: Path, spec_rel: str, shape_default: str | None) -> list[OwedRow]:
+    from fr.acceptance.fold import has_fragments
     from fr.acceptance.model import AcceptanceError
     from fr.requirements import load_spec_matrix, rows_citing
     from fr.verification.rows import spec_verification
     from fr.verification.spec_section import SectionError
 
     try:
+        if not has_fragments(repo_root):
+            return []  # a repo with no acceptance rows has none to walk
         matrix, spec_ref = load_spec_matrix(repo_root, spec_rel)
         verification = spec_verification(repo_root, spec_rel, shape_default)
     except (AcceptanceError, SectionError, OSError) as exc:
@@ -253,6 +260,19 @@ def feature_rows(repo_root: Path) -> list[OwedRow]:
     except (AcceptanceError, SettingsError, OSError) as exc:
         raise CoverageError(f"cannot read the acceptance rows of this branch: {exc}") from exc
     return owed_rows(rows, SpecVerification(repo_root))
+
+
+def uncovered_feature_rows(repo_root: Path, declaration: Followup | None) -> tuple[OwedRow, ...]:
+    """The rows of a debug run's feature that *declaration* (None before it is written) neither
+    proves nor leaves out: what `fr ops stub --run` lists. None of them under R8."""
+    if _off(repo_root):
+        return ()
+    if declaration is None:
+        return coverage(feature_rows(repo_root), (), {}, None).missing
+    found = coverage(
+        feature_rows(repo_root), declaration.ops, declaration.rows_without_op, declaration.none
+    )
+    return found.missing
 
 
 def debug_coverage(repo_root: Path, run: str, declaration: Followup) -> Coverage | None:

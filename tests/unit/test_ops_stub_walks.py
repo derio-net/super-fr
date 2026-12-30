@@ -1,0 +1,162 @@
+"""`fr ops stub` proposes the op a pre-merge row is walked by (spec
+2026-12-batch-premerge-ops-coverage R9): `walk-<row-id>`, `phase: pre-merge`, `rows:`, the
+walk's commands and `check: TODO`, which self-review refuses until a person has read the
+commands. With `--run` it lists a debug run's uncovered rows and writes nothing."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.cli import app
+from fr.ops.coverage import OwedRow
+from fr.ops.model import TODO_CHECK
+from fr.ops.stub import propose_walks, walk_commands
+from fr.verification.resolve import resolve_strategy
+from typer.testing import CliRunner
+
+from tests.unit.acceptance_helpers import write_matrix_fragments
+from tests.unit.test_plan_acceptance_links import _create_plan, _repo
+
+runner = CliRunner()
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md"
+
+
+def test_one_walk_stub_per_row_with_its_commands_and_the_todo_check() -> None:
+    rows = [OwedRow("live", "prerelease"), OwedRow("client", "client-live")]
+    ops = propose_walks(rows, set(), lambda r: [f"walk {r.id}"])
+    assert ops == [
+        {
+            "id": f"walk-{r.id}",
+            "summary": f"Walk the acceptance row {r.id} ({r.strategy}) before the merge",
+            "phase": "pre-merge",
+            "rows": [r.id],
+            "commands": [f"walk {r.id}"],
+            "check": TODO_CHECK,
+        }
+        for r in rows
+    ]
+
+
+def test_a_declared_id_is_left_alone() -> None:
+    rows = [OwedRow("live", "prerelease"), OwedRow("client", "client-live")]
+    ops = propose_walks(rows, {"walk-live"}, lambda r: [])
+    assert [o["id"] for o in ops] == ["walk-client"]
+
+
+def test_a_row_id_an_op_id_cannot_spell_is_made_one() -> None:
+    (op,) = propose_walks([OwedRow("a/b c", "prerelease")], set(), lambda r: [])
+    assert op["id"] == "walk-a-b-c" and op["rows"] == ["a/b c"]
+
+
+def test_a_walk_runs_through_fr_verification_walk() -> None:
+    manifest = resolve_strategy("client-live", None)
+    (command,) = walk_commands(manifest, "client", "scenarios/c.sh", "r1", "feat/x")
+    assert command == (
+        "fr verification walk --run r1 --model <model> --strategy client-live "
+        "--client <client-repo> --row client"
+    )
+
+
+def test_a_prerelease_walk_cuts_the_rc_and_runs_as_written(tmp_path: Path) -> None:
+    """`walk` refuses a `source: prerelease` strategy, so the op carries the route: cut the
+    rc, install it into a throwaway prefix through the repo's contract, run the scenario in
+    the client repo. It runs as written once its two `<…>` placeholders are filled."""
+    from tests.unit.test_verification_walk import INSTALL
+
+    root = tmp_path / "repo"
+    (root / ".fr").mkdir(parents=True)
+    (root / ".fr" / "candidate-install").write_text(INSTALL)
+    (root / ".fr" / "candidate-install").chmod(0o755)
+    (root / "scenarios").mkdir()
+    (root / "scenarios" / "pr.sh").write_text(
+        '#!/bin/sh\necho "scenario ran in $(pwd) with $(fakefr --version)"\n'
+    )
+    manifest = resolve_strategy("prerelease", None)
+    cut, route = walk_commands(manifest, "pr", "scenarios/pr.sh", "r1", "b")
+    assert cut == "fr verification prerelease --branch b"
+    client = tmp_path / "client"
+    client.mkdir()
+    command = route.replace("<source>", str(root)).replace("<client-repo>", str(client))
+    out = subprocess.run(
+        ["sh", "-c", command], cwd=root, capture_output=True, text=True, check=True
+    ).stdout
+    assert f"scenario ran in {client.resolve()} with fakefr 1.2.3" in out
+
+
+# --- the command -------------------------------------------------------------------------
+
+
+def _plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ops: str | None = None) -> Path:
+    root = _repo(tmp_path, matrix=True)
+    row = (
+        "  - id: live\n    capability: Cap\n    acceptance: live\n"
+        f'    origin: ["own:{SPEC_REL}#R1"]\n    status: walk-owed\n'
+        "    verify: client-live\n    scenario: scenarios/live.sh\n"
+    )
+    write_matrix_fragments(root, "schema_version: 4\norg: derio-net\nrepo: own\nrows:\n" + row)
+    (root / SPEC_REL).write_text(
+        "# Toy\n\n## Requirements\n\nR1. x\n\n"
+        "## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
+    )
+    plan_dir = _create_plan(root)
+    if ops is not None:
+        (plan_dir / "ops.yaml").write_text(ops)
+    monkeypatch.chdir(root)
+    return plan_dir
+
+
+def _stub(plan_dir: Path, *extra: str):  # type: ignore[no-untyped-def]
+    rel = plan_dir.relative_to(Path.cwd().resolve()) if plan_dir.is_absolute() else plan_dir
+    return runner.invoke(app, ["ops", "stub", "--plan", str(rel), *extra])
+
+
+def test_the_stub_previews_the_walk_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan_dir = _plan(tmp_path, monkeypatch)
+    shown = _stub(plan_dir.resolve())
+    assert shown.exit_code == 0, shown.output
+    assert "walk-live" in shown.output and "rows:" in shown.output
+    assert "fr verification walk" in shown.output and "check: TODO" in shown.output
+    assert "nothing written" in shown.output
+    assert not (plan_dir / "ops.yaml").exists()
+
+
+def test_the_stub_appends_keeping_every_byte_then_self_review_refuses_the_todo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.parser import parse as parse_plan
+    from fr.plan_ops import self_review
+
+    before = (
+        "schema_version: 4\n# kept as written\nops:\n"
+        "  - {id: other, summary: Another op, phase: pre-merge, check: proof}\n"
+    )
+    plan_dir = _plan(tmp_path, monkeypatch, before)
+    written = _stub(plan_dir.resolve(), "--yes")
+    assert written.exit_code == 0, written.output
+    text = (plan_dir / "ops.yaml").read_text()
+    assert text.startswith(before)
+    (op,) = [o for o in yaml.safe_load(text)["ops"] if o["id"] == "walk-live"]
+    assert op["rows"] == ["live"] and op["check"] == TODO_CHECK and op["phase"] == "pre-merge"
+    errors = [i.message for i in self_review(parse_plan(plan_dir)) if i.severity == "error"]
+    assert any("walk-live" in e and TODO_CHECK in e for e in errors), errors
+    assert not any("pre-merge rows with no op" in e for e in errors), errors
+    again = _stub(plan_dir.resolve(), "--yes")  # covered now: nothing more to propose
+    assert again.exit_code == 0 and (plan_dir / "ops.yaml").read_text() == text
+
+
+def test_the_debug_checklist_lists_the_uncovered_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_premerge_refusals import debug_at_its_step
+
+    root, cli, _, _ = debug_at_its_step(tmp_path, monkeypatch)
+    shown = cli("ops", "stub", "--run", "r")
+    assert shown.exit_code == 0, shown.output
+    assert "live (client-live)" in shown.output and "rows_without_op" in shown.output
+    assert "walk-live" in shown.output
