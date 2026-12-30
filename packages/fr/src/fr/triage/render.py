@@ -780,8 +780,18 @@ def _masthead(
 def epic_order_warning(warnings: Sequence[UnmetNeed]) -> str:
     if not warnings:
         return ""
+    unjudged = (
+        "has a prerequisite in another chart that cannot be judged from the index "
+        "(the chart is not published, the child has no issue yet, "
+        "or its issue's state cannot be read)"
+    )
     items = "".join(
-        f"<li>{esc(str(w.member))} needs {esc(', '.join(map(str, w.needs)))} still open</li>"
+        f"<li>{esc(str(w.member))} "
+        + " and ".join(
+            ([f"needs {esc(', '.join(map(str, w.needs)))} still open"] if w.needs else [])
+            + ([unjudged] if w.unjudged else [])
+        )
+        + "</li>"
         for w in warnings
     )
     return (
@@ -1141,6 +1151,8 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
             state = f"{opened} open"
             if unknown:
                 state += f", {unknown} unknown"
+            if members.awaiting_design:
+                state = "awaiting design"
         rows.append(
             f'<tr data-feature="{esc(f.title)}"><td>{f.rank}</td><td>{esc(f.title)}</td>'
             f'<td class="mono">{keys}</td><td>{inline(f.why, linker)}</td>'

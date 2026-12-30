@@ -29,6 +29,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PrivateAttr,
+    StrictBool,
     StrictInt,
     ValidationError,
     field_validator,
@@ -141,7 +142,11 @@ from fr.triage.stage import Stage, derive_stage
 # `Facts.passed_cut`; a file
 # below 27 reads a merged batch PR's pass label as not judged, so its gate is unknown, and no
 # pass-label list as cut, until the next collect.
-FACTS_SCHEMA: Final[int] = 27
+# 28 adds (2026-12-batch-epic-relationships R10) `EpicIndex.links`, the relationships an epic
+# index discloses: `to_json` dumps it, `[]` included, which a closed-world schema-27 reader
+# rejects; a file below 28 reads it as `[]`, so no prerequisite in another chart warns until
+# the next collect, and one below 28 that holds links is refused.
+FACTS_SCHEMA: Final[int] = 28
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 20 adds an approval's `fragment`, the digest of the PR's change fragment on `fr` when it was
 # recorded, and `voided_by: fragment` on a void the change fragment caused, both on a batch's
@@ -532,15 +537,28 @@ class EpicSubFeature(_Strict):
     needs: list[str]
 
 
+class EpicLink(_Strict):
+    """One relationship as the index discloses it (`fr.epic.index.LinkData`)."""
+
+    id: str
+    kind: str
+    from_: str | None = Field(alias="from")
+    binding: StrictBool
+    epic: str | None
+    child: str | None
+    issue: str | None
+
+
 class EpicIndex(_Strict):
     # A grant can admit this author's index for one pass, never for saved facts.
     _owner_only: bool = PrivateAttr(default=False)
     slug: str
     sub_features: list[EpicSubFeature]
+    links: list[EpicLink] = []
 
     @model_validator(mode="after")
     def _valid_index(self) -> EpicIndex:
-        index_data(self.model_dump(), self.slug)
+        index_data(self.model_dump(by_alias=True), self.slug, facts=True)
         return self
 
 
@@ -1137,6 +1155,12 @@ class Facts(_Strict):
             self.other_parents or self.epics or any(i.native is not None for i in self.issues)
         ):
             raise ValueError("epic relationships need facts schema 26")
+        return self
+
+    @model_validator(mode="after")
+    def _links_need_schema_28(self) -> Facts:
+        if self.schema_ < 28 and any(index.links for index in self.epics.values()):
+            raise ValueError("epic index links need facts schema 28")
         return self
 
     @model_validator(mode="after")

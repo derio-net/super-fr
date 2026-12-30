@@ -138,3 +138,124 @@ def test_needs_cycle_finds_a_cycle_and_none_without_one() -> None:
         "S4",
         "S2",
     )
+
+
+def test_a_chart_without_the_relationships_table_has_none() -> None:
+    epic = parse_epic(EXAMPLE)
+    assert epic.relationships == ()
+    assert "Relationships" not in SECTIONS, "the table is optional"
+
+
+def test_the_relationships_table_parses_to_rows_with_their_lines() -> None:
+    from fr.epic.model import Relationship
+
+    from tests.unit.epic_helpers import EPIC, charted
+
+    text = charted(EPIC)
+    epic = parse_epic(text)
+    assert epic.relationships == (
+        Relationship("L1", "part-of", None, "epic:ops", "The overview explains the split.", None),
+        Relationship(
+            "L2", "needs", "S2", "epic:observe#S2", "Reads its observation contract.", "D1"
+        ),
+        Relationship("L3", "related", None, "#1730", "Existing owner.", None),
+    )
+    lines = text.splitlines()
+    assert lines[epic.relationships[1].line - 1].startswith("| L2 ")
+    assert epic.section_order[-2:] == ("Relationships", "Non-goals")
+
+
+def test_a_second_relationships_section_is_refused_naming_its_line() -> None:
+    from tests.unit.epic_helpers import EPIC, charted
+
+    text = charted(EPIC)
+    again = (
+        "## Relationships\n| ID | Kind | From | To | Why | Decision |\n"
+        "|----|------|------|----|-----|----------|\n\n"
+    )
+    text = text.replace("## Non-goals", again + "## Non-goals")
+    line = (
+        text.splitlines().index("## Relationships", text.splitlines().index("## Relationships") + 1)
+        + 1
+    )
+    with pytest.raises(EpicError, match=f"line {line}: a second `## Relationships` section"):
+        parse_epic(text)
+
+
+@pytest.mark.parametrize("heading", ["Relationship", "Non-goals"])
+def test_a_relationships_table_under_another_heading_is_refused(heading: str) -> None:
+    from tests.unit.epic_helpers import EPIC, charted
+
+    text = charted(EPIC).replace("## Relationships", f"## {heading}", 1)
+    line = text.splitlines().index("| ID | Kind | From | To | Why | Decision |") + 1
+    with pytest.raises(EpicError, match=f"line {line}: a Relationships table under `## {heading}`"):
+        parse_epic(text)
+
+
+def test_a_relationships_table_in_a_fence_is_prose() -> None:
+    fenced = (
+        "A station is a place work happens.\n```\n| ID | Kind | From | To | Why | Decision |\n```\n"
+    )
+    epic = parse_epic(EXAMPLE.replace("A station is a place work happens.\n", fenced))
+    assert epic.relationships == ()
+
+
+RELATIONSHIPS_TABLE = (
+    "## Relationships\n| ID | Kind | From | To | Why | Decision |\n"
+    "|----|------|------|----|-----|----------|\n"
+    "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n\n"
+)
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "```\n~~~\n```\n",
+        "~~~\n```\n~~~\n",
+        "```\n```text\n```\n",
+        "````\n```\n````\n",
+        "```\n````\n",
+    ],
+    ids=["tildes-in-backticks", "backticks-in-tildes", "info-string", "longer", "longer-close"],
+)
+def test_a_fence_closes_only_with_its_own_marker(fence: str) -> None:
+    text = EXAMPLE.replace("fr_schema: 1", "fr_schema: 2").replace(
+        "A station is a place work happens.\n", "A station is a place work happens.\n" + fence
+    )
+    epic = parse_epic(text.replace("## Non-goals", RELATIONSHIPS_TABLE + "## Non-goals"))
+    assert [r.id for r in epic.relationships] == ["L1"]
+    assert epic.section_order[-2:] == ("Relationships", "Non-goals")
+
+
+@pytest.mark.parametrize("fence", ["```\n", "~~~~\n~~~\n", "```\n~~~\n"])
+def test_a_fence_open_at_the_end_of_the_file_is_refused(fence: str) -> None:
+    text = EXAMPLE.replace(
+        "A station is a place work happens.\n", "A station is a place work happens.\n" + fence
+    )
+    line = text.splitlines().index(fence.splitlines()[0]) + 1
+    with pytest.raises(EpicError, match=f"line {line}: a code fence that is never closed"):
+        parse_epic(text)
+
+
+@pytest.mark.parametrize("later", ["", "\n```text\nAn aside.\n```\n"], ids=["alone", "then-fence"])
+@pytest.mark.parametrize(
+    "before",
+    [
+        "```fr epic links``` shows them.\n\n",
+        "```\n" + "\n".join(RELATIONSHIPS_TABLE.splitlines()[1:3]) + "\n| L9 | example |\n```\n\n",
+    ],
+    ids=["code-span", "fenced-example"],
+)
+def test_prose_before_the_relationships_table_never_hides_its_rows(before: str, later: str) -> None:
+    heading, table = RELATIONSHIPS_TABLE.split("\n", 1)
+    section = f"{heading}\n{before}{table}{later}\n"
+    text = EXAMPLE.replace("fr_schema: 1", "fr_schema: 2")
+    [row] = parse_epic(text.replace("## Non-goals", section + "## Non-goals")).relationships
+    assert (row.id, row.source, row.target) == ("L1", "S2", "epic:observe#S2")
+
+
+def test_a_table_line_in_a_fence_of_a_section_body_is_prose() -> None:
+    text = EXAMPLE.replace(
+        "## Open questions\n", "```\n~~~\n| S9 | x | | | y |\n```\n\n## Open questions\n", 1
+    )
+    assert [s.id for s in parse_epic(text).sub_features] == ["S1", "S2", "S3"]

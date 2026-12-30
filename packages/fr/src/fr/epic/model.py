@@ -11,7 +11,7 @@ grammar (an id, a reference, a cycle, the order of sections) is the structure va
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Final
@@ -28,14 +28,32 @@ SECTIONS: Final = (
 )
 """The six `## ` sections of an epic, in the order R2 fixes."""
 
+RELATIONSHIPS: Final = "Relationships"
+"""The optional section between `Open questions` and `Non-goals` (spec
+2026-12-batch-epic-relationships R1). A chart that holds it is at `fr_schema: 2`."""
+ORDER: Final = (*SECTIONS[:5], RELATIONSHIPS, SECTIONS[5])
+"""Every section an epic may hold, in file order."""
+RELATIONSHIPS_SCHEMA: Final = 2
+
 DECISION_HEADERS: Final = ("ID", "Decision", "Journal")
 SUB_FEATURE_HEADERS: Final = ("ID", "Slug", "Issue", "Needs", "Builds")
 OPEN_QUESTION_HEADERS: Final = ("ID", "Question", "Blocks")
+RELATIONSHIP_HEADERS: Final = ("ID", "Kind", "From", "To", "Why", "Decision")
+KINDS: Final = ("part-of", "needs", "related")
+
+# One expression per reference form, shared by the structure validator, the engine and the
+# logical grammar (`fr.acceptance.logical`).
+SLUG: Final = r"[^/:#\s]+"
+ID_RE: Final = {p: re.compile(rf"^{p}[1-9]\d*$") for p in ("D", "S", "Q", "L")}
+BARE_ISSUE_RE: Final = re.compile(r"^#[1-9]\d*$")
+REPO_ISSUE_RE: Final = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#[1-9]\d*$")
+EPIC_REF_RE: Final = re.compile(rf"^epic:(?P<slug>{SLUG})(?:#(?P<child>S[1-9]\d*))?$")
+"""`epic:<slug>` or `epic:<slug>#S<n>`: a chart, or one child of it."""
 
 # The same shape as `fr.artifacts.registry._FRONT_MATTER_RE`, defined here because the
 # registry imports `fr.artifacts.structure` at load, which imports this module.
 _FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
-_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
 
@@ -71,6 +89,26 @@ class OpenQuestion:
 
 
 @dataclass(frozen=True)
+class Relationship:
+    """One row of `## Relationships`: *source* is `None` for the whole chart, *decision*
+    `None` for a suggestion."""
+
+    id: str
+    kind: str
+    source: str | None
+    target: str
+    why: str
+    decision: str | None
+    line: int = field(default=0, compare=False)
+
+    @property
+    def binding(self) -> bool:
+        """A prerequisite that holds work: any Decision cell, on a row that is neither
+        `part-of` nor `related` (a malformed kind binds rather than frees)."""
+        return self.decision is not None and self.kind not in ("part-of", "related")
+
+
+@dataclass(frozen=True)
 class Epic:
     schema: int | None
     issue: str | None
@@ -88,10 +126,37 @@ class Epic:
     """The line of each section's heading (the first one, when repeated)."""
     heading_lines: tuple[int, ...] = field(default=(), compare=False)
     """The line of every `## ` heading, parallel to `section_order`."""
+    relationships: tuple[Relationship, ...] = ()
+
+    @property
+    def holds_relationships(self) -> bool:
+        """Whether the chart has the `## Relationships` section, which needs schema 2."""
+        return RELATIONSHIPS in self.section_order
 
 
-def _is_fence(line: str) -> bool:
-    return _FENCE_RE.match(line) is not None
+def _fenced(lines: list[str], first_line: int) -> Iterator[tuple[int, str, bool]]:
+    """Each line with its index and whether it is a code fence or inside one. As in CommonMark,
+    a backtick fence opens only with no backtick after it (else the line starts with a code
+    span), and a fence closes only with a line of the character that opened it, at least as
+    long and with nothing after it; a fence still open at the end is an `EpicError` naming its line
+    (*first_line* is the file line of `lines[0]`): what it hides would be skipped silently."""
+    opened: tuple[str, int] | None = None
+    for index, line in enumerate(lines):
+        m = _FENCE_RE.match(line)
+        if m is None or (opened is None and m[1][0] == "`" and "`" in m[2]):
+            yield index, line, opened is not None
+            continue
+        marker = m[1]
+        if opened is None:
+            opened = (marker, index)
+        elif marker[0] == opened[0][0] and len(marker) >= len(opened[0]) and not m[2].strip():
+            opened = None
+        yield index, line, True
+    if opened is not None:
+        raise EpicError(
+            f"line {first_line + opened[1]}: a code fence that is never closed "
+            f"(close it with {opened[0]})"
+        )
 
 
 def _cells(line: str) -> list[str]:
@@ -106,7 +171,8 @@ def _cells(line: str) -> list[str]:
 def _table(
     body: str, headers: tuple[str, ...], first_line: int, section: str
 ) -> list[tuple[list[str], int]]:
-    """The rows of the first table in a section body, each with its file line number.
+    """The rows of the first table in a section body, each with its file line number. A table
+    in a code fence is prose.
 
     *first_line* is the file line of the body's first line. A section with no table has
     no rows; a header other than *headers*, a missing delimiter line, one whose cell count
@@ -114,8 +180,11 @@ def _table(
     table ended (a row split off by a blank line, a second table) is an `EpicError` naming
     the line: a row a reader sees and fr does not is never dropped silently.
     """
-    lines = body.splitlines()
-    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("|")), None)
+    walked = list(_fenced(body.splitlines(), first_line))
+    lines = [line for _, line, _ in walked]
+    start = next(
+        (i for i, ln, fenced in walked if not fenced and ln.lstrip().startswith("|")), None
+    )
     if start is None:
         return []
     head_no = first_line + start
@@ -133,17 +202,10 @@ def _table(
         )
     rows: list[tuple[list[str], int]] = []
     ended = False
-    in_fence = False
-    for offset, line in enumerate(lines[start + 2 :], start=start + 2):
+    for offset, line, fenced in walked[start + 2 :]:
         number = first_line + offset
-        if _is_fence(line):
-            in_fence = not in_fence
+        if fenced or not line.lstrip().startswith("|"):
             ended = True
-            continue
-        if not line.lstrip().startswith("|"):
-            ended = True
-            continue
-        if in_fence:
             continue
         if ended:
             raise EpicError(
@@ -180,7 +242,10 @@ def _front_matter(text: str) -> tuple[dict[str, Any], int]:
 
 
 def parse_epic(text: str) -> Epic:
-    """Parse an epic file's text. Raises `EpicError` on what the grammar cannot read."""
+    """Parse an epic file's text. Raises `EpicError` on what the grammar cannot read, and on a
+    Relationships table a reader would skip: a second `## Relationships` section, or a table
+    with its header under another heading (a misspelt one). A reader that runs no validator
+    then refuses the chart instead of freeing a child that a binding row holds."""
     data, skip = _front_matter(text)
     lines = text.splitlines()
     title: str | None = None
@@ -191,16 +256,21 @@ def parse_epic(text: str) -> Epic:
     heading_lines: dict[str, int] = {}
     every_heading: list[int] = []
     current: list[str] | None = None
-    in_fence = False
-    for index in range(skip, len(lines)):
-        line = lines[index]
-        number = index + 1
-        if _is_fence(line):
-            in_fence = not in_fence
-        elif not in_fence and line.startswith("## "):
+    heading = ""  # the heading a line is under, "" above the first
+    for offset, line, in_fence in _fenced(lines[skip:], skip + 1):
+        number = skip + offset + 1
+        if in_fence:
+            pass
+        elif line.startswith("## "):
             name = line[3:].strip()
             order.append(name)
             every_heading.append(number)
+            heading = name
+            if name == RELATIONSHIPS and name in bodies:
+                raise EpicError(
+                    f"line {number}: a second `## {RELATIONSHIPS}` section "
+                    f"(the first is at line {heading_lines[name]}): a chart holds one"
+                )
             if name in bodies:
                 current = []  # a repeat: recorded in the order, its body dropped
             else:
@@ -208,9 +278,19 @@ def parse_epic(text: str) -> Epic:
                 starts[name] = number + 1
                 heading_lines[name] = number
             continue
-        elif not in_fence and line.startswith("# ") and title is None and not order:
+        elif line.startswith("# ") and title is None and not order:
             title, title_line = line[2:].strip(), number
             continue
+        elif (
+            heading != RELATIONSHIPS
+            and line.lstrip().startswith("|")
+            and tuple(_cells(line)) == RELATIONSHIP_HEADERS
+        ):
+            under = f"under `## {heading}`" if heading else "above the first section"
+            raise EpicError(
+                f"line {number}: a Relationships table {under}: it belongs in the one "
+                f"`## {RELATIONSHIPS}` section, or fr skips its rows"
+            )
         if current is not None:
             current.append(line)
     sections = {name: "\n".join(body) for name, body in bodies.items()}
@@ -229,6 +309,10 @@ def parse_epic(text: str) -> Epic:
         OpenQuestion(c[0], c[1], _refs(c[2]), n)
         for c, n in rows("Open questions", OPEN_QUESTION_HEADERS)
     )
+    relationships = tuple(
+        Relationship(c[0], c[1], c[2] or None, c[3], c[4], c[5] or None, n)
+        for c, n in rows(RELATIONSHIPS, RELATIONSHIP_HEADERS)
+    )
 
     schema = data.get("fr_schema")
     issue = data.get("issue")
@@ -245,6 +329,7 @@ def parse_epic(text: str) -> Epic:
         title_line=title_line,
         section_lines=MappingProxyType(heading_lines),
         heading_lines=tuple(every_heading),
+        relationships=relationships,
     )
 
 

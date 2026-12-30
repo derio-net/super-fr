@@ -13,7 +13,7 @@ from fr.epic.intake import run_intake
 from fr.run.model import load_run_state
 from typer.testing import CliRunner
 
-from tests.unit.epic_helpers import EPIC, write_epic, write_spec
+from tests.unit.epic_helpers import EPIC, charted, write_epic, write_spec
 from tests.unit.epic_root_repos import (
     CLOSED_REL,
     EPIC_REL,
@@ -579,3 +579,193 @@ def test_a_live_spec_with_a_malformed_key_stops_intake(tmp_path: Path, forge: Fa
     _land(tmp_path, root)
     result = _child(root, "11")
     assert result.exit_code == 2 and spec.name in result.output, result.output
+
+
+# --- a binding prerequisite in another chart (spec 2026-12-batch-epic-relationships R4) -----
+
+FREE = CHART.replace(f"| {REPO}#12 | S1 |", f"| {REPO}#12 | |")
+BOUND = charted(FREE, "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n")
+OBSERVE = EPIC.replace("| S2 | second | |", "| S2 | second | #22 |")
+
+
+def test_run_start_holds_a_child_on_what_landed_not_an_unlanded_edit(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    forge.add_issue(REPO, 22)
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", OBSERVE)
+    _commit(root)
+    _land(tmp_path, root)
+    write_epic(root, text=FREE)  # drops the row, and has not landed
+    held = _start(tmp_path, root, 12)
+    assert held.exit_code == 2, held.output
+    assert "L1: S2 needs observe#S2 (Reads its contract.): it is not delivered" in held.output
+    assert _start(tmp_path, root, 11).exit_code == 0
+
+
+def test_run_start_holds_a_child_whose_target_is_unknown(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    refusal, _ = run_intake(root, 12)
+    assert "there is no chart observe" in refusal
+
+
+def test_a_delivered_target_in_an_archived_chart_frees_the_child(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    forge.add_issue(REPO, 22, state="CLOSED")
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", OBSERVE, archived=True)
+    _commit(root)
+    _land(tmp_path, root)
+    refusal, notice = run_intake(root, 12)
+    assert not refusal and "epic: demo#S2" in notice
+
+
+def test_an_unreadable_closed_chart_holds_only_the_child_that_names_it(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", "no front matter\n", archived=True)
+    _commit(root)
+    _land(tmp_path, root)
+    assert run_intake(root, 11)[0] == ""
+    refusal, _ = run_intake(root, 12)
+    assert "chart observe cannot be read" in refusal
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_target_in_a_closed_chart_counts_as_any_other(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    fixture = placed(kind, tmp_path)
+    forge.add_issue(REPO, 22, state="CLOSED")
+    top = paths.epic_write_root(fixture.root)
+    commit_placement(
+        fixture,
+        {top / EPIC_REL: BOUND, top / "observe/epic.md": OBSERVE,
+         top / "observe/closed.yaml": "- epic: observe\n  closed: '2026-12-01'\n"},
+    )  # fmt: skip
+    refusal, notice = run_intake(fixture.root, 12)
+    assert not refusal and "epic: demo#S2" in notice
+    forge.issues[REPO, 22].state = "OPEN"
+    refusal, _ = run_intake(fixture.root, 12)
+    assert "L1: S2 needs observe#S2" in refusal
+
+
+def test_child_names_the_links_command_only_when_there_are_links(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=CHART)
+    write_epic(root, "observe", OBSERVE)
+    plain = _child(root, "12").stdout.splitlines()
+    assert plain == ["epic: demo#S2", "before starting: fr epic check demo --ready S2"]
+    named = charted(OBSERVE, "| L1 | related | | epic:demo#S2 | Shares a queue. | |\n")
+    write_epic(root, "observe", named)
+    assert _child(root, "12").stdout.splitlines()[2:] == ["relationships: fr epic links demo"]
+    write_epic(root, "observe", OBSERVE)
+    write_epic(root, text=BOUND)
+    assert _child(root, "12").stdout.splitlines()[2:] == ["relationships: fr epic links demo"]
+
+
+def test_an_unreadable_archived_chart_holds_only_the_child_that_names_it_with_no_remote(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    archived = write_epic(root, "observe", OBSERVE, archived=True)
+    archived.chmod(0)
+    try:
+        assert run_intake(root, 11)[0] == ""
+        refusal, _ = run_intake(root, 12)
+        assert "L1: S2 needs observe#S2" in refusal and "chart observe cannot be read" in refusal
+        assert _child(root, "11").exit_code == 0
+    finally:
+        archived.chmod(0o644)
+
+
+def test_a_target_with_no_issue_is_freed_only_by_an_archive_that_landed(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """The target child is judged by the specs that landed: an archive only in the checkout,
+    committed or not, proves nothing."""
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", EPIC)
+    _commit(root)
+    _land(tmp_path, root)
+    write_spec(root, "2026-10-01-observe-two", "observe#S2", archived=True)
+    assert "L1: S2 needs observe#S2" in run_intake(root, 12)[0], "an archive not committed"
+    _commit(root)
+    assert "L1: S2 needs observe#S2" in run_intake(root, 12)[0], "an archive not pushed"
+    git(root, "push", "-q", "origin", "HEAD:main")
+    refusal, notice = run_intake(root, 12)
+    assert not refusal and "epic: demo#S2" in notice
+
+
+BROKEN_SPEC = "---\nfr_schema: 2\nmade: 2026-13-45\nepic: observe#S2\n---\n# Broken\n"
+
+
+def test_an_unreadable_archived_spec_leaves_a_target_with_no_issue_unknown(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", EPIC)
+    path = root / f"{ARTIFACT_ROOT}/implemented/specs/2026-10-01-broken-design.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(BROKEN_SPEC)
+    _commit(root)
+    _land(tmp_path, root)
+    refusal, _ = run_intake(root, 12)
+    assert "L1: S2 needs observe#S2 (Reads its contract.): no readable spec delivers it" in refusal
+    assert "2026-10-01-broken" in refusal.split("no readable spec delivers it", 1)[1]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_links_under_a_placement_marks_a_closed_chart_and_leaves_its_rows_out(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    import json
+
+    fixture = placed(kind, tmp_path)
+    top = paths.epic_write_root(fixture.root)
+    gone = charted(OBSERVE, "| L1 | related | | epic:demo | Its own row. | |\n")
+    commit_placement(
+        fixture,
+        {top / EPIC_REL: BOUND, top / "observe/epic.md": gone,
+         top / "observe/closed.yaml": "- epic: observe\n  closed: '2026-12-01'\n"},
+    )  # fmt: skip
+
+    def links(*args: str):  # type: ignore[no-untyped-def]
+        env = {"FR_REPO_ROOT": str(fixture.root)}
+        return CliRunner().invoke(app, ["epic", "links", *args], env=env)
+
+    doc = json.loads(links("demo", "--json", "--offline").stdout)
+    assert {c["slug"]: c["closed"] for c in doc["charts"]} == {"demo": False, "observe": True}
+    every = json.loads(links("--json", "--offline").stdout)
+    assert "observe#L1" not in {k["id"] for k in every["links"]}
+    assert "demo#L1" in {k["id"] for k in every["links"]}
+    assert {c["slug"]: c["closed"] for c in every["charts"]} == {"demo": False, "observe": True}
+    refused = links("observe", "--offline")
+    assert refused.exit_code == 2 and "epic observe is closed" in refused.output
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_target_with_no_issue_is_freed_by_a_closed_out_spec_under_a_placement(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    fixture = placed(kind, tmp_path)
+    top = paths.epic_write_root(fixture.root)
+    commit_placement(fixture, {top / EPIC_REL: BOUND, top / "observe/epic.md": EPIC})
+    assert "L1: S2 needs observe#S2" in run_intake(fixture.root, 12)[0]
+    spec = SPEC.replace("demo#S1", "observe#S2")
+    _push_feature(fixture, tmp_path, {"spec.md": spec, "after-merge/merged.yaml": CLOSED})
+    refusal, notice = run_intake(fixture.root, 12)
+    assert not refusal and "epic: demo#S2" in notice

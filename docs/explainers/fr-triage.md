@@ -320,7 +320,9 @@ For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on
 use `epic: "example-repo#1189"` in `features`, instead of `ids`. Keep the rank, title,
 why and start. Membership comes from native children when the board is read, including
 children not listed in the epic index. A missing parent or an incomplete child list says
-`epic not collected`, not zero children. Recollect if your facts predate schema 26.
+`epic not collected`, not zero children. An open epic whose child list was read in full and
+is empty, and whose index lists no sub-features, shows `awaiting design`. Recollect if your
+facts predate schema 26.
 
 `check` reports a closed parent with open children, a parent whose complete nonempty child list
 is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
@@ -337,6 +339,12 @@ including an unbatched need. An explicit `after` naming a batch that holds the
 prerequisite covers the warning;
 an earlier wave alone does not. This advice does not schedule work, change readiness or
 replace the independent rules for closing a parent.
+
+A binding prerequisite in another chart, as the index discloses it, counts as a need too.
+When the index has no issue for it, or its issue's state cannot be read, the warning says it
+cannot be judged. An `after` naming the batch that holds a known issue covers it, whatever
+its state. Facts keep these
+from schema 28; recollect if yours predate it.
 
 You triage open pull requests in the same loop. Each carries an intent anchor, the thing
 that says what the PR is for: the issue it closes, a spec, a debug journal, or none. You mark

@@ -25,20 +25,21 @@ from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import STEALTH, outside_repo
 from fr.commands.common import resolve_repo_root
 from fr.epic import publish
-from fr.epic.check import check_epic, check_spec_links, load_epic
+from fr.epic.check import check_epic, check_spec_links, checkout_charts, load_epic
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
 from fr.epic.intake import (
     ForgeIssues,
     child_of,
     judged_offline,
+    landed,
     landed_view,
     run_intake,
     work_on,
 )
 from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, OfflineIssues
-from fr.epic.status import NO_STATE, status
+from fr.epic.status import NO_STATE, SubStatus, status
 from fr.git import default_branch_answer
 from fr.settings import SettingsError
 
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
 
 epic_app = typer.Typer(
     help="Epics: a charted design with decisions and sub-features (create, check, child, "
-    "status, render, publish, close, edit, save).",
+    "links, status, render, publish, close, edit, save).",
     no_args_is_help=True,
 )
 
@@ -103,10 +104,24 @@ def publish_cmd(
         bool,
         typer.Option("--yes", help="Create issues, commit their IDs, link and update the index."),
     ] = False,
+    parent_only: Annotated[
+        bool,
+        typer.Option(
+            "--parent-only",
+            help="Publish only the tracking parent; refuse a chart that has a sub-feature.",
+        ),
+    ] = False,
 ) -> None:
     """Preview issue creation, links and index updates; publish only with --yes."""
     try:
-        publish.publish(resolve_repo_root(), slug, _make_gh_client, yes=yes, report=typer.echo)
+        publish.publish(
+            resolve_repo_root(),
+            slug,
+            _make_gh_client,
+            yes=yes,
+            report=typer.echo,
+            parent_only=parent_only,
+        )
     except publish.ERRORS as e:
         _die(str(e))
 
@@ -129,17 +144,20 @@ def check_cmd(
     try:
         slugs = [slug] if slug is not None else _live_slugs(root)
         found: list[str] = []
+        reads = publish.ChartReads(root)
+        charts = reads.at(None)
         for name in slugs:
             problems = check_epic(
                 root,
                 name,
                 ready_for=ready,
                 issues=_issues(root, offline) if ready is not None else None,
+                charts=charts,
             )
             if not offline and not any(p.code == "structure" for p in problems):
                 try:
                     if load_epic(root, name).epic.issue:
-                        live, notes = publish.online_check(root, name, _make_gh_client)
+                        live, notes = publish.online_check(root, name, _make_gh_client, reads)
                         problems.extend(live)
                         for note in notes:
                             typer.echo(f"{name}: {note}")
@@ -174,7 +192,8 @@ def child_cmd(
     root = resolve_repo_root()
     try:
         view = landed_view(root, fetch=not no_fetch)
-        child = child_of(root, issue, _hosts.origin_slug(root), view)
+        charts = landed(root, view)
+        child = child_of(root, issue, _hosts.origin_slug(root), charts)
         work = work_on(root, child, view) if child is not None else None
     except (EpicError, SettingsError) as e:
         _die(str(e))
@@ -187,6 +206,56 @@ def child_cmd(
         typer.echo(f"already started: resume {spec}{on}")
     offline = " --offline" if judged_offline(root, child) else ""
     typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}{offline}")
+    named = any(
+        k.origin == "relationship" and k.target.epic == child.slug != k.source.epic
+        for k in charts.charts([]).links
+    )
+    if child.epic.relationships or named:
+        typer.echo(f"relationships: fr epic links {child.slug}")
+
+
+@epic_app.command("links")
+def links_cmd(
+    slug: Annotated[
+        str | None, typer.Argument(help="An epic's slug; none lists every live epic.")
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the data contract (schema 1) instead.")
+    ] = False,
+    offline: OFFLINE = False,
+) -> None:
+    """Show an epic's relationships with other epics, in both directions. Writes nothing."""
+    from fr.epic import links
+
+    root = resolve_repo_root()
+    try:
+        charts = checkout_charts(root)
+        if slug is not None and slug not in charts.charts:
+            why = charts.unread.get(slug)
+            _die(f"cannot read epic {slug}: {why}" if why else f"no epic {slug!r}")
+        if slug is not None and slug in charts.closed:
+            _die(f"epic {slug} is closed: ask a live epic that names it")
+        issues = links.ReadOnce(_issues(root, offline))
+        live = sorted(set(charts.charts) - charts.closed)
+        asked = [slug] if slug is not None else [None] if as_json else live
+        shown = [links.view(charts, name, issues) for name in asked]
+    except (EpicError, SettingsError) as e:
+        _die(str(e))
+    for name, why in sorted(charts.unread.items()):
+        typer.echo(
+            f"fr epic links: cannot read epic {name} ({why}): a relationship from it may be "
+            "missing",
+            err=True,
+        )
+    if as_json:
+        import json
+
+        typer.echo(json.dumps(links.document(charts, shown[0]), indent=2))
+        return
+    if not shown:
+        typer.echo("fr epic links: no live epics")
+        return
+    typer.echo("\n\n".join("\n".join(links.lines(charts, one)) for one in shown))
 
 
 def admit_run_issue(root: Path, number: int) -> None:
@@ -240,21 +309,12 @@ def status_cmd(
         _die(str(e))
     if shut is not None:
         typer.echo(f"fr epic status: {slug} is closed ({shut})")
-    done = "(closed out)" if outside_repo(root) is not None else "(archived)"
-    table = [("ID", "Slug", "Issue", "Spec", "Plan", "Run")] + [
-        (
-            r.id,
-            r.slug,
-            r.issue,
-            (f"{r.spec} {done}" if r.archived else r.spec) or NO_STATE,
-            r.plan or NO_STATE,
-            r.run or NO_STATE,
+    if found.rows:
+        _status_table(
+            found.rows, "(closed out)" if outside_repo(root) is not None else "(archived)"
         )
-        for r in found.rows
-    ]
-    widths = [max(len(row[i]) for row in table) for i in range(6)]
-    for row in table:
-        typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
+    else:
+        typer.echo("no sub-features yet: awaiting design")
     for run in found.unreadable:
         typer.echo(
             f"fr epic status: cannot read run {run}; a sub-feature shown without a run may have "
@@ -267,6 +327,23 @@ def status_cmd(
             "have this one",
             err=True,
         )
+
+
+def _status_table(rows: list[SubStatus], done: str) -> None:
+    table = [("ID", "Slug", "Issue", "Spec", "Plan", "Run")] + [
+        (
+            r.id,
+            r.slug,
+            r.issue,
+            (f"{r.spec} {done}" if r.archived else r.spec) or NO_STATE,
+            r.plan or NO_STATE,
+            r.run or NO_STATE,
+        )
+        for r in rows
+    ]
+    widths = [max(len(row[i]) for row in table) for i in range(6)]
+    for row in table:
+        typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
 
 
 @epic_app.command("edit")

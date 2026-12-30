@@ -21,6 +21,7 @@ from typing import Literal, get_args
 from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 from fr.artifacts import paths
 from fr.artifacts.layout import Layout, layout_for, repo_rel
+from fr.epic.model import SLUG
 
 # A type-level vocabulary, so no runtime literal re-enumerates artifact kinds
 # (tests/unit/test_tripwire_artifact_kinds.py).
@@ -42,7 +43,7 @@ def plan_dirs() -> tuple[str, ...]:
 SPEC_DIRS: tuple[str, ...] = spec_dirs()
 PLAN_DIRS: tuple[str, ...] = plan_dirs()
 
-_SLUG_RE = re.compile(r"^[^/:#\s]+$")
+_SLUG_RE = re.compile(rf"^{SLUG}$")
 
 
 @dataclass(frozen=True)

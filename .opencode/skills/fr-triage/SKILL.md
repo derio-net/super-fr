@@ -94,8 +94,8 @@ batches:                    # written by the `batch` verbs; judged keys, one rep
     ids: ["super-fr#435"]   # optional: rationale, order, wave, after, bump (patch|minor|major), skill, launch
 ```
 
-Use `epic: "super-fr#1652"` instead of `ids` (never both, even with empty `ids`). Keep rank, title, why and start. Never copy native children into the judgement: the group includes even unindexed children. `epic not collected` means unavailable, not empty. Recollect facts older than schema 26.
-Only a trusted author supplies index order; admitting text is not trust. An open batch member with an open prerequisite warns unless `after` names its batch. An earlier wave or unbatched need is not covered. Warnings never change scheduling or readiness.
+Use `epic: "super-fr#1652"` instead of `ids` (never both, even with empty `ids`). Keep rank, title, why and start. Never copy native children into the judgement: the group includes even unindexed children. `epic not collected` means unavailable, not empty; `awaiting design` means an open epic whose child list was read in full and is empty, with no sub-features in its index. Recollect facts older than schema 28.
+Only a trusted author supplies index order; admitting text is not trust. An open batch member with an open prerequisite warns unless `after` names its batch; a binding prerequisite in another chart counts too, and one the index cannot judge (no issue, or a state that cannot be read) warns as such. An earlier wave or unbatched need is not covered. Warnings never change scheduling or readiness.
 
 Quote every title, description, detail, note and body: a `: ` inside unquoted text, or a leading `-`, breaks the
 file. Set `ranked_at` to today whenever you change a judgement. Keys are case-insensitive (two differing only by case conflict). `detail`, `note` and pattern `body` interpret only `` `code` `` and `**bold**`.
