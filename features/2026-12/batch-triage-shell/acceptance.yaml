@@ -293,3 +293,28 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_render_command.py#test_fr_triage_render_is_an_alias_that_says_so
     why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-pages-rendered-stamp
+    op: set-status
+    base: 0
+    status: ci
+    notes: super-fr#2310 moved the dates into the shared shell, whose tests replace
+      these.
+    why: super-fr#2310 moved the dates into the shared shell, whose tests replace these.
+  - row: triage-pages-rendered-stamp
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_shell.py#test_each_page_names_its_sources_in_order_with_exact_utc_times
+    why: super-fr#2310 moved the dates into the shared shell, whose tests replace these.
+  - row: triage-pages-rendered-stamp
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_pages_split.py#test_every_page_states_when_it_was_rendered_beside_the_collected_time
+    why: super-fr#2310 moved the dates into the shared shell, whose tests replace these.
+  - row: triage-pages-rendered-stamp
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_pages_split.py#test_the_stamp_and_the_command_are_one_span
+    why: super-fr#2310 moved the dates into the shared shell, whose tests replace these.
