@@ -155,9 +155,24 @@ rows:
     - spec:2026-12-batch-triage-shell#R14
     - spec:2026-12-batch-triage-shell#R15
     - spec:2026-12-batch-triage-shell#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_board_views.py#test_overview_is_ordered_needs_waves_next_then_the_closed_folds
+      - super-fr:tests/unit/test_triage_board_views.py#test_overview_opens_needs_waves_and_next_up_and_closes_the_rest
+      - super-fr:tests/unit/test_triage_board_views.py#test_needs_you_now_groups_rows_by_label_in_the_order_of_their_first_rows
+      - super-fr:tests/unit/test_triage_board_views.py#test_next_up_shows_ten_rows_and_puts_the_rest_behind_show_all
+      - super-fr:tests/unit/test_triage_board_views.py#test_a_wave_with_a_dispatched_batch_is_active_and_a_finished_one_is_in_neither
+      - super-fr:tests/unit/test_triage_board_views.py#test_a_wave_summary_adds_up_to_its_batches_and_leaves_out_zero_counts
+      - super-fr:tests/unit/test_triage_board_views.py#test_a_batch_needs_you_through_its_id_its_pr_or_an_issue_key_and_counts_once
+      - super-fr:tests/unit/test_triage_board_views.py#test_the_kind_filter_hides_rows_in_both_wave_sections_and_says_when_a_block_is_empty
+      - super-fr:tests/unit/test_triage_render_command.py#test_fr_triage_overview_writes_both_pages_and_removes_the_old_files
+      - super-fr:tests/unit/test_triage_render_command.py#test_an_old_name_says_the_new_one_then_does_the_same
+      - super-fr:tests/unit/test_triage_render_command.py#test_a_manifest_that_does_not_name_other_waves_puts_it_after_its_entries
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_shell
+    status: ci
+    notes: Shipped by super-fr#2310. Overview replaces the Backlog page; the old commands
+      say the new name and run it.
     verify: candidate
     visual:
       states:
