@@ -76,3 +76,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_session_activity.py#test_a_failed_background_read_is_one_note_and_statuses_are_kept
     why: super-fr#2352 replaced this test with the limits it now checks
+  - row: queue-trains
+    op: add-level
+    base: 11
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_waiting_pr_holds_no_outstanding_slot
+    why: super-fr#2352 replaced this test with the limits it now checks
