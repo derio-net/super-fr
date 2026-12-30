@@ -90,7 +90,7 @@ def test_a_reused_worktree_lacking_a_landing_is_refused(cls: type, tmp_path: Pat
     assert _snapshot(repo, wt) == before
     text = str(e.value)
     assert land in text and "batch-1" in text and str(wt) in text
-    assert "branch -D feat/x" in text and "No branch or worktree was made" in text
+    assert f"git -C {wt} merge --no-edit" in text and "No branch or worktree was made" in text
 
 
 @pytest.mark.parametrize("cls", TARGETS)

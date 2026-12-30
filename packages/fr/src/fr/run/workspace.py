@@ -109,17 +109,14 @@ def ensure_run_workspace(
         )
     except IsolationError as e:
         raise RunWorkspaceError(
-            f"could not enter isolation for branch {branch!r}: {e}{_again(e)}"
+            f"could not enter isolation for branch {branch!r}: {_as_run_start(e)}"
         ) from e
     return Path(new_state.worktree)
 
 
-_AGAIN = ". After that, run `fr run start` again"
-
-
-def _again(e: IsolationError) -> str:
-    """A refused start's recovery ends in `fr isolation up`; `fr run start` follows it."""
-    return _AGAIN if isinstance(e, requires.RequiresError) else ""
+def _as_run_start(e: IsolationError) -> str:
+    """A refused start's recovery, worded for `fr run start`; any other error as it is."""
+    return e.text("run") if isinstance(e, requires.StartRefusedError) else str(e)
 
 
 def _holding_landings(root: Path, branch: str, workspace: Path, kind: requires.StartKind) -> Path:
@@ -127,7 +124,7 @@ def _holding_landings(root: Path, branch: str, workspace: Path, kind: requires.S
     try:
         requires.check_checkout(root, branch, workspace, kind=kind)
     except IsolationError as e:
-        raise RunWorkspaceError(f"{e}{_again(e)}") from e
+        raise RunWorkspaceError(_as_run_start(e)) from e
     return workspace
 
 

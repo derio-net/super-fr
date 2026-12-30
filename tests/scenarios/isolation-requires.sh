@@ -33,6 +33,7 @@ land="$(git rev-parse HEAD)"
 git checkout -q main || fail "back to main"
 repo="$(basename "$(git rev-parse --show-toplevel)")"
 trees="$HOME/.cache/fr/worktrees/$repo"
+base="$(pwd -P)"
 
 # snapshot: the clone's branches, worktrees, HEAD and files, and each workspace's HEAD and files.
 snapshot() {
@@ -57,7 +58,8 @@ refused() {
   for p in "$@"; do expect_grep "$p" "$flat" "$what"; done
   expect_grep 'No branch or worktree was made or switched and no file changed' "$flat" "$what says nothing changed"
   expect_grep "landings stays" "$flat" "$what says the record stays"
-  expect_grep 'To recover:' "$flat" "$what names the recovery"
+  expect_grep 'To recover: 1\. ' "$flat" "$what names the recovery"
+  refuse_grep 'branch -D|isolation down' "$flat" "$what offers no delete"
   [ "$(snapshot)" = "$before" ] || fail "$what changed the clone: $(snapshot)"
 }
 
@@ -77,7 +79,7 @@ expect_grep "reusing local branch feat/local at ${main:0:12}" "$out" "a local br
 before="$(snapshot)"
 run_fr out isolation up --branch feat/new --requires "$land"
 refused "up --requires on a new branch" "$land" 'origin/main' 'lacks a landing recorded'
-git config --get-all branch.feat/new.fr-requires | grep -q "^$land " ||
+git config --get-all branch.feat/new.fr-requires | grep -qx "$land" ||
   fail "--requires recorded nothing"
 run_fr out isolation up --branch feat/new
 refused "up without --requires after a refusal" "$land"
@@ -92,7 +94,8 @@ git branch feat/old main
 git config --add branch.feat/old.fr-requires "$land batch-1"
 before="$(snapshot)"
 run_fr out isolation up --branch feat/old
-refused "a reused local branch" "batch-1 $land" 'local branch feat/old' 'branch -D feat/old'
+refused "a reused local branch" "batch-1 $land" 'local branch feat/old' \
+  "worktree add $trees/feat__old--merge feat/old"
 git config --add branch.feat/plain.fr-requires "$land batch-1"
 run_fr out isolation up --branch feat/plain
 refused "a resumed workspace" "batch-1 $land" "its workspace $trees/feat__plain"
@@ -132,17 +135,28 @@ git push -q origin "$land:refs/heads/main" || fail "land on origin's main"
 run_fr out isolation up --branch feat/new
 require_exit 0 "a new branch once origin/main holds the landing: $out"
 git -C "$trees/feat__new" merge-base --is-ancestor "$land" HEAD || fail "feat/new lacks the landing"
-git -C "$trees/feat__plain" merge -q --no-edit "$land" || fail "merge the landing into feat/plain"
+# A resumed workspace and a reused local branch follow the steps their refusal prints: origin's
+# default branch merged in the workspace, and in a worktree at the path it names, then removed.
 run_fr out isolation up --branch feat/plain
+expect_grep "1\\. \`git -C $base fetch origin\`" "$out" "the workspace's refusal fetches first"
+expect_grep "\`git -C $trees/feat__plain merge --no-edit origin/main\`" "$out" "and merges there"
+expect_grep "with \`--requires $land\` added" "$out" "and runs the same up again"
+git -C "$base" fetch -q origin || fail "fetch"
+git -C "$trees/feat__plain" merge -q --no-edit origin/main || fail "merge in the workspace"
+run_fr out isolation up --branch feat/plain --requires "$land"
 require_exit 0 "a resumed workspace that holds the landing: $out"
 run_fr out run start fr-goal --branch feat/plain --run-id r-plain
 require_exit 0 "run start once the workspace holds the landing: $out"
 [ -f "$trees/feat__plain/${ART}/runs/r-plain.yaml" ] || fail "run start wrote no run: $out"
-# The printed delete drops the record with the branch; the printed rerun carries the landing.
-git branch -D -q feat/old || fail "delete the stale branch"
-[ -z "$(git config --get-all branch.feat/old.fr-requires)" ] || fail "the record outlived its branch"
+scratch="$trees/feat__old--merge"
+run_fr out isolation up --branch feat/old
+expect_grep "\`git -C $scratch merge --no-edit origin/main\`" "$out" "the local branch merges at a named path"
+expect_grep "\`git -C $base worktree remove $scratch\`" "$out" "and removes that worktree"
+git worktree add -q "$scratch" feat/old || fail "check feat/old out at $scratch"
+git -C "$scratch" merge -q --no-edit origin/main || fail "merge in $scratch"
+git worktree remove "$scratch" || fail "remove $scratch"
 run_fr out isolation up --branch feat/old --requires "$land"
-require_exit 0 "a deleted branch starts afresh, holding the landing: $out"
+require_exit 0 "a reused local branch that holds the landing: $out"
 git -C "$trees/feat__old" merge-base --is-ancestor "$land" HEAD || fail "feat/old lacks the landing"
 
 echo "ok: isolation-requires"

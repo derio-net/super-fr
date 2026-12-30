@@ -186,29 +186,28 @@ unreachable origin, a failed fetch, or `--no-fetch` with no local tracking ref. 
 names each missing landing, the start it found and the way to recover.
 
 A refusal makes and switches no branch or worktree and changes no file. The record stays,
-so a later `up` without `--requires` is refused too. The message prints commands that work
-where the start was found, and each way ends with `fr isolation up --branch <b>` and a
-`--requires` for every recorded landing. That way, deleting the branch, which drops its
-record, never lets it start without them:
+so a later `up` without `--requires` is refused too. The message gives one way out, as
+numbered steps of one command each. Run them in order:
 
-- in every case, run `git fetch origin` first when the clone does not have the commit, and
-  `git fetch --unshallow` when a shallow clone cannot answer;
-- for a workspace, merge the landings in it; or, when the branch holds nothing to keep, run
-  `fr isolation down` and then `git branch -D`, which discards its commits;
-- for a local branch with no workspace, merge the landings through a scratch worktree that
-  the command removes after; or delete the branch, which discards its commits;
-- for a branch only on origin, make the local branch from it with the landings merged.
-  Origin is left as it is;
-- for a new branch, wait until origin's default branch holds the landings, or pass `--base`
-  with a commit that does to `fr isolation up`, since `fr run start` has no `--base`;
-- in external mode, which ignores `--base`, merge the landings into the checkout, into the
-  branch, or on a detached HEAD.
+- for a workspace, fetch origin, then merge origin's default branch in the workspace;
+- for a local branch with no workspace, or a branch only on origin, fetch origin and check
+  the branch out in a worktree at the path the message names. For a branch only on origin,
+  that step makes the local branch from `origin/<b>`. Merge origin's default branch there,
+  then remove that worktree;
+- for a new branch, wait until origin's default branch holds the landings. With
+  `fr isolation up`, you can instead give `--base` a commit that holds them;
+- in external mode, which ignores `--base`, merge the landings into the checkout. When the
+  checkout is on another branch, first switch to the branch, or detach HEAD when the branch
+  is new.
 
-When `origin/<b>` also lacks a landing, the message says so and offers no delete, because
-`up` would check that branch out and refuse again. fr never suggests a force push. A
-landing recorded by mistake comes out alone with the
-`git config --local --unset-all branch.<b>.fr-requires '^<commit>'` command the message
-prints for it.
+If a merge stops on a conflict, resolve it in that checkout and commit, as the message
+says. The last step is to run the same command again. For `fr isolation up`, add the
+`--requires` flags the message prints, which name every recorded landing. That way the
+command keeps its other options, such as `--repo` and `--stealth`. For `fr run start`, the
+record in this clone does the same, so it is just the same command. Nothing printed deletes
+a branch or a workspace or writes to origin. A landing recorded by mistake comes out alone
+with the `git config --local --unset-all branch.<b>.fr-requires '^<commit>'` command the
+message prints for it.
 
 A branch the driver made keeps its start in `branch.<b>.fr-start` until its first worktree
 exists. After that, a `down` and an `up` restore the branch's own preserved records.

@@ -411,7 +411,7 @@ def up(
         raise typer.BadParameter("missing option '--branch'", param_hint="'--branch'")
     try:
         # Refused before anything is written.
-        wanted = [_requires.Landing(_requires.full_commit_id(v), "--requires") for v in requires_]
+        wanted = [_requires.Landing(_requires.full_commit_id(v), "") for v in requires_]
         repo, extra = _stealth_request(repo, stealth, target_repo)
         resumed = None
         if resume is not None:
