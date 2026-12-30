@@ -163,3 +163,35 @@ def test_the_relationships_table_parses_to_rows_with_their_lines() -> None:
     lines = text.splitlines()
     assert lines[epic.relationships[1].line - 1].startswith("| L2 ")
     assert epic.section_order[-2:] == ("Relationships", "Non-goals")
+
+
+def test_a_second_relationships_section_is_refused_naming_its_line() -> None:
+    from tests.unit.epic_helpers import EPIC, charted
+
+    text = charted(EPIC)
+    again = "## Relationships\n| ID | Kind | From | To | Why | Decision |\n|----|------|------|----|-----|----------|\n\n"
+    text = text.replace("## Non-goals", again + "## Non-goals")
+    line = (
+        text.splitlines().index("## Relationships", text.splitlines().index("## Relationships") + 1)
+        + 1
+    )
+    with pytest.raises(EpicError, match=f"line {line}: a second `## Relationships` section"):
+        parse_epic(text)
+
+
+@pytest.mark.parametrize("heading", ["Relationship", "Non-goals"])
+def test_a_relationships_table_under_another_heading_is_refused(heading: str) -> None:
+    from tests.unit.epic_helpers import EPIC, charted
+
+    text = charted(EPIC).replace("## Relationships", f"## {heading}", 1)
+    line = text.splitlines().index("| ID | Kind | From | To | Why | Decision |") + 1
+    with pytest.raises(EpicError, match=f"line {line}: a Relationships table under `## {heading}`"):
+        parse_epic(text)
+
+
+def test_a_relationships_table_in_a_fence_is_prose() -> None:
+    fenced = (
+        "A station is a place work happens.\n```\n| ID | Kind | From | To | Why | Decision |\n```\n"
+    )
+    epic = parse_epic(EXAMPLE.replace("A station is a place work happens.\n", fenced))
+    assert epic.relationships == ()

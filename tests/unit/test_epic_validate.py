@@ -317,3 +317,15 @@ def test_a_related_issue_of_another_repository_is_refused(tmp_path: Path) -> Non
     rows = ROWS + "| L4 | related | | Derio-Net/Super-FR#5 | Why. | |\n"
     (root / "demo.md").write_text(charted(VALID, rows))
     assert validate_epic(root / "demo.md") == []
+
+
+def test_a_misspelt_relationships_heading_is_refused(tmp_path: Path) -> None:
+    full = charted(VALID, ROWS).replace("## Relationships", "## Relationship")
+    (problem,) = _charted_text(tmp_path, full)
+    assert "a Relationships table under `## Relationship`" in problem
+
+
+def _charted_text(tmp_path: Path, text: str) -> list[str]:
+    path = tmp_path / "demo.md"
+    path.write_text(text)
+    return validate_epic(path)

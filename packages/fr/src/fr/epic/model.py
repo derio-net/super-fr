@@ -224,7 +224,10 @@ def _front_matter(text: str) -> tuple[dict[str, Any], int]:
 
 
 def parse_epic(text: str) -> Epic:
-    """Parse an epic file's text. Raises `EpicError` on what the grammar cannot read."""
+    """Parse an epic file's text. Raises `EpicError` on what the grammar cannot read, and on a
+    Relationships table a reader would skip: a second `## Relationships` section, or a table
+    with its header under another heading (a misspelt one). A reader that runs no validator
+    then refuses the chart instead of freeing a child that a binding row holds."""
     data, skip = _front_matter(text)
     lines = text.splitlines()
     title: str | None = None
@@ -235,6 +238,7 @@ def parse_epic(text: str) -> Epic:
     heading_lines: dict[str, int] = {}
     every_heading: list[int] = []
     current: list[str] | None = None
+    heading = ""  # the heading a line is under, "" above the first
     in_fence = False
     for index in range(skip, len(lines)):
         line = lines[index]
@@ -245,6 +249,12 @@ def parse_epic(text: str) -> Epic:
             name = line[3:].strip()
             order.append(name)
             every_heading.append(number)
+            heading = name
+            if name == RELATIONSHIPS and name in bodies:
+                raise EpicError(
+                    f"line {number}: a second `## {RELATIONSHIPS}` section "
+                    f"(the first is at line {heading_lines[name]}): a chart holds one"
+                )
             if name in bodies:
                 current = []  # a repeat: recorded in the order, its body dropped
             else:
@@ -255,6 +265,17 @@ def parse_epic(text: str) -> Epic:
         elif not in_fence and line.startswith("# ") and title is None and not order:
             title, title_line = line[2:].strip(), number
             continue
+        elif (
+            not in_fence
+            and heading != RELATIONSHIPS
+            and line.lstrip().startswith("|")
+            and tuple(_cells(line)) == RELATIONSHIP_HEADERS
+        ):
+            under = f"under `## {heading}`" if heading else "above the first section"
+            raise EpicError(
+                f"line {number}: a Relationships table {under}: it belongs in the one "
+                f"`## {RELATIONSHIPS}` section, or fr skips its rows"
+            )
         if current is not None:
             current.append(line)
     sections = {name: "\n".join(body) for name, body in bodies.items()}
