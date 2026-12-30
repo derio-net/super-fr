@@ -207,6 +207,12 @@ names, in the same commit. When that walk frees an issue, the command prints the
 commands, the same as `set-status --walk`. Both withhold the commands for a GitHub
 parent with open children or when the child list cannot be verified.
 
+A pre-merge op can name rows the same way: `rows: [<id>, …]` in `ops.yaml`, or in a debug
+run's `followup`. Closing the op (`fr ops apply`, `attest` or `prove`) adds a passing walk to
+each row it names, in the same commit as the op's evidence. The `ops-pre` gate judges those
+rows by the ops and their walks each time, never by the row's status (see the
+[fr ops guide](../ops.md), "Rows a person walks before the merge").
+
 ### The `local` status
 
 Use `local` only in a repo with no CI (`fr services` shows `ci none`).

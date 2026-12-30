@@ -74,16 +74,16 @@ a body-like line shows only `exit N`). Read it before confirming anything:
 
 ## Attest, or write a check?
 
-Attest an UNVERIFIABLE op only when no probe could tell (if a command could read the result,
-write that `check:`; an op with a `check:` cannot be attested), at a terminal: `fr isolation
-exec --branch chore/ops-<slug> -- fr ops attest <op> --note "<what you did and saw>" --plan
-<plan>` (a runbook op too). A `check: proof` op closes only by a recorded proof: run it by
+Attest an UNVERIFIABLE op only when no probe could tell (if a command could read the result, write that `check:`; an op with a `check:` cannot be attested), at a terminal: `fr isolation
+exec --branch chore/ops-<slug> -- fr ops attest <op> --note "<what you did and saw>" --plan <plan>` (a runbook op too). A `check: proof` op closes only by a recorded proof: run it by
 hand, then the same with `fr ops prove <op> --note "<what you ran and saw>"`.
 
 When only a person can close an op, the stage runs the ops that do not need it, then stops
 and prints the exact `attest` or `prove` command for each: do the step, run it, re-run the
 stage. If it still does not count an op that reads DONE (attested) or DONE (proof), the
 record came with the PR or predates a refresh: run the same command again and confirm.
+
+**Asked how to do a manual step?** Answer with its op and the `fr ops` command that runs or records it (the `attest` or `prove` the stage prints, or `fr ops apply`). Closing an op that names rows walks them in the same commit; a proof or attestation of such an op counts only for the build and the op text it was made on. When the op is wrong, correct the op in `ops.yaml`, commit and push it, and `fr ops publish --run <id>` puts it on the PR (it takes off a pass that no longer covers the run); the next `--gate ops-pre` trusts it again and opens it. Never hand over loose commands.
 
 ## Confirming the ops-pre pass
 

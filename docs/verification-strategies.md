@@ -29,11 +29,18 @@ declaration is not proof that no gates are owed.
 |---|---|---|---|---|
 | `candidate` | pre-merge | agent | the PR's worktree | installs the PR's build into a throwaway prefix, runs each row's scenario in a fresh fixture repo |
 | `client-live` | pre-merge | operator | the PR's worktree | the same install; the operator drives the scenario inside a real client repo (`--client <path>`) |
-| `prerelease` | pre-merge | operator | an on-demand rc tag | installs from `fr verification prerelease --branch <b>`'s output. `fr verification walk` stops with an error on it (it never runs a `source: prerelease` strategy). The PR body prints a manual route for each row instead |
+| `prerelease` | pre-merge | operator | an on-demand rc tag | installs from `fr verification prerelease --branch <b>`'s output. `fr verification walk` stops with an error on it (it never runs a `source: prerelease` strategy). A person walks each row through the op that names it |
 | `live` | post-merge | operator | none | the released build, run by the operator after merge |
 
 `fr verification list` shows every strategy that resolves and where each came
 from; `fr verification check <name>` (or `--all`) validates manifests.
+
+A row on a pre-merge strategy the operator drives (`client-live`, `prerelease`, or a repo's
+own with `when: pre-merge` and `driver: operator`) is walked by a person, so it has a tracked
+op: a pre-merge op that names it in `rows:`, or a written reason in `rows_without_op:`.
+`fr plan self-review` and `deliver` refuse the run until each such row that is not walked
+has one (see the fr ops guide, "Rows a person walks before the merge"). Closing the op
+records the row's walk in the same commit.
 
 ## Resolution order
 
@@ -223,9 +230,11 @@ fr`, no env prefix, pipe or redirect). `deliver` only trusts a log that it can t
 that command, to the run and strategy, and to the manifest's hash.
 
 `walk` stops with an error on a strategy whose `source:` is `prerelease`, because it never installs
-an rc. For those rows, the PR body's `## Pre-merge verification owed` section
-prints a manual route instead. Cut the rc with `fr verification prerelease`,
-install it through the install contract, and run the row's scenario in the client.
+an rc. For those rows, the PR body's `## Pre-merge verification owed` section names the
+ops that prove each row and the command that runs them, `fr ops gate --run <id> --gate
+ops-pre`, or the written reason a row is left out with. The op's `commands:` say how to cut
+the rc (`fr verification prerelease`), install it through the install contract and walk the
+row in the client.
 
 ## Write a scenario
 

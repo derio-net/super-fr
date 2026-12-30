@@ -584,11 +584,15 @@ uv workspace monorepo, version lockstepped across every manifest (see
     moved here from `fr plan self-review`). CLI: `fr run resolve --record`;
     `fr journal add/resolve`, `fr plan edit --tick/--complete-phase` and
     `fr acceptance add/set-status` build one-entry records through the same
-    engine. The `record` kind is at version 15: 12 added the `lens` journal item
+    engine. The `record` kind is at version 16: 12 added the `lens` journal item
     (`{kind: lens, lens: <id>, title: <why>}`; `apply.py` checks the lens is
     effective, assigns the id and stamps `step`/`phase`), migration
     `fr.artifacts.record_lens`, stamp only; 15 adds `same_as` on a finding item
-    (`fr.artifacts.record_same_as`, stamp only).
+    (`fr.artifacts.record_same_as`, stamp only); 16 lets the debug step's record embed the
+    `followup` declaration at its version 2, with `rows_without_op:` (spec
+    `2026-12-batch-premerge-ops-coverage`, stamp only). The `ops` kind is at version 4 (an
+    op's `rows:`, the file's `rows_without_op:`) and the `followup` kind at version 2 (the
+    same two keys); each hop only moves the stamp (`fr.artifacts.ops_rows`).
   - **`fr.artifacts.layout`** (spec `2026-12-12-fr-branch-layout` R13) — the one module that
     says where each artifact is and what a path names. A `Layout` answers which file an id is
     and which id a file is, which features there are, who owns a row, and what merged features
@@ -799,8 +803,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     through `placement_writes.py` (evidence and the close-out on the placement branch), and
     `product_pr.py` (spec `2026-12-03-metadata-off-product-branch` R8a) pushes the ops branch
     as a code PR at stage 8, before the close-out, only when the ops committed product files
-    the default branch lacks. CLI:
-    `fr ops {status,apply,attest,trust,seal,secret,clip,scratch,gate}`
+    the default branch lacks. `publish.py` (spec `2026-12-batch-premerge-ops-coverage`
+    R17-R20) is `fr ops publish --run <id>`: a delivered run's changed ops reach its open PR
+    through `sync_exit_labels`, with no new delivery; it checks everything before its first
+    write, puts the `ops-pre` hold on before it takes a stale pass off, and never adds a pass.
+    CLI:
+    `fr ops {status,apply,attest,prove,trust,seal,secret,clip,scratch,stub,publish,gate}`
     (`commands/ops_cmd.py`, `commands/ops_gate_cmd.py`); the whole group is gated by the
     artifact trigger. Every `python -m fr` fr starts runs with `-P` (no cwd on sys.path). Driver skill:
     `fr-devops-gate`; author doc: `docs/ops.md`.
@@ -901,7 +909,8 @@ carries `-m "not scenario"`: the `scenario` marker (every test of
 `tests/integration/test_install_sh.py`, every test of
 `tests/integration/test_scenarios.py` but its cheap
 `test_every_scenario_script_has_a_test_here` tripwire, the slow drift test of
-`tests/unit/test_ops_pre_unit_quiet.py` and the rarer routes of
+`tests/unit/test_ops_pre_unit_quiet.py`, the slow publish test of
+`tests/unit/test_ops_publish_quiet.py` and the rarer routes of
 `tests/unit/test_ops_moved_head.py`) is deselected from a plain
 local run. `-m ""` runs the whole suite. CI's `collect` and `test` jobs replace
 `addopts`, so they run every test;

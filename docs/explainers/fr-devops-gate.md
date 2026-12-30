@@ -254,6 +254,23 @@ You do not have to work these commands out. When only you can close an op, the s
 the ops that do not wait for it. Then it stops and prints what to do and the exact command
 for each open op. Run that command, then run the stage again.
 
+## What about a row a person walks before the merge?
+
+A row on `client-live` or `prerelease` is walked by a person before the merge, so a
+pre-merge op names it in `rows:` (or a written reason leaves it out). Closing that op is the
+walk: the op's record and the row's walk go in one commit. `ops-pre` passes only once every
+such row has a walk that neither the PR head nor the artifact pin carried. A proof or an
+attestation of such an op is bound to the PR head it was made on and to the op's text. After
+a change to the product code, or to the op, the stage says which moved and prints the
+command that records it again. A merge of the default branch that leaves the diff the same
+keeps the proof.
+
+An op corrected after `deliver` reaches the open PR with `fr ops publish --run <id>`, run in
+the feature's workspace once the change is committed and pushed. It holds the PR with
+`gate:ops-pre`, replaces the obligations marker, and takes off a `gate:ops-pre-passed` that
+no longer covers the run. The next `--gate ops-pre` asks you to trust the op again and runs it.
+The [fr ops guide](../ops.md) has the whole loop.
+
 ## What happens to the Test Plan steps?
 
 At stage 5, the stage probes each step that points at an op. A pass goes on record as
