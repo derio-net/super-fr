@@ -39943,6 +39943,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T16:18:15.145401Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -57479,6 +57486,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T16:18:29.215313Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -60783,6 +60797,15 @@ batches:
     head: 183ed0eea6f100274105262fa7d462c1e4fb5706
     patch_id: 643a360040b9556710e3325f8326474f22ccaf23
     fragment: 1e7d64a72db7b4479a3189ba74d4fcae9091329a422ec95047f53b02f98bc498
+  - kind: closeout
+    at: '2026-12-30T16:19:34.728198Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-triage-shell
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-30T16:20:46.399737Z'
+    keys:
+    - super-fr#2310
 - id: epic-relationships
   title: 'Epic discovery: initiative links and optional parent-only publication'
   ids:
@@ -60808,6 +60831,13 @@ batches:
     runner: herdr-core
     handle: t1r5
     branch: feat/batch-epic-relationships
+  - kind: conflict
+    at: '2026-12-30T16:19:56.418396Z'
+    head: 346d4b5fa83430295a2608aba1c86d7d6a42e5b3
+    paths:
+    - tests/unit/test_triage_epics.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-epic-relationships
 - id: premerge-ops-coverage
   title: Require tracked operations for manual pre-merge verification
   ids:
@@ -66523,6 +66553,9 @@ queues:
   - kind: train_end
     at: '2026-12-30T16:08:23.486633Z'
     detail: 'the train ends: landed triage-shell'
+  - kind: queue_merged
+    at: '2026-12-30T16:17:33.884402Z'
+    main: bafebe38b164fee5f2ec660ba030cacdb04edb45
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
