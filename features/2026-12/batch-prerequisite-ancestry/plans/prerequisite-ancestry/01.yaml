@@ -1,0 +1,100 @@
+schema_version: 2
+phase:
+  number: 1
+  title: A checkout is refused while it lacks a landing recorded for its branch (R7,
+    R8, R15)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - worker-refuses-a-start-without-its-prerequisites
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/isolation/*.py
+  - packages/fr/src/fr/run/workspace.py
+  - packages/fr/src/fr/commands/isolation_cmd.py
+  - packages/fr/src/fr/commands/run_cmd.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*
+  - docs/**
+  - plugins/super-fr/skills/fr-isolation/SKILL.md
+  - .opencode/skills/fr-isolation/SKILL.md
+  - .hermes/skills/fr/fr-isolation/SKILL.md
+  - .docs-reviews/*
+  - README.md
+  - AGENTS.md
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: The record on the branch
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: new tests/unit/test_isolation_requires.py over real throwaway repositories, one test per row of the spec's function table for `fr.isolation.requires`. `record` adds only landings that are not there, keeps each label, writes `fr-start`, and works before the branch exists; the record is seen from a linked worktree and goes with `git branch -D`. `required` raises on a value that is no full commit id and on a git failure. `start_of` answers the workspace HEAD, then the local branch, then `origin/<branch>`, then None, and says where. `missing` tells `absent`, `not contained` and git's own words apart, and says when the clone is shallow; only exit 0 is a yes. Branch names with dots and slashes work.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: `packages/fr/src/fr/isolation/requires.py`. It imports nothing of `fr.triage`, `fr.commands` or `typer`. Commit.
+- number: 2
+  title: fr isolation up and fr run start check it
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests beside the existing isolation tests, for devcontainer and host-worktree mode through `_git_worktree_add`: a reused worktree, a local branch, a remote branch, a cold start and `--base` that lack a recorded landing are each refused, and afterwards the branches, the worktree list, HEAD and the files are as before. With a record, no origin, an unreachable origin, a failed fetch and `--no-fetch` without a tracking ref refuse the local-HEAD start by name. With no record each of those gives exactly today's result and lines. External mode refuses before any `git switch`, for all three cases of `_ensure_branch`. A local branch at its `fr-start` with no worktree gives `base_sha` and does not apply preserved records.
+  - id: P1.T2.S2
+    text: |-
+      RED: tests of `ensure_run_workspace` for its three cases (inside the workspace, a recorded workspace, a new one) with a missing landing: `fr run start` exits 2, writes no run and names the landing, the start and the recovery. `fr isolation up --requires <sha>` (repeatable) records, then checks; a value that is no full commit id is refused before anything is written; the record stays after a refusal, so a second `up` without the flag is refused too.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: the calls in `local.py`, `external.py`, `run/workspace.py` and `commands/isolation_cmd.py`; `_cold_start_base`'s decision moves to `branchrefs.py`, so `local.py` stays inside its line budget (test_tripwire_module_budget.py, not raised). Commit.
+  - id: P1.T2.S4
+    text: |-
+      REFACTOR: one function builds the refusal for all call sites. The isolation tests, test_isolation_branch_classify.py and the run-start tests green. Commit.
+- number: 3
+  title: Scenario and pages
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      `tests/scenarios/isolation-requires.sh` as the spec's "The scenarios" lists it, with its test in tests/integration/test_scenarios.py. It uses throwaway repositories only and host-worktree mode, so it needs no container. Run it through that one test and see it pass; break the check once to see it fail. Commit.
+  - id: P1.T3.S2
+    text: |-
+      docs/explainers/fr-isolation.md and plugins/super-fr/skills/fr-isolation/SKILL.md say what a recorded landing is, `--requires`, what a refusal leaves alone and how to recover. Regenerate with scripts/sync-opencode.py, scripts/sync-hermes.py and scripts/sync-readme.py. AGENTS.md gets one sentence on `fr.isolation.requires`. `uv run fr docs check --base origin/main` clean, a stamp in `.docs-reviews/feat-batch-prerequisite-ancestry.yaml` for each covered page that is still true. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -1,0 +1,151 @@
+schema_version: 2
+phase:
+  number: 2
+  title: The driver starts a dependent only from its prerequisites' landings, or a
+    waiver (R1-R6, R9-R14)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - dependent-starts-from-landed-prerequisites
+  - waived-prerequisite-is-explicit
+  - held-dependent-says-why
+  - continued-sessions-keep-their-prerequisites
+  - batch-obsolete-stage
+  tier: hard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/isolation/requires.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/*
+  - docs/**
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - .docs-reviews/*
+  - README.md
+  - AGENTS.md
+  estimate_lines: 1900
+tasks:
+- number: 1
+  title: Waivers, and one rule for stage and gate (R9, R10, R15)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: judgements schema 21 in a test file after the schema 20 one: `Batch.waivers` needs 21, 1 to 20 load, a write stamps 21. `dependency_state(batch, dep_id, ...)`: every stage with and without a waiver; a waiver whose stage changed does not count; `ops-post` still holds a waived `merged` and `partial` prerequisite, by label, by unread labels and by typed obligation; `obsolete` is unsatisfiable for a proposed dependent and satisfied for a dispatched one. Update test_triage_obsolete.py and test_triage_batch_dependency.py to the new rule.
+  - id: P2.T1.S2
+    text: |-
+      RED: `fr triage batch waive`: records prerequisite, stage, reason and time; refuses an unknown batch, a prerequisite not in `after`, an unfinished one and an empty reason, writing nothing; a second waiver replaces the first; no forge write.
+  - id: P2.T1.S3
+    text: |-
+      GREEN: `model.py`, `batch.py`, `commands/triage_waive_cmd.py` (imported by `commands/triage.py`). `meets_dependency` goes; `placement_gate`, `views`, `kanban`, `replay`, `batch list` and `drive_pass` ask `dependency_state`. Commit.
+- number: 2
+  title: The proof (R1 to R5)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: new tests/unit/test_triage_prerequisites.py over throwaway repositories and a fake `pr_view`: `prove` for a chain, a fan-in with one of two landed, a squash landing whose PR head is not on the default branch, and one test for each hold kind of the spec's table with its expected, found and recovery text. A prerequisite in another repository is proven on that repository's default branch and is not in the record. A waived one is listed and not proven. A remote runner's proof never reads the start. No unread answer is ever a proof.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: `triage/prerequisites.py`, in the layering test's NAMED list; `gitseam.Checkout` makes a branch at a commit. Commit.
+- number: 3
+  title: The pass and the dispatch (R1 to R6, R11, R13)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: `drive_pass` with proofs: an unproven batch is `held` and takes no slot at the cap, an independent batch still dispatches, a missing answer is held when proofs were read, an unwaived obsolete prerequisite is `blocked`. The driver's snapshot asks for a proof only for a proposed batch whose prerequisites are satisfied, and reads a merged PR once in the process. A hold is asked again on the next pass, and a later unrelated move of the default branch holds nothing.
+  - id: P2.T3.S2
+    text: |-
+      RED: `dispatch_batch`: the proof comes before the brief; without `--yes` a hold is reported and no brief is printed; with `--yes` the record is written before the branch, the branch is at the fetched default commit, an existing branch is left as it is, and a proof lost between the pass and the launch is a hold for the driver (no claim, no launch, no slot) and exit 2 for the command. The brief and the cloud preflight carry `--requires`; a batch with no prerequisites gets the same bytes as before and no branch. One launch after a stop before the proof, after the record, after the branch and after the launch.
+  - id: P2.T3.S3
+    text: |-
+      GREEN: `wave_driver_snapshot.py`, `batch_drive.py`, `batch_dispatch.py`, `wave_driver_execute.py`; `_cloud_preflight` moves to `cloud_brief.py` and the pass's prerequisite checks to `prerequisites.py`. No line budget is raised. test_triage_driver_layering.py, test_tripwire_module_budget.py and the dispatch and drive tests green. Commit.
+- number: 4
+  title: Sessions that continue, and the pages (R12, R14)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      RED: replace, the driver's fresh start and its idle restart with a recorded landing the branch lacks: the first two refuse with the reason, the third leaves out that session alone and says so once; a branch with no record passes each. `batch adopt` for a session on the batch's branch, on another branch and on the default branch: proven before the first write, recorded on the batch's branch, refused with nothing written when unproven.
+  - id: P2.T4.S2
+    text: |-
+      RED: `read_board` carries the proofs and makes no fetch and no write; the Kanban hint and `next_up` show the hold, its landing, what was found and the recovery; with no reads, or a repository they could not read, the batch reads as not checked and never as next. Forge and git text is cleaned.
+  - id: P2.T4.S3
+    text: |-
+      GREEN: `triage_batch_cmd.py`, `batch_adopt.py`, `wave_driver_recovery.py`, `wave_driver_execute.py`, `board_reads.py`, `views.py`, `kanban.py`, `render.py`. Commit.
+  - id: P2.T4.S4
+    text: |-
+      REFACTOR: one place words a hold for the driver, the command and the pages; remove what the move of the checks left unused. Same tests green. Commit.
+- number: 5
+  title: Scenario, pages, change fragment
+  steps:
+  - id: P2.T5.S1
+    text: |-
+      `tests/scenarios/prerequisite-landings.sh` with every case the spec's "The scenarios" lists, and its test in tests/integration/test_scenarios.py. The stub runner enters isolation itself, so the checkout it starts from is the one asserted. Nothing reaches a real forge, runner or triage state. Run it through that one test; break the proof once to see it fail. Commit.
+  - id: P2.T5.S2
+    text: |-
+      docs/explainers/fr-wave-driver.md (`after`, holds, waivers), plugins/super-fr/skills/fr-triage/SKILL.md (schema 21, `waivers`, `batch waive`), AGENTS.md (schema 21, the proof, the waiver, the budget moves). Regenerate the mirrors, README.md and docs/reference/cli.md with the three sync scripts. `uv run fr docs check --base origin/main` clean. The rows' levels cite the tests, through the step record. Add the change fragment `$FR_FEATURE_DIR/change.yaml` (`schema_version: 1`, `bump: minor`) and check it with scripts/check-change-fragment.py. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

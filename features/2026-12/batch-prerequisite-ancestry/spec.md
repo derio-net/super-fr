@@ -251,3 +251,4 @@ Nothing to walk: every behaviour runs before the merge against throwaway reposit
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-12-batch-prerequisite-ancestry--prerequisite-ancestry | `derio-net/super-fr` | `2026-12-batch-prerequisite-ancestry--prerequisite-ancestry` | — |
