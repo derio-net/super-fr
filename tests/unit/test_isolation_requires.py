@@ -84,7 +84,7 @@ def test_record_writes_the_start_before_the_branch_exists(tmp_path: Path) -> Non
     requires.record(repo, BRANCH, [Landing(a, "batch-1")], start=a)
 
     assert _git(repo, "branch", "--list", BRANCH) == ""
-    assert requires.recorded_start(repo, BRANCH) == a
+    assert requires.fr_start(repo, BRANCH) == a
     assert requires.required(repo, BRANCH) == (Landing(a, "batch-1"),)
 
 
@@ -103,7 +103,7 @@ def test_the_record_is_seen_from_a_linked_worktree_and_goes_with_the_branch(
     _git(repo, "worktree", "remove", str(wt))
     _git(repo, "branch", "-q", "-D", BRANCH)
     assert requires.required(repo, BRANCH) == ()
-    assert requires.recorded_start(repo, BRANCH) is None
+    assert requires.fr_start(repo, BRANCH) is None
 
 
 def test_record_refuses_a_value_that_is_no_full_commit_id_and_writes_nothing(

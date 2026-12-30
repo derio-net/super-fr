@@ -137,13 +137,13 @@ def required(root: Path, branch: str, *, run: Runner = subprocess_runner) -> tup
     return tuple(out)
 
 
-def recorded_start(root: Path, branch: str, *, run: Runner = subprocess_runner) -> str | None:
+def fr_start(root: Path, branch: str, *, run: Runner = subprocess_runner) -> str | None:
     """The commit the driver made *branch* at (`fr-start`), or None."""
     values = _read_all(run, root, branch, "fr-start")
     return values[-1].strip() if values else None
 
 
-def _commit_at(run: Runner, root: Path, ref: str) -> str | None:
+def commit_at(root: Path, ref: str, *, run: Runner = subprocess_runner) -> str | None:
     """The commit *ref* names in *root*, None when it names none; a git failure raises."""
     res = _git(run, root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
     sha = (res.stdout or "").strip()
@@ -156,7 +156,7 @@ def _commit_at(run: Runner, root: Path, ref: str) -> str | None:
 
 def head_of(path: Path, *, run: Runner = subprocess_runner) -> str:
     """The commit the checkout at *path* is at; anything else raises."""
-    sha = _commit_at(run, path, "HEAD")
+    sha = commit_at(path, "HEAD", run=run)
     if sha is None:
         raise RequiresError(f"the checkout at {path} has no commit at HEAD")
     return sha
@@ -171,10 +171,10 @@ def start_of(root: Path, branch: str, *, run: Runner = subprocess_runner) -> Sta
         raise RequiresError(f"could not read the workspace record of {branch}: {e}") from e
     if state is not None and Path(state.worktree).is_dir():
         return Start(head_of(Path(state.worktree), run=run), "workspace", str(state.worktree))
-    local = _commit_at(run, root, f"refs/heads/{branch}")
+    local = commit_at(root, f"refs/heads/{branch}", run=run)
     if local is not None:
         return Start(local, "local", branch)
-    remote = _commit_at(run, root, f"refs/remotes/origin/{branch}")
+    remote = commit_at(root, f"refs/remotes/origin/{branch}", run=run)
     if remote is not None:
         return Start(remote, "remote", f"origin/{branch}")
     return None
@@ -205,3 +205,68 @@ def missing(
     probe = _git(run, root, "rev-parse", "--is-shallow-repository")
     shallow = probe.returncode == 0 and (probe.stdout or "").strip() == "true"
     return tuple(Missing(landing, why, shallow) for landing, why in found)
+
+
+def _named(landing: Landing) -> str:
+    return f"{landing.label} {landing.sha}" if landing.label else landing.sha
+
+
+def check(
+    root: Path,
+    branch: str,
+    commit: str,
+    where: str,
+    landings: tuple[Landing, ...],
+    *,
+    existing: bool,
+    run: Runner = subprocess_runner,
+) -> None:
+    """Refuse a start of *branch* at *commit* (found at *where*) that lacks one of
+    *landings*; *existing* says the branch or its workspace is already there."""
+    if not landings:
+        return
+    gaps = missing(root, commit, landings, run=run)
+    if not gaps:
+        return
+    lacks = "; ".join(f"{_named(m.landing)} ({m.why})" for m in gaps)
+    steps = []
+    if any(m.why == "absent" for m in gaps):
+        steps.append("`git fetch origin` brings a commit the clone lacks")
+    if any(m.shallow for m in gaps):
+        steps.append("`git fetch --unshallow` gives this shallow clone the history to answer")
+    if existing:
+        steps.append(
+            f"merge the default branch from origin into {branch} in its workspace, or delete "
+            f"the branch when it holds nothing to keep (`git branch -D {branch}`, which drops "
+            "its record too)"
+        )
+    else:
+        steps.append(
+            "fetch origin once its default branch holds them, or give --base a commit that does"
+        )
+    raise RequiresError(
+        f"{branch} would start at {where} ({commit[:12]}), which lacks a landing recorded for "
+        f"the branch: {lacks}. Nothing was made, switched or changed. To recover: "
+        f"{'; '.join(steps)}; then run this again"
+    )
+
+
+def local_head_refusal(branch: str, landings: tuple[Landing, ...], reason: str) -> RequiresError:
+    """The refusal of a new branch with recorded landings that would start at local
+    HEAD because origin's default branch could not be had (*reason*)."""
+    return RequiresError(
+        f"{branch} requires {', '.join(_named(ln) for ln in landings)}, and fr will not start "
+        f"{branch} from local HEAD: {reason}. Nothing was made, switched or changed. To "
+        "recover: retry once origin answers, or give --base a commit that holds them"
+    )
+
+
+def check_checkout(
+    root: Path, branch: str, checkout: Path, *, run: Runner = subprocess_runner
+) -> None:
+    """Refuse the existing *checkout* of *branch* when its HEAD lacks a landing recorded
+    for the branch; without a record nothing is read beyond the record."""
+    landings = required(root, branch, run=run)
+    if landings:
+        head = head_of(checkout, run=run)
+        check(root, branch, head, f"its workspace {checkout}", landings, existing=True, run=run)

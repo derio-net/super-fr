@@ -27,6 +27,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from fr.isolation import requires
 from fr.isolation.branchrefs import fetch_placement, run_network
 from fr.isolation.preserve import TeardownReport
 from fr.isolation.reap import GcAction
@@ -224,19 +225,35 @@ class ExternalTarget:
         """Put the requested feature branch in place, without ever cutting a new
         base — the preparer chose the base (spec §A). HEAD already the branch →
         no-op (idempotent); the branch exists → `git switch <branch>`; otherwise
-        `git switch -c <branch>` from current HEAD."""
+        `git switch -c <branch>` from current HEAD. Before anything switches, the
+        start is checked against the landings recorded for the branch (spec R7)."""
         head = self.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=self.repo_root)
-        if (head.stdout or "").strip() == branch:
+        on_branch = (head.stdout or "").strip() == branch
+        listed = "" if on_branch else self._listed(branch)
+        landings = requires.required(self.repo_root, branch, run=self.run)
+        if landings:
+            ref = f"refs/heads/{branch}" if listed else "HEAD"
+            where = f"local branch {branch}" if listed else f"HEAD of {self.repo_root}"
+            commit = requires.commit_at(self.repo_root, ref, run=self.run) or ref
+            requires.check(
+                self.repo_root,
+                branch,
+                commit,
+                where,
+                landings,
+                existing=on_branch or bool(listed),
+                run=self.run,
+            )
+        if on_branch:
             return
-        listed = self.run(["git", "branch", "--list", branch], cwd=self.repo_root)
-        argv = (
-            ["git", "switch", branch]
-            if (listed.stdout or "").strip()
-            else ["git", "switch", "-c", branch]
-        )
+        argv = ["git", "switch", branch] if listed else ["git", "switch", "-c", branch]
         result = self.run(argv, cwd=self.repo_root)
         if result.returncode != 0:
             raise IsolationError(f"git switch failed: {result.stderr}")
+
+    def _listed(self, branch: str) -> str:
+        listed = self.run(["git", "branch", "--list", branch], cwd=self.repo_root)
+        return (listed.stdout or "").strip()
 
     def exec(self, state: IsolationState, argv: list[str]) -> int:
         """Plain subprocess in the checkout, inherited env — no container boundary

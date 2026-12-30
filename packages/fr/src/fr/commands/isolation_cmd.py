@@ -16,6 +16,7 @@ from typing import Any, Protocol, cast
 import typer
 
 from fr.artifacts.paths import KIND_DIRS
+from fr.isolation import requires as _requires
 from fr.isolation import sessions as _sessions
 from fr.isolation.branchrefs import _main_worktree_root, current_default
 from fr.isolation.external import ExternalTarget
@@ -385,6 +386,12 @@ def up(
         help="Make this gate workspace (chore/ops-<slug> or chore/archive-<slug>, under "
         "quiet or stealth) read and write the artifacts of the feature this branch owns.",
     ),
+    requires_: list[str] = typer.Option(
+        [],
+        "--requires",
+        help="A full commit id the branch's checkout must contain (repeatable): added to "
+        "the branch's record, which stays, then checked like every recorded landing.",
+    ),
 ) -> None:
     """Create worktree + start the profile's devcontainer against it.
 
@@ -394,12 +401,17 @@ def up(
     With --print-path (spec 2026-09-04 §5.B.3) the LAST non-empty stdout line
     is the worktree path — the contract a WorktreeCreate hook relies on — and
     the human-facing lines move to stderr.
+
+    With --requires (spec 2026-12-batch-prerequisite-ancestry R8) each commit joins the
+    landings recorded for the branch before the checkout is checked against all of them.
     """
     if branch is None and resume is None:
         # Required (no implicit default branch), except that --resume takes the run's
         # branch from the tracking repo (R24).
         raise typer.BadParameter("missing option '--branch'", param_hint="'--branch'")
     try:
+        # Refused before anything is written.
+        wanted = [_requires.Landing(_requires.full_commit_id(v), "--requires") for v in requires_]
         repo, extra = _stealth_request(repo, stealth, target_repo)
         resumed = None
         if resume is not None:
@@ -410,6 +422,8 @@ def up(
 
             _acts_for.check(repo, branch, acts_for, extra.get("stealth"))
             extra["acts_for"] = acts_for  # written with the state and the marker (p3-r1)
+        if wanted:
+            _requires.record(repo, branch, wanted)  # stays after a refusal below
         state = _up_target(repo, branch).up(
             profile=profile, branch=branch, path=path, base=base, no_fetch=no_fetch, **extra
         )

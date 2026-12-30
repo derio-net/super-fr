@@ -26,6 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from fr.isolation import requires
 from fr.isolation.marker import MARKER as MARKER
 from fr.isolation.marker import marker_at, marker_mode_holds
 from fr.isolation.types import IsolationError, load_state
@@ -73,6 +74,10 @@ def ensure_run_workspace(
     With *stealth* (a `fr.placement.stealth.StealthRef`, R24 "chosen per run"), an
     existing workspace must already record that tracking ref (a workspace never changes
     placement, R23 "sticky"); a new one is entered with it.
+
+    In every case a workspace that lacks a landing recorded for `branch` is refused
+    (spec 2026-12-batch-prerequisite-ancestry R7): cases 1 and 2 check its HEAD here,
+    case 3's `up` checks before it makes anything.
     """
     marker = marker_at(repo_root)
     if marker is not None:
@@ -88,13 +93,13 @@ def ensure_run_workspace(
             raise RunWorkspaceError(problem)
         if stealth is not None:
             _same_stealth(marker.get("placement"), _marker_ref(marker), stealth, repo_root)
-        return repo_root
+        return _holding_landings(repo_root, branch, repo_root)
 
     state = load_state(repo_root, branch)
     if state is not None and Path(state.worktree).is_dir():
         if stealth is not None:
             _same_stealth(state.placement, state.tracking, stealth, Path(state.worktree))
-        return Path(state.worktree)
+        return _holding_landings(repo_root, branch, Path(state.worktree))
 
     try:
         extra = {"stealth": stealth} if stealth is not None else {}
@@ -104,6 +109,15 @@ def ensure_run_workspace(
     except IsolationError as e:
         raise RunWorkspaceError(f"could not enter isolation for branch {branch!r}: {e}") from e
     return Path(new_state.worktree)
+
+
+def _holding_landings(root: Path, branch: str, workspace: Path) -> Path:
+    """*workspace*, once its HEAD holds every landing recorded for *branch*."""
+    try:
+        requires.check_checkout(root, branch, workspace)
+    except IsolationError as e:
+        raise RunWorkspaceError(str(e)) from e
+    return workspace
 
 
 def _marker_ref(marker: dict[str, Any]) -> str | None:
