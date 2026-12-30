@@ -3,7 +3,7 @@ run: 2026-12-batch-prerequisite-ancestry
 workflow: fr-goal@2
 branch: feat/batch-prerequisite-ancestry
 started: '2026-12-30T12:02:44+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -231,8 +231,12 @@ steps:
           returned: '2026-12-30T12:44:34+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-30T12:44:48+00:00'
+    state: done
+    at: '2026-12-30T12:46:58+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-prerequisite-ancestry--prerequisite-ancestry'\
+      \ is 63 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -277,6 +281,10 @@ steps:
             predecessor: 67ead55d39b2798f0a608b2347ba410243442218c2aa85c2fb0f8279005deeb7
             revision: 3f2d12039aa5a306bcc6f942294cf2bcdeb2cbb6ad4daaaf4ee5d909d5e6a1e4
             transitions: []
+            receipt: 7894019df4dc075fa9883f9a9f61679c9595bb4b743b955ab91354165675804c
+            results: {}
+          returned: '2026-12-30T12:46:58+00:00'
+          outcome: done
   implement:
     state: pending
     members:
