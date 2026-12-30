@@ -270,6 +270,28 @@ def test_backlog_writes_backlog_html_and_exits_0(
     assert issues == render_issues(facts, judgements, present=pages)
 
 
+def test_the_backlog_and_batches_pages_name_the_last_drivers_limits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """batch-worker-capacity R11 (p1-r10): both pages read `drive-limits.json`."""
+    from datetime import UTC, datetime
+
+    from fr.triage.drive_limits import Record, save_record
+
+    monkeypatch.setattr(triage_kanban_cmd, "local_ci_none", lambda facts: (frozenset(), []))
+    _state(tmp_path)
+    at = datetime(2026, 12, 30, 11, 0, tzinfo=UTC)
+    save_record(tmp_path, Record(at=at, max_inflight=5, max_workers=2, outstanding={},
+                                 workers={}))  # fmt: skip
+    assert _render_cmd(tmp_path).exit_code == 0
+    board = CliRunner().invoke(
+        app, ["triage", "batches", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
+    )
+    assert board.exit_code == 0, board.output
+    for name in ("backlog.html", "batches.html"):
+        assert "--max-inflight 5, --max-workers 2" in (tmp_path / name).read_text(), name
+
+
 def test_render_open_hands_the_file_uri_to_webbrowser_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
