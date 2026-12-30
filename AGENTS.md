@@ -885,7 +885,7 @@ uv run --no-project python scripts/bump-version.py --check   # version lockstep
 uv run pytest -m "" -n auto --no-cov --store-durations   # refresh .test_durations (every test, scenarios included)
 ```
 
-The `test` job in CI is sharded 7 ways with pytest-split, balanced by the
+The `test` job in CI is sharded 10 ways with pytest-split, balanced by the
 committed `.test_durations` file. Refresh it with the command above after a
 test file grows or shrinks a lot — a stale file only makes the shards less
 balanced, never wrong; the CI time-budget watcher is what notices when the
@@ -1012,7 +1012,7 @@ running a full suite once drove a 16-thread host to load ~800 (gh#1225).
 holds the rule.
 
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
-`plan`, `collect`, `test` (sharded x7), `split-check`, `coverage`, `scoped-tests`,
+`plan`, `collect`, `test` (sharded x10), `split-check`, `coverage`, `scoped-tests`,
 `validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
 `docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
