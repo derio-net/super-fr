@@ -3,8 +3,8 @@ run: 2026-12-batch-premerge-ops-coverage
 step: implement-phase
 item: phase/1
 ticket: 9970a1090d5f0b066491acb662e23c6c494e7f4b3ab21eb20fa495b39983cd66
-outcome: blocked
-ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T5.S3]
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T5.S3, P1.T5.S4, P1.T5.S5]
 refactor:
   P1.T1: "A new scenario and its test line: nothing earlier to clean."
   P1.T2: "One helper (`fr.ops.model.digest_fields`) already serves both digests and one (`fr.run.followup.followup_digest`) every reader of the followup pin; nothing was left to merge."
@@ -47,5 +47,21 @@ journal:
       tests/scenarios/ops-premerge-coverage.sh (self-review error, deliver refusal, stub, reason, wrong ids,
       spec section, print-only warning, debug run with a client-live row), the S5 refactor pass, and moving
       the four rows to `ci`. P1.T5.S4 and P1.T5.S5 are left unticked.
-resolves: []
+  - kind: decision
+    id: premerge-scenario-engine-tail
+    phase: 1
+    title: The scenario drives the candidate's engine for the reason and the spec section
+    body: >-
+      Once ops.yaml changes, the deliver attempt already issued pins the old plan and `fr run resolve`
+      refuses before any gate. So the reason (deliver passes, the PR body shows it) and the spec section
+      refusal are checked by calling the installed candidate's `deliver_coverage_gate`,
+      `pr_body._pre_merge_owed` and `deliver_prose_gate` on the same run. Every other check goes through
+      the CLI. The scenario's header says so.
+resolves:
+  - id: premerge-scenario-not-extended
+    state: fixed
+    body: >-
+      The scenario now checks the self-review error, the print-only warning, the deliver refusal before the
+      render, the stub, wrong ids, the reason, the spec section and a debug run with a client-live row; it
+      passes. The S5 refactor (one check of rows_without_op beside none) is in, and the four rows are ci.
 evidence: {}
