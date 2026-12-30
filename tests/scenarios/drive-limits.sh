@@ -127,7 +127,7 @@ mkdir -p "$world/gh"
 printf '#!/bin/sh\nexec "$SCENARIO_PY" "%s" "$@"\n' "$here/fixtures/operator-waits-gh.py" \
   > "$world/gh/gh"
 chmod +x "$world/gh/gh"
-fr triage batch drive "${selection[@]}" --yes --interval 1 --keep-sessions --max-workers 1 \
+fr triage batch drive "${selection[@]}" --yes --interval 1 --keep-sessions --max-inflight 5 --max-workers 1 \
   --repo "$repo" --dir "$state" --checkout "$repo=$PWD" > "$world/loop.out" 2>&1 &
 driver=$!
 for _ in $(seq 120); do
