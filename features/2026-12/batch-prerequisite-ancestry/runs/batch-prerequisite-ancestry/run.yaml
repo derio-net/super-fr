@@ -627,6 +627,60 @@ steps:
           session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
           returned: '2026-12-30T19:23:25+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-30T19:23:36+00:00'
+          ticket:
+            id: ce22cb5e13400fb22946c3f40267ae25b5e03644eed79bd99efa890a022286a3
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-prerequisite-ancestry
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-prerequisite-ancestry
+              plan: plan:2026-12-batch-prerequisite-ancestry--prerequisite-ancestry
+              journal:plan: journal:plan:2026-12-batch-prerequisite-ancestry--prerequisite-ancestry
+            effect: agent
+            inputs:
+              spec: 4cc70d38e585ae114a227e1912c5f5746cae277ffc9fac05a20724d40176a37f
+              plan: 86c012bb04971b49d653699b552bb21ac037bc1130367952344e1f38e37c6446
+              journal:plan: 7216a523c887c711e648782cacf979663f179c641cc770e41874245f36bb5422
+            product_head: 7e262bfbca532b9e3007fefd619b9dc58a39671b
+            code_tree: 1da4f0277875d7955684de5a558c3b66ba0bd584fda5b5cbe93f4d6427d7cdd7
+            changes: []
+            predecessor: c0bb409d858e4d0d40763e61eca106bbb473404cc247c85e090bd51dbdb3a051
+            revision: ec914779d3083bebb22caeb995818edb5f045b8bfd7a8cd3c86e5c1a2443b193
+            transitions: []
+            journaled: 80
+          harness: omp
+          session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
   journal-check:
     state: pending
   lens-review:
