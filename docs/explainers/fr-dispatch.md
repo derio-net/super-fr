@@ -304,12 +304,12 @@ herdr-core, the newer herdr, whose CLI is `hc`. See [fr-triage](fr-triage.md), t
 guide](../herdr-control-sessions.md) and the [cloud guide](../cloud-setup.md).
 
 Beside the runner itself, a runner may add small optional protocols. `SessionInspector` reports
-each session's status, and `SessionNotes` says why a session is blocked. `SessionActivity`
-says which idle sessions still have background shells, monitors or subagents running. The
-Batches page uses it to show `waits for background`. The herdr runner implements it by
-reading the screen of each idle Claude pane; a runner without it simply reports none.
+each session's status, and `SessionNotes` says why a session is blocked.
 `SessionObserver` reports what each session does now: its status, whether a block is a
-question or a permission prompt, and since when. It never reports what the session says.
+question or a permission prompt, and since when. It also says which idle sessions still have
+background shells, monitors or subagents running, and the Batches page shows those as
+`waits for background`. The classic herdr runner tells that by reading the screen of each
+idle Claude pane. It never reports what the session says.
 `OrchestratorAlerter` gives a notice to the orchestrator when a worker waits for an answer.
 The `herdr-core` runner implements both (see
 [Waits and notices](../herdr-control-sessions.md#waits-and-notices)).

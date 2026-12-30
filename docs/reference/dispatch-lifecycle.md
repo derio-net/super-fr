@@ -236,13 +236,11 @@ The exit codes:
 
 ## Optional runner protocols
 
-A runner may implement protocols beside `Runner`: `SessionInspector` (session status),
-`SessionNotes` (why a session is blocked) and `SessionActivity`. `SessionActivity` has one
-method, `session_background(items)`, and returns the ids of the items whose session is idle
-while background work runs. The driver and the pages take background work from a
-`SessionObserver`'s observations (below), so a runner that reports it implements that too.
-Both herdr runners do. The classic herdr runner gives no reason and no time. For an item whose
-pane cannot be read, it gives the cause instead.
+A runner may implement protocols beside `Runner`: `SessionInspector` (session status) and
+`SessionNotes` (why a session is blocked). The driver and the pages take background work
+from a `SessionObserver`'s observations (below). Both herdr runners implement it. The classic
+herdr runner gives no reason and no time. For an item whose pane cannot be read, it gives the
+cause instead: which herdr command failed and its exit status, never herdr's output.
 
 Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-alerts):
 
