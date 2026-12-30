@@ -576,7 +576,52 @@ steps:
           findings: f-repo-enforced-today,p1a-r1,p1a-r2,p1a-r3,p1a-r4,p1a-r5,p1a-r6,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5,p1b-r6,p1b-r7,p1b-r8,p1b-r9
           fix_checks: 1:FixCheck1:8260b399b0c0..754c80cf6e06
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-30T03:51:31+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-30T03:51:31+00:00'
+          ticket:
+            id: 43c0c1782cb943c73ff8d797766509ca53c4ab979a454ca2053e3965569304fe
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-queue-delivery-evidence
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence
+              journal:plan: journal:plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence
+            effect: command
+            inputs:
+              plan: 106cad2512023dcc55a82fa3d3f6e44d46b44b461af2e76d4090b3575efb0c14
+              journal:plan: c33fdd35b847167152fcdedfb7006e54208cecb66b87ac0fad0477673c973f93
+            product_head: 754c80cf6e06e29b50593bb5b472009a92ef8816
+            code_tree: 040309cc68ebeba0c711fab609ade001767af560dc6f41966eb6343d8b45dba5
+            changes: []
+            predecessor: 4bee658b8d5de995ed2447459b78cb71ae865aac0e9402e879dc4bda840d706c
+            revision: 2ec2977a721bcc7e70cd12b01331dbce978e42d85154052bff0d782c6a0697c4
+            transitions: []
   lens-review:
     state: pending
   deliver:
