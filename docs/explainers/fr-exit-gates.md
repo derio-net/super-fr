@@ -123,8 +123,11 @@ for each post-merge gate on the pull request. With environments, there is one la
 instance, such as `gate:tester@prod`. A gate is **held** while the pull request has
 `gate:<g>` and no `gate:<g>-passed`; an instance is held the same way, and a held instance
 holds the release as the plain gate does. The passed label is the record of a pass. fr
-removes one only when it does not count, just before it passes that gate again ([what a pass
-label needs](#what-a-pass-label-needs)). A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
+removes a post-merge one only when it does not count, just before it passes that gate again
+([what a pass label needs](#what-a-pass-label-needs)). `gate:ops-pre-passed` can also come off
+with no new pass: `fr ops publish` removes it when the pass no longer covers what the run owes,
+and the merge queue's driver removes it when the pull request's diff or the obligations changed
+after the pass. A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
 (an environment name starts with a lower-case letter), still holds its gate, and no passed label
 releases it: change the label to a correct one. The board names such a label. Under the
 `repo` placement nothing about a gate lives in a file in the repo, so passing one needs no
