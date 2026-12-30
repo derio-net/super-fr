@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2354":
+    tier: 3
+    theme: ci-reliability
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Six confirmed 20-minute shard timeouts ejected #2339. The green ten-shard run used Dec 24 timings and spent 512 seconds on test_fr_branch_convert_real_copy. Saving timings only on a full main push misses landed queue runs."
+    note: "One wave 40 batch: make successful queue timings available to subsequent plans, profile and shorten expensive integration scenarios without losing coverage, and distinguish confirmed timeouts from real failures in bounded queue recovery."
   "super-fr#2352":
     tier: 3
     theme: worker-capacity
@@ -61127,6 +61136,22 @@ batches:
     runner: herdr-core
     handle: t1rz
     branch: feat/batch-worker-capacity
+- id: ci-reliability
+  title: 'CI reliability: fresh timings, faster scenarios and timeout recovery'
+  ids:
+  - super-fr#2354
+  rationale: 'One run and one PR for all three parts of #2354. Show a later plan consuming validated green
+    queue timings, measure and optimize the longest scenarios while keeping coverage, and verify bounded
+    timeout recovery without weakening genuine failure handling or the exact landing proof. Reproduce
+    failures with disposable fixtures, not a live train. Coordinate queue and CI edits with #2337. Leave
+    the PR draft; do not approve or merge.'
+  order: 18
+  wave: 40
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
