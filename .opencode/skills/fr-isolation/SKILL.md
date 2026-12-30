@@ -55,6 +55,11 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
   <ref>` = verbatim, no fetch (`--base HEAD` forks the checkout); `--no-fetch` = LOCAL refs. No remote → local HEAD + `WARNING`; origin unreachable
   → the last-fetched `origin/<B>` or a cold start, each with a `WARNING`; `origin/<B>` present but unfetchable with no local ref, or `--base` beside
   an existing `origin/<B>` → refused (exit 2).
+- **Recorded landings (#2351):** a branch may carry the commits its checkout must contain (`branch.<B>.fr-requires = <full sha> <label>` in the
+  clone's git config; `git branch -D` drops it). `up --requires <full sha>` (repeatable) adds to it, then checks; the addition stays. While a
+  record exists, `up` (every mode) and `fr run start` refuse (exit 2) a new, reused or resumed checkout lacking one, and a new branch from local
+  HEAD because origin failed; a refusal makes/switches no branch or worktree and changes no file. Recover: `git fetch origin` (absent commit),
+  `git fetch --unshallow`, `--base <commit holding it>`, or merge the default branch in the workspace / `git branch -D <B>`. No record → as before.
 
 ## Exec-bridge discipline
 

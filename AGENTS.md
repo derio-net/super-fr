@@ -1133,7 +1133,10 @@ for one deliberate base-clone edit. Two docker-less modes now exist alongside
 the default devcontainer mode: **host-worktree** (`FR_ISOLATION_TARGET=worktree`,
 else `isolation: worktree` in the host's `hosts.yaml`, the one answer being
 `fr.isolation.mode.creation_mode` — fr worktree in the host env, no profile) and **external** (a preparer-written
-`mode: external` marker fr adopts, validated by container evidence). Full
+`mode: external` marker fr adopts, validated by container evidence).
+`fr.isolation.requires` keeps the landings a branch's checkout must contain in the clone's git
+config (`branch.<b>.fr-requires`); `up` in every mode and `fr run start` refuse a checkout that lacks
+one, and a branch with no record behaves as before. Full
 decision tree in `plugins/super-fr/rules/fr-isolation-required.md`. (On both
 harnesses the shell is judged by the bash guard's decision while a pipeline is
 live — the OpenCode port judges the `shell` tool's whole command line in

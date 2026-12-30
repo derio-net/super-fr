@@ -157,6 +157,43 @@ default, the surviving tips and the clean checkout again. An explicit
 `verify-merge --default-branch` checks the named base instead. Verification
 still requires a merged PR; cleanup can use a direct Git landing alone.
 
+## What if a branch must start from other work?
+
+Some work only makes sense on top of other work that merged first. A **landing** is the
+commit that such a merged pull request put on the default branch. A branch can carry a
+record of the landings its checkout must contain. The record is in the clone's git
+configuration, one value per landing: `branch.<branch>.fr-requires = <full commit id> <label>`.
+Every worktree of the clone reads it, and `git branch -D` drops it with the branch.
+
+`fr isolation up --branch <b> --requires <commit>` adds a landing to the record, then checks
+it. The flag repeats, and it takes only a full commit id. Anything else is refused before
+fr writes anything. A landing that is already recorded keeps its first label.
+
+While a branch has a record, `fr isolation up` and `fr run start` check every checkout
+before they use it:
+
+- a new branch, at the commit it would start from, `--base` included;
+- a local branch or `origin/<branch>`, at its tip, before the worktree is made;
+- an existing workspace, at its HEAD;
+- in external mode, at HEAD or at the local branch, before any `git switch`.
+
+A checkout that lacks a landing is refused with exit 2. fr also refuses to start a new
+branch from local HEAD because origin's default branch could not be had, such as with no origin, an
+unreachable origin, a failed fetch, or `--no-fetch` with no local tracking ref. The message
+names each missing landing, the start it found and the way to recover.
+
+A refusal makes and switches no branch or worktree and changes no file. The record stays,
+so a later `up` without `--requires` is refused too. To recover:
+
+- run `git fetch origin` when the clone does not have the commit at all;
+- run `git fetch --unshallow` when a shallow clone cannot answer;
+- for a new branch, wait until origin's default branch holds the landing, or pass `--base`
+  with a commit that does;
+- for an existing branch, merge the default branch into it in its workspace, or delete the
+  branch with `git branch -D` when it holds nothing to keep.
+
+A branch with no record behaves exactly as before, warnings included.
+
 <!-- site:illustration badge-gate -->
 
 ## Why can't a faked marker get past the gate?
