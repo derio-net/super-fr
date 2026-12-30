@@ -169,6 +169,26 @@ def test_an_unknown_row_refuses_before_the_op_runs(planned: Path) -> None:
     _unchanged(planned, ops("prove", "walk-live", "--note", "x"), "nope")
 
 
+def test_a_row_whose_strategy_does_not_resolve_refuses_before_the_op_runs(planned: Path) -> None:
+    """l-tests-r8: a walk of an unknown strategy would sign off a row nobody can judge."""
+    data = yaml.safe_load((planned / FRAGMENT).read_text())
+    data["rows"][0]["verify"] = "client-lvie"
+    (planned / FRAGMENT).write_text(yaml.safe_dump(data, sort_keys=False))
+    write_ops(planned, OPS)
+    res = ops("prove", "walk-live", "--note", "x")
+    _unchanged(planned, res, "the strategy of row(s) live does not resolve")
+    assert _walks(planned) == []
+
+
+@pytest.mark.parametrize("flag", ["--harness", "--model"])
+@pytest.mark.parametrize("value", ["", " ", "two\nlines", "two\rlines"])
+def test_a_walker_that_is_no_one_line_refuses(planned: Path, flag: str, value: str) -> None:
+    """R11, l-tests-r8: it goes into the walk and into the record's `key: value` body."""
+    res = ops("prove", "walk-live", "--note", "x", flag, value)
+    _unchanged(planned, res, f"{flag} must be one non-empty line")
+    assert _walks(planned) == []
+
+
 def test_an_unreadable_fragment_refuses_before_the_op_runs(planned: Path) -> None:
     (planned / FRAGMENT).write_text("rows: [: broken\n")
     commit(planned, "broken")
