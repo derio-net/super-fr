@@ -602,8 +602,18 @@ steps:
             code_tree: addc22ecb0d303502f8ab1b6dbaf852c6cb6f2ffba9147410891b19211c5663e
             changes: []
             predecessor: a0e79c867a4ed08b4156cabb9a582c9fd150fdcbaf8ca7abe4e97da6f49911d8
-            revision: a708ea783141872eb7993f9f9f97d1801211c74340890ce360e83867f5475500
-            transitions: []
+            revision: 408083626efdb587337b71879f640a10b287acaaf8afc7d64119fe0b9f4f250b
+            transitions:
+            - predecessor: a708ea783141872eb7993f9f9f97d1801211c74340890ce360e83867f5475500
+              event: fix-check
+              results:
+                round: '1'
+                from: 74e85afa139f0a8224b77bfbb1e16015d35b80c0
+                to: 9896fc81d934185a66a5b32b3b73cfd601cc718e
+                tree: bb1ebd843e33ab2762cd76b96140bbbd8ce1f55e3d89b56b59262b0da0d7a1d0
+                findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
+                opened: '2026-12-30T17:03:18.655174+00:00'
+                session: 702803c9-292c-43c2-9683-258c5120c431
             journaled: 39
           harness: omp
           session: 702803c9-292c-43c2-9683-258c5120c431
