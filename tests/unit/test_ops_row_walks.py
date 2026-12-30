@@ -16,6 +16,7 @@ from tests.unit.clean_product import CleanProduct, clean_quiet, clean_stealthy
 from tests.unit.ops_row_support import (
     FRAGMENT,
     OPS,
+    PLAN_REL,
     cli,
     commit,
     journal,
@@ -623,3 +624,133 @@ def test_an_unreadable_default_ref_refuses_and_its_fetch_clears_it(tmp_path: Pat
     git(tmp_path, "init", "-q", str(lone))
     (lone / FRAGMENTS_REL).mkdir(parents=True)
     assert _amending_fragment(lone, "live") is None  # no remote at all
+
+
+# --- a walk that cannot be written, an ambiguous remote, and what a person is asked ----------
+
+
+def _read_only_after_the_check(planned: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The fragment's directory turns read-only once the rows were checked; the directory."""
+    from fr.ops.row_walks import OpRows
+
+    folder, check = (planned / FRAGMENT).parent, OpRows.check
+
+    def then_close(self: OpRows) -> None:
+        check(self)
+        folder.chmod(0o555)
+
+    monkeypatch.setattr(OpRows, "check", then_close)
+    return folder
+
+
+def test_a_walk_that_cannot_be_written_leaves_the_record_said_and_committed(
+    planned: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: the op's result stands, no walk is announced, and the command the message
+    names writes it."""
+    with monkeypatch.context() as patch:
+        folder = _read_only_after_the_check(planned, patch)
+        res = ops("prove", "walk-live", "--note", "walked it")
+        folder.chmod(0o755)
+    assert res.exit_code == 0, (res.output, res.exception)
+    assert "op-walk-live-1 is recorded, but its rows were not walked" in res.output
+    assert "Permission denied" in res.output and "`fr ops apply walk-live --yes`" in res.output
+    assert "row live" not in res.output and _walks(planned) == []
+    assert git(planned, "status", "--porcelain").strip() == ""
+    assert any("journals" in p for p in _last_commit_files(planned))
+    done = ops("apply", "walk-live", "--yes")
+    assert done.exit_code == 0 and "row live: walked" in done.output, done.output
+    assert [w["evidence"] for w in _walks(planned)] == ["ops: walk-live (op-walk-live-1)"]
+
+
+def test_an_owed_walk_that_cannot_be_written_is_said_by_apply(
+    planned: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: the walk of an op that closed earlier (R13)."""
+    check = "    check: 'true'\n"
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check))
+    assert ops("apply", "walk-live", "--yes").exit_code == 0
+    write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check + "    rows: [live]\n"))
+    folder = _read_only_after_the_check(planned, monkeypatch)
+    res = ops("apply", "walk-live", "--yes")
+    folder.chmod(0o755)
+    assert res.exit_code == 0, (res.output, res.exception)
+    assert "walk-live is closed already, but its rows were not walked" in res.output
+    assert "row live" not in res.output and "its rows walked" not in res.output
+
+
+def test_of_several_fragments_all_are_written_or_none(tmp_path: Path) -> None:
+    from fr.ops.row_walks import _write_all
+
+    first, new = tmp_path / "a.yaml", tmp_path / "b.yaml"
+    first.write_text("was\n")
+    (tmp_path / "file").write_text("")
+    with pytest.raises(OSError):
+        _write_all({first: "now\n", new: "now\n", tmp_path / "file" / "c.yaml": "now\n"})
+    assert first.read_text() == "was\n" and not new.exists()
+
+
+def test_an_ambiguous_remote_is_refused_with_its_own_remedy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r4: no `origin` to fetch from; and a listing that failed is not "no remote"."""
+    from fr.ops.row_walks import RowWalkError, _amending_fragment
+
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    (root / FRAGMENTS_REL).mkdir(parents=True)
+    git(root, "remote", "rename", "origin", "up")
+    git(root, "remote", "add", "fork", str(tmp_path / "origin.git"))
+    with pytest.raises(RowWalkError, match="checkout.defaultRemote <name>") as caught:
+        _amending_fragment(root, "live")
+    assert "origin" not in str(caught.value).replace(str(tmp_path), "")
+    git(root, "config", "checkout.defaultRemote", "up")
+    git(root, "fetch", "-q", "up")
+    git(root, "remote", "set-head", "up", "-a")
+    assert _amending_fragment(root, "live") is None
+    not_a_repo = tmp_path / "gone"
+    not_a_repo.mkdir()
+    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: None)
+    with pytest.raises(RowWalkError, match="could not list remotes"):
+        _amending_fragment(not_a_repo, "live")
+
+
+def test_what_a_person_confirms_names_the_rows_and_who_walks_them(planned: Path, prompt) -> None:  # type: ignore[no-untyped-def]
+    """l-security-r2: an op's summary alone does not say that a row is signed off with it."""
+    from fr.ops.load import OpsConfig, load_ops
+    from fr.ops.trust import describe
+
+    assert (
+        ops("prove", "walk-live", "--note", "x", "--harness", "h1", "--model", "m1").exit_code == 0
+    )
+    assert "walks the acceptance rows: live (as h1 / m1)" in prompt.asked[-1]
+    assert ops("prove", "plain", "--note", "x").exit_code == 0
+    assert "acceptance rows" not in prompt.asked[-1]
+    write_ops(planned, OPS.replace("    check: proof\n    rows: [live]", "    rows: [live]"))
+    assert ops("attest", "walk-live", "--note", "x").exit_code == 0
+    assert "walks the acceptance rows: live (as operator / human)" in prompt.asked[-1]
+    shown = describe(load_ops(planned / PLAN_REL, planned).ops, OpsConfig(), planned)
+    assert shown.count("rows (closing it walks them): live") == 1
+
+
+def test_no_control_character_of_the_pr_reaches_the_terminal(planned: Path) -> None:
+    """l-security-r4: `fr ops` output and the question at the terminal quote the PR's text."""
+    import os
+
+    from fr.ops.apply import TtyPrompt
+
+    hand = '    check: proof\n    commands: ["open it\\e[2J\\e[Hforged"]\n'
+    write_ops(planned, OPS.replace("    check: proof\n", hand, 1))
+    shown = ops("apply", "walk-live", "--yes")
+    assert "open it[2J[Hforged" in shown.output and "\x1b" not in shown.output, shown.output
+
+    screen, terminal = os.openpty()
+    try:
+        os.write(screen, b"y\n")
+        assert TtyPrompt(os.ttyname(terminal)).confirm("prove x\x1b[2J — a\x9bforged summary")
+        said = os.read(screen, 4096).decode()
+    finally:
+        os.close(screen)
+        os.close(terminal)
+    assert "prove x[2J — aforged summary" in said and "\x1b" not in said

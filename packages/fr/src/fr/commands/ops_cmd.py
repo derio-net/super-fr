@@ -651,8 +651,8 @@ def apply(
                 """R13: the walk an op closed earlier still owes, its apply not run."""
                 if rows is None or not lo.op.rows:
                     return []
-                before = len(rows.lines)
-                rec.walks(lambda: rows.write(lo.op.rows), lo.op.id)
+                before, stands = len(rows.lines), f"op {lo.op.id} is closed already"
+                rec.walks(lambda: rows.settle(lo.op.id, lo.op.rows, stands), lo.op.id)
                 return rows.lines[before:]
 
             result = apply_ops(

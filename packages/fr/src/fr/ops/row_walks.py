@@ -17,15 +17,16 @@ collects no failure.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import re
-import sys
+import shlex
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fr.acceptance.model import Walk
+from fr.acceptance.model import AcceptanceError, Walk
 from fr.acceptance.walks import latest_walk, owed_harnesses, walk_verified
 
 if TYPE_CHECKING:
@@ -132,12 +133,11 @@ class OpRows:
 
     def _rows(self) -> dict[str, Row]:
         from fr.acceptance.fold import effective
-        from fr.acceptance.model import AcceptanceError
         from fr.settings import SettingsError
 
         try:
             return {r.id: r for r in effective(self.root).matrix.rows if r.id in self.namers}
-        except (AcceptanceError, SettingsError) as exc:
+        except (AcceptanceError, SettingsError, OSError, UnicodeDecodeError) as exc:
             raise RowWalkError(f"the acceptance rows cannot be read: {exc}") from exc
 
     def _writes(self, items: Sequence[AcceptanceItem]) -> tuple[dict[Path, str], list[str]]:
@@ -187,17 +187,18 @@ class OpRows:
                     "first, so the walk is committed with the op's record"
                 )
 
-    def due(self, row_ids: Iterable[str]) -> list[AcceptanceItem]:
-        """The walks *row_ids* are owed now: a passing one once every op naming the row is
-        closed, naming each op's entry (none when the row already has it), and a failing one
-        over a walk an op wrote once one of them is recorded `failed` or `open`."""
+    def due(self, row_ids: Iterable[str]) -> list[tuple[AcceptanceItem, str]]:
+        """The walks *row_ids* are owed now, each with the line that says it once written: a
+        passing one once every op naming the row is closed, naming each op's entry (none when
+        the row already has it), and a failing one over a walk an op wrote once one of them is
+        recorded `failed` or `open`."""
         journal = self.evidence()
 
         def latest(lo: LoadedOp) -> OpEvidence | None:
             return journal.latest(lo.op.id, runbook=lo.runbook)
 
         rows = self._rows()
-        items: list[AcceptanceItem] = []
+        items: list[tuple[AcceptanceItem, str]] = []
         at = _now()
         for rid in sorted(set(row_ids) & set(self.namers)):
             row, strategy = rows[rid], self.owed[rid].strategy
@@ -234,37 +235,71 @@ class OpRows:
                 walk = Walk(strategy=strategy, harness=harness, model=model, outcome="fail",
                             at=at, evidence=OPS_EVIDENCE + said)  # fmt: skip
                 item, line = walk_item(row, walk, notes=f"op {said}: its walk is owed again")
-            items.append(item)
-            self.lines.append(line)
+            items.append((item, line))
         return items
 
     def write(self, row_ids: Iterable[str]) -> list[Path]:
-        """Write the walks *row_ids* are owed (`due`); the fragments written."""
-        from fr.artifacts.atomic import write_text_atomic
+        """Write the walks *row_ids* are owed (`due`), say each (`lines`) and note them as made
+        here (`fr.ops.own_records`); the fragments written. All of them or, with a
+        `RowWalkError` naming what could not be read or written, none."""
+        from fr.git import GitUnavailableError
+        from fr.journal.model import JournalParseError
+        from fr.ops.own_records import note, walk_digest
+        from fr.settings import SettingsError
 
-        items = self.due(row_ids)
-        if not items:
-            return []
-        writes, _ = self._writes(items)
-        for path, text in writes.items():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            write_text_atomic(path, text)
+        try:
+            due = self.due(row_ids)
+            writes = self._writes([item for item, _ in due])[0] if due else {}
+            _write_all(writes)
+        except (AcceptanceError, GitUnavailableError, JournalParseError, SettingsError,
+                OSError, UnicodeDecodeError) as exc:  # fmt: skip
+            raise RowWalkError(f"the walk cannot be written: {exc}") from exc
+        note(self.root, [walk_digest(i.id, i.walk) for i, _ in due if i.walk is not None])
+        self.lines += [line for _, line in due]
         return list(writes)
 
     def after(self, entry: JournalEntry) -> list[Path]:
-        """The walks the op entry *entry* settles, written; the fragments written. A walk that
-        cannot be written is said, and the op's own result stands: the next `fr ops apply`
-        writes it (R13)."""
+        """The walks the op entry *entry* settles, written; the fragments written (`settle`)."""
         from fr.journal.model import op_fields
 
-        op = op_fields(entry).get("op")
+        op = op_fields(entry).get("op") or ""
         rows = [rid for rid, namers in self.namers.items() if any(lo.op.id == op for lo in namers)]
+        return self.settle(op, rows, f"{entry.id} is recorded")
+
+    def settle(self, op: str, row_ids: Iterable[str], stands: str) -> list[Path]:
+        """Write the walks *op* settles on *row_ids*; the fragments written. A walk that cannot
+        be written is said, with what *stands* all the same: the next `fr ops apply` of the op
+        writes it (R13)."""
+        from fr.ops.record_commit import _say
+
         try:
-            return self.write(rows)
+            return self.write(row_ids)
         except RowWalkError as exc:
-            print(f"fr: {entry.id} recorded, but its rows were not walked: {exc}",
-                  file=sys.stderr, flush=True)  # fmt: skip
+            _say(
+                f"fr: {stands}, but its rows were not walked: {exc}. Clear that, then run "
+                f"`fr ops apply {shlex.quote(op)} --yes` with the same --plan or --run: it writes "
+                "the walk and does not run the op's `apply:` again"
+            )
             return []
+
+
+def _write_all(writes: Mapping[Path, str]) -> None:
+    """Write each file; when one fails, the ones before it are put back and its `OSError`
+    raised, so no fragment stays changed with nobody to commit it."""
+    from fr.artifacts.atomic import write_text_atomic
+
+    before: dict[Path, str | None] = {}
+    try:
+        for path, text in writes.items():
+            was = path.read_text() if path.is_file() else None
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(path, text)
+            before[path] = was
+    except OSError:
+        for path, was in before.items():
+            with contextlib.suppress(OSError):
+                path.unlink() if was is None else write_text_atomic(path, was)
+        raise
 
 
 def _stamp(ev: OpEvidence) -> Any:
@@ -358,16 +393,16 @@ def _merged_unamended(root: Path) -> set[str]:
     under `repo`, one of them that is no row of the branch is a merged one it does not amend.
     None elsewhere, where a run's rows are its own feature's."""
     from fr.acceptance.fold import effective
-    from fr.acceptance.model import AcceptanceError
     from fr.artifacts.paths import outside_repo
     from fr.ops.coverage import owed_rows
+    from fr.settings import SettingsError
     from fr.verification.rows import SpecVerification
 
     if outside_repo(root) is not None:
         return set()
     try:
         rows = effective(root).matrix.rows
-    except AcceptanceError as exc:
+    except (AcceptanceError, SettingsError, OSError, UnicodeDecodeError) as exc:
         raise RowWalkError(f"the acceptance rows cannot be read: {exc}") from exc
     return {r.id for r in owed_rows(rows, SpecVerification(root)) if not r.error}
 
@@ -380,21 +415,35 @@ def _amending_fragment(root: Path, rid: str) -> str | None:
     remote at all. Raises `RowWalkError` when several do, and when a remote exists but its default
     branch, or the merge base, cannot be read: unknown is never "unmerged"."""
     from fr.acceptance.fold import amending_features
-    from fr.acceptance.model import AcceptanceError
     from fr.artifacts.layout import layout_for
     from fr.artifacts.paths import outside_repo
-    from fr.git import GitUnavailableError, git_answer, remote_default_ref
+    from fr.git import (
+        GitRefusal,
+        GitUnavailableError,
+        git_answer,
+        remote_default_ref,
+        remote_name,
+    )
 
     if outside_repo(root) is not None:
         return None
-    default = remote_default_ref(root)
-    if not isinstance(default, str):
-        remotes = git_answer(root, "remote").stdout.split()
-        if not remotes:
-            return None  # no remote at all: nothing merged anywhere, each row moves in place
+    unread = f"the default branch cannot be read, so whether row {rid} merged cannot be told"
+    try:
+        remotes = git_answer(root, "remote")
+        remote, default = remote_name(root), remote_default_ref(root)
+    except GitUnavailableError as exc:
+        raise RowWalkError(f"{unread}: {exc}") from exc
+    if remotes.returncode != 0:
+        raise RowWalkError(f"{unread}: git could not list remotes: {remotes.stderr.strip()}")
+    if not remotes.stdout.split():
+        return None  # no remote at all: nothing merged anywhere, each row moves in place
+    for said in (remote, default):
+        if isinstance(said, GitRefusal):
+            raise RowWalkError(f"{unread}: {said.reason}")
+    if default is None:
+        name = shlex.quote(str(remote))
         raise RowWalkError(
-            f"the default branch cannot be read, so whether row {rid} merged cannot be told: "
-            "`git fetch origin` and `git remote set-head origin -a`, then run this again"
+            f"{unread}: `git fetch {name}` and `git remote set-head {name} -a`, then run this again"
         )
     try:
         found = amending_features(root, layout_for(root, read_only=True), rid)
