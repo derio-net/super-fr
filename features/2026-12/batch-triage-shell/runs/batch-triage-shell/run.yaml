@@ -699,7 +699,63 @@ steps:
           lenses: docs-accuracy=21:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9;simplicity=23:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9,l-simplicity-r10,l-simplicity-r11,l-simplicity-r12,l-simplicity-r13;tests=20:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7
           fix_checks: 1:LensCheck:9f2922ca7f87..cde8952e3bca
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-30T04:58:44+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-30T04:58:44+00:00'
+          ticket:
+            id: 4e32f05f81ec6787e9e799998694dceda0fd7a1d1bf82d7932ca860501a8575a
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-shell
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-shell
+              plan: plan:2026-12-batch-triage-shell--triage-shell
+            effect: agent
+            inputs:
+              spec: 7e60d569d0d490cb26beea971b2da8d14ea85641af2bb5ec1b8b69433963435c
+              plan: 96ed788a02533139db7d9d0db4436a9f1def3c3fb60a2b184b6ca0130ac5d8bc
+            product_head: cde8952e3bcae60bc066a3cf5e9bba68290cd0c9
+            code_tree: 1b2c2a024f85db6abe897bb9e29515c767cc1378dadf4b7242482828c60850ac
+            changes: []
+            predecessor: 333db1fa850a29ea0b65504aa22be0dfbf08f49550fdb60d48f06845a290b2f2
+            revision: c016682fd9c93f21d893f1822532300d7e1c2c2dae5f611c4e5e661d8ddbf607
+            transitions: []
+          harness: omp
+          session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
