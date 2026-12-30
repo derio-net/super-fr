@@ -20,7 +20,7 @@ from fr.epic import links
 from fr.epic import root as epic_root
 from fr.epic.check import Problem, check_epic, check_published, checkout_charts, locate_epic
 from fr.epic.guards import read_issue_record
-from fr.epic.index import find_index, patch_index, render_index
+from fr.epic.index import Behind, find_index, patch_index, render_index
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.publication import (
     AttachLink,
@@ -212,15 +212,19 @@ class Source:
         told = self.disclosure(epic) if disclosure is None else disclosure
         return render_index(epic, self.slug, self.link, repo=self.repo, disclosure=told)
 
-    def superseded(self, issue_body: str) -> str | None:
-        """The commit of the earlier saved chart whose render is, byte for byte, the index
-        in *issue_body*: fr published it and nobody edited it since. None when the index
+    def superseded(self, issue_body: str) -> Behind | None:
+        """The saved chart, this one or an earlier one, whose render is, byte for byte, the
+        index in *issue_body*: fr published it and nobody edited it since. None when the index
         needs no such proof or has none.
 
-        Only the versions before this one count, so an index from a newer or an unrelated
-        branch is never one. The render holds today's link, so an index published before
-        the chart, the repository or its default branch was renamed refuses too. A history
-        git cannot read whole raises: it proves nothing.
+        Each version renders with what the index itself discloses of other charts, when the
+        charts still hold those numbers (`fr.epic.links.recorded`): an issue a related chart
+        got since leaves the index behind, a number no chart holds is an edit.
+
+        Only this version and the ones before it count, so an index from a newer or an
+        unrelated branch is never one. The render holds today's link, so an index published
+        before the chart, the repository or its default branch was renamed refuses too. A
+        history git cannot read whole raises: it proves nothing.
         """
         block = find_index(issue_body, self.slug)
         if block is None or self.archived:
@@ -228,6 +232,18 @@ class Source:
         body = block.body.replace("\r\n", "\n")
         if body in (self.render(), self.authoritative):
             return None
+        published = {
+            link.id: links.Disclosed(link.epic, link.child, link.issue)
+            for link in block.data.links
+            if link.epic is not None
+        }
+
+        def renders(epic: Epic) -> bool:
+            told = links.recorded(self.charts, epic, published, self.repo)
+            return told is not None and self.render(epic, told) == body
+
+        if renders(self.epic):
+            return Behind()
         whole(self.root, "finding the last published version of an epic index")
         # Plumbing, so no `log.*` setting hides a version. `-m`: a merge that wrote its own
         # version shows it against each parent.
@@ -251,9 +267,8 @@ class Source:
             if entry is None:
                 raise EpicError(f"unreadable chart version {blob[:12]} of commit {commit[:12]}")
             try:
-                text = entry[2].decode().replace("\r\n", "\n")
-                if self.render(parse_epic(text)) == body:
-                    return commit
+                if renders(parse_epic(entry[2].decode().replace("\r\n", "\n"))):
+                    return Behind(commit)
             except ValueError:
                 continue  # never publishable, so never the published version
         return None
@@ -481,6 +496,7 @@ class Forge:
         )
         if (
             revision
+            and revision.commit is not None
             and source.placement == paths.REPO
             and _at_ref(source.root, "HEAD", source.rel) != source.text.replace("\r\n", "\n")
         ):
@@ -559,7 +575,7 @@ def _preview(plan: PublicationPlan, report: Report) -> None:
             case FallbackParentLine(role):
                 report(f"ensure Part of <parent> in {role}")
             case UpdateIndex(initialize, revision=revision):
-                was = f" (it holds the saved chart of {revision[:12]})" if revision else ""
+                was = f" (it {revision.why})" if revision else ""
                 report("initialize parent index" if initialize else f"update parent index{was}")
     if not plan.actions:
         report("already published; nothing to change")

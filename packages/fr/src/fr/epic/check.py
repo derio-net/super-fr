@@ -20,7 +20,7 @@ from pathlib import Path
 from fr.acceptance.logical import EPIC_KINDS, resolve_logical_at
 from fr.acceptance.model import AcceptanceError
 from fr.artifacts.layout import layout_for
-from fr.epic.index import check_index
+from fr.epic.index import Behind, check_index
 from fr.epic.links import Charts, charts_from, held
 from fr.epic.links import problems as relationship_problems
 from fr.epic.model import Epic, EpicError, parse_epic
@@ -167,16 +167,16 @@ def check_published(
     body: str,
     parent: NativeSnapshot,
     *,
-    revision: str | None = None,
+    revision: Behind | None = None,
     closed: bool = False,
 ) -> tuple[list[Problem], list[str]]:
     """Compare only the owned span and charted edges. Extra children are informative.
-    *revision*: the commit of the earlier saved chart the index was proved to hold."""
+    *revision*: the saved chart the index was proved to hold (`Source.superseded`)."""
     problems: list[Problem] = []
     notes: list[str] = []
     if revision:
-        behind = f"the index holds the saved chart of {revision[:12]}; preview a refresh with "
-        problems.append(Problem("index-behind", f"{behind}`fr epic publish {slug}`"))
+        behind = f"the index {revision.why}; preview a refresh with `fr epic publish {slug}`"
+        problems.append(Problem("index-behind", behind))
     elif why := check_index(body, slug, checkout, authoritative, closed=closed):
         problems.append(Problem("index", why))
     if parent.children is None:

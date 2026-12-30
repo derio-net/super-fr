@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sys
 from pathlib import Path
@@ -24,7 +25,7 @@ from fr.real_teaclient import RealTeaClient
 from typer.testing import CliRunner
 
 from tests.unit.config_paths import fr_file, profiles_file
-from tests.unit.epic_helpers import EPIC, add_entries, decision, write_epic
+from tests.unit.epic_helpers import EPIC, add_entries, charted, decision, write_epic
 from tests.unit.epic_root_repos import (
     EPIC_REL,
     Placed,
@@ -1292,3 +1293,118 @@ def test_a_change_begun_during_publication_is_named_before_an_issue_is_made(
     message = invoke(*PUBLISH, code=2)
     assert f"epics/{EPIC_REL} is uncommitted" in message, message
     assert not forge.attempted_mutations
+
+
+# --- an index behind its related charts (spec 2026-12-batch-epic-relationships R11) --------
+
+OTHER_REL = f"{paths.ARTIFACT_ROOT}/epics/other.md"
+OTHER = SIMPLE.replace("fr_schema: 1", "fr_schema: 2")
+LINKED = (
+    "| L1 | needs | S2 | epic:other#S1 | Reads its contract. | D1 |\n"
+    "| L2 | related | | epic:other | Same queue. | |\n"
+)
+OTHER_PARENT = ("fr_schema: 2\n", f"fr_schema: 2\nissue: {REPO}#9\n")
+
+
+@pytest.fixture
+def linked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """`demo`, which needs a child of `other`, a chart with no parent issue yet."""
+    root = make_repo(tmp_path)
+    git(root, "switch", "-qc", "feat/x")
+    write_epic(root, text=charted(EPIC, LINKED))
+    add_entries(root, "demo", decision("d1"), decision("d2"))
+    write_epic(root, "other", text=OTHER)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "charted")
+    enter(root, monkeypatch)
+    return root
+
+
+def _commit(repo: Path, rel: str, old: str, new: str) -> None:
+    path = repo / rel
+    path.write_text(path.read_text().replace(old, new, 1))
+    git(repo, "commit", "-qam", f"edit {rel}")
+
+
+@pytest.mark.parametrize("change", ["parent", "child"])
+def test_a_changed_related_issue_leaves_the_index_behind_not_drifted(
+    change: str, linked: Path, forge: FakeGhClient
+) -> None:
+    if change == "child":
+        _commit(linked, OTHER_REL, *OTHER_PARENT)
+    invoke(*PUBLISH)
+    parent = forge.issues[REPO, 1]
+    if change == "parent":
+        assert "- 2 relationships to charts with no issue, 1 of them a prerequisite" in parent.body
+        _commit(linked, OTHER_REL, *OTHER_PARENT)
+        after = "S2 needs S1 of #9 (no issue yet) · prerequisite: Reads its contract."
+    else:
+        assert "S2 needs S1 of #9 (no issue yet)" in parent.body
+        _commit(linked, OTHER_REL, "| first | |", "| first | #10 |")
+        after = "S2 needs S1 of #9 (#10) · prerequisite: Reads its contract."
+    published, count = parent.body, forge.attempted_mutations
+    stale = invoke("check", "demo", code=1)
+    assert "index-behind" in stale and "related chart" in stale
+    assert "reconcile" not in stale and "saved chart" not in stale
+    preview = invoke("publish", "demo")
+    assert "update parent index (it holds" in preview and "related chart" in preview
+    assert parent.body == published and forge.attempted_mutations == count
+    invoke(*PUBLISH)
+    assert after in parent.body and "- L2 · related #9: Same queue." in parent.body
+    assert forge.attempted_mutations == count + 1
+    invoke("check", "demo")
+    assert "nothing to change" in invoke(*PUBLISH)
+
+
+def test_an_older_chart_with_its_older_disclosure_is_still_proven(
+    linked: Path, forge: FakeGhClient
+) -> None:
+    invoke(*PUBLISH)
+    revision = git(linked, "rev-parse", "HEAD").strip()[:12]
+    _commit(linked, REL, "The brief.", "Second brief.")
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    stale = invoke("check", "demo", code=1)
+    assert "index-behind" in stale and revision in stale and "reconcile" not in stale
+    invoke(*PUBLISH)
+    parent = forge.issues[REPO, 1]
+    assert "Second brief." in parent.body and "S2 needs S1 of #9" in parent.body
+    invoke("check", "demo")
+
+
+def test_a_target_number_edited_in_the_index_stays_drift(linked: Path, forge: FakeGhClient) -> None:
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    invoke(*PUBLISH)
+    parent = forge.issues[REPO, 1]
+    block = find_index(parent.body, "demo")
+    assert block
+    *text, data, close = block.body.split("\n")
+    encoded = data.removeprefix("<!-- fr-epic-data: ").removesuffix(" -->")
+    raw = base64.b64decode(encoded).decode().replace('"#9"', '"#99"')
+    human = "\n".join(text).replace("of #9 (", "of #99 (").replace("related #9:", "related #99:")
+    edited = "\n".join(
+        [human, f"<!-- fr-epic-data: {base64.b64encode(raw.encode()).decode()} -->", close]
+    )
+    assert "#99" in human and edited != block.body
+    parent.body = parent.body.replace(block.body, edited)
+    body, count = parent.body, forge.attempted_mutations
+    assert "reconcile" in invoke("check", "demo", code=1)
+    assert "reconcile" in invoke(*PUBLISH, code=2)
+    assert parent.body == body and forge.attempted_mutations == count
+
+
+def test_a_quiet_chart_with_relationships_publishes_to_nothing_left_to_do(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    home = paths.epic_write_root(fixture.root)
+    rows = "| L1 | needs | S2 | epic:other#S1 | Reads its contract. | |\n"
+    other = OTHER.replace(*OTHER_PARENT)
+    commit_placement(
+        fixture, {home / EPIC_REL: charted(SIMPLE, rows), home / "other/epic.md": other}
+    )
+    enter(fixture.root, monkeypatch)
+    invoke(*PUBLISH)
+    body = forge.issues[REPO, 1].body
+    assert "- L1 · S2 needs S1 of #9 (no issue yet) · suggestion: Reads its contract." in body
+    assert "nothing to change" in invoke(*PUBLISH)
+    invoke("check", "demo")

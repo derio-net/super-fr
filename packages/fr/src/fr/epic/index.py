@@ -108,6 +108,21 @@ class IndexData:
 
 
 @dataclass(frozen=True)
+class Behind:
+    """A published index that is no render of the chart today, proved fr's own: the render of
+    the saved chart of *commit*, or (no commit) of the chart today with an issue number a
+    related chart held when it was published (spec 2026-12-batch-epic-relationships R11)."""
+
+    commit: str | None = None
+
+    @property
+    def why(self) -> str:
+        if self.commit is None:
+            return "holds an older issue number of a related chart"
+        return f"holds the saved chart of {self.commit[:12]}"
+
+
+@dataclass(frozen=True)
 class ParsedBlock:
     body: str
     data: IndexData
