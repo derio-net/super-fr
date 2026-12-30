@@ -3,7 +3,7 @@ run: 2026-12-batch-queue-delivery-evidence
 workflow: fr-goal-light@2
 branch: feat/batch-queue-delivery-evidence
 started: '2026-12-29T22:38:50+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -576,8 +576,10 @@ steps:
           findings: f-repo-enforced-today,p1a-r1,p1a-r2,p1a-r3,p1a-r4,p1a-r5,p1a-r6,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5,p1b-r6,p1b-r7,p1b-r8,p1b-r9
           fix_checks: 1:FixCheck1:8260b399b0c0..754c80cf6e06
   journal-check:
-    state: running
-    at: '2026-12-30T03:51:31+00:00'
+    state: done
+    at: '2026-12-30T03:51:58+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -622,6 +624,10 @@ steps:
             predecessor: 4bee658b8d5de995ed2447459b78cb71ae865aac0e9402e879dc4bda840d706c
             revision: 2ec2977a721bcc7e70cd12b01331dbce978e42d85154052bff0d782c6a0697c4
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2026-12-30T03:51:58+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
