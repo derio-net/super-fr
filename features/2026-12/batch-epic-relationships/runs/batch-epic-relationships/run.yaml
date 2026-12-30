@@ -712,7 +712,52 @@ steps:
           findings: p3-r1,p3-r2,p3-r3,p3-r4
           fix_checks: 1:FixCheckP3:c700b642c8b3..e6a8f0f8f776
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-30T03:03:08+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-30T03:03:08+00:00'
+          ticket:
+            id: 0e8bc2ba43cba336a5d9998c8c837d8fdc85ae384f54395bfbdc4f7869d42d3b
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-relationships
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-epic-relationships--epic-relationships
+              journal:plan: journal:plan:2026-12-batch-epic-relationships--epic-relationships
+            effect: command
+            inputs:
+              plan: 252854880fbe6ac35f74e211c698c0719f4fada4cf08d4a06c995b622636adf4
+              journal:plan: 3df75f92a1af691b753a7cd4c9815f15525de2b841bf23af31d5e7c00e3c7bb9
+            product_head: e6a8f0f8f776d979915784420081801954c53993
+            code_tree: 4cf9c03dc931eb4620cf72164496a4bcfa0cdc9d124811936186598614170b73
+            changes: []
+            predecessor: c948da22dd26aac465e263b105ef92888c3bacccbcfb870bf907824a905a6bff
+            revision: bfa01e7990859be4afb842bc2475bab298ea9c6c6cd213af7ef791ce6e28dc00
+            transitions: []
   lens-review:
     state: pending
   deliver:
