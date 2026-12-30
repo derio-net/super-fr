@@ -312,3 +312,53 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### p1-r25-resolved · finding [out-of-scope] · resolves p1-r25: An input redirect whose operand starts with a slash, dot, tilde or dollar sign is now read as a placeholder, which hides an argument-less command piped after fr ops or refuses a tracked call (phase 1)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-premerge-ops-coverage-34af5aabd836.
+
+<!-- fr:journal kind=discovery scope=plan id=premerge-order-dependent-followup created=2026-12-30T11:28:26+00:00 phase=2 -->
+### premerge-order-dependent-followup · discovery · The order-dependent debug-resolve test was a load_settings bound at the followup module's first import (phase 2)
+
+`fr.run.followup` imported `load_settings` at module level. Phase 1 made `deliver_pr_gate` the first importer of the module in `test_pr_body_after_merge.py`, while that test patched `fr.settings.load_settings`, so the module kept the patch for the rest of the process. The followup now looks it up when `policy` runs.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-proof-head-merge-base created=2026-12-30T11:28:26+00:00 phase=2 -->
+### premerge-proof-head-merge-base · decision · A proof's head is the merge base of the ops workspace's HEAD and the run's branch, its remote-tracking ref first (phase 2)
+
+`fr.ops.binding.pr_head` reads `refs/remotes/origin/<branch>`, else `refs/heads/<branch>`, and takes the merge base with HEAD. For a plan source the run is the one run that emitted the plan (`run_of`); none or several refuse, as does a branch that is not here. Only an op that names rows is bound; any other keeps today's rule.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-walk-evidence created=2026-12-30T11:28:26+00:00 phase=2 -->
+### premerge-walk-evidence · decision · An op's walk names `ops: <op> (<entry>), …`, and N/A walks no row (phase 2)
+
+`fr.ops.row_walks` writes a passing walk once every pre-merge op naming the row is closed as DONE by a record that counts; its evidence lists each op's latest entry, so a walk already written for the same entries is not written twice. A record that closes an op as N/A walks nothing. A failing walk goes only over a passing walk whose evidence starts with `ops: `. The walker of the last closer names the walk: the harness and model a proof or attestation names, else `fr-ops-probe` and `op:<id>`.
+
+<!-- fr:journal kind=discovery scope=plan id=premerge-debug-merged-row created=2026-12-30T11:28:26+00:00 phase=2 -->
+### premerge-debug-merged-row · discovery · A debug run under repo amends a merged row only into a fragment it can name (phase 2)
+
+The walk of a debug run's row goes in place when the row is pending on the branch. A row merged on the default ref needs an amendment feature, which a debug run under `repo` does not name (no spec), so the walk refuses before the op runs with the record engine's NO_FEATURE message. Under quiet and stealth the branch's own feature takes it.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-ops-pre-binding-open-pr created=2026-12-30T11:28:26+00:00 phase=2 -->
+### premerge-ops-pre-binding-open-pr · decision · Inside the stage, a proof is held to the build only while the PR is open (phase 2)
+
+`fr.ops.gate._excluded` is the one place that decides which records count: the PR head's and the pin's entries, those from before a refresh, and (R15) the latest proof or attestation whose `head` neither has the pinned head's code tree nor is followed by it in a clean succession. That last part applies only while the forge reads the PR open, so the post-merge unit's gate pass, cut from the default branch, never re-judges a pre-merge proof. Stage 2 adds the row walks (`row_holds`, never the status) and names `_closes`'s full command for each op still open, saying whether the build or the op moved.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-ops-pre-refresh created=2026-12-30T11:28:26+00:00 phase=2 -->
+### premerge-ops-pre-refresh · decision · The ops-pre refresh runs at the start of stage 2 and compares only pre-merge ops, under quiet and stealth (phase 2)
+
+`fr.ops.refresh.refresh_pre` shares `_update_artifact` with the post-merge refresh; a confirmed drift of pre-merge ops forgets stage 1 and raises `Restart`, which `run_pre_unit` and the whole run take back to stage 1. Under `repo` the ops are a file of the PR: nothing is compared, and stage 2 keeps asking for the workspace to be cut from the moved head; a proof from before stays counted when the code tree is the same (R15).
+
+<!-- fr:journal kind=discovery scope=plan id=premerge-rows-left-for-phase-3 created=2026-12-30T11:28:26+00:00 phase=2 -->
+### premerge-rows-left-for-phase-3 · discovery · The two acceptance rows wait for phase 3's scenario (phase 2)
+
+op-closes-with-its-row and op-proof-bound-to-build are carried by unit tests here (test_ops_row_walks.py, test_ops_gate_rows.py, test_ops_prove.py), and their end-to-end proof is phase 3's ops-premerge-publish.sh, so their status was left for phase 3 to set, as P2.T3.S4 asks.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-30T11:28:26+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+New keys, one predicate (`fr.ops.evidence.unbound`) and one digest (`fr.ops.trust.op_text`, which the fingerprint now calls): nothing was left duplicated.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-30T11:28:26+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+closeout's walk builder moved to `fr.ops.row_walks.walk_item`, which `_row_walks` and the ops commands share; the in-memory fragment writes are `fr.record.apply.acceptance_writes` over the existing `_acceptance_writes`.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-30T11:28:26+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+Refactored in P2.T3.S4: `_excluded` is the one decision of which records count inside the stage, and the two refreshes share `_update_artifact`; holds' op loader is `_run_ops`, which the op items and the row items share.

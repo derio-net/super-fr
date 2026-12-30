@@ -458,7 +458,7 @@ steps:
           findings: premerge-scenario-not-extended,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21,p1-r22,p1-r23,p1-r24,p1-r25
           fix_checks: 1:Phase1Checker:8787ac32e239..a0a265fd20b4;2:Phase1Checker2:a0a265fd20b4..48ab8d8ac127;3:Phase1Checker3:48ab8d8ac127..fc05f1497017;4:Phase1Checker4:fc05f1497017..6794df08bdcc
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T10:32:23+00:00'
           ticket:
@@ -507,12 +507,20 @@ steps:
             - predecessor: c89391d798d94ec3881ac9109577cf64f7b27e85a158b9cc4e57b40733229c20
               event: claim
               results: {}
+            receipt: 5d2edb2a26bc6819e81f61272ee9bb18e7563b68637a7230fe9150a67e392908
+            results:
+              plan: 9d1424486bfc20628205c36cbc4fadd281cafcb5f2d04c150226c38a2fd8de7c
           agent: Phase2Executor
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+          returned: '2026-12-30T11:28:57+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
