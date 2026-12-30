@@ -204,7 +204,8 @@ def test_write_board_passes_the_skew_banner_and_places_it_under_the_header(
     out, _ = write_board(Scope(kind="org", target="derio-net"), tmp_path, scope_args=[])
     page = out.read_text(encoding="utf-8")
     assert page.count('role="alert"') == 1
-    assert page.index("</header>") < page.index('role="alert"') < page.index("future_key")
+    mast = page.index('<header class="mast">')
+    assert mast < page.index('role="alert"') < page.index("future_key") < page.index("</header>")
     assert "o/r" in page
 
 

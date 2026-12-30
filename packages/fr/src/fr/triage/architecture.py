@@ -31,21 +31,13 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from fr.triage.components import (
-    BASE_CSS,
-    CHROME_CSS,
-    GUTTER_CSS,
-    PAGE_CSS,
-    PAGE_SCRIPT,
-    TOKENS_CSS,
-    page_header,
-    rendered_by,
-)
+from fr.triage.components import REPORT_CSS
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Resolved, splice
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Issue, Judgements
-from fr.triage.render import FONTS, _safe_url, esc, plural
+from fr.triage.render import _safe_url, esc, plural
+from fr.triage.shell import Source, page_shell
 
 DASH = "—"
 OTHER = "Other"
@@ -147,8 +139,7 @@ def measure_subsystems(
 # ------------------------------------------------------------------------- page
 
 CSS = (
-    TOKENS_CSS
-    + BASE_CSS
+    REPORT_CSS
     + """
 .figures { display: flex; flex-wrap: wrap; gap: 10px; }
 .figure { flex: 1 1 150px; background: var(--surface); border: 1px solid var(--line);
@@ -161,7 +152,7 @@ CSS = (
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 article.subsystem { background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 10px 14px; min-width: 0; overflow-wrap: anywhere; }
-article.subsystem h3 { margin: 0 0 4px; font-size: 1rem; }
+article.subsystem h3 { margin: 0 0 4px; }
 article.subsystem ul { margin: 6px 0 0; padding-left: 18px; font-size: .85rem; }
 .bar-row { display: grid; grid-template-columns: 7.5em 1fr 4em; gap: 8px; align-items: center;
   font-size: .8rem; margin: 3px 0; }
@@ -170,9 +161,6 @@ article.subsystem ul { margin: 6px 0 0; padding-left: 18px; font-size: .85rem; }
 .bar-row .fill.then { background: var(--sev-4); }
 .bar-row .v { font-family: var(--mono); text-align: right; }
 """
-    + CHROME_CSS
-    + PAGE_CSS
-    + GUTTER_CSS
 )
 
 
@@ -371,19 +359,13 @@ def render_architecture(
         "subsystems": lambda: _subsystems(facts, judgements, subsystems, measured),
         "size-table": lambda: _size_table(subsystems, measured),
     }
-    body = splice(resolved, generated)
-    title = f"Architecture · {facts.scope}"
-    notes_html = "".join(f"<li>{esc(n)}</li>" for n in notes)
-    return (
-        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{esc(title)}</title>\n{FONTS}\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n"
-        f'<header class="mast"><h1>{esc(title)}</h1><div class="meta">'
-        f"<span>collected {esc(facts.collected_at)}</span>"
-        + rendered_by(rendered_at, "fr triage architecture render")
-        + "</div>"
-        f'<ul class="notes">{notes_html}</ul></header>\n'
-        f"{page_header('architecture', present)}\n"
-        + "\n".join(body)
-        + f"\n</main>\n<script>{PAGE_SCRIPT}</script>\n</body>\n</html>\n"
+    return page_shell(
+        "architecture",
+        scope=facts.scope,
+        present=present,
+        sources=[Source("forge facts", facts.collected_at), Source("rendered", rendered_at)],
+        command="fr triage architecture render",
+        body="\n".join(splice(resolved, generated)),
+        notes=notes,
+        css=CSS,
     )

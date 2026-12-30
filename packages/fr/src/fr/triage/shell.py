@@ -27,7 +27,15 @@ from datetime import UTC, date, datetime
 from functools import cache
 from importlib import resources
 
-from fr.triage.components import PAGE_CSS, PAGE_SCRIPT, TOKENS_CSS, nav_html, page, when
+from fr.triage.components import (
+    PAGE_CSS,
+    PAGE_SCRIPT,
+    SKEW_CSS,
+    TOKENS_CSS,
+    nav_html,
+    page,
+    when,
+)
 
 FONT_FILES = (
     ("IBM Plex Sans", 400, "IBMPlexSans-Regular-Latin1.woff2"),
@@ -103,6 +111,9 @@ header.mast .count b { font-family: var(--mono); font-weight: 500; }
 header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem;
   color: var(--sev-2); }
 header.mast .notes li { overflow-wrap: anywhere; }
+.meta { color: var(--muted); font-size: .85rem; }
+.scroll { overflow-x: auto; }
+.fragment { margin-top: 28px; }
 footer.foot { margin-top: 40px; color: var(--muted); font-size: .8rem; }
 footer.foot p { margin: 4px 0; }
 summary .changed { font: 500 .75rem var(--mono); color: var(--sev-2);
@@ -110,6 +121,8 @@ summary .changed { font: 500 .75rem var(--mono); color: var(--sev-2);
 details[open] > summary > .changed { display: none; }
 """
     + PAGE_CSS
+    + SKEW_CSS
+    + "\n"
 )
 """The CSS every page carries, byte for byte, after the font rules and before its own: the
 tokens, the base type, the top bar, the width (children up to `--max`, `.wide` the whole

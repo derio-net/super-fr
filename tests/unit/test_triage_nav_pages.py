@@ -21,7 +21,6 @@ from fr.triage.components import (
     NAV_BLOCK,
     PAGES,
     nav_html,
-    page_header,
     pages_present,
     refresh_navs,
     strip_nav,
@@ -92,12 +91,13 @@ def test_pages_present_is_the_files_that_exist_plus_the_current_page(tmp_path: P
     assert pages_present(tmp_path, "origins") == ("backlog", "origins")
 
 
-def test_page_header_links_only_present_pages_marks_current_then_states_the_goal() -> None:
-    h = page_header("batches", ("backlog", "batches", "history"))
+def test_the_top_bar_links_only_present_pages_and_marks_the_current_one() -> None:
+    from fr.triage.shell import top_bar
+
+    h = top_bar("batches", ("backlog", "batches", "history"), "o/r")
     assert _links(h) == ["backlog.html", "batches.html", "history.html"]
     assert h.count('aria-current="page"') == 1
     assert re.search(r'<a href="batches.html" aria-current="page">Batches</a>', h)
-    assert h.endswith('<p class="goal">What is running, and what needs me?</p>')
     assert "origins.html" not in h and "architecture.html" not in h
 
 
@@ -116,7 +116,7 @@ def test_the_board_carries_its_nav_its_goal_and_the_batches_title(
     assert "Batch board" not in page
     assert _links(page) == ["batches.html"]  # nothing else rendered yet
     assert 'class="goal">What is running, and what needs me?<' in page
-    assert page.index("</header>") < page.index('class="pages"')
+    assert page.index('class="pages"') < page.index('class="goal"') < page.index("</header>")
 
 
 def test_the_skew_banner_sits_under_the_nav(

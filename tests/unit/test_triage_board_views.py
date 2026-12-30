@@ -143,7 +143,7 @@ def test_the_backlog_has_one_nested_fold_per_tier_and_unranked_with_the_filter_b
 def test_everything_the_board_showed_before_is_still_there() -> None:
     f, jd = busy()
     backlog, issues = render_backlog(f, jd), render_issues(f, jd)
-    for needle in ('class="mast"', 'id="batches"', "Backlog triage", "<footer>"):
+    for needle in ('class="mast"', 'id="batches"', "<h1>Backlog</h1>", '<footer class="foot">'):
         assert needle in backlog, needle
     for needle in (
         'class="mast"',  # masthead and its counts
@@ -153,7 +153,7 @@ def test_everything_the_board_showed_before_is_still_there() -> None:
         'data-tier="1"',
         'data-tier="2"',
         "Issues",
-        "<footer>",
+        '<footer class="foot">',
     ):
         assert needle in issues, needle
     for key in ("widgets#3", "widgets#9", "widgets#13"):
@@ -518,7 +518,8 @@ def test_the_tab_script_hides_panels_with_the_hidden_attribute_and_handles_the_k
     tabs_script = next(s for s in script if "tablist" in s)
     for token in ("ArrowRight", "ArrowLeft", "Home", "End", "hidden", "tabindex", "aria-selected"):
         assert token in tabs_script, token
-    assert len(script) == 1, "one script element: the viewer's and the shared tab script"
+    assert len(script) == 2, "two script elements: the page's own, then the shell's"
+    assert tabs_script == script[-1]
 
 
 def test_the_tab_component_is_one_reusable_function() -> None:
@@ -546,9 +547,8 @@ def test_the_page_has_a_real_title_and_the_three_theme_variants() -> None:
 
 def test_the_phone_gutter_is_sixteen_pixels() -> None:
     css = re.search(r"<style>(.*?)</style>", render_backlog(*busy()), flags=re.S).group(1)  # type: ignore[union-attr]
-    phone = re.findall(r"@media \(max-width: 4\d\dpx\) \{(.*?)\n\}", css, flags=re.S)
-    assert phone
-    assert any(re.search(r"main \{[^}]*padding-left: 16px; padding-right: 16px", p) for p in phone)
+    assert "@media (max-width: 480px) { :root { --pad: 16px; } }" in css
+    assert "minmax(var(--pad), 1fr) minmax(0, var(--max)) minmax(var(--pad), 1fr)" in css
     assert "padding: 0 10px" not in css
 
 

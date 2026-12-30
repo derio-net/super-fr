@@ -20,21 +20,14 @@ from urllib.parse import quote
 
 from fr.triage.batch import BATCH_STAGES, batch_pr
 from fr.triage.components import (
-    BASE_CSS,
     BOARD_CSS,
-    CHROME_CSS,
     COLUMN_SCRIPT,
     GRID_CSS,
-    GUTTER_CSS,
-    PAGE_CSS,
-    PAGE_SCRIPT,
-    TOKENS_CSS,
+    REPORT_CSS,
     Linker,
     board_column,
     fold,
     page,
-    page_header,
-    rendered_by,
     when,
 )
 from fr.triage.dwell import Ledger, WaveTime, format_duration, wave_time
@@ -42,8 +35,9 @@ from fr.triage.fragments import Resolved, splice
 from fr.triage.history_waves import WaveRow, wave_rows
 from fr.triage.kanban_render import older_per_repo, report_table, wave_block
 from fr.triage.model import Facts, Judgements
-from fr.triage.render import FONTS, esc, wave_table
+from fr.triage.render import esc, wave_table
 from fr.triage.replay import replay_data
+from fr.triage.shell import Source, page_shell
 from fr.triage.snapshot import Snapshot, diff_snapshots
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import batch_stages, finished_waves, waves
@@ -55,10 +49,13 @@ MOVED = {"waves": "backlog"}  # a section an old manifest may name that the Back
 RENAMED = {"timeline": "replay"}  # the Snapshot timeline's ticks live on the replay's slider
 
 CSS = (
-    TOKENS_CSS
-    + BASE_CSS
+    REPORT_CSS
     + GRID_CSS
     + """
+:root { --local: 40px; }
+.stages summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+.stage-list { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem;
+  margin-top: 6px; }
 .mono { font-family: var(--mono); font-size: .92em; }
 .pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
   background: var(--muted); white-space: nowrap; }
@@ -83,11 +80,14 @@ table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-al
    would widen that table, and the report would scroll with it. Width 0 keeps it out of the
    table's sizing; it then takes the cell's width, at most the viewport's less the page's
    padding, and scrolls inside its own box (triage-board-fixes R9). */
-.wave-detail .wave-report .wave-scroll { width: 0; min-width: min(100%, calc(100vw - 32px)); }
-.wave-detail .wave-report h3, .wave-detail .wave-report .meta { max-width: calc(100vw - 32px);
-  overflow-wrap: anywhere; }
-nav.sticky { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px 18px;
-  padding: 8px 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+.wave-detail .wave-report .wave-scroll { width: 0;
+  min-width: min(100%, calc(100vw - 2 * var(--pad))); }
+.wave-detail .wave-report h3, .wave-detail .wave-report .meta {
+  max-width: calc(100vw - 2 * var(--pad)); overflow-wrap: anywhere; }
+/* The section links stick below the top bar, one line high: `--local`. */
+nav.sticky { position: sticky; top: var(--bar); z-index: 5; height: var(--local);
+  display: flex; align-items: center; gap: 18px; overflow-x: auto; white-space: nowrap;
+  background: var(--surface); border-bottom: 1px solid var(--line); }
 nav.sticky a { color: var(--accent); text-decoration: none; }
 .replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .replay-slider { position: relative; margin: 14px 0 6px; }
@@ -99,11 +99,9 @@ nav.sticky a { color: var(--accent); text-decoration: none; }
 .replay-tick { position: absolute; width: 8px; height: 14px; margin-left: -4px; padding: 0;
   border: 0; border-radius: 2px; background: var(--accent); cursor: pointer; }
 #replay-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
-/* The replay board takes the page's whole width, as the Batches board does (gh#1842); the
-   rest of the page keeps the reading width. */
-main { max-width: none; }
-main > :not(.wide) { max-width: 1040px; margin-left: auto; margin-right: auto; }
-.wide > .lede, #replay-panel { max-width: 1040px; }
+/* The replay (`.wide`) takes the page's whole width, as the Batches board does (gh#1842);
+   its snapshot panel keeps the content width. */
+#replay-panel { max-width: var(--max); }
 .replay-card { background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
   padding: 3px 6px;
   margin-bottom: 6px; font-size: .8rem; overflow-wrap: anywhere; }
@@ -113,9 +111,6 @@ main > :not(.wide) { max-width: 1040px; margin-left: auto; margin-right: auto; }
 .replay-tone { display: block; height: 3px; border-radius: 2px; margin: 3px 0 2px; }
 """
     + BOARD_CSS
-    + CHROME_CSS
-    + PAGE_CSS
-    + GUTTER_CSS
 )
 
 
@@ -553,6 +548,7 @@ def _finished_waves(
             len(between),
             "".join(report_table(r) for r in between),
             heading="h3",
+            items=[" ".join([r.repo, *(p.key for p in r.prs)]) for r in between],
         )
         if between
         else ""
@@ -585,18 +581,19 @@ def render_history(
         "archive": lambda: _archive(archives),
     }
     body = splice(resolved, generated)
-    title = f"History · {facts.scope}"
-    notes_html = "".join(f"<li>{esc(n)}</li>" for n in notes)
-    return (
-        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{esc(title)}</title>\n{FONTS}\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n"
-        f'<header class="mast"><h1>{esc(title)}</h1><div class="meta">'
-        f"<span>collected {esc(facts.collected_at)}</span>"
-        f"{rendered_by(rendered_at, 'fr triage history render')}</div>"
-        f'<ul class="notes">{notes_html}</ul></header>\n'
-        f"{page_header('history', present)}\n{_NAV}\n"
-        + "\n".join(body)
-        + f"\n</main>\n<script>{COLUMN_SCRIPT}{PAGE_SCRIPT}{SCRIPT}</script>\n"
-        f"<script>{REPLAY_SCRIPT}</script>\n</body>\n</html>\n"
+    latest = max((at for at, _ in snapshots), default=None)
+    return page_shell(
+        "history",
+        scope=facts.scope,
+        present=present,
+        sources=[
+            Source("forge facts", facts.collected_at),
+            Source("latest snapshot", latest),
+            Source("rendered", rendered_at),
+        ],
+        command="fr triage history render",
+        body=f"{_NAV}\n" + "\n".join(body),
+        notes=notes,
+        css=CSS,
+        script=COLUMN_SCRIPT + SCRIPT + REPLAY_SCRIPT,
     )

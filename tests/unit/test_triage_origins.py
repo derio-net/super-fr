@@ -561,9 +561,9 @@ def test_the_state_filter_script_is_the_one_script_beside_the_shared_page_script
     from fr.triage.components import PAGE_SCRIPT
 
     page = _page(monkeypatch, tmp_path)
-    assert page.count("<script") == 1
+    assert page.count("<script") == 2, "the page's own script, then the shell's"
     assert not hasattr(origins, "FILTER_SCRIPT")
-    assert f"<script>{origins.STATE_FILTER_SCRIPT}{PAGE_SCRIPT}</script>" in page
+    assert f"<script>{origins.STATE_FILTER_SCRIPT}</script>" in page and PAGE_SCRIPT in page
 
 
 def test_render_ends_in_a_conclusion_linking_each_cause_to_its_batch(
@@ -605,7 +605,7 @@ def test_the_origins_page_carries_its_nav_and_goal(
     page = _page(monkeypatch, tmp_path)
     assert re.search(r'<a [^>]*href="origins.html"[^>]*aria-current="page"', page)
     assert "Where do defects come from, and what process change stops them?" in page
-    assert page.index("</header>") < page.index('class="pages"') < page.index('id="origin-counts"')
+    assert page.index('class="pages"') < page.index("</header>") < page.index('id="origin-counts"')
 
 
 def test_a_manifest_fragment_survives_render_at_its_position(
@@ -654,11 +654,11 @@ def test_every_batch_is_unresolved_when_there_is_no_judgements_file(
 def test_render_is_a_proper_page_on_the_shared_components(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from fr.triage.components import GUTTER_CSS, TOKENS_CSS
+    from fr.triage.shell import SHELL_CSS
 
     page = _page(monkeypatch, tmp_path)
     assert re.search(r"<title>[^<]*widgets[^<]*</title>", page)
-    assert TOKENS_CSS.strip() in page and GUTTER_CSS.strip() in page
+    assert SHELL_CSS in page
     assert ':root[data-theme="dark"]' in page
 
 
@@ -684,7 +684,7 @@ def test_render_escapes_untrusted_text(monkeypatch: pytest.MonkeyPatch, tmp_path
     (tmp_path / "origins.yaml").write_text(classification_yaml(), encoding="utf-8")
     assert _run(monkeypatch, "render", tmp_path).exit_code == 0
     page = (tmp_path / "origins.html").read_text(encoding="utf-8")
-    assert "<script>alert" not in page and page.count("<script") == 1
+    assert "<script>alert" not in page and page.count("<script") == 2
 
 
 def test_origins_classification_vocabulary_is_closed() -> None:
@@ -756,8 +756,11 @@ def _chart_numbers(svg: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize("days", [5, 14, 60])
 def test_chart_is_drawn_at_its_natural_size_never_stretched(days: int) -> None:
-    from fr.triage.origins import CSS, _chart
+    from fr.triage.origins import CSS as PAGE_CSS
+    from fr.triage.origins import _chart
+    from fr.triage.shell import SHELL_CSS
 
+    css = SHELL_CSS + PAGE_CSS
     page = _chart(_days_facts(days))
     c = _chart_numbers(page)
     # a fixed pixel size: the svg carries its own width and caps at it
@@ -766,8 +769,8 @@ def test_chart_is_drawn_at_its_natural_size_never_stretched(days: int) -> None:
     assert c["w"] >= 280  # a minimum width, so five days is not blown up either
     # only the chart scrolls: it sits in an overflow-x wrapper, the CSS never makes it 100%
     assert '<div class="scroll"><svg class="chart"' in page
-    assert re.search(r"\.scroll\s*\{[^}]*overflow-x:\s*auto", CSS)
-    rule = re.search(r"svg\.chart\s*\{([^}]*)\}", CSS)
+    assert re.search(r"\.scroll\s*\{[^}]*overflow-x:\s*auto", css)
+    rule = re.search(r"svg\.chart\s*\{([^}]*)\}", css)
     assert rule and "width: 100%" not in rule.group(1) and "width:100%" not in rule.group(1)
     assert "stroke:var(--line)" in page and "fill:var(--accent)" in page
     assert "fill:var(--muted)" in page

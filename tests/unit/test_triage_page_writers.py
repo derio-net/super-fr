@@ -27,7 +27,8 @@ from tests.unit.triage_board_fixtures import busy
 
 REPO = "example-org/widgets"
 AT = datetime(2026, 11, 18, 9, 30, tzinfo=UTC)
-STAMP = re.compile(r"rendered \d{4}-\d\d-\d\d \d\d:\d\d UTC")
+STAMP = re.compile(r'rendered <time datetime="[^"]*">\d{4}-\d\d-\d\d \d\d:\d\d UTC</time>')
+RENDERED_AT = 'rendered <time datetime="2026-11-18T09:30:00Z">2026-11-18 09:30 UTC</time>'
 
 
 def _state(tmp_path: Path) -> Path:
@@ -77,7 +78,7 @@ def test_write_backlog_writes_both_pages_with_the_moment_passed_in(tmp_path: Pat
     ).path
     _command(cmd, "backlog")
     assert out == state / "backlog.html"
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
     for name in ("backlog.html", "issues.html"):
         assert _normal((state / name).read_text("utf-8")) == _normal(
             (cmd / name).read_text("utf-8")
@@ -109,7 +110,7 @@ def test_write_history_matches_the_command(tmp_path: Path) -> None:
     cmd = _copy(state, "cmd")
     out = triage_history_cmd.write_history(_scope(), state, now=AT, warn=lambda m: None).path
     _command(cmd, "history", "render")
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
     assert _normal(out.read_text("utf-8")) == _normal((cmd / "history.html").read_text("utf-8"))
 
 
@@ -128,7 +129,7 @@ def test_write_origins_matches_the_command(tmp_path: Path) -> None:
     cmd = _copy(state, "cmd")
     out = triage_origins_cmd.write_origins(_scope(), state, now=AT, warn=lambda m: None).path
     _command(cmd, "origins", "render")
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
     assert _normal(out.read_text("utf-8")) == _normal((cmd / "origins.html").read_text("utf-8"))
 
 
@@ -166,7 +167,7 @@ def test_write_architecture_returns_its_measurement_and_reuses_one_without_git(
         _scope(), state, now=AT, warn=lambda m: None, checkout=nowhere, measured=written.measured
     )
     assert spy.calls == 1 and again.measured is written.measured
-    assert "rendered 2026-11-18 09:30 UTC" in again.path.read_text(encoding="utf-8")
+    assert RENDERED_AT in again.path.read_text(encoding="utf-8")
 
 
 def test_write_architecture_with_no_clone_renders_with_no_measurement(tmp_path: Path) -> None:
@@ -183,7 +184,7 @@ def test_write_architecture_with_no_clone_renders_with_no_measurement(tmp_path: 
 def test_write_board_takes_the_moment(tmp_path: Path) -> None:
     state = _state(tmp_path)
     out, _ = triage_kanban_cmd.write_board(_scope(), state, scope_args=["--repo", REPO], now=AT)
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
 
 
 def test_a_broken_manifest_raises_for_the_caller_and_the_command_exits_2(tmp_path: Path) -> None:

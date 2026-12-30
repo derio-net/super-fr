@@ -1,5 +1,5 @@
-"""The Backlog and Issues split and the render stamp (spec 2026-11-18-triage-pages-ux
-R4, R5; §B, §C). Every input is an in-memory fixture; nothing is read from disk."""
+"""The Backlog and Issues split and the footer's command (spec 2026-11-18-triage-pages-ux
+R4; §B, §C). Every input is an in-memory fixture; nothing is read from disk."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def test_a_backlog_manifest_naming_prs_gets_the_issues_note(tmp_path: Path) -> N
     assert 'id="prs"' not in page
 
 
-# ------------------------------------------------------------- the render stamp (R5)
+# ------------------------------------------------------------- the footer's command
 
 
 def _backlog(at: datetime) -> str:
@@ -136,15 +136,6 @@ RENDERERS: dict[str, Callable[[datetime], str]] = {
 }
 
 
-@pytest.mark.parametrize("name", sorted(RENDERERS))
-def test_every_page_states_when_it_was_rendered_beside_the_collected_time(name: str) -> None:
-    page = RENDERERS[name](AT)
-    mast = page[: page.index('<nav class="pages"')]
-    assert "rendered 2026-11-18 09:30 UTC" in mast
-    assert "collected" in mast
-    assert RENDERERS[name](AT) == page, "same inputs, same bytes"
-
-
 @pytest.mark.parametrize("name", ["backlog", "issues", "batches"])
 def test_each_footer_names_the_command_by_its_new_name(name: str) -> None:
     """R1, R2: a page names the command that writes it by its one name."""
@@ -152,39 +143,3 @@ def test_each_footer_names_the_command_by_its_new_name(name: str) -> None:
     want = "fr triage batches" if name == "batches" else "fr triage backlog"
     assert want in footer
     assert "fr triage board" not in footer and "fr triage render" not in footer
-
-
-@pytest.mark.parametrize("name", ["origins", "architecture", "history"])
-def test_the_stamp_and_the_command_are_one_span(name: str) -> None:
-    """Review p1-r3: one "rendered <when> by <command>" span, not two "rendered" labels."""
-    page = RENDERERS[name](AT)
-    span = f"<span>rendered 2026-11-18 09:30 UTC by <code>fr triage {name} render</code></span>"
-    assert span in page
-    assert "<span>rendered by <code>" not in page
-
-
-@pytest.mark.parametrize("name", ["origins", "architecture", "history"])
-def test_with_no_stamp_the_page_keeps_its_rendered_by_label(name: str) -> None:
-    from fr.triage.architecture import GENERATED as A
-    from fr.triage.architecture import render_architecture
-    from fr.triage.history import GENERATED as H
-    from fr.triage.history import render_history
-    from fr.triage.origins import Origins, OriginsFacts, render_origins
-
-    from tests.unit.test_triage_architecture import _subsystems
-
-    f, jd = busy()
-    if name == "origins":
-        facts = OriginsFacts(
-            scope="example-org/widgets", since="2026-09-01", collected_at="2026-11-18T08:00:00Z",
-            issues=[],
-        )  # fmt: skip
-        page = render_origins(facts, Origins())
-    elif name == "architecture":
-        page = render_architecture(
-            f, jd, subsystems=_subsystems(), measured={},
-            resolved=Resolved(order=[Entry(g) for g in A]),
-        )  # fmt: skip
-    else:
-        page = render_history(f, jd, snapshots=[], resolved=Resolved(order=[Entry(g) for g in H]))
-    assert f"<span>rendered by <code>fr triage {name} render</code></span>" in page

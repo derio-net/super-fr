@@ -1,0 +1,260 @@
+"""Remembered sections (spec 2026-12-batch-triage-shell R7-R9): `fold(items=)` and
+`FOLD_SCRIPT`, run under node against stub elements and a stub storage."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+
+import pytest
+from fr.triage.components import FOLD_SCRIPT, fold, rev
+
+needs_node = pytest.mark.skipif(
+    shutil.which("node") is None and not os.environ.get("CI"),
+    reason="node is not installed (CI always runs it: a missing node there fails)",
+)
+
+
+def test_fold_items_write_a_rev_equal_for_the_same_set_in_any_order() -> None:
+    a = fold("s", "S", 2, "", items=["x#1", "y#2"])
+    b = fold("s", "S", 2, "", items=["y#2", "x#1", "x#1"])
+    c = fold("s", "S", 2, "", items=["x#1", "y#3"])
+    assert f'data-rev="{rev(["x#1", "y#2"])}"' in a
+    assert a == b and a != c
+    assert "data-rev" not in fold("s", "S", 2, "")
+
+
+# A small DOM: elements with attributes, children, `open`, `closest` over the selectors the
+# script uses, a document, a window and a storage. `load` runs the script once in a fresh
+# context, as a page load does.
+HARNESS = """
+const vm = require("vm");
+const assert = require("assert");
+const SCRIPT = %s;
+class El {
+  constructor(tag, attrs, kids) {
+    this.tagName = tag.toUpperCase(); this.attrs = Object.assign({}, attrs || {});
+    this.id = this.attrs.id || ""; this.className = this.attrs.class || "";
+    this.open = "open" in this.attrs; this.children = []; this.parentElement = null;
+    this.textContent = "";
+    const self = this;
+    this.classList = { contains: (c) => (" " + self.className + " ").indexOf(" " + c + " ") >= 0 };
+    (kids || []).forEach((k) => this.appendChild(k));
+  }
+  appendChild(k) { k.parentElement = this; this.children.push(k); return k; }
+  removeChild(k) { this.children = this.children.filter((c) => c !== k); k.parentElement = null; }
+  getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
+  hasAttribute(n) { return n in this.attrs; }
+  get firstElementChild() { return this.children[0] || null; }
+  all() { return this.children.reduce((acc, c) => acc.concat([c], c.all()), []); }
+  matches(sel) {
+    return sel.split(",").some((one) => {
+      one = one.trim();
+      if (one[0] === ".") { return this.classList.contains(one.slice(1)); }
+      const m = /^([a-z]+)(\\[([a-z-]+)\\])?$/.exec(one);
+      return this.tagName === m[1].toUpperCase() && (!m[3] || this.hasAttribute(m[3]));
+    });
+  }
+  querySelector(sel) { return this.all().find((e) => e.matches(sel)) || null; }
+  closest(sel) {
+    for (let n = this; n; n = n.parentElement) { if (n.matches(sel)) { return n; } }
+    return null;
+  }
+  contains(x) {
+    for (let n = x; n; n = n.parentElement) { if (n === this) { return true; } }
+    return false;
+  }
+  scrollIntoView() { this.scrolled = true; }
+}
+function details(id, attrs, kids) {
+  const a = Object.assign({ id: id, class: "fold" }, attrs || {});
+  if (a.class === null) { delete a.class; }
+  return new El("details", a, [new El("summary", {}, [new El("h2", {})])].concat(kids || []));
+}
+function memory(seed) {
+  const data = Object.assign({}, seed || {});
+  return { data: data, getItem: (k) => (k in data ? data[k] : null),
+           setItem: (k, v) => { data[k] = String(v); } };
+}
+function broken() {
+  return { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); } };
+}
+function load(kids, storage, opts) {
+  opts = opts || {};
+  const where = { "data-scope": opts.scope || "o/r", "data-page": opts.page || "issues" };
+  const body = new El("body", where, kids);
+  const on = { click: [], hashchange: [] };
+  const document = {
+    body: body,
+    querySelectorAll: (sel) => body.all().filter((e) => e.tagName === "DETAILS" && e.id),
+    getElementById: (id) => body.all().find((e) => e.id === id) || null,
+    createElement: (tag) => new El(tag, {}),
+    addEventListener: (t, f) => on[t].push(f),
+  };
+  vm.runInNewContext(SCRIPT, {
+    document: document, localStorage: storage, JSON: JSON, Array: Array,
+    window: { addEventListener: (t, f) => on[t].push(f) },
+    location: { hash: opts.hash || "", pathname: "/issues" },
+    decodeURIComponent: decodeURIComponent,
+  });
+  return {
+    get: (id) => document.getElementById(id),
+    marked: (id) => !!document.getElementById(id).firstElementChild.querySelector(".changed"),
+    click: (el) => {
+      const e = { target: el, defaultPrevented: false,
+                  preventDefault() { this.defaultPrevented = true; } };
+      on.click.forEach((f) => f(e));
+      return e;
+    },
+    summary: (id) => document.getElementById(id).firstElementChild.firstElementChild,
+  };
+}
+"""
+
+
+def _node(scenario: str) -> None:
+    program = HARNESS % json.dumps(FOLD_SCRIPT) + scenario
+    done = subprocess.run(
+        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
+    )
+    assert done.returncode == 0, done.stderr
+
+
+@needs_node
+def test_closing_and_opening_survive_a_reload() -> None:
+    _node("""
+const store = memory();
+const page = () => [details("open-one", { open: "" }), details("closed-one"),
+  details("wave-time-40", { class: null, "data-remember": "" })];
+let p = load(page(), store);
+p.click(p.summary("open-one"));
+p.click(p.summary("closed-one"));
+p.click(p.summary("wave-time-40"));
+assert.strictEqual(p.get("open-one").open, false);
+p = load(page(), store);
+assert.strictEqual(p.get("open-one").open, false, "closing survives a reload");
+assert.strictEqual(p.get("closed-one").open, true, "opening survives a reload");
+assert.strictEqual(p.get("wave-time-40").open, true, "a remembered block survives a reload");
+""")
+
+
+@needs_node
+def test_a_rerender_with_another_set_marks_a_closed_section_and_opening_clears_it() -> None:
+    _node("""
+const store = memory();
+let p = load([details("since", { "data-rev": "r1" }), details("prs", { "data-rev": "q1" })], store);
+assert.ok(!p.marked("since") && !p.marked("prs"), "the first visit marks nothing");
+p = load([details("since", { "data-rev": "r2" }), details("prs", { "data-rev": "q1" })], store);
+assert.strictEqual(p.get("since").open, false, "a change never opens a section");
+assert.ok(p.marked("since"), "another set marks the closed section");
+const changed = p.get("since").firstElementChild.querySelector(".changed");
+assert.strictEqual(changed.textContent, "changed");
+assert.ok(!p.marked("prs"), "the same set is not marked");
+p.click(p.summary("since"));
+assert.ok(p.get("since").open && !p.marked("since"), "opening clears the mark");
+p.click(p.summary("since"));
+p = load([details("since", { "data-rev": "r2" }), details("prs", { "data-rev": "q1" })], store);
+assert.ok(!p.marked("since"), "what was seen open is not marked again");
+""")
+
+
+@needs_node
+def test_a_hash_link_opens_a_closed_section_and_changes_nothing_stored() -> None:
+    _node("""
+const store = memory();
+const page = () => [details("prs", { "data-rev": "q1" }, [new El("div", { id: "pr-7" })])];
+load(page(), store);
+const before = JSON.stringify(store.data);
+const p = load(page(), store, { hash: "#pr-7" });
+assert.strictEqual(p.get("prs").open, true, "the link opens what is around its target");
+assert.ok(p.get("pr-7").scrolled, "and shows it");
+assert.strictEqual(JSON.stringify(store.data), before, "nothing stored changes");
+assert.strictEqual(load(page(), store).get("prs").open, false, "the next visit is as left");
+""")
+
+
+@needs_node
+def test_an_inner_section_is_seen_only_when_what_is_around_it_is_open() -> None:
+    _node("""
+const store = memory();
+const key = "fr-triage:o/r:issues:fold:inner";
+const page = (rev) => [details("outer", {}, [details("inner", { open: "", "data-rev": rev })])];
+load(page("i1"), store);
+let p = load(page("i2"), store);
+assert.ok(p.marked("inner"), "unseen inside a closed section");
+assert.strictEqual(JSON.parse(store.data[key]).seen, "i1");
+p.click(p.summary("outer"));
+assert.strictEqual(JSON.parse(store.data[key]).seen, "i2", "seen once the outer one opens");
+assert.ok(!p.marked("inner"));
+""")
+
+
+@needs_node
+def test_two_scopes_and_two_pages_do_not_share_a_key() -> None:
+    _node("""
+const store = memory();
+const page = () => [details("prs", { open: "" })];
+const p = load(page(), store, { scope: "a/one", page: "issues" });
+p.click(p.summary("prs"));
+assert.strictEqual(load(page(), store, { scope: "a/one", page: "issues" }).get("prs").open, false);
+assert.strictEqual(load(page(), store, { scope: "b/two", page: "issues" }).get("prs").open, true);
+assert.strictEqual(load(page(), store, { scope: "a/one", page: "origins" }).get("prs").open, true);
+assert.deepStrictEqual(Object.keys(store.data), ["fr-triage:a/one:issues:fold:prs"]);
+""")
+
+
+@needs_node
+def test_a_storage_that_throws_changes_nothing() -> None:
+    _node("""
+const p = load(
+  [details("since", { open: "", "data-rev": "r1" }), details("prs", { "data-rev": "q" })],
+  broken(), { hash: "" });
+assert.ok(p.get("since").open && !p.get("prs").open, "every section in its default state");
+assert.ok(!p.marked("since") && !p.marked("prs"));
+p.click(p.summary("prs"));
+assert.strictEqual(p.get("prs").open, true, "the reader's click still opens it");
+""")
+
+
+@needs_node
+def test_a_click_on_a_link_inside_a_summary_is_not_a_toggle() -> None:
+    _node("""
+const store = memory();
+const link = new El("a", { href: "#x" });
+const d = details("prs");
+d.firstElementChild.appendChild(link);
+const p = load([d], store);
+const e = p.click(link);
+assert.ok(!e.defaultPrevented && !p.get("prs").open);
+assert.deepStrictEqual(store.data, {});
+""")
+
+
+def test_the_issues_folds_but_debt_and_the_origins_groups_carry_their_items() -> None:
+    import re
+
+    from tests.unit.test_triage_shell import six
+
+    pages = six()
+    issues = re.findall(
+        r'<details id="([^"]+)" class="fold"( data-rev="[0-9a-f]{12}")?', pages["issues"]
+    )
+    assert {i for i, _ in issues} >= {"backlog-by-tier", "backlog-tier-unranked", "prs", "debt"}
+    for id_, marked in issues:
+        assert bool(marked) == (not id_.startswith("debt")), id_
+    groups = re.findall(
+        r'<details id="issue-group-[^"]+" class="fold" data-rev="', pages["origins"]
+    )
+    assert len(groups) == 7
+
+
+def test_the_wave_time_blocks_are_remembered_by_their_wave() -> None:
+    from fr.triage.dwell import WaveTime
+    from fr.triage.kanban_render import wave_block
+
+    assert '<details class="wave-time-block" id="wave-time-40" data-remember ' in wave_block(
+        WaveTime(40, ("a",), (), ()), hidden=False
+    )
+    assert 'id="wave-time-none" data-remember ' in wave_block(WaveTime(None, (), (), ()), False)

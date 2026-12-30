@@ -118,9 +118,7 @@ def test_a_wave_row_expands_to_its_batches_report_and_time() -> None:
     assert 'data-batch="a"' in one  # the batch table
     assert '<div class="wave-report">' in one  # the report
     # its table keeps out of the waves table's sizing, or the page is wider than a phone
-    css = (
-        r"\.wave-detail \.wave-report \.wave-scroll \{ width: 0; min-width: min\(100%, calc\(100vw"
-    )
+    css = r"\.wave-detail \.wave-report \.wave-scroll \{ width: 0;\s+min-width: min\(100%, calc"
     assert re.search(css, page)
     assert 'class="wave-time-block"' in one  # the time
     assert "No queue report" in two and "No time measured" in two
@@ -138,7 +136,7 @@ def test_between_waves_reports_fold_after_the_table_per_repo() -> None:
         reports=[rep("a/one", "early"), rep("b/two", "bee"), rep("a/one", "late")],
     )  # fmt: skip
     sect = _waves_section(page)
-    m = re.search(r'<details id="between-waves" class="fold">(.*?)</details>', sect, re.S)
+    m = re.search(r'<details id="between-waves" class="fold"[^>]*>(.*?)</details>', sect, re.S)
     assert m and sect.index("</table>") < m.start()
     # R3: the fold holds what the Batches page dropped — the older reports, never the newest
     # per repo, which Batches still shows.

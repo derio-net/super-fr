@@ -107,9 +107,9 @@ def test_the_replay_script_fills_each_column_body_and_its_count() -> None:
 
 
 def test_the_replay_section_is_not_held_to_the_reading_width() -> None:
-    css = history.CSS
-    assert "main { max-width: none;" in css
-    assert "main > :not(.wide) { max-width: 1040px;" in css
+    from fr.triage.shell import SHELL_CSS
+
+    assert "main > .wide { grid-column: 1 / -1;" in SHELL_CSS
     assert '<section id="replay" class="wide">' in _history()
 
 

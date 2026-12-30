@@ -30,23 +30,15 @@ from fr.triage.batch import batch_pr as find_batch_pr
 from fr.triage.batch_drive import finished_waves
 from fr.triage.check import CLEARING_RULE, CheckResult, classify
 from fr.triage.components import (
-    CHROME_CSS,
     GRID_CSS,
-    GUTTER_CSS,
-    PAGE_CSS,
-    PAGE_SCRIPT,
-    SKEW_CSS,
-    TOKENS_CSS,
     Linker,
     batch_href,
     fold,
     page,
-    page_header,
     skew_banner,
     stamp_text,
     tabs,
     wave_href,
-    when,
 )
 from fr.triage.debt import digest_for, issue_figures, untrusted_for
 from fr.triage.driver_record import DriverView
@@ -56,6 +48,7 @@ from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
 from fr.triage.model import issue_key
 from fr.triage.sets import is_set_apart
+from fr.triage.shell import Source, page_shell
 from fr.triage.stage import IN_FLIGHT
 from fr.triage.views import (
     CX_RANK,
@@ -101,29 +94,11 @@ UNTOUCHED = frozenset({"backlog", "blocked"})
 EXCERPT = 600  # characters of an unranked issue's body shown on the page
 SEVERITIES = 4  # tiers past the fourth share the last severity colour
 
-FONTS = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
-    "family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600"
-    '&amp;display=swap">'
-)
-
 CSS = (
-    TOKENS_CSS
-    + """
-* { box-sizing: border-box; }
-html, body { margin: 0; overflow-x: hidden; }
-body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans); }
-main { max-width: 1040px; margin: 0 auto; padding: 0 16px 48px; }
+    """
 code, .mono { font-family: var(--mono); font-size: .92em; }
 code { background: var(--ground); border: 1px solid var(--line); border-radius: 4px;
   padding: 0 4px; overflow-wrap: anywhere; }
-a { color: var(--accent); }
-header.mast { padding: 28px 0 16px; border-bottom: 2px solid var(--ink); }
-header.mast h1 { margin: 0 0 6px; font-size: 1.6rem; font-weight: 600; letter-spacing: -.01em;
-  overflow-wrap: anywhere; }
-.meta { color: var(--muted); font-size: .88rem; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .count { background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
   padding: 2px 10px; font-size: .85rem; }
@@ -134,14 +109,16 @@ button.count[aria-pressed="false"] { color: var(--muted); background: transparen
 button.count[aria-pressed="true"] { border-color: var(--accent); }
 button.count:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tag.wave a { color: inherit; }
-.notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--sev-2); }
-.notes li { overflow-wrap: anywhere; }
-.bar { position: sticky; top: 0; z-index: 2; background: var(--ground);
-  border-bottom: 1px solid var(--line); padding: 10px 0; display: flex; flex-wrap: wrap;
-  gap: 8px; align-items: center; }
+/* The Issues filter sticks below the top bar, one line high at every width: what does not
+   fit scrolls sideways (spec 2026-12-batch-triage-shell R2). Its height is `--local`. */
+.bar { position: sticky; top: var(--bar); z-index: 2; height: var(--local);
+  background: var(--ground); border-bottom: 1px solid var(--line); display: flex;
+  flex-wrap: nowrap; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: thin; }
+.bar > * { flex: 0 0 auto; }
 .bar input, .bar select { font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
-.bar input { flex: 1 1 180px; }
+.bar input { flex: 1 0 180px; }
+.chip { white-space: nowrap; }
 .chip { font: inherit; font-size: .82rem; color: var(--muted); background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
 .chip[aria-pressed="true"] { color: var(--surface); background: var(--accent);
@@ -221,7 +198,6 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .badge.fail { color: var(--sev-1); border-color: var(--sev-1); }
 .badge.pending { color: var(--sev-2); border-color: var(--sev-2); }
 .badge.merge { font-family: var(--mono); }
-footer { margin-top: 40px; color: var(--muted); font-size: .8rem; }
 .decide { margin: 0; padding-bottom: 8px; }
 .decide h3 { margin: 14px 0 4px; font-size: .95rem; color: var(--muted); }
 .decide ul { margin: 4px 0; padding-left: 20px; }
@@ -238,16 +214,15 @@ footer { margin-top: 40px; color: var(--muted); font-size: .8rem; }
 .next .why { color: var(--muted); font-size: .88rem; display: block; }
 """
     + GRID_CSS
-    + PAGE_CSS
-    + CHROME_CSS
-    + GUTTER_CSS
-    + SKEW_CSS
     + """
 @media (max-width: 480px) {
   .title { flex-basis: 100%; }
 }
 """
 )
+
+ISSUES_CSS = ":root { --local: 52px; }\n"
+"""The Issues page's own sticky bar, the filter, is `--local` high."""
 
 # The viewer's script: shows, hides and reorders rows by their data-*
 # attributes. A constant — no facts text ever reaches a <script> element.
@@ -587,6 +562,7 @@ def _possible_duplicates(groups: Sequence[CandidateGroup], by_key: dict[str, Iss
         "Possible duplicates",
         len(groups),
         f'<div class="possible-duplicates">{body}</div>',
+        items=[k for g in groups for k in g.keys],
     )
 
 
@@ -682,8 +658,11 @@ def _row(
     )
 
 
-def _section(tier: str, sev: str, title: str, desc: str, rows: list[str]) -> str:
-    """One backlog tier as a nested closed fold (spec 2026-10-05-triage-pages-goal R2)."""
+def _section(
+    tier: str, sev: str, title: str, desc: str, rows: list[str], keys: Sequence[str]
+) -> str:
+    """One backlog tier as a nested closed fold (spec 2026-10-05-triage-pages-goal R2); *keys*
+    are its issues'."""
     extra = " unranked" if tier == "unranked" else ""
     body = (
         f'<div class="rows">{"".join(rows)}</div>'
@@ -694,7 +673,7 @@ def _section(tier: str, sev: str, title: str, desc: str, rows: list[str]) -> str
         f'<section class="tier {sev}{extra}" data-tier="{esc(tier)}">'
         f'<p class="tier-desc">{desc}</p>{body}</section>'
     )
-    return fold(f"backlog-tier-{tier}", title, len(rows), inner)
+    return fold(f"backlog-tier-{tier}", title, len(rows), inner, items=keys)
 
 
 def _pr_row(
@@ -767,24 +746,16 @@ def _prs_section(
         '<section class="prs"><p class="tier-desc">Open pull requests, with their '
         f'implementation anchor and delivery verdict.</p><div class="rows">{body}</div></section>'
     )
-    return fold("prs", "PRs", len(prs), inner)
+    return fold("prs", "PRs", len(prs), inner, items=[f"{p.repo}#{p.number}" for p in prs])
 
 
 def _masthead(
-    facts: Facts,
-    judgements: Judgements,
-    result: CheckResult,
-    *,
-    title: str,
-    notes: Sequence[str] = (),
-    rendered_at: Moment | None = None,
-) -> str:
-    """The masthead both Backlog and Issues open with. *notes* are escaped here, after the
-    facts' own; *rendered_at* is the render's moment (R5), passed in so a render stays a
-    pure function of its inputs; None states no render time."""
+    facts: Facts, judgements: Judgements, result: CheckResult, notes: Sequence[str]
+) -> tuple[list[tuple[str, int]], list[str]]:
+    """The counts and the notes both Backlog and Issues show in the masthead: the facts' own
+    warnings and the judgements fr could not place, then *notes*."""
     open_n = sum(1 for i in facts.issues if i.state == "open")
     in_flight = sum(1 for i in facts.issues if i.stage in IN_FLIGHT)
-    ranked = judgements.ranked_at.isoformat() if judgements.ranked_at else "never"
     counts = [
         ("open", open_n),
         ("unranked", len(result.unranked)),
@@ -792,29 +763,13 @@ def _masthead(
         ("settled", len(result.settled) + len(result.settled_prs)),
         (noun(len(facts.collected), "repo"), len(facts.collected)),
     ]
-    lines = [_capitalise(w.describe(esc(w.target))) + "." for w in facts.warnings]
-    lines += [f"Unreachable judgement {esc(u.key)}: {esc(u.reason)}" for u in result.unreachable]
+    lines = [_capitalise(w.describe(w.target)) + "." for w in facts.warnings]
+    lines += [f"Unreachable judgement {u.key}: {u.reason}" for u in result.unreachable]
     lines += [
-        f"Orphaned judgement {esc(k)}: it names no repo this collect read"
-        " (a typo or a renamed repo)."
+        f"Orphaned judgement {k}: it names no repo this collect read (a typo or a renamed repo)."
         for k in result.orphaned
     ]
-    lines += [esc(n) for n in notes]
-    notes_html = (
-        '<ul class="notes">' + "".join(f"<li>{n}</li>" for n in lines) + "</ul>" if lines else ""
-    )
-    stamp = "" if rendered_at is None else f"<span>rendered {when(rendered_at)}</span>"
-    return (
-        '<header class="mast">'
-        f"<h1>{esc(title)} · {esc(facts.scope)}</h1>"
-        '<div class="meta">'
-        f'<span>collected <span class="mono">{esc(facts.collected_at)}</span></span>{stamp}'
-        f'<span>ranked <span class="mono">{esc(ranked)}</span></span>'
-        f"<span>{esc(facts.kind)} scope</span></div>"
-        '<div class="counts">'
-        + "".join(f'<span class="count"><b>{n}</b> {label}</span>' for label, n in counts)
-        + f"</div>{notes_html}</header>"
-    )
+    return counts, [*lines, *notes]
 
 
 def epic_order_warning(warnings: Sequence[UnmetNeed]) -> str:
@@ -935,6 +890,7 @@ def _patterns(judgements: Judgements, linker: Linker | None = None) -> str:
         "Patterns",
         len(judgements.patterns),
         f'<section class="patterns">{items}</section>',
+        items=[p.title for p in judgements.patterns],
     )
 
 
@@ -1177,7 +1133,10 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
         f'<div class="tablewrap"><table class="grid"><thead><tr>'
         f"{head}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
     )
-    return fold("ranked-features", "Ranked features", len(judgements.features), table)
+    return fold(
+        "ranked-features", "Ranked features", len(judgements.features), table,
+        items=[f.title for f in judgements.features],
+    )  # fmt: skip
 
 
 def _parked(facts: Facts, judgements: Judgements) -> str:
@@ -1203,7 +1162,7 @@ def _parked(facts: Facts, judgements: Judgements) -> str:
             note = f" <em>duplicate of {ref}</em>"
         lis.append(f"<li>{_link(i.key, i.url)} {issue_title(i.title)}{note}</li>")
     items = "".join(lis)
-    return fold("parked", "Parked", len(parked), f"<ul>{items}</ul>")
+    return fold("parked", "Parked", len(parked), f"<ul>{items}</ul>", items=[i.key for i in parked])
 
 
 def _waves_section(facts: Facts, judgements: Judgements, linker: Linker | None = None) -> str:
@@ -1379,7 +1338,7 @@ def _awaiting_live(
         + "".join(row(i, judgements.issues.get(i.key), "awaiting-live") for i in issues)
         + "</div></section>"
     )
-    return fold("awaiting-live", "Awaiting live", len(issues), inner)
+    return fold("awaiting-live", "Awaiting live", len(issues), inner, items=[i.key for i in issues])
 
 
 def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
@@ -1402,7 +1361,10 @@ def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
         "<strong>held</strong> ones belong to another scope.</p>"
         f"<ul>{items}</ul>"
     )
-    return fold("closed-in-progress", "Closed but in progress", len(entries), inner)
+    return fold(
+        "closed-in-progress", "Closed but in progress", len(entries), inner,
+        items=[e.key for e in entries],
+    )  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -1468,6 +1430,7 @@ def _sections(
         )
 
     def backlog() -> str:
+        keys = [i.key for i in result.unranked]
         folds = [
             _section(
                 "unranked",
@@ -1475,23 +1438,28 @@ def _sections(
                 UNRANKED_TITLE,
                 UNRANKED_DESC,
                 [row(i, None, "unranked") for i in result.unranked],
+                keys,
             )
         ]
-        count = len(result.unranked)
         for pos, tier in enumerate(sorted(judgements.tiers, key=lambda t: t.n)):
-            rows = [
-                row(by_key[key], j, str(tier.n))
+            tiered = [
+                (key, j)
                 for key, j in judgements.issues.items()
                 if j.tier == tier.n
                 and key in by_key
                 and not j.duplicate_of
                 and not is_set_apart(by_key[key], facts)
             ]
-            count += len(rows)
+            rows = [row(by_key[key], j, str(tier.n)) for key, j in tiered]
+            keys += [key for key, _ in tiered]
             sev = f"sev-{min(pos + 1, SEVERITIES)}"
             title = f"Tier {tier.n} · {tier.title}"
-            folds.append(_section(str(tier.n), sev, title, inline(tier.description, linker), rows))
-        return fold("backlog-by-tier", "Backlog by tier", count, FILTER_BAR + "".join(folds))
+            desc = inline(tier.description, linker)
+            folds.append(_section(str(tier.n), sev, title, desc, rows, [k for k, _ in tiered]))
+        return fold(
+            "backlog-by-tier", "Backlog by tier", len(keys), FILTER_BAR + "".join(folds),
+            items=keys,
+        )  # fmt: skip
 
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
@@ -1538,27 +1506,25 @@ def _page(
 ) -> str:
     owned = BACKLOG_GENERATED if key == "backlog" else ISSUES_GENERATED
     body = [s for s in splice(resolved, {n: sections.builders[n] for n in owned}) if s]
-    title = "Backlog triage" if key == "backlog" else page(key).title
-    return (
-        "<!DOCTYPE html>\n"
-        '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{esc(title)} · {esc(facts.scope)}</title>\n"
-        f"{FONTS}\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n"
-        + _masthead(
-            facts,
-            judgements,
-            sections.result,
-            title=title,
-            notes=[*notes, *moved_notes(resolved)],
-            rendered_at=rendered_at,
-        )
-        + f"\n{page_header(key, present)}\n{skew_banner(facts)}\n"
-        + "\n".join(body)
-        + "\n<footer>Rendered by <code>fr triage backlog</code> from facts.json and "
-        "judgements.yaml. Stages are derived from the forge; re-run "
-        "<code>fr triage collect</code> to refresh.</footer>\n"
-        f"</main>\n<script>{script}</script>\n</body>\n</html>\n"
+    counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
+    return page_shell(
+        key,
+        scope=facts.scope,
+        present=present,
+        sources=[
+            Source("forge facts", facts.collected_at),
+            Source("ranking", judgements.ranked_at),
+            Source("rendered", rendered_at),
+        ],
+        command="fr triage backlog",
+        body="\n".join(body),
+        counts=counts,
+        notes=lines,
+        banner=skew_banner(facts),
+        css=CSS if key == "backlog" else CSS + ISSUES_CSS,
+        script=script,
+        footer="<p>Stages are derived from the forge; re-run <code>fr triage collect</code> "
+        "to refresh.</p>",
     )
 
 
@@ -1612,7 +1578,7 @@ def render_backlog(
         "backlog", facts, judgements, sections,
         resolved or Resolved(order=[Entry(g) for g in BACKLOG_GENERATED]),
         notes=notes, present=present, rendered_at=rendered_at,
-        script=STAGE_FILTER_SCRIPT + KIND_FILTER_SCRIPT + PAGE_SCRIPT,
+        script=STAGE_FILTER_SCRIPT + KIND_FILTER_SCRIPT,
     )  # fmt: skip
 
 
@@ -1635,5 +1601,5 @@ def render_issues(
     return _page(
         "issues", facts, judgements, sections,
         resolved or Resolved(order=[Entry(g) for g in ISSUES_GENERATED]),
-        notes=notes, present=present, rendered_at=rendered_at, script=SCRIPT + PAGE_SCRIPT,
+        notes=notes, present=present, rendered_at=rendered_at, script=SCRIPT,
     )  # fmt: skip

@@ -17,20 +17,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
-from fr.triage.components import (
-    BOARD_CSS,
-    CHROME_CSS,
-    COLUMN_SCRIPT,
-    GUTTER_CSS,
-    PAGE_CSS,
-    PAGE_SCRIPT,
-    SKEW_CSS,
-    TOKENS_CSS,
-    board_column,
-    page_header,
-    stamp_text,
-    when,
-)
+from fr.triage.components import BOARD_CSS, COLUMN_SCRIPT, board_column, stamp_text, when
 from fr.triage.dwell import (
     Ledger,
     TimeRow,
@@ -54,7 +41,9 @@ from fr.triage.kanban import (
     cutoff_hidden_waves,
 )
 from fr.triage.readiness import Readiness
-from fr.triage.render import FONTS, _safe_url, epic_order_warning, esc, issue_title, noun
+from fr.triage.render import _safe_url, epic_order_warning, esc, issue_title, noun
+from fr.triage.shell import Source, page_shell
+from fr.triage.views import UNWAVED
 from fr.triage.waits import Role, Wait
 from fr.triage.wave_report import WaveReport, span
 
@@ -71,19 +60,13 @@ STATUS_LABELS: dict[BoardStatus, str] = {
 }
 
 CSS = (
-    TOKENS_CSS
-    + """
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.45 var(--sans); }
-main { padding: 20px; }
-h1 { margin: 0 0 4px; font-size: 1.4rem; }
-h2 { margin: 0 0 8px; font-size: .95rem; display: flex; justify-content: space-between; }
+    """
 h4 { margin: 12px 0 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em;
   color: var(--muted); }
-a { color: var(--accent); }
 code, .mono { font-family: var(--mono); font-size: .85em; }
-.meta, .hint, .notes { color: var(--muted); font-size: .85rem; }
-.notes { margin: 8px 0; padding-left: 18px; }
+.hint { color: var(--muted); font-size: .85rem; }
+section.held > h2, section.activity > h2, section.queue > h2, section.wave-time > h2 {
+  margin: 0 0 8px; }
 .empty { margin: 32px 0; color: var(--muted); }
 .held { margin-top: 16px; background: color-mix(in srgb, var(--line) 35%, transparent);
   border-radius: 8px; padding: 10px; }
@@ -155,10 +138,6 @@ button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .card[hidden] { display: none; }
 """
     + BOARD_CSS
-    + CHROME_CSS
-    + PAGE_CSS
-    + GUTTER_CSS
-    + SKEW_CSS
 )
 
 # One constant script: the shared column toggles, copy buttons, the reload timer, and the
@@ -276,11 +255,8 @@ SCRIPT = (
 )
 
 
-_when = when
-
-
 def _stamp(text: str) -> str:
-    """A forge timestamp as `_when` spells it; the escaped text itself when unreadable."""
+    """A forge timestamp as `when` spells it; the escaped text itself when unreadable."""
     return esc(stamp_text(text))
 
 
@@ -423,7 +399,7 @@ def _timeline(card: Card) -> str:
     if not card.events:
         return '<h4>Timeline</h4><p class="meta">No events yet.</p>'
     items = "".join(
-        f'<li><span class="mono">{esc(e.kind)}</span> {_when(e.at)}'
+        f'<li><span class="mono">{esc(e.kind)}</span> {when(e.at)}'
         f"{' · ' + esc(e.detail) if e.detail else ''}</li>"
         for e in card.events
     )
@@ -528,7 +504,7 @@ def _card(
         meta.insert(0, f"wave {card.wave}")
     if card.claim_expiry is not None:
         word = "expired" if card.claim_expiry.expired else "expire"
-        meta.append(f"claims {word} {_when(card.claim_expiry.at)}")
+        meta.append(f"claims {word} {when(card.claim_expiry.at)}")
     pills = ""
     front_closeout = card.front == "closeout"
     front_status = card.closeout_status if front_closeout else card.status
@@ -569,7 +545,7 @@ def _held_item(h: HeldIssue) -> str:
         f'<li>{_link(h.title, h.url)} <span class="mono">{esc(h.key)}</span> · held by '
         f'<span class="mono">{esc(h.holder)}</span> for batch '
         f'<span class="mono">{esc(h.batch)}</span> · expires '
-        f'<time datetime="{esc(h.expires.isoformat())}">{_when(h.expires)}</time>{flag}{hint}</li>'
+        f'<time datetime="{esc(h.expires.isoformat())}">{when(h.expires)}</time>{flag}{hint}</li>'
     )
 
 
@@ -670,8 +646,10 @@ def wave_block(w: WaveTime, hidden: bool) -> str:
         else '<p class="meta">No time measured outside Done.</p>'
     )
     count = len(w.batches)
+    key = UNWAVED if w.wave is None else str(w.wave)
     return (
-        f'<details class="wave-time-block" data-wave="{"" if w.wave is None else w.wave}"'
+        f'<details class="wave-time-block" id="wave-time-{esc(key)}" data-remember '
+        f'data-wave="{"" if w.wave is None else w.wave}"'
         f"{' data-cutoff-hidden' if hidden else ''}>"
         f"<summary>{which} · {count} {noun(count, 'batch')}</summary>{table}</details>"
     )
@@ -791,7 +769,7 @@ def render_board(
             '<button type="button" class="chip" id="cutoff" aria-pressed="true">'
             "last 30 days</button>"
             "</div>"
-            '<div class="board">'
+            '<div class="board wide">'
             + "".join(
                 _column(c, scope_args, hidden_waves, board.collected_at, lines)
                 for c in board.columns
@@ -800,37 +778,30 @@ def render_board(
         )
     else:
         body = '<p class="empty">No batches in judgements.yaml: nothing to show yet.</p>'
-    note_list = (
-        '<ul class="notes">' + "".join(f"<li>{esc(n)}</li>" for n in notes) + "</ul>"
-        if notes
-        else ""
-    )
     quota = (
         ""
         if budget is None
         else (
             f'<p class="meta quota">forge quota: {esc(budget.resource)} '
             f"{budget.remaining}/{budget.limit}, resets {budget.reset:%H:%M}Z · "
-            f"facts collected {_stamp(board.collected_at)}</p>\n"
+            f"facts collected {_stamp(board.collected_at)}</p>"
         )
     )
-    return (
-        "<!DOCTYPE html>\n"
-        '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>Batches · {esc(board.scope)}</title>\n"
-        f"{FONTS}\n<style>{CSS}</style>\n</head>\n"
-        f'<body data-refresh="{max(0, int(refresh))}" data-scope="{esc(board.scope)}">\n<main>\n'
-        f"<header><h1>Batches</h1>"
-        f'<p class="meta">{esc(board.scope)} · rendered {_when(rendered_at)} · '
-        f"facts collected {_stamp(board.collected_at)}</p>{note_list}</header>\n"
-        f"{page_header('batches', present)}\n{banner}\n"
-        f"{_held(board.held)}\n"
-        f"{_queue_section(board)}\n"
-        f"{_wave_time_section(dwell, board, rendered_at, hidden_waves)}\n"
-        f"{body}\n"
-        f"{_activity(activity)}\n"
-        f'<footer class="meta">{quota}Rendered by <code>fr triage batches</code> from facts.json '
-        "and judgements.yaml.</footer>\n"
-        f"</main>\n<script>{SCRIPT}{PAGE_SCRIPT}</script>\n</body>\n</html>\n"
+    return page_shell(
+        "batches",
+        scope=board.scope,
+        present=present,
+        sources=[Source("forge facts", board.collected_at), Source("rendered", rendered_at)],
+        command="fr triage batches",
+        body=(
+            f"{_held(board.held)}\n{_queue_section(board)}\n"
+            f"{_wave_time_section(dwell, board, rendered_at, hidden_waves)}\n"
+            f"{body}\n{_activity(activity)}"
+        ),
+        notes=notes,
+        banner=banner,
+        css=CSS,
+        script=SCRIPT,
+        footer=quota,
+        attrs={"data-refresh": str(max(0, int(refresh)))},
     )

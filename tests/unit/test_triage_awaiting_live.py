@@ -129,7 +129,7 @@ def test_the_board_shows_them_in_one_collapsed_group_and_nowhere_else() -> None:
     page = render_issues(f, jd)
 
     group = re.search(
-        r'<details id="awaiting-live" class="fold">.*?</section></details>', page, re.S
+        r'<details id="awaiting-live" class="fold"[^>]*>.*?</section></details>', page, re.S
     )
     assert group is not None
     keys = re.findall(r'data-key="(widgets#\d+)"', group.group(0))

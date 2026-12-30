@@ -148,9 +148,9 @@ def test_hostile_facts_render_inert_and_never_inside_a_script(tmp_path: Path) ->
     assert "<img src=x" not in page and "<svg onload" not in page
     assert "<code>self_heal()</code>" in page and "<strong>fresh</strong>" in page
     scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", page, flags=re.S | re.I)
-    assert len(scripts) == 1, "exactly one script element: the viewer's"
+    assert len(scripts) == 2, "the viewer's script, then the shell's"
     for needle in ("alert", "super-fr#", "Explainer", "isolation"):
-        assert needle not in scripts[0]
+        assert all(needle not in script for script in scripts)
 
 
 def test_two_renders_are_byte_identical_whatever_the_clock_says(
@@ -255,12 +255,14 @@ def test_backlog_writes_backlog_html_and_exits_0(
     result = _render_cmd(tmp_path)
 
     assert result.exit_code == 0, result.output
-    stamp = re.compile(r"<span>rendered [^<]*</span>")
+    stamp = re.compile(r'<span class="source">rendered <time [^<]*</time><span class="age">')
+    never = '<span class="source">rendered never'
     pages = ("backlog", "issues")
     for name, render_page in (("backlog", render_backlog), ("issues", render_issues)):
         written = (tmp_path / f"{name}.html").read_text(encoding="utf-8")
         assert stamp.search(written), "the command passes the render time in (R5)"
-        assert stamp.sub("", written) == render_page(facts, judgements, present=pages)
+        unstamped = render_page(facts, judgements, present=pages).replace(never, "<stamp>")
+        assert stamp.sub("<stamp>", written).replace("<stamp></span>", "<stamp>") == unstamped
 
 
 def test_render_open_hands_the_file_uri_to_webbrowser_once(
@@ -603,7 +605,7 @@ def test_the_board_carries_its_nav_and_goal() -> None:
     assert re.search(r'<a [^>]*href="backlog.html"[^>]*aria-current="page"', page)
     assert 'class="goal">What do I do next?<' in page
     assert (
-        page.index("</header>") < page.index('class="pages"') < page.index('id="since-last-report"')
+        page.index('class="pages"') < page.index("</header>") < page.index('id="since-last-report"')
     )
     assert 'href="history.html"' in page and 'href="origins.html"' in page
 
@@ -937,9 +939,8 @@ def test_the_issues_filter_script_returns_early_when_the_filter_bar_is_absent() 
     guard = "if (!q || !sort) return;"
     assert guard in SCRIPT
     assert SCRIPT.index(guard) < SCRIPT.index("addEventListener")
-    script = page[page.rindex("<script>") : page.rindex("</script>")]
-    assert SCRIPT in script
-    assert script.index(SCRIPT) < script.index(PAGE_SCRIPT)
+    assert SCRIPT in page and PAGE_SCRIPT in page
+    assert page.index(SCRIPT) < page.index(PAGE_SCRIPT), "the page's own script runs first"
 
 
 @pytest.mark.skipif(

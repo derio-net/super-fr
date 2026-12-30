@@ -4,11 +4,25 @@ Every input is an in-memory fixture; nothing is read from the scope's state."""
 from __future__ import annotations
 
 import base64
+import html
+import json
+import os
 import re
+import shutil
+import subprocess
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta, timezone
 from importlib import resources
+from pathlib import Path
 
-from fr.triage.components import NAV_BLOCK
+import pytest
+from fr.triage.components import NAV_BLOCK, PAGES, strip_nav
+from fr.triage.fragments import Entry, Resolved
+from fr.triage.origins import OriginsFacts
 from fr.triage.shell import FONT_FILES, SHELL_CSS, Source, font_faces, page_shell
+from fr.triage.snapshot import take_snapshot
+
+from tests.unit.triage_board_fixtures import busy
 
 HOSTILE = '<b x="1">&</b>'
 
@@ -89,3 +103,233 @@ def test_nothing_in_the_document_loads_from_the_network() -> None:
     assert not re.search(r"\ssrc\s*=", page), "no element names a source"
     assert all(u.startswith("data:") for u in re.findall(r"url\(([^)]*)\)", page))
     assert "googleapis" not in page and "http://" not in page and "https://" not in page
+
+
+# ------------------------------------------------------------ all six pages (R1-R3)
+
+AT = datetime(2026, 12, 29, 22, 37, tzinfo=UTC)
+KEYS = tuple(p.key for p in PAGES)
+RENDERERS = ("render.py", "kanban_render.py", "history.py", "origins.py", "architecture.py")
+
+
+def _origins_facts(scope: str, collected_at: str = "2026-12-29T22:00:00Z") -> OriginsFacts:
+    return OriginsFacts(scope=scope, since="2026-09-01", collected_at=collected_at, issues=[])
+
+
+def six(present: Sequence[str] = KEYS, *, at: datetime | None = AT) -> dict[str, str]:
+    """The six pages from the shared fixtures, each linking *present*."""
+    from fr.triage.architecture import GENERATED as A
+    from fr.triage.architecture import render_architecture
+    from fr.triage.history import GENERATED as H
+    from fr.triage.history import render_history
+    from fr.triage.kanban import build_board
+    from fr.triage.kanban_render import render_board
+    from fr.triage.origins import Origins, render_origins
+    from fr.triage.render import render_backlog, render_issues
+
+    from tests.unit.test_triage_architecture import _subsystems
+
+    f, jd = busy()
+    snaps = [(datetime(2026, 12, 29, 21, 5, tzinfo=UTC), take_snapshot(f, jd, acceptance=None))]
+    return {
+        "backlog": render_backlog(f, jd, present=present, rendered_at=at),
+        "issues": render_issues(f, jd, present=present, rendered_at=at),
+        "batches": render_board(
+            build_board(f, jd, {}), scope_args=["--repo", f.scope], rendered_at=at or AT,
+            refresh=0, notes=[], present=present,
+        ),
+        "origins": render_origins(
+            _origins_facts(f.scope), Origins(), present=present, rendered_at=at
+        ),
+        "architecture": render_architecture(
+            f, jd, subsystems=_subsystems(), measured={},
+            resolved=Resolved(order=[Entry(g) for g in A]), present=present, rendered_at=at,
+        ),
+        "history": render_history(
+            f, jd, snapshots=snaps, resolved=Resolved(order=[Entry(g) for g in H]),
+            present=present, rendered_at=at,
+        ),
+    }  # fmt: skip
+
+
+def _bar(page: str) -> str:
+    found = re.findall(r'<div class="topbar">.*?</nav></div></div>', page)
+    assert len(found) == 1
+    return str(found[0])
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_every_page_is_written_through_the_shell(key: str) -> None:
+    pages = six()
+    page = pages[key]
+    assert _bar(page).replace(' aria-current="page"', "") == _bar(pages["issues"]).replace(
+        ' aria-current="page"', ""
+    ), "the same bar on every page, but for the current link"
+    assert f'aria-current="page">{page_title(key)}</a>' in _bar(page)
+    assert page.count("<h1") == 1 and f"<h1>{page_title(key)}</h1>" in page
+    assert f'<p class="goal">{html.escape(page_goal(key))}</p>' in page
+    assert len(re.findall(r"<footer\b", page)) == 1
+    assert re.search(
+        r'<footer class="foot">.*<p>Rendered by <code>fr triage [a-z ]+</code>\.</p></footer>', page
+    )
+    assert re.search(rf'<body data-scope="[^"]+" data-page="{key}"', page)
+    assert f"<style>{font_faces()}{SHELL_CSS}" in page
+    assert page.count("<!DOCTYPE html>") == 1
+
+
+@pytest.mark.parametrize("name", RENDERERS)
+def test_no_renderer_writes_its_own_document(name: str) -> None:
+    text = (resources.files("fr.triage") / name).read_text(encoding="utf-8")
+    for needle in ("<!DOCTYPE", "<head>", "fonts.googleapis", 'class="mast"'):
+        assert needle not in text, f"{name} holds {needle}"
+
+
+def test_the_published_batches_copy_keeps_a_bar_with_no_links() -> None:
+    copy = strip_nav(six()["batches"])
+    bar = re.search(r'<div class="topbar">.*?</div></div>', copy)
+    assert bar is not None and '<span class="scope">' in bar.group(0)
+    assert "<a " not in bar.group(0) and "<nav" not in copy
+
+
+def test_refresh_navs_still_updates_a_page_an_older_fr_wrote(tmp_path: Path) -> None:
+    from fr.triage.components import page, refresh_navs
+
+    old = (
+        '<!DOCTYPE html>\n<html><body><main><header class="mast"><h1>Issues</h1></header>\n'
+        f'<nav class="pages" aria-label="Triage pages"><a href="{page("issues").file}" '
+        'aria-current="page">Issues</a></nav><p class="goal">old goal</p>\n</main></body></html>\n'
+    )
+    (tmp_path / page("issues").file).write_text(old, encoding="utf-8")
+    (tmp_path / page("history").file).write_text(six(("issues", "history"))["history"])
+    refresh_navs(tmp_path, "history")
+    now = (tmp_path / page("issues").file).read_text(encoding="utf-8")
+    assert f'<a href="{page("history").file}">History</a>' in now
+    assert NAV_BLOCK.sub("", now) == NAV_BLOCK.sub("", old), "nothing around the nav block changes"
+
+
+def page_title(key: str) -> str:
+    from fr.triage.components import page
+
+    return page(key).title
+
+
+def page_goal(key: str) -> str:
+    from fr.triage.components import page
+
+    return page(key).goal
+
+
+# ------------------------------------------------------------- source dates (R5, R6)
+
+SOURCES = {
+    "backlog": ["forge facts", "ranking", "rendered"],
+    "issues": ["forge facts", "ranking", "rendered"],
+    "batches": ["forge facts", "rendered"],
+    "origins": ["defect facts", "rendered"],
+    "architecture": ["forge facts", "rendered"],
+    "history": ["forge facts", "latest snapshot", "rendered"],
+}
+
+
+def _sources(page: str) -> list[str]:
+    line = re.search(r'<p class="sources">(.*?)</p>', page)
+    assert line is not None
+    return re.findall(r'<span class="source">(.*?)(?:<span class="age"></span>)?</span>', line[1])
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_each_page_names_its_sources_in_order_with_exact_utc_times(key: str) -> None:
+    shown = _sources(six()[key])
+    assert [s.split(" <time", 1)[0].removesuffix(" never") for s in shown] == SOURCES[key]
+    rendered = shown[-1]
+    assert rendered == 'rendered <time datetime="2026-12-29T22:37:00Z">2026-12-29 22:37 UTC</time>'
+    if key == "origins":
+        assert shown[0] == (
+            'defect facts <time datetime="2026-12-29T22:00:00Z">2026-12-29 22:00 UTC</time>'
+        )
+    if key == "history":
+        assert shown[1] == (
+            'latest snapshot <time datetime="2026-12-29T21:05:00Z">2026-12-29 21:05 UTC</time>'
+        )
+
+
+def test_a_ranking_is_a_date_and_a_missing_or_unreadable_time_is_plain_text() -> None:
+    from fr.triage.shell import source_html
+
+    ranked = source_html(Source("ranking", date(2026, 12, 29)))
+    assert ranked == (
+        '<span class="source">ranking <time datetime="2026-12-29">2026-12-29</time>'
+        '<span class="age"></span></span>'
+    )
+    assert source_html(Source("ranking", None)) == '<span class="source">ranking never</span>'
+    for text in ("yesterday-ish", "2026-12-29T10:00:00"):  # unreadable, and no zone
+        assert source_html(Source("forge facts", text)) == (
+            f'<span class="source">forge facts {text}</span>'
+        )
+    aware = datetime(2026, 12, 29, 23, 30, tzinfo=timezone(timedelta(hours=2)))
+    assert '<time datetime="2026-12-29T21:30:00Z">2026-12-29 21:30 UTC</time>' in source_html(
+        Source("rendered", aware)
+    )
+    assert "rendered never" in six(at=None)["issues"]
+
+
+AGE_HARNESS = """
+const vm = require("vm");
+let now = Date.parse(%s);
+const ticks = [];
+const times = %s.map((at) => ({ getAttribute: () => at,
+  nextElementSibling: { className: "age", textContent: "untouched" } }));
+const FakeDate = { parse: Date.parse, now: () => now };
+vm.runInNewContext(%s, {
+  Date: FakeDate, Math: Math, isNaN: isNaN, Array: Array,
+  document: { querySelectorAll: () => times },
+  setInterval: (f, ms) => ticks.push([f, ms]),
+});
+const out = [times.map((t) => t.nextElementSibling.textContent)];
+now = Date.parse(%s);
+ticks.forEach(([f]) => f());
+out.push(times.map((t) => t.nextElementSibling.textContent));
+out.push(ticks.map(([, ms]) => ms));
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(
+    shutil.which("node") is None and not os.environ.get("CI"),
+    reason="node is not installed (CI always runs it: a missing node there fails)",
+)
+def test_the_age_script_counts_from_a_fixed_clock() -> None:
+    from fr.triage.shell import AGE_SCRIPT
+
+    stamps = [
+        "2026-12-30T00:00:10Z",  # 20 seconds before
+        "2026-12-29T23:45:30Z",  # 15 minutes
+        "2026-12-29T21:00:30Z",  # 3 hours
+        "2026-12-27T00:00:30Z",  # 3 days
+        "2026-12-29",  # a date: one UTC day boundary back
+        "2026-12-30",  # a date: today
+        "2026-12-30T00:00:50Z",  # 20 seconds ahead: no more than a minute
+        "2026-12-30T00:01:30Z",  # a minute ahead
+        "2026-12-30T00:05:30Z",  # more than a minute ahead
+        "not a time",
+    ]
+    program = AGE_HARNESS % (
+        json.dumps("2026-12-30T00:00:30Z"),
+        json.dumps(stamps),
+        json.dumps(AGE_SCRIPT),
+        json.dumps("2026-12-30T00:20:30Z"),
+    )
+    done = subprocess.run(
+        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    first, later, intervals = json.loads(done.stdout)
+    assert first == [
+        " (20 s ago)", " (15 min ago)", " (3 h ago)", " (3 days ago)", " (1 day ago)",
+        " (today)", " (0 s ago)", "", "", "",
+    ]  # fmt: skip
+    assert later == [
+        " (20 min ago)", " (35 min ago)", " (3 h ago)", " (3 days ago)", " (1 day ago)",
+        " (today)", " (19 min ago)", " (19 min ago)", " (15 min ago)", "",
+    ]  # fmt: skip
+    assert intervals == [30000]
