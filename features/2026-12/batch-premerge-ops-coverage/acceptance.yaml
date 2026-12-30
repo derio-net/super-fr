@@ -124,9 +124,16 @@ rows:
     - spec:2026-12-batch-premerge-ops-coverage#R19
     - spec:2026-12-batch-premerge-ops-coverage#R21
     - spec:2026-12-batch-premerge-ops-coverage#R22
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_publish.py#test_an_op_added_after_delivery_holds_the_pr_and_a_second_run_writes_nothing
+      - super-fr:tests/unit/test_ops_publish.py#test_a_changed_op_replaces_the_marker_in_place_and_withdraws_the_pass
+      - super-fr:tests/unit/test_ops_publish_quiet.py#test_a_planned_pass_refused_for_unpublished_ops_names_the_publish_that_clears_it
+    status: ci
+    notes: fr ops publish puts a delivered run's changed ops on its open PR (the hold,
+      the marker, the withdrawn pass) and refuses what R18 lists, writing nothing; unit
+      tests under repo and quiet run in CI. The scenario ops-premerge-publish.sh covers
+      part one (quiet); its repo part is not written yet.
     scenario: tests/scenarios/ops-premerge-publish.sh
   - id: ops-answer-with-the-op
     capability: Manual operations
