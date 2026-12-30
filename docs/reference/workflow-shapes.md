@@ -249,9 +249,9 @@ same target supplies lens rules, the review diff, delivery docs/proportionality
 checks and draft PR creation. A later `--base` cannot contradict that target.
 
 `deliver` derives its `settle` witness after every other witness. It also comes after
-every `deliver` gate on the PR: placement, acceptance, the rows a person walks before the
-merge (each needs an op or a written reason, for a planned and a debug run alike), the run's
-own leftovers, unaccounted items, the PR body and the exit guard. It runs before the label sync. Only the check for emits that were not given
+every `deliver` gate on the PR: placement, acceptance, the run's own leftovers, unaccounted
+items, the rows a person walks before the merge (each needs an op or a written reason, for a
+planned and a debug run alike), the PR body and the exit guard. It runs before the label sync. Only the check for emits that were not given
 comes after it. It reads the
 conflict state and the CI state of the PR under the `git.settle` modes, and it does not
 wait. Under `fix`, a failing state refuses the resolve. A state that is not known yet
