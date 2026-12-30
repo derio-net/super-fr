@@ -156,7 +156,7 @@ details.fold > summary .count { font: 500 .8rem var(--mono); color: var(--muted)
 details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;
-  font-size: 1.05rem; font-weight: 600; }
+  font-weight: 600; }
 details.fold > summary > .count { margin-left: 8px; }
 """
 """The shared fold: a section-level `details` with a title and an optional count on its
@@ -397,6 +397,9 @@ FOLD_SCRIPT = """
     var inner = e.target.closest("a[href], button, input, select, textarea, label");
     if (inner && s.contains(inner)) { return; }
     e.preventDefault();
+    if (d.open) {
+      folds.forEach(function (x) { if (x === d || d.contains(x)) { see(x); } });
+    }
     d.open = !d.open;
     var entry = read(d.id) || {};
     entry.open = d.open;

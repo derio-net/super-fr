@@ -211,7 +211,11 @@ SCRIPT = (
     var card = document.getElementById(id);
     if (card && card.tagName === "DETAILS") { card.open = true; }
   });
-  if (typeof saved.y === "number") { window.scrollTo(0, saved.y); }
+  // The shell's script, which runs after this one, reopens the remembered blocks above the
+  // board; the position is restored once it has, and a hash link's target wins over it.
+  if (typeof saved.y === "number" && !location.hash) {
+    document.addEventListener("DOMContentLoaded", function () { window.scrollTo(0, saved.y); });
+  }
   document.addEventListener("toggle", save, true);
   window.addEventListener("scroll", function () {
     if (!window.__frBoardTimer) {

@@ -116,8 +116,11 @@ def _origins_facts(scope: str, collected_at: str = "2026-12-29T22:00:00Z") -> Or
     return OriginsFacts(scope=scope, since="2026-09-01", collected_at=collected_at, issues=[])
 
 
-def six(present: Sequence[str] = KEYS, *, at: datetime | None = AT) -> dict[str, str]:
-    """The six pages from the shared fixtures, each linking *present*."""
+def six(
+    present: Sequence[str] = KEYS, *, at: datetime | None = AT, collected: str | None = None
+) -> dict[str, str]:
+    """The six pages from the shared fixtures, each linking *present*; *collected* replaces
+    both facts files' collect time."""
     from fr.triage.architecture import GENERATED as A
     from fr.triage.architecture import render_architecture
     from fr.triage.history import GENERATED as H
@@ -131,15 +134,19 @@ def six(present: Sequence[str] = KEYS, *, at: datetime | None = AT) -> dict[str,
 
     f, jd = busy()
     snaps = [(datetime(2026, 12, 29, 21, 5, tzinfo=UTC), take_snapshot(f, jd, acceptance=None))]
+    origins = _origins_facts("Example-Org/Widgets")
+    if collected is not None:
+        f = f.model_copy(update={"collected_at": collected})
+        origins = _origins_facts("Example-Org/Widgets", collected)
     return {
         "backlog": render_backlog(f, jd, present=present, rendered_at=at),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
         "batches": render_board(
-            build_board(f, jd, {}), scope_args=["--repo", f.scope], rendered_at=at or AT,
+            build_board(f, jd, {}, now=at), scope_args=["--repo", f.scope], rendered_at=at or AT,
             refresh=0, notes=[], present=present,
         ),
         "origins": render_origins(
-            _origins_facts("Example-Org/Widgets"), Origins(), present=present, rendered_at=at
+            origins, Origins(), present=present, rendered_at=at
         ),
         "architecture": render_architecture(
             f, jd, subsystems=_subsystems(), measured={},
@@ -333,3 +340,62 @@ def test_the_age_script_counts_from_a_fixed_clock() -> None:
         " (today)", " (19 min ago)", " (19 min ago)", " (15 min ago)", "",
     ]  # fmt: skip
     assert intervals == [30000]
+
+
+# ------------------------------------------------------ review p1-r5, p1-r1, p1-r3, p1-r6, p1-r7
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_every_page_renders_a_collect_time_it_cannot_read_as_written(key: str) -> None:
+    """R5: a time fr cannot read is shown as written. The decision views take the render
+    time for "now" (review p1-r5)."""
+    page = six(collected="2026-10-02 around noon")[key]
+    name = "defect facts" if key == "origins" else "forge facts"
+    assert f'<span class="source">{name} 2026-10-02 around noon</span>' in page
+
+
+def test_the_driver_still_refuses_a_collect_time_it_cannot_read() -> None:
+    from fr.triage.views import drive_snapshot
+
+    f, jd = busy()
+    with pytest.raises(ValueError, match="not an aware timestamp"):
+        drive_snapshot(f.model_copy(update={"collected_at": "2026-10-02 around noon"}), jd)
+
+
+def _rule(css: str, selector: str) -> str:
+    found = re.search(rf"(?m)^{re.escape(selector)} \{{([^}}]*)\}}", css)
+    assert found is not None, selector
+    return found[1]
+
+
+def test_the_body_switches_off_the_fonts_mark_feature() -> None:
+    """Review p1-r1: IBM Plex Sans's `mark` feature sets a backtick after a letter as an accent
+    over it; the files stay as shipped and the page turns the feature off."""
+    assert 'font-feature-settings: "mark" 0;' in _rule(SHELL_CSS, "body")
+
+
+def test_masthead_notes_share_the_prose_cap() -> None:
+    """Review p1-r3: a note is prose, held to the same line length as a paragraph."""
+    capped = re.search(r"(?m)^([^{\n]*\bmain p\b[^{]*)\{[^}]*max-width: (\d+)ch", SHELL_CSS)
+    assert capped is not None and "header.mast .notes li" in capped[1]
+
+
+def test_no_page_sizes_a_section_heading_apart_from_the_shell() -> None:
+    """Review p1-r6, R4: h2 and h3 take the shell's sizes on every page; a board column's
+    title is the only heading sized on its own."""
+    from fr.triage import architecture, history, kanban_render, origins, render
+
+    shell = {"h2": "1.15rem", "h3": "1rem"}
+    for css in (SHELL_CSS, render.CSS, kanban_render.CSS, history.CSS, origins.CSS,
+                architecture.CSS):  # fmt: skip
+        for selector, body in re.findall(r"(?m)^([^{}\n]*\bh[23]\b[^{}\n]*)\{([^}]*)\}", css):
+            size = re.search(r"font-size: ([^;]+);", body)
+            if size is None or selector.strip() == ".col > h2":
+                continue
+            for tag in set(re.findall(r"\bh[23]\b", selector)):
+                assert size[1] == shell[tag], selector
+
+
+def test_the_current_bar_link_has_the_weight_of_the_others() -> None:
+    """Review p1-r7: a bolder current link would push the links after it."""
+    assert "font-weight" not in _rule(SHELL_CSS, 'nav.pages a[aria-current="page"]')

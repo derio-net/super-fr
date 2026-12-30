@@ -62,6 +62,7 @@ from fr.triage.views import (
     kind_counts,
     needs_you,
     next_up,
+    page_now,
     preselected_wave,
     size_of,
     waves,
@@ -192,7 +193,7 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .badge.pending { color: var(--sev-2); border-color: var(--sev-2); }
 .badge.merge { font-family: var(--mono); }
 .decide { margin: 0; padding-bottom: 8px; }
-.decide h3 { margin: 14px 0 4px; font-size: .95rem; color: var(--muted); }
+.decide h3 { margin: 14px 0 4px; color: var(--muted); }
 .decide ul { margin: 4px 0; padding-left: 20px; }
 .decide li { margin: 3px 0; overflow-wrap: anywhere; }
 .decide .quiet { color: var(--muted); font-size: .9rem; margin: 4px 0; }
@@ -966,11 +967,12 @@ def _needs_section(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    now: Moment | None = None,
 ) -> str:
     rows = needs_you(
         facts, judgements, session_notes, ci_none=ci_none, stops=stops,
         driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
-        gated=gated, reads=reads, waits=waits,
+        gated=gated, reads=reads, waits=waits, now=now,
     )  # fmt: skip
 
     def section(body: str, count: int | None) -> str:
@@ -989,8 +991,10 @@ def _needs_section(
     return section(f'<ul class="cards">{items}</ul>', len(rows))
 
 
-def _next_section(facts: Facts, judgements: Judgements, linker: Linker | None = None) -> str:
-    rows = next_up(facts, judgements)
+def _next_section(
+    facts: Facts, judgements: Judgements, linker: Linker | None = None, now: Moment | None = None
+) -> str:
+    rows = next_up(facts, judgements, now=now)
 
     def section(body: str, count: int | None) -> str:
         return fold(
@@ -1390,6 +1394,7 @@ def _sections(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    rendered_at: Moment | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1474,8 +1479,9 @@ def _sections(
             gated,
             reads,
             waits,
+            now=page_now(facts, rendered_at),
         ),
-        "next-up": lambda: _next_section(facts, judgements, linker),
+        "next-up": lambda: _next_section(facts, judgements, linker, page_now(facts, rendered_at)),
         "waves": lambda: _waves_section(facts, judgements, linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
         "possible-duplicates": lambda: _possible_duplicates(result.candidates, by_key),
@@ -1571,7 +1577,7 @@ def render_backlog(
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
-        reads=reads, waits=waits,
+        reads=reads, waits=waits, rendered_at=rendered_at,
     )  # fmt: skip
     return _page(
         "backlog", facts, judgements, sections,
@@ -1595,8 +1601,9 @@ def render_issues(
     feeds the Debt panel's moves; *resolved*, *present*, *notes* and *rendered_at* are as
     for `render_backlog`, over `ISSUES_GENERATED` and `ISSUES_MOVED`."""
     sections = _sections(
-        facts, judgements, since, board=False, session_notes=None, ci_none=(), stops=None
-    )
+        facts, judgements, since, board=False, session_notes=None, ci_none=(), stops=None,
+        rendered_at=rendered_at,
+    )  # fmt: skip
     return _page(
         "issues", facts, judgements, sections,
         resolved or Resolved(order=[Entry(g) for g in ISSUES_GENERATED]),

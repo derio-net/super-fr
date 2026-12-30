@@ -131,6 +131,19 @@ def collected(facts: Facts) -> datetime:
     return parsed
 
 
+def page_now(facts: Facts, rendered_at: datetime | None) -> datetime:
+    """A page's "now" for the decision views: the collect time, or, when the facts carry one
+    fr cannot read (a page shows it as written, spec 2026-12-batch-triage-shell R5), the
+    render's own moment. Without either it raises as `collected` does; the driver's own
+    paths call `collected` and stay strict."""
+    parsed = parse_aware(facts.collected_at)
+    if parsed is not None:
+        return parsed
+    if rendered_at is None:
+        return collected(facts)
+    return rendered_at
+
+
 # ------------------------------------------------------------- the driver's view
 
 
@@ -199,6 +212,7 @@ def drive_snapshot(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    now: datetime | None = None,
 ) -> Snapshot:
     """The snapshot the driver would decide from, built from the facts and the caller's
     *reads*: each open batch PR as the facts show it, every stage derived, the
@@ -214,7 +228,8 @@ def drive_snapshot(
     so. *reads* are the driver's live answers the caller read (`board_reads.read_board`):
     a first label counts only where its adder may approve (in a repo with an `approvers:` list
     every label does, a recorded approval's and an operator entry's too), a red PR carries
-    its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3)."""
+    its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3). *now* is
+    the moment it decides at; None is the collect time (`collected`), as the driver uses."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -276,7 +291,7 @@ def drive_snapshot(
         queue_records=tuple(judgements.queues),
         scope_args=tuple(facts_scope_args(facts) if scope_args is None else scope_args),
         scope_id=driven_by,
-        now=collected(facts),
+        now=collected(facts) if now is None else now,
         max_inflight=max_inflight,
         merged_at=merged_at,
         dep_labels=merged_labels(batches, stages, facts),
@@ -505,6 +520,7 @@ def needs_you(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    now: datetime | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *waits* are the
     open waits for an answer of the activity record (`activity.wait_rows`, wait-alerts R8):
@@ -528,6 +544,7 @@ def needs_you(
         final_envs=final_envs,
         gated=gated,
         reads=reads,
+        now=now,
     )
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
@@ -836,12 +853,16 @@ def batch_tier(keys: Sequence[str], issues: Mapping[str, Judgement]) -> int | No
 
 
 def next_up(
-    facts: Facts, judgements: Judgements, *, max_inflight: int = DEFAULT_MAX_INFLIGHT
+    facts: Facts,
+    judgements: Judgements,
+    *,
+    max_inflight: int = DEFAULT_MAX_INFLIGHT,
+    now: datetime | None = None,
 ) -> list[NextRow]:
     """What would start next, in the driver's order: the batches its plan dispatches,
     then the proposed batches it would hold (and why), then the ranked features that
     still have open issues."""
-    snap = drive_snapshot(facts, judgements, max_inflight=max_inflight)
+    snap = drive_snapshot(facts, judgements, max_inflight=max_inflight, now=now)
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     issues = judgements.issues

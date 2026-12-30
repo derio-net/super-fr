@@ -297,3 +297,58 @@ def test_next_up_shows_ten_rows_and_every_other_behind_show_all() -> None:
     total = len(shown) + len(hidden)
     assert len(shown) == 10 and total == 14, "no row is dropped"
     assert f"<summary>Show all {total}</summary>" in rest and "data-remember" in rest
+
+
+@needs_node
+def test_closing_a_section_a_link_opened_counts_as_having_seen_it() -> None:
+    """Review p1-r2: the reader read it while it was open, so the mark does not come back."""
+    _node("""
+const store = memory();
+const page = (rev) => [details("parked", { "data-rev": rev }, [new El("div", { id: "k-81" })])];
+load(page("p1"), store);
+let p = load(page("p2"), store, { hash: "#k-81" });
+assert.ok(p.get("parked").open && p.marked("parked"), "the link opens it, marked");
+p.click(p.summary("parked"));
+assert.strictEqual(p.get("parked").open, false);
+p = load(page("p2"), store);
+assert.ok(!p.marked("parked"), "seen before it was closed");
+""")
+
+
+BOARD_HARNESS = """
+const vm = require("vm");
+const scrolls = [], loaded = [];
+const store = { "fr-board:/b.html": JSON.stringify({ open: [], y: 600 }) };
+const document = {
+  body: { dataset: { scope: "s", refresh: "0" } },
+  querySelectorAll: () => [], getElementById: () => null,
+  addEventListener: (t, f) => { if (t === "DOMContentLoaded") { loaded.push(f); } },
+};
+const window = { scrollY: 0, scrollTo: (x, y) => scrolls.push(y), addEventListener: () => {} };
+vm.runInNewContext(%s, {
+  document: document, window: window, JSON: JSON, Array: Array, Number: Number,
+  parseInt: parseInt, setTimeout: () => 0,
+  location: { pathname: "/b.html", hash: %s, reload: () => {} },
+  localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: () => {} },
+});
+const before = scrolls.slice();
+loaded.forEach((f) => f());
+console.log(JSON.stringify([before, scrolls]));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize(("hash_", "after"), [("''", [600]), ("'#wave-time-2'", [])])
+def test_batches_restores_its_scroll_once_the_shell_has_reopened_the_blocks(
+    hash_: str, after: list[int]
+) -> None:
+    """Review p1-r4: the shell's script reopens remembered blocks after the page's own runs,
+    so the saved position is applied on DOMContentLoaded, and not over a hash link."""
+    from fr.triage.kanban_render import SCRIPT
+
+    done = subprocess.run(
+        ["node", "-e", BOARD_HARNESS % (json.dumps(SCRIPT), hash_)],
+        capture_output=True, text=True, timeout=30, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [[], after]

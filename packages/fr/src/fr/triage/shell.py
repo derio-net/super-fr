@@ -74,7 +74,8 @@ SHELL_CSS = (
 * { box-sizing: border-box; }
 html { scroll-padding-top: calc(var(--bar) + var(--local) + 8px); }
 html, body { margin: 0; overflow-x: clip; }
-body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans); }
+body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans);
+  font-feature-settings: "mark" 0; }
 a { color: var(--accent); }
 code { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
 h1 { font-size: 1.6rem; font-weight: 600; }
@@ -91,8 +92,7 @@ nav.pages { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items:
 nav.pages::-webkit-scrollbar { display: none; }
 nav.pages a { color: var(--muted); text-decoration: none; padding: 2px 0;
   border-bottom: 2px solid transparent; }
-nav.pages a[aria-current="page"] { color: var(--ink); font-weight: 600;
-  border-bottom-color: var(--accent); }
+nav.pages a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
 main, main > .wide:not(.board) { display: grid;
   grid-template-columns: minmax(var(--pad), 1fr) minmax(0, var(--max)) minmax(var(--pad), 1fr); }
 main { padding-bottom: 48px; }
@@ -100,7 +100,7 @@ main > *, main > .wide:not(.board) > * { grid-column: 2; min-width: 0; }
 main > .wide { grid-column: 1 / -1; }
 main > .board.wide { padding-left: var(--pad); padding-right: var(--pad); }
 main > .wide > .board { grid-column: 1 / -1; margin-left: var(--pad); margin-right: var(--pad); }
-main p, main .lede { max-width: 80ch; }
+main p, main .lede, header.mast .notes li { max-width: 58ch; }
 header.mast { padding: 24px 0 14px; border-bottom: 2px solid var(--ink); }
 header.mast h1 { margin: 0; overflow-wrap: anywhere; }
 header.mast .goal { margin: 4px 0 0; font-size: 1.05rem; }
