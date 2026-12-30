@@ -1227,19 +1227,26 @@ obligations included: `StartProof.gate`), then reads each unwaived prerequisite'
 runner, the start (`fr.isolation.requires.start_of`); anything unread is a `Hold`
 (`fetch-failed`, `landing-unread`, `other-base`, `not-landed`, `shallow`, `stale-start`,
 `start-unread`, `branch-taken`), worded once by `hold_text`, its forge and git text cleaned
-(`redact`, `visible`) when the `Hold` is made. Only `READ_ERRORS` are caught; a repository with no
-clone raises `NoCloneError`. `Reads` carries what each caller reads through, its printed scope
+(`redact`, `visible`) when the `Hold` is made. Git and file reads catch only `READ_ERRORS`;
+the two forge reads (the merged PR's view in `_landing`, `obligations_of`) take any failure as
+unread, at those calls alone; a repository with no clone raises `NoCloneError`. A hold adds its
+repository to `WaveDriver._queue_again`, so the next pass is a planned one (`PacingState.retrying`,
+up to `pacing.QUEUE_TRIES`, which `AGAIN` names). `Reads` carries what each caller reads through, its printed scope
 options and whether a person runs it (`COMMAND_AGAIN`) or the driver (`AGAIN`); `command_reads`
 builds a command's. `pass_gate` is `drive_pass`'s question (held before the cap counts),
 `pass_proofs` the driver's snapshot read (`WaveDriver._proofs` over `_proof_clone`, a merged PR's
 answer kept for the process and shared with its pages through `DriverVerdicts.landings`),
-`ensure_start` the dispatch's record (`requires.drop` of waived entries, `requires.record`) then
+`ensure_start` the dispatch's record (`requires.drop` of the entries of waived or removed
+prerequisites, `forgotten` for a batch with no `after`, `requires.record`) then
 branch (`gitseam.Checkout.make_branch`), `continuing` the check of `batch replace`, the idle
-restart and the fresh recovery session (origin's default from the clone, `known_default`: no
-`ls-remote`), `adopt_proof` `batch adopt`'s, `board_proofs` the pages' (no fetch, one view per
-merged PR per render; `queue list` asks none). `batch.dependency_state_at(batch, dep, stage,
+restart and the fresh recovery session (origin's default from the clone, `known_default`, or
+the steps in words: `check(offline=True)`, no `ls-remote`), `adopt_proof` `batch adopt`'s,
+`board_proofs` the pages' (no fetch, no `set-head`: a clone with no `origin/HEAD` is not
+checked; one view per merged PR per render, a failure too; the page's own `scope_args` from
+`BoardReads`; `queue list` asks none). A proof's `gate` puts its Batches card in Waiting with
+the reason (`kanban._card`). `batch.dependency_state_at(batch, dep, stage,
 labels=, lifecycle=, moved=)` is the one stage-and-gate rule, waivers included (a waiver older
-than `last_moved(dep)` does not count); `meets_dependency` is gone. Judgements schema 21 adds `Batch.waivers`
+than `last_moved(dep)` does not count). Judgements schema 21 adds `Batch.waivers`
 (`fr triage batch waive`, `commands/triage_waive_cmd.py`). The budgets were not raised: the pass's
 checks moved to `prerequisites.py` and `_cloud_preflight` to `triage/cloud_brief.py`.
 

@@ -89,7 +89,10 @@ hand reads only its own clone, so it says the same, with "run the same command a
 the next pass. A merged prerequisite whose typed obligations cannot be read waits, as the
 driver's own read has it. They are read again each time, but a forge that cannot list a pull
 request's comments (GitLab, Gitea) never answers, and a waiver does not lift it: to start the
-dependent without it, remove it from `after` with the printed `fr triage batch edit`.
+dependent without it, remove it from `after` with the printed `fr triage batch edit`, which
+takes an `--after` change at every stage a batch is dispatched from (proposed, cancelled or
+abandoned). A forge answer that cannot be read at all, whatever went wrong, is the same: that
+batch waits or holds, and the pass goes on.
 
 What it cannot prove **holds** the batch, and the hold says which prerequisite, the landing
 expected, what was found, and how to recover:
@@ -99,20 +102,29 @@ expected, what was found, and how to recover:
 | `fetch-failed` | the repository could not be fetched, its default branch could not be named, or the driver has no clone of it | nothing, the next pass tries again; if origin's default branch was renamed, the printed `git -C <clone> remote set-head origin --auto`; with no clone, `--checkout` or the printed waive or edit |
 | `landing-unread` | the forge read failed, or names no merge commit | nothing, or waive it if the forge never names one |
 | `other-base` | the pull request merged into another branch | if origin's default branch is now that branch, the printed `remote set-head`; else bring that branch into the default branch, then waive it |
-| `not-landed` | the default branch lacks the merge commit | nothing: the next pass checks again |
+| `not-landed` | the default branch lacks the merge commit | nothing: the next pass checks again (see below) |
 | `shallow` | a shallow clone cannot answer | `git -C <clone> fetch --unshallow origin` |
 | `stale-start` | the batch's branch or workspace lacks a landing | the printed steps: fetch the default branch and merge it in |
 | `start-unread` | the workspace, the branch or its record cannot be read | what git says, at the path it names |
 | `branch-taken` | a batch never dispatched whose branch is already on origin | adopt the session working on it (`fr triage batch adopt`), or cancel the batch; nothing is deleted |
 
-A hold takes no in-flight slot and stops no other batch. Each pass checks it again, and the batch
-starts once the last landing arrives, with nothing more from you. A later move of the default
+A hold takes no in-flight slot and stops no other batch. Each pass checks it again: a hold makes
+the next pass a planned one even when nothing changed on the forge, for up to 10 passes, as the
+merge queue's own retry does; after that, the next pass that reads the repository does (one after
+a change, or the next full pass). The batch starts once the last landing arrives, with nothing
+more from you. A failed read of a merged pull request is asked once per pass and once per page
+render, however many batches wait on it. A later move of the default
 branch holds nothing. fr never changes a branch or workspace that exists, and the driver does not
 replace, restart or start afresh a session whose branch lacks a landing recorded for it. `batch
-adopt` of a batch with prerequisites needs the same proof. A driver stopped at any point launches
+adopt` of a batch with prerequisites needs the same proof. `batch dispatch` of a batch that is
+already dispatched is refused as before, with no proof asked. A driver stopped at any point launches
 the batch once when it starts again. The Batches and Backlog pages show the hold; where they could
-not read the clones, a batch with prerequisites reads "its prerequisites' landings were not checked
-here" and is never shown as next.
+not read the clones, or where a clone's `origin/HEAD` names no default branch, a batch with
+prerequisites reads "its prerequisites' landings were not checked here" and is never shown as
+next: the pages never contact origin or write a clone. A batch that waits for a prerequisite's
+post-merge ops or for typed obligations that cannot be read is a Waiting card that says so. The
+commands the pages print carry the page's own `--repo` or `--org` and `--dir` or
+`--workspace`, so they read the same state.
 
 ### Waiving a prerequisite
 
@@ -124,7 +136,9 @@ waiver older than the prerequisite's last dispatch or cancel. A prerequisite tha
 then becomes obsolete again without a dispatch keeps its waiver: nothing records that move. It
 never lifts an `ops-post` hold. `fr triage batch edit` that removes a prerequisite from `after`
 removes its waiver too, so adding it back waits for it again. When a waived prerequisite's
-landing is recorded for the branch already, the next dispatch takes it out of the record. A second waiver of the same prerequisite replaces the first. The waiver is the
+landing is recorded for the branch already, the next dispatch or adopt takes it out of the
+record, and so it does for a prerequisite removed from `after` (an entry `--requires` added, with
+no batch named, stays). A second waiver of the same prerequisite replaces the first. The waiver is the
 batch's `waivers` list, not an event, and the brief names the waived prerequisite.
 
 You set them with `fr triage batch create` and `fr triage batch edit` (`--wave N`,
