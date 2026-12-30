@@ -28,6 +28,7 @@ from fr.triage.batch_drive_types import Action
 from fr.triage.batch_merge import MergeConflictError, trial_conflicts
 from fr.triage.code_identity import IdentityUnread, changed
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
+from fr.triage.drive_limits import REHOMING
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import GitError
@@ -52,10 +53,6 @@ from fr.triage.model import (
 from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
-
-REHOMING = "being re-homed"
-"""A hand-back's session status while `_drift` re-homes its batch in the same pass (p1-r1):
-the hand-back waits for a later pass, as it waits for a working session."""
 
 
 class RecoveryMixin(DriverState):
@@ -442,10 +439,11 @@ class RecoveryMixin(DriverState):
     def _read_session(self, name: str, target: Any, batch: Batch) -> str | None:
         """The one read every hand-back makes of its session (red, conflict probe, queue eject
         and its retry, archive conflict): its status. None: the runner can neither tell nor
-        take a message. `REHOMING`: this pass re-homed *batch*, so nothing is sent, no event is
-        written and no fresh session starts until a later pass (p1-r1). Raising is a failed
-        read."""
-        if batch.id in self._rehomed_now:
+        take a message. `REHOMING`: this pass re-homed *batch*, or its runner still holds that
+        re-home (p1-r13), so nothing is sent, no event is written and no fresh session starts
+        until a later pass (p1-r1). Raising is a failed read."""
+        item = batch_item_id(str(getattr(target, "repo", "")), batch.id)
+        if batch.id in self._rehomed_now or self._rehome_pending(name, item):
             return REHOMING
         runner = self.runner(name)
         if not (

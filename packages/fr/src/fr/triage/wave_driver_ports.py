@@ -161,6 +161,7 @@ class DriverState(Protocol):
     _pass_workers: Mapping[str, str] | None = None
     _rehomed: dict[str, datetime]  # item id -> when this driver re-homed it
     _rehomed_now: frozenset[str] = frozenset()  # per pass: the batches `_drift` re-homed
+    _failed_before: Mapping[str, datetime] = MappingProxyType({})  # per pass: failed starts
     workspace_prefix: str
     keep_sessions: bool
     checkout_paths: dict[str, Path]
@@ -404,6 +405,10 @@ class DriverState(Protocol):
     def _read_workers(self, facts: Facts, judgements: Judgements) -> dict[str, str]: ...
 
     def _wake_repos(self) -> frozenset[str]: ...
+
+    def _rehome_pending(self, name: str, item_id: str) -> bool: ...
+
+    def _failed_starts(self, facts: Facts, judgements: Judgements) -> Mapping[str, datetime]: ...
 
     def _slots_begin(self, plan: Pass, rehomed: Iterable[str]) -> None: ...
 

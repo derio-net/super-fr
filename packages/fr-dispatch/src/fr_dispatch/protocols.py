@@ -269,6 +269,18 @@ class SessionFocuser(Protocol):
 
 
 @runtime_checkable
+class RehomeTracker(Protocol):
+    """An optional protocol beside `Runner`, never part of it: whether a re-home this runner
+    was asked for is still pending (its new session not yet recorded). The wave driver sends
+    that batch nothing and keeps its worker slot meanwhile (spec
+    2026-12-batch-worker-capacity, p1-r13)."""
+
+    def rehome_pending(self, item_id: str) -> bool:
+        """True while a re-home of *item_id* is asked and not yet recorded."""
+        ...
+
+
+@runtime_checkable
 class SessionMessenger(Protocol):
     """An optional protocol beside `Runner`, never part of it and never a capability:
     send text to a session the runner dispatched (spec 2026-10-06-verification-

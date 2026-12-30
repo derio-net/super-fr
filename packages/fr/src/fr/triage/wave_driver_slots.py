@@ -57,6 +57,8 @@ class SlotsMixin(DriverState):
     _down_said: set[str]  # per pass: the runners whose stop was said
     _judged: tuple[tuple[int, int], Judgements] | None  # per pass: the file's stat, parsed
     _kept_limits: drive_limits.Record | None  # the record this driver could not write
+    _failed_before: dict[str, datetime]  # per pass: when each proposed batch's start failed
+    _failed_now: dict[str, datetime]  # per pass: the starts that failed in this pass
 
     # ------------------------------------------------------------------ the reading
 
@@ -104,7 +106,43 @@ class SlotsMixin(DriverState):
             previous=previous,
         )
         out = drive_limits.active_workers(batches, stages, landed, reading, now)
-        return {**dict.fromkeys(missing, drive_limits.unknown_words(drive_limits.NO_REPO)), **out}
+        rehoming = [  # p1-r13: its runner still holds a re-home not yet recorded
+            bid
+            for bid, items in sessions.items()
+            if any(self._rehome_pending(r, i) for i, r in items)
+        ]
+        return {
+            **dict.fromkeys(missing, drive_limits.unknown_words(drive_limits.NO_REPO)),
+            **dict.fromkeys(rehoming, drive_limits.REHOMING),
+            **out,
+        }
+
+    def _rehome_pending(self, name: str, item_id: str) -> bool:
+        """Whether runner *name* still holds a re-home of *item_id* (p1-r13), through its
+        optional `rehome_pending` (`fr_dispatch.protocols.RehomeTracker`). A runner without it,
+        or one this driver does not carry, cannot load or read, holds none: its own reads say
+        what failed."""
+        if not self.adapter.carries(name):
+            return False
+        runner, _ = self.ports.try_load(name, self.runner)
+        try:
+            ask = getattr(runner, "rehome_pending", None)
+            return callable(ask) and bool(ask(item_id))
+        except Exception:  # noqa: BLE001 - the session read says what failed
+            return False
+
+    def _failed_starts(self, facts: Facts, judgements: Judgements) -> dict[str, datetime]:
+        """p1-r12: when each batch's start last failed, from this driver's record (kept in
+        memory when it could not be written), so a new process rotates too; a batch no
+        longer proposed forgets it. The planner tries those batches last."""
+        record = self._kept_limits or drive_limits.load_record(self.target)[0]
+        failed = record.failed if record is not None else {}
+        self._failed_before = {
+            b.id: failed[b.id]
+            for b in judgements.batches
+            if b.id in failed and derive_batch_stage(b, facts) == "proposed"
+        }
+        return self._failed_before
 
     def _observe_runner(self, name: str, items: Sequence[Item]) -> dict[str, Seen | str]:
         """What runner *name* says of *items*, or, for each, why it could not say. A runner
@@ -160,6 +198,7 @@ class SlotsMixin(DriverState):
         self._started, self._substituted, self._limit_held = set(), set(), {}
         self._rehomed_now = frozenset(rehomed)
         self._down, self._down_said, self._judged = {}, set(), None
+        self._failed_now = {}
 
     def _judgements_now(self) -> Judgements:
         """`judgements.yaml`, parsed again only once a write changed it (p1-r9)."""
@@ -279,8 +318,10 @@ class SlotsMixin(DriverState):
         except RunnerDispatchError as exc:
             self._not_started(batch.id)
             self._down[name] = self._down.get(name, 0) + 1
+            self._failed_now[batch.id] = self.ports.now()  # tried after the others (p1-r12)
             return self._dispatch_failed(batch, str(exc), exc.__cause__), False
         self._down[name] = 0
+        self._failed_now.pop(batch.id, None)
         self._started.add(batch.id)
         if batch.id not in self._planned:
             self._substituted.add(batch.id)
@@ -316,6 +357,8 @@ class SlotsMixin(DriverState):
             at=self.ports.now(), max_inflight=self.max_inflight, max_workers=self._max_workers(),
             named=tuple(b.id for b in named) if named is not None else None, outstanding=out,
             workers=workers, held=self._limit_held,
+            failed={b: at for b, at in {**self._failed_before, **self._failed_now}.items()
+                    if b not in self._started},
         )  # fmt: skip
         self._kept_limits = record
         try:

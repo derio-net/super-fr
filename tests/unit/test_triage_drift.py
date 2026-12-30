@@ -410,6 +410,52 @@ def test_a_rehome_the_ledger_could_not_keep_holds_its_slot_from_memory(
     assert _workers(driver, state)["b3"] == "just started"
 
 
+def test_a_pending_rehome_takes_no_hand_back_and_holds_its_slot_until_recorded(
+    tmp_path: Path, world: World, drive: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r13: through the real mailbox, while the re-home asked in pass 1 is pending, a red
+    hand-back sends nothing and records nothing, and b3 holds its worker slot; once the
+    re-home is recorded, the hand-back goes to the new session."""
+    from dataclasses import replace
+
+    from fr.triage import batch_drive
+    from fr.triage.batch_drive_types import Action
+    from fr.triage.model import load_judgements
+
+    state, args = _limited(tmp_path)
+    _rehoming(world, state)
+    outbox = tmp_path / "outbox.json"
+    assert _pass(state, outbox, *args).exit_code in (0, 3)
+    (rehome,) = _requests(outbox, "rehome")
+    real = batch_drive.drive_pass
+
+    def plan(snap: Any) -> Any:
+        red = Action("warn", "b3", "CI failing", pr=103, head="sha-103", red=True)
+        got = real(snap)
+        return replace(got, actions=(red, *got.actions))
+
+    monkeypatch.setattr(triage_batch_cmd, "drive_pass", plan)
+    drive[0] = drive[0] + timedelta(minutes=10)  # past the 5 minutes of the re-home's time
+    second = _pass(state, outbox, *args)
+    assert "held b9: the worker limit (--max-workers 1) is full: b3 (being re-homed)" in (
+        second.output
+    ), second.output
+    assert "its session is being re-homed: nothing sent, retried later" in second.output
+    assert _requests(outbox, "message") == []
+    (b3,) = [b for b in load_judgements(state / "judgements.yaml").batches if b.id == "b3"]
+    assert "red_handback" not in [e.kind for e in b3.events]
+
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps([{"id": rehome["id"], "session": "s-b3-new"}]))
+    assert _record(state, outbox, results).exit_code == 0
+    drive[0] = drive[0] + timedelta(minutes=10)
+    statuses = tmp_path / "statuses.json"
+    statuses.write_text(json.dumps({"s-b3-new": "completed"}))  # the new session, done
+    third = _pass(state, outbox, *args, "--statuses", str(statuses))
+    messages = [(r["item"], r["session"]) for r in _requests(outbox, "message")]
+    assert messages == [(ITEM, "s-b3-new")], third.output
+
+
 def test_the_rehomed_drivers_command_keeps_both_limits() -> None:
     brief = drift.driver_brief(
         scope_args=["--repo", REPO], state_repo=None, host_id="h", release="v7.0.0",

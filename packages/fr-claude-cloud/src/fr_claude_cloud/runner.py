@@ -126,6 +126,10 @@ class ClaudeCloudRunner:
             raise ValueError(f"{item.id} has no session to message")
         self._box.message(item.id, session, text)
 
+    def rehome_pending(self, item_id: str) -> bool:
+        """`RehomeTracker`: the mailbox holds a re-home of *item_id* that no result recorded."""
+        return self._box.pending(item_id, "rehome") is not None
+
     def rehome(self, item: WorkItem, brief: str) -> str:
         """Ask the agent to move *item*'s session to a new one started with *brief*
         (R17); returns the pending handle."""
