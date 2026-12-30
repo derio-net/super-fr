@@ -744,3 +744,8 @@ Fixed in 909fce8f5a; fix check round 1 (LensFixCheck1) answered fixed.
 ### l-errors-r9-resolved · finding [out-of-scope] · resolves l-errors-r9: In a repo with no declared gate_checks and an unmoved base, a required-checks reply that is not JSON still ends `tests: ci` in a JSONDecodeError traceback: queue_rule names it, then verify_ci's second gate_set() reads it again unguarded (_gate_names, ci_evidence.py:621), as it did before this feature
 
 This change did not cause it: the current-base rule read required_check_names unguarded at ebbf5e5f4a (ci_evidence.py:942) too.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved-2 created=2026-12-30T05:09:08+00:00 state=open resolves=l-errors-r9 tracked_by=https://github.com/derio-net/super-fr/issues/2348 -->
+### l-errors-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2348] · resolves l-errors-r9: In a repo with no declared gate_checks and an unmoved base, a required-checks reply that is not JSON still ends `tests: ci` in a JSONDecodeError traceback: queue_rule names it, then verify_ci's second gate_set() reads it again unguarded (_gate_names, ci_evidence.py:621), as it did before this feature
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2348.
