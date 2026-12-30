@@ -1,0 +1,65 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-worker-capacity
+repo: derio-net/super-fr
+rows:
+  - id: drive-limits-two
+    capability: wave driver limits
+    acceptance: The driver starts a batch only while the batches it selected and has
+      not landed are below --max-inflight and the active workers of the scope are below
+      --max-workers. Delivered, idle and gone workers hold no worker slot, and a batch
+      outside the selection counts only while its worker is active, so in the wave 40
+      mix the next independent batch starts, once.
+    origin:
+    - spec:2026-12-batch-worker-capacity#R1
+    - spec:2026-12-batch-worker-capacity#R2
+    - spec:2026-12-batch-worker-capacity#R3
+    - spec:2026-12-batch-worker-capacity#R4
+    - spec:2026-12-batch-worker-capacity#R5
+    - spec:2026-12-batch-worker-capacity#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/drive-limits.sh
+  - id: drive-limits-no-overrun
+    capability: wave driver limits
+    acceptance: New batches never pass a limit within one pass or over a driver restart.
+      A worker whose state cannot be read keeps its slot, and a red or conflict hand-back
+      is sent at once and takes a slot before any new batch.
+    origin:
+    - spec:2026-12-batch-worker-capacity#R3
+    - spec:2026-12-batch-worker-capacity#R6
+    - spec:2026-12-batch-worker-capacity#R7
+    - spec:2026-12-batch-worker-capacity#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/drive-limits.sh
+  - id: drive-limits-explained
+    capability: wave driver limits
+    acceptance: The driver, the Batches page, Next up and `fr triage drive status` show
+      both limits, who is in each and what frees a slot. A runner that refuses to start
+      a batch is shown with its own cause, never as a full limit, and is tried again.
+    origin:
+    - spec:2026-12-batch-worker-capacity#R9
+    - spec:2026-12-batch-worker-capacity#R10
+    - spec:2026-12-batch-worker-capacity#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/drive-limits.sh
+  - id: drive-limits-docs
+    capability: wave driver limits
+    acceptance: The wave driver page, the host capacity page and the fr-triage skill
+      say what each limit counts, its default, and how both relate to the host's own
+      capacity.
+    origin:
+    - spec:2026-12-batch-worker-capacity#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

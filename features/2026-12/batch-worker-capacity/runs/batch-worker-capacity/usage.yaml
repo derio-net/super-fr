@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2026-12-batch-worker-capacity
+captures:
+- host: h-926d6569
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-30T12:34:56+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 702803c9-292c-43c2-9683-258c5120c431
+    unavailable: reader failed
