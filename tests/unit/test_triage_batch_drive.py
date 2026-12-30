@@ -8,6 +8,7 @@ and reads the ordered actions it returns.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -113,6 +114,7 @@ def _snap(
     # (merge-train-safety §A): the walk's approval gate has its own tests.
     kw.setdefault("approvals", {e.batch.id: First(e.pr.head_oid) for e in queue})
     kw.setdefault("cursors", {bid: (p.head, DELIVERED, "read") for bid, p in live.items()})
+    kw.setdefault("workers", {})  # read, and no worker active, unless a test says otherwise
     return Snapshot(
         batches=tuple(batches),
         stages=stages,  # type: ignore[arg-type]
@@ -181,7 +183,7 @@ def test_a_placement_refused_repo_is_left_alone_like_a_retired_one(placement: st
     assert [a.batch for a in result.actions if a.kind == "dispatch"] == ["ok"]
     assert [a.batch for a in result.actions if a.kind == "claim"] == ["ok"]
     assert [plan.repo for plan in result.queues] == [REPO]
-    assert "open" not in result.occupants and "refused" not in result.occupants
+    assert "open" not in result.outstanding and "refused" not in result.outstanding
     blocked = {a.batch: a for a in result.actions if a.kind == "blocked"}
     assert blocked["after"].detail.startswith("waits on refused")
     needs = [a for a in result.actions if a.kind == "blocked" and a.repo == other]
@@ -206,7 +208,7 @@ def test_only_placement_refused_work_left_stalls(placement: str) -> None:
         )
     )
     assert result.summary.stalled and result.summary.in_flight == 0
-    assert not result.occupants and not result.queues
+    assert not result.outstanding and not result.queues
     assert _kinds(result.actions) == [("blocked", "held")]
 
 
@@ -222,7 +224,7 @@ def test_only_retired_batches_and_operator_entries_left_stalls(stage: str) -> No
     )
     assert result.summary.stalled
     assert result.summary.blocked == 1
-    assert not result.occupants and not result.queues
+    assert not result.outstanding and not result.queues
     assert _kinds(result.actions) == [("blocked", "held")]
 
 
@@ -272,21 +274,30 @@ def test_in_flight_batches_count_against_the_cap() -> None:
     got = drive_pass(_snap(batches, stages, max_inflight=2))
     assert _kinds(got.actions) == [("dispatch", "new"), ("held", "newer")]
     # a slot this pass's own dispatch took is named with the rest
-    assert got.actions[-1].detail == "the in-flight cap (2) is full: new, old"
+    assert got.actions[-1].detail == (
+        "the outstanding limit (--max-inflight 2) is full: new (just started), "
+        "old (dispatched, no PR yet); a slot frees when one of them lands or is cancelled"
+    )
 
 
-def test_a_batch_the_cap_holds_says_so_and_names_the_occupants() -> None:
-    """gh#913: with the cap full of unselected batches, the selection's summary reads
-    idle (in flight 0, pending 2); the plan must say what holds it."""
+def test_a_batch_the_worker_limit_holds_says_so_and_names_the_workers() -> None:
+    """gh#913, batch-worker-capacity R3: with the worker limit full of workers outside the
+    selection, the selection's summary reads idle (in flight 0, pending 2); the plan must say
+    what holds it. None of them counts against the selection's outstanding limit."""
     others = [_dispatched(f"o{n}", n) for n in range(1, 5)]
     batches = [*others, _batch("new-a", 5), _batch("new-b", 6)]
     stages = {**{b.id: "dispatched" for b in others}, "new-a": "proposed", "new-b": "proposed"}
-    got = drive_pass(_snap(batches, stages, selected=frozenset({"new-a", "new-b"})))
-    assert [action_line(a) for a in got.actions] == [
-        "held new-a: the in-flight cap (4) is full: o1, o2, o3, o4",
-        "held new-b: the in-flight cap (4) is full: o1, o2, o3, o4",
-    ]
+    workers = {b.id: "working" for b in others}
+    got = drive_pass(
+        _snap(batches, stages, selected=frozenset({"new-a", "new-b"}), workers=workers)
+    )
+    full = (
+        "the worker limit (--max-workers 4) is full: o1 (working), o2 (working), o3 (working), "
+        "o4 (working); a slot frees when one of them goes idle, finishes or is gone"
+    )
+    assert [action_line(a) for a in got.actions] == [f"held new-a: {full}", f"held new-b: {full}"]
     assert got.summary.in_flight == 0 and got.summary.pending == 2
+    assert got.outstanding == {}
 
 
 def test_a_rejected_batch_is_blocked_before_the_dependency_and_cap_checks() -> None:
@@ -802,14 +813,18 @@ def test_the_pass_module_reaches_no_runner_git_process_or_clock() -> None:
 # ------------------------------------------- review fixes (phase 2 review rg-*)
 
 
-def test_the_cap_counts_in_flight_batches_outside_the_selection() -> None:
-    """rg-3: `drive b5` with four other batches in flight dispatches nothing."""
+def test_batches_outside_the_selection_count_against_the_worker_limit_only() -> None:
+    """rg-3, batch-worker-capacity R2, R3: `drive b5` with four other batches in flight
+    starts nothing while their workers are active, and starts it once they are not."""
     others = [_dispatched(f"o{i}", i) for i in range(1, 5)]
     b5 = _batch("b5", 5)
     stages = {**{b.id: "dispatched" for b in others}, "b5": "proposed"}
-    got = drive_pass(_snap([*others, b5], stages, selected=frozenset({"b5"}), max_inflight=4))
+    active = {b.id: "state unknown: not read" for b in others}
+    snap = _snap([*others, b5], stages, selected=frozenset({"b5"}), max_inflight=4, workers=active)
+    got = drive_pass(snap)
     assert _kinds(got.actions) == [("held", "b5")]  # held, and says so (gh#913)
     assert got.summary.pending == 1 and not got.summary.done
+    assert _kinds(drive_pass(replace(snap, workers={})).actions) == [("dispatch", "b5")]
 
 
 def test_a_dependency_outside_the_selection_resolves_by_its_stage() -> None:

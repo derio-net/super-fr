@@ -50,7 +50,7 @@ from fr.commands.triage_cmd import (
     warn_nav,
 )
 from fr.commands.triage_cmd import fail as _fail
-from fr.triage import activity, dwell, gitseam, pacing_state
+from fr.triage import activity, drive_limits, dwell, gitseam, pacing_state
 from fr.triage.batch import batch_item_id, batch_repo, batch_workflow, last_dispatch
 from fr.triage.batch_drive import (
     DEFAULT_WORKSPACE_PREFIX,
@@ -732,8 +732,11 @@ def write_board(
         failed=sessions.failed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
     notes.extend(record_notes)
+    limits, unusable = drive_limits.load_record(target)  # the last driver's here (R11)
+    notes.extend(drive_limits.page_notes(limits, unusable))
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
+        limits=limits,
         notes=sessions.session_notes,
         ci_none=ci_none,
         scope_args=scope_args,

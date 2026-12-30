@@ -133,6 +133,22 @@ def test_batch_merge_acts_on_the_queue_alone_it_dispatches_and_closes_nothing(
     assert runner.dispatched == [] and "dispatch b9" not in out
 
 
+def test_batch_merge_reads_no_worker_and_leaves_no_limits_record(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """batch-worker-capacity: `batch merge` starts nothing, so it reads no worker, and it has
+    no limits of its own to replace the drive's record with."""
+
+    read: list[Any] = []
+    monkeypatch.setattr(triage_batch_cmd, "observe", lambda runner, items: read.append(items))
+    _ready(world, tmp_path, 1)
+    _land_on_the_second_nap(monkeypatch, world, 101)
+    code, out = _merge(tmp_path, "b1", "--yes")
+    assert code == 0, out
+    assert read == [] and "worker limit" not in out
+    assert not (tmp_path / "drive-limits.json").exists()
+
+
 def test_a_named_batch_without_the_approval_label_is_refused(
     tmp_path: Path, world: World, clone: DriveCheckout
 ) -> None:

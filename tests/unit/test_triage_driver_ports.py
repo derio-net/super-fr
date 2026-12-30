@@ -73,7 +73,7 @@ class FakePorts:
                 facts=facts,
                 client_for=lambda repo: self.world,
             ),
-            "act_loose": lambda driver, action, facts, n: ("acted on the loose PR", True, n),
+            "act_loose": lambda driver, action, facts: ("acted on the loose PR", True),
             "loose_ledgers": lambda *a: (),
             "write_board": lambda *a, **k: (self.target / "batches.html", 0),
             "write_backlog": lambda *a, **k: SimpleNamespace(snapshot=None),

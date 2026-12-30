@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fr.artifacts.view import ArtifactView
 from fr.ghclient import BaseRules, GhClient
@@ -25,6 +25,7 @@ from fr.triage.batch_merge import MergeContext
 from fr.triage.ci_rerun import RerunMemo
 from fr.triage.claim_sync import SyncResult
 from fr.triage.code_identity import CodeIdentity
+from fr.triage.drive_limits import LimitName
 from fr.triage.driver import HOST, Driver
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.ledger import LedgerRead
@@ -41,6 +42,7 @@ from fr.triage.wave_driver_queue import QueueMixin
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, ReachMixin, SinglePass
 from fr.triage.wave_driver_reads import ReadsMixin
 from fr.triage.wave_driver_recovery import RecoveryMixin
+from fr.triage.wave_driver_slots import SlotsMixin
 from fr.triage.wave_driver_snapshot import SnapshotMixin, _replace
 from fr.triage.wave_queue import QueuePlan
 
@@ -54,6 +56,7 @@ class WaveDriver(
     RecoveryMixin,
     QueueMixin,
     ArchiveConflictMixin,
+    SlotsMixin,
 ):
     """One driver run: the scope's state, the clients and clones it reaches, and
     what it has reported (a failing head, a preflight refusal) across passes."""
@@ -66,6 +69,7 @@ class WaveDriver(
         named: list[str] | None,
         checkouts: dict[str, Path],
         max_inflight: int,
+        max_workers: int | None = None,
         yes: bool,
         workspace_prefix: str = DEFAULT_WORKSPACE_PREFIX,
         keep_sessions: bool = False,
@@ -101,6 +105,14 @@ class WaveDriver(
         self.keep_sessions = keep_sessions
         self.checkout_paths = checkouts
         self.max_inflight, self.yes = max_inflight, yes
+        self.max_workers = max_workers  # None: the outstanding limit's number (R1)
+        self._pass_workers: dict[str, str] | None = None  # per pass: the workers read
+        self._rehomed: dict[str, datetime] = {}  # item id -> when this driver re-homed it
+        self._planned: frozenset[str] = frozenset()  # per pass: the plan's starts
+        self._started: set[str] = set()  # per pass: the starts that happened
+        self._substituted: set[str] = set()  # per pass: started in a failed start's room
+        self._rehomed_now: frozenset[str] = frozenset()  # per pass: what `_drift` re-homed
+        self._limit_held: dict[str, tuple[LimitName, ...]] = {}  # per pass: a limit's holds
         self.warned: set[str] = set()
         self.reported: set[str] = set()  # merge and dispatch refusals already printed in full
         self.read_failures: set[str] = set()  # forge read failures, since the last good pass
@@ -156,8 +168,7 @@ class WaveDriver(
         self._observed_last = False  # the one extra pass `observation_owed` grants
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
         self._trust = {}  # per pass: who added a label (release-app-hardening-2 R1)
-        self._cap_refused = False  # a dispatch the plan ordered and the cap refused
-        self._plan_occupants: frozenset[str] = frozenset()  # the plan's in-flight set (R2)
+        self._cap_refused: Literal["", "warn", "held"] = ""  # a start the executor refused
         self._after_lines = []  # output lines owed after the current action's
         # per pass: repo -> why collect skipped it, and the unfinished batches of those
         # repos, left out of the pass because their PRs and config were not read (gh#921)

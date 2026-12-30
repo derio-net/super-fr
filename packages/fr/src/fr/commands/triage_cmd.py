@@ -201,6 +201,23 @@ DirOpt = Annotated[
         help="State directory, outright (default: ~/.cache/fr/triage/<scope>/).",
     ),
 ]
+MaxInflightOpt = Annotated[
+    int,
+    typer.Option(
+        "--max-inflight",
+        min=1,
+        help="The outstanding limit: batches this drive dispatched that have not landed.",
+    ),
+]
+MaxWorkersOpt = Annotated[
+    int | None,
+    typer.Option(
+        "--max-workers",
+        min=1,
+        help="The worker limit: workers active at once, in this drive or not "
+        "(default: the --max-inflight number).",
+    ),
+]
 QuotaFloorOpt = Annotated[
     float | None,
     typer.Option(
@@ -912,11 +929,18 @@ def make_pacer(
 
 
 def plan_paced_pass(
-    pacer: Pacer, scope: Scope, target: Path, forge: Prober, *, essential: bool, board: bool = False
+    pacer: Pacer,
+    scope: Scope,
+    target: Path,
+    forge: Prober,
+    *,
+    essential: bool,
+    board: bool = False,
+    wake: Iterable[str] = (),
 ) -> PassPlan:
     """Probe, then decide the pass (spec 2026-10-12-quota-pacing R7-R11): the drive's pass
     and the board's watch plan through this one function, over the facts and judgements
-    on disk."""
+    on disk. *wake*: the repos a freed slot wakes (`Pacer.plan`)."""
     previous = _previous_facts(target / "facts.json", scope)
     path = target / "judgements.yaml"
     try:
@@ -941,6 +965,7 @@ def plan_paced_pass(
         releasing=releasing_repos(judgements, sid),
         marks=None if board else queue_marks(judgements, sid),  # the board runs no queue
         tips={} if board else train_tips(judgements, sid),
+        wake=wake,
     )
 
 
@@ -1446,6 +1471,7 @@ def write_backlog(
         local_ci_none,
         read_sessions,
     )
+    from fr.triage import drive_limits
     from fr.triage.activity import wait_rows
     from fr.triage.session_watch import page_record
 
@@ -1483,14 +1509,16 @@ def write_backlog(
         failed=session_reads.failed, ci_none=ci_none, final_envs=final_envs, gated=gated,
         reads=reads,
     )  # fmt: skip
+    limits, unusable = drive_limits.load_record(target)  # Next up plans with them (R11)
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=ci_none, stops=load_stops(target), present=present,
-        notes=[*backlog_notes, *reads.notes, *session_reads.failures, *record_notes],
+        notes=[*backlog_notes, *reads.notes, *session_reads.failures, *record_notes,
+               *drive_limits.page_notes(limits, unusable)],
         rendered_at=now,
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
-        gated=gated, reads=reads, waits=wait_rows(record, now),
+        gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits,
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

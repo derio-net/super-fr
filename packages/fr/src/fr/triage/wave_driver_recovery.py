@@ -552,22 +552,24 @@ class RecoveryMixin(DriverState):
             )
         return f"ran {shlex.join(command)}", True
 
-    def _drift(self, facts: Facts, snap: Snapshot) -> None:
+    def _drift(self, facts: Facts, snap: Snapshot) -> frozenset[str]:
         """R17, §G: read each live batch's run cursor from its PR head and ask its runner
         to re-home a run recorded under another fr major, once per (run, major) and once
         the session is idle or done; a run with no recorded version is reported once. Only runners
         this driver carries that can re-home are asked; anything that cannot be read is
-        skipped this pass, never guessed."""
+        skipped this pass, never guessed. The batches it re-homed: each takes a worker slot
+        before any start of the pass, and this driver remembers when, also when the ledger
+        could not be written (batch-worker-capacity R6, R7)."""
         from fr.triage import drift
 
         release = self.fr_release
         if release is None:
-            return
+            return frozenset()
         try:
             ledger = drift.load_ledger(self.target)
         except TriageError as exc:
             self._report_once(f"drift\0{exc}", f"version drift not checked: {exc}")
-            return
+            return frozenset()
         runs: list[drift.RunVersion] = []
         runners: dict[str, Any] = {}
         for batch in snap.batches:
@@ -652,6 +654,7 @@ class RecoveryMixin(DriverState):
                 )
                 continue
             asked.append(rehome)
+            self._rehomed[rehome.item] = self.ports.now()
             self.ports.say(
                 f"rehome {rehome.batch}: run {rehome.run} started on fr {rehome.recorded}, the "
                 f"latest release is {release}: asked to re-home its session ({handle})"
@@ -669,3 +672,4 @@ class RecoveryMixin(DriverState):
                 drift.save_ledger(self.target, ledger)
             except OSError as exc:
                 self._report_once(f"ledger\0{exc}", f"{drift.REHOMES_FILE} not written: {exc}")
+        return frozenset(r.batch for r in asked)

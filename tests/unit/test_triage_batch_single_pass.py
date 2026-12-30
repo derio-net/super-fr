@@ -195,15 +195,15 @@ def test_a_planned_dispatch_that_fails_is_still_refused_without_single_pass(
     assert "agent_pane_busy" not in out and runner.dispatched == []
 
 
-def test_a_preflight_refusal_under_single_pass_keeps_its_exit_and_warns(
+def test_a_preflight_refusal_under_single_pass_is_a_failed_start(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
+    """batch-worker-capacity R10: reported, `--once` exits 1, and the pass goes on."""
     _proposed(world, tmp_path)
     runner.refusal = "not inside a herdr session"
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
-    assert code == 2, out
-    assert "not inside a herdr session" in out
-    assert "warning:" in out and "fr triage batch drive" in " ".join(out.split())
+    assert code == 1, out
+    assert "not started: runner `fake` refused: not inside a herdr session" in out
 
 
 def test_once_without_yes_prints_the_plan_unchanged(

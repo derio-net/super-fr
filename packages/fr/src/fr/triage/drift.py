@@ -332,18 +332,22 @@ def plan_self_update(installed: str, release: str | None, ledger: Ledger) -> Sel
 
 
 def driver_brief(*, scope_args: Sequence[str], state_repo: str | None, host_id: str,
-                 release: str, generation: int) -> str:  # fmt: skip
+                 release: str, generation: int,
+                 limits: tuple[int, int | None]) -> str:  # fmt: skip
     """The fresh driver session's brief: the same driver (host id, so the same lease
     holder, §D), on the release it re-homes onto, as lease *generation* (p6-r4): every
-    pass and record it runs names it, so the session it replaces stops."""
+    pass and record it runs names it, so the session it replaces stops. Its passes keep
+    both *limits*, the outstanding and the worker one (batch-worker-capacity R1)."""
     args = " ".join(scope_args)
     state = f" --state-repo {state_repo}" if state_repo else ""
     gen = f" --generation {generation}"
+    most, workers = limits
+    limit = f" --max-inflight {most}" + (f" --max-workers {workers}" if workers else "")
     return (
         f"You are the cloud triage driver, re-homed onto fr {release}.\n"
         f"1. Write `{host_id}` to ~/.config/fr/host-id when that file is missing: it is "
         "this driver's identity, and the drive lease it holds.\n"
-        f"2. Run the fr-triage skill's driver section: `fr triage drive pass {args}{state}"
+        f"2. Run the fr-triage skill's driver section: `fr triage drive pass {args}{state}{limit}"
         f"{gen} --outbox <outbox>`, execute the outbox, `fr triage drive record {args}{gen} "
         "--outbox <outbox> --result <results>`, and schedule the next wake. Pass "
         f"`{gen.strip()}` to every pass and record."

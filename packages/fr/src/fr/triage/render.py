@@ -49,6 +49,7 @@ from fr.triage.components import (
     when,
 )
 from fr.triage.debt import digest_for, issue_figures, untrusted_for
+from fr.triage.drive_limits import Record
 from fr.triage.driver_record import DriverView
 from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.fragments import Entry, Resolved, moved_notes, splice
@@ -1034,8 +1035,10 @@ def _needs_section(
     return section(f'<ul class="cards">{items}</ul>', len(rows))
 
 
-def _next_section(facts: Facts, judgements: Judgements, linker: Linker | None = None) -> str:
-    rows = next_up(facts, judgements)
+def _next_section(
+    facts: Facts, judgements: Judgements, linker: Linker | None, limits: Record | None
+) -> str:
+    rows = next_up(facts, judgements, limits=limits)
 
     def section(body: str, count: int | None) -> str:
         return fold(
@@ -1429,6 +1432,7 @@ def _sections(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    limits: Record | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1508,7 +1512,7 @@ def _sections(
             reads,
             waits,
         ),
-        "next-up": lambda: _next_section(facts, judgements, linker),
+        "next-up": lambda: _next_section(facts, judgements, linker, limits),
         "waves": lambda: _waves_section(facts, judgements, linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
         "possible-duplicates": lambda: _possible_duplicates(result.candidates, by_key),
@@ -1581,6 +1585,7 @@ def render_backlog(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    limits: Record | None = None,
 ) -> str:
     """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
 
@@ -1601,12 +1606,13 @@ def render_backlog(
     *gated* is the waiting list's window and vouch reader, read as the driver reads them
     (review t8 leftovers B1, A2), and *reads* the driver's live answers Needs you now judges
     by (`views.needs_you`, triage-board-fixes R1-R3). *waits* are the activity record's open
-    waits for an answer, each a row of Needs you now (wait-alerts R8).
+    waits for an answer, each a row of Needs you now (wait-alerts R8). *limits* is the last
+    driver's record on this host: Next up plans with it (batch-worker-capacity R11).
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
-        reads=reads, waits=waits,
+        reads=reads, waits=waits, limits=limits,
     )  # fmt: skip
     return _page(
         "backlog", facts, judgements, sections,

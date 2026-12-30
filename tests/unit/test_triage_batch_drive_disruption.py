@@ -146,7 +146,8 @@ def test_once_exits_1_on_a_failed_batch_dispatch_and_the_pass_goes_on(
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 1, out
     first, second = _lines(out, "dispatch")
-    assert first.startswith("dispatch b1: stopped: runner `fake` failed to dispatch")
+    assert first.startswith("dispatch b1: not started: runner `fake` failed to dispatch")
+    assert first.endswith("it holds no slot and is tried again on a later pass")
     assert second == f"dispatch b2: dispatched to fake as {REPO}/run/batch-b2"
     assert _events(tmp_path, "b1") == []
 

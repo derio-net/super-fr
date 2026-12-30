@@ -257,10 +257,17 @@ def test_backlog_writes_backlog_html_and_exits_0(
     assert result.exit_code == 0, result.output
     stamp = re.compile(r"<span>rendered [^<]*</span>")
     pages = ("backlog", "issues")
-    for name, render_page in (("backlog", render_backlog), ("issues", render_issues)):
+    from fr.triage.drive_limits import page_notes
+
+    # no driver ran here: the Backlog says so, and its Next up plans at the defaults
+    limits = page_notes(None, None)
+    backlog = stamp.sub("", (tmp_path / "backlog.html").read_text(encoding="utf-8"))
+    assert backlog == render_backlog(facts, judgements, present=pages, notes=limits)
+    for name in pages:
         written = (tmp_path / f"{name}.html").read_text(encoding="utf-8")
         assert stamp.search(written), "the command passes the render time in (R5)"
-        assert stamp.sub("", written) == render_page(facts, judgements, present=pages)
+    issues = stamp.sub("", (tmp_path / "issues.html").read_text(encoding="utf-8"))
+    assert issues == render_issues(facts, judgements, present=pages)
 
 
 def test_render_open_hands_the_file_uri_to_webbrowser_once(

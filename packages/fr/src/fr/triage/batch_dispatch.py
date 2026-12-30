@@ -484,9 +484,9 @@ class ForgeReadError(Exception):
 
 
 class RunnerDispatchError(Exception):
-    """A runner's `dispatch` raised, so nothing started and nothing was written
-    (gh#931). `batch dispatch` exits 1 with it; the driver reports it once per cause
-    and dispatches again on a later pass, as it does a refused merge (rg-4)."""
+    """A runner's `dispatch` raised, or in a driver pass it refused, so nothing started and
+    nothing was written (gh#931). `batch dispatch` exits 1 with it; the driver reports it once
+    per cause and dispatches again on a later pass, as it does a refused merge (rg-4)."""
 
 
 def _reservation(
@@ -940,11 +940,13 @@ def dispatch_batch(
         target, _after(event), facts, read=judgements.batches, dry_run=True,
         read_errors=read_errors,
     )  # fmt: skip
-    if not runner.can_dispatch(item):
-        ports.fail(f"runner `{runner_name}` does not take run-unit work")
-    refusal = runner.preflight([item])
-    if refusal:
-        ports.fail(f"runner `{runner_name}` refused: {refusal}")
+    refusal = None if runner.can_dispatch(item) else "does not take run-unit work"
+    if refusal is None and (why := runner.preflight([item])):
+        refusal = f"refused: {why}"
+    if refusal is not None:  # a driver pass goes on to the next batch (batch-worker-capacity R10)
+        if read_errors:
+            raise RunnerDispatchError(f"runner `{runner_name}` {refusal}")
+        ports.fail(f"runner `{runner_name}` {refusal}")
     if item.id in runner.existing_dispatches([item]):
         ports.fail(f"runner `{runner_name}` already holds {item.id} live; nothing written")
     ports.write(
