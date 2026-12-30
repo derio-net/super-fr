@@ -726,3 +726,46 @@ def test_an_unreadable_archived_spec_leaves_a_target_with_no_issue_unknown(
     refusal, _ = run_intake(root, 12)
     assert "L1: S2 needs observe#S2 (Reads its contract.): no readable spec delivers it" in refusal
     assert "2026-10-01-broken" in refusal.split("no readable spec delivers it", 1)[1]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_links_under_a_placement_marks_a_closed_chart_and_leaves_its_rows_out(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    import json
+
+    fixture = placed(kind, tmp_path)
+    top = paths.epic_write_root(fixture.root)
+    gone = charted(OBSERVE, "| L1 | related | | epic:demo | Its own row. | |\n")
+    commit_placement(
+        fixture,
+        {top / EPIC_REL: BOUND, top / "observe/epic.md": gone,
+         top / "observe/closed.yaml": "- epic: observe\n  closed: '2026-12-01'\n"},
+    )  # fmt: skip
+
+    def links(*args: str):  # type: ignore[no-untyped-def]
+        env = {"FR_REPO_ROOT": str(fixture.root)}
+        return CliRunner().invoke(app, ["epic", "links", *args], env=env)
+
+    doc = json.loads(links("demo", "--json", "--offline").stdout)
+    assert {c["slug"]: c["closed"] for c in doc["charts"]} == {"demo": False, "observe": True}
+    every = json.loads(links("--json", "--offline").stdout)
+    assert "observe#L1" not in {k["id"] for k in every["links"]}
+    assert "demo#L1" in {k["id"] for k in every["links"]}
+    assert {c["slug"]: c["closed"] for c in every["charts"]} == {"demo": False, "observe": True}
+    refused = links("observe", "--offline")
+    assert refused.exit_code == 2 and "epic observe is closed" in refused.output
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_target_with_no_issue_is_freed_by_a_closed_out_spec_under_a_placement(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    fixture = placed(kind, tmp_path)
+    top = paths.epic_write_root(fixture.root)
+    commit_placement(fixture, {top / EPIC_REL: BOUND, top / "observe/epic.md": EPIC})
+    assert "L1: S2 needs observe#S2" in run_intake(fixture.root, 12)[0]
+    spec = SPEC.replace("demo#S1", "observe#S2")
+    _push_feature(fixture, tmp_path, {"spec.md": spec, "after-merge/merged.yaml": CLOSED})
+    refusal, notice = run_intake(fixture.root, 12)
+    assert not refusal and "epic: demo#S2" in notice
