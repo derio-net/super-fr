@@ -30,3 +30,16 @@ withhold: Record a change check. Withhold results when changing inputs are detec
 park: Leave Q2 open without either push.
 
 Operator answer: {"q2":"one-observation"}
+
+<!-- fr:journal kind=decision scope=epic id=startup-structure-and-timings created=2026-12-30T16:57:54+00:00 decided_by=operator -->
+### startup-structure-and-timings · decision · Enforce command loading boundaries and report cold-start timings
+
+Q3. Should startup improvements be judged by what gets loaded, with timings reported, or also by a latency budget on a reference machine?
+
+Recording this choice authorizes two pushes to the fr branch: append the Q3 decision to the epic journal, then save D3 in the chart after verification. No issue or code changes.
+
+structure-and-timings: Record structural budgets and report timings (recommended). Enforce which command families load, and report before/after cold-start times. No machine-dependent time threshold for now.
+latency-gate: Also enforce a latency budget. Catch slowdowns even when imports do not change, but maintain a reference machine and account for timing noise.
+park: Leave Q3 open without either push.
+
+Operator answer: {"q3":"structure-and-timings"}
