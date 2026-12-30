@@ -40162,6 +40162,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T21:25:46.720311Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -57908,6 +57915,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T21:25:58.472790Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -61253,6 +61267,12 @@ batches:
     - tests/unit/test_triage_epics.py
     delivered: session
     handle: derio-net/super-fr/run/batch-epic-relationships
+  - kind: approval
+    at: '2026-12-30T21:20:32.781442Z'
+    pr: 2338
+    head: f96b7ecdaba7262a703f8d479a7af6072e481c6b
+    patch_id: 386aa8c1e02b4a8e60c099d2a288b33031d29822
+    fragment: 35718c571131dda54483362b4a405057a07df613e9557709dc314735b63cda23
 - id: premerge-ops-coverage
   title: Require tracked operations for manual pre-merge verification
   ids:
@@ -61542,6 +61562,12 @@ batches:
     runner: herdr-core
     handle: t1rz
     branch: feat/batch-worker-capacity
+  - kind: approval
+    at: '2026-12-30T21:20:32.781442Z'
+    pr: 2363
+    head: fc162eef46b2397f82793d85651044315a22ead6
+    patch_id: 39da7a5a851545c02ce98eb75c9f21a5fc656fa2
+    fragment: 4c0cec7959f46629f6df6d590f30c84b3e9dcbe602da85d23cd0304d0f513308
 - id: ci-reliability
   title: 'CI reliability: fresh timings, faster scenarios and timeout recovery'
   ids:
@@ -66987,6 +67013,40 @@ queues:
   - kind: queue_merged
     at: '2026-12-30T16:17:33.884402Z'
     main: bafebe38b164fee5f2ec660ba030cacdb04edb45
+  - kind: train_open
+    at: '2026-12-30T21:22:33.973786Z'
+    base: bafebe38b164fee5f2ec660ba030cacdb04edb45
+    members:
+    - batch: epic-relationships
+    - batch: worker-capacity
+  - kind: queue_built
+    at: '2026-12-30T21:24:05.041117Z'
+    slot: 1
+    sha: 210a47660fc1fd88476eb225ae0c169962664c4f
+    entry:
+      batch: epic-relationships
+    head: f96b7ecdaba7262a703f8d479a7af6072e481c6b
+    patch_id: 386aa8c1e02b4a8e60c099d2a288b33031d29822
+    base: bafebe38b164fee5f2ec660ba030cacdb04edb45
+    parent: bafebe38b164fee5f2ec660ba030cacdb04edb45
+    release:
+      sha: 5519591efad045a69f9544cf9f2f0044474ddd70
+      kind: final
+      version: 11.16.0
+  - kind: queue_built
+    at: '2026-12-30T21:25:21.884191Z'
+    slot: 2
+    sha: 14d4286e80579e57aee41648dfc99837c2126ac9
+    entry:
+      batch: worker-capacity
+    head: fc162eef46b2397f82793d85651044315a22ead6
+    patch_id: 39da7a5a851545c02ce98eb75c9f21a5fc656fa2
+    base: bafebe38b164fee5f2ec660ba030cacdb04edb45
+    parent: 210a47660fc1fd88476eb225ae0c169962664c4f
+    release:
+      sha: d0e055296d3035193dd517f9fcc17c623bccee14
+      kind: final
+      version: 11.16.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
