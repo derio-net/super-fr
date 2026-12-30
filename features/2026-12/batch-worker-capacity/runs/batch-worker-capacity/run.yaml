@@ -497,7 +497,52 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16
           fix_checks: 1:FixCheckOne:fa8fbdf1da14..19ccc767a9aa;2:FixCheckTwo:19ccc767a9aa..4a7608ca4f87;3:FixCheckThree:4a7608ca4f87..74e85afa139f
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-30T15:58:07+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-30T15:58:07+00:00'
+          ticket:
+            id: 853be3a99cc624e893ed48bcd49115431b1ce41c70a2907dbfe6c21084f43723
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-worker-capacity
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-worker-capacity--drive-limits
+              journal:plan: journal:plan:2026-12-batch-worker-capacity--drive-limits
+            effect: command
+            inputs:
+              plan: 0e2b631a4273ebbb1b84e2728b600e3cb1e53b433543d7e1013adf97e9edbee6
+              journal:plan: b859cc09a8a58e6d699479eeb4bbabd16db2fcc432420ce817fc3087a5ae6e05
+            product_head: 74e85afa139f0a8224b77bfbb1e16015d35b80c0
+            code_tree: addc22ecb0d303502f8ab1b6dbaf852c6cb6f2ffba9147410891b19211c5663e
+            changes: []
+            predecessor: 22ebfa65d570b149795b9f3d085565af3c1193c87cc4327c5beb1cc647a9f596
+            revision: 23ea6632a60120874cf9d4f098fd1777c94e782bf703797f61c23b195c902f2b
+            transitions: []
   lens-review:
     state: pending
   deliver:
