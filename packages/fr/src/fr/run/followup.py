@@ -112,7 +112,7 @@ class Followup(BaseModel):
         from fr.ops.engine import OrderError, order
         from fr.ops.lint import print_only
 
-        check_left_out(self.rows_without_op)
+        check_left_out(self.rows_without_op, self.none)
         if self.schema_version < ROWS_VERSION and (
             self.rows_without_op or any(op.rows for op in self.ops)
         ):

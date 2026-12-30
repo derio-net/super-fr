@@ -246,14 +246,9 @@ def _ops_yaml_data(plan_dir: Path) -> tuple[Path, yaml.Node | None, dict[str, An
         ):
             raise OpsLoadError(f"{path}:{line}: `rows_without_op:` maps a row id to its reason")
         try:
-            check_left_out(left_out)
+            check_left_out(left_out, data.get("none"))
         except ValueError as exc:
             raise OpsLoadError(f"{path}:{line}: {exc}") from exc
-        if "none" in data:
-            raise OpsLoadError(
-                f"{path}:{line}: `none:` already leaves out every row; `rows_without_op:` "
-                "beside it is refused"
-            )
     if "none" in data:
         none = data["none"]
         line = _key_line(root, "none", 1)

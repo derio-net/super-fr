@@ -41,14 +41,19 @@ def _row_id_problem(row: str) -> str | None:
     return None if _ROW_ID_RE.fullmatch(row) else f"row id {row!r} is blank or has a space"
 
 
-def check_left_out(left_out: Mapping[str, str]) -> None:
+def check_left_out(left_out: Mapping[str, str], none: str | None = None) -> None:
     """`rows_without_op: {<row-id>: <reason>}` (spec 2026-12-batch-premerge-ops-coverage R5),
-    in `ops.yaml` and in a debug followup alike: every id a row id, every reason written."""
+    in `ops.yaml` and in a debug followup alike, and read by the loader and both models from
+    here: every id a row id, every reason written, and never beside a whole-file `none:`."""
     for row, reason in left_out.items():
         if (problem := _row_id_problem(row)) is not None:
             raise ValueError(f"rows_without_op: {problem}")
         if not reason.strip():
             raise ValueError(f"rows_without_op: row {row!r} needs a written reason")
+    if none is not None and left_out:
+        raise ValueError(
+            "`none:` already leaves out every row; `rows_without_op:` beside it is refused"
+        )
 
 
 class UndoNone(BaseModel):
@@ -245,9 +250,5 @@ class OpsFile(BaseModel):
     def _none_or_ops(self) -> OpsFile:
         if self.none is not None and self.ops:
             raise ValueError("`none:` says the plan has no ops, but `ops:` declares some")
-        check_left_out(self.rows_without_op)
-        if self.none is not None and self.rows_without_op:
-            raise ValueError(
-                "`none:` already leaves out every row; `rows_without_op:` beside it is refused"
-            )
+        check_left_out(self.rows_without_op, self.none)
         return self
