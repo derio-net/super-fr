@@ -505,7 +505,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     approval recorded before schema 13); nothing writes them. The queue works in trains
     (spec 2026-12-09-gates-and-queue R35b, R35d: `train_open`/`train_end` events, judgements
     17; a halt's `refused` keeps it past a move of `main`), and a gated PR of a later wave is on
-    `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which `cap_occupants` spares;
+    `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which the outstanding limit
+    (`drive_limits.outstanding`) spares;
     whether an instance holds a final is `fr.gates.holds_final` over `Settings.final_envs()`
     (`environments:`, a mapping `<name>: {holds_final: <bool>}`, settings schema 4, R36b), which
     `fr release status` reads too; the driver and the board read it through the one reader

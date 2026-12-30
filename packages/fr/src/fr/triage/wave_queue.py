@@ -321,7 +321,7 @@ class QueuePlan:
     actions: tuple[QueueAction, ...]
     entries: tuple[str, ...] = ()  # the queue's entries in order, after this plan
     # the gated PRs on the waiting list (gates-and-queue R36a): no entry, nothing built for
-    # them, no session slot held (`batch_drive.cap_occupants`), no conflict handed back
+    # them, no outstanding slot held (`drive_limits.outstanding`), no conflict handed back
     waiting: tuple[str, ...] = ()
     view: QueueView | None = None  # the queue as R25 reads it, set by `plan_queue`
     # batch id -> its readiness verdict (2026-11-24-batch-merge-readiness R4, R5), for every

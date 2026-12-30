@@ -71,7 +71,7 @@ class ClaudeCloudRunner:
         return None
 
     def slot_budget(self) -> int:
-        # The wave driver's in-flight cap decides; this exists for `tick` compatibility.
+        # The wave driver's two limits decide; this exists for `tick` compatibility.
         return 1
 
     def existing_dispatches(self, items: Sequence[WorkItem]) -> set[str]:

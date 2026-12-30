@@ -425,8 +425,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
 
     A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
-    the first pass after a low quota held the dispatches. After a pass that failed once it had read the
-    forge, the next one reads every repo again, or, while the quota is low, those with
+    the first pass after a low quota held the dispatches, and a worker slot that freed while a
+    limit held a batch (see [Why are there two limits?](#why-are-there-two-limits)). After a
+    pass that failed once it had read the forge, the next one reads every repo again, or,
+    while the quota is low, those with
     open work. A pass that finds none of this is quiet: it reads no repo, plans nothing and acts
     on no batch. With `--yes` it still shows workers that have no tab (see below).
     On your machine, a looping driver also prints what the sessions do on a quiet pass. It also
@@ -980,8 +982,9 @@ included.
 
 `--once` makes a single pass. It exits 0 when it acted or everything is done, and 3 when it
 did nothing and work remains (a draft, CI, a dependency, a blocked batch). It exits 2 when
-it refused, and a forge write that fails exits 1. On the host, `--once --yes` refuses with
-exit 2 and the looping command when its pass would dispatch a batch, because one pass
+it refused. A forge write that fails, or a runner that refuses or fails to start a batch,
+exits 1. On the host, `--once --yes` refuses with exit 2 and the looping command when its
+pass would dispatch a batch, because one pass
 leaves the rest of the wave undone. `--single-pass` says the one pass is deliberate.
 
 ## Where do you act?
