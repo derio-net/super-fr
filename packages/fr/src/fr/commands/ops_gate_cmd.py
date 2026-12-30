@@ -393,13 +393,13 @@ class HostCheckout:
         except GitError:
             return False
 
-    def pr_succession(self, verified: str, head: str) -> bool:
+    def proof_covers(self, proved: str, head: str, at: Path) -> bool:
+        from fr.git import GitUnavailableError
         from fr.triage.gitseam import Checkout, GitError
 
         try:
-            checkout = Checkout.at(self.primary)
-            return checkout.clean_succession(verified, head, base=checkout.default_ref)
-        except GitError:
+            return Checkout.at(at).proof_covers(proved, head)
+        except GitError, GitUnavailableError, OSError, UnicodeDecodeError:
             return False
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:

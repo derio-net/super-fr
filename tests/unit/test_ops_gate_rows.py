@@ -125,23 +125,11 @@ def test_a_proof_from_a_head_with_other_product_code_does_not_count(rows_root: P
     assert "isolation exec" in result.why
 
 
-def test_a_proof_from_a_clean_succession_counts(rows_root: Path) -> None:
+def test_a_proof_from_a_head_the_build_still_is_counts(rows_root: Path) -> None:
     _proof(rows_root, head=OTHER)
     _set_row(rows_root, walks=[WALK])
     gate, host, tree, forge, prompt, said = _stage_2(rows_root)
     host.successors = {OTHER: (HEAD,)}
-    assert run(gate, "ops-pre").ok, said
-
-
-def test_a_proof_from_a_head_with_the_same_code_tree_counts(
-    rows_root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Under `repo` a moved head that changed only fr's own files (an op in `ops.yaml`) keeps
-    the proof made before it: the code trees are the same (R15)."""
-    monkeypatch.setattr("fr.run.code_tree.code_tree", lambda repo, rev="HEAD": "same tree")
-    _proof(rows_root, head=OTHER)
-    _set_row(rows_root, walks=[WALK])
-    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
     assert run(gate, "ops-pre").ok, said
 
 
@@ -301,35 +289,6 @@ def test_stage_1_clears_the_pre_merge_ops_it_closed_from_the_reopened(rows_root:
     assert gate.state.reopened()[0] == frozenset({"post"})
 
 
-def test_the_real_host_keeps_a_proof_over_a_clean_merge_of_main(tmp_path: Path) -> None:
-    """p2-r2, with real git: on an open PR a clean merge of the default branch keeps the
-    diff; a commit that changes a file does not."""
-    from fr.commands.ops_gate_cmd import HostCheckout
-
-    from tests.unit.settings_repo import git, make_repo
-
-    root = make_repo(tmp_path)
-    git(root, "checkout", "-q", "-b", "feat/x")
-    (root / "a.txt").write_text("a\n")
-    git(root, "add", "-A")
-    git(root, "commit", "-qm", "pr")
-    proved = git(root, "rev-parse", "HEAD").strip()
-    git(root, "checkout", "-q", "main")
-    (root / "m.txt").write_text("m\n")
-    git(root, "add", "-A")
-    git(root, "commit", "-qm", "main moves")
-    git(root, "push", "-q", "origin", "main")
-    git(root, "checkout", "-q", "feat/x")
-    git(root, "fetch", "-q", "origin")
-    git(root, "merge", "-q", "--no-edit", "origin/main")
-    merged = git(root, "rev-parse", "HEAD").strip()
-    host = HostCheckout(root)
-    assert host.pr_succession(proved, merged)
-    (root / "a.txt").write_text("changed\n")
-    git(root, "commit", "-qam", "code moves")
-    assert not host.pr_succession(proved, git(root, "rev-parse", "HEAD").strip())
-
-
 def test_a_workspace_left_on_an_older_head_is_brought_to_the_new_one(
     rows_root: Path, tmp_path: Path
 ) -> None:
@@ -392,29 +351,3 @@ def test_the_rows_without_op_hint_applied_as_printed_clears_the_row(rows_root: P
     gate, host, tree, forge, prompt, said = _stage_2(rows_root)
     host.live["walk-r1"] = "N/A"
     assert run(gate, "ops-pre").ok, said
-
-
-def test_a_proof_from_a_head_with_the_same_code_tree_counts_real_git(tmp_path: Path) -> None:
-    """R15 with real git and the real code tree: a head that changed only fr's own files keeps
-    the proof; one that changed product code does not."""
-    from types import SimpleNamespace
-
-    from fr.artifacts.paths import ARTIFACT_ROOT
-
-    from tests.unit.settings_repo import git, make_repo
-
-    root = make_repo(tmp_path)
-    proved = git(root, "rev-parse", "HEAD").strip()
-    (root / ARTIFACT_ROOT / "plans").mkdir(parents=True)
-    (root / ARTIFACT_ROOT / "plans" / "ops.yaml").write_text("schema_version: 4\n")
-    git(root, "add", "-A")
-    git(root, "commit", "-qm", "an op added")
-    head = git(root, "rev-parse", "HEAD").strip()
-    gate = SimpleNamespace(pinned_head=lambda: head,
-                           host=SimpleNamespace(pr_succession=lambda a, b: False))  # fmt: skip
-    tree = SimpleNamespace(path=root)
-    assert not gate_mod.build_moved(gate, tree, proved)  # type: ignore[arg-type]
-    (root / "README.md").write_text("code\n")
-    git(root, "commit", "-qam", "code")
-    head = git(root, "rev-parse", "HEAD").strip()
-    assert gate_mod.build_moved(gate, tree, proved)  # type: ignore[arg-type]

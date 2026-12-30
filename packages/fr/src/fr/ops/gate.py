@@ -159,10 +159,10 @@ class GateHost(Protocol):
         stood before the PR landed), in the base checkout; False when git cannot say."""
         ...
 
-    def pr_succession(self, verified: str, head: str) -> bool:
-        """The same for an open PR (`fr.triage.gitseam.Checkout.clean_succession` against
-        `origin/<default>`): a clean merge of the default branch keeps the diff (spec
-        2026-12-batch-premerge-ops-coverage R15); False when git cannot say."""
+    def proof_covers(self, proved: str, head: str, at: Path) -> bool:
+        """Whether an open PR's *head* still is the build proven at *proved*
+        (`fr.triage.gitseam.Checkout.proof_covers`, read in the checkout *at*, whose placement
+        says which files are fr's own); False when git cannot say."""
         ...
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
@@ -1263,9 +1263,8 @@ def _excluded(gate: Gate, tree: OpsTree) -> Callable[[str], set[str]]:
 def _off_build(gate: Gate, tree: OpsTree) -> Callable[[str], tuple[str, str] | None]:
     """Per op id, `(entry id, head)` of its latest proof or attestation when that record is
     bound to a head (only an op that names rows records one) whose product code the PR's is no
-    longer (R15): neither the same code tree nor a clean succession of it; else None. Read per
-    op when first asked, and only while the PR is open: the ops-pre pass binds the PR's own
-    build, and after the merge it stands."""
+    longer (R15, `build_moved`); else None. Read per op when first asked, and only while the PR
+    is open: the ops-pre pass binds the PR's own build, and after the merge it stands."""
     from fr.ops.evidence import BOUND_RESULTS
 
     found: dict[str, tuple[str, str] | None] = {}
@@ -1292,28 +1291,11 @@ def _off_build(gate: Gate, tree: OpsTree) -> Callable[[str], tuple[str, str] | N
 
 def build_moved(gate: Gate, tree: OpsTree, recorded: str) -> bool:
     """Whether the PR's product code moved since *recorded*, the head a proof was made on
-    (R15): not when it is the pinned PR head, when their code trees are the same
-    (`fr.run.code_tree`, fr's own artifacts left out) or when the PR head follows it by a clean
-    succession. Unknown is moved. The succession may start at any later commit of the PR whose
-    code tree is still the proof's: a commit of fr's own files (a corrected op) and a clean merge
-    of the default branch after it keep the proof together, as each does alone."""
-    from fr.git import GitUnavailableError
-    from fr.run.code_tree import code_tree
-    from fr.triage.gitseam import GitError, git
-
+    (R15): not when it is the pinned PR head, or when only commits of fr's own files and clean
+    merges of the default branch follow it, in any order (`GateHost.proof_covers`). Unknown is
+    moved."""
     head = gate.pinned_head()
-    if recorded == head:
-        return False
-    starts = [recorded]
-    try:
-        proved = code_tree(tree.path, recorded)
-        if proved == code_tree(tree.path, head):
-            return False
-        chain = git(["rev-list", "--first-parent", f"{recorded}..{head}"], tree.path).split()
-        starts += [c for c in reversed(chain) if code_tree(tree.path, c) == proved]
-    except GitUnavailableError, GitError, OSError, UnicodeDecodeError:
-        pass  # the trees cannot be compared; a clean succession may still say
-    return not any(gate.host.pr_succession(start, head) for start in starts)
+    return recorded != head and not gate.host.proof_covers(recorded, head, tree.path)
 
 
 def _unclosed(

@@ -1184,6 +1184,38 @@ class Checkout:
                 return False
         return True
 
+    def proof_covers(self, proved: str, head: str) -> bool:
+        """Whether an open PR's *head* still is the build that was proven at *proved* (spec
+        2026-12-batch-premerge-ops-coverage R15), judged along the first-parent chain from
+        *head* back to *proved*: every merge is a clean one of the default branch
+        (`clean_succession`), and between two merges the code tree (`fr.run.code_tree`, fr's own
+        files left out) ends as it began, so commits of fr's files and a change with its revert
+        count for nothing. Equal code trees across a merge say too little: the merge may have
+        dropped the default branch's side. False when the chain does not reach *proved*. Raises
+        `GitError` or `GitUnavailableError` when git cannot tell."""
+        from fr.run.code_tree import code_tree
+
+        chain = git(
+            ["rev-list", "--first-parent", "--parents", "--topo-order", "--reverse",
+             f"{proved}..{head}"],
+            self.path,
+        ).splitlines()  # fmt: skip
+        if not chain:
+            return git(["rev-parse", "--verify", f"{head}^{{commit}}"], self.path).strip() == proved
+        if chain[0].split()[1:2] != [proved]:
+            return False
+        start = proved  # where the stretch without a merge begins
+        for line in chain:
+            commit, *parents = line.split()
+            if len(parents) < 2:
+                continue
+            if code_tree(self.path, start) != code_tree(self.path, parents[0]):
+                return False
+            if not self.clean_succession(parents[0], commit, base=self.default_ref):
+                return False
+            start = commit
+        return code_tree(self.path, start) == code_tree(self.path, head)
+
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         """Whether the review of the code *tree* at *reviewed* covers *head*: the code is
         *tree* again up to the first merge, whatever commits lie between (fr's own records

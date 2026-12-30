@@ -468,42 +468,114 @@ def test_one_recut_settles_a_moved_head_through_the_unit(rig: Rig) -> None:
     assert released[-1].head == head
 
 
-def test_an_fr_only_commit_then_a_clean_merge_keeps_the_proof_and_a_code_commit_does_not(
-    tmp_path: Path,
-) -> None:
-    """R15, real git: the proof's code holds through a corrected op (fr's own files) followed by
-    a clean merge of the default branch; a code commit among them moves the build."""
-    from fr.artifacts.paths import ARTIFACT_ROOT
-    from fr.commands.ops_gate_cmd import HostCheckout, OpsWorkspace
-    from fr.ops.gate import Gate, GateTarget, HostGateState, build_moved
+class Branch:
+    """`feat/x` of a real clone, its op proven at the head `proved`: each step adds a commit."""
 
-    from tests.unit.test_ops_gate import PLAN, REPO, FakeForge, FakePrompt, _state, auto_remote
+    def __init__(self, tmp_path: Path) -> None:
+        self.tmp, self.root = tmp_path, make_repo(tmp_path)
+        git(self.root, "checkout", "-q", "-b", "feat/x")
+        self.proved = commit(self.root, {"app.txt": "1\n"}, "feat: x")
+        self.n = 0
 
-    root = make_repo(tmp_path)
-    git(root, "checkout", "-q", "-b", "feat/x")
-    proved = commit(root, {"app.txt": "1\n"}, "feat: x")
-    commit(root, {f"{ARTIFACT_ROOT}/plans/p/ops.yaml": "corrected\n"}, "chore(ops): the op")
+    def _main(self) -> None:
+        """The default branch gains a file."""
+        self.n += 1
+        git(self.root, "checkout", "-q", "main")
+        commit(self.root, {f"main{self.n}.txt": "main's\n"}, "feat: main moves")
+        git(self.root, "push", "-q", "origin", "main")
+        git(self.root, "checkout", "-q", "feat/x")
 
-    def merge_main(name: str) -> None:
-        git(root, "checkout", "-q", "main")
-        commit(root, {name: "main's\n"}, f"feat: {name}")
-        git(root, "push", "-q", "origin", "main")
-        git(root, "checkout", "-q", "feat/x")
-        git(root, "merge", "-q", "--no-edit", "main")
+    def fr(self) -> None:
+        from fr.artifacts.paths import ARTIFACT_ROOT
 
-    def moved() -> bool:
-        head = git(root, "rev-parse", "HEAD").strip()
-        state = HostGateState(tmp_path / f"state-{head}.json")
+        self.n += 1
+        commit(self.root, {f"{ARTIFACT_ROOT}/plans/p/ops.yaml": f"{self.n}\n"}, "chore(ops): op")
+
+    def code(self) -> None:
+        self.changed = commit(self.root, {"app.txt": "2\n"}, "feat: the code moves")
+
+    def revert(self) -> None:
+        git(self.root, "revert", "--no-edit", self.changed)
+
+    def merge(self) -> None:
+        self._main()
+        git(self.root, "merge", "-q", "--no-edit", "main")
+
+    def ours(self) -> None:
+        self._main()
+        git(self.root, "merge", "-q", "--no-edit", "-s", "ours", "main")
+
+    def edited(self) -> None:
+        self._main()
+        git(self.root, "merge", "-q", "--no-commit", "main")
+        commit(self.root, {f"main{self.n}.txt": "resolved by hand\n"}, "merge main")
+
+    def side(self) -> None:
+        git(self.root, "checkout", "-q", "-b", "side")
+        commit(self.root, {"side.txt": "another branch's\n"}, "feat: side")
+        git(self.root, "checkout", "-q", "feat/x")
+        git(self.root, "merge", "-q", "--no-ff", "--no-edit", "side")
+
+    def rewritten(self) -> None:
+        """The proven commit is gone from the branch, its code is not."""
+        git(self.root, "commit", "-q", "--amend", "-m", "feat: x, in other words")
+
+    def moved(self) -> bool:
+        from fr.commands.ops_gate_cmd import HostCheckout, OpsWorkspace
+        from fr.ops.gate import Gate, GateTarget, HostGateState, build_moved
+
+        from tests.unit.test_ops_gate import PLAN, REPO, FakeForge, FakePrompt, _state, auto_remote
+
+        head = git(self.root, "rev-parse", "HEAD").strip()
+        state = HostGateState(self.tmp / f"state-{head}.json")
         state.mark(1, head=head)
         state.set_cut(head)
         target = GateTarget(run=_state(), repo=REPO, pr=5, plan_rel=PLAN, profile="ops",
-                            primary=root)  # fmt: skip
-        gate = Gate(target, HostCheckout(root), FakeForge(), FakePrompt(), [].append, state,
+                            primary=self.root)  # fmt: skip
+        gate = Gate(target, HostCheckout(self.root), FakeForge(), FakePrompt(), [].append, state,
                     auto_remote())  # fmt: skip
-        return build_moved(gate, OpsWorkspace(root), proved)
+        return build_moved(gate, OpsWorkspace(self.root), self.proved)
 
-    merge_main("other.txt")
-    assert not moved()
-    commit(root, {"app.txt": "2\n"}, "feat: the code moves")
-    merge_main("more.txt")
-    assert moved()
+
+@pytest.mark.parametrize(
+    ("steps", "moved"),
+    [
+        ("fr", False),
+        ("merge", False),
+        ("fr merge", False),
+        ("merge fr", False),
+        ("fr merge fr merge", False),
+        ("code revert", False),
+        ("code revert merge", False),
+        ("code", True),
+        ("merge code", True),
+        ("code merge revert", True),  # the merge was made on other code than the proven one
+        ("ours", True),
+        ("ours merge", True),
+        ("ours fr merge", True),
+        ("edited", True),
+        ("side", True),
+        ("side merge", True),
+        ("rewritten", True),
+    ],
+)
+def test_a_proof_keeps_through_fr_only_commits_and_clean_merges_alone(
+    tmp_path: Path, steps: str, moved: bool
+) -> None:
+    """R15, real git: the commits since the proof are judged one after another, in any order.
+    What drops the default branch's code, or changes the product's, moves the build."""
+    branch = Branch(tmp_path)
+    for step in steps.split():
+        getattr(branch, step)()
+    assert branch.moved() is moved
+
+
+def test_commits_that_cannot_be_read_have_moved_the_build(tmp_path: Path) -> None:
+    branch = Branch(tmp_path)
+    branch.fr()
+    tree = git(branch.root, "rev-parse", "HEAD^{tree}").strip()
+    assert not branch.moved()
+    (branch.root / ".git/objects" / tree[:2] / tree[2:]).unlink()
+    assert branch.moved()
+    branch.proved = "d" * 40
+    assert branch.moved()

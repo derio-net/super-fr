@@ -374,9 +374,8 @@ class FakeHost:
         self.calls.append((["clean-succession", verified, head], False))
         return head in self.successors.get(verified, ())
 
-    def pr_succession(self, verified: str, head: str) -> bool:
-        self.calls.append((["pr-succession", verified, head], False))
-        return head in self.successors.get(verified, ())
+    def proof_covers(self, proved: str, head: str, at: Path) -> bool:
+        return head in self.successors.get(proved, ())
 
     def fetch(self, ref: str, *, strict: bool = False) -> None:
         self.calls.append((["fetch", ref], False))
