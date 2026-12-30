@@ -425,11 +425,21 @@ steps:
             code_tree: 3693bad45f2b301a31d91a66c77e78b668a424a420f65516e0b08eb33fd92e11
             changes: []
             predecessor: a7914d0d9a872bab298c891893b520eed1e96e8476f876cdb1eba0418d33b2da
-            revision: 07dc6332327c4feda35d2968a0ff36bdc432d7b9569d713ace72510292a515e7
+            revision: 51d73bfd20b1aa85157deed91626200393abd70166ad5d24a5ca5dd621a286e9
             transitions:
             - predecessor: d670db4a96b8899250a49020bd40ce73a9575748e94c3c4c089a521d4abb11e3
               event: claim
               results: {}
+            - predecessor: 07dc6332327c4feda35d2968a0ff36bdc432d7b9569d713ace72510292a515e7
+              event: fix-check
+              results:
+                round: '1'
+                from: fa8fbdf1da147c1491322a6c9d93cd2fccf102b6
+                to: 19ccc767a9aa6f85f0f2ac23997d8b7a24661e48
+                tree: 04d64e2f36f2e901856b7deb28f2a4edbc97241213816ed1640f12dd7763678e
+                findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11
+                opened: '2026-12-30T15:21:14.902791+00:00'
+                session: 702803c9-292c-43c2-9683-258c5120c431
             journaled: 5
           agent: PhaseReview
           harness: omp
