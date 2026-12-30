@@ -464,3 +464,23 @@ def test_a_cancelled_batchs_stale_branch_on_origin_follows_its_steps_to_a_launch
     code, out = _dispatch(state, "dep", "--yes")
     assert code == 0, out
     assert len(runner.dispatched) == 1
+
+
+def test_a_forge_error_with_a_token_is_printed_clean(world: Any) -> None:
+    """p2b-r2: `batch dispatch` prints a hold's forge text with its token masked and its
+    terminal control characters made visible."""
+    state, o, client, runner = world
+    _land(o, client)
+    secret = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+    real = client.pr_view
+
+    def leaky(repo: str, number: int) -> Any:
+        if number == 10:
+            raise GhError(f"https://x-access-token:{secret}@github.com/x \x1b[31mred\u202e")
+        return real(repo, number)
+
+    client.pr_view = leaky  # type: ignore[method-assign]
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 2, out
+    assert "(landing-unread)" in out and secret not in out
+    assert "\x1b" not in out and "\u202e" not in out and runner.dispatched == []
