@@ -54,6 +54,10 @@ class GitError(TriageError):
         self.output = message if output is None else output
 
 
+class HandMergeError(GitError):
+    """A replay would drop what a merge commit changes itself; the message prints the way out."""
+
+
 class NotAClone(GitError):  # noqa: N818 - reads as the state it names
     """The directory is in no git clone: git said "not a git repository", the one toplevel
     failure that is no refusal (a clone git cannot read is a plain `GitError`)."""
@@ -1857,7 +1861,7 @@ class Worktree:
                     what += f" and {len(own) - 5} more"
                 what += " beyond what the merge itself brings in"
             at = f"git -C {shlex.quote(str(self.path))}"
-            raise GitError(
+            raise HandMergeError(
                 f"merge commit {merge[:12]} {what}, and the replay drops merge commits, so its "
                 "own changes would be lost. Make the branch's evidence one ordinary commit "
                 "(commit any other change first; resolve and commit a conflict in the merge "

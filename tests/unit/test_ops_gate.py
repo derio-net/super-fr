@@ -254,6 +254,12 @@ class FakeTree:
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
 
+    def follows(self, head: str, cut: str) -> bool:
+        return True  # `test_ops_moved_head` rewrites a PR's branch, with real git
+
+    def holds(self, head: str, cut: str | None) -> bool:
+        return self.head_sha == head
+
     def in_default(self, sha: str, default: str) -> bool:
         return sha in self.default_contains
 
@@ -1260,8 +1266,9 @@ def test_the_merge_and_the_rebase_carry_the_recorded_head(ops_root: Path) -> Non
 
 
 def test_a_reused_workspace_not_cut_from_the_live_head_is_refused(ops_root: Path) -> None:
-    """p4-r5: a workspace cut from any other commit (a descendant included) is refused."""
+    """p4-r5: a workspace cut from any other commit, which does not hold the head, is refused."""
     gate, host, tree, forge, *_ = _gate(ops_root, up=True)
+    tree.head_sha = "b" * 40
     _host(ops_root).set_cut("b" * 40)
     result = run(gate)
     assert result.failed == 1 and "fr isolation down" in result.why
@@ -1271,6 +1278,7 @@ def test_a_reused_workspace_not_cut_from_the_live_head_is_refused(ops_root: Path
 
 def test_a_reused_workspace_with_no_recorded_cut_is_refused(ops_root: Path) -> None:
     gate, host, tree, forge, *_ = _gate(ops_root, up=True)
+    tree.head_sha = "b" * 40
     path = ops_root.parent / "gate-state" / "run-1.json"
     path.unlink()
     result = run(gate)

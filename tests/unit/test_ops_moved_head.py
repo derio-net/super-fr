@@ -1,0 +1,266 @@
+"""Stage 1 when the PR head moved after pre-merge ops were proven (spec
+2026-12-batch-premerge-ops-coverage R15, review p2-r15, p2-r16), under the `repo` placement with
+real git, workspaces and `fr` commands (`tests.unit.ops_unit_support`)."""
+
+from __future__ import annotations
+
+import re
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from fr.ops.gate import StageFailed, stage_1
+from fr.run.model import save_run_state
+
+from tests.fixture_loader import unit_fixture
+from tests.unit.ops_unit_support import (
+    OPS_ENV,
+    PROFILES,
+    Answers,
+    commit,
+    gate_of,
+    invoke,
+    isolated_fr,
+    operator,
+    pr_forge,
+    workspace,
+)
+from tests.unit.settings_repo import git, make_repo
+from tests.unit.test_ops_coverage import PLAN_REL, _planned
+
+__all__ = ["operator"]
+
+OPS = """schema_version: 4
+ops:
+  - {id: walk-live, summary: Walk it, phase: pre-merge, check: proof, rows: [live]}
+"""
+
+
+class Rig:
+    """Run r1 on `feat/walk`, its PR open, stage 1 once run and its op proven at the first head."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.primary = make_repo(tmp_path)
+        wrapper = self.primary / "scripts/validate-plans.sh"  # `fr isolation up` asks for it
+        wrapper.parent.mkdir()
+        wrapper.write_text("exit 0\n")
+        wrapper.chmod(0o755)
+        commit(self.primary, {".fr/profiles.yaml": PROFILES, "app.txt": "0\n"})
+        git(self.primary, "push", "-q", "origin", "main")
+        self.ws = workspace(self.primary, "feat/walk")
+        state = _planned(self.ws, OPS)
+        plan = unit_fixture("v2_plan_minimal")
+        for name in ("_meta.yaml", "01.yaml"):
+            text = (plan / name).read_text().replace('state: " "', "state: x")
+            (self.ws / PLAN_REL / name).write_text(text)
+        held = save_run_state(self.ws, state)
+        mine = self.primary / held.relative_to(self.ws)  # where the gate is run from holds it too
+        mine.parent.mkdir(parents=True)
+        shutil.copy(held, mine)
+        commit(self.ws, {"app.txt": "1\n"}, "feat: the good part")
+        commit(self.ws, {"bad.py": "bad\n"}, "feat: a part the PR drops later")
+        self.first = self.push()
+        assert "closes by a recorded proof" in self.refused()
+        self.prove("at the first head")
+
+    @property
+    def ops(self) -> Path:
+        from fr.isolation.types import load_state
+
+        state = load_state(self.primary, f"chore/ops-{Path(PLAN_REL).name}")
+        assert state is not None
+        return Path(state.worktree)
+
+    def push(self) -> str:
+        git(self.ws, "push", "-q", "--force", "-u", "origin", "feat/walk")
+        return git(self.ws, "rev-parse", "HEAD").strip()
+
+    def stage_1(self) -> None:
+        gate, _ = gate_of(self.primary, "r1", pr_forge(self.primary, "feat/walk"), Answers())
+        stage_1(gate)
+
+    def refused(self) -> str:
+        with pytest.raises(StageFailed) as caught:
+            self.stage_1()
+        return caught.value.why
+
+    def recut(self) -> str:
+        """The gate after the head moved: its first refusal, whose command is run (with
+        `--force`, which `down` asks for while the PR is not on main), and what the next run
+        then says."""
+        why = self.refused()
+        assert "was cut from" in why, why
+        (down,) = re.findall(r"`fr (isolation down [^`]+)`", why)
+        code, out = isolated_fr([*shlex.split(down), "--force"], self.primary)
+        assert code == 0, out
+        return self.refused()
+
+    def prove(self, note: str) -> Any:
+        done = invoke(self.ops, "ops", "prove", "walk-live", "--plan", PLAN_REL, "--run", "r1",
+                      "--note", note, env=OPS_ENV)  # fmt: skip
+        assert done.exit_code == 0, (done.output, done.exception)
+        return done
+
+    def passes_with_a_new_proof(self, head: str) -> None:
+        """Stage 1 takes the workspace and asks for a proof on this build; one made as asked is
+        bound to *head*, and stage 1 is done."""
+        why = self.refused()
+        assert "was cut from" not in why and "ops prove walk-live" in why, why
+        self.prove("at the new head")
+        assert f"head: {head}" in self.journal()
+        self.stage_1()
+
+    def journal(self) -> str:
+        return "".join(p.read_text() for p in (self.ops / "docs/fr/journals").rglob("*.md"))
+
+    def walks(self) -> list[str]:
+        (path,) = (self.ops / "docs/acceptance/features").glob("*.yaml")
+        rows = {r["id"]: r for r in yaml.safe_load(path.read_text())["rows"]}
+        return [w["evidence"] for w in rows["live"].get("walks") or []]
+
+
+@pytest.fixture
+def rig(tmp_path: Path, operator: None) -> Rig:
+    return Rig(tmp_path)
+
+
+def _printed(why: str, verb: str) -> int:
+    """Run the one `git -C … <verb> …` command *why* prints, as printed; its exit."""
+    (command,) = re.findall(rf"`(git -C \S+ {verb} [^`]+)`", why)
+    return subprocess.run(shlex.split(command), capture_output=True, check=False).returncode
+
+
+def _touch_the_row(rig: Rig) -> dict[str, str]:
+    """The fragment with the PR's own change of the row, which the walk's commit conflicts with."""
+    (path,) = (rig.ws / "docs/acceptance/features").glob("*.yaml")
+    text = path.read_text().replace(
+        "status: walk-owed\n", "status: walk-owed\n  notes: the PR says so\n", 1
+    )
+    assert "the PR says so" in text
+    return {path.relative_to(rig.ws).as_posix(): text}
+
+
+def _resolve(rig: Rig, side: str) -> None:
+    """Take *side* (the evidence's) of each conflicted file."""
+    files = git(rig.ops, "diff", "--name-only", "--diff-filter=U").split()
+    assert files
+    git(rig.ops, "checkout", side, "--", *files)
+    git(rig.ops, "add", *files)
+
+
+def _drop_the_bad_part(rig: Rig, files: dict[str, str]) -> str:
+    """The PR's branch rewritten without `bad.py`, *files* in its place, and force-pushed."""
+    git(rig.ws, "reset", "-q", "--hard", "HEAD~1")
+    commit(rig.ws, files, "feat: another part")
+    return rig.push()
+
+
+def _own(rig: Rig, head: str) -> list[str]:
+    return git(rig.ops, "log", "--format=%s", f"{head}..HEAD").splitlines()
+
+
+def test_a_hand_merge_of_the_new_head_is_taken_by_the_next_run(rig: Rig) -> None:
+    """p2-r15: the merge conflicts, the printed one is resolved by hand, and stage 1 goes on."""
+    commit(rig.ws, {"app.txt": "2\n", **_touch_the_row(rig)}, "feat: more")
+    head = rig.push()
+    why = rig.recut()
+    assert git(rig.ops, "status", "--porcelain").strip() == ""  # the failed merge was aborted
+    assert _printed(why, "merge") != 0
+    assert "was cut from" in rig.refused()  # not while the merge is only begun
+    _resolve(rig, "--ours")
+    git(rig.ops, "commit", "-q", "--no-edit")
+    rig.passes_with_a_new_proof(head)
+
+
+def test_a_rewritten_head_takes_only_the_ops_branchs_own_commits(rig: Rig) -> None:
+    """p2-r16: what the PR dropped is not in the workspace, and the evidence is."""
+    before = _own(rig, rig.first)
+    head = _drop_the_bad_part(rig, {"app.txt": "2\n"})
+    assert "ops prove walk-live" in rig.recut()
+    assert not (rig.ops / "bad.py").exists() and (rig.ops / "app.txt").read_text() == "2\n"
+    assert _own(rig, head)[-len(before) :] == before and rig.walks()
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_replay_that_conflicts_leaves_the_workspace_and_prints_the_rebase(rig: Rig) -> None:
+    head = _drop_the_bad_part(rig, {"app.txt": "2\n", **_touch_the_row(rig)})
+    was = git(rig.ops, "rev-parse", "HEAD")
+    why = rig.recut()
+    assert git(rig.ops, "rev-parse", "HEAD") == was
+    assert git(rig.ops, "status", "--porcelain").strip() == ""
+    assert git(rig.ops, "symbolic-ref", "--short", "HEAD").strip().startswith("chore/ops-")
+    assert _printed(why, "rebase") != 0
+    assert "was cut from" in rig.refused()  # not while the evidence is only half replayed
+    while "rebase in progress" in git(rig.ops, "status"):
+        _resolve(rig, "--theirs")
+        git(rig.ops, "-c", "core.editor=true", "rebase", "--continue")
+    assert not (rig.ops / "bad.py").exists()
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_hand_merge_of_a_rewritten_head_is_never_taken_as_it_is(rig: Rig) -> None:
+    """The head is in it, and so is the code the PR dropped: the replay takes that out."""
+    head = _drop_the_bad_part(rig, {"app.txt": "2\n"})
+    git(rig.ops, "merge", "-q", "--no-edit", head)
+    assert (rig.ops / "bad.py").exists()
+    assert "ops prove walk-live" in rig.recut()
+    assert not (rig.ops / "bad.py").exists() and rig.walks()
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_hand_rebase_that_copied_the_dropped_code_is_set_aside(rig: Rig) -> None:
+    """A plain `git rebase` copies the PR's old commits: no replay can tell them from evidence."""
+    head = _drop_the_bad_part(rig, {"app.txt": "2\n"})
+    git(rig.ops, "rebase", "-q", head)
+    assert (rig.ops / "bad.py").exists()
+    why = rig.recut()
+    was = git(rig.ops, "rev-parse", "HEAD").strip()
+    for verb in ("branch", "reset"):
+        assert _printed(why, verb) == 0
+    assert git(rig.ops, "rev-parse", "HEAD").strip() == head
+    assert was in git(rig.ops, "for-each-ref", "--format=%(objectname)", "refs/heads/")
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_workspace_with_no_recorded_cut_is_not_guessed_at(rig: Rig) -> None:
+    """Which commits are the ops branch's own cannot be told, so none is taken for evidence."""
+    from fr.ops.gate import gate_state_path
+
+    head = _drop_the_bad_part(rig, {"app.txt": "2\n"})
+    gate_state_path(rig.primary, "r1").unlink()
+    why = rig.recut()
+    for verb in ("branch", "reset"):
+        assert _printed(why, verb) == 0
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_replay_never_loses_what_a_hand_merge_resolved(rig: Rig) -> None:
+    """After the route of p2-r15 the resolution is in the merge commit alone, which a replay
+    drops: the refusal prints the commands that keep it."""
+    commit(rig.ws, {"app.txt": "2\n", **_touch_the_row(rig)}, "feat: more")
+    rig.push()
+    _printed(rig.recut(), "merge")
+    _resolve(rig, "--ours")
+    git(rig.ops, "commit", "-q", "--no-edit")
+    rig.refused()  # taken: the cut is the second head now
+    git(rig.ws, "reset", "-q", "--hard", "HEAD~2")
+    commit(rig.ws, {"app.txt": "3\n"}, "feat: rewritten")
+    head = rig.push()
+    why = rig.recut()
+    script = why[why.index("  git -C ") :].split('chore(ops): the evidence of this branch"')[0]
+    script += 'chore(ops): the evidence of this branch"'
+    if subprocess.run(["bash", "-c", script], capture_output=True, check=False).returncode:
+        _resolve(rig, "--ours")
+        git(rig.ops, "commit", "-q", "--no-edit")
+        assert subprocess.run(["bash", "-c", script], check=False).returncode == 0
+    assert not (rig.ops / "bad.py").exists() and rig.walks()
+    rig.passes_with_a_new_proof(head)

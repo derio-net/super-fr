@@ -339,26 +339,11 @@ def test_a_workspace_left_on_an_older_head_is_brought_to_the_new_one(
     import shlex
     import subprocess
 
+    from fr.commands.ops_gate_cmd import OpsWorkspace
     from fr.ops.binding import pr_head
     from fr.ops.gate import StageFailed
 
     from tests.unit.settings_repo import git, make_repo
-
-    class Tree:
-        def __init__(self, path: Path) -> None:
-            self.path = path
-
-        def head(self) -> str:
-            return git(self.path, "rev-parse", "HEAD").strip()
-
-        def is_ancestor(self, sha: str) -> bool:
-            done = subprocess.run(["git", "-C", str(self.path), "merge-base", "--is-ancestor",
-                                   sha, "HEAD"], check=False)  # fmt: skip
-            return done.returncode == 0
-
-        def merge_commit(self, sha: str, message: str) -> str:
-            git(self.path, "merge", "-q", "--no-edit", "-m", message, sha)
-            return self.head()
 
     (tmp_path / "r").mkdir()
     root = make_repo(tmp_path / "r")
@@ -366,6 +351,7 @@ def test_a_workspace_left_on_an_older_head_is_brought_to_the_new_one(
     (root / "a.txt").write_text("1\n")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "h1")
+    h1 = git(root, "rev-parse", "HEAD").strip()
     git(root, "checkout", "-q", "-b", "chore/ops-p")
     (root / "evidence.md").write_text("proof\n")
     git(root, "add", "-A")
@@ -377,15 +363,16 @@ def test_a_workspace_left_on_an_older_head_is_brought_to_the_new_one(
     git(root, "push", "-q", "origin", "feat/x")
     git(root, "checkout", "-q", "chore/ops-p")
     gate, *_ = _gate(rows_root)
+    gate.state.set_cut(h1)
     (root / "a.txt").write_text("uncommitted\n")  # the merge cannot go through
     with pytest.raises(StageFailed) as caught:
-        gate_mod._hold_head(gate, Tree(root), h2)  # type: ignore[arg-type]
+        gate_mod._hold_head(gate, OpsWorkspace(root), h2)
     (command,) = re.findall(r"`(git -C \S+ merge --no-edit \S+)`", caught.value.why)
     git(root, "stash", "-q")  # "commit or stash what is uncommitted there"
     subprocess.run(shlex.split(command), check=True, capture_output=True)
     assert pr_head(root, "feat/x") == h2 and (root / "evidence.md").exists()
     git(root, "reset", "-q", "--hard", "HEAD~1")  # back on h1 + evidence
-    gate_mod._hold_head(gate, Tree(root), h2)  # type: ignore[arg-type]
+    gate_mod._hold_head(gate, OpsWorkspace(root), h2)
     assert pr_head(root, "feat/x") == h2 and (root / "evidence.md").exists()
 
 

@@ -900,8 +900,9 @@ suite, merge the stored durations of a green CI run's shards instead (each uploa
 carries `-m "not scenario"`: the `scenario` marker (every test of
 `tests/integration/test_install_sh.py`, every test of
 `tests/integration/test_scenarios.py` but its cheap
-`test_every_scenario_script_has_a_test_here` tripwire, and the slow drift test of
-`tests/unit/test_ops_pre_unit_quiet.py`) is deselected from a plain
+`test_every_scenario_script_has_a_test_here` tripwire, the slow drift test of
+`tests/unit/test_ops_pre_unit_quiet.py` and the rarer routes of
+`tests/unit/test_ops_moved_head.py`) is deselected from a plain
 local run. `-m ""` runs the whole suite. CI's `collect` and `test` jobs replace
 `addopts`, so they run every test;
 `tests/unit/test_scenario_tier_commands.py` pins each command line. `--fr-scope

@@ -216,6 +216,18 @@ class OpsTree(Protocol):
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
         ...
 
+    def follows(self, head: str, cut: str) -> bool:
+        """Whether PR head *head* only added to *cut* (which is its ancestor): false once the
+        PR's branch was rewritten."""
+        ...
+
+    def holds(self, head: str, cut: str | None) -> bool:
+        """Whether the ops branch is PR head *head* and nothing else but its own commits since
+        *cut*, the head it was cut from: none of the PR's earlier commits, nor a copy of one,
+        that *head* no longer has. With no *cut* only *head* itself is that. False while a merge
+        or a rebase is unfinished."""
+        ...
+
     def in_default(self, sha: str, default: str) -> bool:
         """Whether *sha* is in the history of `origin/<default>`: a commit the default branch
         already holds, which no push of this run added."""
@@ -1634,6 +1646,9 @@ def stage_1(gate: Gate) -> None:
         base = head
     reused = gate.host.workspace(t.ops_branch)
     cut = gate.state.cut()
+    if reused is not None and not merged and cut != head and reused.holds(head, cut):
+        gate.state.set_cut(head)  # brought to it by hand, as `_hold_head` asked
+        cut = head
     if reused is not None and not merged and cut != head:  # p4-r5: exactly the PR head
         raise StageFailed(
             f"the ops workspace {t.ops_branch} was cut from {cut or 'unknown'}, "
@@ -1687,25 +1702,66 @@ def stage_1(gate: Gate) -> None:
 
 
 def _hold_head(gate: Gate, tree: OpsTree, head: str) -> None:
-    """Make sure the ops workspace holds PR head *head* before it is recorded as cut from it:
-    a proof made there is bound to the merge base with the feature's branch. A workspace left
-    on an older head is brought to it by a merge commit, which keeps every evidence commit; a
-    merge that does not go through refuses, naming the merge to make by hand. Nothing is
-    pushed and nothing is reset."""
-    if tree.head() == head or tree.is_ancestor(head):
+    """Make sure the ops workspace is PR head *head* and its own evidence commits, before it is
+    recorded as cut from it: a proof made there is bound to the merge base with the feature's
+    branch. A workspace left on an earlier head is brought to it: by a merge commit when the PR
+    only added commits, by a replay of the ops branch's own commits when the PR was rewritten, so
+    no code the PR dropped stays. What does not go through is undone and refused, naming the
+    commands to run by hand. Nothing is pushed, and no evidence commit is lost."""
+    from fr.triage.gitseam import HandMergeError
+
+    cut = gate.state.cut() or gate.state.head()
+    if tree.holds(head, cut):
         return
     t = gate.target
+    at = f"git -C {shlex.quote(str(tree.path))}"
+    if cut is None and tree.follows(head, tree.head()):
+        cut = tree.head()  # it has no commit of its own
+    if cut is None:
+        raise _set_aside(gate, tree, head, "which head it was cut from is not recorded")
+    adds = tree.follows(head, cut)
     try:
-        tree.merge_commit(head, f"chore(ops): bring {t.ops_branch} to PR #{t.pr}'s head")
+        if adds:
+            tree.merge_commit(head, f"chore(ops): bring {t.ops_branch} to PR #{t.pr}'s head")
+        else:
+            tree.rebase_onto(head, cut)
+    except HandMergeError as exc:
+        raise StageFailed(
+            f"PR #{t.pr} was rewritten and the evidence commits of {t.ops_branch} cannot be "
+            f"replayed onto its head {head[:12]}: {exc}\nThen `fr ops gate {t.rerun}`",
+            code=2,
+        ) from exc
     except Exception as exc:  # noqa: BLE001 — git's own words
+        by_hand = (
+            f"`{at} merge --no-edit {head}`, resolve and commit any conflict"
+            if adds
+            else f"`{at} rebase --reapply-cherry-picks --no-rebase-merges --onto={head} {cut}`, "
+            "resolve any conflict and continue the rebase to its end"
+        )
         raise StageFailed(
             f"the ops workspace {t.ops_branch} was left on an earlier head and does not hold PR "
             f"#{t.pr}'s head {head[:12]} ({exc}); its evidence commits are kept and nothing "
             f"was pushed. Bring it to the head by hand: commit or stash what is uncommitted "
-            f"there, `git -C {tree.path} merge --no-edit {head}`, resolve any conflict, then "
-            f"`fr ops gate {t.rerun}`",
+            f"there, {by_hand}, then `fr ops gate {t.rerun}`",
             code=2,
         ) from exc
+    if not tree.holds(head, cut):
+        raise _set_aside(gate, tree, head, "it still has commits of the PR that the head dropped")
+
+
+def _set_aside(gate: Gate, tree: OpsTree, head: str, why: str) -> StageFailed:
+    """The refusal of a workspace whose own commits cannot be told from the PR's: they are kept
+    on a branch of their own, and the workspace starts again from *head*."""
+    t = gate.target
+    at = f"git -C {shlex.quote(str(tree.path))}"
+    kept = f"{t.ops_branch}-kept-{tree.head()[:12]}"
+    return StageFailed(
+        f"the ops workspace {t.ops_branch} does not hold just PR #{t.pr}'s head {head[:12]} and "
+        f"its own evidence ({why}). Keep its commits on a branch of their own, `{at} branch "
+        f"{kept}`, start again from the head, `{at} reset --keep {head}`, then "
+        f"`fr ops gate {t.rerun}`. What was proven is then recorded again",
+        code=2,
+    )
 
 
 def _checks_green(gate: Gate) -> None:
