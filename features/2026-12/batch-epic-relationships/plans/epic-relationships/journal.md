@@ -168,3 +168,44 @@ The rule predates this change and covers all epic tables; changing it can refuse
 ### p1-r11-resolved · finding [fixed] · resolves p1-r11: A binding row whose From is a well-formed id the chart lacks (S9) holds no child at run start, while docs/epics.md now says a From that names no child holds every child (phase 1)
 
 61a2854981: a From that is no child of the chart holds every child; tested.
+
+<!-- fr:journal kind=decision scope=plan id=index-relationships-text created=2026-12-30T01:50:48+00:00 phase=2 -->
+### index-relationships-text · decision · How a disclosed row reads in the index, and the count of the rest (phase 2)
+
+A disclosed row prints `- L<n> · [S<n> ]<kind> <target>[ · prerequisite|suggestion]: <why>`,
+the target being `#<parent>`, `S<n> of #<parent> (#<issue>|no issue yet)` or a related
+`#<n>`. The rows to charts with no parent issue are one line:
+`- <n> relationship(s) to charts with no issue[, <k> of them a prerequisite|prerequisites]`.
+`LinkData` holds the fields both the text and the machine line are built from.
+
+<!-- fr:journal kind=decision scope=plan id=index-behind-current-version created=2026-12-30T01:50:48+00:00 phase=2 -->
+### index-behind-current-version · decision · index-behind of the current chart names no commit; `Behind` replaces the revision string (phase 2)
+
+`Source.superseded` returns `Behind(commit)` for an older saved chart and `Behind()` when
+the chart today renders the block with the numbers it recorded. `check` says "the index
+holds an older issue number of a related chart", the preview "(it holds ...)". The
+refusal to refresh an uncommitted chart under repo applies only to an older saved chart,
+the case it was written for.
+
+<!-- fr:journal kind=decision scope=plan id=index-links-facts-form created=2026-12-30T01:50:48+00:00 phase=2 -->
+### index-links-facts-form · decision · `index_data(..., facts=True)` accepts an empty `links`; the facts are built from `IndexData.payload()` (phase 2)
+
+`EpicIndex` always dumps `links` (with `from` by alias), so its validator passes
+`facts=True`. Collection now builds `EpicIndex` from `IndexData.payload()`, the same
+dict the machine line is rendered from, instead of `asdict` (which would carry the
+Python field names). `binding` is `StrictBool` in the facts model, as in a block.
+
+<!-- fr:journal kind=discovery scope=plan id=recording-forge-shared created=2026-12-30T01:50:48+00:00 phase=2 -->
+### recording-forge-shared · discovery · The scenario's recording forge is shared by epics and epic-links (phase 2)
+
+`tests/scenarios/fixtures/epics/recording_forge.py` holds the store `publish.py` defined
+inline; `links.py` (the forge half of epic-links) seeds the children that exist before
+the chart is published. A created issue takes the next number above the highest.
+
+<!-- fr:journal kind=lens scope=plan id=lens-security-1 created=2026-12-30T01:50:48+00:00 phase=2 lens=security step=implement-phase -->
+### lens-security-1 · lens · The published index must name no chart without a parent issue, in text or machine line (phase 2)
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-30T01:50:48+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+links.recorded was written as the one place that accepts a recorded disclosure, and Source.superseded applies it to the current version and every saved one through one inner function; nothing was left to fold.
