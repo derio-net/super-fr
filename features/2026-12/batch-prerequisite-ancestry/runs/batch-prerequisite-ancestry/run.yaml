@@ -231,7 +231,52 @@ steps:
           returned: '2026-12-30T12:44:34+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-30T12:44:48+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-30T12:44:48+00:00'
+          ticket:
+            id: a21268e362a21d802b6b6f1292ec2c37e225f2674c758902663c4426a2c56cc6
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-prerequisite-ancestry
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-prerequisite-ancestry
+              plan: plan:2026-12-batch-prerequisite-ancestry--prerequisite-ancestry
+            effect: command
+            inputs:
+              spec: 4cc70d38e585ae114a227e1912c5f5746cae277ffc9fac05a20724d40176a37f
+              plan: d0ec34c3679c693da9a6ab5b8ce9e3dc169eb1d30c226f20b650c1fba9e5cf63
+            product_head: c30b4bf57bb2da2777fc75da1e68f03caa66b195
+            code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
+            changes: []
+            predecessor: 67ead55d39b2798f0a608b2347ba410243442218c2aa85c2fb0f8279005deeb7
+            revision: 3f2d12039aa5a306bcc6f942294cf2bcdeb2cbb6ad4daaaf4ee5d909d5e6a1e4
+            transitions: []
   implement:
     state: pending
     members:
