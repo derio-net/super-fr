@@ -1560,3 +1560,102 @@ def test_a_quiet_chart_with_relationships_publishes_to_nothing_left_to_do(
     assert "- L1 · S2 needs S1 of #9 (no issue yet) · suggestion: Reads its contract." in body
     assert "nothing to change" in invoke(*PUBLISH)
     invoke("check", "demo")
+
+
+ROWS = "| S1 | first | | | The first. |\n| S2 | second | | S1 | The second. |\n"
+BARE = EPIC.replace(ROWS, "")
+PARENT_ONLY = ("publish", "demo", "--parent-only")
+
+
+@pytest.fixture
+def bare(repo: Path) -> Path:
+    write_epic(repo, text=BARE)
+    git(repo, "commit", "-qam", "no sub-features yet")
+    return repo
+
+
+def _creates(forge: FakeGhClient) -> int:
+    return sum(op == "create_issue" for op, _ in forge.calls)
+
+
+def test_parent_only_previews_then_creates_one_parent_with_an_empty_index(
+    bare: Path, forge: FakeGhClient
+) -> None:
+    preview = invoke(*PARENT_ONLY)
+    assert "create parent issue" in preview and "initialize parent index" in preview
+    assert not forge.attempted_mutations and (bare / REL).read_text() == BARE
+    invoke(*PARENT_ONLY, "--yes")
+    epic = parse_epic((bare / REL).read_text())
+    assert epic.issue == str(PARENT) and not epic.sub_features
+    assert len(forge.issues) == 1
+    block = find_index(forge.issues[REPO, 1].body, "demo")
+    assert block is not None and block.data.sub_features == ()
+    invoke("check", "demo")
+    mutations = forge.attempted_mutations
+    assert "nothing to change" in invoke(*PARENT_ONLY, "--yes")
+    assert forge.attempted_mutations == mutations
+
+
+@pytest.mark.parametrize("yes", [False, True])
+def test_parent_only_refuses_a_chart_with_a_child_before_any_forge_write(
+    repo: Path, forge: FakeGhClient, yes: bool
+) -> None:
+    message = invoke(*PARENT_ONLY, *(("--yes",) if yes else ()), code=2)
+    assert "--parent-only" in message and "S1, S2" in message
+    assert not forge.attempted_mutations and (repo / REL).read_text() == EPIC
+
+
+def test_a_child_added_after_the_preview_stops_the_parent_only_approval(
+    bare: Path, forge: FakeGhClient
+) -> None:
+    assert "create parent issue" in invoke(*PARENT_ONLY)
+    write_epic(bare, text=EPIC)
+    git(bare, "commit", "-qam", "split")
+    assert "--parent-only" in invoke(*PARENT_ONLY, "--yes", code=2)
+    assert not forge.attempted_mutations and parse_epic((bare / REL).read_text()).issue is None
+
+
+def test_parent_only_is_still_refused_under_stealth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> None:
+    fixture = placed(paths.STEALTH, tmp_path)
+    base = commit_placement(fixture, {paths.epic_write_root(fixture.root) / EPIC_REL: BARE})
+    enter(fixture.root, monkeypatch)
+    assert "stealth" in invoke(*PARENT_ONLY, "--yes", code=2)
+    assert not forge.calls and fixture.tip() == base
+
+
+def test_an_interrupted_parent_only_creation_is_recovered_by_its_marker(
+    bare: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    create = forge.create_issue
+
+    def lost(*args: Any, **kwargs: Any) -> str:
+        create(*args, **kwargs)
+        raise FakeGhError("response lost")
+
+    monkeypatch.setattr(forge, "create_issue", lost)
+    assert "uncertain create of parent" in invoke(*PARENT_ONLY, "--yes", code=2)
+    monkeypatch.setattr(forge, "create_issue", create)
+    assert "recover parent" in invoke(*PARENT_ONLY)
+    invoke(*PARENT_ONLY, "--yes")
+    assert parse_epic((bare / REL).read_text()).issue == str(PARENT)
+    assert len(forge.issues) == 1 and _creates(forge) == 1
+
+
+def test_after_the_split_the_ordinary_publication_keeps_the_parent(
+    bare: Path, forge: FakeGhClient
+) -> None:
+    invoke(*PARENT_ONLY, "--yes")
+    published = (bare / REL).read_text()
+    head = "|----|------|-------|-------|--------|\n"
+    write_epic(bare, text=published.replace(head, head + ROWS, 1))
+    git(bare, "commit", "-qam", "split")
+    preview = invoke("publish", "demo")
+    assert "create parent issue" not in preview and "create S1 issue" in preview
+    invoke(*PUBLISH)
+    epic = parse_epic((bare / REL).read_text())
+    assert epic.issue == str(PARENT) and [s.issue for s in epic.sub_features] == ["#2", "#3"]
+    assert all(forge.issues[REPO, n].parent == PARENT for n in (2, 3))
+    assert _creates(forge) == 3
+    invoke("check", "demo")

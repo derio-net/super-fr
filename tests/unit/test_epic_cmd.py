@@ -184,6 +184,14 @@ def test_status_offline_prints_a_dash_for_the_issue_state(repo: Path) -> None:
     assert result.exit_code == 0, result.output
     rows = [ln.split() for ln in result.output.splitlines() if ln.startswith("S")]
     assert [r[:3] for r in rows] == [["S1", "first", "—"], ["S2", "second", "no"]]
+    assert "awaiting design" not in result.output
+
+
+def test_status_of_a_chart_with_no_child_says_awaiting_design(repo: Path) -> None:
+    assert _invoke("create", "demo").exit_code == 0
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    assert "no sub-features yet: awaiting design" in result.output
 
 
 @pytest.mark.parametrize(

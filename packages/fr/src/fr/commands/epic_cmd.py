@@ -39,7 +39,7 @@ from fr.epic.intake import (
 )
 from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, OfflineIssues
-from fr.epic.status import NO_STATE, status
+from fr.epic.status import NO_STATE, SubStatus, status
 from fr.git import default_branch_answer
 from fr.settings import SettingsError
 
@@ -104,10 +104,24 @@ def publish_cmd(
         bool,
         typer.Option("--yes", help="Create issues, commit their IDs, link and update the index."),
     ] = False,
+    parent_only: Annotated[
+        bool,
+        typer.Option(
+            "--parent-only",
+            help="Publish only the tracking parent; refuse a chart that has a sub-feature.",
+        ),
+    ] = False,
 ) -> None:
     """Preview issue creation, links and index updates; publish only with --yes."""
     try:
-        publish.publish(resolve_repo_root(), slug, _make_gh_client, yes=yes, report=typer.echo)
+        publish.publish(
+            resolve_repo_root(),
+            slug,
+            _make_gh_client,
+            yes=yes,
+            report=typer.echo,
+            parent_only=parent_only,
+        )
     except publish.ERRORS as e:
         _die(str(e))
 
@@ -295,21 +309,12 @@ def status_cmd(
         _die(str(e))
     if shut is not None:
         typer.echo(f"fr epic status: {slug} is closed ({shut})")
-    done = "(closed out)" if outside_repo(root) is not None else "(archived)"
-    table = [("ID", "Slug", "Issue", "Spec", "Plan", "Run")] + [
-        (
-            r.id,
-            r.slug,
-            r.issue,
-            (f"{r.spec} {done}" if r.archived else r.spec) or NO_STATE,
-            r.plan or NO_STATE,
-            r.run or NO_STATE,
+    if found.rows:
+        _status_table(
+            found.rows, "(closed out)" if outside_repo(root) is not None else "(archived)"
         )
-        for r in found.rows
-    ]
-    widths = [max(len(row[i]) for row in table) for i in range(6)]
-    for row in table:
-        typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
+    else:
+        typer.echo("no sub-features yet: awaiting design")
     for run in found.unreadable:
         typer.echo(
             f"fr epic status: cannot read run {run}; a sub-feature shown without a run may have "
@@ -322,6 +327,23 @@ def status_cmd(
             "have this one",
             err=True,
         )
+
+
+def _status_table(rows: list[SubStatus], done: str) -> None:
+    table = [("ID", "Slug", "Issue", "Spec", "Plan", "Run")] + [
+        (
+            r.id,
+            r.slug,
+            r.issue,
+            (f"{r.spec} {done}" if r.archived else r.spec) or NO_STATE,
+            r.plan or NO_STATE,
+            r.run or NO_STATE,
+        )
+        for r in rows
+    ]
+    widths = [max(len(row[i]) for row in table) for i in range(6)]
+    for row in table:
+        typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
 
 
 @epic_app.command("edit")

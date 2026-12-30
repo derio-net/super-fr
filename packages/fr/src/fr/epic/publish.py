@@ -729,14 +729,34 @@ def _apply(source: Source, forge: Forge, plan: PublicationPlan, report: Report) 
         raise EpicError("publication verification failed; reconcile the index and links, retry")
 
 
+def _parent_alone(source: Source) -> None:
+    """Refuse a chart with a child, on every invocation: an approval of a parent alone can
+    never create a child issue, also when one was added after the preview."""
+    if children := [sf.id for sf in source.epic.sub_features]:
+        raise EpicError(
+            f"--parent-only refuses {source.slug}: it has sub-features ({', '.join(children)}); "
+            f"preview `fr epic publish {source.slug}` to publish the parent and its children"
+        )
+
+
 def publish(
-    root: Path, slug: str, client: Callable[[], GhClient], *, yes: bool, report: Report
+    root: Path,
+    slug: str,
+    client: Callable[[], GhClient],
+    *,
+    yes: bool,
+    report: Report,
+    parent_only: bool = False,
 ) -> None:
+    """*parent_only*: publish the tracking parent of a chart with no child, and refuse one
+    that has any (spec 2026-12-batch-epic-relationships R14)."""
     if paths.outside_repo(root) == paths.STEALTH:
         raise EpicError("placement stealth: refusing epic publication")
     require_forge(root, "issues")
     adapter = client()
     source = Source.read(root, slug, lambda: adapter, online=True, publishing=True)
+    if parent_only:
+        _parent_alone(source)
     source.validate()
     find_index(source.render(), slug)  # The generated payload must pass the reader before writes.
     forge = Forge(adapter, source)
