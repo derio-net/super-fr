@@ -422,3 +422,40 @@ def test_a_proven_adoption_records_its_landings_and_a_rerun_keeps_one_record(
     code, out = _adopt(tmp_path, *_main_args("--yes", "--no-hold"))
     assert code == 0, out
     assert required(clone, NEW) == (Landing(sha, "pre"),)
+
+
+def test_a_waived_landing_alone_leaves_the_record_on_the_default_branch(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r2: every prerequisite waived and the branch's record naming one: adopting from the
+    default branch takes it out, so `fr isolation up` does not refuse."""
+    from fr.isolation.requires import Landing, record, required
+    from fr.triage.prerequisites import StartProof
+
+    tmp_path, gh, runner, clone = world
+    sha = _git(clone, "rev-parse", "origin/main")
+    record(clone, NEW, [Landing(sha, "pre")])
+    proof = StartProof("lifecycle", NEW, True, waived=("pre",), dropped=(Landing(sha, "pre"),))
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: proof)
+    code, out = _adopt(tmp_path, *_main_args("--yes", "--no-hold"))
+    assert code == 0, out
+    assert required(clone, NEW) == ()
+
+
+def test_the_record_is_written_before_the_workspace_is_entered(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r6: a stop at the enter step finds the record already written."""
+    from fr.isolation.requires import Landing, required
+
+    tmp_path, gh, runner, clone = world
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: _proof(clone))
+
+    def stop(root: Path, branch: str) -> Path:
+        raise IsolationError("stopped at the enter step")
+
+    monkeypatch.setattr(batch_adopt, "enter_workspace", stop)
+    code, out = _adopt(tmp_path, *_main_args("--yes", "--no-hold"))
+    assert code == 1, out
+    assert "stopped at the enter step" in out
+    assert required(clone, NEW) == (Landing(_git(clone, "rev-parse", "origin/main"), "pre"),)

@@ -871,3 +871,21 @@ def test_the_landings_are_recorded_after_the_rename_and_again_on_a_rerun(
     code, out = _adopt(tmp_path, *_args("--yes"))
     assert code == 0, out
     assert recorded == [(True, []), (True, [])] and checkout.published == [NEW]
+
+
+def test_a_waived_landing_alone_still_runs_the_record_step(
+    world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r2: every prerequisite waived, one landing still in the record: the step that takes
+    it out runs."""
+    from fr.isolation.requires import Landing
+    from fr.triage.prerequisites import StartProof
+
+    tmp_path, gh, runner, checkout, rename = world
+    calls: list[Any] = []
+    proof = StartProof("lifecycle", NEW, True, waived=("pre",), dropped=(Landing("a" * 40, "pre"),))
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: proof)
+    monkeypatch.setattr(batch_adopt, "ensure_start", lambda p, c, again: calls.append(p) or p)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 0, out
+    assert calls == [proof]

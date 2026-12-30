@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fr.gh import GhError
+from fr.ghclient import UnsupportedForgeOperation
 from fr.triage.approval import DriverVerdicts
 from fr.triage.board_reads import read_board
 from fr.triage.kanban import build_board
@@ -158,3 +159,74 @@ def test_a_waived_left_scope_prerequisite_needs_no_clone(tmp_path: Path) -> None
     facts = facts.model_copy(update={"issues": [i for i in facts.issues if i.number != 9]})
     proof = _reads(o, _client(landing), judgements, facts).proofs["w"]
     assert proof.hold is None and proof.waived == ("gone",)
+
+
+# --------------------------------------------- forges that cannot answer (Phase 2 check p2-r1)
+
+
+def _landed(tmp_path: Path) -> tuple[Origin, str]:
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    return o, landing
+
+
+def test_a_forge_that_cannot_list_comments_holds_the_dependent_and_says_how_out(
+    tmp_path: Path,
+) -> None:
+    """p2-r1: GitLab and Gitea cannot list a PR's comments, so the typed obligations are never
+    read: the dependent waits, as the driver's own read has it, and the page says so plainly,
+    with the one way out that works (a waiver does not lift it). The page never raises."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+
+    def unsupported(repo: str, number: int) -> Any:
+        raise UnsupportedForgeOperation("list_issue_comments", "gitea")
+
+    client.list_issue_comments = unsupported  # type: ignore[method-assign]
+    proof = _reads(o, client, judgements, facts).proofs["dep"]
+    assert proof.gate is not None and proof.gate[0] == "waiting"
+    text = proof.reason or ""
+    assert "cannot list a PR's comments" in text and "fr triage batch edit dep --no-after" in text
+    assert "fr triage batch waive" not in text
+
+
+def test_a_forge_whose_pr_view_is_unsupported_is_an_unread_landing(tmp_path: Path) -> None:
+    """p2-r1: the merged PR's view raising `UnsupportedForgeOperation` is a hold, never a
+    raise out of the page."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+
+    def unsupported(repo: str, number: int) -> Any:
+        raise UnsupportedForgeOperation("pr_view", "gitea")
+
+    client.pr_view = unsupported  # type: ignore[method-assign]
+    hold = _reads(o, client, judgements, facts).proofs["dep"].hold
+    assert hold is not None and hold.kind == "landing-unread" and "gitea" in hold.found
+
+
+def test_a_forge_client_that_cannot_be_built_is_an_unread_answer(tmp_path: Path) -> None:
+    """p2-r1: whatever building the repository's client raises, the page holds the dependent
+    and is written."""
+    o, _ = _landed(tmp_path)
+    facts, judgements = _world()
+
+    def no_client(repo: str) -> Any:
+        raise ValueError("no forge adapter for this host")
+
+    proof = read_board(facts, judgements, no_client, lambda repo: o.clone).proofs["dep"]
+    assert proof.reason is not None and proof.gate is not None
+
+
+def test_the_driver_pages_reuse_the_obligations_the_pass_read(tmp_path: Path) -> None:
+    """p2-r5: with the pass's answer for `pre` kept, a render lists no comments of its PR."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+    told = DriverVerdicts()
+    told.obligations["pre"] = ""
+    proof = read_board(facts, judgements, lambda r: client, lambda r: o.clone, told=told)
+    assert proof.proofs["dep"].reason is None
+    assert [n for n, _ in client.calls if n == "list_issue_comments"] == []

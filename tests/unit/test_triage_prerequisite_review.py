@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 import yaml
 from fr.cli import app
-from fr.commands import triage_batch_cmd
+from fr.commands import triage_batch_cmd, triage_waive_cmd
 from fr.gh import GhError
 from fr.isolation import requires
 from fr.isolation.requires import Landing, record, required
@@ -264,3 +264,25 @@ def test_a_proposed_batch_whose_branch_is_on_origin_is_held_not_refused(tmp_path
     assert "fr triage batch adopt b --tab <tab> --branch feat/batch-b" in text
     assert "fr triage batch cancel b" in text
     assert "push" not in text and "delete" not in text and "branch -D" not in text
+
+
+def test_a_waiver_is_stamped_no_earlier_than_the_prerequisites_last_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r3: the prerequisite's cancel was stamped by a clock ahead of this one: the waiver
+    takes that time, so it counts as soon as it is printed."""
+    client = FakeGhClient()
+    for n in (1, 2):
+        client.add_issue(REPO, n)
+    monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: client)
+    monkeypatch.setattr(
+        triage_waive_cmd, "_now", lambda: datetime.fromisoformat("2026-12-29T12:00:00+00:00")
+    )
+    a = _cancelled("a", 1, at="2026-12-29T12:00:05Z")  # five seconds ahead of the waiver's clock
+    b = batch("b", 2, after=["a"])
+    state = _state(tmp_path, a, b)
+    scope = ("--org", "example-org", "--dir", str(state))
+    result = _run(f"fr triage batch waive b --after a --reason skew {shlex.join(scope)}")
+    assert result.exit_code == 0, result.output
+    [after] = [x for x in load_judgements(state / "judgements.yaml").batches if x.id == "b"]
+    assert dependency_state(after, "a", [a, after], facts(open_=(1, 2))) == "satisfied"

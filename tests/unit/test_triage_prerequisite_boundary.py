@@ -17,12 +17,13 @@ from typing import Any
 
 import pytest
 from fr.commands import triage_batch_cmd
+from fr.ghclient import UnsupportedForgeOperation
 from fr.isolation.requires import Landing, record
 from fr.triage import prerequisites
 from fr.triage.batch_drive import drive_pass
 from fr.triage.gitseam import Checkout
 from fr.triage.model import Batch, Facts, Issue, Judgements, PullRequest
-from fr.triage.prerequisites import adopt_proof
+from fr.triage.prerequisites import adopt_proof, dependency_gate
 from fr.triage.views import drive_snapshot
 
 from tests.unit.test_triage_batch_drive_restart import RestartingRunner
@@ -199,3 +200,32 @@ def test_adopt_asks_the_rule_the_pass_asks(tmp_path: Path) -> None:
     proof = adopt_proof(batches[1], batches, f, Checkout(o.clone), REPO, forge, at=None, scope=())
     assert proof is not None and proof.gate is not None
     assert proof.gate[0] == "waiting" and "post-merge ops" in (proof.reason or "")
+
+
+def test_adopt_reads_an_unsupported_comment_list_as_unread(tmp_path: Path) -> None:
+    """p2-r1: `adopt_proof` on a forge that cannot list comments refuses with the plain
+    reason and the way out; it never raises."""
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    forge = Forge()
+    forge.merged(REPO, 10, landing)
+
+    def unsupported(repo: str, number: int) -> Any:
+        raise UnsupportedForgeOperation("list_issue_comments", "gitlab")
+
+    forge.list_issue_comments = unsupported  # type: ignore[method-assign]
+    f = facts((REPO, 10, "pre"), open_=(2,))
+    batches = [merged("pre", 10), batch("dep", 2, after=["pre"])]
+    proof = adopt_proof(batches[1], batches, f, Checkout(o.clone), REPO, forge, at=None, scope=())
+    assert proof is not None and proof.gate is not None and proof.gate[0] == "waiting"
+    assert "cannot list a PR's comments" in (proof.reason or "")
+
+
+def test_the_gate_reason_is_clean_where_it_is_made() -> None:
+    """p2-r4: a malformed gate label's control characters never reach the gate's reason."""
+    pre, dep = merged("pre", 1), batch("dep", 2, after=["pre"])
+    label = "gate:Ops-Post@\x1b[31m\u202e"
+    gate = dependency_gate(dep, {"pre": pre, "dep": dep}, {"pre": "merged"},
+                           {"pre": (label,)}, {"pre": ""})  # fmt: skip
+    assert gate is not None and gate[0] == "waiting" and "Ops-Post" in gate[1]
+    assert "\x1b" not in gate[1] and "\u202e" not in gate[1]
