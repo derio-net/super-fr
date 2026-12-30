@@ -867,8 +867,10 @@ steps:
           lenses: docs-accuracy=24:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9;errors=23:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7;security=22:l-security-r1;tests=29:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
           fix_checks: 1:FixCheckLens:e6a8f0f8f776..3f9a3561165f;2:FixCheckLens2:3f9a3561165f..2bdd8343dfec
   deliver:
-    state: running
-    at: '2026-12-30T04:42:40+00:00'
+    state: done
+    at: '2026-12-30T06:14:15+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2338
     units:
       step/deliver:
         attempts:
@@ -976,8 +978,19 @@ steps:
             predecessor: b3149e02d55a838de73030f664cf0d4463ed08b4841e94f0c7a6c8ade5ad4d6e
             revision: 82cd43fa48b8e56751595556cb3045cf2ce0f3ed5e3cbee4aaa97a32d9348265
             transitions: []
+            receipt: d9b51e27ecb30389aba5c2b3d1ea22d8ff8b4436f7f1b2426ccfdc486409b7d4
+            results: {}
           harness: omp
           session: c0c98586-864d-4f10-897f-5e5112a576e0
+          returned: '2026-12-30T06:08:49+00:00'
+          outcome: done
+        evidence:
+          tests: ci:346d4b5fa83430295a2608aba1c86d7d6a42e5b3+ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf;proof=ec6493cc2d391b0d3889f085a05f4c91956a9a7a.9d8daf7527303b4bded85315fb0efa7840179d22c6b6c4c39fd93c648dc4c0c9;tree=6922b45a3ee79dbc44690b706235702a403321dfd15d2246ed4c3c77c2c62a22
+          walk: 20261230T055840Z.log@d1a6b535d2bf
+          proportionality: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf:558e4fc9e025d480469c38179aaa533cf87f46c60375a2ebfe8d6d49fc299931
+          docs: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf:f9b8a4f66014fc0009ddf953b31cb9bbceb3370dbd29cc5182e9a6c392ba8fe4
+          visual: none
+          settle: managed
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
