@@ -795,3 +795,8 @@ the fixture has three snapshots with the newest in the middle, plus a no-snapsho
 ### p2-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2343] · resolves p2-r5: Overview's links to finished waves name history-wave-panel-<n>, an id the History page does not have (phase 2)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2343.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved-2 created=2026-12-30T05:07:55+00:00 phase=2 state=open resolves=p2-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2344 -->
+### p2-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2344] · resolves p2-r6: At phone width the Next up tags break in the middle and split their borders (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2344.
