@@ -267,3 +267,45 @@ def test_a_script_that_acts_or_cannot_be_read_is_not(script: str) -> None:
     from fr.ops.lint import script_print_only
 
     assert not script_print_only(script)
+
+
+# --- the reader of a command's chain (p1-r7, p1-r17, p1-r20, p1-r21) -------------------------
+
+FR = ["fr", "ops"]
+KX = ["kubectl", "x"]
+
+
+@pytest.mark.parametrize(
+    ("command", "heads"),
+    [
+        ("fr ops status && kubectl x", [FR, KX]),
+        ("fr ops status; kubectl x", [FR, KX]),
+        ("fr ops status | kubectl x", [FR, KX]),
+        ("fr ops gate --run <id>; kubectl x", [FR, KX]),
+        ("fr ops gate --run <id>&& kubectl x", [FR, KX]),
+        ("fr ops gate --run <id>| kubectl x", [FR, KX]),
+        ("(fr ops gate --run <id>); kubectl x", [FR, KX]),
+        ("(fr ops gate --run <id>)&& kubectl x", [FR, KX]),
+        ("fr ops gate --run <my id>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <my id>& kubectl x", [FR, KX]),
+        ("fr ops done x < in >&2", [FR]),
+        ("fr ops done x < in >| out", [FR]),
+        ("fr ops status 2>&1", [FR]),
+        ("fr ops status &>f", [FR]),
+        ("fr ops status >>f", [FR]),
+        ("fr ops apply $(kubectl x) --yes", [FR, KX]),
+        ("fr ops apply `kubectl x` --yes", [FR, KX]),
+        ("fr ops prove a --note 'done; kubectl x'", [FR]),
+        ('fr ops prove a --note "done; kubectl x"', [FR]),
+        ("fr ops status\nkubectl x", [FR, KX]),
+        ("fr ops status;", [FR]),
+        ("echo 'unclosed", None),
+    ],
+)
+def test_the_chain_reader_splits_every_command_and_keeps_redirects(
+    command: str, heads: list[list[str]] | None
+) -> None:
+    from fr.ops.lint import simple_commands
+
+    found = simple_commands(command)
+    assert (None if found is None else [argv[:2] for argv in found]) == heads

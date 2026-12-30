@@ -287,41 +287,58 @@ def print_only(command: str) -> bool:
     return any(w in PRINT_ONLY or _ASSIGNMENT.match(w) for w in map(_word, words))
 
 
-_CHAIN = frozenset({"&&", "||", ";", "|", "|&", "&", ";;", "(", ")"})
-_REDIRECT = re.compile(r"^(?:&>>?|[<>]&|>>|>\||<<<?|<>|[<>])")
-"""The redirect operator a joined punctuation token starts with (`2>&1`, `&>`, `>|`, ...)."""
+_OPERATORS = re.compile(r"&&|\|\||;;|\|&|>\||&>>|&>|>>|>&|<&|<<<|<<|;|\||&|\(|\)|<|>")
+"""Every shell operator a punctuation token may join, longest first."""
+_CHAIN = frozenset({"&&", "||", ";;", "|&", ";", "|", "&", "(", ")"})
+"""The operators that end a simple command: a chain, a pipe, a group."""
+_PLACEHOLDER = re.compile(r"<[A-Za-z][^<>\n]*(?<!\s)>")
+"""A documentation placeholder (`<id>`, `<my id>`): never a redirect (`< in >&2`)."""
 
 
-def _split_joined(tok: str) -> list[str]:
-    """A punctuation token the lexer joined from a redirect and a chain operator (`>;`, `>&&`,
-    as `<id>;` spells it) as its two parts (p1-r17); any other token as it is."""
-    if not (set(tok) <= _PUNCT) or not ("<" in tok or ">" in tok):
-        return [tok]
-    m = _REDIRECT.match(tok)
-    rest = tok[m.end() :] if m else ""
-    return [tok[: m.end()], rest] if m and rest and rest in _CHAIN else [tok]
+def _placeholders_as_words(command: str) -> str:
+    """*command* with each placeholder outside quotes made one inert word (p1-r20, p1-r21)."""
+    out: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if c == "\\" and quote != "'":
+            out.append(command[i : i + 2])
+            i += 2
+            continue
+        if quote is None and c in "'\"":
+            quote = c
+        elif c == quote:
+            quote = None
+        elif quote is None and (m := _PLACEHOLDER.match(command, i)):
+            out.append(_SUB)
+            i = m.end()
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def simple_commands(command: str) -> list[list[str]] | None:
     """Every simple command of *command* as its words: the parts of its chain (`&&`, `||`, `;`,
-    `|`, a newline) and of every substitution's body. None when the scan cannot balance it."""
+    `|`, `&`, a group, a newline) and of every substitution's body. A placeholder (`<id>`) is
+    one word; a redirect keeps its operand. None when the scan cannot balance it."""
     try:
-        tokens, bodies = _tokens(command)
+        tokens, bodies = _tokens(_placeholders_as_words(command))
     except ValueError:
         return None
     out: list[list[str]] = []
     argv: list[str] = []
-    for tok in [part for t in [*tokens, ";"] for part in _split_joined(t)]:
-        if tok.startswith(">") and len(argv) >= 2 and argv[-2] == "<" and tok[1:] in _CHAIN:
-            # `<id>|`: the `>` closes a placeholder (`<id>`), the rest is the chain (p1-r17)
-            argv[-2:] = [f"<{argv[-1]}>"]
-            tok = tok[1:]
-        if tok in _CHAIN or (set(tok) <= _PUNCT and not ("<" in tok or ">" in tok)):
-            if argv:
-                out.append(argv)
-            argv = []
-        else:
-            argv.append(tok)
+    for tok in [*tokens, ";"]:
+        # a punctuation token cut into its operators: a chain or group one ends the command,
+        # a redirect stays in it, and so does the word after it, its operand
+        for part in _OPERATORS.findall(tok) if set(tok) <= _PUNCT else [tok]:
+            if part in _CHAIN:
+                if argv:
+                    out.append(argv)
+                argv = []
+            else:
+                argv.append(part)
     for body in bodies:
         inner = simple_commands(body)
         if inner is None:
