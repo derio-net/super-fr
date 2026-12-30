@@ -97,6 +97,13 @@ def propose(
 
 
 _NOT_IN_OP_ID = re.compile(r"[^\w.-]+")
+_PLACEHOLDER = re.compile(r"(\{\w+\})")
+TO_FILL = ("<run-id>", "<branch>")
+"""What the caller passes for a run or a branch it cannot tell: left for a person to fill."""
+
+
+def _word(value: str) -> str:
+    return value if value in TO_FILL else shlex.quote(value)
 
 
 def walk_commands(
@@ -111,29 +118,39 @@ def walk_commands(
     once `<source>` and `<client-repo>` are filled."""
     if manifest.source != "prerelease":
         return [
-            f"fr verification walk --run {run} --model <model> --strategy "
-            f"{manifest.verification} --client <client-repo> --row {shlex.quote(row_id)}"
+            f"fr verification walk --run {_word(run)} --model <model> --strategy "
+            f"{shlex.quote(manifest.verification)} --client <client-repo> --row "
+            f"{shlex.quote(row_id)}"
         ]
-    from fr.verification.walk import render_argv
-
     values = {
-        "prefix": "$prefix",
-        "bin": "$prefix/bin",
-        "source": "<source>",
-        "repo": "$repo",
-        "worktree": "$repo",
-        "client": "<client-repo>",
-        "fixture": "<client-repo>",
-        "scenario": f"$repo/{scenario or '<scenario>'}",
+        "prefix": ('"$prefix"',),
+        "bin": ('"$prefix/bin"',),
+        "source": ("<source>",),
+        "repo": ('"$repo"',),
+        "worktree": ('"$repo"',),
+        "client": ("<client-repo>",),
+        "fixture": ("<client-repo>",),
+        "scenario": ('"$repo"/', shlex.quote(scenario) if scenario else "<scenario>"),
     }
 
-    def shell(argv: list[str]) -> str:
-        return " ".join(f'"{a}"' if "$" in a else a for a in argv)
+    def shell(argv: Sequence[str]) -> str:
+        """*argv* as one shell line: each `{name}` its value, everything else quoted."""
+        return " ".join(
+            "".join(
+                "".join(values[part[1:-1]])
+                if part[1:-1] in values and part[:1] == "{"
+                else shlex.quote(part)
+                for part in _PLACEHOLDER.split(arg)
+                if part
+            )
+            or "''"
+            for arg in argv
+        )
 
-    install = shell(render_argv(manifest.install or (), values))
-    walk = shell(["sh", *render_argv(manifest.scenario or ("{scenario}",), values)])
+    install = shell(manifest.install or ())
+    walk = shell(("sh", *(manifest.scenario or ("{scenario}",))))
     return [
-        f"fr verification prerelease --branch {branch}",
+        f"fr verification prerelease --branch {_word(branch)}",
         f'repo=$(pwd) prefix=$(mktemp -d) && UV_TOOL_DIR="$prefix/uv-tools" '
         f'UV_TOOL_BIN_DIR="$prefix/bin" {install} && cd <client-repo> && '
         f'PATH="$prefix/bin:$PATH" {walk}',

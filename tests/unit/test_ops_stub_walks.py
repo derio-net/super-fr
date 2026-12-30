@@ -249,3 +249,42 @@ def test_the_debug_checklist_names_a_row_whose_strategy_does_not_resolve(
     shown = cli("ops", "stub", "--run", "r")
     assert shown.exit_code == 0, shown.output
     assert "typo (client-lvie)" in shown.output and "verify:" in shown.output
+
+
+HOSTILE = "x$(touch${IFS}pwned)`touch pwned`\"; touch pwned; ' touch pwned #"
+
+
+def _shell(command: str, cwd: Path, bin_: Path) -> list[str]:
+    """Run *command* in a shell where `fr` and `installer` print their arguments."""
+    for name in ("fr", "installer"):
+        (bin_ / name).write_text('#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done\n')
+        (bin_ / name).chmod(0o755)
+    env = {"PATH": f"{bin_}:/usr/bin:/bin", "TMPDIR": str(bin_)}
+    done = subprocess.run(["sh", "-c", command], cwd=cwd, env=env, capture_output=True, text=True,
+                          check=True)  # fmt: skip
+    return done.stdout.splitlines()
+
+
+def test_no_value_of_the_pr_adds_a_command_to_a_walk(tmp_path: Path) -> None:
+    """l-security-r5: what the stub writes, run in a shell, takes each value as one word."""
+    root, client, bin_ = (tmp_path / n for n in ("repo", "client", "bin"))
+    for folder in (root, client, bin_):
+        folder.mkdir()
+    (root / HOSTILE).write_text('#!/bin/sh\nprintf "ran %s\\n" "$*"\n')
+    walk = resolve_strategy("client-live", None)
+    (command,) = walk_commands(walk, HOSTILE, None, HOSTILE, HOSTILE)
+    command = command.replace("<model>", "m").replace("<client-repo>", str(client))
+    said = _shell(command, root, bin_)
+    assert said[said.index("--run") + 1] == HOSTILE and said[said.index("--row") + 1] == HOSTILE
+
+    prerelease = resolve_strategy("prerelease", None).model_copy(
+        update={"install": ("installer", "{source}", "--to={bin}", HOSTILE),
+                "scenario": ("{scenario}", HOSTILE)}
+    )  # fmt: skip
+    cut, route = walk_commands(prerelease, "r", HOSTILE, "r1", HOSTILE)
+    assert _shell(cut, root, bin_)[-1] == HOSTILE
+    route = route.replace("<source>", "src").replace("<client-repo>", str(client))
+    said = _shell(route, root, bin_)
+    assert said[0] == "src" and said[1].endswith("/bin") and said[2] == HOSTILE
+    assert said[-1] == f"ran {HOSTILE}"
+    assert not list(tmp_path.rglob("pwned"))
