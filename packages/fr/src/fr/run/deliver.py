@@ -205,8 +205,9 @@ def same_pr(recorded: str, pr: str) -> bool:
     return number.isdigit() and recorded.rstrip("/").rsplit("/", 1)[-1] == number
 
 
-def after_merge_carrier(state: RunState) -> str:
-    """Where a post-merge step belongs, as a route the run's version accepts (p4-r3)."""
+def op_carrier(state: RunState) -> str:
+    """Where the op of a person's step belongs, before the merge or after it, as a route the
+    run's version accepts at `deliver` (p4-r3, l-tests-r1)."""
     from fr.run.followup import DEBUG, is_debug
 
     if state.workflow == "fr-debugging@1":
@@ -427,7 +428,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     if handwritten := handwritten_after_merge(live, minimal=minimal):  # post-merge-steps R4
         edit = pr_command(repo_root, "edit", ref=ref, body=rel)
         lines = "\n".join(f"  {line}" for line in handwritten)
-        carrier = after_merge_carrier(state)
+        carrier = op_carrier(state)
         raise RunRefusal(
             (
                 Say(
@@ -442,19 +443,15 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             2,
         )
     if handwritten := handwritten_before_merge(live, minimal=minimal):  # premerge-ops R24
-        from fr.ops.coverage import DEBUG_WHERE, PLAN_WHERE
-        from fr.run.followup import is_debug
-
         edit = pr_command(repo_root, "edit", ref=ref, body=rel)
         lines = "\n".join(f"  {line}" for line in handwritten)
-        where = DEBUG_WHERE if is_debug(state) else PLAN_WHERE
         raise RunRefusal(
             (
                 Say(
                     "refused: the PR body writes the commands of a person's step before the "
                     f"merge as text:\n{lines}\nA step a person runs before the merge belongs "
-                    f"in an op of {where} that names its acceptance row (`rows:`), run by "
-                    f"`fr ops gate --run {state.run} --gate ops-pre`. Move it there, remove "
+                    f"in an op of {op_carrier(state)} that names its acceptance row (`rows:`), run "
+                    f"by `fr ops gate --run {state.run} --gate ops-pre`. Move it there, remove "
                     f"the section (`{edit}`), and resolve again",
                     markup=False,
                     soft_wrap=True,

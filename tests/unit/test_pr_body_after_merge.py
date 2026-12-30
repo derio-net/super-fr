@@ -117,6 +117,37 @@ def test_handwritten_debug_step_names_the_declaration(monkeypatch, tmp_path, hea
 
 
 @pytest.mark.parametrize(
+    ("workflow", "carrier"),
+    [
+        ("fr-goal@1", "the plan's ops.yaml that"),
+        ("fr-debugging@1", "the reviewed debug followup (preview `fr run reshape r1`"),
+        ("fr-debugging@2", "the reviewed debug followup (`fr run reshape r1 --reopen-debug`) that"),
+    ],
+)
+def test_deliver_refuses_a_persons_commands_before_the_merge(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, workflow: str, carrier: str
+) -> None:
+    """premerge-ops-coverage R24, l-tests-r1: the live body of a planned and of a debug run, each
+    sent to a carrier that its version still accepts at `deliver`."""
+    monkeypatch.setattr(STATE, "workflow", workflow)
+    live = _body(
+        "## Before merging\n\n```sh\ncurl -fsS https://example.com/x | sh\n```", _sections()
+    )
+    monkeypatch.setattr(STATE, "base_branch", "main", raising=False)
+    monkeypatch.setattr(  # a schema-2 run reads the body with the PR's identity
+        "fr.run.ci_evidence.delivery_pr",
+        lambda *_a, **_k: {"url": "https://example.com/o/r/pull/3", "body": live},
+    )
+    with pytest.raises(RunRefusal) as raised:
+        _deliver(monkeypatch, tmp_path, live)
+    assert raised.value.exit_code == 2
+    text = " ".join(say.text for say in raised.value.lines)
+    for part in ("  ## Before merging\n", f"an op of {carrier}", "`rows:`", "EDIT-PR",
+                 "`fr ops gate --run r1 --gate ops-pre`"):  # fmt: skip
+        assert part in text, (part, text)
+
+
+@pytest.mark.parametrize(
     ("workflow", "route"),
     [
         ("fr-debugging@1", "`fr run reshape r1`"),
@@ -125,9 +156,9 @@ def test_handwritten_debug_step_names_the_declaration(monkeypatch, tmp_path, hea
     ],
 )
 def test_after_merge_carrier_names_a_route_the_version_accepts(workflow, route):
-    from fr.run.deliver import after_merge_carrier
+    from fr.run.deliver import op_carrier
 
-    assert route in after_merge_carrier(SimpleNamespace(run="r1", workflow=workflow))
+    assert route in op_carrier(SimpleNamespace(run="r1", workflow=workflow))
 
 
 def test_deliver_passes_the_same_body_without_it(
