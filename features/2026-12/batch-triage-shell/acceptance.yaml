@@ -197,9 +197,13 @@ rows:
       its command and its file
     origin:
     - spec:2026-12-batch-triage-shell#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_skill_docs.py#test_fr_triage_skill_documents_pages_and_history
+      - super-fr:tests/unit/test_triage_skill_docs.py#test_fr_audit_skill_documents_four_page_goals
+    status: ci
+    notes: Shipped by super-fr#2310. fr docs check runs in CI on the guides; the skill,
+      mirror and CLI reference tests pin the names.
     verify: none
 amendments:
   - row: triage-page-names
