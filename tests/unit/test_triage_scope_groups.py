@@ -227,9 +227,10 @@ def test_check_and_render_run_over_a_two_repo_group(tmp_path: Path) -> None:
     _group_state(tmp_path)
     check = CliRunner().invoke(app, ["triage", "check", "--repo", GROUP, "--dir", str(tmp_path)])
     assert check.exit_code == 0, check.output
-    render = CliRunner().invoke(app, ["triage", "backlog", "--repo", GROUP, "--dir", str(tmp_path)])
+    argv = ["triage", "overview", "--repo", GROUP, "--dir", str(tmp_path)]
+    render = CliRunner().invoke(app, argv)
     assert render.exit_code == 0, render.output
-    html = (tmp_path / "backlog.html").read_text(encoding="utf-8")
+    html = (tmp_path / "overview.html").read_text(encoding="utf-8")
     scope = re.search(r'<span class="scope">([^<]*)</span>', html)
     assert scope is not None and "alpha" in scope[1] and "beta" in scope[1]
 

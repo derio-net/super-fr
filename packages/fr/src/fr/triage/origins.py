@@ -886,7 +886,7 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
 def _batch_ref(batch_id: str, titles: Mapping[str, str]) -> str:
     if batch_id in titles:
         frag = urllib.parse.quote(f"batch-{batch_id}", safe="-_.")
-        href = f"{page('backlog').file}#{frag}"
+        href = f"{page('overview').file}#{frag}"
         return f'<a href="{href}">{esc(batch_id)}</a> {esc(titles[batch_id])}'
     return (
         f'<span class="unresolved" title="no such batch in judgements.yaml">'

@@ -352,7 +352,7 @@ class SessionReads:
     # A session asked for here was not read: its runner could not be loaded, refused, raised
     # or gave a cause instead
     failed: bool = False
-    # The entries of `notes` that say a read failed and why: the Backlog, which shows no
+    # The entries of `notes` that say a read failed and why: Overview, which shows no
     # statuses, gives these alone
     failures: list[str] = field(default_factory=list)
 

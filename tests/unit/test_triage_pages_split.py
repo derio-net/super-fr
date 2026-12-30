@@ -1,4 +1,4 @@
-"""The Backlog and Issues split and the footer's command (spec 2026-11-18-triage-pages-ux
+"""The Overview and Issues split and the footer's command (spec 2026-11-18-triage-pages-ux
 R4; §B, §C). Every input is an in-memory fixture; nothing is read from disk."""
 
 from __future__ import annotations
@@ -12,18 +12,21 @@ import pytest
 from fr.triage import render as render_mod
 from fr.triage.fragments import Entry, Resolved, resolve_manifest
 from fr.triage.render import (
-    BACKLOG_GENERATED,
-    BACKLOG_MOVED,
     FILTER_BAR,
     ISSUES_GENERATED,
     ISSUES_MOVED,
-    render_backlog,
+    OVERVIEW_GENERATED,
+    OVERVIEW_MOVED,
     render_issues,
+    render_overview,
 )
 
 from tests.unit.triage_board_fixtures import busy
 
 AT = datetime(2026, 11, 18, 9, 30, tzinfo=UTC)
+OVERVIEW_IDS = (
+    "needs-you-now", "waves", "next-up", "other-waves", "since-last-report", "batches",
+)  # fmt: skip
 
 
 def _ids(page: str) -> list[str]:
@@ -31,14 +34,14 @@ def _ids(page: str) -> list[str]:
     return re.findall(r'<(?:section|details)[^>]*\bid="([a-z-]+)"', body)
 
 
-def test_the_backlog_holds_the_decisions_only() -> None:
-    assert BACKLOG_GENERATED == ("since", "needs", "next-up", "waves", "batches")
-    page = render_backlog(*busy(), rendered_at=AT)
+def test_overview_holds_the_decisions_only() -> None:
+    assert OVERVIEW_GENERATED == ("needs", "waves", "next-up", "other-waves", "since", "batches")
+    page = render_overview(*busy(), rendered_at=AT)
     top = [i for i in _ids(page) if i in {
-        "since-last-report", "needs-you-now", "next-up", "waves", "batches", "prs", "debt",
-        "backlog-by-tier", "ranked-features", "parked", "possible-duplicates",
+        "since-last-report", "needs-you-now", "next-up", "waves", "other-waves", "batches", "prs",
+        "debt", "backlog-by-tier", "ranked-features", "parked", "possible-duplicates",
     }]  # fmt: skip
-    assert top == ["since-last-report", "needs-you-now", "next-up", "waves", "batches"]
+    assert top == list(OVERVIEW_IDS)
     assert 'class="stage-filter"' in page
     assert FILTER_BAR not in page
     assert "STAGE_FILTER_SCRIPT" not in page and render_mod.STAGE_FILTER_SCRIPT in page
@@ -52,7 +55,7 @@ def test_the_issues_page_holds_the_lists_only() -> None:
     )  # fmt: skip
     page = render_issues(*busy(), rendered_at=AT)
     ids = _ids(page)
-    for gone in ("since-last-report", "needs-you-now", "next-up", "waves", "batches"):
+    for gone in OVERVIEW_IDS:
         assert gone not in ids
     assert "backlog-by-tier" in ids and "prs" in ids and "debt" in ids
     assert FILTER_BAR in page and 'class="stage-filter"' not in page
@@ -61,14 +64,14 @@ def test_the_issues_page_holds_the_lists_only() -> None:
 
 
 def test_each_page_names_the_others_sections_as_moved() -> None:
-    assert BACKLOG_MOVED == dict.fromkeys(ISSUES_GENERATED, "issues")
-    assert ISSUES_MOVED == dict.fromkeys(BACKLOG_GENERATED, "backlog")
+    assert OVERVIEW_MOVED == dict.fromkeys(ISSUES_GENERATED, "issues")
+    assert ISSUES_MOVED == dict.fromkeys(OVERVIEW_GENERATED, "overview")
 
 
-def test_a_backlog_manifest_naming_prs_gets_the_issues_note(tmp_path: Path) -> None:
+def test_an_overview_manifest_naming_prs_gets_the_issues_note(tmp_path: Path) -> None:
     (tmp_path / "manifest.yaml").write_text("sections: [prs, since]\n", encoding="utf-8")
-    resolved = resolve_manifest(tmp_path, BACKLOG_GENERATED, BACKLOG_MOVED)
-    page = render_backlog(*busy(), resolved=resolved, rendered_at=AT)
+    resolved = resolve_manifest(tmp_path, OVERVIEW_GENERATED, OVERVIEW_MOVED)
+    page = render_overview(*busy(), resolved=resolved, rendered_at=AT)
     assert "manifest names `prs`, which is now on the Issues page; skipped" in page
     assert 'id="prs"' not in page
 
@@ -76,8 +79,8 @@ def test_a_backlog_manifest_naming_prs_gets_the_issues_note(tmp_path: Path) -> N
 # ------------------------------------------------------------- the footer's command
 
 
-def _backlog(at: datetime) -> str:
-    return render_backlog(*busy(), rendered_at=at)
+def _overview(at: datetime) -> str:
+    return render_overview(*busy(), rendered_at=at)
 
 
 def _issues(at: datetime) -> str:
@@ -127,7 +130,7 @@ def _history(at: datetime) -> str:
 
 
 RENDERERS: dict[str, Callable[[datetime], str]] = {
-    "backlog": _backlog,
+    "overview": _overview,
     "issues": _issues,
     "batches": _board,
     "origins": _origins,
@@ -136,10 +139,10 @@ RENDERERS: dict[str, Callable[[datetime], str]] = {
 }
 
 
-@pytest.mark.parametrize("name", ["backlog", "issues", "batches"])
+@pytest.mark.parametrize("name", ["overview", "issues", "batches"])
 def test_each_footer_names_the_command_by_its_new_name(name: str) -> None:
     """R1, R2: a page names the command that writes it by its one name."""
     footer = RENDERERS[name](AT).rsplit("<footer", 1)[1]
-    want = "fr triage batches" if name == "batches" else "fr triage backlog"
+    want = "fr triage batches" if name == "batches" else "fr triage overview"
     assert want in footer
     assert "fr triage board" not in footer and "fr triage render" not in footer

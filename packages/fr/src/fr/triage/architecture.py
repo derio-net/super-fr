@@ -48,8 +48,8 @@ GENERATED = ("summary", "subsystems", "size-table")
 
 # Sections an older manifest may still name that another page owns now (R6).
 MOVED = {
-    "waves": "backlog",
-    "operator-actions": "backlog",
+    "waves": "overview",
+    "operator-actions": "overview",
     "filings-per-day": "origins",
     "origin-counts": "origins",
     "timeline": "history",
@@ -202,7 +202,7 @@ def _bar(label: str, m: Measure | None, scale: int) -> str:
 
 
 def _issue_ref(issue: Issue) -> str:
-    """An issue's key, a link only when its url is https (the same rule as the Backlog's)."""
+    """An issue's key, a link only when its url is https (the same rule as Overview's)."""
     url = _safe_url(issue.url)
     return f'<a href="{url}">{esc(issue.key)}</a>' if url else esc(issue.key)
 

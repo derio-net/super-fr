@@ -22,6 +22,7 @@ import html
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import TYPE_CHECKING
 
 from fr.acceptance.model import DEBT_STATUSES, LISTED_STATUSES
@@ -39,7 +40,6 @@ from fr.triage.components import (
     show_all,
     skew_banner,
     stamp_text,
-    tabs,
     wave_href,
 )
 from fr.triage.debt import digest_for, issue_figures, untrusted_for
@@ -56,6 +56,8 @@ from fr.triage.views import (
     CX_RANK,
     NEED_LABELS,
     UNWAVED,
+    Need,
+    active_waves,
     batch_stages,
     batch_tier,
     cancelled_waves,
@@ -63,9 +65,7 @@ from fr.triage.views import (
     needs_you,
     next_up,
     page_now,
-    preselected_wave,
     size_of,
-    waves,
 )
 
 if TYPE_CHECKING:
@@ -202,12 +202,16 @@ details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .
   margin: 4px 0; }
 .need { padding: 6px 10px; background: var(--surface);
   border: 1px solid var(--line); border-left: 4px solid var(--sev-1); border-radius: 6px; }
-.need .kind { font-size: .75rem; font-family: var(--mono); color: var(--sev-1);
-  margin-right: 8px; }
+.need-group > h3 { color: var(--ink); }
 .next { padding: 6px 10px; background: var(--surface);
   border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; }
 .next[data-waiting="1"] { border-left-color: var(--sev-4); }
-.next .why { color: var(--muted); font-size: .88rem; display: block; }
+.next .why { color: var(--muted); font-size: .88rem; }
+/* A need's text and a Next up reason are prose: the same line length as a paragraph. */
+.need .text, .next .why { display: block; max-width: 55ch; }
+.decide .wave { margin: 14px 0 0; }
+.decide .wave > h3 { margin: 0 0 2px; color: var(--ink); }
+.decide .wave-sum { margin: 0 0 6px; color: var(--muted); font-size: .9rem; }
 """
     + GRID_CSS
     + PILL_CSS
@@ -347,9 +351,10 @@ STAGE_FILTER_SCRIPT = """
 })();
 """
 
-# The Waves kind filter (R13): each toggle in the Closing order toolbar shows or hides the rows
-# whose `data-kinds` include its kind, several at once; a wave tab with every row hidden shows
-# its message. A constant: no page text reaches it.
+# The kind filter (R13; spec 2026-12-batch-triage-shell R14): each toggle in the Closing order
+# toolbar shows or hides the rows whose `data-kinds` include its kind, several at once, in the
+# wave blocks of both Active waves and Other unfinished waves; a block with every row hidden
+# shows its message. A constant: no page text reaches it.
 KIND_FILTER_SCRIPT = """
 (function () {
   var bar = document.querySelector('#closing-order [role="toolbar"]');
@@ -358,7 +363,7 @@ KIND_FILTER_SCRIPT = """
   function apply() {
     var on = buttons.filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })
       .map(function (b) { return b.dataset.kind; });
-    Array.prototype.forEach.call(document.querySelectorAll('#waves [role="tabpanel"]'),
+    Array.prototype.forEach.call(document.querySelectorAll("#waves .wave, #other-waves .wave"),
       function (panel) {
         var rows = Array.prototype.slice.call(panel.querySelectorAll("tr[data-kinds]"));
         var shown = 0;
@@ -398,23 +403,24 @@ FILTER_BAR = """<div class="bar" role="toolbar" aria-label="Filter and sort">
 <button class="chip" type="button" data-filter="conflicts" aria-pressed="false">conflicts</button>
 </div>"""
 
-BACKLOG_GENERATED = ("since", "needs", "next-up", "waves", "batches")
-"""The Backlog's generated sections, the decisions, in default order (triage-pages-ux R4).
-The masthead and nav sit outside the manifest, always first; the stage filter belongs to
-`batches`."""
+OVERVIEW_GENERATED = ("needs", "waves", "next-up", "other-waves", "since", "batches")
+"""Overview's generated sections, the decisions, in default order (spec
+2026-12-batch-triage-shell R11): Needs you now, Active waves, Next up, Other unfinished
+waves, Since last report, All batches. The masthead and nav sit outside the manifest, always
+first; the kind toolbar belongs to `waves`, the stage filter to `batches`."""
 
 ISSUES_GENERATED = (
     "possible-duplicates", "backlog", "features", "parked", "awaiting-live",
     "closed-in-progress", "patterns", "debt", "prs",
 )  # fmt: skip
 """The Issues page's generated sections, the lists, in default order (R4); `FILTER_BAR`
-belongs to `backlog`."""
+belongs to `backlog` (Backlog by tier)."""
 
-BACKLOG_MOVED = dict.fromkeys(ISSUES_GENERATED, "issues")
-"""The sections a Backlog manifest may name that the Issues page owns (page keys)."""
+OVERVIEW_MOVED = dict.fromkeys(ISSUES_GENERATED, "issues")
+"""The sections an Overview manifest may name that the Issues page owns (page keys)."""
 
-ISSUES_MOVED = dict.fromkeys(BACKLOG_GENERATED, "backlog")
-"""The sections an Issues manifest may name that the Backlog owns (page keys)."""
+ISSUES_MOVED = dict.fromkeys(OVERVIEW_GENERATED, "overview")
+"""The sections an Issues manifest may name that Overview owns (page keys)."""
 
 UNRANKED_TITLE = "Unranked — not yet triaged"
 UNRANKED_DESC = (
@@ -752,7 +758,7 @@ def _prs_section(
 def _masthead(
     facts: Facts, judgements: Judgements, result: CheckResult, notes: Sequence[str]
 ) -> tuple[list[tuple[str, int]], list[str]]:
-    """The counts and the notes both Backlog and Issues show in the masthead: the facts' own
+    """The counts and the notes both Overview and Issues show in the masthead: the facts' own
     warnings and the judgements fr could not place, then *notes*."""
     open_n = sum(1 for i in facts.issues if i.state == "open")
     in_flight = sum(1 for i in facts.issues if i.stage in IN_FLIGHT)
@@ -845,7 +851,9 @@ def _stage_filter(judgements: Judgements, facts: Facts) -> str:
 def _batches(
     judgements: Judgements, facts: Facts, *, board: bool = False, linker: Linker | None = None
 ) -> str:
-    """The Batches fold (spec 2026-09-25-triage-batches §3.G); empty with no batches."""
+    """All batches (spec 2026-09-25-triage-batches §3.G, 2026-12-batch-triage-shell R15): the
+    cards, the stage filter and the planned merge order in a closed fold; empty with no
+    batches."""
     if not judgements.batches:
         return ""
     warnings = EpicRelationships(facts).batch_warnings(judgements.batches)
@@ -874,7 +882,10 @@ def _batches(
         f"one run. Members also appear in their tiers, with a batch chip.</p>{link}"
         f"{_stage_filter(judgements, facts)}{cards}{order}</section>"
     )
-    return fold("batches", "Batches", len(judgements.batches), inner, open_=True, heading="h2")
+    return fold(
+        "batches", "All batches", len(judgements.batches), inner, heading="h2",
+        items=[f"{b.id} {derive_batch_stage(b, facts)}" for b in judgements.batches],
+    )  # fmt: skip
 
 
 def _patterns(judgements: Judgements, linker: Linker | None = None) -> str:
@@ -948,47 +959,51 @@ def _since_table(since: SnapshotDiff | None) -> str:
         )
     if since is not None and since.acceptance_note:
         body += f'<p class="quiet">{esc(since.acceptance_note)}</p>'
-    count = len(since.transitions) if since is not None and since.transitions else None
+    transitions = since.transitions if since is not None else ()
     return fold(
-        "since-last-report", "Since last report", count, f'<div class="decide">{body}</div>',
-        open_=True, heading="h2",
+        "since-last-report", "Since last report", len(transitions) or None,
+        f'<div class="decide">{body}</div>', heading="h2",
+        items=[f"{t.change} {t.item} {t.before} {t.after}" for t in transitions],
     )  # fmt: skip
 
 
-def _needs_section(
-    facts: Facts,
-    judgements: Judgements,
-    session_notes: Mapping[str, str] | None = None,
-    ci_none: Collection[str] = (),
-    stops: Mapping[str, MergeStop] | None = None,
-    driver: DriverView = (None, None),
-    sessions: Mapping[str, str] | None = None,
-    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
-    gated: GatedInputs | None = None,
-    reads: BoardReads | None = None,
-    waits: Sequence[WaitRow] = (),
-    now: Moment | None = None,
-) -> str:
-    rows = needs_you(
-        facts, judgements, session_notes, ci_none=ci_none, stops=stops,
-        driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
-        gated=gated, reads=reads, waits=waits, now=now,
-    )  # fmt: skip
+NEEDS_SHOWN = 5
+"""Rows each Needs you now group shows before its "Show all" (spec 2026-12-batch-triage-shell
+R12)."""
+
+
+def _label_slug(label: str) -> str:
+    """A need label as the tail of its "Show all" id: `Needs you · Tester` is
+    `needs-you-tester`."""
+    return re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+
+
+def _needs_section(rows: Sequence[Need]) -> str:
+    """Needs you now (R12): one group per label a row shows (two kinds that share a label are
+    one group), in the order of each group's first row; each shows its label, its count and
+    its first `NEEDS_SHOWN` rows, the rest behind "Show all"."""
 
     def section(body: str, count: int | None) -> str:
         return fold(
             "needs-you-now", "Needs you now", count, f'<div class="decide">{body}</div>',
-            open_=True, heading="h2",
+            open_=True, heading="h2", items=[f"{r.kind} {r.ref}" for r in rows],
         )  # fmt: skip
 
     if not rows:
         return section('<p class="quiet">Nothing needs you now.</p>', None)
-    items = "".join(
-        f'<li class="need" data-need="{esc(r.kind)}" data-ref="{esc(r.ref)}">'
-        f'<span class="kind">{esc(NEED_LABELS[r.kind])}</span>{_link(r.text, r.href)}</li>'
-        for r in rows
+    groups: dict[str, list[str]] = {}
+    for r in rows:
+        groups.setdefault(NEED_LABELS[r.kind], []).append(
+            f'<li class="need" data-need="{esc(r.kind)}" data-ref="{esc(r.ref)}">'
+            f'<span class="text">{_link(r.text, r.href)}</span></li>'
+        )
+    body = "".join(
+        f'<div class="need-group" data-label="{esc(label)}"><h3>{esc(label)} '
+        f'<span class="count">{len(group)}</span></h3>'
+        f"{show_all(group, NEEDS_SHOWN, f'needs-all-{_label_slug(label)}')}</div>"
+        for label, group in groups.items()
     )
-    return section(f'<ul class="cards">{items}</ul>', len(rows))
+    return section(body, len(rows))
 
 
 def _next_section(
@@ -999,7 +1014,7 @@ def _next_section(
     def section(body: str, count: int | None) -> str:
         return fold(
             "next-up", "Next up", count, f'<div class="decide">{body}</div>',
-            open_=True, heading="h2",
+            open_=True, heading="h2", items=[f"{r.kind} {r.ref}" for r in rows],
         )  # fmt: skip
 
     if not rows:
@@ -1034,7 +1049,7 @@ def _next_section(
 
 
 KINDS = ("defect", "feature", "parked", "unkinded")
-"""The issue kinds, in the order the Waves section lists them; `unkinded` is no kind."""
+"""The issue kinds, in the order the kind toolbar lists them; `unkinded` is no kind."""
 
 
 def _kinds_of(ids: Sequence[str], judgements: Judgements) -> str:
@@ -1072,7 +1087,7 @@ def wave_table(
 ) -> str:
     """One wave's table; *href_prefix* is put before each batch link's `#batch-<id>`, so the
     history page (another file) links to the board's cards. Each row carries `data-kinds`
-    for the Waves kind filter (R13). *prs*, when given, adds a PR column: each batch's PR by
+    for the kind filter (R13). *prs*, when given, adds a PR column: each batch's PR by
     batch id, None for none (R16)."""
     cols = ["Batch", "Tier", "Skill", "Issues", "Why", "Size", "Depends on", "Stage"]
     if prs is not None:
@@ -1168,7 +1183,84 @@ def _parked(facts: Facts, judgements: Judgements) -> str:
     return fold("parked", "Parked", len(parked), f"<ul>{items}</ul>", items=[i.key for i in parked])
 
 
-def _waves_section(facts: Facts, judgements: Judgements, linker: Linker | None = None) -> str:
+WAVE_COUNTS = (
+    ("merged", ("merged",)),
+    ("merged with issues still open", ("partial",)),
+    ("in flight", ("dispatched", "pr-open")),
+    ("waiting", ("proposed",)),
+    ("ended without merging", ("cancelled", "abandoned", "obsolete", "left-scope")),
+)
+"""What a wave's summary counts (spec 2026-12-batch-triage-shell R13): each derived batch
+stage in exactly one group, so the counts add up to the wave's batches."""
+
+
+@dataclass(frozen=True)
+class _Waves:
+    """What both wave sections draw from, computed once per render: the unfinished waves
+    split (`active_waves`), each batch's stage, and the batches that need you."""
+
+    active: dict[str, list[Batch]]
+    other: dict[str, list[Batch]]
+    stages: dict[str, str]
+    needing: frozenset[str]
+
+
+def _waves(facts: Facts, judgements: Judgements, needs: Sequence[Need]) -> _Waves:
+    """The waves of a render. A batch needs you when a row of *needs* names its id, its PR
+    (`owner/repo#n`) or one of its issue keys; it counts once (R13)."""
+    stages = batch_stages(facts, judgements)
+    active, other = active_waves(judgements, stages)
+    refs = {r.ref.lower() for r in needs}
+    needing = set()
+    for b in judgements.batches:
+        names = {b.id.lower(), *(k.lower() for k in b.ids)}
+        if (pr := find_batch_pr(b, facts)) is not None:
+            names.add(f"{pr.repo}#{pr.number}".lower())
+        if names & refs:
+            needing.add(b.id)
+    return _Waves(active, other, stages, frozenset(needing))
+
+
+def _wave_summary(batches: Sequence[Batch], w: _Waves) -> str:
+    """`3 merged, 4 in flight, 9 waiting · 1 needs you`: a count of zero is left out."""
+    parts = []
+    for label, stages in WAVE_COUNTS:
+        if n := sum(w.stages[b.id] in stages for b in batches):
+            parts.append(f"{n} {label}")
+    line = ", ".join(parts)
+    if need := sum(b.id in w.needing for b in batches):
+        line += f" · {need} {'needs' if need == 1 else 'need'} you"
+    return line
+
+
+def _wave_blocks(
+    grouped: Mapping[str, Sequence[Batch]],
+    w: _Waves,
+    facts: Facts,
+    judgements: Judgements,
+    linker: Linker | None,
+) -> str:
+    """One block per wave, `wave-panel-<key>` (the id `wave_href` links), with its summary and
+    its batch table; the kind filter's message stays hidden until every row is."""
+    empty = '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>'
+    return "".join(
+        f'<div class="wave" id="wave-panel-{esc(key)}" data-wave="{esc(key)}">'
+        f"<h3>{'No wave' if key == UNWAVED else f'Wave {esc(key)}'}</h3>"
+        f'<p class="wave-sum">{_wave_summary(batches, w)}</p>'
+        f"{wave_table(batches, facts, judgements, linker=linker)}{empty}</div>"
+        for key, batches in grouped.items()
+    )
+
+
+def _wave_items(grouped: Mapping[str, Sequence[Batch]], w: _Waves) -> list[str]:
+    return [f"{key} {b.id} {w.stages[b.id]}" for key, batches in grouped.items() for b in batches]
+
+
+def _waves_section(
+    facts: Facts, judgements: Judgements, w: _Waves, linker: Linker | None = None
+) -> str:
+    """Active waves (R13): each unfinished wave with a dispatched batch, highest first, under
+    the kind toolbar, which stays when no wave is active."""
     counts = kind_counts(facts, judgements)
     # One toggle per kind (R13), all on; `KIND_FILTER_SCRIPT` hides the rows of no pressed
     # kind. `data-kind` stays the last attribute, the counts' own hook.
@@ -1182,34 +1274,25 @@ def _waves_section(facts: Facts, judgements: Judgements, linker: Linker | None =
         f'<div class="counts" role="toolbar" aria-label="Show batches with issues of kind">'
         f"{chips}</div></div>"
     )
-    stages = batch_stages(facts, judgements)
-    done = finished_waves(judgements.batches, stages)
-    grouped = {k: v for k, v in waves(judgements).items() if k not in done}
-    if grouped:
-        picked = preselected_wave(facts, judgements, among=set(grouped))
-        keys = list(grouped)
-        selected = keys.index(str(picked)) if str(picked) in keys else len(keys) - 1
-        empty = '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>'
-        panels = [
-            (key, "No wave" if key == UNWAVED else f"Wave {key}",
-             wave_table(batches, facts, judgements, linker=linker) + empty)
-            for key, batches in grouped.items()
-        ]  # fmt: skip
-        body = tabs("wave", "Waves", panels, selected)
-    else:
-        body = '<p class="quiet">No waves: no batch carries a <code>wave</code> yet.</p>'
 
     def finished(keys: Sequence[str]) -> str:
         return ", ".join(f'<a href="{wave_href(k, True)}">Wave {esc(k)}</a>' for k in keys)
 
-    if done and not any(k != UNWAVED for k in grouped):
+    done = finished_waves(judgements.batches, w.stages)
+    if w.active:
+        body = _wave_blocks(w.active, w, facts, judgements, linker)
+    elif done and all(k == UNWAVED for k in w.other):
         body = (
-            '<p class="quiet">Every wave is finished: see '
+            '<p class="quiet">No active wave: every wave is finished; see '
             f'<a href="{page("history").file}">the History page</a> '
-            f"({finished(sorted(done, key=int))}).</p>" + (body if grouped else "")
+            f"({finished(sorted(done, key=int))}).</p>"
         )
-    if cancelled := sorted(cancelled_waves(judgements.batches, stages), key=int):
-        # gh#1000: a wave of cancelled batches is finished and leaves the tabs; say so.
+    elif any(b.wave is not None for b in judgements.batches):
+        body = '<p class="quiet">No active wave: no unfinished wave has a dispatched batch.</p>'
+    else:
+        body = '<p class="quiet">No active wave: no batch carries a <code>wave</code> yet.</p>'
+    if cancelled := sorted(cancelled_waves(judgements.batches, w.stages), key=int):
+        # gh#1000: a wave of cancelled batches is finished and leaves the page; say so.
         verb = "was" if len(cancelled) == 1 else "were"
         body += (
             f'<p class="quiet">{finished(cancelled)} {verb} cancelled: every batch in it was '
@@ -1217,8 +1300,26 @@ def _waves_section(facts: Facts, judgements: Judgements, linker: Linker | None =
             "the History page</a>.</p>"
         )
     return fold(
-        "waves", "Waves", None, f'<div class="decide waves">{head}{body}</div>',
-        open_=True, heading="h2",
+        "waves", "Active waves", len(w.active) or None,
+        f'<div class="decide waves">{head}{body}</div>', open_=True, heading="h2",
+        items=_wave_items(w.active, w),
+    )  # fmt: skip
+
+
+def _other_waves_section(
+    facts: Facts, judgements: Judgements, w: _Waves, linker: Linker | None = None
+) -> str:
+    """Other unfinished waves (R14): each unfinished wave with no dispatched batch, highest
+    first, then the batches with no wave; a closed fold."""
+    body = (
+        _wave_blocks(w.other, w, facts, judgements, linker)
+        if w.other
+        else '<p class="quiet">No other unfinished wave.</p>'
+    )
+    return fold(
+        "other-waves", "Other unfinished waves", len(w.other) or None,
+        f'<div class="decide waves">{body}</div>', heading="h2",
+        items=_wave_items(w.other, w),
     )  # fmt: skip
 
 
@@ -1372,7 +1473,7 @@ def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
 
 @dataclass(frozen=True)
 class _Sections:
-    """Every generated section of Backlog and Issues, as lazy builders over one shared
+    """Every generated section of Overview and Issues, as lazy builders over one shared
     load and one classification, plus that classification for the masthead."""
 
     result: CheckResult
@@ -1465,24 +1566,26 @@ def _sections(
             items=keys,
         )  # fmt: skip
 
+    @cache
+    def needs() -> list[Need]:
+        """Needs you now's rows, computed once per render: its section and the waves'
+        "needs you" counts both read them (R13)."""
+        return needs_you(
+            facts, judgements, session_notes, ci_none=ci_none, stops=stops,
+            driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
+            gated=gated, reads=reads, waits=waits, now=page_now(facts, rendered_at),
+        )  # fmt: skip
+
+    @cache
+    def wave_groups() -> _Waves:
+        return _waves(facts, judgements, needs())
+
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
-        "needs": lambda: _needs_section(
-            facts,
-            judgements,
-            session_notes,
-            ci_none,
-            stops,
-            driver,
-            sessions,
-            final_envs,
-            gated,
-            reads,
-            waits,
-            now=page_now(facts, rendered_at),
-        ),
+        "needs": lambda: _needs_section(needs()),
         "next-up": lambda: _next_section(facts, judgements, linker, page_now(facts, rendered_at)),
-        "waves": lambda: _waves_section(facts, judgements, linker),
+        "waves": lambda: _waves_section(facts, judgements, wave_groups(), linker),
+        "other-waves": lambda: _other_waves_section(facts, judgements, wave_groups(), linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
         "possible-duplicates": lambda: _possible_duplicates(result.candidates, by_key),
         "backlog": backlog,
@@ -1509,7 +1612,7 @@ def _page(
     rendered_at: Moment | None,
     script: str,
 ) -> str:
-    owned = BACKLOG_GENERATED if key == "backlog" else ISSUES_GENERATED
+    owned = OVERVIEW_GENERATED if key == "overview" else ISSUES_GENERATED
     body = [s for s in splice(resolved, {n: sections.builders[n] for n in owned}) if s]
     counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
     return page_shell(
@@ -1521,19 +1624,19 @@ def _page(
             Source("ranking", judgements.ranked_at),
             Source("rendered", rendered_at),
         ],
-        command="fr triage backlog",
+        command="fr triage overview",
         body="\n".join(body),
         counts=counts,
         notes=lines,
         banner=skew_banner(facts),
-        css=CSS if key == "backlog" else CSS + ISSUES_CSS,
+        css=CSS if key == "overview" else CSS + ISSUES_CSS,
         script=script,
         footer="<p>Stages are derived from the forge; re-run <code>fr triage collect</code> "
         "to refresh.</p>",
     )
 
 
-def render_backlog(
+def render_overview(
     facts: Facts,
     judgements: Judgements,
     since: SnapshotDiff | None = None,
@@ -1542,7 +1645,7 @@ def render_backlog(
     board: bool = False,
     session_notes: Mapping[str, str] | None = None,
     ci_none: Collection[str] = (),
-    present: Sequence[str] = ("backlog",),
+    present: Sequence[str] = ("overview",),
     stops: Mapping[str, MergeStop] | None = None,
     notes: Sequence[str] = (),
     rendered_at: Moment | None = None,
@@ -1553,14 +1656,15 @@ def render_backlog(
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
 ) -> str:
-    """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
+    """Overview, the decisions (triage-pages-ux R4, spec 2026-12-batch-triage-shell R11):
+    same inputs, same bytes.
 
     *since* is the diff against the previous snapshot (`fr.triage.snapshot`); None means
     there is none, and the page says so. *resolved* is the page's manifest
-    (`fragments.resolve_manifest` over `BACKLOG_GENERATED` and `BACKLOG_MOVED`): it orders
+    (`fragments.resolve_manifest` over `OVERVIEW_GENERATED` and `OVERVIEW_MOVED`): it orders
     the generated sections and places authored fragments among them; None is the default
     order, and a section it names that the Issues page owns is a page note. *board* links
-    the Batches page (`fr triage batches`) from the Batches section; the caller says
+    the Batches page (`fr triage batches`) from All batches; the caller says
     whether one exists. *session_notes* are blocked sessions' notes by item id
     (cloud-triage R15), listed under Needs you now. *stops* are the driver's recorded merge
     stops: a conflicting export PR's is listed too (merge-truth R12). *notes* are the
@@ -1580,8 +1684,8 @@ def render_backlog(
         reads=reads, waits=waits, rendered_at=rendered_at,
     )  # fmt: skip
     return _page(
-        "backlog", facts, judgements, sections,
-        resolved or Resolved(order=[Entry(g) for g in BACKLOG_GENERATED]),
+        "overview", facts, judgements, sections,
+        resolved or Resolved(order=[Entry(g) for g in OVERVIEW_GENERATED]),
         notes=notes, present=present, rendered_at=rendered_at,
         script=STAGE_FILTER_SCRIPT + KIND_FILTER_SCRIPT,
     )  # fmt: skip
@@ -1599,7 +1703,7 @@ def render_issues(
 ) -> str:
     """The Issues page, the lists (triage-pages-ux R4): same inputs, same bytes. *since*
     feeds the Debt panel's moves; *resolved*, *present*, *notes* and *rendered_at* are as
-    for `render_backlog`, over `ISSUES_GENERATED` and `ISSUES_MOVED`."""
+    for `render_overview`, over `ISSUES_GENERATED` and `ISSUES_MOVED`."""
     sections = _sections(
         facts, judgements, since, board=False, session_notes=None, ci_none=(), stops=None,
         rendered_at=rendered_at,

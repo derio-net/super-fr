@@ -30,7 +30,7 @@ HOSTILE = '<b x="1">&</b>'
 def _page(**kw: object) -> str:
     args: dict[str, object] = {
         "scope": "owner/repo",
-        "present": ("backlog", "issues", "history"),
+        "present": ("overview", "issues", "history"),
         "sources": [Source("forge facts", "2026-12-29T22:33:07Z"), Source("ranking", None)],
         "command": "fr triage history render",
         "body": '<section id="s"><h2>Body</h2><p>text</p></section>',
@@ -128,7 +128,7 @@ def six(
     from fr.triage.kanban import build_board
     from fr.triage.kanban_render import render_board
     from fr.triage.origins import Origins, render_origins
-    from fr.triage.render import render_backlog, render_issues
+    from fr.triage.render import render_issues, render_overview
 
     from tests.unit.test_triage_architecture import _subsystems
 
@@ -139,7 +139,7 @@ def six(
         f = f.model_copy(update={"collected_at": collected})
         origins = _origins_facts("Example-Org/Widgets", collected)
     return {
-        "backlog": render_backlog(f, jd, present=present, rendered_at=at),
+        "overview": render_overview(f, jd, present=present, rendered_at=at),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
         "batches": render_board(
             build_board(f, jd, {}, now=at), scope_args=["--repo", f.scope], rendered_at=at or AT,
@@ -229,7 +229,7 @@ def page_goal(key: str) -> str:
 # ------------------------------------------------------------- source dates (R5, R6)
 
 SOURCES = {
-    "backlog": ["forge facts", "ranking", "rendered"],
+    "overview": ["forge facts", "ranking", "rendered"],
     "issues": ["forge facts", "ranking", "rendered"],
     "batches": ["forge facts", "rendered"],
     "origins": ["defect facts", "rendered"],
@@ -269,6 +269,9 @@ def test_a_ranking_is_a_date_and_a_missing_or_unreadable_time_is_plain_text() ->
         '<span class="age"></span></span>'
     )
     assert source_html(Source("ranking", None)) == '<span class="source">ranking never</span>'
+    # an empty time is no time (phase 1 lesson): never `forge facts ` with nothing after it
+    empty = source_html(Source("forge facts", ""))
+    assert empty == '<span class="source">forge facts never</span>'
     for text in ("yesterday-ish", "2026-12-29T10:00:00"):  # unreadable, and no zone
         assert source_html(Source("forge facts", text)) == (
             f'<span class="source">forge facts {text}</span>'

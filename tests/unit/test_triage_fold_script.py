@@ -279,7 +279,7 @@ def test_show_all_shows_the_first_rows_and_keeps_the_rest_in_a_remembered_detail
 def test_next_up_shows_ten_rows_and_every_other_behind_show_all() -> None:
     import re
 
-    from fr.triage.render import render_backlog
+    from fr.triage.render import render_overview
 
     from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
 
@@ -288,7 +288,7 @@ def test_next_up_shows_ten_rows_and_every_other_behind_show_all() -> None:
         {f"widgets#{n}": j(1, kind="defect") for n in range(1, 15)},
         [batch(f"b{n:02}", [n], wave=1) for n in range(1, 15)],
     )
-    page = render_backlog(f, jd)
+    page = render_overview(f, jd)
     section = page[
         page.index('id="next-up"') : page.index("</details>", page.index('id="next-up-all"'))
     ]

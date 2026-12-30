@@ -54,6 +54,7 @@ from fr.triage.batch import (
     derive_batch_stage,
     foreign_batch_prs,
     is_open,
+    last_dispatch,
     meets_dependency,
     merged_labels,
     pr_open_queue,
@@ -953,8 +954,33 @@ def waves(judgements: Judgements) -> dict[str, list[Batch]]:
     return grouped
 
 
+def active_waves(
+    judgements: Judgements, stages: Mapping[str, str]
+) -> tuple[dict[str, list[Batch]], dict[str, list[Batch]]]:
+    """Overview's two wave sections (spec 2026-12-batch-triage-shell R13, R14): the active
+    waves, each unfinished numbered wave with at least one dispatched batch, and the other
+    unfinished waves, plus the batches with no wave (`UNWAVED`, always last). Both are
+    ordered highest wave number first; a finished wave (`finished_waves` over *stages*, the
+    derived stage of each batch by id) is in neither."""
+    done = finished_waves(judgements.batches, stages)
+    active: dict[str, list[Batch]] = {}
+    other: dict[str, list[Batch]] = {}
+    grouped = waves(judgements)
+    unwaved = grouped.pop(UNWAVED, None)
+    for key in sorted(grouped, key=int, reverse=True):
+        if key in done:
+            continue
+        batches = grouped[key]
+        into = active if any(last_dispatch(b) is not None for b in batches) else other
+        into[key] = batches
+    if unwaved:
+        other[UNWAVED] = unwaved
+    return active, other
+
+
 def batch_stages(facts: Facts, judgements: Judgements) -> dict[str, str]:
-    """Every batch's derived stage, by batch id: the *stages* `finished_waves` takes."""
+    """Every batch's derived stage, by batch id: the *stages* `finished_waves` and
+    `active_waves` take."""
     return {b.id: derive_batch_stage(b, facts) for b in judgements.batches}
 
 
@@ -975,32 +1001,6 @@ def cancelled_waves(batches: Iterable[Batch], stages: Mapping[str, str]) -> froz
         if b.wave is not None and stages.get(b.id) not in {"cancelled", "abandoned", "obsolete"}
     }
     return finished_waves(batches, stages) - delivered
-
-
-def preselected_wave(
-    facts: Facts, judgements: Judgements, among: Collection[str] | None = None
-) -> int | None:
-    """The most recent wave (R16): the highest wave number with a batch not yet merged,
-    else the highest. A cancelled batch never merges, so it does not hold a wave open.
-    With *among* (wave keys), only those waves are considered: the board passes the
-    unfinished ones, the history page the finished ones (triage-pages-goal R8)."""
-    waved = [
-        (b.wave, derive_batch_stage(b, facts), b)
-        for b in judgements.batches
-        if b.wave is not None and (among is None or str(b.wave) in among)
-    ]
-    if not waved:
-        return None
-    # A planned batch whose members all await their live walk is no work: the driver
-    # holds it (`AWAITING_LIVE_HOLD`), so it holds no wave open either. A merged one
-    # needs no such rule, since its awaiting members count as closed.
-    live = [
-        n
-        for n, stage, b in waved
-        if stage not in {"merged", "cancelled", "obsolete", "left-scope"}
-        and not batch_awaits_live(b, facts)
-    ]
-    return max(live) if live else max(n for n, _, _ in waved)
 
 
 def kind_counts(facts: Facts, judgements: Judgements) -> dict[str, int]:

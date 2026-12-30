@@ -234,20 +234,20 @@ def test_a_quiet_pass_writes_the_pages_once_after_a_wait_opened(
     code, out = rig.drive(tmp_path)
 
     assert out.count("quiet: 3 probes unchanged; in flight 1 (1 wait for your answer") == 2, out
-    assert (rig.boards, rig.pages) == (1, 1), "the Batches and Backlog pages, once"
+    assert (rig.boards, rig.pages) == (1, 1), "the Batches and Overview pages, once"
 
 
-@pytest.mark.parametrize("page", ["board", "backlog", "publish"])
+@pytest.mark.parametrize("page", ["board", "overview", "publish"])
 def test_a_page_a_quiet_pass_could_not_write_is_written_by_the_next(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any, page: str
 ) -> None:
     """l-errors-r9, r16: the page a wait owes stays owed until it holds the wait, and the
     Batches page until it is published."""
-    method = "_write_pages" if page == "backlog" else "_write_board"
+    method = "_write_pages" if page == "overview" else "_write_board"
     real = getattr(WaveDriver, method)
     module, name = {
         "board": (triage_kanban_cmd, "write_board"),
-        "backlog": (triage_cmd, "write_backlog"),
+        "overview": (triage_cmd, "write_overview"),
         "publish": (triage_kanban_cmd, "publish_board"),
     }[page]
     real_write = getattr(module, name)

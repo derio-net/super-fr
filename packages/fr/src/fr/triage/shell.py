@@ -192,7 +192,8 @@ SHELL_SCRIPT = PAGE_SCRIPT + AGE_SCRIPT + BAR_SCRIPT
 @dataclass(frozen=True)
 class Source:
     """One source a page shows (R5): its fixed *name* and its raw time *at*: an aware
-    datetime, a date (shown as a date, aged in days), an ISO 8601 text, or None (never)."""
+    datetime, a date (shown as a date, aged in days), an ISO 8601 text, or None or an empty
+    text (never)."""
 
     name: str
     at: datetime | date | str | None
@@ -217,7 +218,7 @@ def source_html(source: Source) -> str:
     name = _esc(source.name)
     moment = _moment(source.at)
     if moment is None:
-        shown = "never" if source.at is None else _esc(str(source.at))
+        shown = _esc(str(source.at)) if source.at else "never"
         return f'<span class="source">{name} {shown}</span>'
     if isinstance(moment, datetime):
         stamp = moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

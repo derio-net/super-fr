@@ -58,12 +58,13 @@ FONT_TOKENS = (
 
 
 class Legacy(NamedTuple):
-    """What a page was called before it had one name (spec 2026-11-18-triage-pages-ux R3):
-    its old file, removed by a render, and its old fragment directory, read when the new
-    one is absent. Either may be None."""
+    """What a page was called before (spec 2026-11-18-triage-pages-ux R3,
+    2026-12-batch-triage-shell R10): its old files, each removed by a render, and its old
+    fragment directories, newest first, the first that exists read when the page's own is
+    absent. Either may be empty."""
 
-    file: str | None
-    dir: str | None
+    files: tuple[str, ...] = ()
+    dirs: tuple[str, ...] = ()
 
 
 class Page(NamedTuple):
@@ -79,12 +80,12 @@ class Page(NamedTuple):
 
 PAGES = (
     Page(
-        "backlog",
-        "backlog.html",
-        "Backlog",
+        "overview",
+        "overview.html",
+        "Overview",
         "What do I do next?",
-        "backlog",
-        Legacy("triage.html", "board"),
+        "overview",
+        Legacy(("backlog.html", "triage.html"), ("backlog", "board")),
     ),
     Page(
         "issues",
@@ -92,7 +93,7 @@ PAGES = (
         "Issues",
         "What is open, and how is it ranked?",
         "issues",
-        Legacy(None, "board"),
+        Legacy(dirs=("board",)),
     ),
     Page(
         "batches",
@@ -100,7 +101,7 @@ PAGES = (
         "Batches",
         "What is running, and what needs me?",
         None,
-        Legacy("board.html", None),
+        Legacy(files=("board.html",)),
     ),
     Page(
         "origins",
@@ -230,7 +231,7 @@ PILL_CSS = """
 .pill.bstage-proposed { background: transparent; color: var(--muted);
   border: 1px solid var(--line); }
 """
-"""A batch's stage pill (`bstage-<stage>`), on the Backlog's cards and every wave table."""
+"""A batch's stage pill (`bstage-<stage>`), on Overview's cards and every wave table."""
 
 WAVE_REPORT_CSS = """
 .wave-scroll { overflow-x: auto; max-width: 100%; }
@@ -591,15 +592,16 @@ def pages_present(state_dir: Path, current: str, *also: str) -> tuple[str, ...]:
 
 def fragment_dir(state_dir: Path, key: str) -> tuple[Path, str | None]:
     """The directory page *key* reads its manifest and fragments from, and a note when it
-    is the page's old one (triage-pages-ux R3): the page's own directory when it exists,
-    else its legacy directory when that exists, else its own (absent: the default order).
+    is an old one (triage-pages-ux R3): the page's own directory when it exists, else the
+    first of its legacy directories that exists, else its own (absent: the default order).
     A page with no fragment directory raises ValueError."""
     entry = page(key)
     if entry.dir is None:
         raise ValueError(f"the {entry.title} page reads no manifest")
     own = state_dir / entry.dir
-    old = entry.legacy.dir if entry.legacy else None
-    if own.is_dir() or old is None or not (state_dir / old).is_dir():
+    olds = entry.legacy.dirs if entry.legacy else ()
+    old = next((d for d in olds if (state_dir / d).is_dir()), None)
+    if own.is_dir() or old is None:
         return own, None
     note = (
         f"{entry.title}: no {entry.dir}/ directory, so its manifest and fragments are read "
@@ -608,18 +610,18 @@ def fragment_dir(state_dir: Path, key: str) -> tuple[Path, str | None]:
     return state_dir / old, note
 
 
-def remove_legacy(state_dir: Path, key: str) -> Path | None:
-    """Delete page *key*'s old-named file from *state_dir* (triage-pages-ux R3), so no
-    stale copy stays beside the page; the path removed, or None when there was none. A
-    file that cannot be removed raises OSError, which the caller reports."""
+def remove_legacy(state_dir: Path, key: str) -> list[Path]:
+    """Delete each of page *key*'s old-named files from *state_dir* (triage-pages-ux R3), so
+    no stale copy stays beside the page; the paths removed. A file that cannot be removed
+    raises OSError, which the caller reports."""
     entry = page(key)
-    if entry.legacy is None or entry.legacy.file is None:
-        return None
-    old = state_dir / entry.legacy.file
-    if not old.is_file():
-        return None
-    old.unlink()
-    return old
+    removed = []
+    for name in entry.legacy.files if entry.legacy else ():
+        old = state_dir / name
+        if old.is_file():
+            old.unlink()
+            removed.append(old)
+    return removed
 
 
 NAV_BLOCK = re.compile(r'<nav class="pages"[^\n>]*>[^\n]*?</nav>')
@@ -784,17 +786,18 @@ def stamp_text(text: str) -> str:
 
 
 def wave_href(key: str, finished: bool) -> str:
-    """Where wave *key* is shown (triage-pages-ux R12): its tab on History when finished,
-    else its tab on the Backlog. The ids are `tabs()`'s: `<group>-panel-<key>`."""
+    """Where wave *key* is shown (triage-pages-ux R12): its tab on History when finished
+    (`tabs()`'s id, `<group>-panel-<key>`), else its block on Overview, `wave-panel-<key>`
+    (spec 2026-12-batch-triage-shell R15)."""
     frag = urllib.parse.quote(key, safe="-_.")
     if finished:
         return f"{page('history').file}#history-wave-panel-{frag}"
-    return f"{page('backlog').file}#wave-panel-{frag}"
+    return f"{page('overview').file}#wave-panel-{frag}"
 
 
 def batch_href(batch_id: str) -> str:
-    """Where batch *batch_id*'s card is: on the Backlog (R12)."""
-    return f"{page('backlog').file}#batch-{urllib.parse.quote(batch_id, safe='-_.')}"
+    """Where batch *batch_id*'s card is: on Overview (R12)."""
+    return f"{page('overview').file}#batch-{urllib.parse.quote(batch_id, safe='-_.')}"
 
 
 _REF = re.compile(

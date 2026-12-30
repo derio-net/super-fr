@@ -35,7 +35,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
 )
 from tests.unit.triage_driver_helpers import make_driver
 
-PAGES = ("backlog", "issues", "history")
+PAGES = ("overview", "issues", "history")
 SUBSYSTEMS = {"subsystems": [{"name": "src", "path": ["src/**"], "then_ref": "HEAD", "themes": []}]}
 CANCEL = "      - {kind: cancel, at: 2026-10-01T12:00:00Z}\n"
 
@@ -137,10 +137,10 @@ def test_a_writer_that_raises_warns_once_per_cause_and_the_pass_completes(
     def boom(*a: Any, **kw: Any) -> Any:
         raise OSError("disk full")
 
-    monkeypatch.setattr(triage_cmd, "write_backlog", boom)
+    monkeypatch.setattr(triage_cmd, "write_overview", boom)
     loop = Loop(monkeypatch, tmp_path, 3)
     _, out = loop.run()
-    assert out.count("could not write the Backlog page") == 1 and "disk full" in out
+    assert out.count("could not write the Overview page") == 1 and "disk full" in out
     assert loop.sleeps == 3 and world.passes == [1, 1, 1]  # type: ignore[attr-defined]
     assert "history" in _written(tmp_path)  # the other pages were still written
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b1"]
@@ -233,7 +233,7 @@ def test_a_later_pass_stores_one_exactly_when_a_wave_finishes(
 # ------------------------------------------------------------- the cloud adapter (R6)
 
 
-def test_the_cloud_adapters_pass_hands_its_loader_and_ci_none_to_the_backlog(
+def test_the_cloud_adapters_pass_hands_its_loader_and_ci_none_to_overview(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
@@ -243,9 +243,9 @@ def test_the_cloud_adapters_pass_hands_its_loader_and_ci_none_to_the_backlog(
 
     def spy(scope: Any, target: Path, **kw: Any) -> Any:
         seen.append(kw)
-        return triage_cmd.PageWritten(target / "backlog.html", "")
+        return triage_cmd.PageWritten(target / "overview.html", "")
 
-    monkeypatch.setattr(triage_cmd, "write_backlog", spy)
+    monkeypatch.setattr(triage_cmd, "write_overview", spy)
     _proposed(world, tmp_path, 1)
     driver = make_driver(
         triage_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
@@ -254,7 +254,7 @@ def test_the_cloud_adapters_pass_hands_its_loader_and_ci_none_to_the_backlog(
     driver._ci = {REPO: True}
     driver._write_pages(False)
     assert seen[0]["loader"] == driver.runner and seen[0]["ci_none"] == frozenset({REPO})
-    # triage-board-fixes l-tests-r3, l-errors-r1: the Backlog reads through the driver's clones
+    # triage-board-fixes l-tests-r3, l-errors-r1: Overview reads through the driver's clones
     assert seen[0]["checkouts"] is driver.checkout_paths
     assert seen[0]["rerun_memo"] is driver._rerun_memo
     assert seen[0]["told"] is driver._told
@@ -354,12 +354,12 @@ def test_the_memory_file_is_written_beside_the_state_and_carried_by_the_ref(
     assert "drive-pages.json" in REF_FILES
 
 
-def test_a_backlog_write_that_raises_keeps_the_snapshot_owed(
+def test_an_overview_write_that_raises_keeps_the_snapshot_owed(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
     _running(world, tmp_path, 1, 2)
-    real = triage_cmd.write_backlog
+    real = triage_cmd.write_overview
     broken = [False]
 
     def flaky(*a: Any, **kw: Any) -> Any:
@@ -367,7 +367,7 @@ def test_a_backlog_write_that_raises_keeps_the_snapshot_owed(
             raise OSError("disk full")
         return real(*a, **kw)
 
-    monkeypatch.setattr(triage_cmd, "write_backlog", flaky)
+    monkeypatch.setattr(triage_cmd, "write_overview", flaky)
     loop = Loop(monkeypatch, tmp_path, 4)
     seen: list[int] = []
 
@@ -541,7 +541,7 @@ def test_a_second_cause_warns_again_and_the_same_cause_after_a_good_write_warns_
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str],
 ) -> None:  # fmt: skip
     _running(world, tmp_path, 1)
-    real = triage_cmd.write_backlog
+    real = triage_cmd.write_overview
     cause: list[str | None] = [None]
 
     def flaky(*a: Any, **kw: Any) -> Any:
@@ -549,7 +549,7 @@ def test_a_second_cause_warns_again_and_the_same_cause_after_a_good_write_warns_
             raise OSError(cause[0])
         return real(*a, **kw)
 
-    monkeypatch.setattr(triage_cmd, "write_backlog", flaky)
+    monkeypatch.setattr(triage_cmd, "write_overview", flaky)
     driver = _driver(tmp_path)
     for step in ["disk full", "disk full", "no space", None, "disk full", "disk full"]:
         cause[0] = step
@@ -583,8 +583,8 @@ def test_each_page_has_its_own_failure_set_and_the_others_are_still_written(
     lines = _warnings(capfd)
     for title in ("History", "Origins", "Architecture"):
         assert sum(f"the {title} page" in ln for ln in lines) == 1, (title, lines)
-    assert not any("Backlog" in ln for ln in lines)
-    assert {"backlog", "issues"} <= _written(tmp_path)
+    assert not any("Overview" in ln for ln in lines)
+    assert {"overview", "issues"} <= _written(tmp_path)
     assert set(driver.page_failures) == {"history", "origins", "architecture"}
 
 
@@ -600,4 +600,4 @@ def test_a_broken_manifest_is_warned_by_the_pass_and_never_raised(
     driver._write_pages(False)
     lines = _warnings(capfd)
     assert len(lines) == 1 and "the History page" in lines[0]
-    assert "backlog" in _written(tmp_path)
+    assert "overview" in _written(tmp_path)

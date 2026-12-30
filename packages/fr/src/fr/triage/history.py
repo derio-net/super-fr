@@ -47,7 +47,7 @@ from fr.triage.wave_report import WaveReport, only
 
 DASH = "—"
 GENERATED = ("replay", "finished-waves", "archive")
-MOVED = {"waves": "backlog"}  # a section an old manifest may name that the Backlog owns
+MOVED = {"waves": "overview"}  # a section an old manifest may name that Overview owns
 RENAMED = {"timeline": "replay"}  # the Snapshot timeline's ticks live on the replay's slider
 
 CSS = (
@@ -504,7 +504,7 @@ def _finished_waves(
             batches,
             facts,
             judgements,
-            page("backlog").file,
+            page("overview").file,
             linker=linker,
             prs={b.id: batch_pr(b, facts) for b in batches},
         )

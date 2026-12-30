@@ -29,7 +29,7 @@ from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts
 from fr.triage.origins import Origins, OriginsFacts, render_origins
-from fr.triage.render import inline, render_backlog, render_issues
+from fr.triage.render import inline, render_issues, render_overview
 
 from tests.unit.triage_board_fixtures import busy, facts, issue, j, judgements
 
@@ -70,7 +70,7 @@ def _every_page() -> dict[str, str]:
     f, jd = busy()
     resolved = Resolved(order=[Entry(g) for g in HISTORY_GENERATED])
     return {
-        "backlog": render_backlog(f, jd, rendered_at=AT),
+        "overview": render_overview(f, jd, rendered_at=AT),
         "issues": render_issues(f, jd, rendered_at=AT),
         "history": render_history(f, jd, snapshots=[], resolved=resolved),
         "architecture": render_architecture(
@@ -83,7 +83,7 @@ def _every_page() -> dict[str, str]:
     }
 
 
-@pytest.mark.parametrize("name", ["backlog", "issues", "history", "architecture", "origins"])
+@pytest.mark.parametrize("name", ["overview", "issues", "history", "architecture", "origins"])
 def test_every_renderer_includes_the_page_css_and_script(name: str) -> None:
     page = _every_page()[name]
     assert PAGE_CSS in page and PAGE_SCRIPT in page
@@ -122,27 +122,31 @@ def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None
         ids = id_ancestors(page)
         for target in re.findall(r'role="tab"[^>]*aria-controls="([^"]+)"', page):
             assert target in ids, (name, target)
-    backlog = _every_page()["backlog"]
-    ids = id_ancestors(backlog)
-    assert "wave-panel-1" in ids and "wave-tab-1" in ids
-    # a link to a panel (backlog.html#wave-panel-<k>) names an element that exists
-    for href in re.findall(r'href="backlog\.html#(wave-panel-[^"]+)"', backlog):
+    overview = _every_page()["overview"]
+    ids = id_ancestors(overview)
+    assert "wave-panel-1" in ids and '<div class="tabs" data-tabs>' not in overview
+    # a link to a wave (overview.html#wave-panel-<k>) names an element that exists
+    links = re.findall(r'href="overview\.html#(wave-panel-[^"]+)"', overview)
+    assert links
+    for href in links:
         assert href in ids, href
 
 
 def test_the_fold_targets_a_hash_can_reach_sit_inside_their_details() -> None:
     from tests.unit.triage_board_fixtures import id_ancestors
 
-    page = _every_page()["backlog"]
+    page = _every_page()["overview"]
     ids = id_ancestors(page)
     folds = [i for i, chain in ids.items() if i in {
-        "since-last-report", "needs-you-now", "next-up", "waves", "batches"
+        "since-last-report", "needs-you-now", "next-up", "waves", "other-waves", "batches"
     }]  # fmt: skip
-    assert len(folds) == 5
+    assert len(folds) == 6
     for card in re.findall(r'<details class="batch"[^>]*\bid="(batch-[^"]+)"', page):
-        assert ("details", "batches") in ids[card], card  # a card link opens the Batches fold
-    for panel in re.findall(r'role="tabpanel" id="(wave-panel-[^"]+)"', page):
-        assert ("details", "waves") in ids[panel], panel  # a wave link opens the Waves fold
+        assert ("details", "batches") in ids[card], card  # a card link opens All batches
+    blocks = re.findall(r'<div class="wave" id="(wave-panel-[^"]+)"', page)
+    assert blocks
+    for block in blocks:  # a wave link opens the wave section that holds it (R15)
+        assert {("details", "waves"), ("details", "other-waves")} & set(ids[block]), block
     issues = id_ancestors(render_issues(*busy(), rendered_at=AT))
     for row in [i for i in issues if i.startswith("backlog-tier-")]:
         assert ("details", "backlog-by-tier") in issues[row], row
@@ -230,10 +234,10 @@ def test_a_non_https_url_is_never_kept() -> None:
 
 
 def test_wave_and_batch_targets() -> None:
-    assert wave_href("2", False) == "backlog.html#wave-panel-2"
+    assert wave_href("2", False) == "overview.html#wave-panel-2"
     assert wave_href("2", True) == "history.html#history-wave-panel-2"
-    assert batch_href("a-b") == "backlog.html#batch-a-b"
-    assert batch_href("a b") == "backlog.html#batch-a%20b"
+    assert batch_href("a-b") == "overview.html#batch-a-b"
+    assert batch_href("a b") == "overview.html#batch-a%20b"
 
 
 def test_the_linker_is_built_from_every_item_the_inputs_hold() -> None:
@@ -310,7 +314,7 @@ def test_a_key_link_never_takes_a_non_https_url_and_escapes_the_text() -> None:
 
 def test_the_lists_that_name_issues_link_them() -> None:
     f, jd = busy()
-    waves = render_backlog(f, jd, rendered_at=AT)
+    waves = render_overview(f, jd, rendered_at=AT)
     href = 'href="https://github.com/example-org/widgets/issues/6"'
     row = re.search(r'<tr data-batch="d-blocked".*?</tr>', waves, re.S)
     assert row and href in row.group(0)  # the wave table's Issues column
@@ -345,11 +349,11 @@ def test_the_history_wave_table_links_its_issues_too() -> None:
 
 def test_a_wave_tables_depends_on_links_each_batch_to_its_card() -> None:
     f, jd = busy()
-    page = render_backlog(f, jd, rendered_at=AT)
+    page = render_overview(f, jd, rendered_at=AT)
     row = re.search(r'<tr data-batch="d-blocked".*?</tr>', page, re.S)
     assert row
     cell = re.search(r'data-label="Depends on">(.*?)</td>', row.group(0), re.S)
-    assert cell and cell.group(1) == '<a href="backlog.html#batch-z-cancelled">z-cancelled</a>'
+    assert cell and cell.group(1) == '<a href="overview.html#batch-z-cancelled">z-cancelled</a>'
     none = re.search(r'<tr data-batch="e-next".*?</tr>', page, re.S)
     assert none and 'data-label="Depends on">-</td>' in none.group(0)
 

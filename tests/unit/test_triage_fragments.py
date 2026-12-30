@@ -13,7 +13,7 @@ from fr.triage.fragments import Entry, Resolved, resolve_manifest, splice
 
 def test_pages_registry_lists_the_six_pages() -> None:
     assert tuple(p.key for p in PAGES) == (
-        "backlog",
+        "overview",
         "issues",
         "batches",
         "origins",
@@ -21,7 +21,7 @@ def test_pages_registry_lists_the_six_pages() -> None:
         "history",
     )
     assert tuple(p.title for p in PAGES) == (
-        "Backlog",
+        "Overview",
         "Issues",
         "Batches",
         "Origins",
@@ -29,7 +29,7 @@ def test_pages_registry_lists_the_six_pages() -> None:
         "History",
     )
     assert tuple(p.file for p in PAGES) == (
-        "backlog.html",
+        "overview.html",
         "issues.html",
         "batches.html",
         "origins.html",

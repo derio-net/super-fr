@@ -69,23 +69,23 @@ def _copy(state: Path, name: str) -> Path:
     return other
 
 
-def test_write_backlog_writes_both_pages_with_the_moment_passed_in(tmp_path: Path) -> None:
+def test_write_overview_writes_both_pages_with_the_moment_passed_in(tmp_path: Path) -> None:
     state = _state(tmp_path)
     cmd = _copy(state, "cmd")
     warned: list[str] = []
-    out = triage_cmd.write_backlog(
+    out = triage_cmd.write_overview(
         _scope(), state, now=AT, warn=warned.append, loader=None, prefix="fr", ci_none=frozenset()
     ).path
-    _command(cmd, "backlog")
-    assert out == state / "backlog.html"
+    _command(cmd, "overview")
+    assert out == state / "overview.html"
     assert RENDERED_AT in out.read_text(encoding="utf-8")
-    for name in ("backlog.html", "issues.html"):
+    for name in ("overview.html", "issues.html"):
         assert _normal((state / name).read_text("utf-8")) == _normal(
             (cmd / name).read_text("utf-8")
         )
 
 
-def test_write_backlog_hands_its_loader_and_ci_none_to_the_session_read(
+def test_write_overview_hands_its_loader_and_ci_none_to_the_session_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state = _state(tmp_path)
@@ -98,7 +98,7 @@ def test_write_backlog_hands_its_loader_and_ci_none_to_the_session_read(
 
     monkeypatch.setattr(triage_kanban_cmd, "read_sessions", spy)
     loader = lambda name: None  # noqa: E731
-    triage_cmd.write_backlog(
+    triage_cmd.write_overview(
         _scope(), state, now=AT, warn=lambda m: None, loader=loader, prefix="pfx",
         ci_none=frozenset({REPO}),
     )  # fmt: skip
@@ -210,15 +210,26 @@ def test_a_legacy_file_that_cannot_be_removed_is_a_warning_not_a_failure(
     state = _state(tmp_path)
     for module in (triage_cmd, triage_kanban_cmd):
         monkeypatch.setattr(module, "remove_legacy", refuse)
-    for verb in ("backlog", "batches"):
+    for verb in ("overview", "batches"):
         result = CliRunner().invoke(app, ["triage", verb, "--repo", REPO, "--dir", str(state)])
         assert result.exit_code == 0, result.output
         assert "old file was not removed" in result.output and "read-only" in result.output
-    assert (state / "backlog.html").is_file() and (state / "issues.html").is_file()
+    assert (state / "overview.html").is_file() and (state / "issues.html").is_file()
     assert (state / "batches.html").is_file()
 
 
-@pytest.mark.parametrize("command", ["backlog", "batches"])
+@pytest.mark.parametrize("command", ["overview", "batches"])
+def test_a_command_says_never_for_an_empty_collect_time(tmp_path: Path, command: str) -> None:
+    state = _state(tmp_path)
+    facts = json.loads((state / "facts.json").read_text(encoding="utf-8"))
+    facts["collected_at"] = ""
+    (state / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+    _command(state, command)
+    page = (state / f"{command}.html").read_text(encoding="utf-8")
+    assert '<span class="source">forge facts never</span>' in page
+
+
+@pytest.mark.parametrize("command", ["overview", "batches"])
 def test_a_command_writes_its_page_from_facts_with_an_unreadable_collect_time(
     tmp_path: Path, command: str
 ) -> None:
