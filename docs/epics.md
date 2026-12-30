@@ -213,11 +213,12 @@ under any other heading, such as a misspelt `## Relationship`: it would otherwis
 
 ### What binds
 
-A `needs` row binds when its `Decision` cell names a decision `D<n>` of the same chart that
-is not withdrawn. The journal already proves that the operator answered that decision, or that
-it was imported. A binding row names a child at both ends. With an empty `Decision` the row is
-a suggestion: it is shown with its reason and holds nothing. A suggestion may name a whole
-chart.
+A `needs` row binds when its `Decision` cell names a decision `D<n>` of the same chart. The
+journal already proves that the operator answered that decision, or that it was imported.
+`fr epic check` refuses a cell that names no decision or a withdrawn one, but any text in the
+cell holds the child at run start: to free it, clear the cell. A binding row names a child at
+both ends. With an empty `Decision` the row is a suggestion: it is shown with its reason and
+holds nothing. A suggestion may name a whole chart.
 
 `fr epic check --ready S<n>` and `fr run start --issue` hold a child while a binding
 prerequisite of that child is not delivered, by the same rule as inside a chart. A target that
@@ -231,10 +232,11 @@ Each `needs` link has a state:
 |-------|---------|
 | `satisfied` | The target child is delivered. |
 | `blocking` | The target child is not delivered. |
-| `unknown` | Its issue or its chart cannot be read, or the child is not there. |
+| `unknown` | Its issue or its chart cannot be read, or the child is not there. For a child with no issue, an archived spec that could deliver it cannot be read. Of any kind, the row's `To` names nothing fr can read. |
 | `proposed` | The row is a suggestion. |
 
-`part-of` and `related` links have no state.
+`part-of` and `related` links have no state, unless their `To` cannot be read: then they are
+`unknown`, as a suggestion is.
 
 `fr epic check` refuses a row whose chart or child does not exist, whose chart cannot be read,
 that names its own chart or repeats another row. It refuses a cycle of binding prerequisites
@@ -251,7 +253,10 @@ dependents and related work. Each link names the other chart's title, file and p
 and the reason, decision and state, and says when that chart is closed. A row whose `To` names
 nothing fr can read is shown as written, as `unknown`. An empty group is left out. With no slug
 it lists every live chart. It writes nothing, and it works for a chart with no issue under every placement.
+Like `render`, it refuses over stale artifacts and never migrates them: under `repo`, migrate
+any stale artifact first, another chart still at `fr_schema: 1` included.
 A chart it cannot read is named, with the warning that a relationship from it may be missing.
+So is an archived spec it cannot read, when a target with no issue is `unknown` for it.
 `fr epic child <issue>` prints this command when the chart has relationships or another chart
 names it.
 
@@ -271,7 +276,8 @@ names it.
 
 With a slug, `charts` and `links` are those the text shows. The output names charts that have
 no issue. A tool that writes a page others read, such as a roadmap, must leave out every chart
-whose `issue` is null, and say how many it left out.
+whose `issue` is null, every link with an end in such a chart or in one it cannot read, every
+`overview` that names such a chart, and all of `unread`, and say how many it left out.
 
 ### The stamp
 
@@ -289,8 +295,8 @@ The file stays authoritative. To see the part of the parent issue that fr owns, 
 `fr epic render payments-rework`. It prints the first paragraph of the brief, a link to
 the file, the decisions, the parts and their dependencies, open questions and non-goals.
 It also prints the machine-readable line. GitLab and Gitea read the project's web URL
-for the link. Neither `render` nor the publication preview migrates stale artifacts:
-migrate them first, then retry.
+for the link. Neither `render`, `links` nor the publication preview migrates stale
+artifacts: migrate them first, then retry.
 
 ```sh
 fr epic check payments-rework --offline
@@ -509,9 +515,11 @@ The warning never schedules work, and `after` does not make an open need
 ready.
 
 A binding prerequisite in another chart counts too, as the index shows it: the warning names
-it while its issue is open. A suggestion never warns. When the index has no issue for it,
-because the target chart is not published or the child has no issue yet, the warning says
-that a prerequisite in another chart cannot be judged from the index. Facts keep an index's
+it while its issue is open. A suggestion never warns. The warning says that a prerequisite in
+another chart cannot be judged from the index when the index has no issue for it, or when its
+issue's state cannot be read. The index has no issue for it when the target chart is not
+published, when the child has no issue yet, or when this chart's index is behind a target
+published since: run `fr epic publish` on this chart, then collect again. Facts keep an index's
 `links` from schema 28. Older facts hold none, so recollect after upgrading.
 
 ## The commands
@@ -632,7 +640,7 @@ is not on the remote. The message names the epic, and the file or the commit. Th
 that change must publish it or take it back. Then run the command again. An unpublished change of a
 different epic refuses nothing.
 
-**What a read shows.** `check`, `status`, `render`, and `fr journal render` and `check` with
+**What a read shows.** `check`, `status`, `render`, `links`, and `fr journal render` and `check` with
 `--scope epic` show an epic as last fetched from the placement branch. So you see a decision
 immediately after you record it, also when the placement worktree is behind. An epic with an
 unpublished change in the placement worktree is shown with that change. These commands read specs
