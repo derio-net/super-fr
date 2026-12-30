@@ -50,8 +50,6 @@ from fr.triage.batch import (
     batch_item_id,
     batch_pr,
     batch_repo,
-    dependency_state_at,
-    dependency_why,
     derive_batch_stage,
     foreign_batch_prs,
     is_open,
@@ -890,19 +888,7 @@ def next_up(
             continue  # the single per-repo Need covers all of its proposed batches
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
             continue
-        labels = snap.dep_labels
-        unmerged = [
-            d
-            for d in b.after
-            if dependency_state_at(b, d, snap.stages.get(d), labels=labels.get(d, ()))
-            != "satisfied"
-        ]
-        if unmerged:
-            owed = [
-                w for d in unmerged if (w := dependency_why(snap.stages.get(d), labels.get(d, ())))
-            ]
-            reason = f"waits for {', '.join(unmerged)} to merge" + "".join(f" ({w})" for w in owed)
-        elif (gate := pass_gate(b, snap)) is not None:  # its landings, not the cap
+        if (gate := pass_gate(b, snap)) is not None:  # the driver's own rule and proof
             reason = gate[1]
         else:
             reason = f"the in-flight cap holds it ({in_flight} of {max_inflight} in flight)"

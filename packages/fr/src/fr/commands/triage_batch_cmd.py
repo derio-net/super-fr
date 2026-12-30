@@ -201,7 +201,7 @@ from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
 from fr.triage.placement_gate import refuse_checkout
 from fr.triage.plan_overlap import cwd_plans
-from fr.triage.prerequisites import continuing
+from fr.triage.prerequisites import COMMAND_AGAIN, continuing
 from fr.triage.privacy import VisibilityUnreadable, guard_write
 from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_record import queue_writer  # noqa: F401  (a driver port)
@@ -496,8 +496,9 @@ AfterOpt = Annotated[
     list[str] | None,
     typer.Option(
         "--after",
-        help="A batch id that must be done first: merged with no ops-post gate owed, or obsolete; "
-        "repeat (on edit: replaces the set).",
+        help="A batch id that must be done first: merged with no ops-post gate owed and its "
+        "landing in this batch's start, or waived (`batch waive`); repeat (on edit: replaces the "
+        "set).",
     ),
 ]
 BumpOpt = Annotated[str | None, typer.Option("--bump", help="patch | minor | major.")]
@@ -798,6 +799,9 @@ def batch_edit_command(
         changes["wave"] = wave  # None under --no-wave
     if set_after:
         changes["after"] = list(after or [])
+        # a waiver of a prerequisite no longer waited for goes with it (prerequisite-ancestry R9)
+        kept = {a.lower() for a in after or []}
+        changes["waivers"] = [w for w in batch.waivers if w.prerequisite in kept]
     try:
         doc = batch.model_dump(by_alias=True, exclude_defaults=True) | changes
         new = Batch.model_validate(doc)
@@ -1147,7 +1151,7 @@ def _replacement_transaction(
     refuse_workflow_release(command_ports(), facts, repo)
     checkout = _open_checkout(checkout_path, repo)
     refuse_checkout(repo, checkout.path, _fail)  # p4-r11: R30, before a session
-    if why := continuing(checkout.main_worktree(), original.branch):  # prerequisite-ancestry R14
+    if why := continuing(checkout.main_worktree(), original.branch, COMMAND_AGAIN):  # R14
         _fail(f"replacement refused: {why}")
     dispatch_index = batch.events.index(original)
     audits = [e for e in batch.events[dispatch_index + 1 :] if isinstance(e, ReplacementEvent)]

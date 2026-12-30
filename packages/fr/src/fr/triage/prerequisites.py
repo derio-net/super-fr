@@ -1,18 +1,20 @@
-"""A batch's prerequisites at dispatch (spec 2026-12-batch-prerequisite-ancestry R1-R6, R10-R14).
+"""A batch's prerequisites at dispatch (spec 2026-12-batch-prerequisite-ancestry R1-R6, R9-R14).
 
 A **landing** is the commit a prerequisite's merged pull request put on the default branch: the
 forge's merge commit, never the PR's head. The **start** of a batch is the commit its worker's
-checkout is at when work begins. Before the driver or `batch dispatch` launches a batch with
-prerequisites, `prove` answers whether each landing is on its repository's freshly fetched
-default branch and, on a local runner, in the batch's start. Whatever it cannot read is a
-`Hold`, never a pass: fr never puts the PR's head, a label, an issue's state or the local HEAD
-in place of a missing proof (R4). It writes nothing; `ensure_start` writes the record of
-`fr.isolation.requires` and makes a missing branch, through `gitseam.Checkout`, and changes
-no branch or workspace that exists (R5).
+checkout is at when work begins.
 
-`pass_gate` is the pass's question for one proposed batch, asked by `batch_drive.drive_pass`,
-which stays pure; `pass_proofs` is the driver's read of the proofs it asks. `hold_text` is the
-one wording of a hold, for the driver, the command and the pages (R12).
+One gate for every caller: `prove` first asks `dependency_gate`, the stage, waiver and
+`ops-post` rule (typed obligations included; one that cannot be read is not met), then proves
+each landing on its repository's fetched default branch and, on a local runner, in the batch's
+start. The pass (`pass_gate`, `pass_proofs`), `batch dispatch` by hand, `batch adopt` and the
+pages (`board_proofs`) all ask it, so they cannot differ. Whatever a read raises for one batch
+(`READ_ERRORS`) is that batch's `Hold`, never a pass and never a crash of the pass: fr never puts
+the PR's head, a label, an issue's state or the local HEAD in place of a missing proof (R4).
+`prove` writes nothing; `ensure_start` writes the record of `fr.isolation.requires` and makes a
+missing branch through `gitseam.Checkout`, and changes no branch or workspace that exists (R5).
+A hold is worded once, by `hold_text` (R12); forge and git text is cleaned where a `Hold`
+takes it.
 """
 
 from __future__ import annotations
@@ -23,25 +25,34 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from fr.hostclient import FORGE_ERRORS
 from fr.isolation.requires import (
     Landing,
     RequiresError,
     Start,
     StartRefusedError,
     check,
+    commit_at,
+    drop,
     full_commit_id,
     head_of,
+    known_default,
     missing,
     record,
     required,
     start_of,
 )
+from fr.isolation.types import IsolationError
 from fr.triage.batch import (
+    LANDED_STAGES,
     batch_branch,
     batch_pr,
     batch_repo,
     dependency_state_at,
+    dependency_why,
     derive_batch_stage,
+    last_moved,
+    merged_labels,
     waiver_of,
 )
 from fr.triage.driver import CLOUD_RUNNER
@@ -61,7 +72,18 @@ HoldKind = Literal[
     "shallow",
     "stale-start",
     "start-unread",
+    "branch-taken",
 ]
+
+READ_ERRORS: tuple[type[BaseException], ...] = (
+    TriageError,
+    IsolationError,
+    OSError,
+    *FORGE_ERRORS,
+)
+"""What one batch's reads may raise: git and the clone (`TriageError`, `GitError`), the record
+(`RequiresError`), the file system and the forge. Each is that batch's hold; anything else is a
+programming error and is not hidden."""
 
 REMOTE_RUNNERS = frozenset({CLOUD_RUNNER})
 """Runners whose sessions run on another host: the driver cannot read their start (R3)."""
@@ -71,17 +93,29 @@ NOT_CHECKED = "its prerequisites' landings were not checked here"
 NOT_PROVEN = "its prerequisites' landings were not proven this pass"
 """A batch with prerequisites the pass read proofs for but holds no answer about: a hold."""
 AGAIN = "the next pass checks again"
+"""The driver's and the pages' way on: the hold is asked again every pass (R6)."""
+COMMAND_AGAIN = "run the same command again"
+"""A command's way on: no pass asks again for it."""
 
 View = Callable[[str, int], Mapping[str, Any]]
 """The forge's `pr_view` of a merged PR: `state`, `merge_commit`, `base_ref`."""
 Clone = Callable[[str], "Checkout"]
-"""A repository's clone, fetched from origin; raises when it cannot be had or fetched."""
+"""A repository's clone, fetched from origin; raises one of `READ_ERRORS` when it cannot."""
+
+
+def _clean(text: str) -> str:
+    """Forge and git text, safe to print and to publish, on one line (`board_reads.clean`)."""
+    from fr.debt.render import redact
+    from fr.triage.batch_dispatch import visible
+
+    return visible(" ".join(redact(text).split()))
 
 
 @dataclass(frozen=True)
 class Hold:
-    """Why a batch's landings are not proven (R4, R12): the prerequisite it is about (its
-    batch id), what was expected, what was found, and the step that recovers it."""
+    """Why a batch's landings or its start are not proven (R4, R12): the prerequisite it is
+    about ("" for the batch's own start), what was expected, what was found, and the step that
+    recovers it. *expected* and *found* may carry forge and git text, cleaned here."""
 
     kind: HoldKind
     prerequisite: str
@@ -89,14 +123,20 @@ class Hold:
     found: str
     recovery: str
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "expected", _clean(self.expected))
+        object.__setattr__(self, "found", _clean(self.found))
+
 
 @dataclass(frozen=True)
 class StartProof:
-    """One batch's answer (R1-R3). *landings* are those of its own repository, the record its
-    branch takes and its brief names; *elsewhere* were proven on another repository's default
-    branch and are recorded nowhere; *waived* were not proven at all (R9). *default* is the
-    default-branch commit of its repository the proof used ("" when unread), *start* its start
-    on a local runner (None: none yet, or a remote runner, whose start is never read)."""
+    """One batch's answer (R1-R3). *gate* is the stage and gate rule's answer when it is not
+    met (`dependency_gate`): then nothing else was read. *landings* are those of its own
+    repository its branch's record takes and its brief names; *elsewhere* were proven on another
+    repository's default branch and are recorded nowhere; *waived* were not proven (R9), and
+    *dropped* are their landings the branch's record still names, which the dispatch takes out.
+    *default* is the default-branch commit of its repository the proof used ("" when unread),
+    *start* its start on a local runner (None: none yet, or a remote runner, never read)."""
 
     batch: str
     branch: str
@@ -104,95 +144,191 @@ class StartProof:
     landings: tuple[Landing, ...] = ()
     elsewhere: tuple[tuple[str, Landing], ...] = ()
     waived: tuple[str, ...] = ()
+    dropped: tuple[Landing, ...] = ()
     default: str = ""
     start: Start | None = None
     hold: Hold | None = None
+    gate: tuple[GateKind, str] | None = None
+
+    @property
+    def reason(self) -> str | None:
+        """Why the batch may not start now, in the one wording; None when it may."""
+        if self.gate is not None:
+            return self.gate[1]
+        return hold_text(self.hold) if self.hold is not None else None
+
+
+class NoCloneError(TriageError):
+    """No clone of *repo* to read here: a hold whose recovery names `--checkout`."""
+
+    def __init__(self, repo: str, why: str = "") -> None:
+        self.repo = repo
+        super().__init__(f"no clone of {repo} here" + (f": {why}" if why else ""))
 
 
 class PrerequisiteHoldError(TriageError):
-    """A dispatch that found its proof lost between the pass and the launch: a hold for the
-    driver (no claim, no launch, no slot), exit 2 for `batch dispatch` (R6, R11)."""
+    """A dispatch whose prerequisites do not let it start, found between the pass and the
+    launch: a hold for the driver (no claim, no launch, no slot), exit 2 for a command (R6,
+    R11). *reason* is the one wording of it."""
 
-    def __init__(self, batch_id: str, hold: Hold) -> None:
-        self.batch_id, self.hold = batch_id, hold
-        super().__init__(held_line(batch_id, hold))
+    def __init__(self, batch_id: str, reason: str) -> None:
+        self.batch_id, self.reason = batch_id, reason
+        super().__init__(held_line(batch_id, reason))
 
 
-def held_line(batch_id: str, hold: Hold) -> str:
+def held_line(batch_id: str, reason: str) -> str:
     """`batch dispatch`'s refusal of a held batch, and the driver's exception's words."""
-    return f"batch {batch_id!r} is held: {hold_text(hold)}"
-
-
-def no_clone(repo: str) -> Checkout:
-    """The clone of *repo* a command that reads only its own clone does not have: a hold."""
-    raise TriageError(f"this command reads no clone of {repo}; the driver reads every repository")
+    return f"batch {batch_id!r} is held: {reason}"
 
 
 def hold_text(hold: Hold) -> str:
     """The one wording of a hold (R12): the prerequisite, the expected landing, what was found
     or is missing, and how to recover."""
+    what = (
+        f"prerequisite {hold.prerequisite} is not proven"
+        if hold.prerequisite
+        else "its start is not proven"
+    )
     return (
-        f"prerequisite {hold.prerequisite} is not proven ({hold.kind}): expected "
-        f"{hold.expected}; found {hold.found}. To recover: {hold.recovery}"
+        f"{what} ({hold.kind}): expected {hold.expected}; found {hold.found}. "
+        f"To recover: {hold.recovery}"
     )
 
 
 def landing_hold(detail: str) -> bool:
     """Whether a `held` action's *detail* is a hold of this module's (R12): the pages show it
     whole, never as the in-flight cap."""
-    return detail in (NOT_CHECKED, NOT_PROVEN) or detail.startswith("prerequisite ")
+    return detail in (NOT_CHECKED, NOT_PROVEN) or detail.startswith(
+        ("prerequisite ", "its start is not proven")
+    )
 
 
-def unwaived(batch: Batch, stages: Mapping[str, str]) -> list[str]:
+def _waived(batch: Batch, d: str, stages: Mapping[str, str], by_id: Mapping[str, Batch]) -> bool:
+    return waiver_of(batch, d, stages.get(d), last_moved(by_id.get(d))) is not None
+
+
+def unwaived(batch: Batch, stages: Mapping[str, str], by_id: Mapping[str, Batch]) -> list[str]:
     """The prerequisites of *batch* no counting waiver covers, in `after` order."""
-    return [d for d in batch.after if waiver_of(batch, d, stages.get(d)) is None]
+    return [d for d in batch.after if not _waived(batch, d, stages, by_id)]
 
 
-def _waive(batch: Batch, dep: str) -> str:
-    return f"`fr triage batch waive {batch.id} --after {dep} --reason <why>`"
+# ------------------------------------------------------------------ commands it prints
 
 
-def _recovery(batch: Batch, dep: str, *, known: bool) -> str:
-    edit = f"`fr triage batch edit {batch.id} --after <the rest>` (or `--no-after`)"
+def _args(scope: Sequence[str]) -> str:
+    return f" {shlex.join(scope)}" if scope else ""
+
+
+def _waive(batch: Batch, dep: str, scope: Sequence[str]) -> str:
+    return (
+        f"`fr triage batch waive {batch.id} --after {dep} --reason {shlex.quote('<why>')}"
+        f"{_args(scope)}`"
+    )
+
+
+def _edit(batch: Batch, dep: str, scope: Sequence[str]) -> str:
+    rest = [d for d in batch.after if d != dep]
+    flags = " ".join(f"--after {d}" for d in rest) if rest else "--no-after"
+    return f"`fr triage batch edit {batch.id} {flags}{_args(scope)}`"
+
+
+def _recovery(batch: Batch, dep: str, scope: Sequence[str], *, known: bool) -> str:
+    edit = _edit(batch, dep, scope)
     if not known:
         return f"remove it from `after` with {edit}"
-    return f"waive it with {_waive(batch, dep)}, or remove it from `after` with {edit}"
+    return f"waive it with {_waive(batch, dep, scope)}, or remove it from `after` with {edit}"
+
+
+def scope_args(facts: Facts, target: Path) -> tuple[str, ...]:
+    """The options a command run by hand prints in its recoveries: the scope and the state
+    directory it read, so each runs as printed."""
+    from fr.triage.views import facts_scope_args
+
+    return (*facts_scope_args(facts), "--dir", str(target))
+
+
+# ------------------------------------------------------------------ the one gate
+
+
+def dependency_gate(
+    batch: Batch,
+    by_id: Mapping[str, Batch],
+    stages: Mapping[str, str],
+    labels: Mapping[str, tuple[str, ...] | None],
+    lifecycle: Mapping[str, str | None],
+    scope: Sequence[str] = (),
+) -> tuple[GateKind, str] | None:
+    """The stage, waiver and `ops-post` rule of every `after` of *batch*
+    (`batch.dependency_state_at`, typed obligations in *lifecycle*: None is unread, which is not
+    met): `blocked` with the waiver or edit that recovers it, `waiting` with why, or None."""
+    dead: list[str] = []
+    waits: list[str] = []
+    for d in batch.after:
+        stage = stages.get(d)
+        state = dependency_state_at(
+            batch,
+            d,
+            stage,
+            labels=labels.get(d, ()),
+            lifecycle=lifecycle.get(d, ""),
+            moved=last_moved(by_id.get(d)),
+        )
+        if state in ("unsatisfiable", "unknown"):
+            recovery = _recovery(batch, d, scope, known=d in by_id)
+            dead.append(f"{d} is {stage or 'unknown'}; {recovery}")
+        elif state == "waiting":
+            why = dependency_why(stage, labels.get(d, ()), lifecycle.get(d, ""))
+            waits.append(f"{d} ({why or f'it is {stage}'})")
+    if dead:
+        return "blocked", f"waits on {'; '.join(dead)}"
+    if waits:
+        return "waiting", f"waits for {', '.join(waits)}"
+    return None
 
 
 def pass_gate(batch: Batch, snap: Snapshot) -> tuple[GateKind, str] | None:
     """Why the pass does not dispatch proposed *batch* now, or None when its prerequisites let
     it: `blocked` (a prerequisite that can never be met, with how to recover), `waiting` (one
-    not met yet: counted pending, said nowhere), or `held` (met, but the landings are not
-    proven, R1-R6). Asked before the in-flight cap, so a hold takes no slot."""
-    dead: list[str] = []
-    waiting = False
-    for d in batch.after:
-        state = dependency_state_at(
-            batch,
-            d,
-            snap.stages.get(d),
-            labels=snap.dep_labels.get(d, ()),
-            lifecycle=snap.dep_lifecycle.get(d, ""),
-        )
-        if state in ("unsatisfiable", "unknown"):
-            stage = snap.stages.get(d, "unknown")
-            dead.append(f"{d} is {stage}; {_recovery(batch, d, known=d in snap.stages)}")
-        waiting = waiting or state == "waiting"
-    if dead:
-        return "blocked", f"waits on {'; '.join(dead)}"
-    if waiting:
-        return "waiting", ""
-    if not unwaived(batch, snap.stages):
-        return None
+    not met yet: counted pending, said nowhere), or `held` (met, but the landings or the start
+    are not proven, R1-R6). Asked before the in-flight cap, so a hold takes no slot."""
+    by_id = {b.id: b for b in snap.batches}
+    gate = dependency_gate(
+        batch, by_id, snap.stages, snap.dep_labels, snap.dep_lifecycle, snap.scope_args
+    )
+    if gate is not None or not batch.after:
+        return gate
     proof = snap.proofs.get(batch.id)
     if proof is None:
         return "held", NOT_PROVEN if snap.proofs_read else NOT_CHECKED
+    if proof.gate is not None:
+        return proof.gate
     if proof.hold is not None:
         return "held", hold_text(proof.hold)
     return None
 
 
 # ------------------------------------------------------------------ the proof
+
+
+@dataclass(frozen=True)
+class Reads:
+    """What one caller reads a proof through: the merged PR's *view*, a fetched *clone* per
+    repository, whether the runner is *local* (its start is read), the merged prerequisites'
+    *labels* and *obligations* (dep id -> why its typed obligations still owe, "" none, None
+    unread), the *scope* its printed commands carry, and whether a person runs it as a
+    *command* (its way on is to run it again) or the driver does (the next pass)."""
+
+    view: View
+    clone: Clone
+    local: bool
+    labels: Mapping[str, tuple[str, ...] | None]
+    obligations: Callable[[str], str | None]
+    scope: tuple[str, ...] = ()
+    command: bool = False
+
+    @property
+    def again(self) -> str:
+        return COMMAND_AGAIN if self.command else AGAIN
 
 
 def _words(exc: BaseException) -> str:
@@ -203,11 +339,31 @@ def _named(landing: Landing) -> str:
     return f"{landing.sha} ({landing.label})" if landing.label else landing.sha
 
 
-def _landing(
-    batch: Batch, dep: Batch, facts: Facts, view: View, clone: Clone
-) -> tuple[str, Landing, Checkout, str] | Hold:
-    """*dep*'s landing on its repository's default branch: (repo, landing, clone, default
-    commit), or the hold that stops the proof."""
+def _no_clone(batch: Batch, dep: str, repo: str, reads: Reads) -> str:
+    waive, edit = _waive(batch, dep, reads.scope), _edit(batch, dep, reads.scope)
+    if reads.command:
+        return (
+            f"let the driver start it, given a clone of {repo} with `--checkout {repo}=<path>`; "
+            f"or waive it with {waive}; or remove it from `after` with {edit}"
+        )
+    return (
+        f"start the driver with `--checkout {repo}=<path>` naming a clone of {repo}; or waive "
+        f"it with {waive}; or remove it from `after` with {edit}"
+    )
+
+
+@dataclass(frozen=True)
+class _Landed:
+    repo: str
+    landing: Landing
+    checkout: Checkout
+    tip: str
+    name: str
+
+
+def _landing(batch: Batch, dep: Batch, facts: Facts, reads: Reads) -> _Landed | Hold:
+    """*dep*'s landing on its repository's default branch, or the hold that stops the proof."""
+    again, waive = reads.again, _waive(batch, dep.id, reads.scope)
     pr = batch_pr(dep, facts)
     if pr is None:
         return Hold(
@@ -215,22 +371,23 @@ def _landing(
             dep.id,
             "its merged PR",
             "no PR of it in the facts",
-            f"the next pass reads again; {_waive(batch, dep.id)} if it never had one",
+            f"{again}; waive it with {waive} if it never had one",
         )
     expected = f"the merge commit of {pr.repo}#{pr.number} on its default branch"
     try:
-        answer = view(pr.repo, pr.number)
-    except Exception as exc:  # noqa: BLE001 - an unread answer is never a proof (R4)
+        answer = reads.view(pr.repo, pr.number)
+    except READ_ERRORS as exc:  # an unread answer is never a proof (R4)
         return Hold(
             "landing-unread",
             dep.id,
             expected,
             f"the forge read failed: {_words(exc)}",
-            f"the next pass reads it again; {_waive(batch, dep.id)} if it never can",
+            f"{again}; waive it with {waive} if it never can be read",
         )
     merge = str(answer.get("merge_commit") or "")
-    if str(answer.get("state") or "") != "MERGED" or not merge:
-        found = f"the forge reads it {answer.get('state') or 'with no state'}" + (
+    state = str(answer.get("state") or "")
+    if state != "MERGED" or not merge:
+        found = f"the forge reads it {state or 'with no state'}" + (
             "" if merge else ", naming no merge commit"
         )
         return Hold(
@@ -238,67 +395,122 @@ def _landing(
             dep.id,
             expected,
             found,
-            f"the next pass reads it again; {_waive(batch, dep.id)} if the forge never names one",
+            f"{again}; waive it with {waive} if the forge never names one",
         )
     try:
         full_commit_id(merge)
-        checkout = clone(pr.repo)
-        name = checkout.default_branch()
-        tip = checkout.rev_parse(f"origin/{name}")
-    except (TriageError, RequiresError, OSError) as exc:
+    except RequiresError as exc:
+        return Hold(
+            "landing-unread",
+            dep.id,
+            expected,
+            _words(exc),
+            f"{again}; waive it with {waive} if the forge never names one",
+        )
+    try:
+        checkout = reads.clone(pr.repo)
+    except NoCloneError as exc:
         return Hold(
             "fetch-failed",
             dep.id,
             f"{merge} on {pr.repo}'s default branch",
-            f"it could not be fetched or named: {_words(exc)}",
-            f"{AGAIN}",
+            str(exc),
+            _no_clone(batch, dep.id, pr.repo, reads),
         )
-    base = str(answer.get("base_ref") or "")
+    except READ_ERRORS as exc:
+        return Hold(
+            "fetch-failed",
+            dep.id,
+            f"{merge} on {pr.repo}'s default branch",
+            f"it could not be fetched: {_words(exc)}",
+            again,
+        )
+    root = shlex.quote(str(checkout.path))
+    set_head = f"`git -C {root} remote set-head origin --auto`"
+    try:
+        name = checkout.default_branch()
+        tip = checkout.rev_parse(f"origin/{name}")
+    except READ_ERRORS as exc:
+        return Hold(
+            "fetch-failed",
+            dep.id,
+            f"{merge} on {pr.repo}'s default branch",
+            f"its default branch could not be named or read: {_words(exc)}",
+            f"if origin's default branch changed, {set_head}; then {again}",
+        )
+    base = _clean(str(answer.get("base_ref") or ""))
     if base != name:
         return Hold(
             "other-base",
             dep.id,
             f"a merge into {name}",
             f"merged into {base or '?'}",
-            f"bring {base or 'that branch'} into {name}, then {_waive(batch, dep.id)}",
+            f"if origin's default branch is now {base or 'that branch'}, {set_head}, then "
+            f"{again}; else bring {base or 'that branch'} into {name}, then waive it with {waive}",
         )
     landing = Landing(merge, dep.id)
-    root = checkout.path
-    gaps = missing(root, tip, [landing])
-    if not gaps:
-        return pr.repo, landing, checkout, tip
-    gap = gaps[0]
     expected = f"{merge} on origin/{name}"
+    try:
+        gaps = missing(checkout.path, tip, [landing])
+    except READ_ERRORS as exc:
+        return Hold("fetch-failed", dep.id, expected, f"git could not tell: {_words(exc)}", again)
+    if not gaps:
+        return _Landed(pr.repo, landing, checkout, tip, name)
+    gap = gaps[0]
     if gap.why not in ("absent", "not contained"):
-        return Hold("fetch-failed", dep.id, expected, f"git could not tell: {gap.why}", AGAIN)
+        return Hold("fetch-failed", dep.id, expected, f"git could not tell: {gap.why}", again)
     if gap.shallow:
-        unshallow = f"`git -C {shlex.quote(str(root))} fetch --unshallow origin`"
+        unshallow = f"`git -C {root} fetch --unshallow origin`"
         return Hold(
             "shallow",
             dep.id,
             expected,
-            f"the shallow clone {root} cannot tell",
-            f"{unshallow}, then {AGAIN}",
+            f"the shallow clone {checkout.path} cannot tell",
+            f"{unshallow}, then {again}",
         )
     found = "it is not in the clone" if gap.why == "absent" else f"origin/{name} at {tip} lacks it"
-    return Hold("not-landed", dep.id, expected, found, AGAIN)
+    return Hold("not-landed", dep.id, expected, found, again)
+
+
+def taken_hold(batch: Batch, branch: str, scope: Sequence[str]) -> Hold:
+    """A proposed batch whose branch is already on origin (p2a-r4): the driver holds it, since
+    a dispatch would refuse it. Nothing here deletes or pushes."""
+    args = _args(scope)
+    return Hold(
+        "branch-taken",
+        "",
+        f"no {branch} on origin for proposed batch {batch.id}",
+        f"{branch} is already on origin",
+        f"if the work on it is this batch's, adopt its session with `fr triage batch adopt "
+        f"{batch.id} --tab <tab> --branch {branch}{args}`; else cancel this batch with `fr triage "
+        f"batch cancel {batch.id}{args}` (add `--yes` once the plan is right), or give the work "
+        "on origin another home",
+    )
 
 
 def _start_hold(
-    root: Path, branch: str, start: Start | None, at: str, landings: tuple[Landing, ...]
+    root: Path,
+    branch: str,
+    start: Start | None,
+    at: str,
+    landings: tuple[Landing, ...],
+    name: str | None,
+    again: str,
 ) -> Hold | None:
-    """Whether *start* (None: the branch is made at *at*) holds *landings* (R2)."""
+    """Whether *start* (None: the branch is made at *at*) holds *landings* (R2). *name* is
+    origin's default branch as read, so the printed steps contact origin not at all."""
     commit = start.sha if start is not None else at
     where = start.where if start is not None else f"a new {branch} at {at}"
+    label = landings[0].label
     try:
         gaps = missing(root, commit, landings)
-    except RequiresError as exc:
+    except READ_ERRORS as exc:
         return Hold(
             "start-unread",
-            landings[0].label,
+            label,
             ", ".join(map(_named, landings)),
             f"{where} could not be read: {_words(exc)}",
-            f"{AGAIN} once git can read it",
+            f"{again} once git can read it",
         )
     if not gaps:
         return None
@@ -309,25 +521,27 @@ def _start_hold(
             wrong[0].landing.label,
             _named(wrong[0].landing),
             f"{where}: git could not tell: {wrong[0].why}",
-            f"{AGAIN} once git can",
+            f"{again} once git can",
         )
     expected = ", ".join(_named(g.landing) for g in gaps)
     found = f"{where} at {commit[:12]} lacks it"
     if start is None:  # the default branch it was proven on cannot lack it: a record's own
-        return Hold("not-landed", gaps[0].landing.label, expected, found, AGAIN)
+        return Hold("not-landed", gaps[0].landing.label, expected, found, again)
     try:
         checkout = Path(start.where) if start.kind == "workspace" else None
-        check(root, branch, commit, where, landings, kind=start.kind, checkout=checkout)
+        check(
+            root, branch, commit, where, landings, kind=start.kind, checkout=checkout, default=name
+        )
     except StartRefusedError as exc:
         steps = " ".join(f"{i}. {s[:1].upper()}{s[1:]}." for i, s in enumerate(exc.steps, 1))
-        return Hold("stale-start", gaps[0].landing.label, expected, found, f"{steps} Then {AGAIN}.")
-    except RequiresError as exc:
+        return Hold("stale-start", gaps[0].landing.label, expected, found, f"{steps} Then {again}.")
+    except READ_ERRORS as exc:
         return Hold(
             "start-unread",
             gaps[0].landing.label,
             expected,
             f"{where}: {_words(exc)}",
-            f"{AGAIN} once git can read it",
+            f"{again} once git can read it",
         )
     return None
 
@@ -336,138 +550,204 @@ def prove(
     batch: Batch,
     batches: Sequence[Batch],
     facts: Facts,
+    reads: Reads,
     *,
-    view: View,
-    clone: Clone,
-    local: bool,
     at: Path | None = None,
+    taken: bool = True,
 ) -> StartProof:
-    """Prove *batch*'s landings (R1-R5): each prerequisite no counting waiver covers must be
-    merged into its repository's default branch, whose fetched tip holds the merge commit; on
-    a local runner, *batch*'s start (`fr.isolation.requires.start_of`, or the HEAD of the
-    worktree *at* a session adopted works in, R14) must hold its own repository's landings and
-    those its branch's record already names. Writes nothing."""
+    """Whether *batch* may start (R1-R5, R9-R11): first `dependency_gate` (`StartProof.gate`),
+    then each prerequisite no counting waiver covers must be merged into its repository's
+    default branch, whose fetched tip holds the merge commit; on a local runner *batch*'s start
+    (`fr.isolation.requires.start_of`, or the HEAD of the worktree *at* a session adopted works
+    in, R14) must hold its own repository's landings and those its branch's record still names
+    of prerequisites not waived. A proposed batch whose branch is on origin is held (*taken*).
+    Writes nothing."""
     by_id = {b.id: b for b in batches}
     branch = batch_branch(batch)
-    own = (batch_repo(batch, facts) or "").lower()
-    proof = StartProof(batch.id, branch, local)
+    proof = StartProof(batch.id, branch, reads.local)
+    stages = {d: derive_batch_stage(by_id[d], facts) for d in batch.after if d in by_id}
+    lifecycle = {d: reads.obligations(d) for d, s in stages.items() if s in LANDED_STAGES}
+    gate = dependency_gate(batch, by_id, stages, reads.labels, lifecycle, reads.scope)
+    if gate is not None:
+        return replace(proof, gate=gate)
+    waived = tuple(d for d in batch.after if _waived(batch, d, stages, by_id))
     landings: list[Landing] = []
     elsewhere: list[tuple[str, Landing]] = []
-    waived: list[str] = []
-    default, checkout = "", None
+    own_repo = batch_repo(batch, facts) or ""
+    own: _Landed | None = None
     for dep_id in batch.after:
-        dep = by_id.get(dep_id)
-        if dep is None:
-            return replace(
-                proof,
-                hold=Hold(
-                    "landing-unread",
-                    dep_id,
-                    "a batch of this scope",
-                    "no batch of that id",
-                    _recovery(batch, dep_id, known=False),
-                ),
-            )
-        if waiver_of(batch, dep_id, derive_batch_stage(dep, facts)) is not None:
-            waived.append(dep_id)
+        if dep_id in waived:
             continue
-        found = _landing(batch, dep, facts, view, clone)
+        found = _landing(batch, by_id[dep_id], facts, reads)
         if isinstance(found, Hold):
-            return replace(proof, waived=tuple(waived), hold=found)
-        repo, landing, there, tip = found
-        if repo.lower() == own:
-            landings.append(landing)
-            default, checkout = tip, there
+            return replace(proof, waived=waived, hold=found)
+        if found.repo.lower() == own_repo.lower():
+            landings.append(found.landing)
+            own = found
         else:
-            elsewhere.append((repo, landing))
-    proof = replace(
-        proof,
-        landings=tuple(landings),
-        elsewhere=tuple(elsewhere),
-        waived=tuple(waived),
-        default=default,
-    )
-    if not local or checkout is None:
-        return proof
+            elsewhere.append((found.repo, found.landing))
+    proof = replace(proof, landings=tuple(landings), elsewhere=tuple(elsewhere), waived=waived)
+    if not reads.local:
+        return replace(proof, default=own.tip if own else "")
+    label = landings[0].label if landings else ""
     try:
+        checkout = own.checkout if own else reads.clone(own_repo)
+        name = own.name if own else checkout.default_branch()
+        default = own.tip if own else checkout.rev_parse(f"origin/{name}")
         root = checkout.main_worktree()
         have = {ln.sha for ln in landings}
-        recorded = tuple(ln for ln in required(root, branch) if ln.sha not in have)
+        rec = required(root, branch)
+        dropped = tuple(ln for ln in rec if ln.label in waived and ln.sha not in have)
+        recorded = tuple(ln for ln in rec if ln.sha not in have and ln.label not in waived)
+        if taken and derive_batch_stage(batch, facts) == "proposed":
+            if commit_at(root, f"refs/remotes/origin/{branch}") is not None:
+                return replace(proof, hold=taken_hold(batch, branch, reads.scope))
         start = start_of(root, branch) if at is None else Start(head_of(at), "workspace", str(at))
-    except (TriageError, RequiresError) as exc:
+    except READ_ERRORS as exc:
+        where = f"{own_repo}'s clone" if own is None else f"{branch}'s start"
         return replace(
             proof,
             hold=Hold(
                 "start-unread",
-                landings[0].label,
-                f"{branch}'s start",
+                label,
+                where,
                 f"it could not be read: {_words(exc)}",
-                f"{AGAIN} once git can read it",
+                f"{reads.again} once git can read it",
             ),
         )
     every = (*landings, *recorded)
-    return replace(
-        proof, landings=every, start=start, hold=_start_hold(root, branch, start, default, every)
-    )
+    hold = _start_hold(root, branch, start, default, every, name, reads.again) if every else None
+    return replace(proof, landings=every, dropped=dropped, default=default, start=start, hold=hold)
 
 
-def ensure_start(proof: StartProof, checkout: Checkout) -> StartProof:
-    """Just before the claims, on a local runner (R2, R7, R13): record the landings on the
-    branch (with its `fr-start` when there is no start), make the branch at the default
-    commit the proof used when there is none, and read the start back. The record comes
-    first, so a stop between the two leaves no branch without it. A start that lost a landing
-    meanwhile raises `PrerequisiteHoldError`; nothing that exists is changed."""
-    if not proof.local or not proof.landings:
+def ensure_start(proof: StartProof, checkout: Checkout, again: str = AGAIN) -> StartProof:
+    """Just before the claims, on a local runner (R2, R7, R9, R13): take waived prerequisites'
+    landings out of the branch's record, record the landings (with its `fr-start` when there is
+    no start), make the branch at the default commit the proof used when there is none, and
+    read the start back. The record comes first, so a stop between the two leaves no branch
+    without it. A start that lost a landing meanwhile raises `PrerequisiteHoldError`; nothing
+    that exists is changed."""
+    if not proof.local:
         return proof
+    label = proof.landings[0].label if proof.landings else ""
     try:
         root = checkout.main_worktree()
+        if proof.dropped:
+            drop(root, proof.branch, proof.dropped)
+        if not proof.landings:
+            return proof
         record(root, proof.branch, proof.landings, proof.default if proof.start is None else None)
         if proof.start is None and not checkout.has_branch(proof.branch):
             checkout.make_branch(proof.branch, proof.default)
         start = start_of(root, proof.branch)
-    except (TriageError, RequiresError) as exc:
-        raise PrerequisiteHoldError(
-            proof.batch,
-            Hold(
-                "start-unread",
-                proof.landings[0].label,
-                f"{proof.branch} recorded and made",
-                _words(exc),
-                f"{AGAIN} once git can write it",
-            ),
-        ) from exc
-    if start is None:
-        raise PrerequisiteHoldError(
-            proof.batch,
-            Hold(
-                "start-unread",
-                proof.landings[0].label,
-                f"{proof.branch} at {proof.default}",
-                "no branch after it was made",
-                AGAIN,
-            ),
+    except READ_ERRORS as exc:
+        hold = Hold(
+            "start-unread",
+            label,
+            f"{proof.branch} recorded and made",
+            _words(exc),
+            f"{again} once git can write it",
         )
-    hold = _start_hold(root, proof.branch, start, proof.default, proof.landings)
-    if hold is not None:
-        raise PrerequisiteHoldError(proof.batch, hold)
+        raise PrerequisiteHoldError(proof.batch, hold_text(hold)) from exc
+    if start is None:
+        hold = Hold(
+            "start-unread",
+            label,
+            f"{proof.branch} at {proof.default}",
+            "no branch after it was made",
+            again,
+        )
+        raise PrerequisiteHoldError(proof.batch, hold_text(hold))
+    hold_ = _start_hold(root, proof.branch, start, proof.default, proof.landings, None, again)
+    if hold_ is not None:
+        raise PrerequisiteHoldError(proof.batch, hold_text(hold_))
     return replace(proof, start=start)
 
 
-def continuing(root: Path, branch: str) -> str | None:
+def continuing(root: Path, branch: str, again: str = AGAIN) -> str | None:
     """Why a session of *branch* is not replaced, restarted or started afresh (R14): its start
     lacks a landing the branch's record names, or the record or the start cannot be read. None
-    for a branch with no record (R15), or one whose start holds every landing."""
+    for a branch with no record (R15), or one whose start holds every landing. Origin is not
+    contacted: the steps name the default branch the clone knows."""
     try:
         landings = required(root, branch)
         if not landings:
             return None
         start = start_of(root, branch)
-    except RequiresError as exc:
-        return f"{branch}'s record of landings or its start cannot be read: {_words(exc)}"
+        name = known_default(root)
+    except READ_ERRORS as exc:
+        return f"{branch}'s record of landings or its start cannot be read: {_clean(_words(exc))}"
     if start is None:
         return f"{branch} has a record of landings, and no branch or workspace in {root}"
-    hold = _start_hold(root, branch, start, "", landings)
+    hold = _start_hold(root, branch, start, "", landings, name, again)
     return None if hold is None else hold_text(hold)
+
+
+# ------------------------------------------------------------------ the callers' reads
+
+
+def obligations_of(dep: Batch, facts: Facts, client: Any) -> str | None:
+    """Why *dep*'s merged PR's typed obligations still owe an `ops-post` pass, read through
+    *client* as the driver reads them (`SnapshotMixin._lifecycle_of`): "" none, None unread,
+    which is never met (spec 2026-12-batch-workflow-solo §D)."""
+    from fr.triage.approval import marker_writer, read_lifecycle_markers
+    from fr.triage.label_trust import TrustReader
+    from fr.verification.lifecycle import ops_dependency_why
+
+    pr = batch_pr(dep, facts)
+    if pr is None:
+        return ""
+    try:
+        trust = TrustReader(client, pr.repo, approvers=facts.config_for(pr.repo).approvers)
+        comments = client.list_issue_comments(pr.repo, pr.number)
+        life = read_lifecycle_markers(comments, marker_writer(trust))
+        landing = pr.head_oid if life.typed else ""
+        if life.typed and not landing:
+            landing = str(client.pr_view(pr.repo, pr.number).get("head_oid") or "")
+    except READ_ERRORS:
+        return None
+    if life.typed and not landing:
+        return None
+    return ops_dependency_why(life, landing)
+
+
+def command_reads(
+    batch: Batch,
+    batches: Sequence[Batch],
+    facts: Facts,
+    *,
+    checkout: Checkout,
+    repo: str,
+    client_for: Callable[[str], Any],
+    local: bool,
+    scope: tuple[str, ...],
+    view: View | None = None,
+    clone: Clone | None = None,
+) -> Reads:
+    """The reads of `batch dispatch` and `batch adopt` run by hand: *checkout* is the clone of
+    *repo*, fetched already, and no other repository has one; the forge is *client_for*'s. The
+    driver passes its own *view* and *clone* and runs no command."""
+    by_id = {b.id: b for b in batches}
+    stages = {b.id: derive_batch_stage(b, facts) for b in batches}
+
+    def own(asked: str) -> Checkout:
+        if asked.lower() == repo.lower():
+            return checkout
+        raise NoCloneError(asked, "this command reads only the clone of its batch's repository")
+
+    def obligations(d: str) -> str | None:
+        dep = by_id[d]
+        return obligations_of(dep, facts, client_for(batch_repo(dep, facts) or repo))
+
+    return Reads(
+        view=view or (lambda r, n: client_for(r).pr_view(r, n)),
+        clone=clone or own,
+        local=local,
+        labels=merged_labels(batches, stages, facts),
+        obligations=obligations,
+        scope=scope,
+        command=clone is None,
+    )
 
 
 def adopt_proof(
@@ -476,48 +756,53 @@ def adopt_proof(
     facts: Facts,
     checkout: Checkout,
     repo: str,
-    view: View,
+    client: Any,
     *,
     at: Path | None,
+    scope: tuple[str, ...],
 ) -> StartProof | None:
     """`batch adopt`'s proof (R14), before its first write: None for a batch with no
     prerequisites. *at* is the worktree the adopted session works in, whose HEAD is the start;
     None for a session on the default branch, whose start is the batch branch's, as in a
-    dispatch."""
+    dispatch. Its clone is fetched once, here."""
     if not batch.after:
         return None
-    clone = fetched_once(checkout, repo)
-    return prove(batch, batches, facts, view=view, clone=clone, local=True, at=at)
-
-
-def record_landings(proof: StartProof, checkout: Checkout) -> None:
-    """Write *proof*'s landings to its branch's record and make nothing: `batch adopt` of a
-    session on the default branch, whose `fr isolation up` then makes the branch and checks
-    it against this record (R7, R14)."""
-    try:
-        record(checkout.main_worktree(), proof.branch, proof.landings)
-    except (TriageError, RequiresError) as exc:
-        label = proof.landings[0].label if proof.landings else proof.batch
-        raise PrerequisiteHoldError(
-            proof.batch,
-            Hold("start-unread", label, f"{proof.branch}'s record", _words(exc), AGAIN),
-        ) from exc
-
-
-def fetched_once(checkout: Checkout, repo: str) -> Clone:
-    """*checkout* as the clone of *repo*, fetched on its first use, and no clone of another
-    repository: `batch adopt` proves with the one clone it was given."""
-    done: list[Checkout] = []
+    fetched: list[bool] = []
 
     def clone(asked: str) -> Checkout:
         if asked.lower() != repo.lower():
-            return no_clone(asked)
-        if not done:
+            raise NoCloneError(asked, "this command reads only the clone of its batch's repository")
+        if not fetched:
             checkout.fetch()
-            done.append(checkout)
+            fetched.append(True)
         return checkout
 
-    return clone
+    reads = command_reads(
+        batch,
+        batches,
+        facts,
+        checkout=checkout,
+        repo=repo,
+        client_for=lambda r: client,
+        local=True,
+        scope=scope,
+    )
+    return prove(batch, batches, facts, replace(reads, clone=clone), at=at, taken=False)
+
+
+def record_landings(proof: StartProof, checkout: Checkout) -> None:
+    """Write *proof*'s landings to its branch's record, take waived ones out, and make nothing:
+    `batch adopt` of a session on the default branch, whose `fr isolation up` then makes the
+    branch and checks it against this record (R7, R14)."""
+    try:
+        root = checkout.main_worktree()
+        if proof.dropped:
+            drop(root, proof.branch, proof.dropped)
+        record(root, proof.branch, proof.landings)
+    except READ_ERRORS as exc:
+        label = proof.landings[0].label if proof.landings else ""
+        hold = Hold("start-unread", label, f"{proof.branch}'s record", _words(exc), COMMAND_AGAIN)
+        raise PrerequisiteHoldError(proof.batch, hold_text(hold)) from exc
 
 
 def runs_here(batch: Batch, facts: Facts, to: str | None = None) -> bool:
@@ -533,47 +818,51 @@ def board_proofs(
     *,
     view: View,
     clone_path: Callable[[str], Path | None],
-    clean: Callable[[str], str],
+    client_for: Callable[[str], Any],
+    scope: Sequence[str] = (),
 ) -> dict[str, StartProof]:
-    """The pages' proofs (R12): `pass_proofs` through the board's own clients and clones,
-    with no fetch: `origin/<default>` as the clone last fetched it. A batch one of whose
-    repositories has no clone here gets none, so it reads as not checked, never ready. Every
-    text of a hold is *clean*."""
-    from fr.triage.batch import merged_labels
+    """The pages' proofs (R12): the one gate and proof through the board's own clients and
+    clones, with no fetch: `origin/<default>` as the clone last fetched it. Each merged PR is
+    viewed once per render. A batch one of whose repositories, a waived prerequisite's apart,
+    has no clone here gets none, so it reads as not checked, never ready."""
     from fr.triage.gitseam import Checkout
 
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
     by_id = {b.id: b for b in batches}
+    seen: dict[tuple[str, int], Mapping[str, Any]] = {}
+
+    def once(repo: str, number: int) -> Mapping[str, Any]:
+        if (repo, number) not in seen:
+            seen[repo, number] = view(repo, number)
+        return seen[repo, number]
 
     def here(batch: Batch) -> bool:
         if not batch.after or stages.get(batch.id) != "proposed":
             return False  # no proof is asked of it: its clone is not read
-        repos = {batch_repo(by_id[d], facts) for d in batch.after if d in by_id}
-        return all(r and clone_path(r) is not None for r in {*repos, batch_repo(batch, facts)})
+        deps = [by_id[d] for d in unwaived(batch, stages, by_id) if d in by_id]
+        repos = {batch_repo(dep, facts) for dep in deps} | {batch_repo(batch, facts)}
+        return all(r and clone_path(r) is not None for r in repos)
 
     def clone(repo: str) -> Checkout:
         path = clone_path(repo)
         if path is None:
-            raise TriageError(f"no clone of {repo} here")
+            raise NoCloneError(repo)
         return Checkout(path)
 
-    proofs = pass_proofs(
-        [b for b in batches if here(b)],
-        batches,
-        facts,
-        stages=stages,
-        labels=merged_labels(batches, stages, facts),
-        lifecycle={},
-        view=view,
-        clone=clone,
-        local=lambda b: runs_here(b, facts),
-    )
+    labels = merged_labels(batches, stages, facts)
+    lives: dict[str, str | None] = {}
+
+    def obligations(d: str) -> str | None:
+        if d not in lives:
+            dep = by_id[d]
+            lives[d] = obligations_of(dep, facts, client_for(batch_repo(dep, facts) or ""))
+        return lives[d]
+
     out: dict[str, StartProof] = {}
-    for bid, p in proofs.items():
-        if (h := p.hold) is not None:
-            h = replace(h, expected=clean(h.expected), found=clean(h.found))
-            p = replace(p, hold=replace(h, recovery=clean(h.recovery)))
-        out[bid] = p
+    for b in batches:
+        if here(b):
+            reads = Reads(once, clone, runs_here(b, facts), labels, obligations, tuple(scope))
+            out[b.id] = prove(b, batches, facts, reads)
     return out
 
 
@@ -588,22 +877,21 @@ def pass_proofs(
     view: View,
     clone: Clone,
     local: Callable[[Batch], bool],
+    scope: Sequence[str] = (),
 ) -> dict[str, StartProof]:
-    """The proofs a pass asks (R6): only of a proposed batch whose prerequisites all satisfy
-    `dependency_state_at` (the snapshot's *stages*, *labels* and *lifecycle*), with one not
-    waived, so a waiting batch costs no forge read."""
+    """The proofs a pass asks (R6): only of a proposed batch with prerequisites that
+    `dependency_gate` lets through (the snapshot's *stages*, *labels* and *lifecycle*), so a
+    waiting batch costs no forge read."""
+    by_id = {b.id: b for b in batches}
     out: dict[str, StartProof] = {}
     for b in chosen:
-        if stages.get(b.id) != "proposed" or not unwaived(b, stages):
+        if stages.get(b.id) != "proposed" or not b.after:
             continue
-        states = {
-            dependency_state_at(
-                b, d, stages.get(d), labels=labels.get(d, ()), lifecycle=lifecycle.get(d, "")
+        if dependency_gate(b, by_id, stages, labels, lifecycle, scope) is None:
+            reads = Reads(
+                view, clone, local(b), labels, lambda d: lifecycle.get(d, ""), tuple(scope)
             )
-            for d in b.after
-        }
-        if states == {"satisfied"}:
-            out[b.id] = prove(b, batches, facts, view=view, clone=clone, local=local(b))
+            out[b.id] = prove(b, batches, facts, reads)
     return out
 
 

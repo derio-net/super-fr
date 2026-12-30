@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from fr.triage.batch import batch_pr, dependency_state, derive_batch_stage
+from fr.triage.batch import batch_pr, dependency_state, derive_batch_stage, last_moved, waiver_of
 from fr.triage.components import card_tone
 from fr.triage.dwell import Entry, Ledger
 from fr.triage.history_waves import MERGED_STAGES, batch_end, first_dispatch, wave_rows
@@ -114,11 +114,15 @@ def _dependency_met(
     snapshots: Snapshots,
     now: datetime,
 ) -> datetime | None:
-    """When *dep* came to satisfy *b*'s `after` on it (`dependency_state`); None if never."""
+    """When *dep* came to satisfy *b*'s `after` on it (`dependency_state`); None if never. A
+    waiver that satisfies it counts from its own time, never before."""
     if dependency_state(b, dep.id, batches, facts) != "satisfied":
         return None
     end = batch_end(dep, facts)
-    return end.at if end is not None else _first_sighting(dep, ledger, snapshots, now)
+    at = end.at if end is not None else _first_sighting(dep, ledger, snapshots, now)
+    stage = derive_batch_stage(dep, facts)
+    waiver = waiver_of(b, dep.id, stage, last_moved(dep)) if stage != "merged" else None
+    return max(at, waiver.at) if waiver is not None else at
 
 
 def _event_spans(

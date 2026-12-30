@@ -283,6 +283,25 @@ class StartRefusedError(RequiresError):
         )
 
 
+def drop(
+    root: Path, branch: str, landings: Iterable[Landing], *, run: Runner = subprocess_runner
+) -> None:
+    """Take *landings* out of *branch*'s record, each alone (a waived prerequisite's, spec
+    2026-12-batch-prerequisite-ancestry R9); a git failure raises."""
+    for landing in landings:
+        sha = full_commit_id(landing.sha)
+        key = _key(branch, "fr-requires")
+        res = _git(run, root, "config", "--local", "--unset-all", key, f"^{sha}")
+        if res.returncode not in (0, 5):
+            raise RequiresError(f"could not drop {sha} from {branch}'s record: "
+                                f"{_words('git config', res)}")  # fmt: skip
+
+
+def known_default(root: Path, *, run: Runner = subprocess_runner) -> str | None:
+    """The default branch this clone's `origin/HEAD` names, read without contacting origin."""
+    return _known_default(root, run)
+
+
 def _known_default(root: Path, run: Runner) -> str | None:
     """The default branch this clone's `origin/HEAD` names, which may be out of date."""
     sym = _git(run, root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
@@ -318,10 +337,12 @@ def _steps(
     shas: Iterable[str],
     run: Runner,
     checkout: Path | None = None,
+    default: str | None = None,
 ) -> list[str]:
     """One way out where the start was found: fetch origin's default branch, then merge it
     into the branch (or, for a new branch, wait until it holds the landings). Nothing is
-    deleted and origin is never written."""
+    deleted and origin is never written. *default*, the default branch's name the caller read
+    already, spares asking origin for it."""
     r, b = shlex.quote(str(root)), shlex.quote(branch)
     remotes = _git(run, root, "remote").stdout or ""
     if "origin" not in remotes.split():
@@ -329,7 +350,7 @@ def _steps(
             "this clone has no origin remote, so fr cannot fetch the landings: add it with "
             "git remote add origin followed by the repository's URL"
         ]
-    default = _origin_default(root, run)
+    default = default or _origin_default(root, run)
     if default is None:
         return [
             "origin's default branch could not be named here: origin/HEAD is not set and "
@@ -387,11 +408,13 @@ def check(
     kind: StartKind,
     checkout: Path | None = None,
     base: str | None = None,
+    default: str | None = None,
     run: Runner = subprocess_runner,
 ) -> None:
     """Refuse a start of *branch* at *commit* (found at *where*, a start of *kind*; an
     existing workspace's path is *checkout*; a new branch's `--base` is *base*) that lacks
-    one of *landings*."""
+    one of *landings*. *default* names origin's default branch when the caller read it, so
+    the steps contact origin not at all."""
     if not landings:
         return
     gaps = missing(root, commit, landings, run=run)
@@ -402,7 +425,7 @@ def check(
         branch,
         f"{branch} would start at {where} ({commit[:12]}), which lacks a landing recorded for "
         "the branch: " + "; ".join(f"{_named(m.landing)} ({_WHY.get(m.why, m.why)})" for m in gaps),
-        _steps(root, branch, kind, [m.landing.sha for m in gaps], run, checkout),
+        _steps(root, branch, kind, [m.landing.sha for m in gaps], run, checkout, default),
         landings,
         [m.landing for m in gaps],
         base,

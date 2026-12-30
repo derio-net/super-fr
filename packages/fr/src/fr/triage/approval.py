@@ -240,12 +240,15 @@ class Told:
 
 
 class DriverVerdicts(dict[tuple[str, str], Told]):
-    """What the driver's own pages show of its memory: (repo, entry key) -> what it decided, and
-    in *refused_builds* repo -> the build its queue is refused."""
+    """What the driver's own pages show of its memory: (repo, entry key) -> what it decided, in
+    *refused_builds* repo -> the build its queue is refused, and in *landings* (repo, PR) -> a
+    merged prerequisite's answer it keeps (2026-12-batch-prerequisite-ancestry), so its pages
+    view no merged PR again."""
 
     def __init__(self) -> None:
         super().__init__()
         self.refused_builds: dict[str, RefusedBuild] = {}
+        self.landings: dict[tuple[str, int], Mapping[str, Any]] = {}
 
 
 def undecided_why(verdict: ApprovalVerdict | None) -> str:

@@ -14,6 +14,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from itertools import permutations
 from pathlib import Path
 from typing import Literal
@@ -515,10 +516,25 @@ def dependency_why(
     return f"its post-merge ops are owed: {shown} not passed"
 
 
-def waiver_of(batch: Batch, dep_id: str, stage: str | None) -> Waiver | None:
-    """*batch*'s waiver of prerequisite *dep_id* when it counts: given at *stage*, the stage
-    the prerequisite is at now (2026-12-batch-prerequisite-ancestry R9)."""
-    return next((w for w in batch.waivers if w.prerequisite == dep_id and w.stage == stage), None)
+def last_moved(dep: Batch | None) -> datetime | None:
+    """When *dep* last changed hands: its last dispatch or cancel, None when it never did."""
+    events = lifecycle_events(dep) if dep is not None else []
+    return events[-1].at if events else None
+
+
+def waiver_of(
+    batch: Batch, dep_id: str, stage: str | None, moved: datetime | None = None
+) -> Waiver | None:
+    """*batch*'s waiver of prerequisite *dep_id* when it counts (2026-12-batch-prerequisite-
+    ancestry R9): given at *stage*, the stage the prerequisite is at now, and not before the
+    prerequisite last moved (*moved*, `last_moved`), so a stage left and reached again by a new
+    dispatch or cancel is not waived. An obsolete batch has no event: reopened and closed again
+    it is obsolete again, and its waiver still counts."""
+    return next(
+        (w for w in batch.waivers if w.prerequisite == dep_id and w.stage == stage
+         and (moved is None or w.at >= moved)),
+        None,
+    )  # fmt: skip
 
 
 def dependency_state_at(
@@ -528,8 +544,10 @@ def dependency_state_at(
     *,
     labels: Iterable[object] | None = (),
     lifecycle: str | None = "",
+    moved: datetime | None = None,
 ) -> DependencyState:
-    """The one rule for an `after` of *batch* on *dep_id*, at *stage* (None: no such batch).
+    """The one rule for an `after` of *batch* on *dep_id*, at *stage* (None: no such batch),
+    which last moved at *moved* (`last_moved`, for its waiver).
 
     `merged` satisfies it once no `ops-post` instance is held (gates-and-queue R29e;
     `dependency_why`: *labels* None is unread, *lifecycle* the typed obligations' reason, None
@@ -539,7 +557,7 @@ def dependency_state_at(
     Whether the landing is in the start is `fr.triage.prerequisites`'s question, not this."""
     if stage is None:
         return "unknown"
-    waived = waiver_of(batch, dep_id, stage) is not None
+    waived = waiver_of(batch, dep_id, stage, moved) is not None
     if stage in LANDED_STAGES and (stage == "merged" or waived):
         return "waiting" if dependency_why(stage, labels, lifecycle) else "satisfied"
     if stage in UNSATISFIABLE:
@@ -558,7 +576,7 @@ def dependency_state(
         return "unknown"
     stage = derive_batch_stage(dep, facts)
     labels = dependency_labels(dep, facts) if stage in LANDED_STAGES else ()
-    return dependency_state_at(batch, dep_id, stage, labels=labels)
+    return dependency_state_at(batch, dep_id, stage, labels=labels, moved=last_moved(dep))
 
 
 def merged_labels(

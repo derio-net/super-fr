@@ -148,7 +148,7 @@ def blocked_dependencies(
     satisfies `after` cuts the chain, even in a refused repo."""
     if not refused:
         return []
-    from fr.triage.batch import dependency_state_at
+    from fr.triage.batch import dependency_state_at, last_moved
     from fr.triage.batch_drive_types import Action
 
     dependants: dict[str, list[str]] = {}
@@ -167,7 +167,7 @@ def blocked_dependencies(
         for child in dependants.get(parent, ()):
             met = dependency_state_at(
                 by_id[child], parent, snap.stages.get(parent),
-                labels=snap.dep_labels.get(parent, ()),
+                labels=snap.dep_labels.get(parent, ()), moved=last_moved(by_id.get(parent)),
             ) == "satisfied"  # fmt: skip
             if met and snap.repos.get(parent, "") in refused:
                 continue

@@ -61,7 +61,7 @@ from fr.triage.model import (
     Launch,
     PullRequest,
 )
-from fr.triage.prerequisites import StartProof, pass_proofs, runs_here
+from fr.triage.prerequisites import NoCloneError, StartProof, pass_proofs, runs_here
 from fr.triage.runview import view_of
 from fr.triage.session_tabs import batch_sessions
 from fr.triage.wave_driver_ports import DriverState
@@ -243,8 +243,30 @@ class ReadsMixin(DriverState):
 
         return pass_proofs(
             chosen, batches, facts, stages=stages, labels=labels, lifecycle=lifecycle,
-            view=self._landing_view(facts), clone=self._fetched_reader, local=local,
+            view=self._landing_view(facts), clone=self._proof_clone, local=local,
+            scope=tuple(self.scope_args),
         )  # fmt: skip
+
+    def _proof_clone(self, repo: str) -> Checkout:
+        """*repo*'s fetched clone for a proof (2026-12-batch-prerequisite-ancestry p2a-r1): with
+        no `--checkout` for it, the working directory's clone only when its origin is *repo*,
+        never another repository's; a checkout the command refuses is a `TriageError`, so it
+        holds that batch alone and never ends the pass."""
+        if self.path_of(repo) is None:
+            try:
+                here = self.ports.make_checkout(None).origin_repo()
+            except TriageError:
+                here = None
+            if (here or "").lower() != repo.lower():
+                raise NoCloneError(repo, "the driver was given no `--checkout` for it")
+        try:
+            return self._fetched_reader(repo)
+        except TriageError:
+            raise
+        except Exception as exc:
+            if self.ports.is_refusal(exc):  # `open_checkout` refused it, as printed above
+                raise NoCloneError(repo, "its clone was refused") from exc
+            raise
 
     def _fetched_reader(self, repo: str) -> Checkout:
         """`_reader`, fetched once per pass (p4-r7): every read of `origin/<default>` a

@@ -51,7 +51,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     load_judgements,
 )
-from fr.triage.prerequisites import continuing
+from fr.triage.prerequisites import READ_ERRORS, continuing
 from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
@@ -447,11 +447,21 @@ class RecoveryMixin(DriverState):
 
     def _continuing(self, repo: str, branch: str) -> str | None:
         """`prerequisites.continuing` in *repo*'s clone: why a session of *branch* is not
-        restarted or started afresh (R14); a clone that cannot be read is a reason too."""
+        restarted or started afresh (R14); a clone that cannot be read is a reason too, for that
+        session alone. With no `--checkout` for *repo* and a working directory that is not its
+        clone, this driver dispatched nothing there with a record: None (R15)."""
+        path = self.path_of(repo)
+        if path is None:
+            try:
+                here = self.ports.make_checkout(None)
+                if (here.origin_repo() or "").lower() != repo.lower():
+                    return None
+            except TriageError:
+                return None
         try:
-            root = self._reader(repo).main_worktree()
-        except TriageError as exc:
-            return f"{repo}'s clone cannot be read: {exc}"
+            root = (here if path is None else self.ports.make_checkout(path)).main_worktree()
+        except READ_ERRORS as exc:
+            return f"{repo}'s clone cannot be read: {' '.join(str(exc).split())}"
         return continuing(root, branch)
 
     def _kept_sessions(self, snap: Snapshot) -> list[str]:

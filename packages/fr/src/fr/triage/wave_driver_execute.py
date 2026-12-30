@@ -59,7 +59,7 @@ from fr.triage.model import (
     load_scope_facts,
 )
 from fr.triage.ops_pre_pass import OpsPreUnreadError
-from fr.triage.prerequisites import PrerequisiteHoldError, hold_text
+from fr.triage.prerequisites import PrerequisiteHoldError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
@@ -813,13 +813,14 @@ class ExecuteMixin(DriverState):
                     label_seen=self._label_seen,
                     ports=self.ports,
                     views=self._landing_view(facts),
-                    clones=self._fetched_reader,
+                    clones=self._proof_clone,
+                    scope=tuple(self.scope_args),
                 )
         except RunnerDispatchError as exc:
             return self._dispatch_failed(batch, str(exc), exc.__cause__), False, in_flight
         except PrerequisiteHoldError as exc:  # R6: lost since the pass: no claim, launch or slot
             self._unstarted.add(batch.id)
-            return f"held: {hold_text(exc.hold)}", False, in_flight
+            return f"held: {exc.reason}", False, in_flight
         after = _find(
             self.ports, load_judgements(self.target / "judgements.yaml").batches, batch.id
         )

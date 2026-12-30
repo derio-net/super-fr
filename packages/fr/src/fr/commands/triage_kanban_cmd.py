@@ -570,6 +570,7 @@ def board_reads(
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
     told: DriverVerdicts | None = None,
+    proofs: bool = True,
 ) -> BoardReads:
     """The driver's live answers for a page this command renders (spec
     2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
@@ -598,7 +599,7 @@ def board_reads(
         return make_client(f"https://{_host_of(facts, repo)}/{repo}")
 
     return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none,
-                      rerun_memo=rerun_memo, told=told)  # fmt: skip
+                      rerun_memo=rerun_memo, told=told, proofs=proofs)  # fmt: skip
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:

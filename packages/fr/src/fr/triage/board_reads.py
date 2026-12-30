@@ -57,7 +57,7 @@ from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
 from fr.triage.prerequisites import StartProof, board_proofs
 from fr.triage.scope_config import scope_id
-from fr.triage.views import fact_approvals
+from fr.triage.views import fact_approvals, facts_scope_args
 from fr.triage.wave_queue import QueueConfig, RefusedBuild
 
 
@@ -188,6 +188,7 @@ def read_board(
     ci_none: Collection[str] = (),
     rerun_memo: RerunMemo | None = None,
     told: DriverVerdicts | None = None,
+    proofs: bool = True,
 ) -> BoardReads:
     """The live answers the board needs on these facts (R4): *client_for* gives a repo's
     forge client, *clone_for* its local clone (None: none here; raising: one that cannot be
@@ -219,10 +220,17 @@ def read_board(
                      ci_none, rerun_memo)  # fmt: skip
     queued = {e.pr.repo for e in queue} | set(_operator_pending(facts, judgements))
     holds = _holds(queued, facts, clone_of, notes)
-    proofs = board_proofs(judgements.batches, facts, view=lambda r, n: forge_of(r).pr_view(r, n),
-                          clone_path=lambda r: clone_of(r).path, clean=clean)  # fmt: skip
+    kept = told.landings
+
+    def view(repo: str, number: int) -> Mapping[str, Any]:  # the driver's answer, else ours
+        return kept.get((repo, number)) or forge_of(repo).pr_view(repo, number)
+
+    found = board_proofs(
+        judgements.batches, facts, view=view, clone_path=lambda r: clone_of(r).path,
+        client_for=forge_of, scope=facts_scope_args(facts),
+    ) if proofs else {}  # fmt: skip
     return BoardReads(approvals, reruns, holds, notes.lines(), operators,
-                      dict(told.refused_builds), proofs)  # fmt: skip
+                      dict(told.refused_builds), found)  # fmt: skip
 
 
 NO_DIFF_WHY = (

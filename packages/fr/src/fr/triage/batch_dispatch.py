@@ -72,18 +72,22 @@ from fr.triage.model import (
 from fr.triage.path_match import Unread
 from fr.triage.plan_overlap import batch_plans
 from fr.triage.prerequisites import (
+    AGAIN,
+    COMMAND_AGAIN,
     REMOTE_RUNNERS,
     Clone,
-    Hold,
     PrerequisiteHoldError,
     StartProof,
     View,
     brief_lines,
+    command_reads,
     ensure_start,
     held_line,
-    no_clone,
+    hold_text,
     prove,
     requires_command,
+    scope_args,
+    taken_hold,
 )
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
 from fr.triage.queue_handback import renewal
@@ -700,12 +704,12 @@ def _recovery(
     return " ".join(parts)
 
 
-def _held(ports: DriverPorts, batch: Batch, hold: Hold, read_errors: bool) -> NoReturn:
-    """A batch whose landings are not proven (R6, R11): a hold for the driver, which starts
-    nothing and takes no slot; exit 2 for `batch dispatch`."""
+def _held(ports: DriverPorts, batch: Batch, reason: str, read_errors: bool) -> NoReturn:
+    """A batch whose prerequisites do not let it start (R6, R11): a hold for the driver, which
+    starts nothing and takes no slot; exit 2 for `batch dispatch`."""
     if read_errors:
-        raise PrerequisiteHoldError(batch.id, hold)
-    ports.fail(held_line(batch.id, hold))
+        raise PrerequisiteHoldError(batch.id, reason)
+    ports.fail(held_line(batch.id, reason))
 
 
 def dispatch_batch(
@@ -728,6 +732,7 @@ def dispatch_batch(
     ports: DriverPorts,
     views: View | None = None,
     clones: Clone | None = None,
+    scope: Sequence[str] | None = None,
 ) -> None:
     """The body of `batch dispatch`, callable: one batch, one runner, one dispatch.
     *label_seen* is the caller's set of repos whose approval label was checked already
@@ -744,8 +749,9 @@ def dispatch_batch(
     dispatch (cloud-triage §F); `ports.load_runner` otherwise.
     *ports* is where every effect, console line and refusal goes (R5, #1520 step 5): the
     command module's `command_ports()`, or the driver's own. *views* and *clones* are the
-    driver's merged-PR reads and fetched clones for a batch's prerequisites; the command
-    reads its own client and this clone (2026-12-batch-prerequisite-ancestry R1-R5, R11).
+    driver's merged-PR reads and fetched clones for a batch's prerequisites, and *scope* the
+    options its printed commands carry; the command reads its own client and this clone
+    (2026-12-batch-prerequisite-ancestry R1-R5, R11).
     """
     try:
         to = driver.runner_for(batch, to)
@@ -805,25 +811,23 @@ def dispatch_batch(
         read_errors=read_errors,
     )
     proof: StartProof | None = None
-    if batch.after:  # R1-R5, R11: proven after the fetch, before the brief names it
+    if batch.after:  # R1-R5, R9-R11: the one gate and proof, after the fetch, before the brief
         here = owner_repo.lower()
 
-        def view(repo: str, number: int) -> Mapping[str, Any]:
+        def client_for(repo: str) -> Any:
             url = f"https://{_host_of(facts, repo)}/{repo}"
-            return (client if repo.lower() == here else ports.make_client(url)).pr_view(
-                repo, number
-            )
+            return client if repo.lower() == here else ports.make_client(url)
 
-        proof = prove(
-            batch,
-            judgements.batches,
-            facts,
-            view=views or view,
-            clone=lambda r: checkout if r.lower() == here else (clones or no_clone)(r),
-            local=runner_name not in REMOTE_RUNNERS,
-        )
-        if proof.hold is not None:
-            _held(ports, batch, proof.hold, read_errors)
+        driven = clones and (lambda r: checkout if r.lower() == here else clones(r))
+        reads = command_reads(
+            batch, judgements.batches, facts, checkout=checkout, repo=owner_repo,
+            client_for=client_for, local=runner_name not in REMOTE_RUNNERS,
+            scope=tuple(scope if scope is not None else scope_args(facts, target)),
+            view=views, clone=driven,
+        )  # fmt: skip
+        proof = prove(batch, judgements.batches, facts, reads)
+        if proof.reason is not None:
+            _held(ports, batch, proof.reason, read_errors)
     refs: list[str] = []
     start_with_issue = True
     for key in batch.ids:
@@ -904,6 +908,8 @@ def dispatch_batch(
         if read_errors:
             raise ForgeReadError(str(exc), code=2) from exc
         ports.fail(str(exc))
+    if taken and read_errors and batch.after:  # p2a-r4: the driver holds it, never exits
+        raise PrerequisiteHoldError(batch.id, hold_text(taken_hold(batch, branch, scope or ())))
     if taken:
         ports.fail(
             f"branch {branch} is already on origin for proposed batch {batch.id!r}: it was "
@@ -946,10 +952,11 @@ def dispatch_batch(
         listed=facts.config_for(owner_repo).approvers is not None,
     )  # fmt: skip
     if proof is not None:  # R2, R7, R13: the record, then the branch, then the start again
+        again = AGAIN if read_errors else COMMAND_AGAIN
         try:
-            proof = ensure_start(proof, checkout)
+            proof = ensure_start(proof, checkout, again)
         except PrerequisiteHoldError as exc:
-            _held(ports, batch, exc.hold, read_errors)
+            _held(ports, batch, exc.reason, read_errors)
     # R3: the claims, R4's re-read included, before the launch, which cannot be undone,
     # and before any other forge write. A member another scope holds refuses the batch.
     posted = _claim_for_dispatch(ports, env, batch)
