@@ -259,11 +259,14 @@ for each open op. Run that command, then run the stage again.
 A row on `client-live` or `prerelease` is walked by a person before the merge, so a
 pre-merge op names it in `rows:` (or a written reason leaves it out). Closing that op is the
 walk (the last one, when several ops name the row): the op's record and the row's walk go in one
-commit. `ops-pre` passes only once every
-such row has a walk that neither the PR head nor the artifact pin carried. A proof or an
+commit. `ops-pre` passes only once every such row has a walk that counts. Under quiet and
+stealth, neither the PR head nor the artifact pin may have carried it. Under `repo`, `fr ops`
+must have made the walk and the op's record on the ops branch in this clone. So there, a walk
+you record by hand does not count, and a proof made on another machine, or before this release,
+is asked for again. A proof or an
 attestation of such an op is bound to the PR head it was made on and to the op's text. After
-a change to the product code, or to the op, the stage says which moved and prints the
-command that records it again. A clean merge of the default branch keeps the proof, and so does
+a change to the product code, or to the op, the stage says why the record does not count and
+prints the command that records it again. A clean merge of the default branch keeps the proof, and so does
 a commit that only changes fr's own files.
 
 An op corrected after `deliver` reaches the open PR with `fr ops publish --run <id>`, run in
@@ -292,8 +295,9 @@ about each ops-post row that is still not walked, unless a walk the stage wrote 
 That includes a row whose step you answered `na`. Answer `ran <evidence>` to record your
 walk, or `owed <why>` to set the row to `walk-owed`. Inside the stage, a walk or a row status
 that the PR head carries never counts, for the same reason that the head's step outcomes do
-not count: the PR controls the head, so its records prove nothing. A row is walked only when
-each harness it owes has a latest passing walk that the head does not carry.
+not count: the PR controls the head, so its records prove nothing. The same holds for an earlier
+head of the PR that the stage knew. A row is walked only when
+each harness it owes has a latest passing walk that none of those heads carries.
 
 fr records an `owed` answer, but it does not close the step. So stage 6 refuses, and
 prints the `fr closeout outcome` command to record the outcome once you have walked it.
@@ -336,9 +340,9 @@ first migrate stale files. It exits 0 when every item is discharged, 1 when one 
 read the run, for example a plan the run recorded that is no longer there.
 
 Inside the stage, the pull request's own records prove nothing here either. A walk, an
-outcome, a resolved `owed` entry or a ticked manual phase that the PR head carries does not
-discharge an item. Under `repo`, tick the phase or resolve the entry on the ops branch
-instead. Under quiet and stealth only what was recorded on the artifact branch after the
+outcome, a resolved `owed` entry or a ticked manual phase that the PR head, or an earlier head
+the stage knew, carries does not discharge an item. Under `repo`, tick the phase or resolve the
+entry on the ops branch instead. Under quiet and stealth only what was recorded on the artifact branch after the
 artifact pin counts (below).
 
 ## What changes under quiet and stealth?

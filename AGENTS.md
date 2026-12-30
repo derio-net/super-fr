@@ -795,8 +795,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     holds an ops gate, by recorded evidence) and `gate.py`, the DevOps stage's
     sequencer: eight stages as data over host/workspace/forge/prompt ports, its state
     host-side (`HostGateState`); the ops workspace is PR-controlled, so an op closes
-    there only by its live status and a journal closure or Test Plan outcome only when
-    added on the ops branch after the recorded head. Every `apply`/`attest`/`prove`/`trust`
+    there only by its live status, and what a PR head the host state knows carries closes
+    nothing. Under `repo` an op record or a pre-merge row's walk counts only when
+    `own_records.py` noted it, in the clone's git directory, as made by `fr ops` on the ops
+    branch. Every `apply`/`attest`/`prove`/`trust`
     record is committed by the command that writes it (`record_commit.py`; never a journal that
     was already dirty; under quiet a post-merge record is pushed), and the gate commits what is
     left on the host before an op, before its rebase and on a stop (`keep_partial`). Under quiet and stealth its writes go

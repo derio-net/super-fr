@@ -223,17 +223,23 @@ definition (`text`). It counts only while both still hold:
   that was edited by hand, dropped the default branch's side or brought in another branch, and a
   branch rewritten without the proven commit.
 
-When a record does not count, the `ops-pre` unit says which of the two moved, and prints the
-full command that records it again. A record with no head or no digest does not count. An op
-that closes by a check is bound to nothing: the unit looks at it again on each run. When the
-PR head or the artifact pin already carries its record, the unit runs `fr ops apply <op>
---again`, which records the check again as a new entry, with a new walk of its rows. Ops that
-name no row keep the older rule.
+When a record does not count, the `ops-pre` unit says why, and prints the full command that
+records it again. One of the two moved, or whether the build moved could not be read, or the
+recorded head is no full commit sha. Under `repo` there are two more reasons: nothing shows that
+`fr ops` made the record on the ops branch in this clone (see "What the stage trusts"), or the PR
+carries another record with the same id. So under `repo` a proof made in another clone or on
+another machine, or before this release, is asked for again. A record with no head or no digest
+does not count. An op that closes by a check is bound to nothing: the unit looks at it again on
+each run. When its record does not count here, for example because the PR head or the artifact
+pin already carries it, the unit runs `fr ops apply <op> --again`, which records the check again
+as a new entry, with a new walk of its rows. An op that names no row is not bound to the build.
 
 The `ops-pre` unit passes only when, for every row its ops name, each op is closed by
-evidence that counts, and the row has a passing walk (one per harness it names) that neither
-the PR head nor the artifact pin carried. It works this out from the ops each time, never
-from the row's status. `fr run dod` lists those rows in its `ops-pre` group.
+evidence that counts, and the row has a passing walk (one per harness it names) that counts.
+Under quiet and stealth that is a walk that neither the PR head nor the artifact pin carried.
+Under `repo` it is a walk that `fr ops` wrote on the ops branch in this clone: one made by hand
+with `fr acceptance set-status --walk` does not count. The unit works this out from the ops each
+time, never from the row's status. `fr run dod` lists those rows in its `ops-pre` group.
 
 ### Late ops: `fr ops publish`
 
@@ -802,18 +808,22 @@ close anything:
 
 - **Its state** is host-side, per operator, and outside every checkout. It holds each
   stage's completion (per gate instance for stages 4 to 7) and the PR head stage 1 cut
-  from. It also holds the sha of the last push of the ops branch. The path is
+  from. It keeps every head that stage 1 cut from or asked the workspace to be brought to, also
+  after a new cut. It also holds the sha of the last push of the ops branch. The path is
   `$XDG_STATE_HOME/fr/ops-gate/<repo-key>/<run-id>.json`, by default
   `~/.local/state/fr/ops-gate/` (`FR_OPS_GATE_DIR` overrides). fr still commits a
   `gate-stage-<n>` decision to the plan journal. It is an audit trail that no one reads back.
 - **An op** closes only by its live status row (DONE or N/A). A closure can come from
-  the journal (an attestation, a proof, a recorded N/A). Under the `repo` placement it
-  counts only when its entry was added on the ops branch after the recorded head. Under
-  quiet and stealth the journal is on the artifact branch. An entry counts only when it was
-  added after the artifact pin: what the pin already holds never counts. A closure that
-  the PR already carries never counts.
-- **A Test Plan outcome** counts the same way. One that the PR carries is asked for again.
-  Under quiet and stealth, so is one that the artifact pin holds.
+  the journal (an attestation, a proof, a recorded N/A). Under the `repo` placement its entry,
+  and the walk of a row that a pre-merge op names, count only when `fr ops` made them on the ops
+  branch in this clone. fr notes each one, by a digest of its content, in
+  `fr/ops-records` below the clone's git directory, which no commit, merge or checkout can
+  change. Under quiet and stealth the journal is on the artifact branch. An entry counts only
+  when it was added after the artifact pin: what the pin already holds never counts. A closure
+  that the PR already carries never counts.
+- **A Test Plan outcome** that the PR head carries is asked for again. Under `repo`, so is one
+  that an earlier head in the host state carried. Under quiet and stealth, so is one that the
+  artifact pin holds.
 
 - **The default branch** comes from the forge's repo metadata, never from the PR's base ref.
   The stage cross-checks it with the base clone's `origin/HEAD`, and stops when they disagree.
@@ -1034,9 +1044,11 @@ no walk, a failed latest walk, or the harnesses still owed. `fr gate pass` that 
 hand judges the rows as the checkout holds them.
 
 Inside the DevOps stage the rule is stricter. The PR controls its head, so a walk or a
-status that the head carries never discharges a row. The stage reads those walks from every
-fragment on the head that holds a row it judges. A row is walked only when each harness it
-owes has a latest passing walk that the head does not carry. Its status does not count.
+status that the head carries never discharges a row, and neither does a walk that an earlier
+head of the PR in the host state carried. The stage reads those walks from every
+fragment on those heads. A row is walked only when each harness it
+owes has a latest passing walk that none of those heads carries. Its status does not count. For
+a row that a pre-merge op names, see "What a proof is bound to".
 
 - **The pointer.** A step may name the rows it proves with `(rows: <id>, …)`, after the
     optional gate tag and `(op: <id>)` pointer, then a space:
