@@ -174,6 +174,23 @@ are at a line limit (`test_tripwire_module_budget.py`, `test_triage_driver_layer
 
 `prerequisites.py` joins the modules the layering test names. Its git writes go through `gitseam.Checkout`.
 
+### The scenarios
+
+`tests/scenarios/prerequisite-landings.sh` runs the driver with `--yes` over throwaway repositories, a fake forge
+and a stub runner that enters isolation as a worker does. It covers:
+
+- a chain, and a fan-in whose two prerequisites land in either order, with an unrelated batch that starts meanwhile;
+- a squash merge, where the PR's head is not on the default branch;
+- an outstanding `ops-post` gate, and a later unrelated move of the default branch;
+- a failed fetch with a stale local HEAD, and a stale branch and workspace, each held, then started after recovery;
+- an obsolete prerequisite, blocked, then waived;
+- a driver stopped before the proof, after the record, after the branch and after the launch: one launch each time;
+- a remote runner: held while origin's default branch lacks a landing, then launched with `--requires` in the brief.
+
+`tests/scenarios/isolation-requires.sh` runs `fr isolation up` and `fr run start` on a new, reused and resumed
+checkout, with and without a record, with origin unreachable, and with `--requires`. A branch with no record gives
+the same result as before, the local-HEAD fallback included.
+
 ## Design shape
 
 ```diff
@@ -220,21 +237,6 @@ sequenceDiagram
 ## Verification
 
 strategy: candidate
-
-`tests/scenarios/prerequisite-landings.sh` runs the driver with `--yes` over throwaway repositories, a fake forge
-and a stub runner that enters isolation as a worker does. It covers:
-
-- a chain, and a fan-in whose two prerequisites land in either order, with an unrelated batch that starts meanwhile;
-- a squash merge, where the PR's head is not on the default branch;
-- an outstanding `ops-post` gate, and a later unrelated move of the default branch;
-- a failed fetch with a stale local HEAD, and a stale branch and workspace, each held, then started after recovery;
-- an obsolete prerequisite, blocked, then waived;
-- a driver stopped before the proof, after the record, after the branch and after the launch: one launch each time;
-- a remote runner: held while origin's default branch lacks a landing, then launched with `--requires` in the brief.
-
-`tests/scenarios/isolation-requires.sh` runs `fr isolation up` and `fr run start` on a new, reused and resumed
-checkout, with and without a record, with origin unreachable, and with `--requires`. A branch with no record gives
-the same result as before, the local-HEAD fallback included.
 
 - held-dependent-says-why: none — the driver's lines and the pages are rendered from fixed facts and throwaway repositories; the tests in CI verify it
 - continued-sessions-keep-their-prerequisites: none — replace, restart, fresh start and adopt run against stub runners; the tests in CI verify it
