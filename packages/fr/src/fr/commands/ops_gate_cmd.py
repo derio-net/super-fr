@@ -701,7 +701,10 @@ def recorded_open(
     with this host's record of the unit behind that pass. Asks nothing and runs no op.
     `StageFailed` says why it cannot be read."""
     from fr.acceptance.model import AcceptanceError
+    from fr.git import GitUnavailableError
+    from fr.hostclient import FORGE_ERRORS
     from fr.ops import gate as engine
+    from fr.ops.load import OpsLoadError
     from fr.ops.placement import locate_run
     from fr.ops.source import run_source
     from fr.run.cursors import RunLookupError
@@ -709,6 +712,10 @@ def recorded_open(
     from fr.settings import SettingsError
     from fr.triage.gitseam import GitError
 
+    unread: tuple[type[Exception], ...] = (
+        AcceptanceError, GitError, GitUnavailableError, OpsLoadError, RunLookupError, ScratchError,
+        SettingsError, OSError, ValueError, *FORGE_ERRORS,
+    )  # fmt: skip
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     plan_rel = emitted.get("plan")
     prompt = _prompt()
@@ -731,8 +738,7 @@ def recorded_open(
             return [changed]
         with _evidence_checkout(gate, root) as tree:
             return engine.recorded_open(gate, tree, live)
-    except (AcceptanceError, GitError, RunLookupError, ScratchError, SettingsError, OSError,
-            ValueError) as exc:  # fmt: skip
+    except unread as exc:
         raise engine.StageFailed(str(exc), code=2) from exc
 
 

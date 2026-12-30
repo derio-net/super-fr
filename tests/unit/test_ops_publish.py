@@ -824,3 +824,33 @@ def test_a_changed_debug_declaration_publishes_again_once_reviewed_through_the_p
     assert again.exit_code == 0, again.output
     (now,) = [o for c in forge.comments if (o := parse_owed(c["body"]))]
     assert published and now.digest != published[0].digest
+
+
+@pytest.mark.parametrize("error", ["forge", "git"])
+def test_a_pr_that_cannot_be_read_while_the_pass_is_judged_refuses(
+    make_rig: Any, monkeypatch: pytest.MonkeyPatch, error: str
+) -> None:
+    """l-errors-r1: the second read of the PR in one command, and git that cannot run."""
+    from fr.gh import GhError
+    from fr.git import GitUnavailableError
+
+    rig = make_rig(ops_text(WALK), labels=("gate:ops-pre-passed",))
+    rig.passed()
+    views: list[int] = []
+    real = rig.forge.pr_view
+
+    def pr_view(repo: str, number: int) -> Any:
+        views.append(number)
+        if len(views) > 1:
+            raise GhError("HTTP 502: a bad\x1b[2J gateway")
+        return real(repo, number)
+
+    def no_git(*a: Any, **k: Any) -> Any:
+        raise GitUnavailableError("git timed out after 30s")
+
+    if error == "forge":
+        rig.forge.pr_view = pr_view
+    else:
+        monkeypatch.setattr("fr.ops.gate.build_moved", no_git)
+    said = _refused(rig, "HTTP 502" if error == "forge" else "git timed out")
+    assert "\x1b" not in said

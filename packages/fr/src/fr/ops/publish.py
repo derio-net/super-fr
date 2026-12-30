@@ -167,14 +167,18 @@ def _checked_ops(root: Path, state: RunState) -> OpsSource:
     """The run's op source, once its ops read and pass what self-review asks of them: the
     rows a person walks before the merge (R3, R6, R12) and the plan's op checks. A debug
     run's declaration must be the one its review covered (R20)."""
+    from fr.git import GitUnavailableError
     from fr.ops.coverage import CoverageError, coverage_message, refusals_off, run_coverage
     from fr.ops.load import OpsLoadError
     from fr.ops.source import SourceError, run_source
     from fr.run.followup import is_debug
+    from fr.settings import SettingsError
 
     try:
         source = run_source(root, state.run, state=state)
         source.load()
+    except (GitUnavailableError, SettingsError) as exc:
+        raise _refuse(f"run {state.run}'s ops cannot be read: {exc}") from exc
     except (SourceError, OpsLoadError, ValueError, OSError) as exc:
         if is_debug(state):
             raise _refuse(
@@ -319,6 +323,7 @@ def _remote_commands(top: Path, branch: str) -> tuple[str, str]:
 def _exit(root: Path, state: RunState) -> tuple[Exit, Owed | None]:
     """The run's exit and the obligations it publishes; either unread refuses (R18)."""
     from fr.acceptance.model import AcceptanceError
+    from fr.git import GitUnavailableError
     from fr.settings import SettingsError
     from fr.verification.exit import run_exit
     from fr.verification.lifecycle import run_owed
@@ -326,7 +331,8 @@ def _exit(root: Path, state: RunState) -> tuple[Exit, Owed | None]:
 
     try:
         exit_ = run_exit(root, state)
-    except (SectionError, AcceptanceError, OSError, ValueError) as exc:
+    except (SectionError, AcceptanceError, GitUnavailableError, SettingsError, OSError,
+            ValueError) as exc:  # fmt: skip
         raise _refuse(f"the exit of run {state.run} cannot be read: {exc}") from exc
     if exit_.remap_problem:
         raise _refuse(
