@@ -50,7 +50,8 @@ names the epic's issue in this repo, written in full as `<owner>/<repo>#<n>`. Th
 `Brief`, `Vocabulary`, `Decisions`, `Sub-features`, `Open questions` and `Non-goals`. An
 optional seventh, `Relationships`, goes before `Non-goals` (see "Link one epic to another").
 
-Three of the sections hold a table. Every other section is free prose.
+Three of the sections hold a table, and so does `Relationships` when it is there. Every other
+section is free prose.
 
 ```markdown
 ---
@@ -207,6 +208,9 @@ The three kinds stay apart:
 Being part of an overview, sharing a wave or importing a decision is no prerequisite. Inside
 one chart, keep using `Needs` and `Blocks`.
 
+A chart has one `Relationships` section. fr refuses a second one, and a table with its header
+under any other heading, such as a misspelt `## Relationship`: it would otherwise skip the rows.
+
 ### What binds
 
 A `needs` row binds when its `Decision` cell names a decision `D<n>` of the same chart that
@@ -218,7 +222,8 @@ chart.
 `fr epic check --ready S<n>` and `fr run start --issue` hold a child while a binding
 prerequisite of that child is not delivered, by the same rule as inside a chart. A target that
 cannot be read is unknown, and holds too. A target in a closed chart counts as any other. The
-other children of the chart are free.
+other children of the chart are free. A binding row whose `From` names no child holds every
+child of the chart.
 
 Each `needs` link has a state:
 
@@ -243,8 +248,9 @@ not this chart's problem: `fr epic links` names it.
 `fr epic links <slug>` prints, from any live chart: its overview, the other charts of that
 overview, the charts that are part of it, its prerequisites, the needs within the chart, its
 dependents and related work. Each link names the other chart's title, file and parent issue,
-and the reason, decision and state. An empty group is left out. With no slug it lists every
-live chart. It writes nothing, and it works for a chart with no issue under every placement.
+and the reason, decision and state, and says when that chart is closed. A row whose `To` names
+nothing fr can read is shown as written, as `unknown`. An empty group is left out. With no slug
+it lists every live chart. It writes nothing, and it works for a chart with no issue under every placement.
 A chart it cannot read is named, with the warning that a relationship from it may be missing.
 `fr epic child <issue>` prints this command when the chart has relationships or another chart
 names it.
@@ -259,7 +265,8 @@ names it.
   `overview`.
 - `links`: `id`, `kind`, `origin` (`relationship` for a row, `needs` for a `Needs` inside a
   chart), `from` and `to` (each `epic`, `child`, `issue`), `state`, `why` and `decision`
-  (`id`, `text`, `journal`).
+  (`id`, `text`, `journal`). A `to` that fr cannot read has all three null, and `raw`, the
+  cell as written.
 - `unread`: the `slug` and `why` of each chart that cannot be read.
 
 With a slug, `charts` and `links` are those the text shows. The output names charts that have
