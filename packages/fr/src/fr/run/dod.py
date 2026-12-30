@@ -4,7 +4,8 @@ Nothing here is authored and nothing is stored: the Definition of Done is what t
 spec, plan and journals already declare, read the way the gates read them. Each post-merge
 gate instance in the run's effective gates contributes its `gate_items`, in the one
 instance order (spec 2026-11-29-tester-gate-walker R3, R5), after an `ops-pre` group of the
-pre-merge ops no other group lists (spec 2026-12-09-gates-and-queue R29a); the plan contributes its
+pre-merge ops no other group lists (spec 2026-12-09-gates-and-queue R29a) and the rows they name
+(spec 2026-12-batch-premerge-ops-coverage R14); the plan contributes its
 `[manual]` phases; the run's spec and plan journals contribute their open `owed` entries,
 less those another group already reports (a Test Plan step's outcome, a manual phase that
 `fr archive` wrote back). No probe runs: it states what was recorded.
@@ -149,7 +150,7 @@ def _derive(
     landing: str | None,
 ) -> DefinitionOfDone:
     from fr.gates import PRE_MERGE_GATE
-    from fr.ops.holds import gate_items, pre_merge_op_items
+    from fr.ops.holds import gate_items, pre_merge_op_items, pre_merge_row_items
     from fr.tester.post import UNLANDED
     from fr.verification.exit import run_exit, run_plan_dir
 
@@ -171,7 +172,11 @@ def _derive(
         groups.append(DodGroup(f"gate:{gate}", dod_items))
     if PRE_MERGE_GATE in exit_.gates:  # gates-and-queue R29a: its ops, once in the whole
         listed = {i.what for g in groups for i in g.items}
-        pre = pre_merge_op_items(repo_root, run, exclude_op_entries=exclude_op_entries)
+        pre = [
+            *pre_merge_op_items(repo_root, run, exclude_op_entries=exclude_op_entries),
+            # spec 2026-12-batch-premerge-ops-coverage R14: the rows its ops name
+            *pre_merge_row_items(repo_root, run, exclude_walks=exclude_walks),
+        ]
         pre_items = tuple(DodItem(i.what, i.discharged, i.why) for i in pre if i.what not in listed)
         groups.insert(0, DodGroup(f"gate:{PRE_MERGE_GATE}", pre_items))
     plan_dir = run_plan_dir(repo_root, run)

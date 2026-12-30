@@ -1156,6 +1156,33 @@ def _closed(
     return label
 
 
+def _why_not_counted(gate: Gate, tree: OpsTree, lo: LoadedOp) -> str:
+    """Why the record that closes *lo* does not count inside the stage (R16): the build moved
+    since its proof, or the record came with the PR or is from before an update."""
+    if (off := _off_build(gate, tree)(lo.op.id)) is not None:
+        t = gate.target
+        return (
+            f"its record {off[0]} was made on {off[1][:12]}, and the product code of PR #{t.pr} "
+            "changed since (the build moved, the op did not): record it again on this build; "
+        )
+    return (
+        "its record does not count here (it came with the PR, or is from before an update), "
+        "and this stage did not do it; make sure it is done; "
+    )
+
+
+def _op_moved(gate: Gate, tree: OpsTree, lo: LoadedOp) -> str | None:
+    """The lead that says the op moved since its proof or attestation (R16), or None."""
+    from fr.ops.evidence import unbound
+
+    if not lo.op.rows:
+        return None
+    ev = _evidence(gate, tree).latest(lo.op.id, runbook=False)
+    if ev is None or (why := unbound(lo, ev)) is None:
+        return None
+    return f"its {ev.result} does not count ({why}: the op moved, not the build); "
+
+
 def _recorded_here(lo: LoadedOp, gate: Gate, tree: OpsTree, at_head: set[str]) -> bool:
     """Whether the op's closure is already recorded on the ops branch. A closure the live
     status observed but nobody recorded (a check that passes on its own) still goes through
@@ -1168,12 +1195,71 @@ def _recorded_here(lo: LoadedOp, gate: Gate, tree: OpsTree, at_head: set[str]) -
 
 
 def _excluded(gate: Gate, tree: OpsTree) -> Callable[[str], set[str]]:
-    """The plan-journal entry ids that close nothing, per op: the PR head's own, and for an
-    op a refresh reopened, every entry from before that refresh (R6)."""
+    """The plan-journal entry ids that close nothing, per op: the PR head's own, for an op a
+    refresh reopened every entry from before that refresh (R6), and for an op that names rows
+    a proof or an attestation made on a build the PR's product code has left (spec
+    2026-12-batch-premerge-ops-coverage R15). The one place that decides which records count
+    inside the stage."""
     from fr.ops.refresh import closure_exclusions
 
     at_head = ops_placement.exclusions(gate, tree).entries_plan
-    return closure_exclusions(gate.state, at_head)
+    reopened = closure_exclusions(gate.state, at_head)
+    moved = _off_build(gate, tree)
+
+    def excluded(op_id: str) -> set[str]:
+        off = moved(op_id)
+        return reopened(op_id) | ({off[0]} if off is not None else set())
+
+    return excluded
+
+
+def _off_build(gate: Gate, tree: OpsTree) -> Callable[[str], tuple[str, str] | None]:
+    """Per op id, `(entry id, head)` of its latest proof or attestation when that record is
+    bound to a head (only an op that names rows records one) whose product code the PR's is no
+    longer (R15): neither the same code tree nor a clean succession of it; else None. Read per
+    op when first asked, and only while the PR is open: the ops-pre pass binds the PR's own
+    build, and after the merge it stands."""
+    from fr.ops.evidence import BOUND_RESULTS
+
+    found: dict[str, tuple[str, str] | None] = {}
+    evidence: list[Any] = []
+
+    def off(op_id: str) -> tuple[str, str] | None:
+        if op_id not in found:
+            if not evidence:
+                evidence.append(_evidence(gate, tree))
+            ev = evidence[0].latest(op_id, runbook=False)
+            found[op_id] = None
+            if (
+                ev is not None
+                and ev.result in BOUND_RESULTS
+                and ev.head
+                and str(gate.view().get("state") or "") != "MERGED"
+                and build_moved(gate, tree, ev.head)
+            ):
+                found[op_id] = (str(ev.entry_id), ev.head)
+        return found[op_id]
+
+    return off
+
+
+def build_moved(gate: Gate, tree: OpsTree, recorded: str) -> bool:
+    """Whether the PR's product code moved since *recorded*, the head a proof was made on
+    (R15): not when it is the pinned PR head, when their code trees are the same
+    (`fr.run.code_tree`, fr's own artifacts left out) or when the PR head follows it by a clean
+    succession. Unknown is moved."""
+    from fr.git import GitUnavailableError
+    from fr.run.code_tree import code_tree
+
+    head = gate.pinned_head()
+    if recorded == head:
+        return False
+    try:
+        if code_tree(tree.path, recorded) == code_tree(tree.path, head):
+            return False
+    except GitUnavailableError, OSError, UnicodeDecodeError:
+        pass  # the trees cannot be compared; a clean succession may still say
+    return not gate.host.clean_succession(recorded, head)
 
 
 def _unclosed(
@@ -1243,7 +1329,10 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
         op = lo.op
         skip = excluded(op.id)
         closed = _closed(lo, rows.get(op.id), gate, tree, skip) is not None
-        if closed and _recorded_here(lo, gate, tree, skip):
+        # an op that names rows goes through `fr ops apply` once more, which runs nothing
+        # for a closed op and writes the walk its closure still owes (spec
+        # 2026-12-batch-premerge-ops-coverage R13)
+        if closed and _recorded_here(lo, gate, tree, skip) and not op.rows:
             continue
         # a closed one too: `fr ops apply` refuses an op while one it needs is open
         if needs := [n for n in op.needs if n in left_open or n in not_run]:
@@ -1316,10 +1405,9 @@ def _closes(
         return f"not run: it needs {', '.join(needs)}; the next run applies it"
     lead = "" if by_hand(lo) is None else "do the steps printed for it above; "
     if state in CLOSED_STATES:  # only its record closed it, and that record does not count
-        lead = (
-            "its record does not count here (it came with the PR, or is from before an update), "
-            "and this stage did not do it; make sure it is done; "
-        )
+        lead = _why_not_counted(gate, tree, lo)
+    elif (moved := _op_moved(gate, tree, lo)) is not None:
+        lead = moved
 
     def record(verb: str, note: str) -> str:
         argv = gate.exec_args("ops", verb, op.id, *gate.source_args(tree), "--note", note)
@@ -1833,14 +1921,19 @@ NO_QUEUE = (
 
 
 def stage_2(gate: Gate) -> None:
-    """The pass of `ops-pre` (gates-and-queue R29c): no open pre-merge op, green required
-    checks, an explicit confirmation, then the marker comment naming the verified head and
-    patch-id and the label `gate:ops-pre-passed`, which the merge queue counts only from a
-    write-access adder with that marker. It never merges and records nothing: the stage is
-    done when the forge reads the PR MERGED, which the queue brings about (a repo with no
-    queue merges by hand, and `run` stops here until then)."""
+    """The pass of `ops-pre` (gates-and-queue R29c): no open pre-merge op, every row they name
+    walked outside what the PR head and the pin carry (spec 2026-12-batch-premerge-ops-coverage
+    R14), green required checks, an explicit confirmation, then the marker comment naming the
+    verified head and patch-id and the label `gate:ops-pre-passed`, which the merge queue counts
+    only from a write-access adder with that marker. It never merges and records nothing: the
+    stage is done when the forge reads the PR MERGED, which the queue brings about (a repo with
+    no queue merges by hand, and `run` stops here until then). First, a pre-merge op that moved
+    since stage 1 sends the run back there (R21)."""
+    from fr.ops.refresh import refresh_pre
+
     t = gate.target
     tree = gate.tree()
+    refresh_pre(gate, tree)
     view = gate.view(fresh=True)
     state = str(view.get("state") or "")
     if state != "OPEN":
@@ -1856,10 +1949,19 @@ def stage_2(gate: Gate) -> None:
         )
     pre = _ops(gate, tree, "pre-merge")
     gate.trust(tree)
+    _warn_uncovered(gate, tree)
     rows = _status_rows(gate, "pre-merge")  # live, never the PR-controlled journal (p4-r2)
-    left = _unclosed(gate, tree, pre, rows)
-    if left:
-        raise StageFailed("pre-merge ops are still open: " + "; ".join(left))
+    left = [(lo, why) for lo in pre for why in _unclosed(gate, tree, [lo], rows)]
+    walks = row_holds(gate, tree, pre)
+    if left or walks:
+        raise StageFailed(
+            "pre-merge ops are still open: "
+            + "; ".join([*(why for _, why in left), *walks])
+            + "".join(
+                f"\n  {lo.op.id}: {_closes(gate, tree, lo, rows.get(lo.op.id), {})}"
+                for lo, _ in left
+            )
+        )
     _checks_green(gate)
     # a repo with no queue merges by hand, after the same pass: the post-merge unit reads
     # it whoever merged (review of R29f), so it is written either way
@@ -1898,6 +2000,59 @@ def stage_2(gate: Gate) -> None:
         f"PR #{t.pr} passed ops-pre ({OPS_PRE_PASSED.name} at {head[:12]}): the merge queue "
         f"lands it, then its post-merge ops run: {after_merge(t)}"
     )
+
+
+def row_holds(gate: Gate, tree: OpsTree, pre: Sequence[LoadedOp]) -> list[str]:
+    """R14: one line per row the pre-merge ops name that has no passing walk (one per harness
+    it names) outside what the PR head and the artifact pin carry, worked out from the ops and
+    the walks, never from the row's status. None under `artifacts.acceptance: off`."""
+    from fr.acceptance.fold import effective
+    from fr.acceptance.model import AcceptanceError
+    from fr.acceptance.walks import row_walked
+    from fr.ops.holds import row_reason
+    from fr.settings import SettingsError, disabled
+
+    named = sorted({rid for lo in pre for rid in lo.op.rows})
+    if not named or disabled(tree.path, "acceptance"):
+        return []
+    try:
+        rows = {r.id: r for r in effective(tree.path).matrix.rows}
+    except (AcceptanceError, SettingsError) as exc:
+        raise StageFailed(f"the acceptance rows cannot be read: {exc}", code=2) from exc
+    carried = ops_placement.exclusions(gate, tree).walks
+    out: list[str] = []
+    for rid in named:
+        ops = ", ".join(lo.op.id for lo in pre if rid in lo.op.rows)
+        row = rows.get(rid)
+        if row is None:
+            out.append(f"row {rid} (named by {ops}): no such acceptance row here")
+            continue
+        skip = set(carried.get(rid, ()))
+        if not row_walked(row, skip):
+            out.append(
+                f"row {rid} (named by {ops}): {row_reason(row, skip)}; its walk is written with "
+                f"the record that closes the last of them, or by `fr ops apply` once they are"
+            )
+    return out
+
+
+def _warn_uncovered(gate: Gate, tree: OpsTree) -> None:
+    """R14: a delivered run whose pre-merge rows an op should name and none does is warned
+    about and goes on: it delivered before fr asked for the op."""
+    from fr.ops.coverage import CoverageError, run_coverage
+
+    try:
+        found = run_coverage(tree.path, gate.target.run)
+    except CoverageError as exc:
+        gate.say(f"warning: whether each pre-merge row has an op cannot be told: {exc}")
+        return
+    if found is not None and found.missing:
+        rows = ", ".join(f"{r.id} ({r.strategy})" for r in found.missing)
+        gate.say(
+            f"warning: run {gate.target.run.run} delivered with pre-merge rows no op names: "
+            f"{rows}; this pass does not walk them (add an op that names each, or "
+            "`rows_without_op:` with a reason)"
+        )
 
 
 def _has_pre_merge_op_at_pin(gate: Gate, tree: OpsTree) -> bool:
@@ -3145,8 +3300,24 @@ def run_pre_unit(gate: Gate) -> GateResult:
     plan has a pre-merge op, stage 2's pass. It never waits for the merge: the queue lands the
     PR, and the post-merge unit runs after it. A plan with no pre-merge op passes nothing,
     unless the PR carries `gate:ops-pre` anyway: that hold is passed by stage 2 like any other,
-    with nothing to run (review p3-r8)."""
+    with nothing to run (review p3-r8). A pre-merge op that moved since stage 1 sends the unit
+    back to stage 1 (spec 2026-12-batch-premerge-ops-coverage R21, `fr.ops.refresh.refresh_pre`,
+    which stage 2 runs first)."""
     progress = _Progress()
+    while True:
+        try:
+            return _pre_unit_once(gate, progress)
+        except Restart as exc:
+            progress.restarts += 1
+            if progress.restarts > MAX_RESTARTS:
+                why = f"stage 2 ({PRE_UNIT[1].name}) failed: {exc.why}, again; re-run later"
+                gate.say(why)
+                return GateResult(False, tuple(progress.ran), 2, why, 1)
+            gate.say(f"stage 2 ({PRE_UNIT[1].name}): {exc.why}")
+
+
+def _pre_unit_once(gate: Gate, progress: _Progress) -> GateResult:
+    """One pass of `run_pre_unit`; `Restart` when stage 2's refresh sent it back to stage 1."""
     gate.instance = None
     try:
         if (stopped := _run_units(gate, [(PRE_UNIT[0], None)], progress)) is not None:

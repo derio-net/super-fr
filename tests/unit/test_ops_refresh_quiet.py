@@ -666,3 +666,72 @@ def test_what_a_commit_holds_never_stops_the_move(moved: tuple, case: str) -> No
     names = {p.name for p in tree.path.iterdir()}
     assert (tree.path / "lnk" / "a").is_file() if case == "link" else "Low.txt" in names
     assert (tree.path / "real" / "a").read_text() == "a\n"
+
+
+# ---------------- the ops-pre unit's refresh (spec 2026-12-batch-premerge-ops-coverage R21)
+
+
+def _changed_pre_op(seed: Path) -> str:
+    sha = _commit(
+        seed,
+        {f"{FEATURE}/plans/p/ops.yaml": OPS.replace("create the thing", "create it again")},
+    )
+    _push(seed)
+    return sha
+
+
+def test_a_pre_merge_op_changed_after_stage_1_asks_reopens_and_goes_back_to_stage_1(
+    quiet: tuple,  # type: ignore[type-arg]
+) -> None:
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    tip = _changed_pre_op(seed)
+    with pytest.raises(Restart, match="back to stage 1"):
+        refresh_pre(gate, tree)
+    (asked,) = gate.prompt.asked  # type: ignore[attr-defined]
+    assert "changed: pre" in asked
+    assert gate.state.reopened()[0] == frozenset({"pre"})
+    assert 1 not in gate.state.stages() and gate.state.artifact_seen() == tip
+    assert gate.state.artifact_pin() == pin
+
+
+def test_a_post_merge_op_that_moved_is_no_drift_for_the_ops_pre_unit(quiet: tuple) -> None:  # type: ignore[type-arg]
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    _changed_op(seed)  # `post` only
+    refresh_pre(gate, tree)
+    assert gate.prompt.asked == [] and 1 in gate.state.stages()  # type: ignore[attr-defined]
+
+
+def test_declining_the_ops_pre_refresh_stops_it(quiet: tuple) -> None:  # type: ignore[type-arg]
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    _changed_pre_op(seed)
+    gate.prompt = FakePrompt(confirms=[False])
+    with pytest.raises(StageFailed, match="declined"):
+        refresh_pre(gate, tree)
+    assert 1 in gate.state.stages() and gate.state.reopened()[0] == frozenset()
+
+
+def test_nothing_changed_says_nothing_to_the_ops_pre_unit(quiet: tuple) -> None:  # type: ignore[type-arg]
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    said: list[str] = []
+    gate.say = said.append
+    refresh_pre(gate, tree)
+    assert said == [] and gate.prompt.asked == []  # type: ignore[attr-defined]
+
+
+def test_under_repo_the_ops_pre_refresh_compares_nothing(ops_root: Path) -> None:  # noqa: F811
+    from fr.ops.refresh import refresh_pre
+
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    refresh_pre(gate, tree)
+    assert host.calls == [] and gate.prompt.asked == []  # type: ignore[attr-defined]
