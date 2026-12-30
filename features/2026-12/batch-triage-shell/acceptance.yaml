@@ -235,3 +235,21 @@ amendments:
       the scope has (Overview, Issues, Batches, Origins, Architecture, History), and
       rendering any page brings every existing page's nav up to date.
     why: super-fr#2310 renames the Backlog page to Overview
+  - row: triage-history-page
+    op: set-status
+    base: 4
+    status: ci
+    notes: super-fr#2310 renamed the test with the page; what it checks stays.
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-history-page
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_render.py#test_a_finished_wave_is_in_neither_wave_section
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-history-page
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_triage_render.py#test_a_finished_wave_is_not_a_board_tab_and_the_selected_tab_exists
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
