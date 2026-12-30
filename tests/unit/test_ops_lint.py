@@ -300,6 +300,25 @@ KX = ["kubectl", "x"]
         ("fr ops status\nkubectl x", [FR, KX]),
         ("fr ops status;", [FR]),
         ("echo 'unclosed", None),
+        # p1-r23: an input redirect with no space after `<` is no placeholder
+        ("fr ops done x <in; kubectl delete ns x 2>/dev/null", [FR, ["kubectl", "delete"]]),
+        ("fr ops done x <in; kubectl x>out", [FR, KX]),
+        ("fr ops done x <in && kubectl x>out", [FR, KX]),
+        ("fr ops done x <in | kubectl x>out", [FR, KX]),
+        ("fr ops done x <in|kubectl>out", [FR, ["kubectl", ">"]]),
+        ("fr ops done x <in $(kubectl x)>out", [FR, KX]),
+        ("fr ops done x <in `kubectl x`>out", [FR, KX]),
+        ("fr ops done x <in 2>&1", [FR]),
+        ("fr ops done x <<EOF 2>&1\n<id>; kubectl x\nEOF", [FR]),
+        ("fr ops done x <in 2>/dev/null", [FR]),
+        ("fr ops done x <in >out", [FR]),
+        # p1-r24: a placeholder may start with any character but a space or an operator
+        ("fr ops gate --run <2026-id>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <2026-id>& kubectl x", [FR, KX]),
+        ("fr ops gate --run <…>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <$ID>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <step 2>| kubectl x", [FR, KX]),
+        ("fr ops gate --run r --gate <ops-pre|ops-post>", [FR]),
     ],
 )
 def test_the_chain_reader_splits_every_command_and_keeps_redirects(

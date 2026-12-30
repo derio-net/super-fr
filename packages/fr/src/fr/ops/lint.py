@@ -291,8 +291,37 @@ _OPERATORS = re.compile(r"&&|\|\||;;|\|&|>\||&>>|&>|>>|>&|<&|<<<|<<|;|\||&|\(|\)
 """Every shell operator a punctuation token may join, longest first."""
 _CHAIN = frozenset({"&&", "||", ";;", "|&", ";", "|", "&", "(", ")"})
 """The operators that end a simple command: a chain, a pipe, a group."""
-_PLACEHOLDER = re.compile(r"<[A-Za-z][^<>\n]*(?<!\s)>")
-"""A documentation placeholder (`<id>`, `<my id>`): never a redirect (`< in >&2`)."""
+_NOT_FIRST = frozenset(" \t<>(&|;")
+_NOT_IN_BODY = frozenset("<>;&()`\"'\n")
+_FD_DUP = re.compile(r"&[0-9-]")
+_PATH_CHAR = re.compile(r"[\w/]")
+
+
+def _placeholder_end(command: str, i: int) -> int | None:
+    """The index just past the documentation placeholder (`<id>`, `<my id>`, `<2026-id>`,
+    `<ops-pre|ops-post>`) starting at the `<` at *i*, or None when it is a redirect
+    (p1-r23, p1-r24). In doubt it is a redirect, so the line is not tracked:
+    - the `<` follows no `<`, and its next character is none of a space, `<`, `>`, `(`, `&`,
+      `|`, `;`;
+    - the body, on one line, holds no `<`, `>`, `;`, `&`, a parenthesis, a backtick or a
+      quote; one that holds a `|` holds no space, and no word character or `/` follows it;
+    - the closing `>` has no space just before it and no `&<digit>` or `&-` after it."""
+    if i > 0 and command[i - 1] == "<":
+        return None
+    if i + 1 >= len(command) or command[i + 1] in _NOT_FIRST:
+        return None
+    close = command.find(">", i + 1)
+    if close < 0:
+        return None
+    body = command[i + 1 : close]
+    if any(c in _NOT_IN_BODY for c in body) or body[-1].isspace():
+        return None
+    after = command[close + 1 :]
+    if _FD_DUP.match(after):
+        return None
+    if "|" in body and (any(c.isspace() for c in body) or _PATH_CHAR.match(after)):
+        return None
+    return close + 1
 
 
 def _placeholders_as_words(command: str) -> str:
@@ -310,9 +339,9 @@ def _placeholders_as_words(command: str) -> str:
             quote = c
         elif c == quote:
             quote = None
-        elif quote is None and (m := _PLACEHOLDER.match(command, i)):
+        elif quote is None and c == "<" and (end := _placeholder_end(command, i)) is not None:
             out.append(_SUB)
-            i = m.end()
+            i = end
             continue
         out.append(c)
         i += 1
