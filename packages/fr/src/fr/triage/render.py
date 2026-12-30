@@ -820,8 +820,17 @@ def _masthead(
 def epic_order_warning(warnings: Sequence[UnmetNeed]) -> str:
     if not warnings:
         return ""
+    unjudged = (
+        "has a prerequisite in another chart that cannot be judged from the index "
+        "(the chart is not published, or the child has no issue yet)"
+    )
     items = "".join(
-        f"<li>{esc(str(w.member))} needs {esc(', '.join(map(str, w.needs)))} still open</li>"
+        f"<li>{esc(str(w.member))} "
+        + " and ".join(
+            ([f"needs {esc(', '.join(map(str, w.needs)))} still open"] if w.needs else [])
+            + ([unjudged] if w.unjudged else [])
+        )
+        + "</li>"
         for w in warnings
     )
     return (

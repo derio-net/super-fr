@@ -52,6 +52,9 @@ class RelationshipChecks:
 class UnmetNeed:
     member: QualifiedIssue
     needs: tuple[QualifiedIssue, ...]
+    unjudged: bool = False
+    """A binding prerequisite in another chart has no issue in the index: the chart is not
+    published or the child has no issue yet, so it cannot be judged."""
 
 
 class EpicRelationships:
@@ -136,6 +139,7 @@ class EpicRelationships:
         # The reconciled native list may be newer than an untouched repo's issue list.
         states.update(native_states)
         needs: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
+        unjudged: set[QualifiedIssue] = set()
         for key, index in self.facts.epics.items():
             repo = QualifiedIssue.parse(key).repo
             if repo not in self.visible:
@@ -153,21 +157,28 @@ class EpicRelationships:
                     need = indexed.get(before)
                     if need is not None and states.get(need) == "open":
                         needs[member].add(need)
+            for link in index.links:
+                member = indexed.get(link.from_) if link.binding and link.from_ else None
+                if member is None or states.get(member) != "open":
+                    continue
+                if link.issue is None:
+                    unjudged.add(member)
+                elif states.get(need := QualifiedIssue.parse(link.issue, repo=repo)) == "open":
+                    needs[member].add(need)
         batch_members = {
             batch.id: {item for k in batch.ids if (item := self._identity(k)) is not None}
             for batch in batches
         }
         out = {}
         for batch in batches:
-            if not (members := batch_members[batch.id].intersection(needs)) or not is_open(
-                batch, self.facts
-            ):
+            members = batch_members[batch.id].intersection({*needs, *unjudged})
+            if not members or not is_open(batch, self.facts):
                 continue
             covered = set().union(*(batch_members[d] for d in batch.after if d in batch_members))
             warnings = tuple(
-                UnmetNeed(member, tuple(sorted(unmet)))
+                UnmetNeed(member, tuple(sorted(unmet)), member in unjudged)
                 for member in sorted(members)
-                if (unmet := needs[member] - covered)
+                if (unmet := needs.get(member, set()) - covered) or member in unjudged
             )
             if warnings:
                 out[batch.id] = warnings

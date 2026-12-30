@@ -970,3 +970,101 @@ def test_epic_only_reference_cannot_leak_to_public_state(tmp_path, visibility, e
         guard_state(
             tmp_path, scope=SCOPE, state_repo="team/state", client_for=lambda repo: Client()
         )
+
+
+# --- relationships across charts in facts (spec 2026-12-batch-epic-relationships R10) -------
+
+
+def _link(lid: str, source: str | None, binding: bool, *target: str | None) -> dict[str, Any]:
+    epic, child, issue = (*target, None, None, None)[:3]
+    return {"id": lid, "kind": "needs", "from": source, "binding": binding,
+            "epic": epic, "child": child, "issue": issue}  # fmt: skip
+
+
+def _linked(slug: str, rows: list[tuple[str, int]], links: list[dict[str, Any]]) -> str:
+    payload: dict[str, Any] = {
+        "slug": slug,
+        "sub_features": [{"id": sid, "issue": f"#{n}", "needs": []} for sid, n in rows],
+    }
+    if links:
+        payload["links"] = links
+    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
+    return f"\n<!-- fr-epic:{slug} -->\n<!-- fr-epic-data: {encoded} -->\n<!-- /fr-epic -->\n"
+
+
+def _cross_chart_facts() -> Facts:
+    """#10's S1 (#11) needs #21 in chart #20, and only suggests #22; S2 (#12) needs a chart
+    with no issue; S3 (#13) needs a child of #20 that had no issue when #10 was published."""
+    body = _linked(
+        "example",
+        [("S1", 11), ("S2", 12), ("S3", 13)],
+        [
+            _link("L1", "S1", True, "#20", "S1", "#21"),
+            _link("L2", "S1", False, "#20", "S2", "#22"),
+            _link("L3", "S2", True),
+            _link("L4", "S3", True, "#20", "S2"),
+        ],
+    )
+    forge = _forge(
+        [
+            _raw(10, nativeChildCount=3, body=body),
+            *(_raw(n) for n in (11, 12, 13, 21, 22)),
+            _raw(20, nativeChildCount=2, body=_linked("other", [("S1", 21), ("S2", 22)], [])),
+        ],
+        sub_issues={
+            (REPO, 10): (_child(11), _child(12), _child(13)),
+            (REPO, 20): (_child(21), _child(22)),
+        },
+    )
+    return collect_facts(forge, SCOPE, now=NOW)
+
+
+def test_facts_28_keep_an_index_s_links_and_older_facts_hold_none():
+    doc = dict(scope=REPO, kind="repo", collected_at="2026-12-20", repos=[REPO], issues=[])
+    index = {"slug": "example", "sub_features": [{"id": "S1", "issue": "#11", "needs": []}]}
+    link = _link("L1", "S1", True, "#20", "S1", "#21")
+    for schema in (26, 27):
+        assert (
+            Facts.model_validate({**doc, "schema": schema, "epics": {PARENT: index}})
+            .epics[PARENT]
+            .links
+            == []
+        )
+        with pytest.raises(ValidationError, match="facts schema 28"):
+            Facts.model_validate(
+                {**doc, "schema": schema, "epics": {PARENT: {**index, "links": [link]}}}
+            )
+    facts = Facts.model_validate({**doc, "epics": {PARENT: {**index, "links": [link]}}})
+    assert facts.to_json()["epics"][PARENT]["links"] == [link]
+    assert Facts.model_validate(facts.to_json()) == facts
+    assert Facts.model_validate({**doc, "epics": {PARENT: {**index, "links": []}}})
+    with pytest.raises(ValidationError, match="no listed sub-feature"):
+        Facts.model_validate(
+            {**doc, "epics": {PARENT: {**index, "links": [{**link, "from": "S9"}]}}}
+        )
+
+
+def test_collection_keeps_the_links_of_an_index():
+    facts = _cross_chart_facts()
+    saved = Facts.model_validate(facts.to_json())
+    assert [link.id for link in saved.epics[PARENT].links] == ["L1", "L2", "L3", "L4"]
+    assert saved.epics[PARENT].links[0].from_ == "S1"
+    assert saved.epics[f"{REPO}#20"].links == []
+
+
+def test_the_order_warning_counts_an_open_prerequisite_in_another_chart():
+    facts = _cross_chart_facts()
+    later = {"id": "later", "title": "Later", "ids": ["product#11", "product#12", "product#13"]}
+    backlog = render_backlog(facts, _judged(11, 12, 13, 21, batches=[later]))
+    warning = backlog.split("Epic order warning", 1)[1].split("</div>", 1)[0]
+    assert "team/product#11 needs team/product#21 still open" in warning
+    assert "#22" not in warning  # a suggestion never warns
+    unjudged = "has a prerequisite in another chart that cannot be judged from the index"
+    assert f"team/product#12 {unjudged}" in warning and f"team/product#13 {unjudged}" in warning
+    early = {"id": "early", "title": "Early", "ids": ["product#21"]}
+    judged = _judged(11, 12, 13, 21, batches=[early, {**later, "after": ["early"]}])
+    warnings = EpicRelationships(facts).batch_warnings(judged.batches)["later"]
+    assert [(str(w.member), w.needs, w.unjudged) for w in warnings] == [
+        (f"{REPO}#12", (), True),
+        (f"{REPO}#13", (), True),
+    ]
