@@ -351,10 +351,10 @@ STAGE_FILTER_SCRIPT = """
 })();
 """
 
-# The kind filter (R13; spec 2026-12-batch-triage-shell R14): each toggle in the Closing order
-# toolbar shows or hides the rows whose `data-kinds` include its kind, several at once, in the
-# wave blocks of both Active waves and Other unfinished waves; a block with every row hidden
-# shows its message. A constant: no page text reaches it.
+# The kind filter (R13; spec 2026-12-batch-triage-shell R14): each toggle in the kind toolbar
+# (`#closing-order`) shows or hides the rows whose `data-kinds` include its kind, several at
+# once, in the wave blocks of both Active waves and Other unfinished waves; a block with every
+# row hidden shows its message. A constant: no page text reaches it.
 KIND_FILTER_SCRIPT = """
 (function () {
   var bar = document.querySelector('#closing-order [role="toolbar"]');
@@ -1270,7 +1270,9 @@ def _waves_section(
         for k, n in counts.items()
     )
     head = (
-        '<div id="closing-order"><h3>Closing order</h3>'
+        '<div id="closing-order"><h3>Show batches by issue kind</h3>'
+        '<p class="tier-desc">Each button shows or hides the batches with issues of its kind, '
+        "in Active waves and Other unfinished waves. The numbers count open issues.</p>"
         f'<div class="counts" role="toolbar" aria-label="Show batches with issues of kind">'
         f"{chips}</div></div>"
     )

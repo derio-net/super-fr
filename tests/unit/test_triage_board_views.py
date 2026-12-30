@@ -1052,6 +1052,18 @@ def test_the_closing_order_kinds_are_pressed_toggles_in_a_toolbar() -> None:
     ]  # fmt: skip
 
 
+def test_the_kind_toolbar_says_it_filters_both_wave_sections_and_what_its_numbers_count() -> None:
+    """Review p2-r4: the toolbar sits under Active waves but also filters Other unfinished
+    waves, and its numbers are open issues, not the batches it shows or hides."""
+    sect = _section(render_overview(*busy()), "closing-order")
+    heading = re.search(r"<h3>([^<]*)</h3>", sect)
+    assert heading and heading.group(1) == "Show batches by issue kind"
+    text = re.sub(r"<[^>]+>", "", sect)
+    assert "Active waves and Other unfinished waves" in text
+    assert "The numbers count open issues." in text
+    assert "Closing order" not in text
+
+
 def test_each_wave_row_names_its_kinds_and_each_block_holds_a_hidden_message() -> None:
     f = facts([issue(n) for n in range(1, 4)])
     jd = judgements(
