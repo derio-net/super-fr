@@ -1860,8 +1860,8 @@ def _landings_proven(monkeypatch: pytest.MonkeyPatch) -> None:
     from fr.triage.batch import batch_branch
     from fr.triage.model import Batch
 
-    def proven(batch: Batch, *_: Any, local: bool, **__: Any) -> prerequisites.StartProof:
-        return prerequisites.StartProof(batch.id, batch_branch(batch), local)
+    def proven(batch: Batch, _b: Any, _f: Any, reads: Any, **_: Any) -> prerequisites.StartProof:
+        return prerequisites.StartProof(batch.id, batch_branch(batch), reads.local)
 
     monkeypatch.setattr(prerequisites, "prove", proven)
     monkeypatch.setattr(batch_dispatch, "prove", proven)
@@ -1884,6 +1884,38 @@ def test_a_merged_dependency_outside_the_selection_is_not_blocking(
     assert code == 0, out
     assert _lines(out, "blocked") == []
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b2"]
+
+
+def test_a_proof_lost_at_dispatch_holds_the_batch_and_the_pass_goes_on(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-12-batch-prerequisite-ancestry R6, p2b-r3: the pass proved b2, the dispatch's own
+    proof does not: b2 is held with the reason, nothing is claimed or launched for it, and b3,
+    with no prerequisite, still starts in the same pass."""
+    from fr.triage import batch_dispatch, prerequisites
+
+    _landings_proven(monkeypatch)
+    lost = prerequisites.Hold("not-landed", "b1", "m on origin/main", "it is not in the clone",
+                              prerequisites.AGAIN)  # fmt: skip
+    monkeypatch.setattr(
+        batch_dispatch, "prove",
+        lambda batch, *_, **__: prerequisites.StartProof(batch.id, "feat/batch-b2", True,
+                                                         hold=lost),
+    )  # fmt: skip
+    world.issues.update({1: "closed", 2: "open", 3: "open"})
+    world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]"), _batch("b3", 3))  # fmt: skip
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code != 2, out
+    flat = " ".join(out.split())
+    assert "held: prerequisite b1 is not proven (not-landed)" in flat, out
+    assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b3"]
+    assert _events(tmp_path, "b2") == []
 
 
 def test_a_waved_batch_on_an_unwaved_merged_batch_is_not_blocked(

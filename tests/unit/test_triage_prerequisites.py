@@ -17,10 +17,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.gh import GhError
 from fr.isolation.requires import Landing
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Batch, Facts, Issue, PullRequest
-from fr.triage.prerequisites import AGAIN, StartProof, ensure_start, hold_text, prove
+from fr.triage.prerequisites import AGAIN, Reads, StartProof, ensure_start, hold_text, prove
 
 REPO = "example-org/demo"
 OTHER = "example-org/other"
@@ -117,6 +118,11 @@ class Forge:
             raise self.error
         return self.prs[repo, number]
 
+    pr_view = view
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return []
+
 
 def batch(bid: str, n: int, *, repo: str = "demo", **kw: Any) -> Batch:
     return Batch.model_validate({"id": bid, "title": bid, "ids": [f"{repo}#{n}"], **kw})
@@ -200,9 +206,7 @@ def proof_of(
         dependent,
         [*batches, dependent],
         world,
-        view=forge.view,
-        clone=lambda r: clones[r].fetched(),
-        local=local,
+        Reads(forge.view, lambda r: clones[r].fetched(), local, {}, lambda d: ""),
     )
 
 
@@ -361,9 +365,7 @@ def test_fetch_failed(tmp_path: Path) -> None:
         batch("b", 2, after=["a"]),
         [merged("a", 1), batch("b", 2, after=["a"])],
         world,
-        view=forge.view,
-        clone=broken,
-        local=True,
+        Reads(forge.view, broken, True, {}, lambda d: ""),
     )
     assert proof.hold is not None and proof.hold.kind == "fetch-failed"
     assert landing in proof.hold.expected
@@ -374,7 +376,7 @@ def test_fetch_failed(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("answer", "found"),
     [
-        (RuntimeError("HTTP 502"), "the forge read failed: HTTP 502"),
+        (GhError("HTTP 502"), "the forge read failed: HTTP 502"),
         ({"state": "MERGED", "merge_commit": "", "base_ref": "main"}, "naming no merge commit"),
         ({"state": "OPEN", "merge_commit": "", "base_ref": "main"}, "reads it OPEN"),
         ({}, "with no state"),
@@ -390,14 +392,14 @@ def test_landing_unread_whatever_the_forge_says_short_of_a_merge_commit(
         forge.prs[REPO, 1] = answer
     hold = _hold(o, forge, world)
     assert hold.kind == "landing-unread" and found in hold.found
-    assert "the next pass reads it again" in hold.recovery
+    assert hold.recovery.startswith(AGAIN)
     assert "fr triage batch waive b --after a --reason" in hold.recovery
 
 
 def test_a_merge_commit_that_is_no_full_id_is_never_a_proof(tmp_path: Path) -> None:
     o, forge, world, landing = _one(tmp_path)
     forge.merged(REPO, 1, landing[:12])
-    assert _hold(o, forge, world).kind == "fetch-failed"
+    assert _hold(o, forge, world).kind == "landing-unread"
 
 
 def test_other_base(tmp_path: Path) -> None:
@@ -406,7 +408,9 @@ def test_other_base(tmp_path: Path) -> None:
     hold = _hold(o, forge, world)
     assert hold.kind == "other-base"
     assert (hold.expected, hold.found) == ("a merge into main", "merged into release")
-    assert hold.recovery.startswith("bring release into main, then `fr triage batch waive b")
+    assert "else bring release into main, then waive it with `fr triage batch waive b" in (
+        hold.recovery
+    )
 
 
 def test_not_landed_when_the_commit_is_not_in_the_clone(tmp_path: Path) -> None:

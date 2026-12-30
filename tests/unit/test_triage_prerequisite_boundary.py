@@ -1,0 +1,201 @@
+"""The driver's one failure boundary and the one dependency gate (spec
+2026-12-batch-prerequisite-ancestry R6, R9-R11, R14, R15; Phase 2 review).
+
+Every test here runs the real `WaveDriver` (`make_driver`) or the real command over real
+throwaway clones: a prerequisite whose repository has no usable clone, or a start git cannot
+read, holds that batch alone and never ends the pass; the idle restart leaves out only the
+session whose start lacks a recorded landing; and hand dispatch and adopt ask the same rule
+the pass does (`ops-post`, partial and unread typed obligations).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.commands import triage_batch_cmd
+from fr.isolation.requires import Landing, record
+from fr.triage import prerequisites
+from fr.triage.batch_drive import drive_pass
+from fr.triage.gitseam import Checkout
+from fr.triage.model import Batch, Facts, Issue, Judgements, PullRequest
+from fr.triage.prerequisites import adopt_proof
+from fr.triage.views import drive_snapshot
+
+from tests.unit.test_triage_batch_drive_restart import RestartingRunner
+from tests.unit.test_triage_prerequisites import (
+    OTHER,
+    REPO,
+    Forge,
+    batch,
+    facts,
+    git,
+    merged,
+    origin,
+)
+from tests.unit.test_triage_prerequisites import _hermetic as _hermetic  # an autouse fixture
+from tests.unit.triage_driver_helpers import make_driver
+
+
+def _judgements(*batches: Batch) -> Judgements:
+    return Judgements.model_validate(
+        {
+            "schema": 21,
+            "tiers": [{"n": 1, "title": "Now"}],
+            "issues": {k: {"tier": 1} for b in batches for k in b.ids},
+            "batches": [b.model_dump(mode="json", exclude_defaults=True) for b in batches],
+        }
+    )
+
+
+def _open(world_: Facts, repo: str, n: int) -> None:
+    world_.issues.append(
+        Issue(
+            repo=repo,
+            number=n,
+            title=f"i{n}",
+            state="open",
+            author_association="OWNER",
+            url=f"https://github.com/{repo}/issues/{n}",
+        )
+    )
+
+
+def _driver(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: Any, clones: dict, known: Any = None
+) -> Any:
+    """The real driver of the org scope, `--checkout` naming *clones*; a clone is the repo
+    *known* (default: *clones*) names it, and the working directory is no clone at all."""
+    names = {p: r for r, p in (clones if known is None else known).items()}
+
+    class Named(Checkout):
+        def origin_repo(self) -> str | None:
+            return names.get(self.path)
+
+    monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: forge)
+    monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda p: Named(p or tmp_path / "cwd"))
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    return make_driver(
+        triage_batch_cmd._scope(None, "example-org"), state, named=None,
+        checkouts={r.lower(): p for r, p in clones.items()}, max_inflight=4, yes=True,
+        scope_args=["--org", "example-org"],
+    )  # fmt: skip
+
+
+def _pass(driver: Any, world_: Facts, batches: list[Batch]) -> dict[str, tuple[str, str]]:
+    """One pass's plan, with the proofs the driver reads for it."""
+    snap = drive_snapshot(world_, _judgements(*batches))
+    chosen = [b for b in batches if snap.stages.get(b.id) == "proposed"]
+    proofs = driver._proofs(
+        world_, batches, chosen, snap.stages, snap.dep_labels, snap.dep_lifecycle
+    )
+    plan = drive_pass(replace(snap, proofs=proofs, proofs_read=True))
+    return {a.batch: (a.kind, a.detail) for a in plan.actions}
+
+
+@pytest.mark.parametrize("clone", ["none", "refused"])
+def test_a_prerequisite_whose_repo_has_no_usable_clone_holds_its_dependent_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone: str
+) -> None:
+    """p2a-r1: no `--checkout` for the prerequisite's repo (the working directory is another
+    repository's clone, never read as it), or one the command refuses: the dependent is held
+    with the way on, and an unrelated batch still starts in the same pass."""
+    o = origin(tmp_path)
+    forge = Forge()
+    forge.merged(OTHER, 1, "f" * 40)
+    clones: dict[str, Path] = {REPO: o.clone}
+    if clone == "refused":  # a path the command refuses: not a clone of the repo
+        clones[OTHER] = tmp_path / "not-a-clone"
+    driver = _driver(tmp_path, monkeypatch, forge, clones, known={REPO: o.clone})
+    world_ = facts((OTHER, 1, "pre"), open_=(2, 3))
+    batches = [
+        merged("pre", 1, repo="other"),
+        batch("dep", 2, after=["pre"], wave=1),
+        batch("free", 3, wave=1),
+    ]
+    acts = _pass(driver, world_, batches)
+    assert acts["free"][0] == "dispatch"
+    kind, detail = acts["dep"]
+    assert kind == "held"
+    assert f"--checkout {OTHER}=<path>" in detail and "fr triage batch waive dep" in detail
+
+
+def test_a_start_git_cannot_read_holds_its_batch_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2a-r3: an `OSError` from the start's read (a workspace with mode 000) is a
+    `start-unread` hold for that batch; the pass goes on."""
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    forge = Forge()
+    forge.merged(REPO, 1, landing)
+
+    def denied(root: Path, branch: str, **_: Any) -> Any:
+        raise PermissionError(13, "Permission denied", str(tmp_path / "ws"))
+
+    monkeypatch.setattr(prerequisites, "start_of", denied)
+    driver = _driver(tmp_path, monkeypatch, forge, {REPO: o.clone})
+    world_ = facts((REPO, 1, "pre"), open_=(2, 3))
+    batches = [merged("pre", 1), batch("dep", 2, after=["pre"], wave=1), batch("free", 3, wave=1)]
+    acts = _pass(driver, world_, batches)
+    assert acts["free"][0] == "dispatch"
+    kind, detail = acts["dep"]
+    assert kind == "held" and "(start-unread)" in detail and "Permission denied" in detail
+
+
+def test_the_idle_restart_leaves_out_the_stale_session_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2a-r6, p2b-r3: through `_restart_sessions`, the session whose start lacks a recorded
+    landing is excluded; a live batch of a repository the driver has no clone of is no reason
+    to stop the restart (it can carry no record this driver wrote), and nothing raises."""
+    o = origin(tmp_path)
+    git(o.clone, "branch", "feat/batch-stale", "main")
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    record(o.clone, "feat/batch-stale", [Landing(landing, "pre")])
+    git(o.clone, "branch", "feat/batch-fine", "origin/main")
+    record(o.clone, "feat/batch-fine", [Landing(landing, "pre")])
+    runner = RestartingRunner()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
+    driver = _driver(tmp_path, monkeypatch, Forge(), {REPO: o.clone})
+    driver._restart = {"herdr": object()}
+    world_ = facts((REPO, 1, "pre"), open_=(2, 4))
+    _open(world_, OTHER, 5)
+    batches = [
+        merged("pre", 1),
+        merged("stale", 2),
+        merged("fine", 4),
+        merged("far", 5, repo="other"),
+    ]
+    judged = _judgements(*batches)
+    data = {**judged.model_dump(mode="json", by_alias=True, exclude_defaults=True), "schema": 21}
+    (tmp_path / "state" / "judgements.yaml").write_text(json.dumps(data))
+    driver._restart_sessions(world_, drive_snapshot(world_, judged))
+    assert runner.restarts and "stale" in runner.restarts[0], (driver.warned, runner.calls)
+    assert not {"fine", "far"} & set(runner.restarts[0])
+    assert [k for k in driver.warned if k.startswith("restart-requires\0")] == [
+        next(k for k in driver.warned if k.startswith("restart-requires\0stale\0"))
+    ]
+
+
+# ---------------------------------------------------------------- the one gate, by hand
+
+
+def test_adopt_asks_the_rule_the_pass_asks(tmp_path: Path) -> None:
+    """p2a-r2: `adopt_proof` holds an `ops-post` prerequisite before any read of a clone."""
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    forge = Forge()
+    forge.merged(REPO, 10, landing)
+    f = facts((REPO, 10, "pre"), open_=(2,))
+    pr: PullRequest = f.prs[0]
+    f = f.model_copy(update={"prs": [pr.model_copy(update={"labels": ["gate:ops-post"]})]})
+    batches = [merged("pre", 10), batch("dep", 2, after=["pre"])]
+    proof = adopt_proof(batches[1], batches, f, Checkout(o.clone), REPO, forge, at=None, scope=())
+    assert proof is not None and proof.gate is not None
+    assert proof.gate[0] == "waiting" and "post-merge ops" in (proof.reason or "")

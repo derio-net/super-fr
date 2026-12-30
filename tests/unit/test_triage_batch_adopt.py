@@ -823,3 +823,51 @@ def test_a_session_already_on_the_batch_branch_is_adopted_under_quiet(
     monkeypatch.setattr(placement_gate, "read_placement", lambda root: "quiet")
     code, out = _adopt(tmp_path, *_args(branch=NEW))
     assert "cannot rename" not in out, out
+
+
+# ------------------------------------- prerequisites (2026-12-batch-prerequisite-ancestry R14)
+
+
+def _proof(hold: Any = None) -> Any:
+    from fr.isolation.requires import Landing
+    from fr.triage.prerequisites import StartProof
+
+    sha = "a" * 40
+    return StartProof("lifecycle", NEW, True, landings=(Landing(sha, "pre"),), default=sha,
+                      hold=hold)  # fmt: skip
+
+
+def test_a_batch_whose_prerequisites_are_not_proven_is_not_adopted(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2b-r3: the proof is read before the first write; a hold refuses with its reason."""
+    from fr.triage.prerequisites import COMMAND_AGAIN, Hold
+
+    hold = Hold("not-landed", "pre", "m on origin/main", "it is not in the clone", COMMAND_AGAIN)
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: _proof(hold))
+    _refused(*world, *_args("--yes"),
+             match="cannot be adopted: prerequisite pre is not proven (not-landed)")  # fmt: skip
+
+
+def test_the_landings_are_recorded_after_the_rename_and_again_on_a_rerun(
+    world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2b-r3: on the batch's branch the record follows the rename and precedes the publish;
+    a stop at the publish leaves it, and the re-run records again and finishes."""
+    tmp_path, gh, runner, checkout, rename = world
+    recorded: list[tuple[bool, list[str]]] = []
+
+    def ensure(proof: Any, clone: Any, again: str) -> Any:
+        recorded.append(((OLD, NEW, False) in rename.calls, list(checkout.published)))
+        return proof
+
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: _proof())
+    monkeypatch.setattr(batch_adopt, "ensure_start", ensure)
+    _fail_at(world, "publish", monkeypatch)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 1, out
+    assert recorded == [(True, [])]
+    _heal(world)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 0, out
+    assert recorded == [(True, []), (True, [])] and checkout.published == [NEW]

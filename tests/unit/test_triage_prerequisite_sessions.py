@@ -116,7 +116,8 @@ def test_replace_of_a_branch_with_no_record_goes_ahead(
 
 def _driver(o: Origin) -> Any:
     said: list[str] = []
-    stub = SimpleNamespace(_reader=lambda repo: Checkout(o.clone), said=said)
+    ports = SimpleNamespace(make_checkout=lambda path: Checkout(path))
+    stub = SimpleNamespace(path_of=lambda repo: o.clone, ports=ports, said=said)
     stub._report_once = lambda key, line: said.append(line) if line not in said else None
     stub._continuing = lambda repo, branch: RecoveryMixin._continuing(stub, repo, branch)
     return stub
@@ -253,7 +254,8 @@ def _adopt(o: Origin, landing: str, at: Path | None) -> StartProof | None:
     forge = Forge()
     forge.merged(REPO, 10, landing)
     batches = _batches()
-    return adopt_proof(batches[1], batches, _facts(), Checkout(o.clone), REPO, forge.view, at=at)
+    clone = Checkout(o.clone)
+    return adopt_proof(batches[1], batches, _facts(), clone, REPO, forge, at=at, scope=())
 
 
 def _record(o: Origin, branch: str) -> str:
@@ -312,6 +314,6 @@ def test_adopting_a_batch_with_no_prerequisites_proves_nothing(tmp_path: Path) -
     o = origin(tmp_path)
     plain = Batch.model_validate({"id": "x", "title": "x", "ids": ["super-fr#2"]})
     assert (
-        adopt_proof(plain, [plain], _facts(), Checkout(o.clone), REPO, Forge().view, at=None)
+        adopt_proof(plain, [plain], _facts(), Checkout(o.clone), REPO, Forge(), at=None, scope=())
         is None
     )

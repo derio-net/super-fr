@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
+from fr.gh import GhError
 from fr.triage import batch_dispatch
 from fr.triage.batch_dispatch import render_brief
 from fr.triage.gitseam import Checkout, GitError
@@ -259,7 +260,7 @@ def test_a_branch_that_appears_stale_between_the_proof_and_the_launch_is_a_hold(
             read_errors=True,
             ports=triage_batch_cmd.command_ports(),
         )
-    assert held.value.hold.kind == "stale-start" and runner.dispatched == []
+    assert "(stale-start)" in held.value.reason and runner.dispatched == []
 
 
 def test_a_stop_after_the_record_launches_once_on_the_next_run(
@@ -365,3 +366,65 @@ def load_judgements_text(text: str) -> Any:
     from fr.triage.model import Judgements
 
     return Judgements.model_validate(yaml.safe_load(text))
+
+
+# ------------------------------------------- the rule the pass asks (Phase 2 review)
+
+
+def _facts_with(**pr: Any) -> Facts:
+    base = _facts()
+    return base.model_copy(update={"prs": [base.prs[0].model_copy(update=pr)]})
+
+
+def _write_facts(state: Path, f: Facts) -> None:
+    (state / "facts.json").write_text(json.dumps(f.to_json()), encoding="utf-8")
+
+
+@pytest.mark.parametrize("case", ["ops-post", "ops-post-waived", "partial", "unread"])
+def test_hand_dispatch_asks_the_rule_the_pass_asks(world: Any, case: str) -> None:
+    """p2a-r2, p2b-r1: `batch dispatch` refuses a dependent whose prerequisite owes its
+    post-merge ops (a waiver does not cover them), has an open member, or whose typed
+    obligations cannot be read; nothing is claimed, recorded or launched."""
+    state, o, client, runner = world
+    _land(o, client)
+    if case.startswith("ops-post"):
+        _write_facts(state, _facts_with(labels=["gate:ops-post"]))
+    if case == "ops-post-waived":
+        text = (state / "judgements.yaml").read_text()
+        text = text.replace(
+            "    after: [pre]\n",
+            "    after: [pre]\n    waivers:\n      - {prerequisite: pre, stage: merged, "
+            'reason: ops later, at: "2026-12-30T10:00:00Z"}\n',
+        )
+        (state / "judgements.yaml").write_text(text)
+    if case == "partial":
+        text = (state / "judgements.yaml").read_text()
+        text = text.replace('ids: ["super-fr#575"]', 'ids: ["super-fr#575", "super-fr#576"]')
+        text = text.replace("  super-fr#575: {tier: 1}\n", "  super-fr#575: {tier: 1}\n"
+                            "  super-fr#576: {tier: 1}\n")  # fmt: skip
+        (state / "judgements.yaml").write_text(text)
+        f = _facts()
+        issue = f.issues[0].model_copy(update={"number": 576, "state": "open"})
+        _write_facts(state, f.model_copy(update={"issues": [*f.issues, issue]}))
+        client.add_issue(REPO, 576)
+    if case == "unread":
+        real = client.list_issue_comments
+
+        def down(repo: str, number: int) -> Any:  # the merged prerequisite's PR alone
+            if number == 10:
+                raise GhError("HTTP 502 the forge is down")
+            return real(repo, number)
+
+        client.list_issue_comments = down  # type: ignore[method-assign]
+    code, out = _dispatch(state, "dep", "--yes")
+    flat = " ".join(out.split())
+    assert code == 2, out
+    assert "batch 'dep'" in flat and "waits" in flat, out
+    why = {
+        "ops-post": "its post-merge ops are owed: gate:ops-post not passed",
+        "ops-post-waived": "its post-merge ops are owed: gate:ops-post not passed",
+        "partial": "pre",
+        "unread": "cannot be read",
+    }[case]
+    assert why in flat, out
+    assert runner.dispatched == [] and git(o.clone, "branch", "--list", BRANCH) == ""

@@ -34,7 +34,6 @@ from fr.triage.gitseam import Checkout, GitError  # noqa: E402
 from fr.triage.model import Facts, Issue, PullRequest, load_judgements  # noqa: E402
 from fr.triage.prerequisites import (  # noqa: E402
     PrerequisiteHoldError,
-    hold_text,
     pass_proofs,
     runs_here,
 )
@@ -237,7 +236,7 @@ class World:
                                yes=True, read_errors=True, ports=cmd.command_ports(),
                                views=self.forge.pr_view, clones=self.fetched)  # fmt: skip
             except PrerequisiteHoldError as exc:  # `WaveDriver._act`: no claim, launch or slot
-                out[action.batch] = ("held", hold_text(exc.hold))
+                out[action.batch] = ("held", exc.reason)
                 continue
             judgements = load_judgements(self.state / "judgements.yaml")
             out[action.batch] = ("dispatched", "")

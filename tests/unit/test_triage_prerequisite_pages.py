@@ -13,6 +13,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from fr.gh import GhError
+from fr.triage.approval import DriverVerdicts
 from fr.triage.board_reads import read_board
 from fr.triage.kanban import build_board
 from fr.triage.model import Judgements
@@ -96,7 +98,7 @@ def test_forge_and_git_text_is_cleaned(tmp_path: Path) -> None:
 
     class Hostile(FakeGhClient):
         def pr_view(self, repo: str, number: int) -> dict[str, Any]:
-            raise RuntimeError("HTTP 502 \x1b[31mred\u202e")
+            raise GhError("HTTP 502 \x1b[31mred\u202e")
 
     reads = _reads(o, Hostile(), judgements, facts)
     hold = reads.proofs["dep"].hold
@@ -109,3 +111,50 @@ def test_forge_and_git_text_is_cleaned(tmp_path: Path) -> None:
         ).stdout
         == ""
     )
+
+
+# ------------------------------------------------------------ reads per render (Phase 2 review)
+
+
+def _views(client: FakeGhClient) -> int:
+    return sum(1 for name, _ in client.calls if name == "pr_view")
+
+
+def test_one_merged_pr_is_viewed_once_per_render(tmp_path: Path) -> None:
+    """p2b-r5: three dependents of one merged prerequisite cost one view; the driver's kept
+    answer costs none; `queue list`'s read asks no proof at all."""
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    more = [{"id": f"dep{i}", "title": "d", "ids": [f"demo#{i}"], "after": ["pre"], "wave": 1}
+            for i in (4, 5)]  # fmt: skip
+    facts, judgements = _world(*more)
+    client = _client(landing)
+    reads = _reads(o, client, judgements, facts)
+    assert {"dep", "dep4", "dep5"} <= set(reads.proofs) and _views(client) == 1
+    told = DriverVerdicts()
+    told.landings[REPO, 10] = client.pr_view(REPO, 10)
+    kept = _client(landing)
+    reads = read_board(facts, judgements, lambda r: kept, lambda r: o.clone, told=told)
+    assert reads.proofs["dep"].hold is None and _views(kept) == 0
+    quiet = _client(landing)
+    reads = read_board(facts, judgements, lambda r: quiet, lambda r: o.clone, proofs=False)
+    assert reads.proofs == {} and _views(quiet) == 0
+
+
+def test_a_waived_left_scope_prerequisite_needs_no_clone(tmp_path: Path) -> None:
+    """p2b-r6: `w` waits for `pre` and for `gone`, which left the scope and is waived: the
+    page proves it as the driver does, from `pre` alone."""
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    waiver = {"prerequisite": "gone", "stage": "left-scope", "reason": "moved",
+              "at": "2026-12-30T10:00:00Z"}  # fmt: skip
+    facts, judgements = _world(
+        {"id": "gone", "title": "gone", "ids": ["moved#9"]},
+        {"id": "w", "title": "w", "ids": ["demo#4"], "after": ["pre", "gone"], "wave": 1,
+         "waivers": [waiver]},
+    )  # fmt: skip
+    facts = facts.model_copy(update={"issues": [i for i in facts.issues if i.number != 9]})
+    proof = _reads(o, _client(landing), judgements, facts).proofs["w"]
+    assert proof.hold is None and proof.waived == ("gone",)

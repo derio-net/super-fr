@@ -6,6 +6,7 @@ awaiting their live walk) has nothing left to dispatch: it derives `obsolete`.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from fr.triage.batch import (
@@ -17,6 +18,7 @@ from fr.triage.batch import (
 )
 from fr.triage.batch_drive import drive_pass, finished_waves
 from fr.triage.model import Batch, Facts, Issue, Judgements
+from fr.triage.prerequisites import StartProof
 from fr.triage.views import cancelled_waves, drive_snapshot, next_up, preselected_wave
 
 REPO = "derio-net/example-repo"
@@ -141,7 +143,10 @@ def test_the_drive_blocks_a_batch_after_an_obsolete_one_until_it_is_waived() -> 
     assert "fr triage batch waive b --after a --reason" in blocked.detail
     assert "fr triage batch edit b" in blocked.detail
     waived = [batches[0], _batch("b", [2], wave=1, after=["a"], waivers=[WAIVED])]
-    plan = drive_pass(drive_snapshot(facts, _judgements(*waived)))
+    snap = drive_snapshot(facts, _judgements(*waived))  # offline: the start is not checked
+    assert [a.kind for a in drive_pass(snap).actions if a.batch == "b"] == ["held"]
+    proven = {"b": StartProof("b", "feat/batch-b", local=True, waived=("a",))}
+    plan = drive_pass(replace(snap, proofs=proven, proofs_read=True))
     assert [a.batch for a in plan.actions if a.kind == "dispatch"] == ["b"]
 
 
