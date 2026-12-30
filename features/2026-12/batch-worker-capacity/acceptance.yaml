@@ -21,9 +21,18 @@ rows:
     - spec:2026-12-batch-worker-capacity#R4
     - spec:2026-12-batch-worker-capacity#R5
     - spec:2026-12-batch-worker-capacity#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_the_wave_40_mix_starts_the_sixth_batch_once
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_the_outstanding_limit_full_alone_holds_and_names_only_itself
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_the_worker_limit_full_alone_holds_and_names_only_itself
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_a_worker_outside_the_selection_that_works_counts_against_the_worker_limit_only
+      - super-fr:tests/unit/test_triage_drive_limits.py#test_the_table_row_by_row_in_flight_landed_and_cancelled
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_drive_limits
+    status: ci
+    notes: walked before merge by the drive-limits scenario on the installed candidate;
+      the rules row by row in CI
     scenario: tests/scenarios/drive-limits.sh
   - id: drive-limits-no-overrun
     capability: wave driver limits
@@ -35,9 +44,17 @@ rows:
     - spec:2026-12-batch-worker-capacity#R6
     - spec:2026-12-batch-worker-capacity#R7
     - spec:2026-12-batch-worker-capacity#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_a_worker_fr_cannot_read_keeps_its_slot
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_a_driver_started_directly_after_a_dispatch_counts_it
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_a_red_hand_back_in_the_pass_takes_the_slot_of_a_planned_start
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_a_rehome_takes_a_slot_before_any_start
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_drive_limits
+    status: ci
+    notes: walked before merge by the drive-limits scenario; unknown states, a restart
+      and hand-backs each in CI
     scenario: tests/scenarios/drive-limits.sh
   - id: drive-limits-explained
     capability: wave driver limits
@@ -48,9 +65,17 @@ rows:
     - spec:2026-12-batch-worker-capacity#R9
     - spec:2026-12-batch-worker-capacity#R10
     - spec:2026-12-batch-worker-capacity#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_a_runner_that_refuses_or_fails_holds_no_slot_and_is_tried_again
+      - super-fr:tests/unit/test_triage_drive_limits_record.py#test_with_a_record_the_board_and_next_up_plan_with_its_limits_and_name_the_limit
+      - super-fr:tests/unit/test_triage_drive_limits_record.py#test_the_page_note_names_both_limits_both_counts_who_is_in_each_and_when
+      - super-fr:tests/unit/test_triage_drive_limits_record.py#test_drive_status_prints_both_limits_from_this_hosts_record
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_drive_limits
+    status: ci
+    notes: walked before merge by the drive-limits scenario; the hold lines, pages and
+      status in CI
     scenario: tests/scenarios/drive-limits.sh
   - id: drive-limits-docs
     capability: wave driver limits
@@ -59,9 +84,12 @@ rows:
       capacity.
     origin:
     - spec:2026-12-batch-worker-capacity#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_docs_check.py
+    status: ci
+    notes: read in full by the docs-accuracy lens; the docs-check job keeps the pages
+      current
     verify: none
 amendments:
   - row: batch-card-background-wait
@@ -112,3 +140,22 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_driver_cap.py#test_the_executor_counts_the_plans_occupants_not_the_live_stages
     why: super-fr#2352 replaced this test with the limits it now checks
+  - row: driver-cap-one-rule
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_cap.py#test_an_outstanding_count_the_plan_disagrees_with_is_a_warning_naming_the_plan
+    why: super-fr#2352 replaced this test with the limits it now checks
+  - row: driver-cap-one-rule
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_cap.py#test_a_refused_dispatch_the_plan_ordered_is_a_warning_naming_the_plan
+    why: super-fr#2352 replaced this test with the limits it now checks
+  - row: driver-cap-one-rule
+    op: reword
+    base: 6
+    acceptance: The wave driver plans and executes dispatches against the same two limits,
+      outstanding batches and active workers, so a dispatch it plans is never silently
+      refused on a limit.
+    why: super-fr#2352 splits the one in-flight cap into two limits

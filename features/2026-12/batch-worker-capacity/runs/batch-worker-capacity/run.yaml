@@ -688,8 +688,10 @@ steps:
           lenses: docs-accuracy=22:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12;errors=31:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6;tests=46:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
           fix_checks: 1:LensFixCheck:74e85afa139f..9896fc81d934;2:LensFixCheckTwo:9896fc81d934..1f55ad85d272;3:LensFixCheckThree:1f55ad85d272..c9d255c5e859;4:LensFixCheckFour:c9d255c5e859..c3e77361624f
   deliver:
-    state: running
-    at: '2026-12-30T18:30:59+00:00'
+    state: done
+    at: '2026-12-30T19:58:51+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2363
     units:
       step/deliver:
         attempts:
@@ -801,8 +803,19 @@ steps:
             predecessor: 9e3fec74dbd02364c04469dfedbb8e4754beeda35b3685674b6c38fc0ce70fd0
             revision: f4948cd442e943572a24f8da2e03f9ebd92bd406bb61b44ba8009c117b7fc8ec
             transitions: []
+            receipt: 8d62eeba4cc804e526ecd75e6ba5a62106363b08e1aabf200b6c02c8a1e3a0a0
+            results: {}
           harness: omp
           session: 702803c9-292c-43c2-9683-258c5120c431
+          returned: '2026-12-30T19:53:19+00:00'
+          outcome: done
+        evidence:
+          tests: ci:fc162eef46b2397f82793d85651044315a22ead6+bafebe38b164fee5f2ec660ba030cacdb04edb45;proof=f3e397746ec081e9a3ddd9675e5d4944bea8ea30.ec4060e7e33180bdfaf83809469e51c2596e1e18a4f81a4d4c26c15e1cd814f0;tree=bd90393ab3aea67e2ec733e58377d5e22d0856c8ca530b8c0b6a82425c68719d
+          walk: 20261230T194424Z.log@4c4fa67c6f45
+          proportionality: bafebe38b164fee5f2ec660ba030cacdb04edb45:406bbc6c63ef2d8d32318851ecb866f32ee0d27bc79d69c5dba0c8efb9b9d8bb
+          docs: bafebe38b164fee5f2ec660ba030cacdb04edb45:431f1da6969e888264ec1d602207599d3ec4c860974a43f33701bb90836e6e59
+          visual: none
+          settle: managed
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
