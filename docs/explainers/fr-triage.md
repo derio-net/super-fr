@@ -97,11 +97,14 @@ fr triage overview --repo example-org/example-repo --open
 ```
 
 You get two pages. `overview.html`, the Overview, holds the decisions. Three sections start
-open: what needs you right now, grouped by who or what must act; the active waves, each with
-how many of its batches are merged, in flight, waiting or ended and how many need you; and the
-driver's order for what is next. Three start closed: the other unfinished waves, what changed
-since the last report, and all the batches. A long group or list shows its first rows and keeps
-the rest behind "Show all". `issues.html` holds the lists: the backlog by tier, ranked features,
+open: what needs you right now, grouped by the kind of need (failing CI, a stale dispatch, an
+unplaced issue, and so on); the active waves, each with how many of its batches are merged,
+merged with issues still open, in flight, waiting or ended without merging, and how many need
+you; and the driver's order for what is next. Three start closed: the other unfinished waves,
+what changed since the last report, and all the batches. The page remembers in your browser each
+section you open or close, and marks a closed one `changed` when its contents differ from what
+you last saw. A long group or list shows its first rows and keeps the rest behind "Show all".
+`issues.html` holds the lists: the backlog by tier, ranked features,
 parked issues, debt and open pull requests. (`fr triage backlog` and `fr triage render` are old
 names of this command; each says so, then does the same, and a render deletes the old
 `backlog.html`.) When several judged issues share a subsystem, propose them as a batch:
@@ -582,8 +585,9 @@ without an `approvers:` list, that line can say `unapproved` although the driver
 
 ### History
 
-`fr triage history render` draws `history.html`, which answers "How did we get here?". A
-bar at the top of the screen stays in view and links to its three sections.
+`fr triage history render` draws `history.html`, which answers "How did we get here?". The bar
+at the top of every page links the pages. On History, a second bar below it stays in view and
+links to its three sections.
 
 The **Replay** is the Batches board over time. Drag the slider, press play, or use the left and
 right arrow keys while the slider has focus, and every batch sits in the column where it stood
