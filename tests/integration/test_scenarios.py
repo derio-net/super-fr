@@ -1285,9 +1285,11 @@ def test_host_capacity(installed: Path, tmp_path: Path) -> None:
 
 def test_queue_delivery_evidence(installed: Path, tmp_path: Path) -> None:
     """Rows queue-evidence-main-advances, -lapse and -standalone (spec
-    2026-12-batch-queue-delivery-evidence R1-R6, R9): the installed build's `tests: ci` proof
-    across two main advances and an interrupted delivery, with each enforcement fact
-    weakened, and on a branch that is not a batch branch, against a fake `gh`."""
+    2026-12-batch-queue-delivery-evidence R1-R7, R9, R10): the installed build delivers with
+    `fr run resolve` after two main advances, recovers an interrupted delivery after a third,
+    rechecks the recorded witness under each weakened fact and a failed read, is held and then
+    landed by the driver, binds a local log across an advance, and keeps the current-base
+    rule on a branch that is not a batch branch. The forge is a fake `gh`."""
     _scenario("queue-delivery-evidence", installed, tmp_path)
 
 

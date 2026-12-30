@@ -1,64 +1,59 @@
 #!/usr/bin/env python3
 """A fake `gh` for tests/scenarios/queue-delivery-evidence.sh (this directory's README).
 
-It answers the `gh api <GET route>` calls `verify_ci` makes through the github-rest client
-(FR_FORGE_API=rest) from captures only, each DERIVED for the scenario's own commits:
+The forge of merge-train-label-gate (its world in $FAKE_FORGE: issue 1074 and the batch's PR
+1080, whose head is the bare remote's branch) with the CI and the rules this scenario is
+about, each from captures DERIVED for the scenario's own commits:
 
-- the open PR of the head branch and PR 1088 itself (`fixtures/ci-evidence/pull-1088.json`,
-  the github_rest capture of `pulls?head=...`), with the scenario's head, branch and base,
-  and its files page (the captured one of PR 1080: the open-PR lookup reads its records);
 - a commit's check runs, status and Actions runs: the captured `green-head` moment
-  (`tests/fixtures/github_rest/commit_checks/green-head/`), its runs listing PR 1088 at the
-  scenario's head against `main`, created at FAKE_RUN_CREATED and reporting FAKE_BASE;
+  (`tests/fixtures/github_rest/commit_checks/green-head/`), its runs listing PR 1080 at that
+  commit against `main`, created just after the scenario's merge commit was written;
 - the ci-ok check run's annotations: the captured ci-lane annotation retitled
   `fr-tested-merge` with FAKE_TESTED_MERGE as its message (none when that is empty);
 - `rules/branches/main` and `rulesets/<id>`: this repo's captured rules
-  (`tests/fixtures/github_rest/queue_enforcement/`), weakened by FAKE_WEAKEN.
+  (`tests/fixtures/github_rest/queue_enforcement/`), weakened by FAKE_WEAKEN; `outage` has
+  every ruleset read answer HTTP 502;
+- `rules/branches/fr-config`: the captured rules fr reads as protected.
 
-Anything else fails loudly, so a new forge call cannot slip through.
+Anything neither serves fails loudly, so a new forge call cannot slip through.
 """
 
 import json
 import os
 import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent.parent
-CAPS = HERE.parent.parent.parent / "fixtures" / "github_rest"
+FIXTURES = Path(__file__).resolve().parent.parent.parent
+CAPS = FIXTURES.parent.parent / "fixtures" / "github_rest"
 R = "repos/derio-net/super-fr"
-PR = 1088
+PR = 1080
 CI_OK = 113374481054  # the captured green head's ci-ok check run
 REQUIRE, PROTECT = 27838472, 17365086  # the captured rulesets: strict ci-ok, force-push block
+RUN_CREATED = "2026-12-01T10:00:05Z"
 
 
-def load(path: Path) -> object:
-    return json.loads(path.read_text())
+def load(*parts: str) -> object:
+    return json.loads(CAPS.joinpath(*parts).read_text())
 
 
 def env(name: str) -> str:
     return os.environ.get(name, "")
 
 
-def pull() -> dict:
-    doc = load(HERE.parent / "ci-evidence" / "pull-1088.json")
-    doc["head"].update(ref=env("FAKE_BRANCH"), sha=env("FAKE_HEAD"))
-    doc["base"].update(ref="main", sha=env("FAKE_BASE"))
-    doc.update(state="open", mergeable=True, mergeable_state="clean")
-    return doc
-
-
-def runs(sha: str) -> dict:
-    doc = load(CAPS / "commit_checks" / "green-head" / "actions-runs.json")
+def runs(world: dict, sha: str) -> dict:
+    doc = load("commit_checks", "green-head", "actions-runs.json")
+    branch = world["pr"]["branch"]
     for run in doc["workflow_runs"]:
-        run.update(head_sha=sha, head_branch=env("FAKE_BRANCH"), event="pull_request",
-                   created_at=env("FAKE_RUN_CREATED"))
-        run["pull_requests"] = [{"number": PR, "head": {"ref": env("FAKE_BRANCH"), "sha": sha},
+        run.update(head_sha=sha, head_branch=branch, event="pull_request", created_at=RUN_CREATED)
+        run["pull_requests"] = [{"number": PR, "head": {"ref": branch, "sha": sha},
                                  "base": {"ref": "main", "sha": env("FAKE_BASE")}}]
     return doc
 
 
 def check_runs(sha: str) -> dict:
-    doc = load(CAPS / "commit_checks" / "green-head" / "check-runs.json")
+    doc = load("commit_checks", "green-head", "check-runs.json")
     for run in doc["check_runs"]:
         run["head_sha"] = sha
         for pr in run.get("pull_requests") or []:
@@ -70,12 +65,12 @@ def annotations() -> list:
     merge = env("FAKE_TESTED_MERGE")
     if not merge:
         return []
-    (shape,) = load(CAPS / "queue_enforcement" / "annotations-162815645434.json")
+    (shape,) = load("queue_enforcement", "annotations-162815645434.json")
     return [dict(shape, title="fr-tested-merge", message=merge)]
 
 
 def rules() -> object:
-    doc = load(CAPS / "queue_enforcement" / "rules-main.json")
+    doc = load("queue_enforcement", "rules-main.json")
     weak = env("FAKE_WEAKEN")
     if weak == "malformed-rules":
         return {"rules": doc}
@@ -93,8 +88,11 @@ def rules() -> object:
 
 
 def ruleset(ruleset_id: int) -> object:
-    doc = load(CAPS / "queue_enforcement" / f"ruleset-{ruleset_id}.json")
     weak = env("FAKE_WEAKEN")
+    if weak == "outage":
+        print("gh: Bad Gateway (HTTP 502)", file=sys.stderr)
+        sys.exit(1)
+    doc = load("queue_enforcement", f"ruleset-{ruleset_id}.json")
     if ruleset_id == REQUIRE and weak == "ruleset-disabled":
         doc["enforcement"] = "disabled"
     if ruleset_id == REQUIRE and weak == "bypass-actor":
@@ -105,48 +103,44 @@ def ruleset(ruleset_id: int) -> object:
     return doc
 
 
-def answer(route: str) -> object:
-    branch = env("FAKE_BRANCH")
-    if route.startswith(f"{R}/pulls?head=derio-net:{branch}&"):
-        return [pull()]
-    if route == f"{R}/pulls/{PR}":
-        return pull()
-    if route == f"{R}/pulls/{PR}/files?per_page=100&page=1":
-        return load(CAPS / "repo_pulls_1080_files-per_page-100-page-1.json")
-    if route == f"{R}/check-runs/{CI_OK}/annotations?per_page=100&page=1":
+def own(world: dict, route: str) -> object:
+    """What this forge serves itself; None for the rest."""
+    if route.startswith(f"{R}/check-runs/{CI_OK}/annotations?"):
         return annotations()
     if route == f"{R}/rules/branches/main":
         return rules()
+    if route == f"{R}/rules/branches/fr-config":
+        return load("rules", "pull-request-approved-dismiss-stale.json")
     if route.startswith(f"{R}/rulesets/"):
         return ruleset(int(route.rsplit("/", 1)[1]))
     if route.startswith(f"{R}/commits/"):
         sha, _, rest = route.removeprefix(f"{R}/commits/").partition("/")
-        if rest == "check-runs?filter=latest&per_page=100&page=1":
-            return check_runs(sha)
+        if rest.startswith("check-runs"):
+            return check_runs(sha) if "page=1" in rest.split("&") else {"check_runs": []}
         if rest == "status":
-            return load(CAPS / "commit_checks" / "green-head" / "status.json")
+            return load("commit_checks", "green-head", "status.json")
     prefix = f"{R}/actions/runs?head_sha="
-    if route.startswith(prefix) and route.endswith("&per_page=100&page=1"):
-        return runs(route.removeprefix(prefix).split("&")[0])
+    if route.startswith(prefix) and route.endswith("&page=1"):
+        return runs(world, route.removeprefix(prefix).split("&")[0])
     return None
 
 
-def main() -> int:
-    args = sys.argv[1:]
-    if len(args) != 2 or args[0] != "api":
-        print(f"fake gh: unexpected call: gh {' '.join(args)}", file=sys.stderr)
-        return 1
-    route = args[1]
-    if log := env("FAKE_GH_LOG"):
-        with open(log, "a") as f:
-            f.write(route + "\n")
-    got = answer(route)
-    if got is None:
-        print(f"fake gh: no capture for {route}", file=sys.stderr)
-        return 1
-    print(json.dumps(got))
-    return 0
+def rest_of_the_forge():
+    path = FIXTURES / "merge-train-label-gate" / "bin" / "gh"
+    loader = SourceFileLoader("merge_train_gh", str(path))
+    sys.dont_write_bytecode = True
+    module = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    base = rest_of_the_forge()
+    theirs = base.answer
+
+    def answer(world: dict, method: str, route: str, fields: dict) -> object:
+        got = own(world, route) if method == "GET" else None
+        return theirs(world, method, route, fields) if got is None else got
+
+    base.answer = answer
+    sys.exit(base.main(sys.argv[1:]))

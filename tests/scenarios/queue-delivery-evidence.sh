@@ -1,152 +1,184 @@
 #!/usr/bin/env bash
 # Rows queue-evidence-main-advances, queue-evidence-lapse and queue-evidence-standalone (spec
-# 2026-12-batch-queue-delivery-evidence R1-R6, R9, R10): the installed build's `tests: ci`
-# proof (`fr.run.ci_evidence.verify_ci`, what `deliver`, a reuse and a publication recovery
-# ask) against a bare `origin` at ../derio-net/super-fr.git and a fake `gh`
-# (fixtures/queue-delivery-evidence/bin/gh) serving captures derived for these commits.
-#   batch branch, main advanced twice, merge ref rebuilt          -> proof of the tested base
-#   an interrupted delivery recovered after a third advance        -> the recorded proof holds
-#   each enforcement fact weakened, main advanced                  -> refused, naming the fact
-#   the same advance on a branch that is not a batch branch        -> refused, no rule read
+# 2026-12-batch-queue-delivery-evidence R1-R7, R9, R10), on the installed candidate `fr`: a
+# schema-2 run on a quiet clone delivers its PR with `fr run resolve`, and the host driver
+# (`fr triage batch drive --once --yes`, `fr triage batch merge`) admits it. The worlds, their
+# local origin and the fake `gh` are _queue_evidence.sh's; nothing reaches a forge.
+#   A. main advances twice and the PR's merge ref is rebuilt before `deliver` resolves. With a
+#      configuration or a forge fact of R1 weakened, `tests: ci` is refused under the current-base rule, naming the fact;
+#      with the rulesets unreadable it is pending (75) and records nothing; proven, it passes,
+#      and the PR body names the base CI tested and says the queue verifies the landing.
+#   B. that delivery is interrupted at publication. `fr run advance` rechecks the recorded
+#      witness: each weakened fact refuses it, an unreadable one is pending (75), and none
+#      records or publishes anything; after a third advance, proven, it recovers.
+#   C. the driver holds the delivered, approved batch while a fact has lapsed (`batch merge`
+#      says the same) and while it cannot be read, then builds it on the present main and lands
+#      it, with no further CI run on the PR's head.
+#   D. a local full-suite log across an advance is bound to the target commit its tree holds
+#      (R10) and recovers. Once the rule lapses, `deliver` is opened again and a new log on the
+#      fetched base is accepted under the current-base rule, with nothing merged into the PR.
+#   E. the same advance on a branch that is no batch branch is refused, and reads no rule.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
+. "$here/_queue_evidence.sh"
 export PATH="$here/fixtures/queue-delivery-evidence/bin:$PATH" FR_FORGE_API=rest
+export FR_ISOLATION_TARGET=worktree FR_HOST_ID=0123456789abcdef
 
-top="$(mktemp -d)"
+top="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$top"' EXIT
-export FAKE_GH_LOG="$top/gh.log" FAKE_RUN_CREATED=2026-12-01T10:00:05Z
-py="$(candidate_python)"
-TRIAGE=$'queue:\n  ci: push'
+# the current-base rule's two refusals of a moved base: before and after a fetch of it
+MOVED='base origin/main changed|did not verify PR #1080 against base'
+QUEUE_PROVES='the merge queue verifies the combination that lands'
 
-# world <dir> <branch> [<.fr/triage.yaml text>]: a bare origin with main and the branch's
-# open PR 1088, GitHub's merge commit of the two written at 10:00 as refs/pull/1088/merge,
-# and its gate run started after it. Leaves the shell in the clone.
-world() {
-  local dir="$1" branch="$2" triage="${3-$TRIAGE}" origin
-  origin="$dir/derio-net/super-fr.git"
-  mkdir -p "$dir/work" || fail "world dir"
-  git init -q --bare -b main "$origin" && git -C "$origin" config uploadpack.allowAnySHA1InWant true \
-    || fail "bare origin"
-  cd "$dir/work" && git init -q -b main && git remote add origin ../derio-net/super-fr.git \
-    || fail "clone"
-  mkdir -p src .github/workflows .fr
-  echo "x = 1" > src/x.py
-  echo "on: pull_request" > .github/workflows/ci.yml
-  echo "gate_checks: [ci-ok]" > .fr/ci.yaml
-  [ -z "$triage" ] || printf '%s\n' "$triage" > .fr/triage.yaml
-  git add -A && GIT_COMMITTER_DATE=2026-12-01T00:00:00Z git commit -qm seed && git push -q origin main \
-    || fail "seed"
-  git checkout -qb "$branch" && echo "y = 2" > src/y.py && git add -A \
-    && GIT_COMMITTER_DATE=2026-12-01T01:00:00Z git commit -qm "feat: y" && git push -q origin "$branch" \
-    || fail "branch"
-  git fetch -q origin && git remote set-head origin main >/dev/null || fail "fetch"
-  export FAKE_BRANCH="$branch" FAKE_HEAD FAKE_BASE FAKE_TESTED_MERGE FAKE_WEAKEN=""
-  FAKE_HEAD="$(git rev-parse HEAD)" FAKE_BASE="$(git rev-parse origin/main)"
-  FAKE_TESTED_MERGE="$(merge "$FAKE_BASE" 2026-12-01T10:00:00Z)"
-  git -C "$origin" update-ref refs/pull/1088/merge "$FAKE_TESTED_MERGE" || fail "merge ref"
+batch_delivery() {  # A, B, C
+  # --- A. queue-evidence-main-advances: `deliver` after two advances -----------------------
+  world "$top/batch" batch-b1
+  tested="$FAKE_TESTED_MERGE"
+  advance_main 2
+  issue
+  before="$(state_of)"
+  fresh_refused() {  # <id> <what the refusal names>
+    offer ci
+    require_exit 2 "$out"
+    expect_grep "$MOVED" "$out" "$1: a moved base is refused under the current-base rule"
+    expect_grep "queue-verified delivery does not apply: .*$2" "$(one_line "$out")" \
+      "$1: the refusal names the fact"
+  }
+  each_fact fresh_refused config-no-block bypass-actor
+  FAKE_WEAKEN=outage
+  offer ci
+  require_exit 75 "$out"
+  expect_grep 'cannot tell now whether the merge queue is enforced' "$out" "a failed read is pending"
+  FAKE_WEAKEN=""
+  [ "$(state_of)" = "$before" ] || fail "a refused or pending return recorded something"
+
+  describe_pr ci
+  expect_grep "green on \`$HEAD_SHA\` merged with \`$FAKE_BASE\`, the base it tested" "$BODY" \
+    "the PR body names the base CI tested"
+  expect_grep "$QUEUE_PROVES" "$BODY" "the PR body says who proves the landing"
+  refuse_grep "$TIP" "$BODY" "the PR body never names the tip"
+  expect_grep 'check-runs/[0-9]+/annotations' "$(cat "$FAKE_GH_LOG")" "the notice was read"
+
+  # --- B. interrupted at publication; queue-evidence-lapse on the recorded witness ----------
+  interrupt
+  offer ci
+  require_exit 2 "$out"
+  expect_grep 'publication pending' "$out" "the delivery is recorded and not published"
+  recorded="$(witness)"
+  expect_grep "^ci:$HEAD_SHA\+$FAKE_BASE;landing=queue;proof=$tested\." "$recorded" \
+    "two advances and a rebuilt merge ref still prove the base CI tested"
+  restore  # from here only the recheck can stop the publication
+  before="$(state_of)"
+  recheck_refused() {  # <id> <what the refusal names>
+    run_fr out run advance "$RID"
+    require_exit 2 "$out"
+    expect_grep "relies on the merge queue, and .*$2" "$(one_line "$out")" \
+      "$1: the recorded proof falls, naming the fact"
+  }
+  each_fact recheck_refused "${FACTS[@]}"
+  FAKE_WEAKEN=outage
+  run_fr out run advance "$RID"
+  require_exit 75 "$out"
+  expect_grep 'cannot tell now whether the merge queue is enforced' "$out" "a failed read decides nothing"
+  FAKE_WEAKEN=""
+  [ "$(state_of)" = "$before" ] || fail "a refused or pending recheck recorded or published something"
+
+  advance_main 1
+  FAKE_TESTED_MERGE=""  # the notice is gone too: the recorded merge commit carries the proof
+  run_fr out run advance "$RID"
+  require_exit 0 "$out"
+  [ "$(witness)" = "$recorded" ] || fail "the recovery changed the witness: $(witness)"
+  [ "$(git -C "$BARE" rev-parse fr)" = "$(git -C "$FR_TREE" rev-parse HEAD)" ] \
+    || fail "the recovered delivery is not published"
+  [ "$(git -C "$BARE" rev-parse "$BRANCH")" = "$HEAD_SHA" ] || fail "the PR's head moved"
+
+  # --- C. the driver holds what relied on a lapsed or unread queue, and admits it proven ------
+  driver_state "$top/state"
+  main="$TIP"
+  held='held b1: Approved, held: its evidence relies on the merge queue, and'
+  FAKE_WEAKEN=bypass-actor
+  drive
+  expect_grep "$held .*bypass it; next: restore the rule" "$out" "a lapse holds the batch and says what to do"
+  run_fr out triage batch merge b1 --yes --repo derio-net/super-fr --dir "$STATE" --checkout "$CLONE"
+  require_exit 2 "$out"
+  expect_grep 'not ready: b1: Approved, held: its evidence relies on the merge queue' "$out" \
+    "batch merge refuses with the same reason"
+  FAKE_WEAKEN=outage
+  drive
+  expect_grep "$held whether the forge enforces it is unknown .*HTTP 502" "$out" "an unread answer holds it"
+  [ -z "$(git -C "$BARE" for-each-ref refs/heads/fr-queue)" ] || fail "a held batch was built"
+  FAKE_WEAKEN=""
+  drive
+  expect_grep 'queue-build .*build b1 on '"${main:0:12}" "$out" "once proven, it is built on the present main"
+  [ "$(git -C "$BARE" rev-parse main)" = "$main" ] || fail "main moved before the combination was tested"
+  drive
+  expect_grep 'queue-land .*land b1 at' "$out" "and lands"
+  landed="$(git -C "$BARE" rev-parse main)"
+  [ "$landed" = "$(git -C "$BARE" for-each-ref --format='%(objectname)' 'refs/heads/fr-queue/**' | head -n 1)" ] \
+    || fail "main is not the tested combination"
+  git -C "$BARE" merge-base --is-ancestor "$HEAD_SHA" "$landed" || fail "the PR's own head did not land"
 }
 
-# merge <base> <date>: GitHub's merge commit of the PR head onto <base>, on the forge only.
-merge() {
-  GIT_COMMITTER_DATE="$2" git -C ../derio-net/super-fr.git commit-tree "$FAKE_HEAD^{tree}" \
-    -p "$1" -p "$FAKE_HEAD" -m merge || fail "merge commit"
+log_delivery() {  # D
+  # --- D. a local full-suite log across an advance (R10), and the way out of a lapse ----------
+  world "$top/log" batch-b1
+  issue
+  suite() { (echo "1 passed in 0.01s"; echo "exit=0") > "$top/$1.log"; }
+  suite full
+  advance_main 2
+  describe_pr "$top/full.log"
+  expect_grep "on \`$FAKE_BASE\`, the newest target commit it holds; $QUEUE_PROVES" "$BODY" \
+    "the PR body names the base the log was bound to"
+  interrupt
+  offer "$top/full.log"
+  require_exit 2 "$out"
+  expect_grep 'publication pending' "$out" "the log's delivery is interrupted too"
+  recorded="$(witness)"
+  expect_grep "^full.log@[0-9a-f]+;base=$FAKE_BASE;landing=queue;tree=" "$recorded" \
+    "the log is bound to the target commit its tree holds, not to the tip"
+  restore
+  advance_main 1
+  run_fr out run advance "$RID"
+  require_exit 0 "$out"
+  [ "$(witness)" = "$recorded" ] || fail "the recovery changed the log's witness: $(witness)"
+
+  FAKE_WEAKEN=bypass-actor
+  run_fr out run adopt "$PLAN" --workflow book --supersede --pr "$PR_URL" --yes
+  require_exit 0 "$out"
+  issue
+  offer ci
+  require_exit 2 "$out"
+  expect_grep "$MOVED" "$out" "a lapsed rule leaves the current-base rule"
+  git fetch -q origin main && suite again || fail "a new suite run on the fetched base"
+  offer "$top/again.log"
+  require_exit 0 "$out"
+  expect_grep "^again.log@[0-9a-f]+;base=$TIP;tree=" "$(witness)" "a new log proves the present base"
+  [ "$(git -C "$BARE" rev-parse "$BRANCH")" = "$HEAD_SHA" ] || fail "the route merged into the PR"
 }
 
-# advance [<n>]: other PRs land on origin's main; this clone does not fetch.
-advance() {
-  local tip i
-  tip="$(git -C ../derio-net/super-fr.git rev-parse main)"
-  for i in $(seq "${1:-1}"); do
-    tip="$(GIT_COMMITTER_DATE="2026-12-0$((1 + i))T00:00:00Z" git -C ../derio-net/super-fr.git \
-      commit-tree "$tip^{tree}" -p "$tip" -m "land $i")" || fail "advance"
-  done
-  git -C ../derio-net/super-fr.git update-ref refs/heads/main "$tip" || fail "advance main"
-  printf '%s\n' "$tip"
+standalone_delivery() {  # E
+  # --- E. queue-evidence-standalone ----------------------------------------------------------
+  world "$top/standalone" standalone
+  issue
+  advance_main 2
+  offer ci
+  require_exit 2 "$out"
+  expect_grep "$MOVED" "$out" "an unmanaged branch keeps the current-base rule"
+  refuse_grep "queue" "$out" "an unmanaged branch is not told about the queue"
+  refuse_grep "rules/branches/main|rulesets/|annotations" "$(cat "$FAKE_GH_LOG")" \
+    "an unmanaged branch reads no rule of its target and no notice"
 }
 
-# verify [<recorded witness>]: the proof, as deliver (or a recovery of <witness>) asks it.
-verify() {
-  : > "$FAKE_GH_LOG"
-  OUT="$("$py" - "${1:-}" <<'PY' 2>&1
-import sys
-from pathlib import Path
-
-from fr.run import ci_evidence as ci
-
-recovery = sys.argv[1] or None
-try:
-    print("proof", ci.verify_ci(Path.cwd(), expected_base="main", recovery=recovery))
-except ci.CiPending as e:
-    print("pending", e)
-    sys.exit(75)
-except ci.CiEvidenceRefused as e:
-    print("refused", e)
-    sys.exit(2)
-PY
-)"
-  RC=$?
-}
-
-# --- queue-evidence-main-advances -------------------------------------------------------
-world "$top/advances" feat/batch-2026-12-x
-tested="$FAKE_TESTED_MERGE"
-verify
-require_exit 0 "$OUT"
-expect_grep "proof ci:$FAKE_HEAD\+$FAKE_BASE;landing=queue;proof=$tested\." "$OUT" \
-  "an unmoved main proves the tested merge under the queue rule"
-tip="$(advance 2)"
-git -C ../derio-net/super-fr.git update-ref refs/pull/1088/merge \
-  "$(merge "$tip" 2026-12-04T00:00:00Z)" || fail "rebuilt merge ref"
-verify
-require_exit 0 "$OUT"
-witness="$(printf '%s\n' "$OUT" | sed -n 's/^proof //p')"
-expect_grep "^ci:$FAKE_HEAD\+$FAKE_BASE;landing=queue;proof=$tested\." "$witness" \
-  "two advances and a rebuilt merge ref still prove the base CI tested"
-refuse_grep "$tip" "$witness" "the witness never names the tip"
-expect_grep "rules/branches/main" "$(cat "$FAKE_GH_LOG")" "the queue rule read the rules"
-expect_grep "check-runs/[0-9]+/annotations" "$(cat "$FAKE_GH_LOG")" "the notice was read"
-# An interrupted delivery: recovered after a third advance, the notice gone from the page and
-# the merge ref rebuilt again: the recorded merge commit carries the proof.
-tip="$(advance 1)"
-git -C ../derio-net/super-fr.git update-ref refs/pull/1088/merge \
-  "$(merge "$tip" 2026-12-05T00:00:00Z)" || fail "rebuilt merge ref 2"
-FAKE_TESTED_MERGE="" verify "$witness"
-require_exit 0 "$OUT"
-expect_grep "^proof ci:$FAKE_HEAD\+$FAKE_BASE;landing=queue;proof=$tested\." "$OUT" \
-  "the recovery rechecks the recorded proof and keeps it"
-
-# --- queue-evidence-lapse ----------------------------------------------------------------
-lapse() {  # lapse <id> <fact> [<triage>]: the same advance with one fact weakened
-  world "$top/lapse-$1" feat/batch-2026-12-x "${3-$TRIAGE}"
-  case "$1" in config-*) ;; *) FAKE_WEAKEN="$1" ;; esac
-  advance 1 >/dev/null
-  verify
-  require_exit 2 "$OUT"
-  expect_grep "changed" "$OUT" "$1: a moved base is refused under the current-base rule"
-  why="$(printf '%s\n' "$OUT" | sed -n 's/.*queue-verified delivery does not apply: //p')"
-  [ -n "$why" ] || fail "$1: the refusal does not say why the queue rule does not apply: $OUT"
-  expect_grep "$2" "$why" "$1: the refusal names the fact"
-}
-lapse config-no-block 'no `queue:` block' "{}"
-lapse config-ci-unset '`queue.ci` is unset' "queue: {land: push}"
-lapse config-land-merge 'queue.land: merge' "queue: {ci: push, land: merge}"
-lapse forge-merge-queue 'requires a forge merge queue'
-lapse no-force-push-block 'no rule blocks force-pushes'
-lapse gate-not-required 'requires the gate check ci-ok'
-lapse not-strict 'without the strict policy'
-lapse ruleset-disabled 'not active'
-lapse bypass-actor 'bypass it'
-lapse bypass-hidden 'bypass list is hidden'
-lapse malformed-rules 'malformed'
-
-# --- queue-evidence-standalone -----------------------------------------------------------
-world "$top/standalone" feat/standalone
-advance 2 >/dev/null
-verify
-require_exit 2 "$OUT"
-expect_grep "changed" "$OUT" "an unmanaged branch keeps the current-base rule"
-refuse_grep "queue" "$OUT" "an unmanaged branch is not told about the queue"
-refuse_grep "rules/|rulesets/|annotations" "$(cat "$FAKE_GH_LOG")" \
-  "an unmanaged branch reads no rule and no notice"
-
+# Each part has a world of its own, so they run side by side.
+parts=(batch_delivery log_delivery standalone_delivery)
+pids=()
+for part in "${parts[@]}"; do
+  ( "$part" ) > "$top/$part.out" 2>&1 &
+  pids+=("$!")
+done
+failed=""
+for i in "${!parts[@]}"; do
+  wait "${pids[$i]}" || { failed=1; tail -n 40 "$top/${parts[$i]}.out" >&2; }
+done
+[ -z "$failed" ] || exit 1
 echo "ok: queue-delivery-evidence"

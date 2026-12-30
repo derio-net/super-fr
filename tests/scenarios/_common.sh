@@ -160,13 +160,16 @@ quiet_config() {
 
 # fr_branch_put <path> <text>: commit one file onto origin/fr (the quiet placement's artifact
 # branch, made by quiet_clone) and push it; plumbing only, from the clone at $PWD.
-fr_branch_put() {
-  git fetch -q origin fr || fail "fetch fr"
+fr_branch_put() { branch_put fr "$1" "$2"; }
+
+# branch_put <branch> <path> <text>: the same onto any branch of origin.
+branch_put() {
+  git fetch -q origin "$1" || fail "fetch $1"
   local blob tree commit
-  blob="$(printf '%s' "$2" | git hash-object -w --stdin)" || fail "the blob"
-  tree="$(GIT_INDEX_FILE="$(mktemp -u)" sh -c 'git read-tree origin/fr &&
-    git update-index --add --cacheinfo "100644,$0,$1" && git write-tree' "$blob" "$1")" \
+  blob="$(printf '%s' "$3" | git hash-object -w --stdin)" || fail "the blob"
+  tree="$(GIT_INDEX_FILE="$(mktemp -u)" sh -c 'git read-tree "origin/$2" &&
+    git update-index --add --cacheinfo "100644,$0,$1" && git write-tree' "$blob" "$2" "$1")" \
     || fail "the tree"
-  commit="$(git commit-tree "$tree" -p origin/fr -m "chore(fr): $1")" || fail "commit"
-  git push -q origin "$commit:refs/heads/fr" && git fetch -q origin fr || fail "push fr"
+  commit="$(git commit-tree "$tree" -p "origin/$1" -m "chore(fr): $2")" || fail "commit"
+  git push -q origin "$commit:refs/heads/$1" && git fetch -q origin "$1" || fail "push $1"
 }
