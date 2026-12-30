@@ -3,7 +3,7 @@ run: 2026-12-batch-worker-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-worker-capacity
 started: '2026-12-30T12:03:17+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -497,8 +497,11 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16
           fix_checks: 1:FixCheckOne:fa8fbdf1da14..19ccc767a9aa;2:FixCheckTwo:19ccc767a9aa..4a7608ca4f87;3:FixCheckThree:4a7608ca4f87..74e85afa139f
   journal-check:
-    state: running
-    at: '2026-12-30T15:58:07+00:00'
+    state: done
+    at: '2026-12-30T15:58:30+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p1-r14
     units:
       step/journal-check:
         attempts:
@@ -543,6 +546,10 @@ steps:
             predecessor: 22ebfa65d570b149795b9f3d085565af3c1193c87cc4327c5beb1cc647a9f596
             revision: 23ea6632a60120874cf9d4f098fd1777c94e782bf703797f61c23b195c902f2b
             transitions: []
+            receipt: a9c99d0b4023e6647df81a16a01c16aaa3c9e5c0988045152e2557f17b9f1ddd
+            results: {}
+          returned: '2026-12-30T15:58:30+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
