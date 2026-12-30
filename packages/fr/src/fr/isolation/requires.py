@@ -15,6 +15,7 @@ This module imports nothing of `fr.triage`, `fr.commands` or `typer`.
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -25,6 +26,10 @@ from fr.isolation.runner import Runner, subprocess_runner
 from fr.isolation.types import IsolationError, load_state
 
 _FULL_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+StartKind = Literal["workspace", "local", "remote", "new", "external"]
+"""Where a refused start was found: an existing workspace, a local branch with none, a
+branch only on origin, a new branch, or an external checkout (which ignores `--base`)."""
 
 
 class RequiresError(IsolationError):
@@ -87,17 +92,23 @@ def record(
     run: Runner = subprocess_runner,
 ) -> tuple[Landing, ...]:
     """Add to *branch*'s record the landings not there yet (each keeps the label it was
-    first recorded with), and its `fr-start` when given. The landings added."""
+    first recorded with), and its `fr-start` when given. The landings added. Every value
+    and the branch name are checked before anything is written."""
     wanted = [Landing(full_commit_id(ln.sha), ln.label) for ln in landings]
     if start is not None:
         full_commit_id(start)
+    named = _git(run, root, "check-ref-format", "--branch", branch)
+    if named.returncode != 0:
+        raise RequiresError(
+            f"{branch!r} is not a valid branch name: {_words('git check-ref-format', named)}"
+        )
     have = {ln.sha for ln in required(root, branch, run=run)}
     added: list[Landing] = []
     for landing in wanted:
         if landing.sha in have:
             continue
         value = f"{landing.sha} {landing.label}".rstrip()
-        res = _git(run, root, "config", "--add", _key(branch, "fr-requires"), value)
+        res = _git(run, root, "config", "--local", "--add", _key(branch, "fr-requires"), value)
         if res.returncode != 0:
             raise RequiresError(
                 f"could not record {branch}'s landings: {_words('git config', res)}"
@@ -105,22 +116,24 @@ def record(
         have.add(landing.sha)
         added.append(landing)
     if start is not None:
-        res = _git(run, root, "config", _key(branch, "fr-start"), start)
+        res = _git(run, root, "config", "--local", _key(branch, "fr-start"), start)
         if res.returncode != 0:
             raise RequiresError(f"could not record {branch}'s start: {_words('git config', res)}")
     return tuple(added)
 
 
 def _read_all(run: Runner, root: Path, branch: str, name: str) -> list[str]:
-    """Every value of `branch.<branch>.<name>`; exit 1 is none, any other failure raises."""
-    res = _git(run, root, "config", "--get-all", _key(branch, name))
+    """Every value of `branch.<branch>.<name>` in the clone's own configuration; exit 1 is
+    none. `--local` makes a repository git will not read (dubious ownership) or none at
+    all exit 128, which raises, never "no record"."""
+    res = _git(run, root, "config", "--local", "--get-all", _key(branch, name))
     if res.returncode == 1:
         return []
     if res.returncode != 0:
         raise RequiresError(
             f"could not read {branch}'s record in {root}: {_words('git config', res)}"
         )
-    return [ln for ln in (res.stdout or "").splitlines() if ln.strip()]
+    return (res.stdout or "").splitlines()  # an empty value stays, and is refused
 
 
 def required(root: Path, branch: str, *, run: Runner = subprocess_runner) -> tuple[Landing, ...]:
@@ -141,6 +154,13 @@ def fr_start(root: Path, branch: str, *, run: Runner = subprocess_runner) -> str
     """The commit the driver made *branch* at (`fr-start`), or None."""
     values = _read_all(run, root, branch, "fr-start")
     return values[-1].strip() if values else None
+
+
+def forget_start(root: Path, branch: str, *, run: Runner = subprocess_runner) -> str | None:
+    """Drop *branch*'s `fr-start` once its first worktree is made: from then on it is the
+    branch's own, whose preserved records a later `up` restores. Why it failed, or None."""
+    res = _git(run, root, "config", "--local", "--unset-all", _key(branch, "fr-start"))
+    return None if res.returncode in (0, 5) else _words("git config", res)
 
 
 def commit_at(root: Path, ref: str, *, run: Runner = subprocess_runner) -> str | None:
@@ -211,13 +231,123 @@ def _named(landing: Landing) -> str:
     return f"{landing.label} {landing.sha}" if landing.label else landing.sha
 
 
-def refusal(problem: str, steps: Iterable[str]) -> RequiresError:
+def rerun(branch: str, landings: Iterable[Landing]) -> str:
+    """The `up` a recovery ends with: it carries every recorded landing, so a recovery that
+    deletes the branch (and its record with it) cannot start the branch without them."""
+    flags = " ".join(f"--requires {ln.sha}" for ln in landings)
+    return f"fr isolation up --branch {shlex.quote(branch)} {flags}"
+
+
+def refusal(
+    root: Path,
+    branch: str,
+    problem: str,
+    ways: Iterable[str],
+    landings: tuple[Landing, ...],
+    suspects: Iterable[Landing],
+    first: Iterable[str] = (),
+) -> RequiresError:
     """The one refusal of a start, for every caller (`up` in each mode, `fr run start`):
-    what is wrong, that nothing changed, and how to recover."""
-    return RequiresError(
-        f"{problem}. Nothing was made, switched or changed. To recover: {'; '.join(steps)}; "
-        "then run this again"
+    what is wrong, what it left alone, that the record stays, the ways out (each ending in
+    its rerun) and how a landing recorded by mistake comes out alone."""
+    r, key = shlex.quote(str(root)), shlex.quote(f"branch.{branch}.fr-requires")
+    unset = " or ".join(
+        f"`git -C {r} config --local --unset-all {key} {shlex.quote('^' + ln.sha)}` ({_named(ln)})"
+        for ln in suspects
     )
+    before = "".join(f"first {step}; then " for step in first)
+    return RequiresError(
+        f"{problem}. No branch or worktree was made or switched and no file changed. The "
+        f"record of {branch}'s landings stays in the clone's git config, so every later "
+        f"`fr isolation up` and `fr run start` of {branch} checks it. To recover: {before}"
+        f"{'; or '.join(ways)}. A landing recorded by mistake comes out alone with {unset}"
+    )
+
+
+def _origin_note(
+    root: Path, branch: str, landings: tuple[Landing, ...], run: Runner
+) -> tuple[bool, str]:
+    """Whether deleting the local branch is a way out, and what `up` then checks out: a
+    stale `origin/<branch>` makes the rerun refuse again, so a delete is not offered."""
+    remote = commit_at(root, f"refs/remotes/origin/{branch}", run=run)
+    if remote is None:
+        return True, ""
+    if missing(root, remote, landings, run=run):
+        return False, (
+            f" (a delete is no way out: origin/{branch} ({remote[:12]}) lacks them too, and "
+            "`up` would check it out)"
+        )
+    return True, f" (`up` then checks out origin/{branch} ({remote[:12]}), which holds them)"
+
+
+def _scratch_merge(root: str, add: str, shas: str) -> str:
+    return (
+        f'`t="$(mktemp -d)/m" && git -C {root} worktree add {add} && git -C "$t" merge '
+        f'--no-edit {shas} && git -C {root} worktree remove "$t"`'
+    )
+
+
+def _ways(
+    root: Path,
+    branch: str,
+    kind: StartKind,
+    shas: str,
+    landings: tuple[Landing, ...],
+    checkout: Path | None,
+    run: Runner,
+) -> list[str]:
+    """Ways out that work where the start was found; none rewrites origin, and each one
+    that discards work says so."""
+    r, b, again = shlex.quote(str(root)), shlex.quote(branch), f"`{rerun(branch, landings)}`"
+    if kind == "new":
+        return [
+            f"wait until origin's default branch holds them, then run {again}",
+            f"start from a commit that holds them: `{rerun(branch, landings)} --base <commit>`",
+        ]
+    if kind == "remote":
+        origin = shlex.quote(f"origin/{branch}")
+        add = f'-b {b} "$t" {origin}'
+        return [
+            f"make the local branch from origin/{branch} with them merged, which leaves origin "
+            f"as it is: {_scratch_merge(r, add, shas)}, then run {again}"
+        ]
+    if kind == "external":
+        head = _git(run, root, "rev-parse", "--abbrev-ref", "HEAD")
+        if (head.stdout or "").strip() == branch:
+            merge = f"merge them into the checkout: `git -C {r} merge --no-edit {shas}`"
+        elif commit_at(root, f"refs/heads/{branch}", run=run) is not None:
+            merge = (
+                f"switch to the branch and merge them: `git -C {r} switch {b} && "
+                f"git -C {r} merge --no-edit {shas}`"
+            )
+        else:
+            merge = (
+                "merge them on a detached HEAD, which moves no branch: "
+                f"`git -C {r} switch --detach && git -C {r} merge --no-edit {shas}`"
+            )
+        return [f"{merge}, then run {again}"]
+    deletable, note = _origin_note(root, branch, landings, run)
+    if kind == "workspace":
+        ways = [
+            f"merge them in its workspace: `git -C {shlex.quote(str(checkout))} merge "
+            f"--no-edit {shas}`, then run {again}"
+        ]
+        delete = (
+            "when the branch holds nothing to keep, take its workspace down, then delete the "
+            f"branch, which discards its commits: `fr isolation down --branch {b}`, then "
+            f"`git -C {r} branch -D {b}`, then run {again}{note}"
+        )
+    else:
+        add = f'"$t" {b}'
+        ways = [
+            "merge them into the branch through a scratch worktree, removed after: "
+            f"{_scratch_merge(r, add, shas)}, then run {again}"
+        ]
+        delete = (
+            "when the branch holds nothing to keep, delete it, which discards its commits: "
+            f"`git -C {r} branch -D {b}`, then run {again}{note}"
+        )
+    return [*ways, delete] if deletable else [f"{ways[0]}{note}"]
 
 
 def check(
@@ -227,55 +357,69 @@ def check(
     where: str,
     landings: tuple[Landing, ...],
     *,
-    existing: bool,
+    kind: StartKind,
+    checkout: Path | None = None,
     run: Runner = subprocess_runner,
 ) -> None:
-    """Refuse a start of *branch* at *commit* (found at *where*) that lacks one of
-    *landings*; *existing* says the branch or its workspace is already there."""
+    """Refuse a start of *branch* at *commit* (found at *where*, a start of *kind*; an
+    existing workspace's or external checkout's path is *checkout*) that lacks one of
+    *landings*."""
     if not landings:
         return
     gaps = missing(root, commit, landings, run=run)
     if not gaps:
         return
-    lacks = "; ".join(f"{_named(m.landing)} ({m.why})" for m in gaps)
-    steps: list[str] = []
+    r = shlex.quote(str(root))
+    first = []
     if any(m.why == "absent" for m in gaps):
-        steps.append("`git fetch origin` brings a commit the clone lacks")
+        first.append(f"`git -C {r} fetch origin`, which brings a commit the clone lacks")
     if any(m.shallow for m in gaps):
-        steps.append("`git fetch --unshallow` gives this shallow clone the history to answer")
-    if existing:
-        steps.append(
-            f"merge the default branch from origin into {branch} in its workspace, or delete "
-            f"the branch when it holds nothing to keep (`git branch -D {branch}`, which drops "
-            "its record too)"
-        )
-    else:
-        steps.append(
-            "fetch origin once its default branch holds them, or give --base a commit that does"
-        )
+        first.append(f"`git -C {r} fetch --unshallow`, so this shallow clone can answer")
+    shas = " ".join(m.landing.sha for m in gaps)
     raise refusal(
+        root,
+        branch,
         f"{branch} would start at {where} ({commit[:12]}), which lacks a landing recorded for "
-        f"the branch: {lacks}",
-        steps,
+        "the branch: " + "; ".join(f"{_named(m.landing)} ({m.why})" for m in gaps),
+        _ways(root, branch, kind, shas, landings, checkout, run),
+        landings,
+        [m.landing for m in gaps],
+        first,
     )
 
 
-def local_head_refusal(branch: str, landings: tuple[Landing, ...], reason: str) -> RequiresError:
+def local_head_refusal(
+    root: Path, branch: str, landings: tuple[Landing, ...], reason: str
+) -> RequiresError:
     """The refusal of a new branch with recorded landings that would start at local
     HEAD because origin's default branch could not be had (*reason*)."""
     return refusal(
+        root,
+        branch,
         f"{branch} requires {', '.join(_named(ln) for ln in landings)}, and fr will not start "
         f"{branch} from local HEAD: {reason}",
-        ["retry once origin answers, or give --base a commit that holds them"],
+        [
+            f"retry once origin answers: `{rerun(branch, landings)}`",
+            f"start from a commit that holds them: `{rerun(branch, landings)} --base <commit>`",
+        ],
+        landings,
+        landings,
     )
 
 
 def check_checkout(
-    root: Path, branch: str, checkout: Path, *, run: Runner = subprocess_runner
+    root: Path,
+    branch: str,
+    checkout: Path,
+    *,
+    kind: StartKind = "workspace",
+    run: Runner = subprocess_runner,
 ) -> None:
-    """Refuse the existing *checkout* of *branch* when its HEAD lacks a landing recorded
-    for the branch; without a record nothing is read beyond the record."""
+    """Refuse the existing *checkout* of *branch* (a workspace, or an external checkout)
+    when its HEAD lacks a landing recorded for the branch; without a record nothing is
+    read beyond the record."""
     landings = required(root, branch, run=run)
     if landings:
         head = head_of(checkout, run=run)
-        check(root, branch, head, f"its workspace {checkout}", landings, existing=True, run=run)
+        where = f"its workspace {checkout}" if kind == "workspace" else f"HEAD of {checkout}"
+        check(root, branch, head, where, landings, kind=kind, checkout=checkout, run=run)

@@ -1266,7 +1266,8 @@ class LocalWorktreeDevcontainerTarget:
         if worktree.exists():
             if landings:
                 head = requires.head_of(worktree, run=self.run)
-                self._require(branch, landings, head, f"its workspace {worktree}")
+                where = f"its workspace {worktree}"
+                self._require(branch, landings, head, where, "workspace", worktree)
             self._ensure_validator_wrapper_in_worktree(worktree)
             return None  # already provisioned — up() is idempotent on the worktree
         # Classify <B> against origin/<B> (#438, spec §3.E). The probe runs
@@ -1288,17 +1289,19 @@ class LocalWorktreeDevcontainerTarget:
             print(line, file=sys.stderr)
         track = new_branch = False
         start_sha: str | None = None
+        # The driver's start, read only for a branch with a record (p1-r7)
+        fr_start = requires.fr_start(self.repo_root, branch, run=self.run) if landings else None
         if decision.action == "local":
             checkout = branch
             argv = ["git", "worktree", "add", str(worktree), branch]
-            self._require(branch, landings, local_sha or branch, f"local branch {branch}")
+            self._require(branch, landings, local_sha or branch, f"local branch {branch}", "local")
             # The driver's new branch, still at its recorded start (spec R7): a new one
-            new_branch = local_sha == requires.fr_start(self.repo_root, branch, run=self.run)
+            new_branch = fr_start is not None and local_sha == fr_start
             start_sha = local_sha if new_branch else None
         elif decision.action == "remote":
             checkout = f"origin/{branch}"
             if landings:
-                self._require(branch, landings, self._rev(checkout) or checkout, checkout)
+                self._require(branch, landings, self._rev(checkout) or checkout, checkout, "remote")
             # --no-track + explicit upstream config: git's --track refuses a
             # remote-tracking ref no fetch refspec maps (a --single-branch or
             # narrow-refspec clone — exactly where pods and CI live).
@@ -1319,11 +1322,11 @@ class LocalWorktreeDevcontainerTarget:
                 ref_exists=self._ref_exists,
             )
             if landings and cold.fallback is not None:
-                raise requires.local_head_refusal(branch, landings, cold.fallback)
+                raise requires.local_head_refusal(self.repo_root, branch, landings, cold.fallback)
             start_point, log_line = cold.start_point, cold.line
             checkout = start_point or "HEAD"
             sha = start_sha = self._rev(checkout)
-            self._require(branch, landings, sha or checkout, checkout, existing=False)
+            self._require(branch, landings, sha or checkout, checkout, "new")
             print(f"{log_line} ({_short(sha)})" if sha else log_line, file=sys.stderr)
             argv = ["git", "worktree", "add", str(worktree), "-b", branch]
             if start_point is not None:
@@ -1337,6 +1340,10 @@ class LocalWorktreeDevcontainerTarget:
                 raise IsolationError(f"git worktree add failed: {result.stderr}{advice}")
         if track:
             self._set_upstream(branch)
+        # Its first worktree makes the branch its own: a later down and up restores (p1-r6)
+        why = requires.forget_start(self.repo_root, branch, run=self.run) if fr_start else None
+        if why is not None:
+            print(f"WARNING: could not drop branch.{branch}.fr-start ({why})", file=sys.stderr)
         # #575 (spec §3.D.4): only a worktree this call CREATED gets the
         # branch's preserved records back — a reuse returned above. A restore
         # problem never fails the `up`: the worktree is already correct.
@@ -1364,10 +1371,18 @@ class LocalWorktreeDevcontainerTarget:
         landings: tuple[requires.Landing, ...],
         commit: str,
         where: str,
-        existing: bool = True,
+        kind: requires.StartKind,
+        checkout: Path | None = None,
     ) -> None:
         requires.check(
-            self.repo_root, branch, commit, where, landings, existing=existing, run=self.run
+            self.repo_root,
+            branch,
+            commit,
+            where,
+            landings,
+            kind=kind,
+            checkout=checkout,
+            run=self.run,
         )
 
     def _set_upstream(self, branch: str) -> None:

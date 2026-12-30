@@ -90,7 +90,7 @@ def test_a_reused_worktree_lacking_a_landing_is_refused(cls: type, tmp_path: Pat
     assert _snapshot(repo, wt) == before
     text = str(e.value)
     assert land in text and "batch-1" in text and str(wt) in text
-    assert "git branch -D feat/x" in text and "Nothing was" in text
+    assert "branch -D feat/x" in text and "No branch or worktree was made" in text
 
 
 @pytest.mark.parametrize("cls", TARGETS)
@@ -255,10 +255,29 @@ def test_a_local_branch_at_its_recorded_start_is_a_new_branch(
         local_mod._preserve, "restore", lambda *_a, new_branch, **_k: seen.append(new_branch)
     )
 
-    sha, _wt = _add(cls, repo, GitRunner(), "feat/x")
+    sha, wt = _add(cls, repo, GitRunner(), "feat/x")
 
     assert sha == land
     assert seen == [True]  # preserved records are pointed at, never applied
+    # Its first worktree makes it the branch's own: a later down and up restores (p1-r6).
+    assert requires.fr_start(repo, "feat/x") is None
+    _git(repo, "worktree", "remove", str(wt))
+    again, _wt = _add(cls, repo, GitRunner(), "feat/x")
+    assert again is None
+    assert seen == [True, False]
+
+
+@pytest.mark.parametrize("cls", TARGETS)
+def test_a_branch_without_a_record_reads_no_start(cls: type, tmp_path: Path) -> None:
+    repo, main, _land = _world(tmp_path)
+    _git(repo, "branch", "feat/x", main)
+    runner = GitRunner()
+
+    _add(cls, repo, runner, "feat/x")
+
+    assert not [c for c in runner.calls if any("fr-start" in a for a in c)]  # p1-r7
+    reads = [c for c in runner.calls if any("fr-requires" in a for a in c)]
+    assert len(reads) == 1
 
 
 @pytest.mark.parametrize("cls", TARGETS)

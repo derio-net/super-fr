@@ -241,7 +241,8 @@ class ExternalTarget:
                 commit,
                 where,
                 landings,
-                existing=on_branch or bool(listed),
+                kind="external",
+                checkout=self.repo_root,
                 run=self.run,
             )
         if on_branch:

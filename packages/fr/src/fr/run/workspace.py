@@ -93,13 +93,14 @@ def ensure_run_workspace(
             raise RunWorkspaceError(problem)
         if stealth is not None:
             _same_stealth(marker.get("placement"), _marker_ref(marker), stealth, repo_root)
-        return _holding_landings(repo_root, branch, repo_root)
+        kind: requires.StartKind = "external" if marker.get("mode") == "external" else "workspace"
+        return _holding_landings(repo_root, branch, repo_root, kind)
 
     state = load_state(repo_root, branch)
     if state is not None and Path(state.worktree).is_dir():
         if stealth is not None:
             _same_stealth(state.placement, state.tracking, stealth, Path(state.worktree))
-        return _holding_landings(repo_root, branch, Path(state.worktree))
+        return _holding_landings(repo_root, branch, Path(state.worktree), "workspace")
 
     try:
         extra = {"stealth": stealth} if stealth is not None else {}
@@ -107,16 +108,26 @@ def ensure_run_workspace(
             profile=None, branch=branch, no_fetch=no_fetch, **extra
         )
     except IsolationError as e:
-        raise RunWorkspaceError(f"could not enter isolation for branch {branch!r}: {e}") from e
+        raise RunWorkspaceError(
+            f"could not enter isolation for branch {branch!r}: {e}{_again(e)}"
+        ) from e
     return Path(new_state.worktree)
 
 
-def _holding_landings(root: Path, branch: str, workspace: Path) -> Path:
+_AGAIN = ". After that, run `fr run start` again"
+
+
+def _again(e: IsolationError) -> str:
+    """A refused start's recovery ends in `fr isolation up`; `fr run start` follows it."""
+    return _AGAIN if isinstance(e, requires.RequiresError) else ""
+
+
+def _holding_landings(root: Path, branch: str, workspace: Path, kind: requires.StartKind) -> Path:
     """*workspace*, once its HEAD holds every landing recorded for *branch*."""
     try:
-        requires.check_checkout(root, branch, workspace)
+        requires.check_checkout(root, branch, workspace, kind=kind)
     except IsolationError as e:
-        raise RunWorkspaceError(str(e)) from e
+        raise RunWorkspaceError(f"{e}{_again(e)}") from e
     return workspace
 
 

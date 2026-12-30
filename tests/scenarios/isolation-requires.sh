@@ -55,7 +55,8 @@ refused() {
   local flat p
   flat="$(printf '%s' "$out" | tr '\n' ' ')"
   for p in "$@"; do expect_grep "$p" "$flat" "$what"; done
-  expect_grep 'Nothing was made, switched or changed' "$flat" "$what says nothing changed"
+  expect_grep 'No branch or worktree was made or switched and no file changed' "$flat" "$what says nothing changed"
+  expect_grep "landings stays" "$flat" "$what says the record stays"
   expect_grep 'To recover:' "$flat" "$what names the recovery"
   [ "$(snapshot)" = "$before" ] || fail "$what changed the clone: $(snapshot)"
 }
@@ -91,7 +92,7 @@ git branch feat/old main
 git config --add branch.feat/old.fr-requires "$land batch-1"
 before="$(snapshot)"
 run_fr out isolation up --branch feat/old
-refused "a reused local branch" "batch-1 $land" 'local branch feat/old' 'git branch -D feat/old'
+refused "a reused local branch" "batch-1 $land" 'local branch feat/old' 'branch -D feat/old'
 git config --add branch.feat/plain.fr-requires "$land batch-1"
 run_fr out isolation up --branch feat/plain
 refused "a resumed workspace" "batch-1 $land" "its workspace $trees/feat__plain"
@@ -137,9 +138,11 @@ require_exit 0 "a resumed workspace that holds the landing: $out"
 run_fr out run start fr-goal --branch feat/plain --run-id r-plain
 require_exit 0 "run start once the workspace holds the landing: $out"
 [ -f "$trees/feat__plain/${ART}/runs/r-plain.yaml" ] || fail "run start wrote no run: $out"
+# The printed delete drops the record with the branch; the printed rerun carries the landing.
 git branch -D -q feat/old || fail "delete the stale branch"
 [ -z "$(git config --get-all branch.feat/old.fr-requires)" ] || fail "the record outlived its branch"
-run_fr out isolation up --branch feat/old
-require_exit 0 "a deleted branch starts afresh: $out"
+run_fr out isolation up --branch feat/old --requires "$land"
+require_exit 0 "a deleted branch starts afresh, holding the landing: $out"
+git -C "$trees/feat__old" merge-base --is-ancestor "$land" HEAD || fail "feat/old lacks the landing"
 
 echo "ok: isolation-requires"

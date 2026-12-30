@@ -124,8 +124,50 @@ def test_record_raises_on_a_git_failure(tmp_path: Path) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
 
-    with pytest.raises(RequiresError, match="could not record"):
+    with pytest.raises(RequiresError, match="could not"):
         requires.record(plain, BRANCH, [Landing("a" * 40, "batch-1")])
+
+
+def test_record_refuses_an_invalid_branch_name_and_writes_nothing(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    a = _git(repo, "rev-parse", "HEAD")
+
+    with pytest.raises(RequiresError, match="not a valid branch name"):
+        requires.record(repo, "bad..n", [Landing(a, "batch-1")])
+
+    assert _values(repo, "bad..n") == []
+
+
+# ---------- a repository git will not read is never "no record" (p1-r1) ----------
+
+
+def test_required_raises_outside_a_repository(tmp_path: Path) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    with pytest.raises(RequiresError, match="could not read"):
+        requires.required(plain, BRANCH)
+
+
+def test_required_raises_when_git_refuses_the_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path)
+    requires.record(repo, BRANCH, [Landing(_git(repo, "rev-parse", "HEAD"), "batch-1")])
+    monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")  # dubious ownership
+
+    with pytest.raises(RequiresError, match="could not read"):
+        requires.required(repo, BRANCH)
+    with pytest.raises(RequiresError, match="could not"):
+        requires.check_checkout(repo, BRANCH, repo)
+
+
+def test_required_raises_on_an_empty_value(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _git(repo, "config", "--add", f"branch.{BRANCH}.fr-requires", "")
+
+    with pytest.raises(RequiresError, match="not a full commit id"):
+        requires.required(repo, BRANCH)
 
 
 # ---------- required ----------
