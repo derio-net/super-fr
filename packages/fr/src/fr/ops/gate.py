@@ -159,6 +159,12 @@ class GateHost(Protocol):
         stood before the PR landed), in the base checkout; False when git cannot say."""
         ...
 
+    def pr_succession(self, verified: str, head: str) -> bool:
+        """The same for an open PR (`fr.triage.gitseam.Checkout.clean_succession` against
+        `origin/<default>`): a clean merge of the default branch keeps the diff (spec
+        2026-12-batch-premerge-ops-coverage R15); False when git cannot say."""
+        ...
+
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         """Whether an open PR's *head* is what a review at *reviewed* (code tree *tree*) read:
         the same code with no merge since, or a clean merge of the default branch (gh#2174).
@@ -1180,6 +1186,11 @@ def _op_moved(gate: Gate, tree: OpsTree, lo: LoadedOp) -> str | None:
     ev = _evidence(gate, tree).latest(lo.op.id, runbook=False)
     if ev is None or (why := unbound(lo, ev)) is None:
         return None
+    if not ev.head or not ev.text:  # nothing is known to have moved (p2-r12)
+        return (
+            f"its {ev.result} was recorded before fr bound it to a PR head and the op's text, "
+            "so it does not count: record it again; "
+        )
     return f"its {ev.result} does not count ({why}: the op moved, not the build); "
 
 
@@ -1259,7 +1270,7 @@ def build_moved(gate: Gate, tree: OpsTree, recorded: str) -> bool:
             return False
     except GitUnavailableError, OSError, UnicodeDecodeError:
         pass  # the trees cannot be compared; a clean succession may still say
-    return not gate.host.clean_succession(recorded, head)
+    return not gate.host.pr_succession(recorded, head)
 
 
 def _unclosed(
@@ -1317,7 +1328,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
         # the branch, run over commits that the remote lacks, and those would be the gate's
         message = f"chore(ops): {t.slug} records before op {lo.op.id}"
         placement_writes.keep_partial(gate, message, push=True)
-        argv = gate.exec_args("ops", "apply", lo.op.id, *gate.source_args(tree), *flags)
+        argv = gate.exec_args("ops", "apply", lo.op.id, *_op_source(gate, tree, lo), *flags)
         code, out = gate.host.fr(argv, terminal=lo.op.interactive)
         if out.strip():
             gate.say(strip_control(out.rstrip()))
@@ -1343,6 +1354,11 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
         if hand and state == "ESCALATE":  # dealt with before any other op runs
             raise StageFailed(f"op {op.id}: {_closes(gate, tree, lo, rows.get(op.id), not_run)}")
         flags = ["--yes"]
+        how = str(rows.get(op.id, {}).get("how") or "")
+        if op.rows and closed and how == "checked" and not _recorded_here(lo, gate, tree, skip):
+            # its record is carried by the PR head or the pin: the check is recorded again,
+            # as a new entry with a new walk (R14)
+            flags.append("--again")
         if state not in CLOSED_STATES and not hand:  # it will run: the operator confirms it here
             if not gate.prompt.confirm(confirmation_text(lo)):
                 raise StageFailed(f"op {op.id} declined; nothing applied")
@@ -1410,8 +1426,7 @@ def _closes(
         lead = moved
 
     def record(verb: str, note: str) -> str:
-        argv = gate.exec_args("ops", verb, op.id, *gate.source_args(tree), "--note", note)
-        return f"`fr {shlex.join(argv)}`"
+        return word_commands(gate, tree, lo, verb, note)
 
     if op.is_proof:
         return f"{lead}it closes by a recorded proof: {record('prove', '<what proved it>')}"
@@ -1659,11 +1674,38 @@ def stage_1(gate: Gate) -> None:
                                                    t.stealth_ref)])  # fmt: skip
         if code != 0 or gate.host.workspace(t.ops_branch) is None:
             raise StageFailed(f"`fr isolation up --branch {t.ops_branch}` exited {code}")
+        if not merged:  # `up` reuses a branch an earlier cut left (p2-r5)
+            _hold_head(gate, gate.tree(), base)
         gate.state.set_cut(base)
         origin = f"{gate.default} at {base[:12]} (PR #{t.pr} merged)" if merged else base[:12]
         gate.say(f"ops workspace {t.ops_branch} up on profile {t.profile}, from {origin}")
     apply_phase(gate, "pre-merge")
+    # closed again: a later refresh decides afresh, so a proof made after its op was reopened
+    # counts (spec 2026-12-batch-premerge-ops-coverage R21)
+    gate.state.clear_reopened([lo.op.id for lo in _ops(gate, gate.tree(), "pre-merge")])
     gate.finish(gate.tree(), 1, f"head: {head}\npre-merge ops closed on {t.ops_branch}", head=head)
+
+
+def _hold_head(gate: Gate, tree: OpsTree, head: str) -> None:
+    """Make sure the ops workspace holds PR head *head* before it is recorded as cut from it:
+    a proof made there is bound to the merge base with the feature's branch. A workspace left
+    on an older head is brought to it by a merge commit, which keeps every evidence commit; a
+    merge that does not go through refuses, naming the merge to make by hand. Nothing is
+    pushed and nothing is reset."""
+    if tree.head() == head or tree.is_ancestor(head):
+        return
+    t = gate.target
+    try:
+        tree.merge_commit(head, f"chore(ops): bring {t.ops_branch} to PR #{t.pr}'s head")
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(
+            f"the ops workspace {t.ops_branch} was left on an earlier head and does not hold PR "
+            f"#{t.pr}'s head {head[:12]} ({exc}); its evidence commits are kept and nothing "
+            f"was pushed. Bring it to the head by hand: commit or stash what is uncommitted "
+            f"there, `git -C {tree.path} merge --no-edit {head}`, resolve any conflict, then "
+            f"`fr ops gate {t.rerun}`",
+            code=2,
+        ) from exc
 
 
 def _checks_green(gate: Gate) -> None:
@@ -2006,34 +2048,102 @@ def row_holds(gate: Gate, tree: OpsTree, pre: Sequence[LoadedOp]) -> list[str]:
     """R14: one line per row the pre-merge ops name that has no passing walk (one per harness
     it names) outside what the PR head and the artifact pin carry, worked out from the ops and
     the walks, never from the row's status. None under `artifacts.acceptance: off`."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops.holds import ALL_NA, pre_merge_row_items
+    from fr.ops.load import OpsLoadError
+    from fr.settings import SettingsError
+
+    if not any(lo.op.rows for lo in pre):
+        return []
+    open_pr = str(gate.view().get("state") or "") != "MERGED"
+    try:  # the one rule `fr run dod` reads too (p2-r13)
+        items = pre_merge_row_items(
+            tree.path, gate.target.run,
+            exclude_walks=ops_placement.exclusions(gate, tree).walks,
+            exclude_op_entries=_excluded(gate, tree),
+            moved=(lambda h: build_moved(gate, tree, h)) if open_pr else None,
+        )  # fmt: skip
+    except (AcceptanceError, OpsLoadError, SettingsError, OSError) as exc:
+        raise StageFailed(f"the rows the pre-merge ops name cannot be read: {exc}", code=2) from exc
+    out: list[str] = []
+    for item in items:
+        if item.discharged:
+            continue
+        rid = item.what.split()[1]
+        namers = [lo for lo in pre if rid in lo.op.rows]
+        if item.why == ALL_NA:
+            fix = (
+                "if nobody walks it before this merge, leave it out with "
+                f"`rows_without_op: {{{rid}: <reason>}}` beside the ops"
+            )
+        else:
+            fix = "record it: " + "; ".join(_walk_fix(gate, tree, lo) for lo in namers)
+        out.append(
+            f"row {rid} (named by {', '.join(lo.op.id for lo in namers)}): {item.why}; {fix}"
+        )
+    return out
+
+
+def _op_source(gate: Gate, tree: OpsTree, lo: LoadedOp) -> list[str]:
+    """What names the op source to an `fr ops` call about *lo*: the stage's own, and for a plan
+    op that names rows also the run, which several runs of one plan cannot tell (p2-r10)."""
+    src = gate.source_args(tree)
+    if lo.op.rows and not gate.target.planless:
+        return [*src, *gate.target.source_args()]
+    return src
+
+
+def _owed_on(gate: Gate, tree: OpsTree, lo: LoadedOp) -> list[str]:
+    """The harnesses the rows *lo* names still owe, outside the walks the PR head and the
+    artifact pin carry: each needs its own record (R11)."""
     from fr.acceptance.fold import effective
     from fr.acceptance.model import AcceptanceError
-    from fr.acceptance.walks import row_walked
-    from fr.ops.holds import row_reason
-    from fr.settings import SettingsError, disabled
+    from fr.acceptance.walks import owed_harnesses
+    from fr.ops.holds import run_ops, stale_walks
+    from fr.ops.load import OpsLoadError
+    from fr.settings import SettingsError
 
-    named = sorted({rid for lo in pre for rid in lo.op.rows})
-    if not named or disabled(tree.path, "acceptance"):
+    if not lo.op.rows:
         return []
     try:
         rows = {r.id: r for r in effective(tree.path).matrix.rows}
-    except (AcceptanceError, SettingsError) as exc:
+        loaded = run_ops(tree.path, gate.target.run, None)
+    except (AcceptanceError, OpsLoadError, SettingsError, OSError) as exc:
         raise StageFailed(f"the acceptance rows cannot be read: {exc}", code=2) from exc
     carried = ops_placement.exclusions(gate, tree).walks
+    pre = [x for x in (loaded[0] if loaded else ()) if x.op.phase == "pre-merge"]
+    excluded = _excluded(gate, tree)
     out: list[str] = []
-    for rid in named:
-        ops = ", ".join(lo.op.id for lo in pre if rid in lo.op.rows)
+    for rid in lo.op.rows:
         row = rows.get(rid)
-        if row is None:
-            out.append(f"row {rid} (named by {ops}): no such acceptance row here")
+        if row is None or not row.harnesses or loaded is None:
             continue
-        skip = set(carried.get(rid, ()))
-        if not row_walked(row, skip):
-            out.append(
-                f"row {rid} (named by {ops}): {row_reason(row, skip)}; its walk is written with "
-                f"the record that closes the last of them, or by `fr ops apply` once they are"
-            )
+        skip = set(carried.get(rid, ())) | stale_walks(
+            row, pre, loaded[1], excluded, lambda h: build_moved(gate, tree, h)
+        )  # the walks the gate does not count (`fr.ops.holds.pre_merge_row_items`)
+        walks = [w for w in row.walks if w not in skip]
+        out += [h for h in owed_harnesses(row, walks) if h not in out]
     return out
+
+
+def word_commands(gate: Gate, tree: OpsTree, lo: LoadedOp, verb: str, note: str) -> str:
+    """The full `fr ops prove|attest` commands that record *lo* (R16): one per harness its
+    rows still owe, each with `--harness` and `--model` (R11), else one."""
+    base = ["ops", verb, lo.op.id, *_op_source(gate, tree, lo), "--note", note]
+    owed = _owed_on(gate, tree, lo)
+    argvs = [[*base, "--harness", h, "--model", "<model>"] for h in owed] or [base]
+    return "; ".join(f"`fr {shlex.join(gate.exec_args(*argv))}`" for argv in argvs)
+
+
+def _walk_fix(gate: Gate, tree: OpsTree, lo: LoadedOp) -> str:
+    """What records a walk of a row *lo* names: its proof or attestation, or its check."""
+    if lo.op.is_proof:
+        return word_commands(gate, tree, lo, "prove", "<what proved it>")
+    if lo.op.check is None:
+        return word_commands(gate, tree, lo, "attest", "<what you did>")
+    argv = gate.exec_args("ops", "apply", lo.op.id, *_op_source(gate, tree, lo), "--yes",
+                          "--again")  # fmt: skip
+    return f"its check, recorded again: `fr {shlex.join(argv)}`"
 
 
 def _warn_uncovered(gate: Gate, tree: OpsTree) -> None:

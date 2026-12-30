@@ -365,6 +365,10 @@ class FakeHost:
         self.calls.append((["clean-succession", verified, head], False))
         return head in self.successors.get(verified, ())
 
+    def pr_succession(self, verified: str, head: str) -> bool:
+        self.calls.append((["pr-succession", verified, head], False))
+        return head in self.successors.get(verified, ())
+
     def fetch(self, ref: str, *, strict: bool = False) -> None:
         self.calls.append((["fetch", ref], False))
         if strict and self.fetch_error:

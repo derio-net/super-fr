@@ -352,6 +352,15 @@ class HostCheckout:
         except GitError:
             return False
 
+    def pr_succession(self, verified: str, head: str) -> bool:
+        from fr.triage.gitseam import Checkout, GitError
+
+        try:
+            checkout = Checkout.at(self.primary)
+            return checkout.clean_succession(verified, head, base=checkout.default_ref)
+        except GitError:
+            return False
+
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         from fr.git import GitUnavailableError
         from fr.ops.gate import StageFailed

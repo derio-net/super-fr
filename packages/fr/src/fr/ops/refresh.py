@@ -429,10 +429,11 @@ def refresh_pre(gate: Gate, tree: OpsTree) -> None:
     unit goes back to stage 1, as the post-merge unit's refresh does (`_update_artifact`).
     Declining stops it; nothing changed says nothing. Under `repo` the pre-merge ops are a file
     of the PR, so they move only with its head, and stage 2 asks for the workspace to be cut
-    again from the new one: nothing is compared here."""
+    again from the new one: nothing is compared here. A planless debug run's ops are its
+    declaration, pinned by digest (`fr.ops.source`), so nothing moves them here either."""
     from fr.ops.placement import artifact_checkout
 
-    if (co := artifact_checkout(gate)) is None:
+    if gate.target.planless or (co := artifact_checkout(gate)) is None:
         return
 
     def back_to_stage_1(d: Drift) -> int | None:

@@ -178,6 +178,8 @@ def test_the_dod_ops_pre_group_lists_the_rows(rows_root: Path) -> None:
     _set_row(rows_root, status="walked")
     assert group()["row r1 (ops-pre)"] is False
     _set_row(rows_root, walks=[WALK])
+    assert group()["row r1 (ops-pre)"] is False  # no op entry backs the walk (p2-r3)
+    _proof(rows_root)
     assert group()["row r1 (ops-pre)"] is True
 
 
@@ -216,3 +218,172 @@ def test_the_gate_applies_a_closed_op_that_names_rows_again_for_its_walk(
     host.fr = fr  # type: ignore[method-assign]
     gate_mod.apply_phase(gate, "pre-merge")
     assert applied == ["walk-r1"]
+
+
+# --- review p2-r2, p2-r3, p2-r5 to p2-r8, p2-r11, p2-r12 -----------------------------------
+
+
+def test_a_walk_whose_proof_is_from_another_build_does_not_count(rows_root: Path) -> None:
+    """p2-r3: h2 walked on an old build, h1 proved again on this one: no pass."""
+    _set_row(rows_root, harnesses=["h1", "h2"])
+    _proof(rows_root, head=OTHER)  # op-walk-r1-1
+    _proof(rows_root)  # op-walk-r1-2
+    _set_row(rows_root, walks=[
+        {**WALK, "harness": "h2", "evidence": "ops: walk-r1 (op-walk-r1-1)"},
+        {**WALK, "harness": "h1", "evidence": "ops: walk-r1 (op-walk-r1-2)"},
+    ])  # fmt: skip
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    result = run(gate, "ops-pre")
+    assert result.failed == 2 and "h2" in result.why, result.why
+    assert "--harness h2 --model" in result.why  # p2-r11: the command per owed harness
+    assert "--harness h1" not in result.why
+
+
+def test_the_dod_drops_a_walk_whose_entry_a_later_open_record_took_back(rows_root: Path) -> None:
+    from fr.run.dod import definition_of_done
+
+    _proof(rows_root)
+    _set_row(rows_root, walks=[WALK])
+    record_op(rows_root, "p", op="walk-r1", result="open", phase="pre-merge", reason="redo")
+    (pre,) = [g for g in definition_of_done(rows_root, _state()).groups if g.name == "gate:ops-pre"]
+    assert {i.what: i.discharged for i in pre.items}["row r1 (ops-pre)"] is False
+
+
+def test_an_all_na_row_names_rows_without_op(rows_root: Path) -> None:
+    (rows_root / PLAN / "ops.yaml").write_text(OPS.replace(
+        "check: proof, rows: [r1]}", "check: 'false', na_if: 'true', rows: [r1]}"))  # fmt: skip
+    record_op(rows_root, "p", op="walk-r1", result="na", phase="pre-merge")
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    host.live["walk-r1"] = "N/A"
+    result = run(gate, "ops-pre")
+    assert result.failed == 2 and "rows_without_op: {r1: <reason>}" in result.why, result.why
+
+
+def test_a_record_with_no_head_says_so_not_that_the_op_moved(rows_root: Path) -> None:
+    record_op(rows_root, "p", op="walk-r1", result="proof", phase="pre-merge",
+              attested_by="operator")  # fmt: skip
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    host.live["walk-r1"] = "OPEN"
+    host.how = {}
+    result = run(gate, "ops-pre")
+    assert "recorded before fr bound it" in result.why and "the op moved" not in result.why
+
+
+def test_a_checked_op_whose_record_the_pr_head_carries_is_applied_again(rows_root: Path) -> None:
+    """p2-r7: the stage asks for a new entry, so a new walk can count."""
+    (rows_root / PLAN / "ops.yaml").write_text(OPS.replace("check: proof", "check: 'true'"))
+    record_op(rows_root, "p", op="walk-r1", result="done", phase="pre-merge")
+    gate, host, tree, forge, prompt, said = _gate(rows_root, up=True)
+    tree.snapshot_head()  # the PR carries that record
+    host.live = {"walk-r1": "DONE", "post": "OPEN"}
+    applies = []
+    real = host.fr
+
+    def fr(args, *, terminal=False):  # type: ignore[no-untyped-def]
+        if "apply" in args:
+            applies.append(list(args))
+        return real(args, terminal=terminal)
+
+    host.fr = fr  # type: ignore[method-assign]
+    gate_mod.apply_phase(gate, "pre-merge")
+    (argv,) = applies
+    assert "--again" in argv and argv[argv.index("--run") + 1] == "run-1", argv
+
+
+def test_stage_1_clears_the_pre_merge_ops_it_closed_from_the_reopened(rows_root: Path) -> None:
+    """p2-r6: a second refresh must not exclude a proof made after the first reopened it."""
+    _proof(rows_root)
+    gate, host, tree, forge, prompt, said = _gate(rows_root, up=True)
+    host.live = {"walk-r1": "DONE", "post": "OPEN"}
+    host.how = {"walk-r1": "proof"}
+    gate.state.set_reopened({"walk-r1", "post"}, {"op-walk-r1-1"})
+    gate_mod.stage_1(gate)
+    assert gate.state.reopened()[0] == frozenset({"post"})
+
+
+def test_the_real_host_keeps_a_proof_over_a_clean_merge_of_main(tmp_path: Path) -> None:
+    """p2-r2, with real git: on an open PR a clean merge of the default branch keeps the
+    diff; a commit that changes a file does not."""
+    from fr.commands.ops_gate_cmd import HostCheckout
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+    git(root, "checkout", "-q", "-b", "feat/x")
+    (root / "a.txt").write_text("a\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "pr")
+    proved = git(root, "rev-parse", "HEAD").strip()
+    git(root, "checkout", "-q", "main")
+    (root / "m.txt").write_text("m\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "main moves")
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", "feat/x")
+    git(root, "fetch", "-q", "origin")
+    git(root, "merge", "-q", "--no-edit", "origin/main")
+    merged = git(root, "rev-parse", "HEAD").strip()
+    host = HostCheckout(root)
+    assert host.pr_succession(proved, merged)
+    (root / "a.txt").write_text("changed\n")
+    git(root, "commit", "-qam", "code moves")
+    assert not host.pr_succession(proved, git(root, "rev-parse", "HEAD").strip())
+
+
+def test_a_workspace_left_on_an_older_head_is_brought_to_the_new_one(
+    rows_root: Path, tmp_path: Path
+) -> None:
+    """p2-r5, with real git: the evidence commit is kept and a proof binds to the new head;
+    where the merge cannot go through, the printed command, run as printed, does it."""
+    import re
+    import shlex
+    import subprocess
+
+    from fr.ops.binding import pr_head
+    from fr.ops.gate import StageFailed
+
+    from tests.unit.settings_repo import git, make_repo
+
+    class Tree:
+        def __init__(self, path: Path) -> None:
+            self.path = path
+
+        def head(self) -> str:
+            return git(self.path, "rev-parse", "HEAD").strip()
+
+        def is_ancestor(self, sha: str) -> bool:
+            done = subprocess.run(["git", "-C", str(self.path), "merge-base", "--is-ancestor",
+                                   sha, "HEAD"], check=False)  # fmt: skip
+            return done.returncode == 0
+
+        def merge_commit(self, sha: str, message: str) -> str:
+            git(self.path, "merge", "-q", "--no-edit", "-m", message, sha)
+            return self.head()
+
+    (tmp_path / "r").mkdir()
+    root = make_repo(tmp_path / "r")
+    git(root, "checkout", "-q", "-b", "feat/x")
+    (root / "a.txt").write_text("1\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "h1")
+    git(root, "checkout", "-q", "-b", "chore/ops-p")
+    (root / "evidence.md").write_text("proof\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "evidence")
+    git(root, "checkout", "-q", "feat/x")
+    (root / "a.txt").write_text("2\n")
+    git(root, "commit", "-qam", "h2")
+    h2 = git(root, "rev-parse", "HEAD").strip()
+    git(root, "push", "-q", "origin", "feat/x")
+    git(root, "checkout", "-q", "chore/ops-p")
+    gate, *_ = _gate(rows_root)
+    (root / "a.txt").write_text("uncommitted\n")  # the merge cannot go through
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._hold_head(gate, Tree(root), h2)  # type: ignore[arg-type]
+    (command,) = re.findall(r"`(git -C \S+ merge --no-edit \S+)`", caught.value.why)
+    git(root, "stash", "-q")  # "commit or stash what is uncommitted there"
+    subprocess.run(shlex.split(command), check=True, capture_output=True)
+    assert pr_head(root, "feat/x") == h2 and (root / "evidence.md").exists()
+    git(root, "reset", "-q", "--hard", "HEAD~1")  # back on h1 + evidence
+    gate_mod._hold_head(gate, Tree(root), h2)  # type: ignore[arg-type]
+    assert pr_head(root, "feat/x") == h2 and (root / "evidence.md").exists()
