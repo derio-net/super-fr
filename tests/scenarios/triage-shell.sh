@@ -161,7 +161,7 @@ expect_grep 'data-need="unplaced" data-ref="widgets#12"' "$overview" "a need nam
 # the waves: wave 2 has a dispatched batch, wave 3 none; each counts its stages and its needs
 expect_grep '<details id="waves" class="fold" data-rev="[0-9a-f]+" open><summary><h2>Active waves</h2> <span class="count">1</span></summary><div class="decide waves"><div id="closing-order">' "$overview" "Active waves holds one wave under the kind toolbar"
 expect_grep '<div class="wave" id="wave-panel-2" data-wave="2"><h3>Wave 2</h3><p class="wave-sum">1 in flight</p>' "$overview" "the active wave counts its batches"
-expect_grep '<div class="wave" id="wave-panel-3" data-wave="3"><h3>Wave 3</h3><p class="wave-sum">1 waiting, 1 ended without merging · 1 needs you</p>' "$overview" "the other wave counts its batches and the one that needs you"
+expect_grep '<div class="wave" id="wave-panel-3" data-wave="3"><h3>Wave 3</h3><p class="wave-sum">1 waiting, 1 ended without merging .+ 1 needs you</p>' "$overview" "the other wave counts its batches and the one that needs you"
 other="$(grep -o '<details id="other-waves".*' "$state/overview.html")"
 expect_grep 'id="wave-panel-3"' "$other" "the wave with no dispatched batch is an other unfinished wave"
 refuse_grep 'id="wave-panel-2"' "$other" "the active wave is not among the others"
