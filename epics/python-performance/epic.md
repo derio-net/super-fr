@@ -58,6 +58,7 @@ and drop the proposed optimization rather than introducing machinery.
 ## Decisions
 | ID | Decision | Journal |
 |----|----------|---------|
+| D1 | Require a repeatable end-to-end speedup or a regression test proving that total work grows more slowly across increasing input sizes. Report which was demonstrated. In both cases show before/after command timings, equivalent results and failures, and no material regression on small inputs or in peak memory. | speedup-or-scaling |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -72,7 +73,6 @@ and drop the proposed optimization rather than introducing machinery.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q1 | What evidence should justify shipping a performance change: a repeatable end-to-end speedup, or also a proven reduction in how work grows when timing is noisy? | S1, S2, S3, S4, S5, S6 |
 | Q2 | Should new reuse stop at a single read operation, or may a measured repeat-call bottleneck justify retaining immutable derived data across invocations? | S6 |
 | Q3 | Should this epic own the full reader policy in #1286, or only the measured hot readers, leaving the wider migration with that issue? | S5 |
 
