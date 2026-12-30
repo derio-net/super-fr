@@ -302,3 +302,95 @@ def test_a_stealth_workspace_is_refused_before_anything_is_read(
     (rig.root / ".fr-isolation").write_text(marker % rig.root)
     monkeypatch.setattr("fr.settings.load_settings", _unread)
     _refused(rig, "stealth placement")
+
+
+def test_a_changed_debug_declaration_publishes_again_once_reviewed_through_the_printed_reshape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R20, through the CLI on a real fix: deliver, publish, change the declaration (refused,
+    naming the reshape), run the printed reshape, declare, review and deliver again, publish.
+    One step is stated by hand: the shape's deliver here emits no PR (a real one needs a live PR
+    body), so the PR it opened is written into the cursor's deliver step after each delivery."""
+    import yaml
+    from fr.artifacts.layout import layout_for, repo_rel
+    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
+    from fr.run import units
+    from fr.run.followup import declaration_path
+    from fr.run.model import load_run_state
+
+    from tests.unit.test_run_cli import _brief_of
+    from tests.unit.test_solo_debug import _PLAIN_DELIVER, _delivering
+
+    op = {"id": "enable", "phase": "pre-merge", "summary": "Enable the flag", "check": "proof"}
+    declared = {"schema_version": 2, "ops": [op]}
+    root, cli = _delivering(tmp_path, monkeypatch, declared, shape=_PLAIN_DELIVER)
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "init", "-q", "--bare", str(origin))
+    git(root, "remote", "add", "origin", f"file://localhost{origin}")
+    seed = git(root, "rev-list", "--max-parents=0", "HEAD").strip()
+    git(root, "push", "-q", "origin", f"{seed}:refs/heads/main")
+    git(root, "fetch", "-q", "origin")
+    git(root, "remote", "set-head", "origin", "main")
+    forge = FakeForge(queue_lands=False)
+    monkeypatch.setattr("fr.commands.ops_cmd._publish_forge", lambda _root: forge)
+    monkeypatch.setattr("fr.verification.labels.client_for", lambda _root: forge)
+
+    def ok(*args: str) -> str:
+        done = cli(*args)
+        assert done.exit_code == 0, (done.output, done.exception)
+        return str(done.output)
+
+    def deliver(issued: str) -> None:
+        git(root, "push", "-q", "-u", "origin", "HEAD:refs/heads/b")  # fr pushes its cursor
+        ok("run", "resolve", "r", "--step", "deliver", "--ticket", issued, "--state", "done")
+        state = load_run_state(root, "r")
+        record = state.steps["deliver"].model_copy(update={"emitted": {"pr": URL}})
+        state.steps["deliver"] = record  # by hand: see the docstring
+        save_run_state(root, state)
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "chore(fr): delivered")
+        git(root, "push", "-q", "-u", "origin", "HEAD:refs/heads/b")
+        forge.pr.update(head_oid=git(root, "rev-parse", "HEAD").strip(), head_ref="b")
+
+    deliver(
+        units.open_attempt(load_run_state(root, "r").steps["deliver"], "step/deliver").ticket.id
+    )
+    first = cli("ops", "publish", "--run", "r")
+    assert first.exit_code == 0, first.output
+    published = [o for c in forge.comments if (o := parse_owed(c["body"]))]
+    path = declaration_path(layout_for(root), "r")
+    path.write_text(path.read_text().replace("Enable the flag", "Enable both flags"))
+    git(root, "commit", "-qam", "chore(fr): the declaration changed")
+    git(root, "push", "-q", "origin", "HEAD:refs/heads/b")
+    forge.calls.clear()
+
+    refused = cli("ops", "publish", "--run", "r")
+
+    assert refused.exit_code == 2 and "nothing written" in refused.output, refused.output
+    assert not [c for c in forge.calls if c[0] in WRITES]
+    (printed,) = re.findall(r"`(fr run reshape r --reopen-debug --yes)`", refused.output)
+    # the reshape asks the forge whether the fix merged: its PR #5 is open
+    open_pr = [{"number": 5, "state": "OPEN", "headRefName": "b", "isCrossRepository": False}]
+    monkeypatch.setattr(forge, "list_prs_by_head", lambda repo, branch: open_pr, raising=False)
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _root: forge)
+    ok(*shlex.split(printed)[1:])
+    changed = {**declared, "ops": [{**op, "summary": "Enable both flags"}]}
+    entry = {"kind": "review", "id": "d-review-2", "title": "review", "body": "no findings"}
+    for step, fields in (
+        ("debug", {"emitted": {"debug": repo_rel("journal-debug", "bug")}, "followup": changed}),
+        ("review", {"journal": [entry],
+                    "evidence": {"review": "d-review-2", "reviewer": "another"}}),
+    ):  # fmt: skip
+        ticket = _brief_of(ok("run", "advance", "r"))["unit"]["ticket"]
+        record = record_path(root, "r", step)
+        record.parent.mkdir(parents=True, exist_ok=True)
+        head = dict(schema_version=RECORD_SCHEMA_VERSION, run="r", step=step, outcome="done")
+        record.write_text(yaml.safe_dump({**head, "ticket": ticket, **fields}))
+        ok("run", "resolve", "r", "--step", step, "--record", str(record), "--no-advance")
+    deliver(_brief_of(ok("run", "advance", "r"))["unit"]["ticket"])
+
+    again = cli("ops", "publish", "--run", "r")
+
+    assert again.exit_code == 0, again.output
+    (now,) = [o for c in forge.comments if (o := parse_owed(c["body"]))]
+    assert published and now.digest != published[0].digest

@@ -152,8 +152,8 @@ URL = "https://github.com/derio-net/fixture/pull/5"
 
 
 class Forge:
-    def __init__(self, head):
-        self.pr = {"state": "OPEN", "head_oid": head, "head_ref": "feat/x", "base_ref": "main",
+    def __init__(self, head, branch="feat/x"):
+        self.pr = {"state": "OPEN", "head_oid": head, "head_ref": branch, "base_ref": "main",
                    "labels": [], "comments": [], "events": []}
         self.calls = []
 
@@ -421,11 +421,8 @@ code, out = gate()
 assert code != 0 and "ops prove walk-live" in out, out
 assert "the build moved, the op did not" in out, out
 prove(out)
-code, out = gate()
-if code != 0:  # stage 1's record from the old head stands until the workspace is cut again
-    recut(out)
-    code, out = gate()
-assert code == 0 and "ops prove" not in out and "gate:ops-pre-passed" in forge.pr["labels"], out
+code, out = gate()  # one re-cut settles it: stage 2 judges the head stage 1 finished on
+assert code == 0 and "ops prove" not in out and released(forge) == forge.pr["head_oid"], out
 
 # R15: a clean merge of the default branch keeps the diff, and so the proof
 (primary / "other.txt").write_text("another feature\n")
@@ -450,5 +447,166 @@ out="$("$py" "$work/quiet.py" "$primary" "$wt" "$frwt" "$feature" "$run" 2>&1)" 
 expect_grep '^quiet: ok$' "$out" "part one ran to its end"
 expect_grep 'labels added: gate:ops-pre' "$out" "fr ops publish names the hold it added"
 expect_grep 'labels removed: gate:ops-pre-passed' "$out" "fr ops publish names the pass it took off"
+
+# === part two: repo =======================================================================
+# The ops are a file of the PR: changing one moves the PR head, and the run's cursor, spec,
+# plan and row are on the feature branch.
+ORIGIN2="$work/derio-net/walk.git"
+git init -q --bare -b main "$ORIGIN2" || fail "bare origin of part two"
+git clone -q "file://localhost$ORIGIN2" "$work/walk" 2>/dev/null || fail "clone of part two"
+cd "$work/walk" || fail "cd part two"
+mkdir -p .fr scripts
+printf '%s' "$PROFILES" > .fr/profiles.yaml
+printf 'exit 0\n' > scripts/validate-plans.sh && chmod +x scripts/validate-plans.sh
+echo seed > README.md
+git add -A && git commit -qm seed && git push -q -u origin main || fail "seed part two"
+git remote set-head origin main >/dev/null || fail "origin/HEAD of part two"
+primary2="$PWD"
+run_fr out isolation up --branch feat/walk
+require_exit 0 "$out"
+wt2="$HOME/.cache/fr/worktrees/walk/feat__walk"
+[ -d "$wt2" ] || fail "no feature workspace for part two: $out"
+cd "$wt2" || fail "cd $wt2"
+"$py" - "$wt2" <<'PY' || fail "could not write part two's spec, row, plan and run"
+import sys
+from pathlib import Path
+
+import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.plan_ops import PhaseSpec, create
+from fr.run.model import RunState, StepRecord, save_run_state
+
+root = Path(sys.argv[1])
+spec = f"{ARTIFACT_ROOT}/specs/2026-12-01-walk-design.md"
+plan = f"{ARTIFACT_ROOT}/plans/2026-12-01-walk"
+(root / spec).parent.mkdir(parents=True, exist_ok=True)
+(root / spec).write_text(
+    "# Walk\n\n## Requirements\n\n| ID | Requirement |\n|----|-------------|\n"
+    "| R1 | It walks. |\n\n## Verification\n\nstrategy: candidate\n"
+    "- live: prerelease — only a real session shows it\n"
+)
+fragment = root / "docs/acceptance/features/2026-12-01-walk.yaml"
+fragment.parent.mkdir(parents=True, exist_ok=True)
+fragment.write_text(yaml.safe_dump({
+    "schema_version": 2, "feature": "2026-12-01-walk", "repo": "derio-net/walk",
+    "rows": [{"id": "live", "capability": "c", "acceptance": "it walks",
+              "origin": ["spec:2026-12-01-walk#R1"], "status": "walk-owed",
+              "verify": "prerelease"}]}, sort_keys=False))
+create(repo_root=root, slug="2026-12-01-walk", spec=spec, target_repo="derio-net/walk",
+       fr_version=">=6.0.0rc3,<99.0.0", prose="# walk\n",
+       phases=[PhaseSpec(number=1, title="One", tag="agentic", tasks=(
+           {"number": 1, "title": "t", "steps": [{"id": "P1.T1.S1", "text": "s"}]},))])
+(root / plan / "ops.yaml").write_text(
+    "schema_version: 4\nops:\n"
+    "  - {id: walk-live, summary: Walk it, phase: pre-merge, check: proof, rows: [live]}\n"
+)
+save_run_state(root, RunState(
+    run="r1", workflow="fr-goal@2", branch="feat/walk", started="2026-12-01T00:00:00+00:00",
+    cursor="deliver",
+    steps={"design": StepRecord(state="done", emitted={"spec": spec}),
+           "plan": StepRecord(state="done", emitted={"plan": plan}),
+           "deliver": StepRecord(state="done",
+                                 emitted={"pr": "https://github.com/derio-net/walk/pull/5"})}))
+PY
+echo walk > app.txt
+git add -A && git commit -qm "feat: walk" && git push -q -u origin feat/walk || fail "push feat/walk"
+cd "$primary2" || fail "cd $primary2"
+
+cat > "$work/repo.py" <<'PY'
+import os, re, sys
+from pathlib import Path
+
+sys.path.insert(0, os.environ["WORK"])
+from drive import Forge, git, held, in_process, printed, released, step, wire
+
+primary, ws = Path(sys.argv[1]), Path(sys.argv[2])
+forge = Forge(git(ws, "rev-parse", "HEAD"), "feat/walk")
+wire(forge, "derio-net/walk")
+ops = next(ws.glob("**/plans/2026-12-01-walk/ops.yaml"))
+
+
+def gate():
+    return step("fr ops gate", ws, "ops", "gate", "--run", "r1", "--yes", "--gate", "ops-pre")
+
+
+def prove(out):
+    argv = printed(out, r"`(fr isolation exec [^`]* -- fr ops prove walk-live [^`]*)`")
+    argv = [a if a != "<what proved it>" else "walked it" for a in argv]
+    code, said = in_process(argv, primary, terminal=True)
+    assert code == 0, said
+
+
+def recut(out):
+    (down,) = set(re.findall(r"`fr (isolation down [^`]+)`", out))
+    code, said = in_process([*down.split(), "--force"], primary)
+    assert code == 0, said
+
+
+def push(message, files):
+    for rel, text in files.items():
+        (ws / rel).write_text(text)
+    if files:
+        git(ws, "add", "-A")
+        git(ws, "commit", "-qm", message)
+    git(ws, "push", "-q", "origin", "feat/walk")
+    forge.pr["head_oid"] = git(ws, "rev-parse", "HEAD")
+    return forge.pr["head_oid"]
+
+
+def passes_after_one_recut():
+    code, out = gate()
+    assert code != 0 and "isolation down" in out, out
+    recut(out)
+    return gate()
+
+
+from fr.run.model import load_run_state
+from fr.verification.labels import sync_exit_labels
+
+sync_exit_labels(ws, load_run_state(ws, "r1"), "https://github.com/derio-net/walk/pull/5",
+                 client=forge)
+assert held(forge) == ["ops-pre"], forge.pr["labels"]
+code, out = gate()
+assert code != 0 and "ops prove walk-live" in out, out
+prove(out)
+code, out = gate()
+assert code == 0 and released(forge) == forge.pr["head_oid"], out
+
+# an op added by a commit on the PR: the head moves, `fr ops publish` takes the pass off,
+# one re-cut, and the proof made before still counts: only fr's own files changed
+rel = ops.relative_to(ws).as_posix()
+head = push("chore(ops): one more op", {rel: ops.read_text()
+            + "  - {id: plain, summary: Turn it on, phase: pre-merge, check: 'true'}\n"})
+code, out = step("publish the added op", ws, "ops", "publish", "--run", "r1")
+assert code == 0 and "labels removed: gate:ops-pre-passed" in out, out
+code, out = passes_after_one_recut()
+assert code == 0 and "ops prove" not in out and released(forge) == head, out
+
+# a merge of the default branch that leaves the diff the same keeps the proof
+(primary / "other.txt").write_text("another feature\n")
+git(primary, "add", "other.txt")
+git(primary, "commit", "-qm", "feat: another feature")
+git(primary, "push", "-q", "origin", "main")
+git(ws, "fetch", "-q", "origin", "main")
+git(ws, "merge", "-q", "--no-edit", "origin/main")
+head = push("merge main", {})
+code, out = passes_after_one_recut()
+assert code == 0 and "ops prove" not in out and released(forge) == head, out
+
+# a change to the product code asks for the proof again
+head = push("feat: walk changed", {"app.txt": "walk, changed\n"})
+code, out = gate()
+assert code != 0, out
+recut(out)
+code, out = gate()
+assert code != 0 and "the build moved, the op did not" in out, out
+prove(out)
+code, out = gate()
+assert code == 0 and released(forge) == head, out
+print("repo: ok")
+PY
+out="$("$py" "$work/repo.py" "$primary2" "$wt2" 2>&1)" \
+  || { printf '%s\n' "$out" >&2; fail "part two (repo) failed"; }
+expect_grep '^repo: ok$' "$out" "part two ran to its end"
 
 echo "ok: ops-premerge-publish"
