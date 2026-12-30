@@ -620,3 +620,29 @@ def test_check_reads_the_specs_and_closed_records_as_often_for_one_chart_as_for_
     three = reads("b", "c")
     assert three[0] == one[0]
     assert (one[1], three[1]) == (1 + 1, 1 + 3)
+
+
+@pytest.mark.parametrize(("state", "shown"), [("OPEN", "blocking"), ("CLOSED", "satisfied")])
+def test_links_reads_a_prerequisite_through_the_forge(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, state: str, shown: str
+) -> None:
+    import json
+
+    import fr.commands.epic_cmd as epic_cmd
+
+    _fleet(repo)
+    seen: list[tuple[str, int]] = []
+
+    class Client:
+        def view_issue(self, repo_slug: str, number: int) -> dict[str, str]:
+            seen.append((repo_slug, number))
+            return {"state": state}
+
+    monkeypatch.setattr(epic_cmd, "_make_gh_client", lambda: Client())
+    monkeypatch.setattr(epic_cmd, "origin_slug", lambda root: "org/demo")
+    text = _invoke("links", "triage")
+    assert text.exit_code == 0, text.output
+    assert f"needs observe#S2 (#22) [{shown}] — Reads its observation contract." in text.stdout
+    doc = json.loads(_invoke("links", "triage", "--json").stdout)
+    assert next(k["state"] for k in doc["links"] if k["id"] == "triage#L2") == shown
+    assert set(seen) == {("org/demo", 22)}
