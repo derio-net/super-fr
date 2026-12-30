@@ -25,7 +25,9 @@
 `ci-ok` records its lane first (`record`, R12): a `ci-lane` notice annotation holding
 three tokens, `<lane> <code tree> <merge tree>`, the merge tree being git's own tree id of
 the tested commit (`git rev-parse <sha>^{tree}`). A two-token notice written before the
-2026-11-30 amendment is never trusted for `reused`.
+2026-11-30 amendment is never trusted for `reused`. Beside it, an `fr-tested-merge` notice
+holds the tested commit's full sha, which fr's delivery reads as the base CI tested (spec
+2026-12-batch-queue-delivery-evidence R11).
 
 `ci-ok` then asks `verdict` whether the needed jobs' results satisfy the lane (R17).
 
@@ -320,6 +322,9 @@ def code_tree(rev: str, cwd: Path | None) -> str | None:
 
 # R12. What `record` writes on ci-ok and a later classify reads back.
 NOTICE_TITLE = "ci-lane"
+# The merge commit a pull-request run tested, which fr reads as the tested base
+# (spec 2026-12-batch-queue-delivery-evidence R3, R11).
+TESTED_MERGE_TITLE = "fr-tested-merge"
 _TREE = re.compile(r"[0-9a-f]{64}")
 # R12 (amendment 2026-11-30): git's own tree id of the merge commit, sha-1 or sha-256.
 _GIT_TREE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -679,16 +684,18 @@ def _reused_lane(
 
 
 def record(lane: str, rev: str, cwd: Path | None) -> str:
-    """The workflow command `ci-ok` prints before its verdict (R12): a `ci-lane` notice
+    """The workflow commands `ci-ok` prints before its verdict (R12): a `ci-lane` notice
     holding `<lane> <code tree of rev> <git tree of rev>`, which GitHub attaches to the
-    ci-ok check run. A lane it does not know, or a commit git cannot read, gives a warning
-    instead: a run that recorded nothing is never trusted, so the next run takes its diff
-    lane."""
+    ci-ok check run, then an `fr-tested-merge` notice holding rev's full sha, the merge
+    commit this run tested (spec 2026-12-batch-queue-delivery-evidence R11). A lane it does
+    not know, or a commit git cannot read, gives a warning instead: a run that recorded
+    nothing is never trusted, so the next run takes its diff lane."""
     if lane not in LANES:
         return f"::warning title={NOTICE_TITLE}::no lane recorded: unknown lane {lane!r}\n"
     try:
         tree = code_tree(rev, cwd)
         merge_tree = _git_tree(rev, cwd) if tree is not None else ""
+        merge = _git(["rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"], cwd, None)
     except subprocess.CalledProcessError as exc:
         return (
             f"::warning title={NOTICE_TITLE}::no lane recorded: "
@@ -698,7 +705,10 @@ def record(lane: str, rev: str, cwd: Path | None) -> str:
         return f"::warning title={NOTICE_TITLE}::no lane recorded: git could not run: {exc}\n"
     if tree is None:
         return f"::warning title={NOTICE_TITLE}::no lane recorded: {NO_TREE}\n"
-    return f"::notice title={NOTICE_TITLE}::{lane} {tree} {merge_tree}\n"
+    return (
+        f"::notice title={NOTICE_TITLE}::{lane} {tree} {merge_tree}\n"
+        f"::notice title={TESTED_MERGE_TITLE}::{merge.decode().strip()}\n"
+    )
 
 
 def landed_run(runs_json: object, this_run: int | str, sha: str) -> int | None:

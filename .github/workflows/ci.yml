@@ -608,7 +608,8 @@ jobs:
   # Before the verdict, a pull request run that is not deferred, reused included, records
   # `<lane> <code tree> <merge tree>` as a ci-lane notice on this check run (R12). It is a workflow command, so this
   # job needs no write scope (R17); a later run's classify reads it, with `checks: read`,
-  # to trust this one.
+  # to trust this one. Beside it, an fr-tested-merge notice names the merge commit this run
+  # tested, which fr's delivery reads as the base CI tested (queue-delivery-evidence R11).
   ci-ok:
     if: always()
     needs: [classify, defer, lint, typecheck, plan, collect, test, split-check, coverage,
