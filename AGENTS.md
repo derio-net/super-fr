@@ -357,7 +357,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     them, the driver's pages through its `checkouts`. `issue_ref.parse_issue_ref` is the one parser of an issue
     reference for `fr triage admit` and `fr triage issue show`. `snapshot.py` stores/diffs the per-render
     snapshots (`render.py` reads no clock; the command passes it),
-    `components.py` holds the colour tokens, the phone gutter and the one `tabs()` component. `Judgement.kind` and
+    `components.py` holds the colour tokens, the phone gutter, the one `fold()` and the tab script authored fragments use (`[data-tabs]`). `Judgement.kind` and
     `Judgements.features` load on any schema; `check` has an `unplaced` set.
     **Timestamps:** `timestamps.py`'s `parse_aware` is the one reader of a forge or fact timestamp
     that must be timezone-aware (`None` for missing, unparseable or naive); a second function with

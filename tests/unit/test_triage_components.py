@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from fr.triage import components
@@ -19,7 +20,6 @@ from fr.triage.components import (
     Linker,
     batch_href,
     fold,
-    tabs,
     wave_href,
 )
 from fr.triage.fragments import Entry, Resolved
@@ -101,27 +101,48 @@ def test_the_batches_page_includes_the_page_css_and_script() -> None:
 # --------------------------------------------------------------- the tabs contract
 
 
-def test_tabs_markup_has_the_ids_the_hash_script_relies_on() -> None:
-    h = tabs("wave", "Waves", [("2", "Wave 2", "<p>x</p>"), ("none", "No wave", "")], 1)
-    for key in ("2", "none"):
-        assert f'id="wave-panel-{key}"' in h
-        assert f'aria-controls="wave-panel-{key}"' in h
-        assert f'id="wave-tab-{key}"' in h
-    # the default tab is the selected one and the only one in the tab order
-    assert re.search(r'id="wave-tab-none"[^>]*aria-selected="true"[^>]*tabindex="0"', h)
-    assert re.search(r'id="wave-tab-2"[^>]*aria-selected="false"[^>]*tabindex="-1"', h)
-    # with scripts off every panel shows and the tab row does not
-    assert '<div role="tablist" aria-label="Waves" hidden>' in h
-    assert h.count("hidden") == 1
+# An authored fragment's tab set, as an operator writes one for Architecture's dated pipeline
+# diagrams: no page generates tabs any more, so `TABS_SCRIPT` and `TABS_CSS` serve these.
+TAB_FRAGMENT = """<div class="tabs" data-tabs>
+<div role="tablist" aria-label="Pipeline by date" hidden>
+<button type="button" role="tab" id="pipe-tab-a" aria-controls="pipe-panel-a"
+ aria-selected="false" tabindex="-1">2026-12-01</button>
+<button type="button" role="tab" id="pipe-tab-b" aria-controls="pipe-panel-b"
+ aria-selected="true" tabindex="0">2026-12-08</button>
+<button type="button" role="tab" id="pipe-tab-c" aria-controls="pipe-panel-c"
+ aria-selected="false" tabindex="-1">2026-12-15</button>
+</div>
+<div role="tabpanel" id="pipe-panel-a" aria-labelledby="pipe-tab-a" tabindex="0">
+<h3 class="panel-label">2026-12-01</h3><p>a</p></div>
+<div role="tabpanel" id="pipe-panel-b" aria-labelledby="pipe-tab-b" tabindex="0">
+<h3 class="panel-label">2026-12-08</h3><p>b</p></div>
+<div role="tabpanel" id="pipe-panel-c" aria-labelledby="pipe-tab-c" tabindex="0">
+<h3 class="panel-label">2026-12-15</h3><p id="inner-c">c</p></div>
+</div>"""
+
+
+def _architecture_with_tabs() -> str:
+    """Architecture with `TAB_FRAGMENT` as an authored fragment, through the real splice."""
+    from fr.triage.fragments import validate_fragment
+
+    validate_fragment("pipeline.html", TAB_FRAGMENT)
+    f, jd = busy()
+    resolved = Resolved(order=[Entry("pipeline.html")], fragments={"pipeline.html": TAB_FRAGMENT})
+    return render_architecture(f, jd, subsystems=Subsystems(), measured={}, resolved=resolved)
 
 
 def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None:
     from tests.unit.triage_board_fixtures import id_ancestors
 
-    for name, page in _every_page().items():
+    pages = {**_every_page(), "architecture-with-tabs": _architecture_with_tabs()}
+    found = 0
+    for name, page in pages.items():
+        assert TABS_SCRIPT in page, name  # every page runs the script an authored set needs
         ids = id_ancestors(page)
         for target in re.findall(r'role="tab"[^>]*aria-controls="([^"]+)"', page):
             assert target in ids, (name, target)
+            found += 1
+    assert found == 3, "the authored tab set is the only one, and every tab was checked"
     overview = _every_page()["overview"]
     ids = id_ancestors(overview)
     assert "wave-panel-1" in ids and '<div class="tabs" data-tabs>' not in overview
@@ -130,6 +151,154 @@ def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None
     assert links
     for href in links:
         assert href in ids, href
+
+
+def _tree(html_text: str) -> list[Any]:
+    """*html_text* as nested `[tag, attrs, children]`, text dropped: what the node DOM below
+    is built from, so the script runs over the fixture's own markup."""
+    from html.parser import HTMLParser
+
+    root: list[Any] = ["body", {}, []]
+    stack = [root]
+
+    class P(HTMLParser):
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            node: list[Any] = [tag, {k: v or "" for k, v in attrs}, []]
+            stack[-1][2].append(node)
+            stack.append(node)
+
+        def handle_endtag(self, tag: str) -> None:
+            while len(stack) > 1 and stack.pop()[0] != tag:
+                pass
+
+    P().feed(html_text)
+    return root
+
+
+# A small DOM for `TABS_SCRIPT`: elements with attributes, `hidden`, class lists, focus and
+# listeners, selectors of the forms the script uses (`[attr]`, `[attr="v"]`), a document, a
+# window and a location. `load(hash)` runs the script once, as a page load does.
+TABS_HARNESS = """
+const vm = require("vm");
+const assert = require("assert");
+const SCRIPT = %s;
+const TREE = %s;
+let focused = null;
+class El {
+  constructor(tag, attrs, kids) {
+    this.tagName = tag.toUpperCase(); this.attrs = Object.assign({}, attrs);
+    this.id = this.attrs.id || ""; this.hidden = "hidden" in this.attrs;
+    this.children = []; this.parentElement = null; this.on = {};
+    const cls = new Set((this.attrs.class || "").split(" ").filter(Boolean));
+    this.classList = { add: (c) => cls.add(c), contains: (c) => cls.has(c) };
+    kids.forEach((k) => { const e = new El(k[0], k[1], k[2]); e.parentElement = this;
+      this.children.push(e); });
+  }
+  getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
+  setAttribute(n, v) { this.attrs[n] = String(v); }
+  addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
+  fire(t, e) { (this.on[t] || []).forEach((f) => f(e)); return e; }
+  focus() { focused = this; }
+  all() { return this.children.reduce((acc, c) => acc.concat([c], c.all()), []); }
+  matches(sel) {
+    const m = /^\\[([\\w-]+)(?:="([^"]*)")?\\]$/.exec(sel);
+    return !!m && m[1] in this.attrs && (m[2] === undefined || this.attrs[m[1]] === m[2]);
+  }
+  querySelectorAll(sel) { return this.all().filter((e) => e.matches(sel)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  contains(x) { for (let n = x; n; n = n.parentElement) { if (n === this) { return true; } }
+    return false; }
+  closest() { return null; }
+}
+function load(hash) {
+  const body = new El(TREE[0], TREE[1], TREE[2]);
+  const on = { click: [], hashchange: [] };
+  const location = { hash: hash || "", pathname: "/architecture.html" };
+  const document = {
+    querySelectorAll: (s) => body.querySelectorAll(s),
+    getElementById: (id) => body.all().find((e) => e.id === id) || null,
+    addEventListener: (t, f) => on[t].push(f),
+  };
+  vm.runInNewContext(SCRIPT, { document: document, location: location, Array: Array,
+    decodeURIComponent: decodeURIComponent,
+    window: { addEventListener: (t, f) => on[t].push(f) } });
+  const get = (id) => document.getElementById(id);
+  return {
+    get: get,
+    selected: () => ["a", "b", "c"].filter((k) =>
+      get("pipe-tab-" + k).getAttribute("aria-selected") === "true"),
+    shown: () => ["a", "b", "c"].filter((k) => !get("pipe-panel-" + k).hidden),
+    order: () => ["a", "b", "c"].map((k) => get("pipe-tab-" + k).getAttribute("tabindex")),
+    key: (k, name) => get("pipe-tab-" + k).fire("keydown",
+      { key: name, prevented: false, preventDefault() { this.prevented = true; } }),
+    go: (h) => { location.hash = h; on.hashchange.forEach((f) => f()); },
+  };
+}
+"""
+
+
+def _tabs_node(scenario: str) -> None:
+    import json
+    import os
+    import shutil
+    import subprocess
+
+    if shutil.which("node") is None and not os.environ.get("CI"):
+        pytest.skip("node is not installed (CI always runs it: a missing node there fails)")
+    tree = json.dumps(_tree(TAB_FRAGMENT))
+    program = TABS_HARNESS % (json.dumps(TABS_SCRIPT), tree) + scenario
+    done = subprocess.run(
+        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_tab_script_shows_the_row_and_only_the_selected_panel() -> None:
+    """With the script the tab row shows, the set is marked live (`js`: its CSS then hides each
+    panel's own heading visually), only the selected panel shows, and only its tab is in the
+    tab order. With no script the markup shows every panel and hides the row."""
+    _tabs_node("""
+const p = load("");
+assert.strictEqual(p.get("pipe-tab-a").parentElement.hidden, false);
+assert.ok(p.get("pipe-panel-a").parentElement.classList.contains("js"));
+assert.deepStrictEqual(p.selected(), ["b"]);
+assert.deepStrictEqual(p.shown(), ["b"]);
+assert.deepStrictEqual(p.order(), ["-1", "0", "-1"]);
+""")
+
+
+def test_the_tab_script_moves_with_the_arrows_home_and_end_and_a_click() -> None:
+    _tabs_node("""
+const p = load("");
+let e = p.key("b", "ArrowRight");
+assert.ok(e.prevented);
+assert.deepStrictEqual([p.selected(), p.shown()], [["c"], ["c"]]);
+assert.strictEqual(focused, p.get("pipe-tab-c"));
+p.key("c", "ArrowRight");  // wraps to the first
+assert.deepStrictEqual(p.selected(), ["a"]);
+p.key("a", "ArrowLeft");   // wraps to the last
+assert.deepStrictEqual(p.selected(), ["c"]);
+p.key("c", "Home");
+assert.deepStrictEqual([p.selected(), p.shown()], [["a"], ["a"]]);
+p.key("a", "End");
+assert.deepStrictEqual([p.selected(), p.order()], [["c"], ["-1", "-1", "0"]]);
+e = p.key("c", "x");       // any other key does nothing
+assert.ok(!e.prevented);
+assert.deepStrictEqual(p.selected(), ["c"]);
+p.get("pipe-tab-b").fire("click", {});
+assert.deepStrictEqual([p.selected(), p.shown()], [["b"], ["b"]]);
+""")
+
+
+def test_a_hash_naming_a_panel_or_an_element_in_one_selects_its_tab() -> None:
+    _tabs_node("""
+let p = load("#inner-c");
+assert.deepStrictEqual([p.selected(), p.shown()], [["c"], ["c"]]);
+p.go("#pipe-panel-a");
+assert.deepStrictEqual([p.selected(), p.shown()], [["a"], ["a"]]);
+p.go("#nothing-here");     // a hash naming nothing changes nothing
+assert.deepStrictEqual(p.selected(), ["a"]);
+""")
 
 
 def test_the_fold_targets_a_hash_can_reach_sit_inside_their_details() -> None:

@@ -5,11 +5,11 @@
   drift. `fr.triage.shell` builds every page's document on them.
 - **`fold()`**, the one section fold, and `FOLD_SCRIPT`, which keeps each fold the reader
   opened or closed that way and marks a closed one whose items changed.
-- **`tabs()`**, one tab component: a `tablist` of buttons with roving `tabindex`, one
-  `tabpanel` each, panels toggled with the `hidden` attribute by `TABS_SCRIPT`. The
-  markup is complete with scripts off: no panel carries `hidden` and the tab row is
-  itself `hidden`, so every pane shows; the script hides all but the selected one and
-  reveals the row. The board uses it for waves and the architecture page reuses it.
+- **`TABS_SCRIPT`** and **`TABS_CSS`**, for a tab set an authored fragment writes
+  (`[data-tabs]`: a `tablist` of buttons with roving `tabindex`, one `tabpanel` each). No
+  generated section uses tabs. The markup is complete with scripts off: no panel carries
+  `hidden` and the tab row is itself `hidden`, so every pane shows; the script hides all but
+  the selected one, reveals the row, and selects the tab of a panel a URL hash names.
 
 Untrusted text never reaches a script: every one is a constant.
 """
@@ -556,32 +556,6 @@ def card_tone(wave: int | None, index: int, size: int) -> str:
     return f"color-mix(in srgb, {hue}, {other} {share}%)"
 
 
-def tabs(group: str, label: str, panels: Sequence[tuple[str, str, str]], selected: int) -> str:
-    """A tab component: *panels* are `(key, tab label, panel html)`; *selected* is the
-    index shown first. *group* and the keys make the ids (`<group>-tab-<key>`), so
-    they must be slug-like; the labels are escaped here, the panel html is the
-    caller's and must already be safe."""
-    tab_html = []
-    panel_html = []
-    for i, (key, text, body) in enumerate(panels):
-        on = i == selected
-        tab_id, panel_id = f"{group}-tab-{key}", f"{group}-panel-{key}"
-        tab_html.append(
-            f'<button type="button" role="tab" id="{_esc(tab_id)}" data-key="{_esc(key)}" '
-            f'aria-controls="{_esc(panel_id)}" aria-selected="{"true" if on else "false"}" '
-            f'tabindex="{0 if on else -1}">{_esc(text)}</button>'
-        )
-        panel_html.append(
-            f'<div role="tabpanel" id="{_esc(panel_id)}" aria-labelledby="{_esc(tab_id)}" '
-            f'tabindex="0"><h3 class="panel-label">{_esc(text)}</h3>{body}</div>'
-        )
-    return (
-        f'<div class="tabs" data-tabs>'
-        f'<div role="tablist" aria-label="{_esc(label)}" hidden>{"".join(tab_html)}</div>'
-        f"{''.join(panel_html)}</div>"
-    )
-
-
 def pages_present(state_dir: Path, current: str, *also: str) -> tuple[str, ...]:
     """The keys of the pages present in *state_dir* (R9): those whose file exists there,
     plus *current* and *also*, the pages being rendered. Nothing else decides it, so every
@@ -786,9 +760,9 @@ def stamp_text(text: str) -> str:
 
 
 def wave_href(key: str, finished: bool) -> str:
-    """Where wave *key* is shown (triage-pages-ux R12): its tab on History when finished
-    (`tabs()`'s id, `<group>-panel-<key>`), else its block on Overview, `wave-panel-<key>`
-    (spec 2026-12-batch-triage-shell R15)."""
+    """Where wave *key* is shown (triage-pages-ux R12): `history-wave-panel-<key>` on History
+    when finished, else its block on Overview, `wave-panel-<key>` (spec
+    2026-12-batch-triage-shell R15)."""
     frag = urllib.parse.quote(key, safe="-_.")
     if finished:
         return f"{page('history').file}#history-wave-panel-{frag}"
