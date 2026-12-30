@@ -137,7 +137,7 @@ rows:
 )
 
 GOOD_EPIC = """---
-fr_schema: 1
+fr_schema: 2
 issue: derio-net/super-fr#1
 ---
 # Widgets, end to end
