@@ -229,9 +229,8 @@ def main(root):
             "epic not collected"
             in issues.split('data-feature="Unavailable group"', 1)[1].split("</tr>", 1)[0]
         )
-        assert (
-            "0 open" in issues.split('data-feature="Known empty group"', 1)[1].split("</tr>", 1)[0]
-        )
+        empty = issues.split('data-feature="Known empty group"', 1)[1].split("</tr>", 1)[0]
+        assert "awaiting design" in empty  # an open epic with no children
         unknown = issues.split('data-feature="Unknown state group"', 1)[1].split("</tr>", 1)[0]
         assert "payments#1306" in unknown and "0 open, 1 unknown" in unknown
         for page in (backlog, batches):
