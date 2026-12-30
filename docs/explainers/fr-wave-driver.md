@@ -80,20 +80,27 @@ branch's commit it just checked. Before the launch it records the landings for t
 clone's git configuration, and the worker's brief says to enter with
 `fr isolation up --branch <branch> --requires <sha>`, which refuses a checkout without them. On a
 remote runner (`claude-cloud`) the driver checks only origin's default branch, and the worker makes
-the same check in its own clone. `fr triage batch dispatch` makes the same proof.
+the same check in its own clone. `fr triage batch dispatch` and `fr triage batch adopt` ask the same
+rule first (merged, no `ops-post` owed, the typed obligations read, or waived) and then make the
+same proof. A prerequisite in another repository is checked in that repository's clone: give the
+driver one with `--checkout <owner/repo>=<path>`. Without one, the dependent is held, and the
+hold says to give the clone, waive the prerequisite or remove it from `after`. A command run by
+hand reads only its own clone, so it says the same, with "run the same command again" in place of
+the next pass.
 
 What it cannot prove **holds** the batch, and the hold says which prerequisite, the landing
 expected, what was found, and how to recover:
 
 | Hold | When | What to do |
 |------|------|------------|
-| `fetch-failed` | the repository or its default branch could not be fetched or named | nothing: the next pass tries again |
+| `fetch-failed` | the repository could not be fetched, its default branch could not be named, or the driver has no clone of it | nothing, the next pass tries again; if origin's default branch was renamed, the printed `git -C <clone> remote set-head origin --auto`; with no clone, `--checkout` or the printed waive or edit |
 | `landing-unread` | the forge read failed, or names no merge commit | nothing, or waive it if the forge never names one |
-| `other-base` | the pull request merged into another branch | bring that branch into the default branch, then waive it |
+| `other-base` | the pull request merged into another branch | if origin's default branch is now that branch, the printed `remote set-head`; else bring that branch into the default branch, then waive it |
 | `not-landed` | the default branch lacks the merge commit | nothing: the next pass checks again |
 | `shallow` | a shallow clone cannot answer | `git -C <clone> fetch --unshallow origin` |
 | `stale-start` | the batch's branch or workspace lacks a landing | the printed steps: fetch the default branch and merge it in |
 | `start-unread` | the workspace, the branch or its record cannot be read | what git says, at the path it names |
+| `branch-taken` | a batch never dispatched whose branch is already on origin | adopt the session working on it (`fr triage batch adopt`), or cancel the batch; nothing is deleted |
 
 A hold takes no in-flight slot and stops no other batch. Each pass checks it again, and the batch
 starts once the last landing arrives, with nothing more from you. A later move of the default
@@ -109,8 +116,12 @@ here" and is never shown as next.
 `fr triage batch waive <batch> --after <prerequisite> --reason <text>` lets a batch start without
 that prerequisite's landing. It takes only a prerequisite the batch names and that is finished
 (merged, partial, obsolete, cancelled, abandoned or left-scope), and keeps the stage it was waived
-at: if the prerequisite moves to another stage, the waiver no longer counts. It never lifts an
-`ops-post` hold. A second waiver of the same prerequisite replaces the first. The waiver is the
+at: if the prerequisite moves to another stage, the waiver no longer counts, and neither does a
+waiver older than the prerequisite's last dispatch or cancel. A prerequisite that is reopened and
+then becomes obsolete again without a dispatch keeps its waiver: nothing records that move. It
+never lifts an `ops-post` hold. `fr triage batch edit` that removes a prerequisite from `after`
+removes its waiver too, so adding it back waits for it again. When a waived prerequisite's
+landing is recorded for the branch already, the next dispatch takes it out of the record. A second waiver of the same prerequisite replaces the first. The waiver is the
 batch's `waivers` list, not an event, and the brief names the waived prerequisite.
 
 You set them with `fr triage batch create` and `fr triage batch edit` (`--wave N`,

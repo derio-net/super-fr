@@ -374,7 +374,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 20 (read 1–20): 20 adds an approval's `fragment` and `voided_by`
+     writers stamp 21 (read 1–21): 21 adds `Batch.waivers` (2026-12-batch-prerequisite-ancestry
+     R9); 20 adds an approval's `fragment` and `voided_by`
      (2026-12-batch-release-fragment-pin R6, R7); 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence
      R5: one `BaselineRecord` per merged gated PR, the commit it landed with, or the reason
      no later read can tell it, written only by `save_baselines`); 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
@@ -1219,17 +1220,26 @@ commit is not the approved one.
 
 **A dependent starts from its prerequisites' landings** (spec
 `2026-12-batch-prerequisite-ancestry`). `fr/triage/prerequisites.py` (in
-`test_triage_driver_layering.py`'s named list) proves a batch's landings: `prove` reads each
-prerequisite's merged PR (`merge_commit`, `base_ref`) and checks the fetched default branch holds
-it, then, on a local runner, the start (`fr.isolation.requires.start_of`); anything unread is a
-`Hold` (`fetch-failed`, `landing-unread`, `other-base`, `not-landed`, `shallow`, `stale-start`,
-`start-unread`), worded once by `hold_text`. `pass_gate` is `drive_pass`'s question (held before
-the cap counts), `pass_proofs` the driver's snapshot read (`WaveDriver._proofs`, a merged PR's
-answer kept for the process), `ensure_start` the dispatch's record (`requires.record`) then branch
-(`gitseam.Checkout.make_branch`), `continuing` the check of `batch replace`, the idle restart and
-the fresh recovery session, `adopt_proof` `batch adopt`'s, `board_proofs` the pages' (no fetch).
-`batch.dependency_state_at(batch, dep, stage, labels=, lifecycle=)` is the one stage-and-gate rule,
-waivers included; `meets_dependency` is gone. Judgements schema 21 adds `Batch.waivers`
+`test_triage_driver_layering.py`'s named list) proves a batch's landings: `prove(batch, batches,
+facts, Reads)` asks `dependency_gate` first (the one stage, waiver and `ops-post` rule, typed
+obligations included: `StartProof.gate`), then reads each unwaived prerequisite's merged PR
+(`merge_commit`, `base_ref`) and checks the fetched default branch holds it, then, on a local
+runner, the start (`fr.isolation.requires.start_of`); anything unread is a `Hold`
+(`fetch-failed`, `landing-unread`, `other-base`, `not-landed`, `shallow`, `stale-start`,
+`start-unread`, `branch-taken`), worded once by `hold_text`, its forge and git text cleaned
+(`redact`, `visible`) when the `Hold` is made. Only `READ_ERRORS` are caught; a repository with no
+clone raises `NoCloneError`. `Reads` carries what each caller reads through, its printed scope
+options and whether a person runs it (`COMMAND_AGAIN`) or the driver (`AGAIN`); `command_reads`
+builds a command's. `pass_gate` is `drive_pass`'s question (held before the cap counts),
+`pass_proofs` the driver's snapshot read (`WaveDriver._proofs` over `_proof_clone`, a merged PR's
+answer kept for the process and shared with its pages through `DriverVerdicts.landings`),
+`ensure_start` the dispatch's record (`requires.drop` of waived entries, `requires.record`) then
+branch (`gitseam.Checkout.make_branch`), `continuing` the check of `batch replace`, the idle
+restart and the fresh recovery session (origin's default from the clone, `known_default`: no
+`ls-remote`), `adopt_proof` `batch adopt`'s, `board_proofs` the pages' (no fetch, one view per
+merged PR per render; `queue list` asks none). `batch.dependency_state_at(batch, dep, stage,
+labels=, lifecycle=, moved=)` is the one stage-and-gate rule, waivers included (a waiver older
+than `last_moved(dep)` does not count); `meets_dependency` is gone. Judgements schema 21 adds `Batch.waivers`
 (`fr triage batch waive`, `commands/triage_waive_cmd.py`). The budgets were not raised: the pass's
 checks moved to `prerequisites.py` and `_cloud_preflight` to `triage/cloud_brief.py`.
 

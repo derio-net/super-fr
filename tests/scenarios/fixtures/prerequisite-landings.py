@@ -20,9 +20,9 @@ import re
 import shlex
 import subprocess
 import sys
-from datetime import UTC, datetime
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
