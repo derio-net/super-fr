@@ -210,7 +210,8 @@ def sync_exit_labels(
             n for n in names - have if not (keep_passed and f"{n}{PASSED_SUFFIX}" in have)
         )
         remove = frozenset(n for n in have if _is_managed(n) and n not in names)
-        gh.ensure_labels(repo, want)
+        if add:  # a definition is written on the repo, so only one the PR is about to need
+            gh.ensure_labels(repo, [d for d in want if d.name in add])
         if add or remove:
             gh.edit_pr_labels(repo, number, add=add, remove=remove)
     except UnsupportedForgeOperation as e:

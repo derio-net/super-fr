@@ -92,7 +92,8 @@ def test_an_in_sync_pr_is_not_edited(tmp_path: Path) -> None:
     root = _repo(tmp_path, "strategy: candidate")
     fake = _fake(["verification:candidate", "unrelated"])
     out = sync_exit_labels(root, _state(), URL, client=fake)
-    assert out.synced and not any(c[0] == "edit_pr_labels" for c in fake.calls)
+    written = {"edit_pr_labels", "ensure_labels"}  # the second one writes on the repo
+    assert out.synced and not any(c[0] in written for c in fake.calls)
 
 
 def test_p3_r1_the_ledger_syncs_under_tracking_none(
