@@ -70,3 +70,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_session_activity.py#test_an_unreadable_pane_leaves_its_session_unread
     why: super-fr#2352 replaced this test with the limits it now checks
+  - row: batch-card-background-wait
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_session_activity.py#test_a_failed_background_read_is_one_note_and_statuses_are_kept
+    why: super-fr#2352 replaced this test with the limits it now checks
