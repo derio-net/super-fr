@@ -300,6 +300,33 @@ def test_the_backlog_and_batches_pages_name_the_last_drivers_limits(
     )
 
 
+def test_the_pages_count_only_the_records_named_batches_as_outstanding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r6: a driver named b1 alone; b0, in flight outside the names, holds no
+    outstanding slot on the pages, so b1 is not held by the outstanding limit."""
+    from datetime import UTC, datetime
+
+    from fr.triage.drive_limits import Record, save_record
+
+    monkeypatch.setattr(triage_kanban_cmd, "local_ci_none", lambda facts: (frozenset(), []))
+    launch = {"runner": "fake", "harness": "claude", "model": "claude-opus-5-5"}
+    dispatch = {"kind": "dispatch", "at": "2026-09-18T10:00:00Z", "runner": "fake",
+                "handle": "h", "branch": "feat/batch-b0"}  # fmt: skip
+    b0 = {"id": "b0", "title": "b0", "ids": ["super-fr#333"], "wave": 1, "launch": launch,
+          "events": [dispatch]}  # fmt: skip
+    b1 = {"id": "b1", "title": "b1", "ids": ["super-fr#529"], "wave": 1, "launch": launch}
+    _state_with(tmp_path, judgements_edit=lambda d: d.update(schema=3, batches=[b0, b1]))
+    at = datetime(2026, 12, 30, 11, 0, tzinfo=UTC)
+    save_record(tmp_path, Record(at=at, max_inflight=1, max_workers=4, named=("b1",),
+                                 outstanding={}, workers={}))  # fmt: skip
+    board = CliRunner().invoke(
+        app, ["triage", "batches", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
+    )
+    assert board.exit_code == 0, board.output
+    assert "held by the outstanding limit" not in (tmp_path / "batches.html").read_text()
+
+
 def test_render_open_hands_the_file_uri_to_webbrowser_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
