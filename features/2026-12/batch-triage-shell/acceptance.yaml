@@ -348,3 +348,21 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_drive_pages.py#test_a_backlog_write_that_raises_keeps_the_snapshot_owed
     why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-backlog-issues-split
+    op: set-status
+    base: 1
+    status: ci
+    notes: super-fr#2310 renamed the test with the page; what it checks stays.
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-backlog-issues-split
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_pages_split.py#test_overview_holds_the_decisions_only
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-backlog-issues-split
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_pages_split.py#test_the_backlog_holds_the_decisions_only
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
