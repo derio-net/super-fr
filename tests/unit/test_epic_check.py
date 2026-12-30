@@ -232,8 +232,17 @@ def test_check_refuses_each_broken_reference_and_cycle(
     assert _codes(repo) == [code]
 
 
-def test_check_refuses_a_chart_that_lacks_a_child_another_chart_names(repo: Path) -> None:
-    write_epic(repo, "observe", charted(OBSERVE, "| L1 | needs | S1 | epic:demo#S2 | It. | D1 |\n"))
+@pytest.mark.parametrize(
+    "row",
+    [
+        "| L1 | needs | S1 | epic:demo#S2 | It. | D1 |\n",
+        "| L1 | needs | S1 | epic:demo#S2 | It. | |\n",
+        "| L1 | related | | epic:demo#S2 | It. | |\n",
+    ],
+    ids=["binding", "suggestion", "related"],
+)
+def test_check_refuses_a_chart_that_lacks_a_child_another_chart_names(repo: Path, row: str) -> None:
+    write_epic(repo, "observe", charted(OBSERVE, row))
     assert _codes(repo) == []
     without = repo / "edited" / "demo.md"
     without.parent.mkdir()

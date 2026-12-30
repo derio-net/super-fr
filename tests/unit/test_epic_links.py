@@ -336,3 +336,20 @@ def test_an_unreadable_archived_spec_leaves_a_target_with_no_issue_unknown() -> 
     )
     reasons = held(charts, "triage", "S2", Counting({}))
     assert reasons and "2026-10-01-broken" in reasons[0]
+
+
+def test_a_part_of_or_related_row_with_a_decision_holds_nothing() -> None:
+    rows = (
+        "| L1 | part-of | | epic:ops | The overview. | D1 |\n"
+        "| L2 | related | | epic:observe#S2 | Near it. | D2 |\n"
+    )
+    charts = fleet(triage=chart(rows, s2="#12"))
+    assert held(charts, "triage", "S1", Counting({})) == []
+    assert held(charts, "triage", "S2", Counting({})) == []
+
+
+def test_a_related_row_is_shown_on_the_chart_it_names() -> None:
+    rows = TRIAGE + "| L4 | related | | epic:observe#S1 | Near its first part. | |\n"
+    charts = fleet(triage=chart(rows, s2="#12"))
+    shown = view(charts, "observe", OfflineIssues())
+    assert [s.link.id for s in shown.groups["related"]] == ["triage#L4"]
