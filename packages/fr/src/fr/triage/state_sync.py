@@ -65,8 +65,9 @@ from fr.triage.errors import TriageError
 # merge stops, the lease, durable settings, the cloud mailbox), pinned by test_triage_state_ref.
 DURABLE_FILES = ("judgements.yaml", "origins.yaml", "subsystems.yaml")
 DURABLE_DIRS = (
-    "board",  # the old fragment directory of Backlog and Issues, still a fallback input
-    "backlog",
+    "board",  # the old fragment directory of Overview and Issues, still a fallback input
+    "backlog",  # Overview's old fragment directory, still a fallback input
+    "overview",
     "issues",
     "origins",
     "architecture",

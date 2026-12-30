@@ -30,7 +30,7 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
-from fr.triage.render import epic_order_warning, render_backlog, render_issues
+from fr.triage.render import epic_order_warning, render_issues, render_overview
 from fr.triage.views import drive_snapshot, next_up
 from pydantic import ValidationError
 
@@ -217,8 +217,8 @@ def test_local_epic_order_is_not_shared_but_native_evidence_and_independent_orde
     assert saved.native_parents() == live.native_parents()
     assert saved.native_parents()[PARENT].children == {CHILD: "open", f"{REPO}#12": "open"}
     ranked = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
-    assert "Epic order warning" in render_backlog(live, ranked)
-    assert "Epic order warning" not in render_backlog(saved, ranked)
+    assert "Epic order warning" in render_overview(live, ranked)
+    assert "Epic order warning" not in render_overview(saved, ranked)
 
 
 def test_regular_configured_author_keeps_index_without_an_association(monkeypatch):
@@ -521,7 +521,7 @@ def test_judged_parent_outside_open_window_uses_individual_association(state, mo
     facts = collect_facts(forge, SCOPE, now=NOW, issue_limit=2, judged=["product#10"])
     judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
     assert calls == [(REPO, 10)]
-    assert "team/product#12 needs team/product#11" in render_backlog(facts, judged)
+    assert "team/product#12 needs team/product#11" in render_overview(facts, judged)
     assert classify(facts, judged).open_epics_without_feature == (
         [PARENT] if state == "OPEN" else []
     )
@@ -746,7 +746,7 @@ def test_new_judgement_cannot_reuse_a_carried_index_after_a_fresh_view(change):
     )
     first = collect_facts(forge, scope, now=NOW)
     judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
-    assert PARENT in first.other_parents and "Epic order warning" in render_backlog(first, judged)
+    assert PARENT in first.other_parents and "Epic order warning" in render_overview(first, judged)
     if change == "untrusted":
         forge.closed[(REPO, 10)] = _raw(
             10, "CLOSED", body=original, author={"login": "outside"}, authorAssociation="NONE"
@@ -758,7 +758,7 @@ def test_new_judgement_cannot_reuse_a_carried_index_after_a_fresh_view(change):
         forge, scope, now=NOW, previous=first, only=[other], judged=["product#10"]
     )
     assert PARENT not in fresh.epics
-    assert "Epic order warning" not in render_backlog(fresh, judged)
+    assert "Epic order warning" not in render_overview(fresh, judged)
 
 
 def test_open_need_known_only_through_independently_viewed_parent_still_warns():
@@ -771,7 +771,7 @@ def test_open_need_known_only_through_independently_viewed_parent_still_warns():
     facts = collect_facts(forge, SCOPE, now=NOW)
     judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
     assert CHILD in facts.other_parents
-    assert "team/product#12 needs team/product#11" in render_backlog(facts, judged)
+    assert "team/product#12 needs team/product#11" in render_overview(facts, judged)
 
 
 def test_identical_issue_numbers_never_satisfy_another_repos_epic_need():
@@ -859,7 +859,7 @@ def test_noncanonical_legacy_keys_do_not_cover_a_real_prerequisite(legacy):
         ],
     )
     warning = "team/product#12 needs team/product#11 still open"
-    assert warning in render_backlog(facts, judged)
+    assert warning in render_overview(facts, judged)
     board = build_board(facts, judged, {})
     assert warning in render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=())
 
@@ -928,7 +928,7 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
         "Native <epic>",
         "Manual",
     ]
-    backlog = render_backlog(facts, judgements)
+    overview = render_overview(facts, judgements)
     issues = render_issues(facts, judgements)
     native = issues.split('data-feature="Native &lt;epic&gt;"', 1)[1].split("</tr>", 1)[0]
     assert "product#15" in native and "4 open" in native
@@ -937,7 +937,7 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
         in issues.split('data-feature="Unavailable"', 1)[1].split("</tr>", 1)[0]
     )
     assert "awaiting design" in issues.split('data-feature="Empty"', 1)[1].split("</tr>", 1)[0]
-    assert "team/product#12 needs team/product#11, team/product#13 still open" in backlog
+    assert "team/product#12 needs team/product#11, team/product#13 still open" in overview
     board = build_board(facts, judgements, {})
     assert (
         render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=()).count(
@@ -1055,8 +1055,8 @@ def test_collection_keeps_the_links_of_an_index():
 def test_the_order_warning_counts_an_open_prerequisite_in_another_chart():
     facts = _cross_chart_facts()
     later = {"id": "later", "title": "Later", "ids": ["product#11", "product#12", "product#13"]}
-    backlog = render_backlog(facts, _judged(11, 12, 13, 21, batches=[later]))
-    warning = backlog.split("Epic order warning", 1)[1].split("</div>", 1)[0]
+    overview = render_overview(facts, _judged(11, 12, 13, 21, batches=[later]))
+    warning = overview.split("Epic order warning", 1)[1].split("</div>", 1)[0]
     assert "team/product#11 needs team/product#21 still open" in warning
     assert "#22" not in warning  # a suggestion never warns
     unjudged = "has a prerequisite in another chart that cannot be judged from the index"
@@ -1110,7 +1110,7 @@ def test_a_prerequisite_in_another_chart_whose_state_is_unknown_cannot_be_judged
     assert [(str(w.member), w.needs, w.unjudged) for w in warnings.get("later", ())] == [
         (f"{REPO}#11", (), True)
     ]
-    assert "or its issue's state cannot be read" in render_backlog(facts, judged)
+    assert "or its issue's state cannot be read" in render_overview(facts, judged)
     first = {"id": "first", "title": "First", "ids": ["product#21"]}
     later = {"id": "later", "title": "Later", "ids": ["product#11"], "after": ["first"]}
     covered = _judged(11, 21, batches=[first, later])

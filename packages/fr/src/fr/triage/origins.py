@@ -43,19 +43,7 @@ from fr.triage.collect import (
     read_config_lenient,
     scope_repos,
 )
-from fr.triage.components import (
-    CHROME_CSS,
-    GUTTER_CSS,
-    PAGE_CSS,
-    PAGE_SCRIPT,
-    TOKENS_CSS,
-    Linker,
-    fold,
-    page,
-    page_header,
-    rendered_by,
-    stamp_text,
-)
+from fr.triage.components import REPORT_CSS, Linker, fold, page, stamp_text
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.fragments import Entry, Resolved, splice
 from fr.triage.intake import _admitted_otherwise, intake_trusted
@@ -69,7 +57,9 @@ from fr.triage.model import (
     issue_key,
     normalize_key,
 )
-from fr.triage.render import FONTS, esc, issue_title, plural
+from fr.triage.render import esc, issue_title, noun, plural
+from fr.triage.shell import Source as PageSource
+from fr.triage.shell import page_shell
 
 CATEGORIES = ("latent", "regression", "new-feature", "leftover", "gap", "duplicate")
 SOURCES = ("pipeline", "recording", "hand")
@@ -574,36 +564,11 @@ def leaderboard(
 # ---------------------------------------------------------------- render
 
 CSS = (
-    TOKENS_CSS
+    REPORT_CSS
     + """
-* { box-sizing: border-box; }
-html, body { margin: 0; overflow-x: hidden; }
-body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans); }
-main { max-width: 1040px; margin: 0 auto; padding: 0 16px 48px; }
-[hidden] { display: none !important; }
-a { color: var(--accent); }
-code { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
-header.mast { padding: 28px 0 16px; border-bottom: 2px solid var(--ink); }
-header.mast h1 { margin: 0 0 6px; font-size: 1.6rem; font-weight: 600; overflow-wrap: anywhere; }
-.meta { color: var(--muted); font-size: .88rem; display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--sev-2); }
-section { margin-top: 28px; }
-section > h2 { margin: 0 0 8px; font-size: 1.15rem; font-weight: 600; }
-.lede { color: var(--muted); font-size: .9rem; margin: 0 0 10px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
-.chip { background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
-  padding: 2px 10px; font-size: .85rem; }
-.chip b { font-family: var(--mono); font-weight: 500; }
-table { width: 100%; min-width: 760px; border-collapse: collapse; background: var(--surface);
-  border: 1px solid var(--line); font-size: .88rem; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line);
-  vertical-align: top; }
+.lede { font-size: .9rem; }
+table { min-width: 760px; }
 td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
-th { color: var(--muted); font-weight: 500; }
-td.n, th.n { text-align: right; font-family: var(--mono); }
-.scroll { overflow-x: auto; }
-svg.chart { display: block; height: auto; }
-svg.chart text { font-family: var(--mono); font-size: 10px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .btn { font: inherit; font-size: .82rem; color: var(--muted); background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
@@ -611,14 +576,11 @@ svg.chart text { font-family: var(--mono); font-size: 10px; }
   border-color: var(--accent); }
 .cause { background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
   padding: 10px 14px; margin: 10px 0; }
-.cause h3 { margin: 0 0 4px; font-size: 1rem; }
+.cause h3 { margin: 0 0 4px; }
 .unresolved { color: var(--sev-1); font-family: var(--mono); }
 .sev-high { color: var(--sev-1); } .sev-med { color: var(--sev-2); }
 .sev-low { color: var(--muted); }
 """
-    + CHROME_CSS
-    + PAGE_CSS
-    + GUTTER_CSS
 )
 
 # The state filter (R14): hides the rows of the other state in every group fold and rewrites
@@ -889,9 +851,11 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
     origin group, in `CATEGORIES` order and then unclassified, each with its count."""
     held = {i.key: i for i in facts.issues}
     groups: dict[str, list[str]] = {c: [] for c in (*CATEGORIES, "unclassified")}
+    keys: dict[str, list[str]] = {c: [] for c in groups}
     for i in facts.issues:
         o = origins.issues.get(i.key)
         groups[o.category if o else "unclassified"].append(_issue_row(i, o, held, linker))
+        keys[o.category if o else "unclassified"].append(i.key)
     buttons = "".join(
         f'<button type="button" class="btn" data-state="{v}" '
         f'aria-pressed="{"true" if v == "all" else "false"}">{v}</button>'
@@ -908,6 +872,7 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
                 if rows
                 else '<p class="lede">No issue.</p>'
             ),
+            items=keys[cat],
         )
         for cat, rows in groups.items()
     )
@@ -921,7 +886,7 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
 def _batch_ref(batch_id: str, titles: Mapping[str, str]) -> str:
     if batch_id in titles:
         frag = urllib.parse.quote(f"batch-{batch_id}", safe="-_.")
-        href = f"{page('backlog').file}#{frag}"
+        href = f"{page('overview').file}#{frag}"
         return f'<a href="{href}">{esc(batch_id)}</a> {esc(titles[batch_id])}'
     return (
         f'<span class="unresolved" title="no such batch in judgements.yaml">'
@@ -975,11 +940,13 @@ def render_origins(
     notes: Sequence[str] = (),
     present: Sequence[str] = ("origins",),
     *,
+    scope: str,
     rendered_at: datetime | None = None,
 ) -> str:
     """The defect-origins page: same inputs, same bytes. The generated sections (R7) and the
     authored fragments in the order *resolved* (the manifest) gives; with none, the default
-    order and no fragments."""
+    order and no fragments. *scope* is the scope's name (`Scope.name`), as every other page's
+    facts record it; the origins facts record its target."""
     titles = {b.id: b.title for b in judgements.batches} if judgements else {}
     missing = check_origins(facts, origins)
     linker = Linker.from_origins(facts)
@@ -993,19 +960,21 @@ def render_origins(
         "issues": lambda: _issue_table(facts, origins, linker),
     }
     body = splice(resolved, generated)
-    note_items = "".join(f"<li>{esc(w)}</li>" for w in [*facts.warnings, *notes])
-    title = f"Defect origins · {facts.scope} · since {facts.since}"
-    return (
-        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{esc(title)}</title>\n{FONTS}\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n"
-        f'<header class="mast"><h1>{esc(title)}</h1><div class="meta">'
-        f"<span>{plural(len(facts.issues), 'issue')} filed</span>"
-        f"<span>{len(missing.unclassified)} unclassified</span>"
-        f"<span>collected {esc(facts.collected_at)}</span>"
-        + rendered_by(rendered_at, "fr triage origins render")
-        + "</div>"
-        f'<ul class="notes">{note_items}</ul></header>\n'
-        f"{page_header('origins', present)}\n" + "\n".join(body) + "\n"
-        f"</main>\n<script>{STATE_FILTER_SCRIPT}{PAGE_SCRIPT}</script>\n</body>\n</html>\n"
+    return page_shell(
+        "origins",
+        scope=scope,
+        present=present,
+        sources=[
+            PageSource("defect facts", facts.collected_at),
+            PageSource("rendered", rendered_at),
+        ],
+        command="fr triage origins render",
+        body="\n".join(body),
+        counts=[
+            (f"{noun(len(facts.issues), 'issue')} filed since {facts.since}", len(facts.issues)),
+            ("unclassified", len(missing.unclassified)),
+        ],
+        notes=[*facts.warnings, *notes],
+        css=CSS,
+        script=STATE_FILTER_SCRIPT,
     )

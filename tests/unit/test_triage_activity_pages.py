@@ -18,7 +18,7 @@ from typing import Any
 import fr.cli  # noqa: F401 - the command modules load in the CLI's order
 import pytest
 from fr.commands import triage_kanban_cmd
-from fr.commands.triage_cmd import write_backlog
+from fr.commands.triage_cmd import write_overview
 from fr.commands.triage_kanban_cmd import write_board
 from fr.triage import activity
 from fr.triage.model import load_facts
@@ -138,7 +138,7 @@ def test_a_waiting_herdr_core_worker_says_its_age_and_whether_a_tab_shows_it(
     monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: HerdrCoreRunner())
 
-    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
     board, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
     card = html.unescape(board.read_text())
 
@@ -211,7 +211,7 @@ def test_a_page_observes_the_record_with_its_own_reads_and_leaves_the_file(
     answered = SessionObservation(status="working", changed_at=NOW, handle="t12")
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Observing({B1: answered}))
     board, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
-    backlog = write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text()
+    backlog = write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text()
     assert "working" in _card_line(board.read_text())
     assert "waits for your answer" not in html.unescape(backlog)
     assert (tmp_path / activity.ACTIVITY_FILE).read_bytes() == before
@@ -227,7 +227,7 @@ def test_with_no_session_read_the_page_shows_the_record_with_its_age(
         raise RuntimeError("no such runner here")
 
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", broken)
-    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
     assert f"{ROW.split(';')[0]}, last seen 11:55 UTC" in backlog
     assert "they show the driver's record, last read 5m ago" in backlog
 
@@ -246,7 +246,7 @@ def test_the_backlog_says_why_no_session_could_be_read(
             raise RuntimeError("hc is not on PATH")
 
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Down({}))
-    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
     assert "failed to report sessions: hc is not on PATH" in backlog
     assert ("they show the driver's record, last read 5m ago" in backlog) is recorded
 
@@ -304,7 +304,7 @@ def test_a_runner_the_backlog_does_not_ask_adds_no_unread_note(
     facts, judgements = _one_dispatched(tmp_path)
     activity.save(tmp_path, _record(at=NOW - timedelta(minutes=5)))
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: _Inspector({}))
-    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
     assert "could not be read here" not in backlog
 
 
@@ -315,6 +315,6 @@ def test_the_backlog_lists_a_wait_the_page_reads_though_no_driver_kept_one(
     monkeypatch.setattr(
         triage_kanban_cmd, "load_runner", lambda name: Observing({B1: _observation(ASKS)})
     )
-    backlog = html.unescape(write_backlog(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
+    backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
     assert ROW in backlog
     assert not (tmp_path / activity.ACTIVITY_FILE).exists()

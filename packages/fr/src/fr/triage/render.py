@@ -22,6 +22,7 @@ import html
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import TYPE_CHECKING
 
 from fr.acceptance.model import DEBT_STATUSES, LISTED_STATUSES
@@ -30,23 +31,16 @@ from fr.triage.batch import batch_pr as find_batch_pr
 from fr.triage.batch_drive import finished_waves
 from fr.triage.check import CLEARING_RULE, CheckResult, classify
 from fr.triage.components import (
-    CHROME_CSS,
     GRID_CSS,
-    GUTTER_CSS,
-    PAGE_CSS,
-    PAGE_SCRIPT,
-    SKEW_CSS,
-    TOKENS_CSS,
+    PILL_CSS,
     Linker,
     batch_href,
     fold,
     page,
-    page_header,
+    show_all,
     skew_banner,
     stamp_text,
-    tabs,
     wave_href,
-    when,
 )
 from fr.triage.debt import digest_for, issue_figures, untrusted_for
 from fr.triage.driver_record import DriverView
@@ -56,20 +50,22 @@ from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
 from fr.triage.model import issue_key
 from fr.triage.sets import is_set_apart
+from fr.triage.shell import Source, page_shell
 from fr.triage.stage import IN_FLIGHT
 from fr.triage.views import (
     CX_RANK,
     NEED_LABELS,
     UNWAVED,
+    Need,
     batch_stages,
     batch_tier,
     cancelled_waves,
     kind_counts,
     needs_you,
     next_up,
-    preselected_wave,
+    page_now,
     size_of,
-    waves,
+    split_unfinished_waves,
 )
 
 if TYPE_CHECKING:
@@ -101,47 +97,27 @@ UNTOUCHED = frozenset({"backlog", "blocked"})
 EXCERPT = 600  # characters of an unranked issue's body shown on the page
 SEVERITIES = 4  # tiers past the fourth share the last severity colour
 
-FONTS = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
-    "family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600"
-    '&amp;display=swap">'
-)
-
 CSS = (
-    TOKENS_CSS
-    + """
-* { box-sizing: border-box; }
-html, body { margin: 0; overflow-x: hidden; }
-body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans); }
-main { max-width: 1040px; margin: 0 auto; padding: 0 16px 48px; }
+    """
 code, .mono { font-family: var(--mono); font-size: .92em; }
 code { background: var(--ground); border: 1px solid var(--line); border-radius: 4px;
   padding: 0 4px; overflow-wrap: anywhere; }
-a { color: var(--accent); }
-header.mast { padding: 28px 0 16px; border-bottom: 2px solid var(--ink); }
-header.mast h1 { margin: 0 0 6px; font-size: 1.6rem; font-weight: 600; letter-spacing: -.01em;
-  overflow-wrap: anywhere; }
-.meta { color: var(--muted); font-size: .88rem; display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.count { background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
-  padding: 2px 10px; font-size: .85rem; }
-.count b { font-family: var(--mono); font-weight: 500; }
 button.count { font: inherit; font-size: .85rem; color: var(--ink); cursor: pointer; }
 button.count[aria-pressed="false"] { color: var(--muted); background: transparent;
   border-style: dashed; }
 button.count[aria-pressed="true"] { border-color: var(--accent); }
 button.count:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tag.wave a { color: inherit; }
-.notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--sev-2); }
-.notes li { overflow-wrap: anywhere; }
-.bar { position: sticky; top: 0; z-index: 2; background: var(--ground);
-  border-bottom: 1px solid var(--line); padding: 10px 0; display: flex; flex-wrap: wrap;
-  gap: 8px; align-items: center; }
+/* The Issues filter sticks below the top bar, one line high at every width: what does not
+   fit scrolls sideways (spec 2026-12-batch-triage-shell R2). Its height is `--local`. */
+.bar { position: sticky; top: var(--bar); z-index: 2; height: var(--local);
+  background: var(--ground); border-bottom: 1px solid var(--line); display: flex;
+  flex-wrap: nowrap; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: thin; }
+.bar > * { flex: 0 0 auto; }
 .bar input, .bar select { font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
-.bar input { flex: 1 1 180px; }
+.bar input { flex: 1 0 180px; }
+.chip { white-space: nowrap; }
 .chip { font: inherit; font-size: .82rem; color: var(--muted); background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
 .chip[aria-pressed="true"] { color: var(--surface); background: var(--accent);
@@ -172,8 +148,6 @@ details.row > summary::-webkit-details-marker { display: none; }
   border-radius: 4px; padding: 0 6px; }
 .sevtag-high { color: var(--sev-1); border-color: var(--sev-1); }
 .sevtag-med { color: var(--sev-2); border-color: var(--sev-2); }
-.pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
-  background: var(--muted); white-space: nowrap; }
 .pill.stage-pr-draft, .pill.stage-pr-ready { background: var(--live); }
 .pill.stage-merged { background: var(--accent); }
 .pill.stage-blocked { background: var(--sev-2); }
@@ -196,13 +170,6 @@ details.batch { background: var(--surface); border: 1px solid var(--line);
 details.batch > summary { cursor: pointer; padding: 8px 12px; display: flex; flex-wrap: wrap;
   gap: 4px 10px; align-items: baseline; overflow-wrap: anywhere; }
 details.batch > .detail { padding: 4px 12px 10px; }
-.pill.bstage-dispatched, .pill.bstage-pr-open { background: var(--live); }
-.pill.bstage-merged { background: var(--accent); }
-.pill.bstage-partial { background: var(--sev-2); }
-.pill.bstage-cancelled, .pill.bstage-abandoned, .pill.bstage-obsolete { background: var(--sev-4); }
-.pill.bstage-left-scope { background: var(--muted); }
-.pill.bstage-proposed { background: transparent; color: var(--muted);
-  border: 1px solid var(--line); }
 .merge-order { margin: 8px 0 0; padding-left: 22px; font-size: .9rem; }
 .merge-order li { margin: 2px 0; overflow-wrap: anywhere; }
 .detail { padding: 4px 12px 12px; border-top: 1px dashed var(--line); font-size: .92rem; }
@@ -221,33 +188,38 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .badge.fail { color: var(--sev-1); border-color: var(--sev-1); }
 .badge.pending { color: var(--sev-2); border-color: var(--sev-2); }
 .badge.merge { font-family: var(--mono); }
-footer { margin-top: 40px; color: var(--muted); font-size: .8rem; }
 .decide { margin: 0; padding-bottom: 8px; }
-.decide h3 { margin: 14px 0 4px; font-size: .95rem; color: var(--muted); }
+.decide h3 { margin: 14px 0 4px; color: var(--muted); }
 .decide ul { margin: 4px 0; padding-left: 20px; }
 .decide li { margin: 3px 0; overflow-wrap: anywhere; }
 .decide .quiet { color: var(--muted); font-size: .9rem; margin: 4px 0; }
 .decide ul.cards { padding: 0; list-style: none; }
+details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
+  margin: 4px 0; }
 .need { padding: 6px 10px; background: var(--surface);
   border: 1px solid var(--line); border-left: 4px solid var(--sev-1); border-radius: 6px; }
-.need .kind { font-size: .75rem; font-family: var(--mono); color: var(--sev-1);
-  margin-right: 8px; }
+.need-group > h3 { color: var(--ink); }
 .next { padding: 6px 10px; background: var(--surface);
   border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; }
 .next[data-waiting="1"] { border-left-color: var(--sev-4); }
-.next .why { color: var(--muted); font-size: .88rem; display: block; }
+.next .why { color: var(--muted); font-size: .88rem; }
+/* A need's text and a Next up reason are prose: the same line length as a paragraph. */
+.need .text, .next .why { display: block; max-width: 55ch; }
+.decide .wave { margin: 14px 0 0; }
+.decide .wave > h3 { margin: 0 0 2px; color: var(--ink); }
+.decide .wave-sum { margin: 0 0 6px; color: var(--muted); font-size: .9rem; }
 """
     + GRID_CSS
-    + PAGE_CSS
-    + CHROME_CSS
-    + GUTTER_CSS
-    + SKEW_CSS
+    + PILL_CSS
     + """
 @media (max-width: 480px) {
   .title { flex-basis: 100%; }
 }
 """
 )
+
+ISSUES_CSS = ":root { --local: 52px; }\n"
+"""The Issues page's own sticky bar, the filter, is `--local` high."""
 
 # The viewer's script: shows, hides and reorders rows by their data-*
 # attributes. A constant — no facts text ever reaches a <script> element.
@@ -375,9 +347,10 @@ STAGE_FILTER_SCRIPT = """
 })();
 """
 
-# The Waves kind filter (R13): each toggle in the Closing order toolbar shows or hides the rows
-# whose `data-kinds` include its kind, several at once; a wave tab with every row hidden shows
-# its message. A constant: no page text reaches it.
+# The kind filter (R13; spec 2026-12-batch-triage-shell R14): each toggle in the kind toolbar
+# (`#closing-order`) shows or hides the rows whose `data-kinds` include its kind, several at
+# once, in the wave blocks of both Active waves and Other unfinished waves; a block with every
+# row hidden shows its message. A constant: no page text reaches it.
 KIND_FILTER_SCRIPT = """
 (function () {
   var bar = document.querySelector('#closing-order [role="toolbar"]');
@@ -386,7 +359,7 @@ KIND_FILTER_SCRIPT = """
   function apply() {
     var on = buttons.filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })
       .map(function (b) { return b.dataset.kind; });
-    Array.prototype.forEach.call(document.querySelectorAll('#waves [role="tabpanel"]'),
+    Array.prototype.forEach.call(document.querySelectorAll("#waves .wave, #other-waves .wave"),
       function (panel) {
         var rows = Array.prototype.slice.call(panel.querySelectorAll("tr[data-kinds]"));
         var shown = 0;
@@ -426,23 +399,24 @@ FILTER_BAR = """<div class="bar" role="toolbar" aria-label="Filter and sort">
 <button class="chip" type="button" data-filter="conflicts" aria-pressed="false">conflicts</button>
 </div>"""
 
-BACKLOG_GENERATED = ("since", "needs", "next-up", "waves", "batches")
-"""The Backlog's generated sections, the decisions, in default order (triage-pages-ux R4).
-The masthead and nav sit outside the manifest, always first; the stage filter belongs to
-`batches`."""
+OVERVIEW_GENERATED = ("needs", "waves", "next-up", "other-waves", "since", "batches")
+"""Overview's generated sections, the decisions, in default order (spec
+2026-12-batch-triage-shell R11): Needs you now, Active waves, Next up, Other unfinished
+waves, Since last report, All batches. The masthead and nav sit outside the manifest, always
+first; the kind toolbar belongs to `waves`, the stage filter to `batches`."""
 
 ISSUES_GENERATED = (
     "possible-duplicates", "backlog", "features", "parked", "awaiting-live",
     "closed-in-progress", "patterns", "debt", "prs",
 )  # fmt: skip
 """The Issues page's generated sections, the lists, in default order (R4); `FILTER_BAR`
-belongs to `backlog`."""
+belongs to `backlog` (Backlog by tier)."""
 
-BACKLOG_MOVED = dict.fromkeys(ISSUES_GENERATED, "issues")
-"""The sections a Backlog manifest may name that the Issues page owns (page keys)."""
+OVERVIEW_MOVED = dict.fromkeys(ISSUES_GENERATED, "issues")
+"""The sections an Overview manifest may name that the Issues page owns (page keys)."""
 
-ISSUES_MOVED = dict.fromkeys(BACKLOG_GENERATED, "backlog")
-"""The sections an Issues manifest may name that the Backlog owns (page keys)."""
+ISSUES_MOVED = dict.fromkeys(OVERVIEW_GENERATED, "overview")
+"""The sections an Issues manifest may name that Overview owns (page keys)."""
 
 UNRANKED_TITLE = "Unranked — not yet triaged"
 UNRANKED_DESC = (
@@ -551,6 +525,9 @@ def _duplicates_block(duplicates: Sequence[Nested]) -> str:
     )
 
 
+NEXT_UP_SHOWN = 10
+"""Next up's rows shown before its "Show all" (spec 2026-12-batch-triage-shell R12)."""
+
 PAIRS_SHOWN = 10
 """Pairs listed per candidate group on the board; the rest read "+N more"."""
 
@@ -587,6 +564,8 @@ def _possible_duplicates(groups: Sequence[CandidateGroup], by_key: dict[str, Iss
         "Possible duplicates",
         len(groups),
         f'<div class="possible-duplicates">{body}</div>',
+        heading="h2",
+        items=[k for g in groups for k in g.keys],
     )
 
 
@@ -682,8 +661,11 @@ def _row(
     )
 
 
-def _section(tier: str, sev: str, title: str, desc: str, rows: list[str]) -> str:
-    """One backlog tier as a nested closed fold (spec 2026-10-05-triage-pages-goal R2)."""
+def _section(
+    tier: str, sev: str, title: str, desc: str, rows: list[str], keys: Sequence[str]
+) -> str:
+    """One backlog tier as a nested closed fold (spec 2026-10-05-triage-pages-goal R2); *keys*
+    are its issues'."""
     extra = " unranked" if tier == "unranked" else ""
     body = (
         f'<div class="rows">{"".join(rows)}</div>'
@@ -694,7 +676,7 @@ def _section(tier: str, sev: str, title: str, desc: str, rows: list[str]) -> str
         f'<section class="tier {sev}{extra}" data-tier="{esc(tier)}">'
         f'<p class="tier-desc">{desc}</p>{body}</section>'
     )
-    return fold(f"backlog-tier-{tier}", title, len(rows), inner)
+    return fold(f"backlog-tier-{tier}", title, len(rows), inner, items=keys)
 
 
 def _pr_row(
@@ -767,24 +749,18 @@ def _prs_section(
         '<section class="prs"><p class="tier-desc">Open pull requests, with their '
         f'implementation anchor and delivery verdict.</p><div class="rows">{body}</div></section>'
     )
-    return fold("prs", "PRs", len(prs), inner)
+    return fold(
+        "prs", "PRs", len(prs), inner, heading="h2", items=[f"{p.repo}#{p.number}" for p in prs]
+    )
 
 
 def _masthead(
-    facts: Facts,
-    judgements: Judgements,
-    result: CheckResult,
-    *,
-    title: str,
-    notes: Sequence[str] = (),
-    rendered_at: Moment | None = None,
-) -> str:
-    """The masthead both Backlog and Issues open with. *notes* are escaped here, after the
-    facts' own; *rendered_at* is the render's moment (R5), passed in so a render stays a
-    pure function of its inputs; None states no render time."""
+    facts: Facts, judgements: Judgements, result: CheckResult, notes: Sequence[str]
+) -> tuple[list[tuple[str, int]], list[str]]:
+    """The counts and the notes both Overview and Issues show in the masthead: the facts' own
+    warnings and the judgements fr could not place, then *notes*."""
     open_n = sum(1 for i in facts.issues if i.state == "open")
     in_flight = sum(1 for i in facts.issues if i.stage in IN_FLIGHT)
-    ranked = judgements.ranked_at.isoformat() if judgements.ranked_at else "never"
     counts = [
         ("open", open_n),
         ("unranked", len(result.unranked)),
@@ -792,29 +768,13 @@ def _masthead(
         ("settled", len(result.settled) + len(result.settled_prs)),
         (noun(len(facts.collected), "repo"), len(facts.collected)),
     ]
-    lines = [_capitalise(w.describe(esc(w.target))) + "." for w in facts.warnings]
-    lines += [f"Unreachable judgement {esc(u.key)}: {esc(u.reason)}" for u in result.unreachable]
+    lines = [_capitalise(w.describe(w.target)) + "." for w in facts.warnings]
+    lines += [f"Unreachable judgement {u.key}: {u.reason}" for u in result.unreachable]
     lines += [
-        f"Orphaned judgement {esc(k)}: it names no repo this collect read"
-        " (a typo or a renamed repo)."
+        f"Orphaned judgement {k}: it names no repo this collect read (a typo or a renamed repo)."
         for k in result.orphaned
     ]
-    lines += [esc(n) for n in notes]
-    notes_html = (
-        '<ul class="notes">' + "".join(f"<li>{n}</li>" for n in lines) + "</ul>" if lines else ""
-    )
-    stamp = "" if rendered_at is None else f"<span>rendered {when(rendered_at)}</span>"
-    return (
-        '<header class="mast">'
-        f"<h1>{esc(title)} · {esc(facts.scope)}</h1>"
-        '<div class="meta">'
-        f'<span>collected <span class="mono">{esc(facts.collected_at)}</span></span>{stamp}'
-        f'<span>ranked <span class="mono">{esc(ranked)}</span></span>'
-        f"<span>{esc(facts.kind)} scope</span></div>"
-        '<div class="counts">'
-        + "".join(f'<span class="count"><b>{n}</b> {label}</span>' for label, n in counts)
-        + f"</div>{notes_html}</header>"
-    )
+    return counts, [*lines, *notes]
 
 
 def epic_order_warning(warnings: Sequence[UnmetNeed]) -> str:
@@ -900,7 +860,9 @@ def _stage_filter(judgements: Judgements, facts: Facts) -> str:
 def _batches(
     judgements: Judgements, facts: Facts, *, board: bool = False, linker: Linker | None = None
 ) -> str:
-    """The Batches fold (spec 2026-09-25-triage-batches §3.G); empty with no batches."""
+    """All batches (spec 2026-09-25-triage-batches §3.G, 2026-12-batch-triage-shell R15): the
+    cards, the stage filter and the planned merge order in a closed fold; empty with no
+    batches."""
     if not judgements.batches:
         return ""
     warnings = EpicRelationships(facts).batch_warnings(judgements.batches)
@@ -929,7 +891,10 @@ def _batches(
         f"one run. Members also appear in their tiers, with a batch chip.</p>{link}"
         f"{_stage_filter(judgements, facts)}{cards}{order}</section>"
     )
-    return fold("batches", "Batches", len(judgements.batches), inner, open_=True, heading="h2")
+    return fold(
+        "batches", "All batches", len(judgements.batches), inner, heading="h2",
+        items=[f"{b.id} {derive_batch_stage(b, facts)}" for b in judgements.batches],
+    )  # fmt: skip
 
 
 def _patterns(judgements: Judgements, linker: Linker | None = None) -> str:
@@ -945,6 +910,8 @@ def _patterns(judgements: Judgements, linker: Linker | None = None) -> str:
         "Patterns",
         len(judgements.patterns),
         f'<section class="patterns">{items}</section>',
+        heading="h2",
+        items=[p.title for p in judgements.patterns],
     )
 
 
@@ -1002,55 +969,62 @@ def _since_table(since: SnapshotDiff | None) -> str:
         )
     if since is not None and since.acceptance_note:
         body += f'<p class="quiet">{esc(since.acceptance_note)}</p>'
-    count = len(since.transitions) if since is not None and since.transitions else None
+    transitions = since.transitions if since is not None else ()
     return fold(
-        "since-last-report", "Since last report", count, f'<div class="decide">{body}</div>',
-        open_=True, heading="h2",
+        "since-last-report", "Since last report", len(transitions) or None,
+        f'<div class="decide">{body}</div>', heading="h2",
+        items=[f"{t.change} {t.item} {t.before} {t.after}" for t in transitions],
     )  # fmt: skip
 
 
-def _needs_section(
-    facts: Facts,
-    judgements: Judgements,
-    session_notes: Mapping[str, str] | None = None,
-    ci_none: Collection[str] = (),
-    stops: Mapping[str, MergeStop] | None = None,
-    driver: DriverView = (None, None),
-    sessions: Mapping[str, str] | None = None,
-    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
-    gated: GatedInputs | None = None,
-    reads: BoardReads | None = None,
-    waits: Sequence[WaitRow] = (),
-) -> str:
-    rows = needs_you(
-        facts, judgements, session_notes, ci_none=ci_none, stops=stops,
-        driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
-        gated=gated, reads=reads, waits=waits,
-    )  # fmt: skip
+NEEDS_SHOWN = 5
+"""Rows each Needs you now group shows before its "Show all" (spec 2026-12-batch-triage-shell
+R12)."""
+
+
+def _label_slug(label: str) -> str:
+    """A need label as the tail of its "Show all" id: `Needs you · Tester` is
+    `needs-you-tester`."""
+    return re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+
+
+def _needs_section(rows: Sequence[Need]) -> str:
+    """Needs you now (R12): one group per label a row shows (two kinds that share a label are
+    one group), in the order of each group's first row; each shows its label, its count and
+    its first `NEEDS_SHOWN` rows, the rest behind "Show all"."""
 
     def section(body: str, count: int | None) -> str:
         return fold(
             "needs-you-now", "Needs you now", count, f'<div class="decide">{body}</div>',
-            open_=True, heading="h2",
+            open_=True, heading="h2", items=[f"{r.kind} {r.ref}" for r in rows],
         )  # fmt: skip
 
     if not rows:
         return section('<p class="quiet">Nothing needs you now.</p>', None)
-    items = "".join(
-        f'<li class="need" data-need="{esc(r.kind)}" data-ref="{esc(r.ref)}">'
-        f'<span class="kind">{esc(NEED_LABELS[r.kind])}</span>{_link(r.text, r.href)}</li>'
-        for r in rows
+    groups: dict[str, list[str]] = {}
+    for r in rows:
+        groups.setdefault(NEED_LABELS[r.kind], []).append(
+            f'<li class="need" data-need="{esc(r.kind)}" data-ref="{esc(r.ref)}">'
+            f'<span class="text">{_link(r.text, r.href)}</span></li>'
+        )
+    body = "".join(
+        f'<div class="need-group" data-label="{esc(label)}"><h3>{esc(label)} '
+        f'<span class="count">{len(group)}</span></h3>'
+        f"{show_all(group, NEEDS_SHOWN, f'needs-all-{_label_slug(label)}')}</div>"
+        for label, group in groups.items()
     )
-    return section(f'<ul class="cards">{items}</ul>', len(rows))
+    return section(body, len(rows))
 
 
-def _next_section(facts: Facts, judgements: Judgements, linker: Linker | None = None) -> str:
-    rows = next_up(facts, judgements)
+def _next_section(
+    facts: Facts, judgements: Judgements, linker: Linker | None = None, now: Moment | None = None
+) -> str:
+    rows = next_up(facts, judgements, now=now)
 
     def section(body: str, count: int | None) -> str:
         return fold(
             "next-up", "Next up", count, f'<div class="decide">{body}</div>',
-            open_=True, heading="h2",
+            open_=True, heading="h2", items=[f"{r.kind} {r.ref}" for r in rows],
         )  # fmt: skip
 
     if not rows:
@@ -1081,11 +1055,11 @@ def _next_section(facts: Facts, judgements: Judgements, linker: Linker | None = 
             f'<span class="tag">{deps}</span>{_sev_pill(r.severity)}'
             f'<span class="why">{inline(r.reason, linker)}</span></li>'
         )
-    return section(f'<ul class="cards">{"".join(items)}</ul>', len(rows))
+    return section(show_all(items, NEXT_UP_SHOWN, "next-up-all"), len(rows))
 
 
 KINDS = ("defect", "feature", "parked", "unkinded")
-"""The issue kinds, in the order the Waves section lists them; `unkinded` is no kind."""
+"""The issue kinds, in the order the kind toolbar lists them; `unkinded` is no kind."""
 
 
 def _kinds_of(ids: Sequence[str], judgements: Judgements) -> str:
@@ -1123,7 +1097,7 @@ def wave_table(
 ) -> str:
     """One wave's table; *href_prefix* is put before each batch link's `#batch-<id>`, so the
     history page (another file) links to the board's cards. Each row carries `data-kinds`
-    for the Waves kind filter (R13). *prs*, when given, adds a PR column: each batch's PR by
+    for the kind filter (R13). *prs*, when given, adds a PR column: each batch's PR by
     batch id, None for none (R16)."""
     cols = ["Batch", "Tier", "Skill", "Issues", "Why", "Size", "Depends on", "Stage"]
     if prs is not None:
@@ -1189,7 +1163,10 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
         f'<div class="tablewrap"><table class="grid"><thead><tr>'
         f"{head}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
     )
-    return fold("ranked-features", "Ranked features", len(judgements.features), table)
+    return fold(
+        "ranked-features", "Ranked features", len(judgements.features), table, heading="h2",
+        items=[f.title for f in judgements.features],
+    )  # fmt: skip
 
 
 def _parked(facts: Facts, judgements: Judgements) -> str:
@@ -1215,10 +1192,90 @@ def _parked(facts: Facts, judgements: Judgements) -> str:
             note = f" <em>duplicate of {ref}</em>"
         lis.append(f"<li>{_link(i.key, i.url)} {issue_title(i.title)}{note}</li>")
     items = "".join(lis)
-    return fold("parked", "Parked", len(parked), f"<ul>{items}</ul>")
+    return fold(
+        "parked", "Parked", len(parked), f"<ul>{items}</ul>", heading="h2",
+        items=[i.key for i in parked],
+    )  # fmt: skip
 
 
-def _waves_section(facts: Facts, judgements: Judgements, linker: Linker | None = None) -> str:
+WAVE_COUNTS = (
+    ("merged", ("merged",)),
+    ("merged with issues still open", ("partial",)),
+    ("in flight", ("dispatched", "pr-open")),
+    ("waiting", ("proposed",)),
+    ("ended without merging", ("cancelled", "abandoned", "obsolete", "left-scope")),
+)
+"""What a wave's summary counts (spec 2026-12-batch-triage-shell R13): each derived batch
+stage in exactly one group, so the counts add up to the wave's batches."""
+
+
+@dataclass(frozen=True)
+class _Waves:
+    """What both wave sections draw from, computed once per render: the unfinished waves
+    split (`split_unfinished_waves`), each batch's stage, and the batches that need you."""
+
+    active: dict[str, list[Batch]]
+    other: dict[str, list[Batch]]
+    stages: dict[str, str]
+    needing: frozenset[str]
+
+
+def _waves(facts: Facts, judgements: Judgements, needs: Sequence[Need]) -> _Waves:
+    """The waves of a render. A batch needs you when a row of *needs* names its id, its PR
+    (`owner/repo#n`) or one of its issue keys; it counts once (R13)."""
+    stages = batch_stages(facts, judgements)
+    active, other = split_unfinished_waves(judgements, stages)
+    refs = {r.ref.lower() for r in needs}
+    needing = set()
+    for b in judgements.batches:
+        names = {b.id.lower(), *(k.lower() for k in b.ids)}
+        if (pr := find_batch_pr(b, facts)) is not None:
+            names.add(f"{pr.repo}#{pr.number}".lower())
+        if names & refs:
+            needing.add(b.id)
+    return _Waves(active, other, stages, frozenset(needing))
+
+
+def _wave_summary(batches: Sequence[Batch], w: _Waves) -> str:
+    """`3 merged, 4 in flight, 9 waiting · 1 needs you`: a count of zero is left out."""
+    parts = []
+    for label, stages in WAVE_COUNTS:
+        if n := sum(w.stages[b.id] in stages for b in batches):
+            parts.append(f"{n} {label}")
+    line = ", ".join(parts)
+    if need := sum(b.id in w.needing for b in batches):
+        line += f" · {need} {'needs' if need == 1 else 'need'} you"
+    return line
+
+
+def _wave_blocks(
+    grouped: Mapping[str, Sequence[Batch]],
+    w: _Waves,
+    facts: Facts,
+    judgements: Judgements,
+    linker: Linker | None,
+) -> str:
+    """One block per wave, `wave-panel-<key>` (the id `wave_href` links), with its summary and
+    its batch table; the kind filter's message stays hidden until every row is."""
+    empty = '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>'
+    return "".join(
+        f'<div class="wave" id="wave-panel-{esc(key)}" data-wave="{esc(key)}">'
+        f"<h3>{'No wave' if key == UNWAVED else f'Wave {esc(key)}'}</h3>"
+        f'<p class="wave-sum">{_wave_summary(batches, w)}</p>'
+        f"{wave_table(batches, facts, judgements, linker=linker)}{empty}</div>"
+        for key, batches in grouped.items()
+    )
+
+
+def _wave_items(grouped: Mapping[str, Sequence[Batch]], w: _Waves) -> list[str]:
+    return [f"{key} {b.id} {w.stages[b.id]}" for key, batches in grouped.items() for b in batches]
+
+
+def _waves_section(
+    facts: Facts, judgements: Judgements, w: _Waves, linker: Linker | None = None
+) -> str:
+    """Active waves (R13): each unfinished wave with a dispatched batch, highest first, under
+    the kind toolbar, which stays when no wave is active."""
     counts = kind_counts(facts, judgements)
     # One toggle per kind (R13), all on; `KIND_FILTER_SCRIPT` hides the rows of no pressed
     # kind. `data-kind` stays the last attribute, the counts' own hook.
@@ -1228,38 +1285,31 @@ def _waves_section(facts: Facts, judgements: Judgements, linker: Linker | None =
         for k, n in counts.items()
     )
     head = (
-        '<div id="closing-order"><h3>Closing order</h3>'
+        '<div id="closing-order"><h3>Show batches by issue kind</h3>'
+        '<p class="tier-desc">Each button shows or hides the batches with issues of its kind, '
+        "in Active waves and Other unfinished waves. The numbers count open issues.</p>"
         f'<div class="counts" role="toolbar" aria-label="Show batches with issues of kind">'
         f"{chips}</div></div>"
     )
-    stages = batch_stages(facts, judgements)
-    done = finished_waves(judgements.batches, stages)
-    grouped = {k: v for k, v in waves(judgements).items() if k not in done}
-    if grouped:
-        picked = preselected_wave(facts, judgements, among=set(grouped))
-        keys = list(grouped)
-        selected = keys.index(str(picked)) if str(picked) in keys else len(keys) - 1
-        empty = '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>'
-        panels = [
-            (key, "No wave" if key == UNWAVED else f"Wave {key}",
-             wave_table(batches, facts, judgements, linker=linker) + empty)
-            for key, batches in grouped.items()
-        ]  # fmt: skip
-        body = tabs("wave", "Waves", panels, selected)
-    else:
-        body = '<p class="quiet">No waves: no batch carries a <code>wave</code> yet.</p>'
 
     def finished(keys: Sequence[str]) -> str:
         return ", ".join(f'<a href="{wave_href(k, True)}">Wave {esc(k)}</a>' for k in keys)
 
-    if done and not any(k != UNWAVED for k in grouped):
+    done = finished_waves(judgements.batches, w.stages)
+    if w.active:
+        body = _wave_blocks(w.active, w, facts, judgements, linker)
+    elif done and all(k == UNWAVED for k in w.other):
         body = (
-            '<p class="quiet">Every wave is finished: see '
+            '<p class="quiet">No active wave: every wave is finished; see '
             f'<a href="{page("history").file}">the History page</a> '
-            f"({finished(sorted(done, key=int))}).</p>" + (body if grouped else "")
+            f"({finished(sorted(done, key=int))}).</p>"
         )
-    if cancelled := sorted(cancelled_waves(judgements.batches, stages), key=int):
-        # gh#1000: a wave of cancelled batches is finished and leaves the tabs; say so.
+    elif any(b.wave is not None for b in judgements.batches):
+        body = '<p class="quiet">No active wave: no unfinished wave has a dispatched batch.</p>'
+    else:
+        body = '<p class="quiet">No active wave: no batch carries a <code>wave</code> yet.</p>'
+    if cancelled := sorted(cancelled_waves(judgements.batches, w.stages), key=int):
+        # gh#1000: a wave of cancelled batches is finished and leaves the page; say so.
         verb = "was" if len(cancelled) == 1 else "were"
         body += (
             f'<p class="quiet">{finished(cancelled)} {verb} cancelled: every batch in it was '
@@ -1267,8 +1317,26 @@ def _waves_section(facts: Facts, judgements: Judgements, linker: Linker | None =
             "the History page</a>.</p>"
         )
     return fold(
-        "waves", "Waves", None, f'<div class="decide waves">{head}{body}</div>',
-        open_=True, heading="h2",
+        "waves", "Active waves", len(w.active) or None,
+        f'<div class="decide waves">{head}{body}</div>', open_=True, heading="h2",
+        items=_wave_items(w.active, w),
+    )  # fmt: skip
+
+
+def _other_waves_section(
+    facts: Facts, judgements: Judgements, w: _Waves, linker: Linker | None = None
+) -> str:
+    """Other unfinished waves (R14): each unfinished wave with no dispatched batch, highest
+    first, then the batches with no wave; a closed fold."""
+    body = (
+        _wave_blocks(w.other, w, facts, judgements, linker)
+        if w.other
+        else '<p class="quiet">No other unfinished wave.</p>'
+    )
+    return fold(
+        "other-waves", "Other unfinished waves", len(w.other) or None,
+        f'<div class="decide waves">{body}</div>', heading="h2",
+        items=_wave_items(w.other, w),
     )  # fmt: skip
 
 
@@ -1391,7 +1459,10 @@ def _awaiting_live(
         + "".join(row(i, judgements.issues.get(i.key), "awaiting-live") for i in issues)
         + "</div></section>"
     )
-    return fold("awaiting-live", "Awaiting live", len(issues), inner)
+    return fold(
+        "awaiting-live", "Awaiting live", len(issues), inner, heading="h2",
+        items=[i.key for i in issues],
+    )  # fmt: skip
 
 
 def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
@@ -1414,12 +1485,15 @@ def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
         "<strong>held</strong> ones belong to another scope.</p>"
         f"<ul>{items}</ul>"
     )
-    return fold("closed-in-progress", "Closed but in progress", len(entries), inner)
+    return fold(
+        "closed-in-progress", "Closed but in progress", len(entries), inner, heading="h2",
+        items=[e.key for e in entries],
+    )  # fmt: skip
 
 
 @dataclass(frozen=True)
 class _Sections:
-    """Every generated section of Backlog and Issues, as lazy builders over one shared
+    """Every generated section of Overview and Issues, as lazy builders over one shared
     load and one classification, plus that classification for the masthead."""
 
     result: CheckResult
@@ -1441,6 +1515,7 @@ def _sections(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    rendered_at: Moment | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1480,6 +1555,7 @@ def _sections(
         )
 
     def backlog() -> str:
+        keys = [i.key for i in result.unranked]
         folds = [
             _section(
                 "unranked",
@@ -1487,41 +1563,49 @@ def _sections(
                 UNRANKED_TITLE,
                 UNRANKED_DESC,
                 [row(i, None, "unranked") for i in result.unranked],
+                keys,
             )
         ]
-        count = len(result.unranked)
         for pos, tier in enumerate(sorted(judgements.tiers, key=lambda t: t.n)):
-            rows = [
-                row(by_key[key], j, str(tier.n))
+            tiered = [
+                (key, j)
                 for key, j in judgements.issues.items()
                 if j.tier == tier.n
                 and key in by_key
                 and not j.duplicate_of
                 and not is_set_apart(by_key[key], facts)
             ]
-            count += len(rows)
+            rows = [row(by_key[key], j, str(tier.n)) for key, j in tiered]
+            keys += [key for key, _ in tiered]
             sev = f"sev-{min(pos + 1, SEVERITIES)}"
             title = f"Tier {tier.n} · {tier.title}"
-            folds.append(_section(str(tier.n), sev, title, inline(tier.description, linker), rows))
-        return fold("backlog-by-tier", "Backlog by tier", count, FILTER_BAR + "".join(folds))
+            desc = inline(tier.description, linker)
+            folds.append(_section(str(tier.n), sev, title, desc, rows, [k for k, _ in tiered]))
+        return fold(
+            "backlog-by-tier", "Backlog by tier", len(keys), FILTER_BAR + "".join(folds),
+            heading="h2", items=keys,
+        )  # fmt: skip
+
+    @cache
+    def needs() -> list[Need]:
+        """Needs you now's rows, computed once per render: its section and the waves'
+        "needs you" counts both read them (R13)."""
+        return needs_you(
+            facts, judgements, session_notes, ci_none=ci_none, stops=stops,
+            driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
+            gated=gated, reads=reads, waits=waits, now=page_now(facts, rendered_at),
+        )  # fmt: skip
+
+    @cache
+    def wave_groups() -> _Waves:
+        return _waves(facts, judgements, needs())
 
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
-        "needs": lambda: _needs_section(
-            facts,
-            judgements,
-            session_notes,
-            ci_none,
-            stops,
-            driver,
-            sessions,
-            final_envs,
-            gated,
-            reads,
-            waits,
-        ),
-        "next-up": lambda: _next_section(facts, judgements, linker),
-        "waves": lambda: _waves_section(facts, judgements, linker),
+        "needs": lambda: _needs_section(needs()),
+        "next-up": lambda: _next_section(facts, judgements, linker, page_now(facts, rendered_at)),
+        "waves": lambda: _waves_section(facts, judgements, wave_groups(), linker),
+        "other-waves": lambda: _other_waves_section(facts, judgements, wave_groups(), linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
         "possible-duplicates": lambda: _possible_duplicates(result.candidates, by_key),
         "backlog": backlog,
@@ -1548,33 +1632,31 @@ def _page(
     rendered_at: Moment | None,
     script: str,
 ) -> str:
-    owned = BACKLOG_GENERATED if key == "backlog" else ISSUES_GENERATED
+    owned = OVERVIEW_GENERATED if key == "overview" else ISSUES_GENERATED
     body = [s for s in splice(resolved, {n: sections.builders[n] for n in owned}) if s]
-    title = "Backlog triage" if key == "backlog" else page(key).title
-    return (
-        "<!DOCTYPE html>\n"
-        '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{esc(title)} · {esc(facts.scope)}</title>\n"
-        f"{FONTS}\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n"
-        + _masthead(
-            facts,
-            judgements,
-            sections.result,
-            title=title,
-            notes=[*notes, *moved_notes(resolved)],
-            rendered_at=rendered_at,
-        )
-        + f"\n{page_header(key, present)}\n{skew_banner(facts)}\n"
-        + "\n".join(body)
-        + "\n<footer>Rendered by <code>fr triage backlog</code> from facts.json and "
-        "judgements.yaml. Stages are derived from the forge; re-run "
-        "<code>fr triage collect</code> to refresh.</footer>\n"
-        f"</main>\n<script>{script}</script>\n</body>\n</html>\n"
+    counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
+    return page_shell(
+        key,
+        scope=facts.scope,
+        present=present,
+        sources=[
+            Source("forge facts", facts.collected_at),
+            Source("ranking", judgements.ranked_at),
+            Source("rendered", rendered_at),
+        ],
+        command="fr triage overview",
+        body="\n".join(body),
+        counts=counts,
+        notes=lines,
+        banner=skew_banner(facts),
+        css=CSS if key == "overview" else CSS + ISSUES_CSS,
+        script=script,
+        footer="<p>Stages are derived from the forge; re-run <code>fr triage collect</code> "
+        "to refresh.</p>",
     )
 
 
-def render_backlog(
+def render_overview(
     facts: Facts,
     judgements: Judgements,
     since: SnapshotDiff | None = None,
@@ -1583,7 +1665,7 @@ def render_backlog(
     board: bool = False,
     session_notes: Mapping[str, str] | None = None,
     ci_none: Collection[str] = (),
-    present: Sequence[str] = ("backlog",),
+    present: Sequence[str] = ("overview",),
     stops: Mapping[str, MergeStop] | None = None,
     notes: Sequence[str] = (),
     rendered_at: Moment | None = None,
@@ -1594,14 +1676,15 @@ def render_backlog(
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
 ) -> str:
-    """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
+    """Overview, the decisions (triage-pages-ux R4, spec 2026-12-batch-triage-shell R11):
+    same inputs, same bytes.
 
     *since* is the diff against the previous snapshot (`fr.triage.snapshot`); None means
     there is none, and the page says so. *resolved* is the page's manifest
-    (`fragments.resolve_manifest` over `BACKLOG_GENERATED` and `BACKLOG_MOVED`): it orders
+    (`fragments.resolve_manifest` over `OVERVIEW_GENERATED` and `OVERVIEW_MOVED`): it orders
     the generated sections and places authored fragments among them; None is the default
     order, and a section it names that the Issues page owns is a page note. *board* links
-    the Batches page (`fr triage batches`) from the Batches section; the caller says
+    the Batches page (`fr triage batches`) from All batches; the caller says
     whether one exists. *session_notes* are blocked sessions' notes by item id
     (cloud-triage R15), listed under Needs you now. *stops* are the driver's recorded merge
     stops: a conflicting export PR's is listed too (merge-truth R12). *notes* are the
@@ -1618,13 +1701,13 @@ def render_backlog(
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
-        reads=reads, waits=waits,
+        reads=reads, waits=waits, rendered_at=rendered_at,
     )  # fmt: skip
     return _page(
-        "backlog", facts, judgements, sections,
-        resolved or Resolved(order=[Entry(g) for g in BACKLOG_GENERATED]),
+        "overview", facts, judgements, sections,
+        resolved or Resolved(order=[Entry(g) for g in OVERVIEW_GENERATED]),
         notes=notes, present=present, rendered_at=rendered_at,
-        script=STAGE_FILTER_SCRIPT + KIND_FILTER_SCRIPT + PAGE_SCRIPT,
+        script=STAGE_FILTER_SCRIPT + KIND_FILTER_SCRIPT,
     )  # fmt: skip
 
 
@@ -1640,12 +1723,13 @@ def render_issues(
 ) -> str:
     """The Issues page, the lists (triage-pages-ux R4): same inputs, same bytes. *since*
     feeds the Debt panel's moves; *resolved*, *present*, *notes* and *rendered_at* are as
-    for `render_backlog`, over `ISSUES_GENERATED` and `ISSUES_MOVED`."""
+    for `render_overview`, over `ISSUES_GENERATED` and `ISSUES_MOVED`."""
     sections = _sections(
-        facts, judgements, since, board=False, session_notes=None, ci_none=(), stops=None
-    )
+        facts, judgements, since, board=False, session_notes=None, ci_none=(), stops=None,
+        rendered_at=rendered_at,
+    )  # fmt: skip
     return _page(
         "issues", facts, judgements, sections,
         resolved or Resolved(order=[Entry(g) for g in ISSUES_GENERATED]),
-        notes=notes, present=present, rendered_at=rendered_at, script=SCRIPT + PAGE_SCRIPT,
+        notes=notes, present=present, rendered_at=rendered_at, script=SCRIPT,
     )  # fmt: skip

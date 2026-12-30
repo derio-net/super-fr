@@ -11,7 +11,7 @@ from pathlib import Path
 from fr.cli import app
 from fr.triage.check import classify
 from fr.triage.render import render_issues
-from fr.triage.views import needs_you, next_up, preselected_wave
+from fr.triage.views import needs_you, next_up
 from typer.testing import CliRunner
 
 from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
@@ -103,11 +103,10 @@ def test_a_never_dispatched_wholly_awaiting_batch_is_obsolete_not_held() -> None
     assert [a for a in drive_pass(drive_snapshot(f, jd)).actions if a.batch == "b-live"] == []
 
 
-def test_an_awaiting_live_batch_is_not_next_up_and_holds_no_wave_open() -> None:
+def test_an_awaiting_live_batch_is_not_next_up() -> None:
     f, jd = _batches()
 
     assert [r.ref for r in next_up(f, jd) if r.kind == "batch"] == ["a-ordinary"]
-    assert preselected_wave(f, jd) == 1
 
 
 def test_an_awaiting_live_feature_member_is_not_next_up() -> None:
@@ -129,7 +128,7 @@ def test_the_board_shows_them_in_one_collapsed_group_and_nowhere_else() -> None:
     page = render_issues(f, jd)
 
     group = re.search(
-        r'<details id="awaiting-live" class="fold">.*?</section></details>', page, re.S
+        r'<details id="awaiting-live" class="fold"[^>]*>.*?</section></details>', page, re.S
     )
     assert group is not None
     keys = re.findall(r'data-key="(widgets#\d+)"', group.group(0))
@@ -184,7 +183,7 @@ def test_the_kanban_card_says_why_an_awaiting_live_batch_is_held() -> None:
     assert action_phrase(first_actions(f, jd)["b-live"]) == "held: its members await a live walk"
 
 
-def _refs_merged(*, dependent: bool = True):
+def _refs_merged():
     """Wave 1: `a-plain` merged with its member closed. Wave 2: `b-refs` merged through
     a Refs PR, so its member stays open and awaits live; `c-after` depends on it."""
     from tests.unit.triage_board_fixtures import dispatch, pr
@@ -205,7 +204,7 @@ def _refs_merged(*, dependent: bool = True):
         [
             batch("a-plain", [1], wave=1, events=[dispatch("a-plain")]),
             batch("b-refs", [2], wave=2, events=[dispatch("b-refs")]),
-            *([batch("c-after", [3], wave=3, after=["b-refs"])] if dependent else []),
+            batch("c-after", [3], wave=3, after=["b-refs"]),
         ],
     )
     return f, jd
@@ -230,12 +229,6 @@ def test_a_batch_after_a_refs_merged_batch_is_not_blocked() -> None:
 
     assert ("dispatch", "c-after") in kinds
     assert not [k for k in kinds if k[0] == "blocked"]
-
-
-def test_a_wave_of_merged_but_awaiting_batches_is_preselected_like_any_merged_wave() -> None:
-    f, jd = _refs_merged(dependent=False)
-
-    assert preselected_wave(f, jd) == 2
 
 
 def test_a_parked_or_duplicate_awaiting_live_issue_is_not_listed_under_parked() -> None:

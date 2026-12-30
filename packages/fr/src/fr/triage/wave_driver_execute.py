@@ -445,17 +445,17 @@ class ExecuteMixin(DriverState):
         self.ports.emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged{flight}")
         essential = self.pace is not None and self.pace.essential
         if self.yes and self.watch is not None and not essential and self.watch.pages_owed:
-            self._write_owed(backlog_only=True)
+            self._write_owed(overview_only=True)
         return False, summary, []
 
-    def _write_owed(self, *, backlog_only: bool = False) -> None:
+    def _write_owed(self, *, overview_only: bool = False) -> None:
         """Write the board and the pages: they show what the record says now, so a wait owes
         them no more, unless one that shows waits could not be written or published: then the
         next pass, a quiet one too, tries again (wait-alerts R8)."""
         owed = self.watch is not None and self.watch.take_pages_owed()
         board = self._write_board()
-        backlog = self._write_pages(False, backlog_only=backlog_only)
-        if self.watch is not None and owed and not (board and backlog):
+        overview = self._write_pages(False, overview_only=overview_only)
+        if self.watch is not None and owed and not (board and overview):
             self.watch.pages_owed = True
 
     def _restart_sessions(self, facts: Facts, snap: Snapshot) -> None:
@@ -572,9 +572,9 @@ class ExecuteMixin(DriverState):
                 )
         return self._pages_clone
 
-    def _write_pages(self, wave_finished: bool, *, backlog_only: bool = False) -> bool:
+    def _write_pages(self, wave_finished: bool, *, overview_only: bool = False) -> bool:
         """Re-render, after the board, every page whose inputs are on disk, in registry order
-        (R6): Backlog and Issues, Origins (when `origins-facts.json` exists), Architecture
+        (R6): Overview and Issues, Origins (when `origins-facts.json` exists), Architecture
         (when `subsystems.yaml` exists) and History. A page that cannot be written is one
         warning per distinct cause. Takes the drive's snapshot when R7 says so: on the first
         page-writing pass of a scope with no `drive-pages.json` when it differs from the latest
@@ -582,7 +582,7 @@ class ExecuteMixin(DriverState):
         remembered unfinished set that is finished now, or one a failed write still owes.
         Architecture measures on the first pass and a wave-finish pass only. What the pass
         leaves is written to `drive-pages.json`, so another process carries on from it.
-        Returns whether the Backlog, the one of these pages that shows waits, was written."""
+        Returns whether Overview, the one of these pages that shows waits, was written."""
         from fr.triage.architecture import SUBSYSTEMS_FILE
         from fr.triage.drive_pages import PagesMemory, load_memory, save_memory
         from fr.triage.origins import FACTS_FILE as ORIGINS_FACTS
@@ -601,7 +601,7 @@ class ExecuteMixin(DriverState):
         finished = wave_finished or self._owed or gone
         now = self.ports.now()
         clone = self._scope_clone()
-        wrote_backlog = False
+        wrote_overview = False
 
         def said_once(key: str, message: str) -> None:
             self._report_once(key, message)
@@ -609,13 +609,13 @@ class ExecuteMixin(DriverState):
         def warn(key: str) -> Callable[[str], None]:
             return lambda message: said_once(f"page\0{key}\0{message}", message)
 
-        def write_backlog() -> None:
-            nonlocal wrote_backlog
-            written = self.ports.write_backlog(
+        def write_overview() -> None:
+            nonlocal wrote_overview
+            written = self.ports.write_overview(
                 self.scope,
                 self.target,
                 now=now,
-                warn=warn("backlog"),
+                warn=warn("overview"),
                 loader=self.runner if self.adapter.kind == "cloud" else None,  # as `_write_board`
                 prefix=self.workspace_prefix,
                 ci_none=frozenset(r for r, none in self._ci.items() if none),
@@ -633,7 +633,7 @@ class ExecuteMixin(DriverState):
                     self.target, snap, now,
                     warn=lambda m: said_once(f"snapshot\0{m}", m),
                 )  # fmt: skip
-            self._baselined = wrote_backlog = True
+            self._baselined = wrote_overview = True
 
         def write_origins() -> None:
             self.ports.write_origins(self.scope, self.target, now=now, warn=warn("origins"))
@@ -655,13 +655,13 @@ class ExecuteMixin(DriverState):
             self.ports.write_history(self.scope, self.target, now=now, warn=warn("history"))
 
         due = [
-            ("backlog", write_backlog, True),
+            ("overview", write_overview, True),
             ("origins", write_origins, (self.target / ORIGINS_FACTS).is_file()),
             ("architecture", write_architecture, (self.target / SUBSYSTEMS_FILE).is_file()),
             ("history", write_history, True),
         ]
         for key, write, wanted in due:
-            if not wanted or (backlog_only and key != "backlog"):
+            if not wanted or (overview_only and key != "overview"):
                 continue
             try:
                 write()
@@ -669,9 +669,9 @@ class ExecuteMixin(DriverState):
                 self._page_failed(key, exc)
             else:
                 self.page_failures.pop(key, None)
-        # A failed Backlog write keeps the snapshot owed for the next pass (p4-r4).
+        # A failed Overview write keeps the snapshot owed for the next pass (p4-r4).
         self._owed = self._owed or finished
-        if wrote_backlog:
+        if wrote_overview:
             self._owed = False
         if self._unfinished is not None:
             self._paged_unfinished = self._unfinished
@@ -681,7 +681,7 @@ class ExecuteMixin(DriverState):
                 self._report_once(
                     f"pages-memory\0{exc}", f"could not remember the pages' state: {exc}"
                 )
-        return wrote_backlog
+        return wrote_overview
 
     def _eject_handback(
         self, action: Action, facts: Facts, batch: Batch, repo: str

@@ -44,7 +44,7 @@ from fr.triage.architecture import (
 )
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.errors import TriageError
-from fr.triage.fragments import moved_notes, resolve_manifest
+from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Scope
 from fr.triage.render import plural
@@ -98,12 +98,7 @@ def write_architecture(
             warn(f"not measured: {exc}")
 
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
-    notes += moved_notes(resolved)
-    if resolved.appended:
-        notes.append(
-            f"the manifest does not name {', '.join(resolved.appended)}; they are shown after "
-            "the entries it lists, in the default order"
-        )
+    notes += moved_notes(resolved) + appended_notes(resolved)
     for note in notes:
         warn(note)
     out = target / page("architecture").file

@@ -24,7 +24,7 @@ import yaml
 from fr.cli import app
 from fr.commands import triage_kanban_cmd
 from fr.triage.model import Facts, Judgements, load_facts, load_judgements
-from fr.triage.render import inline, render_backlog, render_issues
+from fr.triage.render import inline, render_issues, render_overview
 from typer.testing import CliRunner
 
 from tests.unit.triage_fixtures import NOW, SUPER_FR, _super_fr_forge, forbidden_imports
@@ -148,9 +148,9 @@ def test_hostile_facts_render_inert_and_never_inside_a_script(tmp_path: Path) ->
     assert "<img src=x" not in page and "<svg onload" not in page
     assert "<code>self_heal()</code>" in page and "<strong>fresh</strong>" in page
     scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", page, flags=re.S | re.I)
-    assert len(scripts) == 1, "exactly one script element: the viewer's"
+    assert len(scripts) == 2, "the viewer's script, then the shell's"
     for needle in ("alert", "super-fr#", "Explainer", "isolation"):
-        assert needle not in scripts[0]
+        assert all(needle not in script for script in scripts)
 
 
 def test_two_renders_are_byte_identical_whatever_the_clock_says(
@@ -187,7 +187,7 @@ def _clock_imports(path: Path) -> list[str]:
 
 def test_render_reads_no_clock() -> None:
     """The structural half of determinism: render.py imports neither clock."""
-    assert _clock_imports(Path(render_backlog.__code__.co_filename)) == []
+    assert _clock_imports(Path(render_overview.__code__.co_filename)) == []
 
 
 @pytest.mark.parametrize(
@@ -242,11 +242,11 @@ def test_the_page_is_self_contained_and_themed(tmp_path: Path) -> None:
 
 def _render_cmd(tmp_path: Path, *extra: str) -> Any:
     return CliRunner().invoke(
-        app, ["triage", "backlog", "--repo", "derio-net/super-fr", "--dir", str(tmp_path), *extra]
+        app, ["triage", "overview", "--repo", "derio-net/super-fr", "--dir", str(tmp_path), *extra]
     )
 
 
-def test_backlog_writes_backlog_html_and_exits_0(
+def test_overview_writes_overview_html_and_exits_0(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # read from the clone the command runs in, here the suite's own, and its forge
@@ -255,12 +255,14 @@ def test_backlog_writes_backlog_html_and_exits_0(
     result = _render_cmd(tmp_path)
 
     assert result.exit_code == 0, result.output
-    stamp = re.compile(r"<span>rendered [^<]*</span>")
-    pages = ("backlog", "issues")
-    for name, render_page in (("backlog", render_backlog), ("issues", render_issues)):
+    stamp = re.compile(r'<span class="source">rendered <time [^<]*</time><span class="age">')
+    never = '<span class="source">rendered never'
+    pages = ("overview", "issues")
+    for name, render_page in (("overview", render_overview), ("issues", render_issues)):
         written = (tmp_path / f"{name}.html").read_text(encoding="utf-8")
         assert stamp.search(written), "the command passes the render time in (R5)"
-        assert stamp.sub("", written) == render_page(facts, judgements, present=pages)
+        unstamped = render_page(facts, judgements, present=pages).replace(never, "<stamp>")
+        assert stamp.sub("<stamp>", written).replace("<stamp></span>", "<stamp>") == unstamped
 
 
 def test_render_open_hands_the_file_uri_to_webbrowser_once(
@@ -272,7 +274,7 @@ def test_render_open_hands_the_file_uri_to_webbrowser_once(
     result = _render_cmd(tmp_path, "--open")
 
     assert result.exit_code == 0, result.output
-    assert opened == [(tmp_path / "backlog.html").resolve().as_uri()]
+    assert opened == [(tmp_path / "overview.html").resolve().as_uri()]
 
 
 def test_render_without_judgements_renders_everything_unranked(tmp_path: Path) -> None:
@@ -291,7 +293,7 @@ def test_render_without_facts_names_the_collect_command(tmp_path: Path) -> None:
 
     assert result.exit_code != 0
     assert "fr triage collect --repo derio-net/super-fr" in result.output
-    assert not (tmp_path / "backlog.html").exists()
+    assert not (tmp_path / "overview.html").exists()
 
 
 # ------------------------------------------- review r-p3-row-overclaims
@@ -599,44 +601,46 @@ def _waved(*waves: tuple[int, list[dict[str, Any]]]) -> tuple[Facts, Judgements]
 def test_the_board_carries_its_nav_and_goal() -> None:
     from tests.unit.triage_board_fixtures import busy
 
-    page = render_backlog(*busy(), present=("backlog", "batches", "origins", "history"))
-    assert re.search(r'<a [^>]*href="backlog.html"[^>]*aria-current="page"', page)
+    page = render_overview(*busy(), present=("overview", "batches", "origins", "history"))
+    assert re.search(r'<a [^>]*href="overview.html"[^>]*aria-current="page"', page)
     assert 'class="goal">What do I do next?<' in page
     assert (
-        page.index("</header>") < page.index('class="pages"') < page.index('id="since-last-report"')
+        page.index('class="pages"') < page.index("</header>") < page.index('id="since-last-report"')
     )
     assert 'href="history.html"' in page and 'href="origins.html"' in page
 
 
-def test_a_finished_wave_is_not_a_board_tab_and_the_selected_tab_exists() -> None:
+def _blocks(page: str) -> list[str]:
+    return re.findall(r'<div class="wave" id="wave-panel-([^"]+)"', page)
+
+
+def test_a_finished_wave_is_in_neither_wave_section() -> None:
     f, jd = _waved((1, [_CANCEL]), (2, [_CLOSEOUT]), (3, []))
-    sect = _board_waves(render_backlog(f, jd))
-    keys = re.findall(r'role="tab"[^>]*data-key="([^"]*)"', sect)
-    assert keys == ["3"]
-    assert re.search(r'data-key="3"[^>]*>', sect) and 'aria-selected="true"' in sect
+    page = render_overview(f, jd)
+    assert _blocks(_board_waves(page)) == ["3"]
+    assert _blocks(page) == ["3"]
 
 
-def test_the_preselected_tab_is_always_present_when_the_top_wave_is_finished() -> None:
-    # the highest wave (3) is finished; an earlier one (1) still has live work (the
-    # `keys.index` ValueError regression: preselection must be among the unfinished waves)
+def test_an_earlier_wave_with_live_work_stays_when_the_top_wave_is_finished() -> None:
     f, jd = _waved((1, []), (3, [_CANCEL]))
-    sect = _board_waves(render_backlog(f, jd))
-    tab = re.search(r'<button[^>]*id="wave-tab-1"[^>]*>', sect)
-    assert tab and 'aria-selected="true"' in tab.group(0)
-    assert "wave-tab-3" not in sect
+    page = render_overview(f, jd)
+    assert _blocks(_board_waves(page)) == ["1"]
+    assert 'id="wave-panel-3"' not in page
 
 
 def test_when_every_wave_is_finished_the_board_says_so_and_links_history() -> None:
     f, jd = _waved((1, [_CANCEL]), (2, [_CLOSEOUT]))
-    sect = _board_waves(render_backlog(f, jd))
-    assert "Every wave is finished" in sect
+    page = render_overview(f, jd)
+    sect = _board_waves(page)
+    assert "No active wave: every wave is finished" in sect
     assert 'href="history.html"' in sect
-    assert 'role="tab"' not in sect
+    assert _blocks(page) == []
+    assert 'id="closing-order"' in sect, "the kind toolbar stays"
 
 
 def test_a_board_fragment_survives_a_render(tmp_path: Path) -> None:
     from fr.triage.fragments import resolve_manifest
-    from fr.triage.render import BACKLOG_GENERATED
+    from fr.triage.render import OVERVIEW_GENERATED
 
     from tests.unit.triage_board_fixtures import busy
 
@@ -646,8 +650,8 @@ def test_a_board_fragment_survives_a_render(tmp_path: Path) -> None:
     (board / "manifest.yaml").write_text(
         yaml.safe_dump({"sections": ["since", "note.html", "needs"]}), encoding="utf-8"
     )
-    resolved = resolve_manifest(board, BACKLOG_GENERATED)
-    page = render_backlog(*busy(), resolved=resolved)
+    resolved = resolve_manifest(board, OVERVIEW_GENERATED)
+    page = render_overview(*busy(), resolved=resolved)
     assert page.index('id="since-last-report"') < page.index("operator note")
     assert page.index("operator note") < page.index('id="needs-you-now"')
     # a generated section the manifest omits is still shown, after its entries
@@ -665,7 +669,7 @@ def test_the_render_command_reads_the_board_manifest(tmp_path: Path) -> None:
         yaml.safe_dump({"sections": ["n.html"]}), encoding="utf-8"
     )
     _render(state)
-    assert "<p>kept</p>" in (state / "backlog.html").read_text(encoding="utf-8")
+    assert "<p>kept</p>" in (state / "overview.html").read_text(encoding="utf-8")
     assert "<p>kept</p>" in (state / "issues.html").read_text(encoding="utf-8")
 
 
@@ -707,7 +711,7 @@ def test_a_next_up_row_shows_the_most_severe_member_severity() -> None:
     jd2 = Judgements.model_validate(data)
     row = next(r for r in next_up(f, jd2) if r.ref == "e-next")
     assert row.severity == "high"
-    page = render_backlog(f, jd2)
+    page = render_overview(f, jd2)
     m = re.search(r'<li class="next" data-next="batch" data-ref="e-next".*?</li>', page, re.S)
     assert m and 'data-severity="high"' in m.group(0)
     low = next(r for r in next_up(*_sev_board(widgets_13={"severity": "low"})) if r.ref == "e-next")
@@ -743,9 +747,9 @@ def test_the_batches_section_links_the_board_only_when_asked() -> None:
     from tests.unit.triage_board_fixtures import busy
 
     facts, judgements = busy()
-    assert 'href="batches.html"' in render_backlog(facts, judgements, board=True)
-    assert 'href="batches.html"' not in render_backlog(facts, judgements)
-    assert 'href="batches.html"' not in render_backlog(facts, judgements, board=False)
+    assert 'href="batches.html"' in render_overview(facts, judgements, board=True)
+    assert 'href="batches.html"' not in render_overview(facts, judgements)
+    assert 'href="batches.html"' not in render_overview(facts, judgements, board=False)
 
 
 # ------------------------------------------- duplicates on the board (triage-dedupe R8, R9)
@@ -937,9 +941,8 @@ def test_the_issues_filter_script_returns_early_when_the_filter_bar_is_absent() 
     guard = "if (!q || !sort) return;"
     assert guard in SCRIPT
     assert SCRIPT.index(guard) < SCRIPT.index("addEventListener")
-    script = page[page.rindex("<script>") : page.rindex("</script>")]
-    assert SCRIPT in script
-    assert script.index(SCRIPT) < script.index(PAGE_SCRIPT)
+    assert SCRIPT in page and PAGE_SCRIPT in page
+    assert page.index(SCRIPT) < page.index(PAGE_SCRIPT), "the page's own script runs first"
 
 
 @pytest.mark.skipif(

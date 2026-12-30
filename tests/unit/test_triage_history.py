@@ -118,9 +118,7 @@ def test_a_wave_row_expands_to_its_batches_report_and_time() -> None:
     assert 'data-batch="a"' in one  # the batch table
     assert '<div class="wave-report">' in one  # the report
     # its table keeps out of the waves table's sizing, or the page is wider than a phone
-    css = (
-        r"\.wave-detail \.wave-report \.wave-scroll \{ width: 0; min-width: min\(100%, calc\(100vw"
-    )
+    css = r"\.wave-detail \.wave-report \.wave-scroll \{ width: 0;\s+min-width: min\(100%, calc"
     assert re.search(css, page)
     assert 'class="wave-time-block"' in one  # the time
     assert "No queue report" in two and "No time measured" in two
@@ -138,7 +136,7 @@ def test_between_waves_reports_fold_after_the_table_per_repo() -> None:
         reports=[rep("a/one", "early"), rep("b/two", "bee"), rep("a/one", "late")],
     )  # fmt: skip
     sect = _waves_section(page)
-    m = re.search(r'<details id="between-waves" class="fold">(.*?)</details>', sect, re.S)
+    m = re.search(r'<details id="between-waves" class="fold"[^>]*>(.*?)</details>', sect, re.S)
     assert m and sect.index("</table>") < m.start()
     # R3: the fold holds what the Batches page dropped — the older reports, never the newest
     # per repo, which Batches still shows.
@@ -185,7 +183,7 @@ def test_an_unreadable_dwell_ledger_is_a_note_and_the_page_still_renders(tmp_pat
 def test_batch_links_point_at_the_board() -> None:
     page = _page(*_finished())
     sect = page[page.index('id="finished-waves"') :]
-    assert 'href="backlog.html#batch-a"' in sect and 'href="backlog.html#batch-b"' in sect
+    assert 'href="overview.html#batch-a"' in sect and 'href="overview.html#batch-b"' in sect
     assert 'href="#batch-' not in sect
 
 
@@ -265,7 +263,7 @@ def test_the_command_reads_the_history_manifest(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     page = (state / "history.html").read_text(encoding="utf-8")
     assert "<p>WHY</p>" in page and "gone.html" in page
-    assert "`waves`, which is now on the Backlog page" in page
+    assert "`waves`, which is now on the Overview page" in page
 
 
 def test_the_command_refuses_a_malformed_fragment_and_writes_nothing(tmp_path: Path) -> None:
@@ -354,9 +352,9 @@ def test_a_finished_batch_with_no_pr_shows_a_dash() -> None:
 
 
 def test_the_backlog_wave_table_has_no_pr_column() -> None:
-    from fr.triage.render import render_backlog
+    from fr.triage.render import render_overview
 
-    assert "<th>PR</th>" not in render_backlog(*_finished())
+    assert "<th>PR</th>" not in render_overview(*_finished())
 
 
 # ------------------------------------------------------------------ replay, layout, archive
