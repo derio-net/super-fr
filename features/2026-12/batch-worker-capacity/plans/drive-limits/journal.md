@@ -725,3 +725,13 @@ Fixed in c3e7736162; confirmed by fix check round 4.
 ### l-errors-r12-resolved · finding [fixed] · resolves l-errors-r12: restart.py:518-519 says _listed copies the runner's _list_agents guards, which this change made untrue: _listed still reads an agent list answer with no list as no agents, so a restart's name note says "pane not listed" and hides the cause
 
 Fixed in c3e7736162; confirmed by fix check round 4.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved-2 created=2026-12-30T19:29:57+00:00 phase=1 state=open resolves=p1-r14 tracked_by=https://github.com/derio-net/super-fr/issues/2364 -->
+### p1-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2364] · resolves p1-r14: `Mailbox._apply` queues a refused message again to the same recorded session id, so a message to an archived session is retried without end (also on origin/main) (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2364.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved-2 created=2026-12-30T19:29:57+00:00 state=open resolves=l-docs-accuracy-r12 tracked_by=https://github.com/derio-net/super-fr/issues/2365 -->
+### l-docs-accuracy-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2365] · resolves l-docs-accuracy-r12: AGENTS.md:1166 gives `.changes/<branch-slug>.yaml` as the fragment's path, but under quiet the gate reads only the copy on `fr`
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2365.
