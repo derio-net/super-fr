@@ -28,7 +28,11 @@ pair tests of `tests/unit/test_triage_readiness.py` pin each adjacent pair):
    conflicts is no entry, spec 2026-12-09-gates-and-queue R29)
 8. `approval-unread`: Not ready: whether its `approved-fr` label counts was not read (the driver
    reads it again) / `ready-for-approval`: Ready for approval (no valid approval)
-9. `merges-next` / `queued-behind`: Approved, merges next / Approved, queued behind <entry>
+9. `queue-unproven`: Approved, held: its evidence relies on the merge queue, and <reason>
+   (spec 2026-12-batch-queue-delivery-evidence R7: the pass did not prove the forge enforces
+   the queue's proof). An admission condition, not a `Delivered` state: an unapproved or red
+   batch reads as it would without it.
+10. `merges-next` / `queued-behind`: Approved, merges next / Approved, queued behind <entry>
    (`in_queue_order`, from the plan's own entry order); `not-queued` when the plan did not
    place it: ejected at its live head (it re-enters once the head moves), or not placed
    this pass
@@ -46,7 +50,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from fr.labels import APPROVED_FR, OPS_PRE_PASSED, pre_merge_held
+from fr.labels import APPROVED_FR, OPS_PRE_PASSED, awaiting_ops_pre, pre_merge_held
 from fr.triage.approval import (
     ApprovalVerdict,
     Approved,
@@ -85,6 +89,7 @@ from fr.triage.wave_queue import (
     entry_key,
     old_pre,
     queue_held_reason,
+    queue_unproven,
     state_kind,
     unheld,
 )
@@ -102,6 +107,7 @@ VerdictKind = Literal[
     "conflicting",
     "approval-unread",
     "ready-for-approval",
+    "queue-unproven",
     "merges-next",
     "queued-behind",
     "not-queued",
@@ -119,6 +125,7 @@ _LINES: dict[VerdictKind, str] = {
     "conflicting": "Not ready: conflicting: {r}",
     "approval-unread": "Not ready: {r}",
     "ready-for-approval": "Ready for approval",
+    "queue-unproven": "Approved, held: its evidence relies on the merge queue, and {r}",
     "merges-next": "Approved, merges next",
     "queued-behind": "Approved, queued behind {r}",
     "not-queued": "Approved, {r}",
@@ -214,7 +221,8 @@ def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> b
     if qs.eligible is not None and batch.id not in qs.eligible:
         return False
     return approved and not gated(batch.id, pr, qs) and not base_refusal(pr, qs) \
-        and pr.checks == "green" and not conflicting(pr.mergeable, pr.merge_state)  # fmt: skip
+        and pr.checks == "green" and not conflicting(pr.mergeable, pr.merge_state) \
+        and not queue_unproven(qs, batch.id, pr)  # fmt: skip
 
 
 GATED_WHY = "gate:ops-pre is not passed (`fr ops gate --run <id> --gate ops-pre`)"
@@ -240,6 +248,18 @@ def gated_why(key: str, pr: LivePr, qs: QueueSnapshot) -> str:
     else:
         why = "its run's plan has a pre-merge op"
     return GATED_WHY if labelled else f"{GATED_WHY}; {why}, label or not"
+
+
+def held_why(r: Readiness, key: str, pr: LivePr, qs: QueueSnapshot) -> str:
+    """What the pass's `held` action says of approved batch *key* that the queue does not
+    admit while it is not delivered, gated, or `queue-unproven`: for the last, the verdict
+    and the next move (queue-delivery-evidence R7), which `fr triage batch merge` repeats."""
+    if r.kind == "queue-unproven":
+        return f"{r.verdict}; next: {r.facts.next_action}"
+    if not r.delivered.ok:
+        return f"approved, not delivered: {r.delivered.reason}"
+    doubt = gated_why(key, pr, qs)  # gh#2174: a review lifts a planless hold, not `fr ops gate`
+    return doubt if doubt in PLANLESS_HELD else awaiting_ops_pre(pr.number)
 
 
 def plan_holds(key: str, pr: LivePr, qs: QueueSnapshot) -> bool:
@@ -397,8 +417,20 @@ def _next(kind: VerdictKind, d: Delivered, mover: Mover, batch: Batch, pr: LiveP
         "merges-next": "none: the queue merges it",
         "queued-behind": "none: the queue merges it",
         "gate-held": "pass the DevOps stage",
-    }
+        "queue-unproven": (
+            UNREAD_ENFORCEMENT_ACTION if qs.enforcement.state == "unread"
+            else LAPSED_ACTION
+        ),
+    }  # fmt: skip
     return actions.get(kind, "look at the PR"), pr.url, ""
+
+
+LAPSED_ACTION = (
+    "restore the rule the reason names, or have the session deliver again on the current base"
+)
+"""R7: what the operator does about evidence that relies on a queue the forge stopped enforcing."""
+
+UNREAD_ENFORCEMENT_ACTION = "none: the driver reads it again"
 
 
 def cursor_remedy(d: Delivered, repo: str) -> str:
@@ -437,6 +469,8 @@ def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
         return "conflicting", ", ".join(paths) or "paths unknown"
     if unread:
         return "approval-unread", unread
+    if approved and (held := queue_unproven(qs, batch.id, pr)):
+        return "queue-unproven", held
     return ("merges-next", "") if approved else ("ready-for-approval", "")
 
 
@@ -454,6 +488,8 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     unread, by = unread_why(verdict), _voided_by(batch, pr, verdict)
     kind, reason = _decide(batch, pr, qs, d, approved, voided, unread, by)
     mover = _mover(kind, d)
+    if kind == "queue-unproven" and qs.enforcement.state == "unread":
+        mover = "driver"  # it reads the forge again next pass
     rerun = pr.rerun.kind if kind == "ci-red" and pr.rerun is not None else "red"
     if rerun != "red":
         mover = "driver"  # the driver re-runs a cancelled-only gate (triage-board-fixes R2)

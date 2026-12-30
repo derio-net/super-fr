@@ -141,7 +141,14 @@ from fr.triage.stage import Stage, derive_stage
 # `Facts.passed_cut`; a file
 # below 27 reads a merged batch PR's pass label as not judged, so its gate is unknown, and no
 # pass-label list as cut, until the next collect.
-FACTS_SCHEMA: Final[int] = 27
+# 28 adds (2026-12-batch-queue-delivery-evidence R7) `CursorPosition.queue_evidence`, whether
+# the run's `deliver` evidence relies on the merge queue: `to_json` dumps it, which a
+# closed-world schema-27 reader rejects; a file below 28 reads it as True
+# (`Facts._queue_evidence_before_28`), so such a batch holds until the next collect.
+FACTS_SCHEMA: Final[int] = 28
+QUEUE_EVIDENCE_SCHEMA: Final[int] = 28
+_PR_GROUPS: Final = frozenset({"prs", "batch_prs", "judged_prs", "gated_prs", "passed_prs"})
+"""The `Facts` lists of collected PRs (an issue's own `prs` beside them)."""
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 20 adds an approval's `fragment`, the digest of the PR's change fragment on `fr` when it was
 # recorded, and `voided_by: fragment` on a void the change fragment caused, both on a batch's
@@ -400,6 +407,11 @@ class CursorPosition(_Strict):
     """Why `pre_ops` is True by doubt rather than by a pre-merge op read in the plan (lens
     l-errors-r7): the board and the queue name it on the hold; None when the plan was read."""
     planless_debug: PlanlessDebug | None = None
+    queue_evidence: bool = False
+    """Whether `deliver`'s `tests` evidence relies on the merge queue (`;landing=queue`, spec
+    2026-12-batch-queue-delivery-evidence R7): such a batch is admitted only in a pass that
+    proved the queue enforced. Set by `fr.triage.cursor.cursor_position`; a facts file older
+    than `QUEUE_EVIDENCE_SCHEMA` reads it as True."""
 
 
 CursorRead = Literal["read", "unread", "no-clone"]
@@ -1138,6 +1150,36 @@ class Facts(_Strict):
         ):
             raise ValueError("epic relationships need facts schema 26")
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _queue_evidence_before_28(cls, data: object) -> object:
+        """A cursor in a file older than `QUEUE_EVIDENCE_SCHEMA` was collected before fr
+        could say whether its evidence relies on the merge queue: what is not known holds
+        until it is collected again (R7)."""
+        if not isinstance(data, dict):
+            return data
+        schema = data.get("schema")
+        if not isinstance(schema, int) or schema >= QUEUE_EVIDENCE_SCHEMA:
+            return data
+
+        def held(group: object) -> object:
+            if not isinstance(group, list):
+                return group
+            return [
+                {**pr, "cursor": {**pr["cursor"], "queue_evidence": True}}
+                if isinstance(pr, dict) and isinstance(pr.get("cursor"), dict)
+                and "queue_evidence" not in pr["cursor"]
+                else pr
+                for pr in group
+            ]  # fmt: skip
+
+        out = {k: held(v) if k in _PR_GROUPS else v for k, v in data.items()}
+        issues = out.get("issues")
+        if isinstance(issues, list):
+            out["issues"] = [{**i, "prs": held(i["prs"])} if isinstance(i, dict) and "prs" in i
+                             else i for i in issues]  # fmt: skip
+        return out
 
     @model_validator(mode="after")
     def _planless_needs_schema_25(self) -> Facts:

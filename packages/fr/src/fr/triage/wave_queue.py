@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.gates import FinalEnvs, env_of, holds_final
 from fr.labels import APPROVED_FR, held_gates
+from fr.queue_enforcement import Enforcement
 from fr.triage.approval import ApprovalVerdict, Unlabelled, undecided, undecided_why
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
@@ -277,6 +278,9 @@ class QueueSnapshot:
     # a waiting line that an environment's instance decides says so); "" when read
     envs_unread: str = ""
     refused_build: RefusedBuild | None = None  # when the driver's last build was refused
+    # queue-delivery-evidence R7: whether this pass proved the forge enforces the queue's
+    # proof; a batch whose evidence relies on it is admitted only when `proven`
+    enforcement: Enforcement = field(default_factory=Enforcement)
 
 
 @dataclass(frozen=True)
@@ -923,6 +927,21 @@ def _behind(queued: Sequence[str], fresh: Sequence[str], qs: QueueSnapshot) -> f
     return frozenset(out)
 
 
+def queue_unproven(qs: QueueSnapshot, key: str, pr: LivePr | None) -> str:
+    """Why batch *key*'s evidence, which relies on the merge queue, is not proven this pass
+    (spec 2026-12-batch-queue-delivery-evidence R7), "" when it is or relies on nothing. Its
+    run cursor read at the PR's live head says whether it relies (`queue_evidence`); one not
+    read there has delivered nothing, so nothing is admitted on it either way."""
+    head, position, read = qs.cursors.get(key, ("", None, None))
+    if pr is None or position is None or read != "read" or head != pr.head:
+        return ""
+    if not position.queue_evidence or qs.enforcement.state == "proven":
+        return ""
+    if qs.enforcement.state == "lapsed":
+        return qs.enforcement.why
+    return f"whether the forge enforces it is unknown ({qs.enforcement.why})"
+
+
 def old_pre(qs: QueueSnapshot, key: str, pr: LivePr) -> bool:
     """Whether an old `gate:devops` on *pr* holds its merge (spec 2026-12-09-gates-and-queue
     R29b, p1-r4): the verdict of the cursor read at *pr*'s live head (`pre_ops`), True when
@@ -948,13 +967,24 @@ def _train_of(rep: Replay, entries: Sequence[str], qs: QueueSnapshot) -> tuple[s
 
 
 def _unread_train(rep: Replay, qs: QueueSnapshot) -> tuple[str, ...]:
-    """The members of the train being run while whether one of them is approved could not be told
-    (`approval.undecided_why`), front first; () when every one was judged. A member the queue
-    ejected is no longer one."""
+    """The members of the train being run while a read one of them waits on failed, front
+    first; () when every one was judged: whether one is approved could not be told
+    (`approval.undecided_why`), or whether the forge enforces the queue's proof one's evidence
+    relies on (`_enforcement_unread`, queue-delivery-evidence R7). A member the queue ejected
+    is no longer one."""
     built = dict.fromkeys(k for c in rep.combos.values() for k in c.chain)
     train = rep.train.members if rep.train is not None else tuple(built)
     members = tuple(k for k in train if k not in rep.ejected)
-    return members if any(undecided_why(qs.approvals.get(k)) for k in members) else ()
+    waits = any(undecided_why(qs.approvals.get(k)) for k in members)
+    return members if waits or _enforcement_unread(qs, members) else ()
+
+
+def _enforcement_unread(qs: QueueSnapshot, members: Sequence[str]) -> tuple[str, ...]:
+    """The *members* whose evidence relies on the merge queue while whether the forge enforces
+    it could not be read this pass."""
+    if qs.enforcement.state != "unread":
+        return ()
+    return tuple(k for k in members if queue_unproven(qs, k, qs.live.get(k)))
 
 
 def _unread_warns(
@@ -968,6 +998,13 @@ def _unread_warns(
     built = [e.at for e in record.events if isinstance(e, QueueTrainOpenEvent | QueueBuiltEvent)]
     batches = {b.id for b in qs.batches}
     out: list[QueueAction] = []
+    relying = _enforcement_unread(qs, members)
+    said = f"queue-enforcement\0{qs.repo}\0{qs.enforcement.why}"
+    if relying and said not in qs.warned:  # said once per cause, as an unread label is
+        line = (f"the train {', '.join(members)} waits as it is: {', '.join(relying)} relies "
+                f"on the merge queue, and whether the forge enforces it is unknown "
+                f"({qs.enforcement.why}). The next pass reads it again.")  # fmt: skip
+        out.append(QueueAction("queue-warn", qs.repo, line, key=said))
     for key in members:
         cause = undecided(qs.approvals.get(key))
         if cause is None:
@@ -1622,7 +1659,7 @@ def _verdict_state(r: Readiness, pr: LivePr) -> str:
         return f"waiting: not delivered: {r.reason}"
     if kind == "ci-running":
         return "waiting: CI running"
-    if kind in ("queue-held", "other-base", "approval-unread"):
+    if kind in ("queue-held", "other-base", "approval-unread", "queue-unproven"):
         return f"waiting: {r.reason}"
     return "ready" if r.admits else "waiting: not admitted"
 

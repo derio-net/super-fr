@@ -92,7 +92,9 @@ def cursor_position(doc: object, branch: str) -> CursorPosition | None:
         return None
     run, cursor, steps = _usable(doc)
     if _step(steps, DELIVER).get("state") == "done":
-        return CursorPosition(run=run, step=DELIVER, kind="deliver-done")
+        return CursorPosition(
+            run=run, step=DELIVER, kind="deliver-done", queue_evidence=_relies_on_queue(steps)
+        )
     record = _step(steps, cursor)
     if record.get("state") == "blocked":
         return CursorPosition(run=run, step=cursor, kind="gate")
@@ -108,10 +110,31 @@ def cursor_position(doc: object, branch: str) -> CursorPosition | None:
     return CursorPosition(run=run, step=cursor, kind="none")
 
 
+def _relies_on_queue(steps: Mapping[str, Any]) -> bool:
+    """Whether `deliver`'s `tests` evidence relies on the merge queue (spec
+    2026-12-batch-queue-delivery-evidence R7): `;landing=queue`, also inside a reuse."""
+    from fr.run.witness import parse_witness
+
+    units = _step(steps, DELIVER).get("units")
+    for unit in units.values() if isinstance(units, Mapping) else ():
+        evidence = unit.get("evidence") if isinstance(unit, Mapping) else None
+        tests = evidence.get("tests") if isinstance(evidence, Mapping) else None
+        if isinstance(tests, str) and (parsed := parse_witness(tests)) is not None and parsed.queue:
+            return True
+    return False
+
+
 def fold_positions(found: Sequence[CursorPosition]) -> CursorPosition | None:
     """One position for every cursor naming a branch (batch-merge-readiness R1): `deliver`
-    done only when every one is, otherwise the first that is not; None for none."""
-    return next((p for p in found if p.kind != "deliver-done"), found[0] if found else None)
+    done only when every one is, otherwise the first that is not; None for none. It relies
+    on the merge queue when any of them does (queue-delivery-evidence R7)."""
+    first = next((p for p in found if p.kind != "deliver-done"), found[0] if found else None)
+    relies = any(p.queue_evidence for p in found)
+    return (
+        first
+        if first is None or first.queue_evidence == relies
+        else (first.model_copy(update={"queue_evidence": relies}))
+    )
 
 
 def read_cursor(

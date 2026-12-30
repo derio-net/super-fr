@@ -299,6 +299,7 @@ def drive_snapshot(
         queue_operator=_admitted_entries(facts, judgements, entry_verdicts, driven_by, ci_none),
         cursors=fact_cursors(queue),
         cursor_details=fact_cursor_details(queue),
+        queue_enforcement=dict(reads.enforcement) if reads is not None else {},  # R7: else unread
         ledgers=fact_ledgers(batches, facts, stages),  # labels only: no clone (R13)
         ledger_unknown=fact_ledger_unknown(batches, facts, stages),
         post_merge_repos=frozenset(

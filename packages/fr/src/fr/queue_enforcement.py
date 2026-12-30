@@ -19,12 +19,23 @@ no git, no command module, no console.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from fr.triage.model import QueueBlock
+    from fr.triage.model import QueueBlock, TriageConfig
 
 MALFORMED_RULES = "the forge's answer for the target's rules is malformed"
+
+
+@dataclass(frozen=True)
+class Enforcement:
+    """`unenforced`'s answer for one repo as the driver read it this pass (R7): `proven`,
+    `lapsed` with the fact (*why*), or `unread` with the cause of the failed read. An answer
+    nobody filled is `unread`: a fact never asked for is not proven."""
+
+    state: Literal["proven", "lapsed", "unread"] = "unread"
+    why: str = "not read this pass"
 
 
 def unenforced(
@@ -74,10 +85,17 @@ def configuration_refusal(
 ) -> str | None:
     """`unenforced`'s configuration facts alone, which need no forge read: a caller asks them
     before it reads anything else from the forge (the gate set) for `unenforced`."""
-    from fr.triage.queue_exec import queue_refusal
-
     if not default or base != default:
         return f"the PR targets {base}, not the default branch {default or '(unread)'}"
+    return block_refusal(block, versioned)
+
+
+def block_refusal(block: QueueBlock | None, versioned: bool) -> str | None:
+    """The configuration facts that need neither a clone nor the forge (the repo's `queue:`
+    block as collected): a caller asks them before it reads anything at all, so a repo with
+    no queue costs no read."""
+    from fr.triage.queue_exec import queue_refusal
+
     if block is None:
         return "the repo's .fr/triage.yaml has no `queue:` block"
     if block.ci != "push":
@@ -86,6 +104,13 @@ def configuration_refusal(
         return "`queue.land: merge` has the forge judge each PR's own head, not the combination"
     why = queue_refusal(block, ci_none=False, versioned=versioned)
     return None if why is None else f"the queue refuses its configuration: {why}"
+
+
+def config_lapse(config: TriageConfig) -> Enforcement | None:
+    """`block_refusal` of a repo's collected configuration as the driver's answer (R7):
+    `lapsed` with the fact, None when the rest is for the clone and the forge to prove."""
+    why = block_refusal(config.queue, config.version is not None)
+    return None if why is None else Enforcement("lapsed", why)
 
 
 def _counted(rules: object, base: str, gates: Sequence[str]) -> set[int] | str:

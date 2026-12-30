@@ -34,6 +34,7 @@ import yaml
 from fr.checkstate import Verdict, is_superseded, verdict_of
 from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation, no_such_commit
 from fr.hostclient import FORGE_ERRORS
+from fr.queue_enforcement import Enforcement
 from fr.queue_slot import PREFIX, Candidate, Release, marked, merge_subject
 from fr.reason_text import safe_reason
 from fr.triage.batch_merge import MergeConflictError, MergeStopError, unresolvable
@@ -1444,6 +1445,35 @@ def required_names(client: ChecksForge, checkout: Checkout, repo: str, default: 
         raise TriageError(f"{repo}: its {rel('ci')} cannot be read: {exc}") from exc
     declared = gate_checks_of(text)
     return declared if declared is not None else list(client.required_check_names(repo, default))
+
+
+def read_enforcement(
+    client: ChecksForge, checkout: Checkout, repo: str, config: TriageConfig
+) -> Enforcement:
+    """R1's facts for *repo*'s default branch as the driver and the board read them (spec
+    2026-12-batch-queue-delivery-evidence R7), from the facts' collected *config* and
+    `required_names`: `proven`, `lapsed` with the fact, or `unread` with the cause of a read
+    that failed for now (the default branch, a protection read or a fetch of the tip behind
+    the gate set, a forge read). A failed read is never a disproved fact."""
+    from fr.config.protection import ProtectionReadError, UncheckedTipError
+    from fr.queue_enforcement import config_lapse, unenforced
+
+    if (lapsed := config_lapse(config)) is not None:  # no clone, no forge read
+        return lapsed
+    try:
+        default = checkout.default_branch()
+    except (GitError, TriageError) as exc:
+        return Enforcement("unread", f"its default branch could not be read: {exc}")
+    block, versioned = config.queue, config.version is not None
+    try:
+        gates = required_names(client, checkout, repo, default)
+        why = unenforced(client, repo, default, block, versioned, gates, default)
+    except TriageError as exc:
+        unread = isinstance(exc.__cause__, ProtectionReadError | UncheckedTipError)
+        return Enforcement("unread" if unread else "lapsed", str(exc))
+    except FORGE_ERRORS as exc:
+        return Enforcement("unread", f"a forge read failed: {exc}")
+    return Enforcement("proven", "") if why is None else Enforcement("lapsed", why)
 
 
 RerunRead = Callable[[str], "RerunVerdict | None"]

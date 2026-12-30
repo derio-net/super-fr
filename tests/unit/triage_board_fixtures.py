@@ -23,11 +23,13 @@ DELIVERED: dict[str, Any] = {
         "kind": "deliver-done",
         "unit": None,
         "pre_ops": False,
+        "queue_evidence": False,
     },
     "cursor_read": "read",
 }
 """`pr(..., **DELIVERED)`: the run cursor at the PR's head records `deliver` done
-(batch-merge-readiness R1), so the queue may admit it."""
+(batch-merge-readiness R1), so the queue may admit it. Its evidence does not rely on the
+merge queue (queue-delivery-evidence R7), which a facts file below schema 28 would assume."""
 
 
 def pr(number: int, head_ref: str, **kw: Any) -> dict[str, Any]:

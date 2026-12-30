@@ -285,6 +285,9 @@ class SnapshotMixin(DriverState):
                     stale.append(b)
             self._queue_needs, self._queue_live = {}, live
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
+            queue_reads["queue_enforcement"] = self._enforcement_reads(
+                facts, queue, qrepos, {*unread, *carried}
+            )
             skip = {*unread, *carried, *release_held}
             queue_reads.update(operator_reads(self, facts, judgements, qrepos, skip))
             operators = queue_reads["operator_approvals"]

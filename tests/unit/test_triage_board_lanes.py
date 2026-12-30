@@ -29,7 +29,9 @@ CLOSEOUT = {"kind": "closeout", "at": "2026-10-01T13:00:00Z", "runner": "fake", 
 
 def _cursor(kind: str, step: str = "implement-phase", unit: str | None = None) -> dict[str, Any]:
     # a plan read with no pre-merge op: one that has one holds for ops-pre (t8-a1)
-    return {"run": "r1", "step": step, "kind": kind, "unit": unit, "pre_ops": False}
+    # evidence that does not rely on the merge queue (queue-delivery-evidence R7)
+    return {"run": "r1", "step": step, "kind": kind, "unit": unit, "pre_ops": False,
+            "queue_evidence": False}  # fmt: skip
 
 
 def _open(cursor: dict[str, Any] | None, **kw: Any) -> Any:

@@ -1,0 +1,451 @@
+"""The driver holds what relied on a lapsed queue (spec 2026-12-batch-queue-delivery-evidence
+R7, R8; plan P1.T5).
+
+A batch whose `deliver` evidence relies on the merge queue (`CursorPosition.queue_evidence`) is
+admitted only in a pass whose driver proved R1's facts for its repo (`QueueSnapshot.enforcement`).
+The hold is an admission condition with its own verdict, never a `Delivered` state: an
+unapproved batch and a red one read as they do without it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from fr.queue_enforcement import Enforcement
+from fr.triage.approval import Unlabelled
+from fr.triage.cursor import cursor_position, fold_positions
+from fr.triage.label_trust import Unread
+from fr.triage.model import CursorPosition, Facts
+from fr.triage.readiness import batch_readiness
+from fr.triage.wave_queue import QueueConfig, plan_queue
+
+from tests.unit.test_triage_readiness import HEAD, _batch, _live, _qs
+from tests.unit.test_wave_queue_planner import (
+    MAIN,
+    _built,
+    _land,
+    _open,
+    _record,
+)
+from tests.unit.test_wave_queue_planner import _batch as _qbatch
+from tests.unit.test_wave_queue_planner import _qs as _planner_qs
+
+QUEUE = "ci:" + "a" * 40 + "+" + "b" * 40 + ";landing=queue;proof=" + "c" * 40 + ".d;tree=t"
+CURRENT = "ci:" + "a" * 40 + "+" + "b" * 40 + ";proof=" + "c" * 40 + ".d;tree=t"
+RELYING = CursorPosition(run="r1", step="deliver", kind="deliver-done", pre_ops=False,
+                         queue_evidence=True)  # fmt: skip
+PROVEN = Enforcement("proven", "")
+LAPSED = Enforcement("lapsed", "ruleset 7 lets 1 actor(s) bypass it")
+UNREAD = Enforcement("unread", "a forge read failed: HTTP 502")
+
+
+def _doc(tests: str) -> dict[str, Any]:
+    unit = {"state": "done", "evidence": {"tests": tests}}
+    deliver = {"state": "done", "units": {"step/deliver": unit}}
+    return {"run": "r1", "branch": "feat/batch-b1", "cursor": "deliver",
+            "steps": {"deliver": deliver}}  # fmt: skip
+
+
+# ── the cursor carries it (P1.T5.S1) ───────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("tests", "relies"),
+    [
+        (QUEUE, True),
+        (CURRENT, False),
+        (f"reused:phase/1:{QUEUE}", True),
+        (f"reused:phase/1:{CURRENT}", False),
+        ("log@0123456789ab;base=b;landing=queue;tree=t", True),
+        ("log@0123456789ab;base=b;tree=t", False),
+    ],  # fmt: skip
+)
+def test_the_cursor_reads_queue_evidence_from_delivers_tests_evidence(
+    tests: str, relies: bool
+) -> None:
+    position = cursor_position(_doc(tests), "feat/batch-b1")
+    assert position is not None and position.kind == "deliver-done"
+    assert position.queue_evidence is relies
+
+
+def test_a_cursor_short_of_deliver_relies_on_nothing() -> None:
+    doc = _doc(QUEUE)
+    doc["steps"]["deliver"]["state"] = "running"
+    position = cursor_position(doc, "feat/batch-b1")
+    assert position is not None and position.queue_evidence is False
+
+
+def test_several_cursors_fold_to_true_when_any_relies() -> None:
+    plain = replace_position(RELYING, queue_evidence=False)
+    assert fold_positions([plain, RELYING]).queue_evidence is True  # type: ignore[union-attr]
+    assert fold_positions([plain, plain]).queue_evidence is False  # type: ignore[union-attr]
+
+
+def replace_position(p: CursorPosition, **kw: Any) -> CursorPosition:
+    return p.model_copy(update=kw)
+
+
+def _facts(schema: int, cursor: dict[str, Any]) -> Facts:
+    pr = {"repo": "derio-net/super-fr", "number": 101, "state": "OPEN", "head_ref": "feat/batch-b1",
+          "head_oid": HEAD, "cursor": cursor, "cursor_read": "read", "title": "b1",
+          "is_draft": False, "url": "https://github.com/derio-net/super-fr/pull/101"}  # fmt: skip
+    return Facts.model_validate({
+        "schema": schema, "scope": "s", "kind": "repo", "collected_at": "2026-12-01T00:00:00Z",
+        "repos": ["derio-net/super-fr"], "issues": [], "batch_prs": [pr]})  # fmt: skip
+
+
+def test_an_older_facts_file_reads_queue_evidence_true() -> None:
+    cursor = {"run": "r1", "step": "deliver", "kind": "deliver-done", "pre_ops": False}
+    old = _facts(27, cursor).batch_prs[0].cursor
+    assert old is not None and old.queue_evidence is True
+    new = _facts(28, {**cursor, "queue_evidence": False}).batch_prs[0].cursor
+    assert new is not None and new.queue_evidence is False
+
+
+# ── admission (P1.T5.S2) ───────────────────────────────────────────────────
+
+
+def _relying(**kw: Any) -> Any:
+    return _qs(_batch(), cursor=(HEAD, RELYING, "read"), **kw)
+
+
+def test_a_batch_relying_on_the_queue_is_admitted_once_proven() -> None:
+    r = batch_readiness(_batch(), _relying(enforcement=PROVEN))
+    assert (r.kind, r.admits) == ("merges-next", True)
+
+
+@pytest.mark.parametrize(("answer", "said"), [(LAPSED, "bypass"), (UNREAD, "HTTP 502")])
+def test_an_approved_relying_batch_is_held_with_the_reason(answer: Enforcement, said: str) -> None:
+    r = batch_readiness(_batch(), _relying(enforcement=answer))
+    assert r.kind == "queue-unproven" and not r.admits
+    assert r.verdict.startswith("Approved, held: its evidence relies on the merge queue, and ")
+    assert said in r.verdict
+    assert r.delivered.ok  # the hold is no `Delivered` state
+
+
+def test_a_lapsed_hold_names_the_next_move() -> None:
+    r = batch_readiness(_batch(), _relying(enforcement=LAPSED))
+    assert "restore" in r.facts.next_action and "current base" in r.facts.next_action
+    assert r.facts.whose_move == "the operator"
+
+
+def test_an_unread_hold_is_the_drivers_move() -> None:
+    r = batch_readiness(_batch(), _relying(enforcement=UNREAD))
+    assert r.facts.whose_move == "the driver" and "reads it again" in r.facts.next_action
+
+
+def test_a_snapshot_nobody_filled_reads_unread() -> None:
+    r = batch_readiness(_batch(), _relying())
+    assert r.kind == "queue-unproven" and not r.admits and "not read" in r.verdict
+
+
+@pytest.mark.parametrize("answer", [LAPSED, UNREAD])
+def test_an_unapproved_relying_batch_reads_as_today(answer: Enforcement) -> None:
+    r = batch_readiness(_batch(), _relying(enforcement=answer, approved=None))
+    assert r.kind == "ready-for-approval"
+
+
+@pytest.mark.parametrize("answer", [LAPSED, UNREAD])
+def test_a_red_relying_batch_reads_red(answer: Enforcement) -> None:
+    pr = _live(checks="failing", failing=("lint",))
+    r = batch_readiness(_batch(), _relying(enforcement=answer, pr=pr))
+    assert r.kind == "ci-red"
+
+
+def test_a_batch_on_current_base_evidence_needs_no_proof() -> None:
+    plain = replace_position(RELYING, queue_evidence=False)
+    r = batch_readiness(_batch(), _qs(_batch(), cursor=(HEAD, plain, "read"), enforcement=LAPSED))
+    assert (r.kind, r.admits) == ("merges-next", True)
+
+
+# ── the train (P1.T5.S2, S5) ───────────────────────────────────────────────
+
+A, B = _qbatch("a", 1), _qbatch("b", 2)
+OPEN = {"a": "pr-open", "b": "pr-open"}
+
+
+def _train_qs(answer: Enforcement, relies: set[str], **kw: Any) -> Any:
+    record = _record(_open(), {"kind": "train_open", "at": "2026-11-20T10:00:00Z",
+                               "members": [{"batch": "a"}, {"batch": "b"}], "base": MAIN},
+                     _built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))  # fmt: skip
+    qs = _planner_qs([A, B], OPEN, records=(record,), config=QueueConfig(ci="push"), **kw)
+    cursors = {k: (h, replace_position(p, queue_evidence=k in relies), r)  # type: ignore[union-attr]
+               for k, (h, p, r) in qs.cursors.items()}  # fmt: skip
+    return replace(qs, cursors=cursors, enforcement=answer)
+
+
+def test_an_unread_answer_leaves_an_open_train_with_a_relying_member_as_it_is() -> None:
+    plan = plan_queue(_train_qs(UNREAD, {"b"}))
+    assert plan.train_waits
+    assert not [a for a in plan.actions if a.kind in ("queue-land", "queue-rebuild", "queue-end")]
+    warns = [a.detail for a in plan.actions if a.kind == "queue-warn" and "enforces" in a.detail]
+    assert len(warns) == 1 and "HTTP 502" in warns[0]
+
+
+def test_the_unread_cause_is_said_once() -> None:
+    qs = _train_qs(UNREAD, {"b"})
+    first = plan_queue(qs)
+    said = frozenset(a.key for a in first.actions if a.kind == "queue-warn")
+    again = plan_queue(replace(qs, warned=said))
+    assert not [a for a in again.actions if a.kind == "queue-warn" and "enforces" in a.detail]
+
+
+def test_a_train_with_no_relying_member_goes_on_while_unread() -> None:
+    assert not plan_queue(_train_qs(UNREAD, set())).train_waits
+
+
+def test_a_proven_answer_lets_the_train_go_on() -> None:
+    assert not plan_queue(_train_qs(PROVEN, {"a", "b"})).train_waits
+
+
+def test_a_lapsed_answer_takes_the_relying_entry_out_of_its_train() -> None:
+    plan = plan_queue(_train_qs(LAPSED, {"b"}))
+    assert not plan.train_waits
+    assert "b" not in plan.entries
+
+
+# ── the two-PR regression (P1.T5.S3) ───────────────────────────────────────
+
+
+def test_a_relying_batch_green_on_an_older_main_is_built_on_the_landed_one() -> None:
+    # B landed at M1; A's CI tested M0 and its run delivered with no new worker run. A is an
+    # entry, built on M1 behind the entry queued before it (C), so its candidate holds B's
+    # change and C's.
+    def approved(bid: str, n: int, pr: int, hour: int) -> Any:
+        return _qbatch(bid, n, events=[{"kind": "approval", "at": f"2026-11-20T{hour:02}:00:00Z",
+                                        "pr": pr, "head": f"head-{bid}"}])  # fmt: skip
+
+    c, a = approved("c", 3, 100, 9), approved("a", 1, 101, 10)  # C became ready first
+    m1 = "m1" * 20
+    record = _record(_open(), _built(1, "s-b", "b"), _land(m1, "b"))
+    qs = _planner_qs([c, a], {"a": "pr-open", "c": "pr-open"}, records=(record,), base=m1,
+                     config=QueueConfig(ci="push"))  # fmt: skip
+    cursors = {k: (h, replace_position(p, queue_evidence=True), r)  # type: ignore[union-attr]
+               for k, (h, p, r) in qs.cursors.items()}  # fmt: skip
+    plan = plan_queue(replace(qs, cursors=cursors, enforcement=PROVEN))
+    assert plan.entries[:2] == ("c", "a")
+    builds = [a for a in plan.actions if a.kind == "queue-build"]
+    assert [(a.entries, a.base) for a in builds] == [(("c", "a"), m1)], plan.actions
+
+
+def test_an_unread_approval_holds_the_train_by_the_same_rule() -> None:
+    qs = _train_qs(PROVEN, set())
+    held = Unlabelled("label read failed", kept=True, unread=Unread("label read failed"))
+    assert plan_queue(replace(qs, approvals={**qs.approvals, "b": held})).train_waits
+
+
+# ── the driver's read (P1.T5.S2, S4) ───────────────────────────────────────
+
+
+def _config(block: Any = "push") -> Any:
+    from fr.triage.model import QueueBlock, TriageConfig
+
+    return TriageConfig(queue=QueueBlock(ci=block)) if block else TriageConfig()
+
+
+def _read(tmp_path: Any, config: Any = None, **kw: Any) -> Enforcement:
+    from fr.triage.gitseam import Checkout
+    from fr.triage.queue_exec import read_enforcement
+
+    from tests.unit.test_queue_ci_evidence import world
+
+    w = world(tmp_path)
+    for name, reply in kw.items():
+        setattr(w.client, name, reply)
+    return read_enforcement(w.client, Checkout(w.root), REPO, config or _config())
+
+
+REPO = "derio-net/super-fr"
+
+
+def test_the_driver_proves_the_captured_repo_enforced(tmp_path: Any) -> None:
+    assert _read(tmp_path) == Enforcement("proven", "")
+
+
+def test_a_repo_with_no_queue_block_has_lapsed(tmp_path: Any) -> None:
+    answer = _read(tmp_path, _config(None))
+    assert answer.state == "lapsed" and "no `queue:` block" in answer.why
+
+
+def test_a_failed_forge_read_is_unread_never_lapsed(tmp_path: Any) -> None:
+    from fr.gh import GhError
+
+    outage = {(REPO, "main"): GhError("HTTP 502: Bad Gateway")}
+    answer = _read(tmp_path, branch_rule_replies=outage)
+    assert answer.state == "unread" and "502" in answer.why
+
+
+def test_a_hidden_bypass_list_has_lapsed(tmp_path: Any) -> None:
+    from tests.unit.test_queue_enforcement import REQUIRE, RULESETS
+
+    hidden = {k: dict(v) for k, v in RULESETS.items()}
+    del hidden[REQUIRE]["bypass_actors"]
+    answer = _read(tmp_path, rulesets={(REPO, k): v for k, v in hidden.items()})
+    assert answer.state == "lapsed" and "hidden" in answer.why
+
+
+@pytest.mark.parametrize("cause", ["protection-read", "unchecked-tip", "other"])
+def test_a_gate_set_read_that_failed_for_now_is_unread(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, cause: str
+) -> None:
+    from fr.config.protection import ProtectionError, ProtectionReadError, UncheckedTipError
+    from fr.triage import queue_exec
+    from fr.triage.errors import TriageError
+
+    error = {"protection-read": ProtectionReadError("HTTP 502"),
+             "unchecked-tip": UncheckedTipError("cannot fetch fr-config"),
+             "other": ProtectionError("fr-config is not protected")}[cause]  # fmt: skip
+
+    def failed(*_: Any) -> list[str]:
+        raise TriageError(f"{REPO}: its .fr/ci.yaml cannot be read: {error}") from error
+
+    monkeypatch.setattr(queue_exec, "required_names", failed)
+    answer = _read(tmp_path)
+    assert answer.state == ("lapsed" if cause == "other" else "unread")
+
+
+def test_an_unreadable_default_branch_is_unread() -> None:
+    from fr.triage.errors import TriageError
+    from fr.triage.queue_exec import read_enforcement
+
+    class _NoDefault:
+        def default_branch(self) -> str:
+            raise TriageError("origin/HEAD is not set")
+
+    answer = read_enforcement(object(), _NoDefault(), REPO, _config())  # type: ignore[arg-type]
+    assert answer.state == "unread" and "origin/HEAD" in answer.why
+
+
+class _Driver:
+    """The few `WaveDriver` parts `_enforcement_reads` uses."""
+
+    def __init__(self, checkout: Any, client: Any) -> None:
+        self._queue_again: set[str] = set()
+        self.reads: list[str] = []
+        self.checkout, self.forge = checkout, client
+
+    def _fetched_reader(self, repo: str) -> Any:
+        self.reads.append(repo)
+        return self.checkout
+
+    def client(self, facts: Any, repo: str) -> Any:
+        return self.forge
+
+
+def _entry(cursor: CursorPosition | None, repo: str = REPO) -> Any:
+    from fr.triage.batch import QueueEntry
+    from fr.triage.model import PullRequest
+
+    pr = PullRequest(repo=repo, number=101, state="OPEN", title="b1", is_draft=False,
+                     url=f"https://github.com/{repo}/pull/101", head_ref="feat/batch-b1",
+                     head_oid=HEAD, cursor=cursor, cursor_read="read")  # fmt: skip
+    return QueueEntry(_batch(), pr)
+
+
+class _Facts:
+    def config_for(self, repo: str) -> Any:
+        return _config()
+
+
+def test_the_driver_asks_once_per_repo_and_never_without_a_relying_batch(tmp_path: Any) -> None:
+    from fr.triage.gitseam import Checkout
+    from fr.triage.wave_driver_queue import QueueMixin
+
+    from tests.unit.test_queue_ci_evidence import world
+
+    w = world(tmp_path)
+    driver = _Driver(Checkout(w.root), w.client)
+    plain = replace_position(RELYING, queue_evidence=False)
+    repos = {"b1": REPO}
+    none = QueueMixin._enforcement_reads(driver, _Facts(), [_entry(plain)], repos, ())  # type: ignore[arg-type]
+    assert none == {} and driver.reads == []
+    two = [_entry(RELYING), _entry(RELYING)]
+    got = QueueMixin._enforcement_reads(driver, _Facts(), two, repos, ())  # type: ignore[arg-type]
+    assert got == {REPO: Enforcement("proven", "")} and driver.reads == [REPO]
+    skipped = QueueMixin._enforcement_reads(driver, _Facts(), two, repos, (REPO,))  # type: ignore[arg-type]
+    assert skipped[REPO] == Enforcement("unread", "collect did not read it this pass")
+    assert driver.reads == [REPO]  # a skipped repo is not read
+
+
+def test_an_offline_board_holds_a_relying_batch() -> None:
+    from fr.triage.board_reads import _Clone, _enforcement
+
+    got = _enforcement([_entry(RELYING)], _Facts(), lambda r: None,  # type: ignore[arg-type]
+                       lambda r: _Clone(None, "no local clone here"))  # fmt: skip
+    assert got == {REPO: Enforcement("unread", "no local clone here")}
+    r = batch_readiness(_batch(), _relying(enforcement=got[REPO]))
+    assert r.kind == "queue-unproven" and not r.admits
+
+
+def test_a_repo_with_no_queue_block_costs_the_driver_no_read() -> None:
+    class _NoQueue:
+        def config_for(self, repo: str) -> Any:
+            return _config(None)
+
+    driver = _Driver(object(), object())
+    got = _reads(driver, _NoQueue(), [_entry(RELYING)], {"b1": REPO})
+    assert got[REPO].state == "lapsed" and "no `queue:` block" in got[REPO].why
+    assert driver.reads == []
+
+
+def _reads(driver: Any, facts: Any, queue: Any, repos: Any) -> Any:
+    from fr.triage.wave_driver_queue import QueueMixin
+
+    return QueueMixin._enforcement_reads(driver, facts, queue, repos, ())
+
+
+def test_the_board_reads_no_clone_for_a_relying_batch_in_a_repo_with_no_queue() -> None:
+    from tests.unit.test_triage_board_reads import _read, _world
+    from tests.unit.triage_board_fixtures import DELIVERED
+    from tests.unit.triage_board_fixtures import REPO as BOARD_REPO
+
+    relying = {**DELIVERED["cursor"], "queue_evidence": True}
+    reads, _, cloned = _read(*_world(queue=False, cursor=relying))
+    assert cloned == []
+    answer = reads.enforcement[BOARD_REPO]
+    assert answer.state == "lapsed" and "no `queue:` block" in answer.why
+
+
+def test_an_older_facts_file_holds_its_delivered_batch(tmp_path: Any) -> None:
+    import json
+
+    from fr.triage.batch import QueueEntry
+    from fr.triage.model import load_facts
+    from fr.triage.readiness import fact_cursors
+
+    cursor = {"run": "r1", "step": "deliver", "kind": "deliver-done", "pre_ops": False}
+    doc = _facts(28, cursor).model_dump(mode="json", by_alias=True) | {"schema": 27}
+    del doc["batch_prs"][0]["cursor"]["queue_evidence"]  # a schema-27 writer had no such key
+    (tmp_path / "facts.json").write_text(json.dumps(doc))
+    (loaded,) = load_facts(tmp_path / "facts.json").batch_prs
+    b = _batch()
+    cursors = fact_cursors([QueueEntry(batch=b, pr=loaded)])
+    r = batch_readiness(b, _qs(b, cursor=cursors[b.id]))
+    assert r.kind == "queue-unproven" and not r.admits
+
+
+@pytest.mark.parametrize(
+    ("answer", "said", "move"), [(LAPSED, "bypass", "restore"), (UNREAD, "HTTP 502", "again")]
+)
+def test_the_pass_and_the_merge_command_say_the_reason_and_the_next_move(
+    answer: Enforcement, said: str, move: str
+) -> None:
+    from fr.triage.batch_drive import drive_pass
+    from fr.triage.readiness import merge_refusal
+
+    from tests.unit.test_triage_batch_drive import REPO as DRIVE_REPO
+    from tests.unit.test_triage_batch_drive import _batch as drive_batch
+    from tests.unit.test_triage_batch_drive import _snap
+
+    snap = _snap([drive_batch("a", 1)], {"a": "pr-open"})
+    snap = replace(snap, cursors={"a": (snap.live["a"].head, RELYING, "read")})
+    got = drive_pass(replace(snap, queue_enforcement={DRIVE_REPO: answer}))
+    assert "a" in got.awaiting and "a" not in got.ready
+    (action,) = [a for a in got.actions if a.kind == "held" and a.batch == "a"]
+    assert action.detail.startswith("Approved, held: its evidence relies on the merge queue")
+    assert said in action.detail and move in action.detail
+    refused = merge_refusal(["a"], got)
+    assert refused.startswith("not ready: a: ") and said in refused and move in refused
+    assert "a" in drive_pass(replace(snap, queue_enforcement={DRIVE_REPO: PROVEN})).ready
