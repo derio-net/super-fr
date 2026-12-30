@@ -14,7 +14,7 @@ from fr.triage.batch import save_batches
 from fr.triage.batch_drive import drive_pass
 from fr.triage.check import classify
 from fr.triage.collect import collect_facts, collect_facts_counted
-from fr.triage.epics import EpicRelationships
+from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.errors import ForgeError
 from fr.triage.intake import stored_reason
 from fr.triage.kanban import build_board
@@ -30,7 +30,7 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
-from fr.triage.render import render_backlog, render_issues
+from fr.triage.render import epic_order_warning, render_backlog, render_issues
 from fr.triage.views import drive_snapshot, next_up
 from pydantic import ValidationError
 
@@ -1111,3 +1111,31 @@ def test_a_prerequisite_in_another_chart_whose_state_is_unknown_cannot_be_judged
         (f"{REPO}#11", (), True)
     ]
     assert "or its issue's state cannot be read" in render_backlog(facts, judged)
+
+
+def test_a_closed_epic_with_no_child_does_not_await_design():
+    forge = _forge(
+        [_raw(30, body=_index())],
+        closed={(REPO, 34): _raw(34, "CLOSED", body=_index())},
+        sub_issues={(REPO, 30): (), (REPO, 34): ()},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW, ranked_epics=["product#34"])
+    features = [
+        {"rank": 1, "title": "Open", "epic": "product#30"},
+        {"rank": 2, "title": "Closed", "epic": "product#34"},
+    ]
+    issues = render_issues(facts, _judged(features=features))
+
+    def state(title: str) -> str:
+        return issues.split(f'data-feature="{title}"', 1)[1].split("</tr>", 1)[0]
+
+    assert "<td>awaiting design</td>" in state("Open")
+    assert "<td>0 open</td>" in state("Closed")
+
+
+def test_the_order_warning_names_an_open_need_and_an_unjudged_one_of_one_child():
+    warning = epic_order_warning(
+        [UnmetNeed(QualifiedIssue(REPO, 11), (QualifiedIssue(REPO, 21),), True)]
+    )
+    assert "team/product#11 needs team/product#21 still open and has a prerequisite" in warning
+    assert "cannot be judged from the index" in warning

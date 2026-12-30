@@ -1674,3 +1674,31 @@ def test_an_unreadable_related_chart_is_named_not_reported_as_an_edited_index(
     message = invoke(*PUBLISH, code=2)
     assert "other, which cannot be read" in message and "reconcile" not in message
     assert forge.attempted_mutations == count
+
+
+def test_a_closed_chart_whose_index_holds_its_own_older_chart_is_a_problem(
+    quiet: tuple[Placed, Path], forge: FakeGhClient
+) -> None:
+    """Under quiet a closed chart keeps its file, and so its history: an older saved version in
+    the index is still not a note, since fr publishes no closed epic again."""
+    fixture, path = quiet
+    _save(quiet, "The brief.", "Second brief.")
+    closed = path.parent / "closed.yaml"
+    commit_placement(fixture, {closed: "- epic: demo\n  closed: '2026-12-01'\n"}, "close")
+    message = invoke("check", "demo", code=1)
+    assert "fr publishes no closed epic again" in message and "saved chart" not in message
+
+
+def test_a_closed_chart_behind_a_related_chart_keeps_its_note_without_sub_issues(
+    linked: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(epic_cmd, "origin_slug", lambda root: REPO)
+    fallback(forge, monkeypatch)
+    invoke(*PUBLISH)
+    for n in (2, 3):
+        forge.issues[REPO, n].state = "CLOSED"
+    invoke("close", "demo", "--yes")
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    git(linked, "update-ref", "refs/remotes/origin/main", "HEAD")
+    shown = invoke("check", "demo")
+    assert "related chart" in shown and "native links unchecked" in shown
