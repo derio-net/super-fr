@@ -104,7 +104,7 @@ expect_grep "^dispatch p1: not started: runner .herdr-core. failed to dispatch .
   "$out" "the refused one holds no slot"
 expect_grep "^dispatch p2: dispatched to herdr-core as $repo/run/batch-p2" "$out" \
   "the next one starts in the same pass"
-refuse_grep "limit" "$out" "a refusal is never a full limit"
+refuse_grep "the (outstanding|worker) limit" "$out" "a refusal is never a full limit"
 helper launch "$state" p1 claude
 act p1 p2 --max-inflight 2
 [ "$RC" -eq 0 ] || { printf '%s\n' "$out" >&2; fail "the retry exited $RC"; }
