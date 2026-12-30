@@ -119,10 +119,6 @@ Array.prototype.forEach.call(document.querySelectorAll("button.wave-toggle"), fu
 """
 
 
-def _stamp(moment: datetime) -> str:
-    return when(moment)
-
-
 def _list(items: Sequence[str]) -> str:
     return "<ul>" + "".join(f"<li>{esc(i)}</li>" for i in items) + "</ul>"
 
@@ -451,8 +447,8 @@ def _wave_cells(row: WaveRow) -> str:
             f'<span class="mono">{esc(bid)}</span> · '
             f"{esc(_approx(format_duration(took.total_seconds()), approximate))}"
         )
-    first = DASH if row.first_dispatch is None else esc(_stamp(row.first_dispatch))
-    end = DASH if row.end is None else esc(_approx(_stamp(row.end.at), row.end.approximate))
+    first = DASH if row.first_dispatch is None else esc(when(row.first_dispatch))
+    end = DASH if row.end is None else esc(_approx(when(row.end.at), row.end.approximate))
     cycles = DASH if row.cycles is None else str(row.cycles)
     return (
         f"<td>{first}</td><td>{end}</td>"
