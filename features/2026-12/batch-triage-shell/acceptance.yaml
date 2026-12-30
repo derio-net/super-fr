@@ -275,3 +275,21 @@ amendments:
     ref: super-fr:tests/unit/test_triage_awaiting_live.py#test_an_awaiting_live_batch_is_not_next_up_and_holds_no_wave_open
     why: 'super-fr#2310 renamed the test: the wave tabs, and with them the preselected
       wave, are gone.'
+  - row: triage-page-names
+    op: set-status
+    base: 1
+    status: ci
+    notes: super-fr#2310 renamed the test with the page; what it checks stays.
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-page-names
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_render_command.py#test_an_old_name_says_the_new_one_then_does_the_same
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-page-names
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_render_command.py#test_fr_triage_render_is_an_alias_that_says_so
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
