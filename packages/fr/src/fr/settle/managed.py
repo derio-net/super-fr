@@ -16,6 +16,15 @@ MANAGED_SENTENCE: Final = (
 )
 """The one sentence every driver brief carries (R5)."""
 
+MERGE_TARGET_SENTENCE: Final = (
+    "Merge the target branch into this PR only for a named blocker: a conflict, an upstream "
+    "fix the PR needs, or an integration failure that needs a change in the PR. Being behind, "
+    "stale base metadata or a normal landing is none: the merge queue tests the combination "
+    "that lands, and a merge changes the revision, which then needs its own checks."
+)
+"""The sentence beside `MANAGED_SENTENCE` in every driver brief (the queue-delivery-evidence
+spec, R12)."""
+
 
 def is_batch_branch(branch: str) -> bool:
     """True for a batch's own head, the only driver-managed PR the queue admits by its run's

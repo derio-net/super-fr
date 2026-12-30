@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""A fake `gh` for tests/scenarios/queue-delivery-evidence.sh (this directory's README).
+
+It answers the `gh api <GET route>` calls `verify_ci` makes through the github-rest client
+(FR_FORGE_API=rest) from captures only, each DERIVED for the scenario's own commits:
+
+- the open PR of the head branch and PR 1088 itself (`fixtures/ci-evidence/pull-1088.json`,
+  the github_rest capture of `pulls?head=...`), with the scenario's head, branch and base,
+  and its files page (the captured one of PR 1080: the open-PR lookup reads its records);
+- a commit's check runs, status and Actions runs: the captured `green-head` moment
+  (`tests/fixtures/github_rest/commit_checks/green-head/`), its runs listing PR 1088 at the
+  scenario's head against `main`, created at FAKE_RUN_CREATED and reporting FAKE_BASE;
+- the ci-ok check run's annotations: the captured ci-lane annotation retitled
+  `fr-tested-merge` with FAKE_TESTED_MERGE as its message (none when that is empty);
+- `rules/branches/main` and `rulesets/<id>`: this repo's captured rules
+  (`tests/fixtures/github_rest/queue_enforcement/`), weakened by FAKE_WEAKEN.
+
+Anything else fails loudly, so a new forge call cannot slip through.
+"""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+CAPS = HERE.parent.parent.parent / "fixtures" / "github_rest"
+R = "repos/derio-net/super-fr"
+PR = 1088
+CI_OK = 113374481054  # the captured green head's ci-ok check run
+REQUIRE, PROTECT = 27838472, 17365086  # the captured rulesets: strict ci-ok, force-push block
+
+
+def load(path: Path) -> object:
+    return json.loads(path.read_text())
+
+
+def env(name: str) -> str:
+    return os.environ.get(name, "")
+
+
+def pull() -> dict:
+    doc = load(HERE.parent / "ci-evidence" / "pull-1088.json")
+    doc["head"].update(ref=env("FAKE_BRANCH"), sha=env("FAKE_HEAD"))
+    doc["base"].update(ref="main", sha=env("FAKE_BASE"))
+    doc.update(state="open", mergeable=True, mergeable_state="clean")
+    return doc
+
+
+def runs(sha: str) -> dict:
+    doc = load(CAPS / "commit_checks" / "green-head" / "actions-runs.json")
+    for run in doc["workflow_runs"]:
+        run.update(head_sha=sha, head_branch=env("FAKE_BRANCH"), event="pull_request",
+                   created_at=env("FAKE_RUN_CREATED"))
+        run["pull_requests"] = [{"number": PR, "head": {"ref": env("FAKE_BRANCH"), "sha": sha},
+                                 "base": {"ref": "main", "sha": env("FAKE_BASE")}}]
+    return doc
+
+
+def check_runs(sha: str) -> dict:
+    doc = load(CAPS / "commit_checks" / "green-head" / "check-runs.json")
+    for run in doc["check_runs"]:
+        run["head_sha"] = sha
+        for pr in run.get("pull_requests") or []:
+            pr["base"]["sha"] = env("FAKE_BASE")
+    return doc
+
+
+def annotations() -> list:
+    merge = env("FAKE_TESTED_MERGE")
+    if not merge:
+        return []
+    (shape,) = load(CAPS / "queue_enforcement" / "annotations-162815645434.json")
+    return [dict(shape, title="fr-tested-merge", message=merge)]
+
+
+def rules() -> object:
+    doc = load(CAPS / "queue_enforcement" / "rules-main.json")
+    weak = env("FAKE_WEAKEN")
+    if weak == "malformed-rules":
+        return {"rules": doc}
+    if weak == "forge-merge-queue":
+        doc.append({"type": "merge_queue", "ruleset_id": REQUIRE})
+    if weak == "no-force-push-block":
+        doc = [r for r in doc if r["type"] != "non_fast_forward"]
+    for r in doc:
+        params = r.get("parameters") or {}
+        if r["type"] == "required_status_checks" and weak == "gate-not-required":
+            params["required_status_checks"] = [{"context": "lint"}]
+        if r["type"] == "required_status_checks" and weak == "not-strict":
+            params["strict_required_status_checks_policy"] = False
+    return doc
+
+
+def ruleset(ruleset_id: int) -> object:
+    doc = load(CAPS / "queue_enforcement" / f"ruleset-{ruleset_id}.json")
+    weak = env("FAKE_WEAKEN")
+    if ruleset_id == REQUIRE and weak == "ruleset-disabled":
+        doc["enforcement"] = "disabled"
+    if ruleset_id == REQUIRE and weak == "bypass-actor":
+        doc["bypass_actors"] = [{"actor_id": 5, "actor_type": "RepositoryRole",
+                                 "bypass_mode": "always"}]
+    if ruleset_id == PROTECT and weak == "bypass-hidden":
+        doc.pop("bypass_actors", None)
+    return doc
+
+
+def answer(route: str) -> object:
+    branch = env("FAKE_BRANCH")
+    if route.startswith(f"{R}/pulls?head=derio-net:{branch}&"):
+        return [pull()]
+    if route == f"{R}/pulls/{PR}":
+        return pull()
+    if route == f"{R}/pulls/{PR}/files?per_page=100&page=1":
+        return load(CAPS / "repo_pulls_1080_files-per_page-100-page-1.json")
+    if route == f"{R}/check-runs/{CI_OK}/annotations?per_page=100&page=1":
+        return annotations()
+    if route == f"{R}/rules/branches/main":
+        return rules()
+    if route.startswith(f"{R}/rulesets/"):
+        return ruleset(int(route.rsplit("/", 1)[1]))
+    if route.startswith(f"{R}/commits/"):
+        sha, _, rest = route.removeprefix(f"{R}/commits/").partition("/")
+        if rest == "check-runs?filter=latest&per_page=100&page=1":
+            return check_runs(sha)
+        if rest == "status":
+            return load(CAPS / "commit_checks" / "green-head" / "status.json")
+    prefix = f"{R}/actions/runs?head_sha="
+    if route.startswith(prefix) and route.endswith("&per_page=100&page=1"):
+        return runs(route.removeprefix(prefix).split("&")[0])
+    return None
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if len(args) != 2 or args[0] != "api":
+        print(f"fake gh: unexpected call: gh {' '.join(args)}", file=sys.stderr)
+        return 1
+    route = args[1]
+    if log := env("FAKE_GH_LOG"):
+        with open(log, "a") as f:
+            f.write(route + "\n")
+    got = answer(route)
+    if got is None:
+        print(f"fake gh: no capture for {route}", file=sys.stderr)
+        return 1
+    print(json.dumps(got))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

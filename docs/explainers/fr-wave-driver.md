@@ -788,7 +788,24 @@ The driver refuses to merge any of these:
   not take the repo for one with no CI, and a queue set to `ci: none` is held with the reason;
 - a pull request without your label;
 - a pull request from a fork or a foreign author;
-- a batch another scope holds.
+- a batch another scope holds;
+- a batch whose delivery relies on the merge queue, in a pass that did not prove the queue
+  enforced.
+
+A batch's run can deliver on green CI from an older `main` when the forge enforces the queue's
+own proof (queue-verified delivery, described in the workflow shapes reference). The queue
+still builds and tests the combination that lands, so the batch needs no new CI run when
+`main` moves. The driver admits such a batch only after it reads, once in the pass for each
+repo with one, that the repo still meets every condition: the `queue:` block, the rulesets
+with their strict gate checks and force-push block, and empty bypass lists. Until then the
+card reads "Approved, held: its evidence relies on the merge queue, and <reason>", and
+`fr triage batch merge` says the same. When a condition no longer holds, the batch leaves its
+train; restore the rule the reason names, or have the session deliver again on the current
+base. When the read failed for now, the driver reads it again on the next pass, and an open
+train that holds such a batch waits as it is, landing nothing; it says the cause once. The
+hold does not change whether the batch counts as delivered, whether a red pull request goes
+back to its session, or whether the board asks for your label. A board drawn without live
+reads, and a facts file collected by an older fr, hold the batch too.
 
 It refuses to guess. When a push alters a batch's diff, fr removes the label, and you label
 it again: you approved those changes, not a branch.

@@ -185,14 +185,50 @@ test command is not observable. For a `done` return, fr refuses the log of a run
 that failed, was killed or was cut off. The status of the command around the run
 does not change that. The log must also show a pass. A pytest or unittest summary
 must count at least one passed test. A log with no such summary must end in the
-suite's own `exit=0`. A collect-only run, or one in which nothing passed, is refused. CI must
-cover the pushed code and the open PR's current base. If publication was interrupted,
-recovery checks the proof again.
+suite's own `exit=0`. A collect-only run, or one in which nothing passed, is refused.
+
+CI proof follows one of two contracts. fr records which one in the witness, and checks the
+proof again by that contract when it reuses it or recovers an interrupted publication.
+
+- **Current base.** CI must cover the pushed code and the open PR's current base. This is
+  the rule everywhere the second contract does not apply.
+- **Queue-verified delivery.** The PR is a batch branch that targets the default branch,
+  and fr reads all of these as true now: the repo's `queue:` block runs CI on combinations
+  and lands by push; the queue has no configuration refusal; the default branch's active
+  rulesets require every gate check under the strict policy and block force-pushes; each
+  ruleset that supplies one of those rules shows an empty bypass list; and no rule requires
+  a forge merge queue. Then CI proves the unchanged PR head against the base it tested,
+  which must still be in the target branch's history but need not be its tip. The merge
+  queue tests the combination that lands. A main that only moved forward causes no refusal,
+  new CI run, merge or redelivery. The evidence still falls when the head, the tree, the PR,
+  its target, the gate set or a gate run changes, when the PR conflicts, or when the target
+  no longer contains the tested base. The witness says `landing=queue` and names the
+  tested base, and the PR body says the queue verifies the combination that lands. A local
+  full-suite log is bound to the newest target commit its tree contains.
+
+fr reads the tested base from the merge commit the gate's run tested, never from the base
+the forge reports. On GitHub each gate check's job prints that commit on pull-request runs,
+as this repo's `ci-ok` does:
+
+```sh
+echo "::notice title=fr-tested-merge::$GITHUB_SHA"
+```
+
+Without the notice, fr accepts the merge commit it recorded for this return, or the live
+merge ref, only when every gate run started after that commit was written. The account fr
+reads rulesets with must be able to see their bypass lists, which GitHub shows only to one
+that may edit the ruleset: a hidden list is not proven empty, and fr names that fact. A fact
+that is false, hidden or unreadable keeps the current-base contract and fr says which. A
+read that failed for now decides nothing: the return stays pending with exit 75.
+
 If the checks are pending, exit 75 keeps the ticket: retry that same return after
 they finish. For a deferred draft use `fr pr request-ci` when ready. A missing,
-cancelled or failed gate is not proof. After a fix or a change to the base, fetch
-the base and obtain fresh proof rather than reusing the old result. A stealth
-phase needs local proof before delivery; do not publish early to get CI.
+cancelled or failed gate is not proof. After a fix, or a change to the base under the
+current-base contract, fetch the base and obtain fresh proof rather than reusing the old
+result. Merge the target branch only for a named blocker: a conflict, an upstream fix the PR
+needs, or an integration failure that needs a change in the PR. Being behind is none, and a
+merge changes the revision, which then needs its own checks. A stealth phase needs local
+proof before delivery; do not publish early to get CI.
 
 ## The commands
 

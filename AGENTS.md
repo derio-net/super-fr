@@ -922,7 +922,15 @@ is the only placeholder; fr ships no fast tier, so a repo without the key gets
 `tests: {mode: ci}` alone). The `deliver` and phase executor briefs carry
 `tests: {mode: ci, fast_tier: ...}`; an executor runs the fast tier last instead of
 the full suite, and `deliver` uses `tests: ci` (a local `-m ""` log stays accepted).
-`tests: ci` needs valid `gate_checks` in the same file. `--fr-scope` also names, on
+`tests: ci` needs valid `gate_checks` in the same file. **Queue-verified delivery** (spec
+`2026-12-batch-queue-delivery-evidence`): on a batch branch whose repo the forge holds to the
+wave queue's proof (strict gate rulesets, a force-push block, empty bypass lists, a `queue:`
+block that runs CI on combinations and lands by push; `fr.queue_enforcement`), `tests: ci`
+proves the head against the base its CI tested, read from the `fr-tested-merge` notice that
+`ci-ok` prints (`scripts/ci_lane.py record`), so a `main` that only moved forward refuses
+nothing; everywhere else the current-base rule stands. Merge `main` into a PR only for a
+named blocker (a conflict, an upstream fix it needs, an integration failure that needs a
+change in it), never because it is behind. `--fr-scope` also names, on
 one line, the changed paths no test reaches beyond the smoke set, and on another the
 test files `ast` could not parse. A file that is neither selected nor names a marker the
 tier keeps is not collected at all, and a change to fr's own run artifacts (a plan's

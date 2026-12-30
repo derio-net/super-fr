@@ -65,6 +65,7 @@ def _driver_briefs() -> dict[str, str]:
         render_brief,
     )
     from fr.triage.model import Facts, Issue, Judgements
+    from fr.triage.queue_handback import carry_brief
 
     repo = "derio-net/super-fr"
     judgements = Judgements.model_validate(
@@ -109,11 +110,34 @@ def _driver_briefs() -> dict[str, str]:
             mirrors=(),
         ),  # fmt: skip
         "archive": archive_conflict_brief(b, pr=2, head="abc", branch="c/a", base="origin/main"),
+        "carry": carry_brief(
+            b,
+            pr=1,
+            head="abc",
+            reset="def",
+            carried=("c1",),
+            onto="m1",
+            onto_ref="main",
+            branch="feat/batch-b1",
+        ),  # fmt: skip
     }
 
 
-@pytest.mark.parametrize("name", ["batch", "red", "conflict", "archive"])
+@pytest.mark.parametrize("name", ["batch", "red", "conflict", "archive", "carry"])
 def test_every_driver_brief_carries_the_managed_sentence(name: str) -> None:
     from fr.settle.managed import MANAGED_SENTENCE
 
     assert MANAGED_SENTENCE in _driver_briefs()[name]
+
+
+@pytest.mark.parametrize("name", ["batch", "red", "conflict", "archive", "carry"])
+def test_every_driver_brief_says_when_to_merge_the_target_branch(name: str) -> None:
+    """queue-delivery-evidence R12: a worker merges the target only for a named blocker;
+    being behind is none."""
+    from fr.settle.managed import MERGE_TARGET_SENTENCE
+
+    brief = _driver_briefs()[name]
+    assert brief.count(MERGE_TARGET_SENTENCE) == 1
+    for blocker in ("a conflict", "an upstream fix", "an integration failure"):
+        assert blocker in MERGE_TARGET_SENTENCE
+    assert "Being behind" in MERGE_TARGET_SENTENCE and "its own checks" in MERGE_TARGET_SENTENCE
