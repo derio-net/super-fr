@@ -936,7 +936,7 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
         "epic not collected"
         in issues.split('data-feature="Unavailable"', 1)[1].split("</tr>", 1)[0]
     )
-    assert "0 open" in issues.split('data-feature="Empty"', 1)[1].split("</tr>", 1)[0]
+    assert "awaiting design" in issues.split('data-feature="Empty"', 1)[1].split("</tr>", 1)[0]
     assert "team/product#12 needs team/product#11, team/product#13 still open" in backlog
     board = build_board(facts, judgements, {})
     assert (
@@ -1068,3 +1068,25 @@ def test_the_order_warning_counts_an_open_prerequisite_in_another_chart():
         (f"{REPO}#12", (), True),
         (f"{REPO}#13", (), True),
     ]
+
+
+def test_a_parent_published_before_the_split_awaits_design():
+    forge = _forge(
+        [_raw(30, body=_index()), _raw(31, body=_index())],
+        sub_issues={(REPO, 30): (), (REPO, 31): ForgeError("failed")},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    checks = EpicRelationships(facts).checks(_judged())
+    assert f"{REPO}#30" in checks.open_epics_without_feature
+    assert f"{REPO}#30" not in checks.parents_with_all_children_closed
+    features = [
+        {"rank": 1, "title": "Empty", "epic": "product#30"},
+        {"rank": 2, "title": "Unread", "epic": "product#31"},
+    ]
+    issues = render_issues(facts, _judged(features=features))
+
+    def state(title: str) -> str:
+        return issues.split(f'data-feature="{title}"', 1)[1].split("</tr>", 1)[0]
+
+    assert "<td>awaiting design</td>" in state("Empty")
+    assert "epic not collected" in state("Unread")
