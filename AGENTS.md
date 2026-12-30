@@ -262,7 +262,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     file left for an fr below S1 to fail on; restart the driver after upgrading), and a
     one-repo scope may name its state repo as `triage.state_repo` in `.fr/settings.yaml`
     (`schema: 2`, R20): `facts.json` (collect), `judgements.yaml` (the
-    agent's, shape in spec §3.D), the pages (`fr triage backlog` writes Backlog
+    agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview
     and Issues, `batches` the Batches page; one name each, read from
     `components.PAGES`, spec 2026-11-18-triage-pages-ux). It is never
     committed by default, so it is NOT an artifact kind. This repo keeps a
@@ -347,10 +347,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `session_tabs.batch_sessions` must name the same sessions. `fr_herdr.hc_alert` finds the
     orchestrator and types only into an empty box. The record, the notices and the log hold no
     session's text, nor do the pages for a herdr-core question; a cloud session's **Session
-    blocked** row on the Backlog does hold the text the cloud gives (`session_notes`).
-    **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
-    `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
-    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads
+    blocked** row on Overview does hold the text the cloud gives (`session_notes`).
+    **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`
+    over a driver `Snapshot` built from the facts and, when given, the driver's live answers
+    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs; `active_waves` splits
+    Overview's unfinished waves into active and other). `board_reads.read_board` reads
     those answers at render (a label's adder, for every labelled PR in a repo with an `approvers:` list; a cancelled-only red PR's re-run verdict, a repo held under
     `git.push`/`git.pr: ask`) through the driver's own rules, never writing the forge; every render reads
     them, the driver's pages through its `checkouts`. `issue_ref.parse_issue_ref` is the one parser of an issue

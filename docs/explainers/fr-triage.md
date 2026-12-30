@@ -93,14 +93,18 @@ an approval also holds the digest of the PR's change fragment on `fr`.
 Then draw the pages:
 
 ```bash
-fr triage backlog --repo example-org/example-repo --open
+fr triage overview --repo example-org/example-repo --open
 ```
 
-You get two pages. `backlog.html` holds the decisions: what changed since the last report,
-what needs you right now, the driver's order for what is next, the waves and the batches.
-`issues.html` holds the lists: the backlog by tier, ranked features, parked issues, debt and
-open pull requests. (`fr triage render` is the old name of this command and still works.) When several judged issues share a
-subsystem, propose them as a batch:
+You get two pages. `overview.html`, the Overview, holds the decisions. Three sections start
+open: what needs you right now, grouped by who or what must act; the active waves, each with
+how many of its batches are merged, in flight, waiting or ended and how many need you; and the
+driver's order for what is next. Three start closed: the other unfinished waves, what changed
+since the last report, and all the batches. A long group or list shows its first rows and keeps
+the rest behind "Show all". `issues.html` holds the lists: the backlog by tier, ranked features,
+parked issues, debt and open pull requests. (`fr triage backlog` and `fr triage render` are old
+names of this command; each says so, then does the same, and a render deletes the old
+`backlog.html`.) When several judged issues share a subsystem, propose them as a batch:
 
 ```bash
 fr triage batch create merged-trust --repo example-org/example-repo --title "Stop trusting merged state" \
@@ -183,7 +187,7 @@ The setting `triage.state_repo` still needs real protection.
 |---|---|---|
 | `facts.json` | `fr triage collect` | forge data: issues, labels, PRs (it only reads the forge) |
 | `judgements.yaml` | **you**, plus the `batch` verbs | tiers, rankings, kinds, patterns, batches |
-| `backlog.html`, `issues.html`, `batches.html` | `backlog`, `batches` | the pages |
+| `overview.html`, `issues.html`, `batches.html` | `overview`, `batches` | the pages |
 | `dwell.json` | the Batches page's render (one writer, below) | how long each batch has been in its column and its wait |
 
 Never write the facts yourself. fr does not commit the state by default; its durable copy
@@ -442,10 +446,10 @@ at once, after 5 minutes and after 15 minutes.
 [fr-wave-driver](fr-wave-driver.md#what-does-each-batch-in-flight-do) lists the facts, and
 [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how a notice is given.
 On herdr-core the text of a question never leaves its session. A blocked Claude cloud session has
-a **Session blocked** row on the Backlog, with the text that the cloud gives.
+a **Session blocked** row on Overview, with the text that the cloud gives.
 
 The board is drawn from the collected facts, but three of the driver's decisions need a live
-read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue list` make it
+read, so the Batches page, Overview's **Needs you now** and `fr triage queue list` make it
 when they render, and only where it can change what they show:
 
 - whether an `approved-fr` label counts, as

@@ -310,7 +310,7 @@ or more live terminals have the label of one item, fr changes none of them and g
 addresses.
 
 **The board.** A worker can wait for an answer while it has no pane, or while fr cannot tell.
-Then its row under **Needs you now** on the Backlog page says so after the wait's age, and
+Then its row under **Needs you now** on Overview says so after the wait's age, and
 gives `hc attach <address>`. This holds for each session of a batch, its conflict sessions
 too. The hint on the batch's card in the Batches page says the same for the batch's own
 session and its close-out session. A worker in a tab has no such note. Reading the board
@@ -410,12 +410,12 @@ alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-messag
 ```
 
 **Where you see it.** Every notice is a line in the driver's output and in `drive.log`. The
-Batches and Backlog pages show each open wait with its last notice: the terminal it went to,
+Batches and Overview pages show each open wait with its last notice: the terminal it went to,
 or why it did not arrive. `fr triage drive status` shows them too, and the orchestrator's
 terminal or why there is none. When the `alert` command failed for the wait's last notice, all
 three say so. The wait's line then ends with `; the alert command failed: <cause>`.
 
-Sometimes no Herdr tab shows the worker, or fr cannot tell. Then its row on the Backlog page
+Sometimes no Herdr tab shows the worker, or fr cannot tell. Then its row on Overview
 and the hint on its batch's card say so ([the board](#workers-in-herdr-tabs)). When fr cannot
 use `hc`, the cause says so: `hc is not on PATH`, `no answer in time`, or the kind of hc's
 error.
