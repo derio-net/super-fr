@@ -3,7 +3,7 @@ run: 2026-12-batch-premerge-ops-coverage
 workflow: fr-goal@2
 branch: feat/batch-premerge-ops-coverage
 started: '2026-12-29T22:38:26+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -244,8 +244,8 @@ steps:
           returned: '2026-12-29T23:29:34+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-30T16:21:29+00:00'
+    state: done
+    at: '2026-12-30T22:05:44+00:00'
     members:
     - implement-phase
     - review-phase
@@ -728,7 +728,7 @@ steps:
         evidence:
           visual: none
       phase/3/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T16:21:29+00:00'
           ticket:
@@ -849,7 +849,7 @@ steps:
             code_tree: a65ac41aefcef28b2cfc6550713eee988bb50080d81e439283989a06fd43dd39
             changes: []
             predecessor: ccdd25eb468c8d6ffec2b58173113d50ac19f92992f73d05d24638f6edacc573
-            revision: 5c3f238e58dedd5e3d44955866e2355bf2cc3b8385e3600ccedea0998008ede8
+            revision: 8c90ea7d0d25dacced004b9fb7b1518085f18b832bcabf76f19654fa19e223dc
             transitions:
             - predecessor: c224966453463043a10c2b64ee083fd1f06ad6afd55a43c9ece0d0c1dc3781d3
               event: claim
@@ -900,10 +900,29 @@ steps:
                 session: 40395819-c4bc-452c-bcb9-82fb157bfde9
                 request: review-rounds-feat-batch-premerge-ops-coverage-2d24b2f933b5
                 allowed: One more round
+            - predecessor: 5c3f238e58dedd5e3d44955866e2355bf2cc3b8385e3600ccedea0998008ede8
+              event: fix-checked
+              results:
+                round: '4'
+                checker: Phase3Checker4
+                answers: p3-r17=fixed
+                raised: p3-r18:in
+            receipt: 3e1af6b60b1ea6eb6475add9401a9b48ccf78d39d2814af21daa37b25ad6ec0f
+            results:
+              journal:plan: 1d1381525f0c1808d83fb0ce4875454d562c204d19bdbfb2c99aea355b1cd058
             journaled: 139
           agent: Phase3Reviewer2
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+          returned: '2026-12-30T22:05:43+00:00'
+          outcome: done
+        evidence:
+          review: review-phase-3
+          reviewer: Phase3Reviewer2
+          visual: none
+          findings: premerge-stage1-stale-after-recut,premerge-scenario-repo-part-missing,p3-r1,p3-r10,p3-r11,p3-r12,p3-r13,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r14,p3-r15,p3-r16,p3-r17,p3-r18
+          fix_checks: 2:Phase3Checker2:b02115839e06..9ee828d5f7cf;3:Phase3Checker3:9ee828d5f7cf..a366fc83d909;4:Phase3Checker4:a366fc83d909..362322d0cb3b
   journal-check:
     state: pending
   lens-review:

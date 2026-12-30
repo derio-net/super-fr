@@ -699,3 +699,133 @@ Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285);
 ### p3-r9 · finding [open] (reviewer: in scope) · fr ops publish says nothing was written but rewrites the repo's label definitions on each run, and the test fakes hide it (phase 3)
 
 Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r14 created=2026-12-30T22:05:02+00:00 phase=3 state=open review_scope=in -->
+### p3-r14 · finding [open] (reviewer: in scope) · fr ops publish judges proofs against the head the ops workspace was cut from, so after a code commit on the PR it says nothing changed and keeps gate:ops-pre-passed, against R15 and R19 (phase 3)
+
+fr ops publish judges proofs against the head the ops workspace was cut from, so after a code commit on the PR it says nothing changed and keeps gate:ops-pre-passed, against R15 and R19.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r15 created=2026-12-30T22:05:02+00:00 phase=3 state=open review_scope=in -->
+### p3-r15 · finding [open] (reviewer: in scope) · Under quiet on a machine without the gate's host record, the commands fr ops publish prints fail or make a valid proof stop counting, and the next publish withdraws a valid pass with nothing changed; the docs name the limit only for repo (phase 3)
+
+Under quiet on a machine without the gate's host record, the commands fr ops publish prints fail or make a valid proof stop counting, and the next publish withdraws a valid pass with nothing changed; the docs name the limit only for repo.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r16 created=2026-12-30T22:05:02+00:00 phase=3 state=open review_scope=in -->
+### p3-r16 · finding [open] (reviewer: in scope) · fr ops publish on a machine whose own finished record is older than the pass on the PR judges its old proofs on the live head and removes a valid pass that another machine gave later, with nothing changed; it never compares the pass marker's head with this machine's recorded head (phase 3)
+
+fr ops publish on a machine whose own finished record is older than the pass on the PR judges its old proofs on the live head and removes a valid pass that another machine gave later, with nothing changed; it never compares the pass marker's head with this machine's recorded head.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r17 created=2026-12-30T22:05:02+00:00 phase=3 state=open review_scope=in -->
+### p3-r17 · finding [open] (reviewer: in scope) · under quiet, fr ops publish on a machine whose ops-pre unit was sent back to stage 1 by changed ops and stopped there still counts its kept head as a finished record, so with its fr worktree behind it removes a valid pass another machine gave at the same head for the same digest; _ops_moved_here must also require stage 1 in gate.state.stages() (phase 3)
+
+under quiet, fr ops publish on a machine whose ops-pre unit was sent back to stage 1 by changed ops and stopped there still counts its kept head as a finished record, so with its fr worktree behind it removes a valid pass another machine gave at the same head for the same digest; _ops_moved_here must also require stage 1 in gate.state.stages().
+
+<!-- fr:journal kind=finding scope=plan id=p3-r18 created=2026-12-30T22:05:02+00:00 phase=3 state=open review_scope=in -->
+### p3-r18 · finding [open] (reviewer: in scope) · fr ops publish crashes with an uncaught AssertionError (exit 1, no reason or remedy) on the machine that passed ops-pre under repo placement once the open PR's branch was moved to quiet by fr placement migrate-branch: its record is finished but has no artifact pin, and _ops_moved_here now asserts one where a366fc83d9 refused with StageFailed; put that refusal back in place of the assert (phase 3)
+
+fr ops publish crashes with an uncaught AssertionError (exit 1, no reason or remedy) on the machine that passed ops-pre under repo placement once the open PR's branch was moved to quiet by fr placement migrate-branch: its record is finished but has no artifact pin, and _ops_moved_here now asserts one where a366fc83d9 refused with StageFailed; put that refusal back in place of the assert.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-3 created=2026-12-30T22:05:02+00:00 phase=3 -->
+### review-phase-3 · review · Phase 3 review (phase 3)
+
+Whole review by Phase3Reviewer raised 12 findings; its fix check called four files unrelated, so the review was issued again. Whole review by Phase3Reviewer2 confirmed p3-r1 to p3-r13 as fixed and raised two. Fix checks by fresh agents (Phase3Checker2 and later) raised the rest.
+
+<!-- fr:journal kind=lens scope=plan id=lens-docs-accuracy-1 created=2026-12-30T22:05:02+00:00 phase=3 lens=docs-accuracy step=review-phase -->
+### lens-docs-accuracy-1 · lens · The pages make exact claims about write order and proof validity, and two of them were false in the phase 3 review (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: A failure between adding the hold and removing the stale pass leaves the PR reading as passed, though code, docs and AGENTS.md say it stays held (phase 3)
+
+Fixed in ff2b714e67; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: Under repo, fr ops publish reads no ops-branch evidence, so it withdraws a valid pass when nothing changed (phase 3)
+
+Fixed in ff2b714e67; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: build_moved loses a proof when an fr-only commit follows a clean merge of the default branch, against R15 and docs/ops.md (phase 3)
+
+Fixed in ce5d814b78; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: build_moved now keeps a proof across a merge that dropped the default branch's code, once a clean merge follows it (phase 3)
+
+Fixed in ce5d814b78; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: For a schema-1 run, changing a closed op that names no row leaves gate:ops-pre-passed on and publish says nothing changed (phase 3)
+
+Fixed in ff2b714e67; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: Under repo, fr ops publish checks the current branch instead of the PR's, so it can publish a digest of ops the PR does not hold, or advise pushing the ops branch (phase 3)
+
+Fixed in ff2b714e67; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r7 -->
+### p3-r7-resolved · finding [fixed] · resolves p3-r7: docs/explainers/01-fr-goal.md is stamped as still true but describes the pre-merge checkbox and command that R23 removed (phase 3)
+
+Fixed in e75e2960c5; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r8 -->
+### p3-r8-resolved · finding [fixed] · resolves p3-r8: A checkout behind origin is told its ops are not pushed and to push, instead of to pull (phase 3)
+
+Fixed in ff2b714e67; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r9 -->
+### p3-r9-resolved · finding [fixed] · resolves p3-r9: fr ops publish says nothing was written but rewrites the repo's label definitions on each run, and the test fakes hide it (phase 3)
+
+Fixed in 39919dc138; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r10 -->
+### p3-r10-resolved · finding [fixed] · resolves p3-r10: docs/ops.md still says fr ops stub stamps schema_version 2 and describes only post-merge steps (phase 3)
+
+Fixed in e75e2960c5; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r11-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r11 -->
+### p3-r11-resolved · finding [fixed] · resolves p3-r11: Acceptance row late-ops-published cites the scenario in its notes but has no int reference in its levels (phase 3)
+
+Fixed in 1240070b15 (fr branch); Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r12-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r12 -->
+### p3-r12-resolved · finding [fixed] · resolves p3-r12: docs/ops.md does not say that each op of a longer walk must name the row, so earlier proofs are not bound to the build (phase 3)
+
+Fixed in e75e2960c5; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r13-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r13 -->
+### p3-r13-resolved · finding [fixed] · resolves p3-r13: The fr-goal skill still says the PR body lists pre-merge rows with their exact walk command and a Ready-checklist line to tick, which R23 removed (phase 3)
+
+Fixed in 2bba6f813c; Phase3Reviewer2 confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r14-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r14 -->
+### p3-r14-resolved · finding [fixed] · resolves p3-r14: fr ops publish judges proofs against the head the ops workspace was cut from, so after a code commit on the PR it says nothing changed and keeps gate:ops-pre-passed, against R15 and R19 (phase 3)
+
+Fixed in 9ee828d5f7; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r15-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r15 -->
+### p3-r15-resolved · finding [fixed] · resolves p3-r15: Under quiet on a machine without the gate's host record, the commands fr ops publish prints fail or make a valid proof stop counting, and the next publish withdraws a valid pass with nothing changed; the docs name the limit only for repo (phase 3)
+
+Fixed in 9ee828d5f7; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r16-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r16 -->
+### p3-r16-resolved · finding [fixed] · resolves p3-r16: fr ops publish on a machine whose own finished record is older than the pass on the PR judges its old proofs on the live head and removes a valid pass that another machine gave later, with nothing changed; it never compares the pass marker's head with this machine's recorded head (phase 3)
+
+Fixed in a366fc83d9; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r17-resolved created=2026-12-30T22:05:02+00:00 phase=3 state=fixed resolves=p3-r17 -->
+### p3-r17-resolved · finding [fixed] · resolves p3-r17: under quiet, fr ops publish on a machine whose ops-pre unit was sent back to stage 1 by changed ops and stopped there still counts its kept head as a finished record, so with its fr worktree behind it removes a valid pass another machine gave at the same head for the same digest; _ops_moved_here must also require stage 1 in gate.state.stages() (phase 3)
+
+Fixed in 362322d0cb; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-premerge-ops-coverage-2d24b2f933b5 created=2026-12-30T22:05:06+00:00 phase=3 decided_by=operator -->
+### review-rounds-feat-batch-premerge-ops-coverage-2d24b2f933b5 · decision · the operator marks 1 open finding(s) as follow-ups (phase 3)
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- p3-r18
+
+<!-- fr:journal kind=finding scope=plan id=p3-r18-resolved created=2026-12-30T22:05:06+00:00 phase=3 state=open resolves=p3-r18 out_of_scope=true answered_by=operator -->
+### p3-r18-resolved · finding [out-of-scope] · resolves p3-r18: fr ops publish crashes with an uncaught AssertionError (exit 1, no reason or remedy) on the machine that passed ops-pre under repo placement once the open PR's branch was moved to quiet by fr placement migrate-branch: its record is finished but has no artifact pin, and _ops_moved_here now asserts one where a366fc83d9 refused with StageFailed; put that refusal back in place of the assert (phase 3)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-premerge-ops-coverage-2d24b2f933b5.
