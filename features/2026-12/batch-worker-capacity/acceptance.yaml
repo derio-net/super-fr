@@ -94,3 +94,15 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_driver_cap.py#test_the_planner_dispatches_both_and_reports_its_sets
     why: super-fr#2352 replaced this test with the limits it now checks
+  - row: driver-cap-one-rule
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_cap.py#test_the_planner_dispatches_both_and_reports_its_occupants
+    why: super-fr#2352 replaced this test with the limits it now checks
+  - row: driver-cap-one-rule
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_cap.py#test_the_executor_counts_the_plans_sets_not_the_live_stages
+    why: super-fr#2352 replaced this test with the limits it now checks
