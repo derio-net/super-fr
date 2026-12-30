@@ -11,6 +11,7 @@ self-review` refuses it, so a stub that nobody finished cannot pass for a probe.
 from __future__ import annotations
 
 import re
+import shlex
 from collections.abc import Callable, Collection, Sequence, Set
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -111,7 +112,7 @@ def walk_commands(
     if manifest.source != "prerelease":
         return [
             f"fr verification walk --run {run} --model <model> --strategy "
-            f"{manifest.verification} --client <client-repo> --row {row_id}"
+            f"{manifest.verification} --client <client-repo> --row {shlex.quote(row_id)}"
         ]
     from fr.verification.walk import render_argv
 

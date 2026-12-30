@@ -100,7 +100,7 @@ def _walk_stubs(
     walk's commands for this branch and its run; and a line for each row whose
     `walk-<row-id>` exists but does not name it (p1-r6). `CoverageError` naming an unreadable
     input."""
-    from fr.ops.coverage import OwedRow, plan_coverage, plan_shape_default
+    from fr.ops.coverage import OwedRow, plan_coverage, plan_shape_default, unresolved_line
     from fr.ops.stub import propose_walks, walk_commands, walk_op_id
     from fr.run.adopt import current_branch
     from fr.verification.resolve import resolve_strategy
@@ -114,7 +114,7 @@ def _walk_stubs(
         f"`rows: [{r.id}]` to it"
         for r in found.missing
         if walk_op_id(r.id) in taken
-    ]
+    ] + [unresolved_line(r) for r in found.unresolved]  # p1-r16
     runs = {state.run for state in _branch_runs(root)}
     run = runs.pop() if len(runs) == 1 else "<run-id>"
     branch = current_branch(root) or "<branch>"

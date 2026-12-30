@@ -211,3 +211,41 @@ def test_the_stub_says_when_the_walk_op_exists_but_names_no_row(
     assert shown.exit_code == 0, shown.output
     assert "`walk-live` exists" in shown.output and "rows: [live]" in shown.output
     assert "no pre-merge row without an op" not in shown.output
+
+
+def test_a_row_id_is_quoted_in_the_walk_command() -> None:
+    """p1-r19: a row id with a space stays one word."""
+    manifest = resolve_strategy("client-live", None)
+    (command,) = walk_commands(manifest, "live walk", None, "r1", "feat/x")
+    assert command.endswith("--row 'live walk'")
+
+
+def test_the_stub_names_a_row_whose_strategy_does_not_resolve(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r16: the stub the refusal points at says what clears it."""
+    plan_dir = _plan(tmp_path, monkeypatch)
+    frag = next((Path.cwd() / "docs" / "acceptance" / "features").glob("*.yaml"))
+    frag.write_text(frag.read_text().replace("verify: client-live", "verify: client-lvie"))
+    shown = _stub(plan_dir.resolve())
+    assert shown.exit_code == 0, shown.output
+    assert "`live` (client-lvie)" in shown.output and "verify:" in shown.output
+    assert "no pre-merge row without an op" not in shown.output
+
+
+def test_the_debug_checklist_names_a_row_whose_strategy_does_not_resolve(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r16: `fr ops stub --run` too."""
+    from fr.ops.coverage import OwedRow
+
+    from tests.unit.test_premerge_refusals import debug_at_its_step
+
+    _, cli, _, _ = debug_at_its_step(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "fr.ops.coverage.feature_rows",
+        lambda root: [OwedRow("typo", "client-lvie", error="no strategy client-lvie")],
+    )
+    shown = cli("ops", "stub", "--run", "r")
+    assert shown.exit_code == 0, shown.output
+    assert "typo (client-lvie)" in shown.output and "verify:" in shown.output

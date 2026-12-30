@@ -83,7 +83,10 @@ def _uncovered_rows(root: Path, at: Layout, run: str) -> list[str]:
     path = declaration_path(at, run)
     declaration = parse_followup(path.read_text()) if path.is_file() else None
     return [
-        f"row {r.id} ({r.strategy}): a person walks it before the merge. Name it in a "
+        f"row {r.id} ({r.strategy}): its strategy does not resolve ({r.error}); correct its "
+        "`verify:` or the strategy manifest"
+        if r.error is not None
+        else f"row {r.id} ({r.strategy}): a person walks it before the merge. Name it in a "
         f"pre-merge op's `rows:` (`{walk_op_id(r.id)}`, its commands, a real `check:`), or "
         f"leave it out with `rows_without_op: {{{r.id}: <reason>}}`"
         for r in uncovered_feature_rows(root, declaration)

@@ -215,20 +215,27 @@ def coverage_message(found: Coverage, *, owed: bool = False) -> str | None:
     if found.problems:
         lines.append(f"the rows the ops in {where} name are wrong:")
         lines += [f"  {p}" for p in found.problems]
-    lines.append(
-        f"Fix: `{stub}` proposes an op `walk-<row-id>` per row (`rows: [<row-id>]`, the walk's "
-        "commands, `check: TODO`): read its commands and give it `check: proof` or a real "
-        "check. Or, when nobody walks a row before this merge, write "
-        f"`rows_without_op: {{<row-id>: <reason>}}` in {where}."
-    )
+    if found.unresolved:
+        lines.append(
+            "Fix a row whose strategy does not resolve by correcting its `verify:` (or the "
+            "spec's line for it), or the strategy manifest it names; no op or reason clears it."
+        )
+    if found.missing or found.problems or found.unfinished:
+        lines.append(
+            f"Fix: `{stub}` proposes an op `walk-<row-id>` per row (`rows: [<row-id>]`, the "
+            "walk's commands, `check: TODO`): read its commands and give it `check: proof` or a "
+            "real check. Or, when nobody walks a row before this merge, write "
+            f"`rows_without_op: {{<row-id>: <reason>}}` in {where}."
+        )
     return "\n".join(lines)
 
 
 # --- the loaders ---------------------------------------------------------------------
 
 
-def _off(repo_root: Path) -> bool:
-    """R8: with acceptance rows or gates off there is nothing to check."""
+def refusals_off(repo_root: Path) -> bool:
+    """R8: with acceptance rows or gates off nothing is refused, so a refusing caller returns
+    before it reads any input (p1-r15); only the PR body still reads and lists the rows."""
     from fr.settings import disabled
 
     return disabled(repo_root, "acceptance") or disabled(repo_root, "gates")
@@ -323,15 +330,17 @@ def feature_rows(repo_root: Path) -> list[OwedRow]:
 
 def uncovered_feature_rows(repo_root: Path, declaration: Followup | None) -> tuple[OwedRow, ...]:
     """The rows of a debug run's feature that *declaration* (None before it is written) neither
-    proves nor leaves out: what `fr ops stub --run` lists. None of them under R8."""
-    if _off(repo_root):
+    proves nor leaves out, and those whose strategy does not resolve (p1-r16): what
+    `fr ops stub --run` lists. None of them under R8."""
+    if refusals_off(repo_root):
         return ()
     if declaration is None:
-        return coverage(feature_rows(repo_root), (), {}, None).missing
-    found = coverage(
-        feature_rows(repo_root), declaration.ops, declaration.rows_without_op, declaration.none
-    )
-    return found.missing
+        found = coverage(feature_rows(repo_root), (), {}, None)
+    else:
+        found = coverage(
+            feature_rows(repo_root), declaration.ops, declaration.rows_without_op, declaration.none
+        )
+    return found.missing + found.unresolved
 
 
 def debug_coverage(repo_root: Path, run: str, declaration: Followup) -> Coverage | None:
@@ -380,6 +389,16 @@ def run_coverage(repo_root: Path, state: RunState) -> Coverage | None:
     if plan_dir is None and (recorded := run_plan(state)) is not None:
         raise CoverageError(f"run {state.run} recorded the plan {recorded}, which is nowhere here")
     return plan_coverage(repo_root, spec_rel, plan_dir, default)
+
+
+def unresolved_line(row: OwedRow) -> str:
+    """What `fr ops stub` says of a row whose strategy does not resolve (p1-r16): no op is
+    proposed for it, and correcting `verify:` or the manifest is what clears it."""
+    return (
+        f"fr ops stub: row `{row.id}` ({row.strategy}): its strategy does not resolve "
+        f"({row.error}); correct its `verify:` (or the spec's line for it) or the strategy "
+        "manifest, then run the stub again"
+    )
 
 
 def plan_stub(repo_root: Path, plan_dir: Path | None) -> str:

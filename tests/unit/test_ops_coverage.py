@@ -421,3 +421,10 @@ def test_no_merge_base_raises(repo: Path) -> None:
     _fragment(repo, "2026-12-01-fix", [_row_of("new", "2026-12-01-fix", verify="prerelease")])
     with pytest.raises(CoverageError, match="no common history.*unshallow"):
         run_coverage(repo, _debug(repo, FOLLOWUP))
+
+
+def test_the_fix_for_an_unresolved_row_is_its_verify_not_the_stub() -> None:
+    """p1-r16: the stub and a reason clear no unresolved strategy."""
+    found = coverage([OwedRow("x", "no-such", error="unknown")], [], {}, None)
+    message = coverage_message(found)
+    assert message is not None and "verify:" in message and "fr ops stub" not in message
