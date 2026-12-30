@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Relationships across charts, local half (spec 2026-12-batch-epic-relationships R4-R8). Three
-# charts and an overview under `repo`: from a child's issue `fr epic child` names `fr epic links`,
-# which shows the overview, the other part and the reasons; a child held by a binding
-# prerequisite beside a free child whose target is delivered in a closed chart; an unreadable
-# target, a cycle and a broken reference are refused by `fr epic check`. Nothing reaches a forge.
+# Relationships across charts (spec 2026-12-batch-epic-relationships R4-R11). Three charts and an
+# overview under `repo`: from a child's issue `fr epic child` names `fr epic links`, which shows
+# the overview, the other part and the reasons; a child held by a binding prerequisite beside a
+# free child whose target is delivered in a closed chart; an unreadable target, a cycle and a
+# broken reference are refused by `fr epic check`. Then, on a recording issue store, never a
+# real forge: a part of the unpublished overview is published without naming it, the overview
+# is published, and the part's index is behind until it is refreshed.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 scenario_require_fresh_repo
@@ -152,4 +154,12 @@ sed -i.bak 's/| Waits for triage. | D1 |/| Waits for triage. | |/' "${ART}/epics
 rm -f "${ART}/epics/observe.md.bak"
 run_fr out epic check --offline
 require_exit 0 "$out"
+
+# --- the forge half: publish a part, then its overview -----------------------------------
+git add -A && git commit -qm "chore(s): observe only suggests" || fail "observe commit"
+origin="$(mktemp -d)/origin.git"
+git init -q --bare -b main "$origin" && git remote set-url origin "$origin" \
+  && git push -q origin HEAD:main && git remote set-head origin main \
+  || fail "local default branch"
+"$(candidate_python)" "$here/fixtures/epics/links.py" || fail "the published index and its refresh"
 echo "ok: epic-links"

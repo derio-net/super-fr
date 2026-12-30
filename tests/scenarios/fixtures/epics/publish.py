@@ -3,100 +3,18 @@
 import sys
 from pathlib import Path
 
-from fr import _hosts, hostclient
 from fr.apply import apply
 from fr.cli import app
 from fr.diff import Diff, IssueStateChange
 from fr.epic.guards import admission_refusal
-from fr.ghclient import PublicationProject
-from fr.issue_relations import ChildState, IssueState, QualifiedIssue
+from fr.issue_relations import QualifiedIssue
 from fr.run.deliver import refuse_parent_closes
 from fr.run.verdict import RunRefusal
 from fr.triage.model import TriageConfig
+from recording_forge import RecordingForge
 from typer.testing import CliRunner
 
 REPO = "example/payments"
-
-
-class RecordingForge:
-    def __init__(self):
-        self.issues = {}
-        self.parents = {}
-        self.events = []
-
-    def authenticated_login(self):
-        return "operator"
-
-    def publication_project(self, repo):
-        assert repo == REPO
-        return PublicationProject(f"https://github.com/{repo}", True, True, "main")
-
-    def repo_permission(self, repo, login):
-        assert repo == REPO and login == "operator"
-        return "write"
-
-    def ref_kind(self, repo, number):
-        assert repo == REPO and number in self.issues
-        return "issue"
-
-    def scan_issue_bodies(self, repo, *, limit):
-        assert repo == REPO and len(self.issues) < limit
-        self.events.append(("scan", repo))
-        return list(self.issues.values())
-
-    def view_issue_record(self, repo, number):
-        assert repo == REPO
-        self.events.append(("view", number))
-        return self.issues[number].copy()
-
-    def issue_association(self, repo, number):
-        assert repo == REPO and number in self.issues
-        return "NONE"
-
-    def list_sub_issues(self, repo, number):
-        self.events.append(("children", number))
-        return tuple(
-            ChildState(child, IssueState(self.issues[child.number]["state"].lower()))
-            for child, parent in self.parents.items()
-            if parent == QualifiedIssue(repo, number)
-        )
-
-    def parent_issue(self, repo, number):
-        self.events.append(("parent", number))
-        return self.parents.get(QualifiedIssue(repo, number))
-
-    def attach_sub_issue(self, parent, child):
-        assert child not in self.parents
-        self.events.append(("attach", child.number))
-        self.parents[child] = parent
-
-    def create_issue(self, repo, *, title, body, labels):
-        assert repo == REPO and not labels
-        number = len(self.issues) + 1
-        self.events.append(("create", number))
-        url = f"https://github.com/{repo}/issues/{number}"
-        self.issues[number] = dict(
-            number=number,
-            title=title,
-            body=body,
-            author={"login": "operator"},
-            state="OPEN",
-            url=url,
-        )
-        return url
-
-    def edit_issue_body(self, repo, number, body):
-        assert repo == REPO
-        self.events.append(("edit", number))
-        self.issues[number]["body"] = body
-
-    def edit_issue_state(self, repo, number, *, state, reason):
-        assert repo == REPO and state == "CLOSED"
-        self.events.append(("close", number))
-        self.issues[number]["state"] = state
-
-    def writes(self):
-        return [event for event in self.events if event[0] in {"create", "attach", "edit", "close"}]
 
 
 def run(*args, code=0):
@@ -107,11 +25,8 @@ def run(*args, code=0):
     return result.output
 
 
-forge = RecordingForge()
-hostclient.client_for = lambda root: forge
 # The remote in quiet is a disposable bare repo on disk; only its web identity is simulated.
-_hosts.origin_slug = lambda root: REPO
-_hosts.origin_hostname = lambda root: "github.com"
+forge = RecordingForge(REPO).install()
 if sys.argv[1:] == ["quiet"]:
     run("publish", "publication", "--yes")
     run("publish", "publication", "--yes")

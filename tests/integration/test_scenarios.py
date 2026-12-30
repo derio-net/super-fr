@@ -736,7 +736,8 @@ def test_epics_pending(installed: Path, tmp_path: Path) -> None:
 
 
 def test_epic_links(installed: Path, tmp_path: Path) -> None:
-    """Relationships across charts, local half (spec 2026-12-batch-epic-relationships)."""
+    """Relationships across charts, and the published index that discloses them (spec
+    2026-12-batch-epic-relationships)."""
     _scenario("epic-links", installed, tmp_path)
 
 

@@ -15,6 +15,7 @@ from fr.cli import app
 from fr.commands import triage_cmd
 from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.triage.errors import ForgeError
+from fr.triage.model import FACTS_SCHEMA
 from typer.testing import CliRunner
 
 REPO = "example/payments"
@@ -203,7 +204,7 @@ def main(root):
         assert forge.details == [1189, 1200, 1300, 1301, 1302, 1303, 1305], forge.details
         forge.details.clear()
         data = json.loads((state / "facts.json").read_text())
-        assert data["schema"] == 27
+        assert data["schema"] == FACTS_SCHEMA
         parent = next(i for i in data["issues"] if i["number"] == 1189)
         assert parent["state"] == "open"
         assert [p["number"] for p in parent["prs"]] == ([1195] if window == 1000 else [])
