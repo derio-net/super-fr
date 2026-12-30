@@ -561,7 +561,52 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6
           fix_checks: 1:Phase2Check:aa84b6f9108c..9f2922ca7f87
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-30T02:41:00+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-30T02:41:00+00:00'
+          ticket:
+            id: adcf41fef7baf14d948dfc5172fbbb017884d8431ca3d220757ad39d2a303677
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-shell
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-triage-shell--triage-shell
+              journal:plan: journal:plan:2026-12-batch-triage-shell--triage-shell
+            effect: command
+            inputs:
+              plan: 96ed788a02533139db7d9d0db4436a9f1def3c3fb60a2b184b6ca0130ac5d8bc
+              journal:plan: b05afe2040d002049cde4156491bbfe6ec93d46ba9ed982b02d74dee663b6ccc
+            product_head: 9f2922ca7f8725543e7f1431f8012b025f09466d
+            code_tree: 181e0894d09cad9aba327d3fe64ae64cb438191802d8f840a365bc4a5c600c41
+            changes: []
+            predecessor: 0b97cae632e55aa6b769cb69422f8dce9707995370f863f904a19d8b04277dce
+            revision: d682f34abfc15ff7df78b0144cdf60cd0ddfd419d2a9a5a3d9c47e331ec72b5d
+            transitions: []
   lens-review:
     state: pending
   deliver:
