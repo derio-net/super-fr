@@ -22,9 +22,16 @@ rows:
     - spec:2026-12-batch-prerequisite-ancestry#R6
     - spec:2026-12-batch-prerequisite-ancestry#R11
     - spec:2026-12-batch-prerequisite-ancestry#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_prerequisites.py
+      - super-fr:tests/unit/test_triage_prerequisite_pass.py
+      - super-fr:tests/unit/test_triage_prerequisite_dispatch.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_prerequisite_landings
+    status: ci
+    notes: unit tests over throwaway repositories and the prerequisite-landings scenario,
+      run in CI
     verify: candidate
     scenario: tests/scenarios/prerequisite-landings.sh
   - id: waived-prerequisite-is-explicit
