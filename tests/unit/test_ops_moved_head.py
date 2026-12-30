@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.gate import StageFailed, stage_1
 from fr.run.model import save_run_state
 
@@ -115,7 +116,8 @@ class Rig:
         self.stage_1()
 
     def journal(self) -> str:
-        return "".join(p.read_text() for p in (self.ops / "docs/fr/journals").rglob("*.md"))
+        journals = self.ops / ARTIFACT_ROOT / "journals"
+        return "".join(p.read_text() for p in journals.rglob("*.md"))
 
     def walks(self) -> list[str]:
         (path,) = (self.ops / "docs/acceptance/features").glob("*.yaml")
@@ -486,8 +488,6 @@ class Branch:
         git(self.root, "checkout", "-q", "feat/x")
 
     def fr(self) -> None:
-        from fr.artifacts.paths import ARTIFACT_ROOT
-
         self.n += 1
         commit(self.root, {f"{ARTIFACT_ROOT}/plans/p/ops.yaml": f"{self.n}\n"}, "chore(ops): op")
 

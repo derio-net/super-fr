@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 
 from tests.unit.acceptance_helpers import FRAGMENTS_REL
@@ -383,7 +384,7 @@ def test_an_owed_walk_never_commits_a_journal_already_dirty(planned: Path, tmp_p
     write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check))
     assert ops("apply", "walk-live", "--yes").exit_code == 0
     write_ops(planned, "schema_version: 4\nops:\n" + _op("walk-live", check + "    rows: [live]\n"))
-    (path,) = (planned / "docs/fr/journals/plans").glob("*.md")
+    (path,) = (planned / ARTIFACT_ROOT / "journals/plans").glob("*.md")
     path.write_text(path.read_text() + "\nA hand edit nobody committed.\n")
     res = ops("apply", "walk-live", "--yes")
     assert res.exit_code == 0, res.output
@@ -450,7 +451,7 @@ def test_two_runs_of_one_plan_name_the_run_to_pass(planned: Path) -> None:
     res = ops("prove", "walk-live", "--note", "x")
     assert res.exit_code == 2 and "`--run r1`" in res.output and "`--run r2`" in res.output
     assert ops("prove", "walk-live", "--run", "r1", "--note", "x").exit_code == 0
-    (planned / "docs/fr/runs/r2.yaml").write_text("schema_version: [\n")
+    (planned / ARTIFACT_ROOT / "runs/r2.yaml").write_text("schema_version: [\n")
     commit(planned, "broken")
     res = ops("prove", "walk-live", "--note", "again")
     assert res.exit_code == 2 and "cannot be read: r2" in res.output, res.output
