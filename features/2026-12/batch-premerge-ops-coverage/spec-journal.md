@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: 2026-12-batch-premerge-ops-coverage
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-12-29T22:57:56+00:00 input=true -->

@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: 2026-12-batch-premerge-ops-coverage--premerge-ops-coverage
 
 <!-- fr:journal kind=decision scope=plan id=premerge-delivered-not-asked created=2026-12-30T00:45:59+00:00 phase=1 -->
