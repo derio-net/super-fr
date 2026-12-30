@@ -277,3 +277,6 @@ The Verification section lists the cases each scenario covers.
 ### s13-resolved · finding [fixed] · resolves s13: A crash between `git branch` and the record leaves the driver's branch with no fr-start
 
 The record with fr-start is written before the branch is made.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 created=2026-12-30T12:44:05+00:00 -->
+### phase-split-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 · decision · ask: the driver's proof, waiver and holds are an ask of their own; phase 1's worker-side check is reviewable alone
