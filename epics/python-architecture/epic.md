@@ -51,6 +51,7 @@ The finish line is zero engine imports of commands, not fewer lines per file.
 |----|----------|---------|
 | D1 | Keep one installation and enforce a one-way boundary across the existing fr package. Remove engine imports of commands and guard against their return. Include all eight children. | one-way-package |
 | D2 | Use one completed observation per acceptance report. Derive rows and counts from that result without a second freshness check. Keep read failures visible and evaluate the next report afresh. | one-acceptance-observation |
+| D3 | Enforce which command families each invocation may load. Report cold-start timings before and after the change, without making elapsed time a pass or fail threshold for now. | startup-structure-and-timings |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -67,7 +68,6 @@ The finish line is zero engine imports of commands, not fewer lines per file.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q3 | Should startup improvements be judged by what gets loaded, with timings reported, or also by a latency budget on a reference machine? | S8 |
 
 ## Non-goals
 
