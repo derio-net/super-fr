@@ -579,3 +579,58 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### p2-r19-resolved · finding [out-of-scope] · resolves p2-r19: When the PR is put back to the cut and merges before the gate runs again, stage 3 ignores the asked heads and its printed commands commit a hand-merged dropped head's code as evidence, which is pushed on the ops branch (phase 2)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-premerge-ops-coverage-efdcc012b838.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-publish-hold-first created=2026-12-30T16:19:43+00:00 phase=3 -->
+### premerge-publish-hold-first · decision · fr ops publish puts the hold on and takes the stale pass off before it calls sync_exit_labels (phase 3)
+
+The design said the withdrawal comes after the sync. A hold beside a pass reads as passed, so a sync that added the hold and then failed before the pass came off would leave the PR open. Publish adds `gate:ops-pre` (when the run owes it), then removes the pass, then calls `sync_exit_labels(..., keep_passed=True)`, which never adds a hold back beside a pass that still stands. Every R18 check runs before the first write.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-publish-pushed-carriers created=2026-12-30T16:19:43+00:00 phase=3 -->
+### premerge-publish-pushed-carriers · decision · Only the ops carriers must be committed and pushed: ops.yaml and the phase files, or the debug declaration (phase 3)
+
+Checking the whole plan directory refused a publish while the DevOps stage's own unpushed journal records sat there. `fr.ops.publish.unpublished` compares only the files the ops are read from with `origin/<branch>` after a fetch, and names `fr push` for a feature branch or `git -C <checkout> push origin <branch>` for the artifact branch.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-binding-fix created=2026-12-30T16:19:43+00:00 phase=3 -->
+### premerge-binding-fix · decision · run_binding's refusal names the review route for a debug run, the re-cut when the ops workspace lacks the PR head, else fr ops publish (phase 3)
+
+`fr.ops.gate._binding_fix` asks `tree.is_ancestor(<live PR head>)`; when that read fails it names both fixes rather than guess.
+
+<!-- fr:journal kind=finding scope=plan id=premerge-stage1-stale-after-recut created=2026-12-30T16:19:43+00:00 phase=3 state=open review_scope=in -->
+### premerge-stage1-stale-after-recut · finding [open] (reviewer: in scope) · After a re-cut whose stage 1 stops for a proof, the next run skips stage 1 and refuses for the old verified head (phase 3)
+
+Seen in tests/scenarios/ops-premerge-publish.sh. The PR head moves, the operator runs the printed `fr isolation down`, and the gate cuts the workspace from the new head; stage 1 stops and asks for a new proof. Once it is proved, the next `fr ops gate --gate ops-pre` treats stage 1 as done (its record from the old head still stands and the workspace is up, `fr.ops.gate._cut`), and stage 2 refuses: "head moved from <old> (verified in stage 1)". A second re-cut, as printed, clears it; the scenario follows that. A likely fix: `_cut` treats stage 1 as not done while `state.cut()` differs from the head stage 1 recorded.
+
+<!-- fr:journal kind=finding scope=plan id=premerge-scenario-repo-part-missing created=2026-12-30T16:19:43+00:00 phase=3 state=open review_scope=in -->
+### premerge-scenario-repo-part-missing · finding [open] (reviewer: in scope) · The publish scenario has no repo part yet (phase 3)
+
+P3.T2.S1 asks for one part under `repo`: an op changed by a commit on the PR, the workspace cut again, the earlier proof still valid. Only the quiet part is written and passes. The repo routes are covered by unit tests (test_ops_publish.py runs fr ops publish under repo; test_ops_moved_head.py the re-cut and the kept proof), not by the scenario.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-proof-succession-after-fr-commit created=2026-12-30T16:19:43+00:00 phase=3 -->
+### premerge-proof-succession-after-fr-commit · decision · A proof's succession may start at any later PR commit whose code tree is still the proof's (phase 3)
+
+The scenario's repo part found that an op corrected by a commit on the PR, then a clean merge of the default branch, lost the proof: the trees differ (main's file) and the clean succession refused the fr-only commit, though R15 keeps the proof for each alone. `fr.ops.gate.build_moved` now also tries a clean succession from each first-parent commit after the proof whose code tree equals the proof's.
+
+<!-- fr:journal kind=discovery scope=plan id=premerge-publish-planned-gate-test-slow created=2026-12-30T16:19:43+00:00 phase=3 -->
+### premerge-publish-planned-gate-test-slow · discovery · The quiet planned publish-and-pass test is in the scenario tier (phase 3)
+
+tests/unit/test_ops_publish_quiet.py's planned test runs the unit's stages twice (some 50 s on a loaded host), so it is marked `scenario` beside the slow ops-pre drift test; AGENTS.md lists it.
+
+<!-- fr:journal kind=finding scope=plan id=premerge-stage1-stale-after-recut-resolved created=2026-12-30T16:19:43+00:00 phase=3 state=fixed resolves=premerge-stage1-stale-after-recut -->
+### premerge-stage1-stale-after-recut-resolved · finding [fixed] · resolves premerge-stage1-stale-after-recut: After a re-cut whose stage 1 stops for a proof, the next run skips stage 1 and refuses for the old verified head (phase 3)
+
+`fr.ops.gate._cut` counts stage 1 done only while the head it recorded is the workspace's cut, beside phase 2's empty `asked` rule. A re-cut whose stage 1 stopped for a proof is taken up on that cut by the next run, and stage 2 judges the head stage 1 finished on. Red then green through run(gate, "ops-pre") under repo (test_ops_moved_head.py) and quiet (test_ops_publish_quiet.py); the scenario's second re-cut is gone.
+
+<!-- fr:journal kind=finding scope=plan id=premerge-scenario-repo-part-missing-resolved created=2026-12-30T16:19:43+00:00 phase=3 state=fixed resolves=premerge-scenario-repo-part-missing -->
+### premerge-scenario-repo-part-missing-resolved · finding [fixed] · resolves premerge-scenario-repo-part-missing: The publish scenario has no repo part yet (phase 3)
+
+ops-premerge-publish.sh part two, under repo: an op added on the PR (pass withdrawn by fr ops publish, one re-cut, the proof still counts), a clean merge of the default branch (still counts), a code change (asked for again, one re-cut). Both parts pass locally.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-30T16:19:43+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+fr ops publish reuses sync_exit_labels (one new keep_passed flag), pr_target (renamed from _target) and the self-review op checks; nothing was left duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-12-30T16:19:43+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+text only: the pages and five skills gained paragraphs, and two wrapped lines per skill were joined to stay under the 120-line cap
