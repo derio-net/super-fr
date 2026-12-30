@@ -114,9 +114,17 @@ rows:
     origin:
     - spec:2026-12-batch-premerge-ops-coverage#R15
     - spec:2026-12-batch-premerge-ops-coverage#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_gate_rows.py
+      - super-fr:tests/unit/test_ops_moved_head.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ops_premerge_publish
+    status: ci
+    notes: 'A proof is bound to the PR head and the op text: a code commit asks for
+      it again, naming what moved, and a clean merge of the default branch keeps it;
+      unit tests and the publish scenario run in CI. The scenario''s repo part (an op
+      changed on the PR, re-cut) is not written yet.'
     scenario: tests/scenarios/ops-premerge-publish.sh
   - id: late-ops-published
     capability: Manual operations
