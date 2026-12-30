@@ -571,6 +571,7 @@ def board_reads(
     rerun_memo: RerunMemo | None = None,
     told: DriverVerdicts | None = None,
     proofs: bool = True,
+    scope_args: Sequence[str] | None = None,
 ) -> BoardReads:
     """The driver's live answers for a page this command renders (spec
     2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
@@ -599,7 +600,8 @@ def board_reads(
         return make_client(f"https://{_host_of(facts, repo)}/{repo}")
 
     return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none,
-                      rerun_memo=rerun_memo, told=told, proofs=proofs)  # fmt: skip
+                      rerun_memo=rerun_memo, told=told, proofs=proofs,
+                      scope_args=scope_args)  # fmt: skip
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
@@ -723,7 +725,8 @@ def write_board(
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
         notes.extend(unread)
-    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told,
+                        scope_args=scope_args)  # fmt: skip
     notes.extend(reads.notes)
     # what each batch in flight does (wait-alerts R8): the record, observed here in memory
     # with this page's own facts and session reads

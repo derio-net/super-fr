@@ -82,6 +82,7 @@ from fr.triage.prerequisites import (
     brief_lines,
     command_reads,
     ensure_start,
+    forgotten,
     held_line,
     hold_text,
     prove,
@@ -750,9 +751,7 @@ def dispatch_batch(
     *ports* is where every effect, console line and refusal goes (R5, #1520 step 5): the
     command module's `command_ports()`, or the driver's own. *views* and *clones* are the
     driver's merged-PR reads and fetched clones for a batch's prerequisites, and *scope* the
-    options its printed commands carry; the command reads its own client and this clone
-    (2026-12-batch-prerequisite-ancestry R1-R5, R11).
-    """
+    options its printed commands carry (2026-12-batch-prerequisite-ancestry R1-R5, R11)."""
     try:
         to = driver.runner_for(batch, to)
     except TriageError as exc:
@@ -811,7 +810,9 @@ def dispatch_batch(
         read_errors=read_errors,
     )
     proof: StartProof | None = None
-    if batch.after:  # R1-R5, R9-R11: the one gate and proof, after the fetch, before the brief
+    again = AGAIN if read_errors else COMMAND_AGAIN  # a hold's way on: the pass, or the command
+    start = derive_batch_stage(batch, facts) in DISPATCHABLE  # p2-r14: else refused below
+    if batch.after and start:  # R1-R5, R9-R11: the one gate and proof, after the fetch
         here = owner_repo.lower()
 
         def client_for(repo: str) -> Any:
@@ -826,8 +827,10 @@ def dispatch_batch(
             view=views, clone=driven,
         )  # fmt: skip
         proof = prove(batch, judgements.batches, facts, reads)
-        if proof.reason is not None:
-            _held(ports, batch, proof.reason, read_errors)
+    elif start and runner_name not in REMOTE_RUNNERS:  # p2-r12: a removed one's landings
+        proof = forgotten(batch, judgements.batches, checkout, again)
+    if proof is not None and proof.reason is not None:
+        _held(ports, batch, proof.reason, read_errors)
     refs: list[str] = []
     start_with_issue = True
     for key in batch.ids:
@@ -952,7 +955,6 @@ def dispatch_batch(
         listed=facts.config_for(owner_repo).approvers is not None,
     )  # fmt: skip
     if proof is not None:  # R2, R7, R13: the record, then the branch, then the start again
-        again = AGAIN if read_errors else COMMAND_AGAIN
         try:
             proof = ensure_start(proof, checkout, again)
         except PrerequisiteHoldError as exc:

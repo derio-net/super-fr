@@ -338,11 +338,13 @@ def _steps(
     run: Runner,
     checkout: Path | None = None,
     default: str | None = None,
+    offline: bool = False,
 ) -> list[str]:
     """One way out where the start was found: fetch origin's default branch, then merge it
     into the branch (or, for a new branch, wait until it holds the landings). Nothing is
     deleted and origin is never written. *default*, the default branch's name the caller read
-    already, spares asking origin for it."""
+    already, spares asking origin for it; *offline* never asks it, and says the steps in
+    words when the clone does not know it."""
     r, b = shlex.quote(str(root)), shlex.quote(branch)
     remotes = _git(run, root, "remote").stdout or ""
     if "origin" not in remotes.split():
@@ -350,7 +352,13 @@ def _steps(
             "this clone has no origin remote, so fr cannot fetch the landings: add it with "
             "git remote add origin followed by the repository's URL"
         ]
-    default = default or _origin_default(root, run)
+    default = default or (_known_default(root, run) if offline else _origin_default(root, run))
+    if default is None and offline:
+        return [
+            f"the clone {root} has no origin/HEAD, so fr names no default branch here: name it "
+            f"with `git -C {r} remote set-head origin --auto`, fetch that branch from origin, "
+            f"and merge it into {branch}"
+        ]
     if default is None:
         return [
             "origin's default branch could not be named here: origin/HEAD is not set and "
@@ -409,12 +417,13 @@ def check(
     checkout: Path | None = None,
     base: str | None = None,
     default: str | None = None,
+    offline: bool = False,
     run: Runner = subprocess_runner,
 ) -> None:
     """Refuse a start of *branch* at *commit* (found at *where*, a start of *kind*; an
     existing workspace's path is *checkout*; a new branch's `--base` is *base*) that lacks
     one of *landings*. *default* names origin's default branch when the caller read it, so
-    the steps contact origin not at all."""
+    the steps contact origin not at all; nor do they when *offline*."""
     if not landings:
         return
     gaps = missing(root, commit, landings, run=run)
@@ -425,7 +434,9 @@ def check(
         branch,
         f"{branch} would start at {where} ({commit[:12]}), which lacks a landing recorded for "
         "the branch: " + "; ".join(f"{_named(m.landing)} ({_WHY.get(m.why, m.why)})" for m in gaps),
-        _steps(root, branch, kind, [m.landing.sha for m in gaps], run, checkout, default),
+        _steps(
+            root, branch, kind, [m.landing.sha for m in gaps], run, checkout, default, offline
+        ),  # fmt: skip
         landings,
         [m.landing for m in gaps],
         base,

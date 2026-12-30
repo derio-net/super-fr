@@ -273,7 +273,13 @@ def drive_snapshot(
         repos=repos,
         wave_queues=queue_cfg,
         queue_records=tuple(judgements.queues),
-        scope_args=tuple(facts_scope_args(facts) if scope_args is None else scope_args),
+        scope_args=tuple(
+            scope_args
+            if scope_args is not None
+            else reads.scope_args
+            if reads is not None and reads.scope_args
+            else facts_scope_args(facts)
+        ),  # fmt: skip: the page's own options first (p2-r15)
         scope_id=driven_by,
         now=collected(facts),
         max_inflight=max_inflight,

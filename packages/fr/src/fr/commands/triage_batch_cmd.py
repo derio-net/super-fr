@@ -149,7 +149,7 @@ from fr.triage.batch import (
 from fr.triage.batch_adopt import _adopter as _adopter
 from fr.triage.batch_adopt import _untrusted as _untrusted
 from fr.triage.batch_adopt import adopt_batch as _adopt_batch
-from fr.triage.batch_dispatch import LIVE_STAGES
+from fr.triage.batch_dispatch import DISPATCHABLE, LIVE_STAGES
 from fr.triage.batch_dispatch import _reservation as _reservation_of
 from fr.triage.batch_dispatch import dispatch_batch as _dispatch_batch
 from fr.triage.batch_drive import (
@@ -528,7 +528,8 @@ ClaimYesOpt = Annotated[
 
 
 LIVE_WAVE_EDIT = frozenset({"proposed", "dispatched", "pr-open"})
-"""The stages where `--wave` and `--after` may still change: the driver reads them live."""
+"""The stages where `--wave` and `--after` may still change: the driver reads them live. `--after`
+changes at every stage a batch is dispatched from too (prerequisite-ancestry p2-r9)."""
 
 
 def _launch(runner: str | None, harness: str | None, model: str | None) -> dict[str, str]:
@@ -791,7 +792,9 @@ def batch_edit_command(
             f"batch {batch.id!r} is {stage}; past proposed only --order, --wave and --after "
             "may change"
         )
-    if (set_wave or set_after) and stage not in LIVE_WAVE_EDIT:
+    if (set_wave and stage not in LIVE_WAVE_EDIT) or (
+        set_after and stage not in LIVE_WAVE_EDIT | DISPATCHABLE
+    ):
         _fail(f"batch {batch.id!r} is {stage}; --wave and --after change only until it merges")
     if order is not None:
         changes["order"] = order

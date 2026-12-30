@@ -626,6 +626,7 @@ class ExecuteMixin(DriverState):
                 rerun_memo=self._rerun_memo,
                 told=self._told,
                 matrix=clone.path if clone is not None else None,
+                scope_args=self.scope_args,
             )
             snap = written.snapshot
             store = finished
@@ -821,6 +822,7 @@ class ExecuteMixin(DriverState):
             return self._dispatch_failed(batch, str(exc), exc.__cause__), False, in_flight
         except PrerequisiteHoldError as exc:  # R6: lost since the pass: no claim, launch or slot
             self._unstarted.add(batch.id)
+            self._queue_again.add(repo)  # p2-r10: the next pass asks again
             return f"held: {exc.reason}", False, in_flight
         after = _find(
             self.ports, load_judgements(self.target / "judgements.yaml").batches, batch.id

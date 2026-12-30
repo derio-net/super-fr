@@ -737,6 +737,11 @@ def _card(
     reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
     lane = lane_of(batch, facts, stop, approval, reruns)
     column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
+    # prerequisite-ancestry p2-r8: the gate the proof asked (typed obligations), as the pass
+    proof = snapshot.proofs.get(batch.id) if snapshot is not None else None
+    gated = proof.gate[1] if proof is not None and proof.gate is not None else ""
+    if gated and column == "proposed":
+        column = "waiting"
     stage = derive_batch_stage(batch, facts)
     deps = tuple(Dep(d, dependency_state(batch, d, batches, facts)) for d in batch.after)
     repo = batch_repo(batch, facts)
@@ -814,6 +819,8 @@ def _card(
         hint = ""  # the verdict leads the card and says it (batch-merge-readiness R7)
     elif config is not None and config.hold and _queue_held((verdicts or {}).get(batch.id)):
         hint = ""  # approved, and stopped by more than the hold: the verdict says it
+    elif gated:
+        hint = gated
     else:
         hint = fallback_hint(batch, column, facts, batches, selected=batch.id in selected)
     pr = batch_pr(batch, facts)

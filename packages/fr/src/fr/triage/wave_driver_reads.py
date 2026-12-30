@@ -28,6 +28,7 @@ from fr.triage.batch import (
     BatchStage,
     allowed_authors,
     batch_branch,
+    batch_repo,
     batch_workflow,
     distrust,
     last_dispatch,
@@ -211,15 +212,25 @@ class ReadsMixin(DriverState):
 
     def _landing_view(self, facts: Facts) -> Callable[[str, int], Mapping[str, Any]]:
         """`pr_view` of a prerequisite's merged PR, kept for the process once it names its
-        merge commit (2026-12-batch-prerequisite-ancestry R1): a merged PR never changes."""
+        merge commit (2026-12-batch-prerequisite-ancestry R1): a merged PR never changes. Any
+        other answer, a failure too, is kept for this view alone (one per pass, p2-r17)."""
+        other: dict[tuple[str, int], Mapping[str, Any] | Exception] = {}
 
         def view(repo: str, number: int) -> Mapping[str, Any]:
-            if (repo, number) not in self._landings:
-                answer = self.client(facts, repo).pr_view(repo, number)
-                if answer.get("state") != "MERGED" or not answer.get("merge_commit"):
-                    return answer  # an answer that proves nothing is read again
-                self._landings[repo, number] = answer
-            return self._landings[repo, number]
+            if (repo, number) in self._landings:
+                return self._landings[repo, number]
+            if (repo, number) not in other:
+                try:
+                    answer = self.client(facts, repo).pr_view(repo, number)
+                except Exception as exc:  # noqa: BLE001 — raised again, read on the next pass
+                    other[repo, number] = exc
+                else:
+                    merged = answer.get("state") == "MERGED" and answer.get("merge_commit")
+                    (self._landings if merged else other)[repo, number] = answer
+            got = self._landings.get((repo, number)) or other[repo, number]
+            if isinstance(got, Exception):
+                raise got
+            return got
 
         return view
 
@@ -241,11 +252,15 @@ class ReadsMixin(DriverState):
             except TriageError:
                 return True  # refused: never dispatched by this driver, `refused` holds it
 
-        return pass_proofs(
+        proofs = pass_proofs(
             chosen, batches, facts, stages=stages, labels=labels, lifecycle=lifecycle,
             view=self._landing_view(facts), clone=self._proof_clone, local=local,
             scope=tuple(self.scope_args),
         )  # fmt: skip
+        for b in chosen:  # p2-r10: a hold's repo is read on the next pass, as a queue retry is
+            if (p := proofs.get(b.id)) and p.hold and (repo := batch_repo(b, facts)):
+                self._queue_again.add(repo)
+        return proofs
 
     def _proof_clone(self, repo: str) -> Checkout:
         """*repo*'s fetched clone for a proof (2026-12-batch-prerequisite-ancestry p2a-r1): with
