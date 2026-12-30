@@ -309,6 +309,8 @@ GOOD = {"id": "L1", "kind": "needs", "from": "S1", "binding": True,
         {"epic": "7"},
         {"epic": "#0"},
         {"issue": "org/repo#8"},
+        {"issue": "#" + "9" * 5000},
+        {"epic": "#" + "9" * 5000},
         {"child": "L1"},
         {"surprise": None},
         # null patterns

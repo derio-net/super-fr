@@ -145,6 +145,18 @@ def _decode(encoded: str, slug: str) -> IndexData:
     return index_data(payload, slug)
 
 
+def _issue(value: object, what: str) -> str:
+    """*value*, an issue `#<n>` whose number can be read, or `IndexBlockError` naming *what*:
+    a reader of the index converts the number."""
+    if not isinstance(value, str) or not _ISSUE.fullmatch(value):
+        raise IndexBlockError(f"invalid issue for {what}")
+    try:
+        int(value[1:])
+    except ValueError as exc:
+        raise IndexBlockError(f"unreadable issue number for {what}") from exc
+    return value
+
+
 def _link(item: object, children: Mapping[str, SubFeatureData]) -> LinkData:
     """One entry of `links`, with the null pattern its kind allows."""
     if not isinstance(item, dict) or item.keys() != _LINK_KEYS:
@@ -157,9 +169,11 @@ def _link(item: object, children: Mapping[str, SubFeatureData]) -> LinkData:
         raise IndexBlockError(f"invalid kind or binding for {lid}")
     if source is not None and (not isinstance(source, str) or source not in children):
         raise IndexBlockError(f"{lid} is from no listed sub-feature")
-    for value, pattern in ((epic, _ISSUE), (child, _SUB_ID), (issue, _ISSUE)):
-        if value is not None and (not isinstance(value, str) or not pattern.fullmatch(value)):
-            raise IndexBlockError(f"invalid target of {lid}")
+    if child is not None and (not isinstance(child, str) or not _SUB_ID.fullmatch(child)):
+        raise IndexBlockError(f"invalid target of {lid}")
+    for value in (epic, issue):
+        if value is not None:
+            _issue(value, f"the target of {lid}")
     whole = epic is not None and child is None and issue is None
     one = epic is not None and child is not None
     hidden = epic is None and child is None and issue is None
@@ -194,16 +208,8 @@ def index_data(payload: object, slug: str, *, facts: bool = False) -> IndexData:
         if not isinstance(sid, str) or not _SUB_ID.fullmatch(sid) or sid in rows:
             raise IndexBlockError("invalid or duplicate sub-feature id")
         if issue is not None:
-            if (
-                not isinstance(issue, str)
-                or not re.fullmatch(r"#[1-9][0-9]*", issue)
-                or issue in issues
-            ):
-                raise IndexBlockError(f"invalid or duplicate issue for {sid}")
-            try:
-                int(issue[1:])
-            except ValueError as exc:
-                raise IndexBlockError(f"unreadable issue number for {sid}") from exc
+            if _issue(issue, sid) in issues:
+                raise IndexBlockError(f"duplicate issue for {sid}")
             issues.add(issue)
         if not isinstance(needs, list) or not all(isinstance(n, str) for n in needs):
             raise IndexBlockError(f"invalid needs for {sid}")
