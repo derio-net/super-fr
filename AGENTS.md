@@ -1217,6 +1217,22 @@ order, and holds on a file only the release would take; carried as the patch-id 
 stood when it was added, and a slot is not built when its PR's fragment at the release's `fr`
 commit is not the approved one.
 
+**A dependent starts from its prerequisites' landings** (spec
+`2026-12-batch-prerequisite-ancestry`). `fr/triage/prerequisites.py` (in
+`test_triage_driver_layering.py`'s named list) proves a batch's landings: `prove` reads each
+prerequisite's merged PR (`merge_commit`, `base_ref`) and checks the fetched default branch holds
+it, then, on a local runner, the start (`fr.isolation.requires.start_of`); anything unread is a
+`Hold` (`fetch-failed`, `landing-unread`, `other-base`, `not-landed`, `shallow`, `stale-start`,
+`start-unread`), worded once by `hold_text`. `pass_gate` is `drive_pass`'s question (held before
+the cap counts), `pass_proofs` the driver's snapshot read (`WaveDriver._proofs`, a merged PR's
+answer kept for the process), `ensure_start` the dispatch's record (`requires.record`) then branch
+(`gitseam.Checkout.make_branch`), `continuing` the check of `batch replace`, the idle restart and
+the fresh recovery session, `adopt_proof` `batch adopt`'s, `board_proofs` the pages' (no fetch).
+`batch.dependency_state_at(batch, dep, stage, labels=, lifecycle=)` is the one stage-and-gate rule,
+waivers included; `meets_dependency` is gone. Judgements schema 21 adds `Batch.waivers`
+(`fr triage batch waive`, `commands/triage_waive_cmd.py`). The budgets were not raised: the pass's
+checks moved to `prerequisites.py` and `_cloud_preflight` to `triage/cloud_brief.py`.
+
 **A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56).
 Under `queue.release: train` (needs `land: push`, a `queue.release_program`
 argument list and no `version:` block; `release_workflow` and `release_wait_hours` are dropped

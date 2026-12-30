@@ -62,14 +62,63 @@ A batch carries two optional fields:
 - **`wave`**, a number. Batches of the same wave may run at the same time. Lower waves go first.
 - **`after`**, a list of batch ids that must be done before this one may start. A **merged**
   batch meets an `after` once its pull request owes no post-merge operation (`gate:ops-post`). If
-  the driver cannot tell whether one is owed, it waits. An **obsolete** batch (never dispatched,
-  and every issue in it is closed or waits for a live walk) meets it too. A dispatch, or an open pull request, is not enough.
+  the driver cannot tell whether one is owed, it waits. A dispatch, or an open pull request, is
+  not enough. An **obsolete** batch (never dispatched, and every issue in it is closed or waits
+  for a live walk) has nothing that landed, so it no longer meets an `after` by itself: the
+  dependent is **blocked** until you waive the prerequisite or remove it from `after`. A batch
+  dispatched before this rule is left alone.
+
+### The landings a dependent starts from
+
+A merged prerequisite is not enough on its own. Its **landing** is the commit its pull request put
+on the default branch: the merge commit the forge names, never the pull request's own head, so a
+squash merge counts too. Before it dispatches a batch with prerequisites, the driver fetches each
+repository, reads each merge commit and checks that the default branch holds it. On a runner whose
+sessions run on this host it also checks the batch's **start**: the HEAD of its workspace, else its
+local branch, else its branch on origin. When there is none, it makes the branch at the default
+branch's commit it just checked. Before the launch it records the landings for the branch in the
+clone's git configuration, and the worker's brief says to enter with
+`fr isolation up --branch <branch> --requires <sha>`, which refuses a checkout without them. On a
+remote runner (`claude-cloud`) the driver checks only origin's default branch, and the worker makes
+the same check in its own clone. `fr triage batch dispatch` makes the same proof.
+
+What it cannot prove **holds** the batch, and the hold says which prerequisite, the landing
+expected, what was found, and how to recover:
+
+| Hold | When | What to do |
+|------|------|------------|
+| `fetch-failed` | the repository or its default branch could not be fetched or named | nothing: the next pass tries again |
+| `landing-unread` | the forge read failed, or names no merge commit | nothing, or waive it if the forge never names one |
+| `other-base` | the pull request merged into another branch | bring that branch into the default branch, then waive it |
+| `not-landed` | the default branch lacks the merge commit | nothing: the next pass checks again |
+| `shallow` | a shallow clone cannot answer | `git -C <clone> fetch --unshallow origin` |
+| `stale-start` | the batch's branch or workspace lacks a landing | the printed steps: fetch the default branch and merge it in |
+| `start-unread` | the workspace, the branch or its record cannot be read | what git says, at the path it names |
+
+A hold takes no in-flight slot and stops no other batch. Each pass checks it again, and the batch
+starts once the last landing arrives, with nothing more from you. A later move of the default
+branch holds nothing. fr never changes a branch or workspace that exists, and the driver does not
+replace, restart or start afresh a session whose branch lacks a landing recorded for it. `batch
+adopt` of a batch with prerequisites needs the same proof. A driver stopped at any point launches
+the batch once when it starts again. The Batches and Backlog pages show the hold; where they could
+not read the clones, a batch with prerequisites reads "its prerequisites' landings were not checked
+here" and is never shown as next.
+
+### Waiving a prerequisite
+
+`fr triage batch waive <batch> --after <prerequisite> --reason <text>` lets a batch start without
+that prerequisite's landing. It takes only a prerequisite the batch names and that is finished
+(merged, partial, obsolete, cancelled, abandoned or left-scope), and keeps the stage it was waived
+at: if the prerequisite moves to another stage, the waiver no longer counts. It never lifts an
+`ops-post` hold. A second waiver of the same prerequisite replaces the first. The waiver is the
+batch's `waivers` list, not an event, and the brief names the waived prerequisite.
 
 You set them with `fr triage batch create` and `fr triage batch edit` (`--wave N`,
 `--after ID`, the second repeatable). These verbs refuse a batch id that does not exist, a
 batch that names itself and a cycle, and leave the file as it was. If a batch's dependency
-ends up cancelled, abandoned, `partial` or `left-scope` (its repo left the scope), the driver reports the batch as **blocked** and
-never dispatches it; that one needs you. A batch is also blocked while one of its issues is
+ends up cancelled, abandoned, `partial`, obsolete or `left-scope` (its repo left the scope), the
+driver reports the batch as **blocked** and never dispatches it until you waive the dependency or
+remove it from `after`; that one needs you. A batch is also blocked while one of its issues is
 from an outside author that no operator admitted. `fr triage admit <key>` on that issue lifts
 the block, and the next pass dispatches the batch. The label alone does not, and an edit to
 the issue after admission blocks the batch again.
