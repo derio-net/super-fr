@@ -148,18 +148,41 @@ def test_each_footer_names_the_command_by_its_new_name(name: str) -> None:
     assert "fr triage board" not in footer and "fr triage render" not in footer
 
 
-def test_every_section_of_overview_and_issues_is_an_h2() -> None:
+def _page_folds(page: str) -> dict[str, bool]:
+    """Each fold no other fold holds: its id, and whether its title is an h2."""
+    depth, out = 0, {}
+    for tag in re.finditer(r"<details([^>]*)>(<summary>.{0,4})?|</details>", page):
+        if tag[0] == "</details>":
+            depth -= 1
+            continue
+        if depth == 0 and 'class="fold"' in tag[1]:
+            out[re.findall(r'id="([^"]+)"', tag[1])[0]] = tag[2] == "<summary><h2>"
+        depth += 1
+    return out
+
+
+def test_every_section_of_overview_and_issues_is_an_h2(tmp_path: Path) -> None:
     """Spec 2026-12-batch-triage-shell R4: a page's own sections share one heading level, so
-    one size; a fold inside a section (a tier, a repo's debt) is no heading of the page."""
-    for page in (render_overview(*busy(), rendered_at=AT), render_issues(*busy(), rendered_at=AT)):
-        depth, plain, seen = 0, [], 0
-        for tag in re.finditer(r"<details([^>]*)>(<summary>.{0,4})?|</details>", page):
-            if tag[0] == "</details>":
-                depth -= 1
-                continue
-            if depth == 0 and 'class="fold"' in tag[1]:
-                seen += 1
-                if tag[2] != "<summary><h2>":
-                    plain.append(tag[1])
-            depth += 1
-        assert seen >= 5 and plain == []
+    one size; a fold inside a section (a tier, a repo's debt) is no heading of the page. The
+    scope's own collapsed fragments and fold groups are sections of the page too."""
+    from tests.unit.test_triage_fold_marks import _issues as issues_but_debt
+
+    (tmp_path / "manifest.yaml").write_text(
+        "sections:\n  - needs\n  - fragment: x.html\n    collapsed: true\n    title: A note\n"
+        "  - fold: Old notes\n    entries: [y.html]\n",
+        encoding="utf-8",
+    )
+    for n in "xy":
+        (tmp_path / f"{n}.html").write_text(f"<p>note {n}</p>", encoding="utf-8")
+    resolved = resolve_manifest(tmp_path, OVERVIEW_GENERATED, OVERVIEW_MOVED)
+
+    overview = _page_folds(render_overview(*busy(), rendered_at=AT))
+    issues = _page_folds(render_issues(*busy(), rendered_at=AT)) | _page_folds(issues_but_debt())
+    authored = _page_folds(render_overview(*busy(), resolved=resolved, rendered_at=AT))
+    assert set(overview) == set(OVERVIEW_IDS)
+    assert set(issues) == {
+        "possible-duplicates", "backlog-by-tier", "ranked-features", "parked", "awaiting-live",
+        "closed-in-progress", "patterns", "debt", "prs",
+    }  # fmt: skip
+    assert {"fragment-x-html", "fragment-old-notes"} <= set(authored)
+    assert [i for f in (overview, issues, authored) for i, h2 in f.items() if not h2] == []
