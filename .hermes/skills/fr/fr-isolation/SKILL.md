@@ -59,10 +59,11 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
   clone's git config; `git branch -D` drops it; unreadable → refused, never "no record"). `up --requires <full sha>` (repeatable) adds to it,
   then checks; the addition stays. While a record exists, `up` (every mode) and `fr run start` refuse (exit 2) a new, reused or resumed
   checkout lacking one, and a new branch from local HEAD because origin failed; a refusal makes/switches no branch or worktree and changes no
-  file. **Follow the printed numbered steps** (one way out: origin's default branch merged in the workspace, or in a worktree at the named
-  path then removed; on a conflict resolve and commit there; nothing deleted, origin never written), then run the same command again
-  (`up`: with the printed `--requires` added). A wrong landing comes out alone with the printed `git config --local --unset-all` line. No
-  record → as before.
+  file in a checkout. **Follow the printed numbered steps**: fetch origin's default branch by name (`--unshallow` when shallow), then merge it
+  in the workspace, in a worktree at the named path then removed, or in the external checkout (on the branch, `switch -c` when new); a new
+  branch waits until origin holds every landing; on a conflict resolve and commit there; nothing deleted, origin never written. Then run the
+  same command again (`up`: with the printed `--requires` added, and without a `--base` that lacks them). A wrong landing comes out alone
+  with the printed `git config --local --unset-all` line. No record → as before.
 
 ## Exec-bridge discipline
 

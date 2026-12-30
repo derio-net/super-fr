@@ -185,29 +185,37 @@ branch from local HEAD because origin's default branch could not be had, such as
 unreachable origin, a failed fetch, or `--no-fetch` with no local tracking ref. The message
 names each missing landing, the start it found and the way to recover.
 
-A refusal makes and switches no branch or worktree and changes no file. The record stays,
-so a later `up` without `--requires` is refused too. The message gives one way out, as
-numbered steps of one command each. Run them in order:
+A refusal makes and switches no branch or worktree and changes no file in a checkout. The
+record stays, so a later `up` without `--requires` is refused too. The message gives one
+way out, as numbered steps of one command each. Run them in order.
 
-- for a workspace, fetch origin, then merge origin's default branch in the workspace;
-- for a local branch with no workspace, or a branch only on origin, fetch origin and check
-  the branch out in a worktree at the path the message names. For a branch only on origin,
-  that step makes the local branch from `origin/<b>`. Merge origin's default branch there,
-  then remove that worktree;
-- for a new branch, wait until origin's default branch holds the landings. With
-  `fr isolation up`, you can instead give `--base` a commit that holds them;
-- in external mode, which ignores `--base`, merge the landings into the checkout. When the
-  checkout is on another branch, first switch to the branch, or detach HEAD when the branch
-  is new.
+The first step fetches origin's default branch by name, with an explicit refspec, so it
+works in a `--single-branch` clone of another branch too. In a shallow clone it adds
+`--unshallow`. fr takes the name from `origin/HEAD`, or else asks origin with
+`git ls-remote --symref origin HEAD`. When neither answers, the message says so in words
+and prints no fetch. The next steps depend on where the start was found:
 
-If a merge stops on a conflict, resolve it in that checkout and commit, as the message
-says. The last step is to run the same command again. For `fr isolation up`, add the
+- for a workspace, merge origin's default branch in the workspace;
+- for a local branch with no workspace, or a branch only on origin, check the branch out in
+  a worktree at the path the message names. For a branch only on origin, that step makes
+  the local branch from `origin/<b>`. Merge origin's default branch there, then remove that
+  worktree;
+- for a new branch, if origin's default branch still lacks a landing, wait until it holds
+  every landing, then fetch again with the command the message prints;
+- in external mode, merge origin's default branch into the checkout. When the checkout is
+  on another branch, first switch to the branch, or make it with `git switch -c` when it
+  does not exist yet, so `fr isolation up` and `fr run start` both find it.
+
+Every merge step says what to do when it stops on a conflict: resolve it in that checkout
+and commit. The last step is to run the same command again. For `fr isolation up`, add the
 `--requires` flags the message prints, which name every recorded landing. That way the
-command keeps its other options, such as `--repo` and `--stealth`. For `fr run start`, the
-record in this clone does the same, so it is just the same command. Nothing printed deletes
-a branch or a workspace or writes to origin. A landing recorded by mistake comes out alone
-with the `git config --local --unset-all branch.<b>.fr-requires '^<commit>'` command the
-message prints for it.
+command keeps its other options, such as `--repo` and `--stealth`. If the refused `up` had
+a `--base` that lacks a landing, run it without that `--base`, or with one that holds them.
+For `fr run start`, the record in this clone does the same, so it is just the same
+command. After the first step, a `--no-fetch` rerun finds the fetched branch. Nothing
+printed deletes a branch or a workspace or writes to origin. A landing recorded by mistake
+comes out alone with the `git config --local --unset-all branch.<b>.fr-requires '^<commit>'`
+command the message prints for it.
 
 A branch the driver made keeps its start in `branch.<b>.fr-start` until its first worktree
 exists. After that, a `down` and an `up` restore the branch's own preserved records.

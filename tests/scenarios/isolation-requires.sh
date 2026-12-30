@@ -56,7 +56,7 @@ refused() {
   local flat p
   flat="$(printf '%s' "$out" | tr '\n' ' ')"
   for p in "$@"; do expect_grep "$p" "$flat" "$what"; done
-  expect_grep 'No branch or worktree was made or switched and no file changed' "$flat" "$what says nothing changed"
+  expect_grep 'No branch or worktree was made or switched, and no file in a checkout changed' "$flat" "$what says nothing changed"
   expect_grep "landings stays" "$flat" "$what says the record stays"
   expect_grep 'To recover: 1\. ' "$flat" "$what names the recovery"
   refuse_grep 'branch -D|isolation down' "$flat" "$what offers no delete"
@@ -138,10 +138,11 @@ git -C "$trees/feat__new" merge-base --is-ancestor "$land" HEAD || fail "feat/ne
 # A resumed workspace and a reused local branch follow the steps their refusal prints: origin's
 # default branch merged in the workspace, and in a worktree at the path it names, then removed.
 run_fr out isolation up --branch feat/plain
-expect_grep "1\\. \`git -C $base fetch origin\`" "$out" "the workspace's refusal fetches first"
+expect_grep "1\\. \`git -C $base fetch origin \\+refs/heads/main:refs/remotes/origin/main\`" \
+  "$out" "the workspace's refusal fetches origin's default branch first"
 expect_grep "\`git -C $trees/feat__plain merge --no-edit origin/main\`" "$out" "and merges there"
 expect_grep "with \`--requires $land\` added" "$out" "and runs the same up again"
-git -C "$base" fetch -q origin || fail "fetch"
+git -C "$base" fetch -q origin +refs/heads/main:refs/remotes/origin/main || fail "fetch"
 git -C "$trees/feat__plain" merge -q --no-edit origin/main || fail "merge in the workspace"
 run_fr out isolation up --branch feat/plain --requires "$land"
 require_exit 0 "a resumed workspace that holds the landing: $out"

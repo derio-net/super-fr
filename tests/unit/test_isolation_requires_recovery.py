@@ -1,11 +1,13 @@
 """A refusal's recovery works where it is printed (spec 2026-12-batch-prerequisite-ancestry R7, R8).
 
-Each kind of start (a workspace, a local branch, a branch only on origin, a new branch, an
-external checkout) is refused through the real CLI in a throwaway repository; the test then
-runs the steps the refusal prints, one command at a time as an operator or a worker would,
-resolving a merge conflict where one stops, and runs the same command again as the last step
-says. Each ends in an accepted start that holds the landing. Nothing printed deletes a branch
-or a workspace.
+Every kind of start (a workspace, a local branch, a branch only on origin, a new branch, and
+an external checkout on the branch, on another branch, or with no branch yet) is refused
+through the real CLI, from `fr isolation up` and from `fr run start`, in a full clone, a
+shallow one (`--depth 1`) and a `--single-branch` clone of another branch. The test then does
+what the message says, one numbered step at a time, as someone who knows only the message:
+it runs each printed command, waits where a step says to wait (the landing lands then),
+resolves a merge where one stops, and runs the same command again as the last step says.
+Each case ends in an accepted start on the branch, which holds the landing.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import re
 import shlex
 import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +29,6 @@ from fr.isolation.requires import Landing
 from fr.isolation.types import load_state
 from typer.testing import CliRunner
 
-from tests.unit.test_isolation import make_repo, make_repo_with_origin
-from tests.unit.test_isolation_branch_classify import _commit, _git
 from tests.unit.test_isolation_external import _write_marker
 from tests.unit.test_isolation_requires_up import _snapshot
 
@@ -47,6 +48,18 @@ def _hermetic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
     monkeypatch.setattr(isolation_cmd, "_gc_spawner", lambda _root: None)
 
+    class _NoForge:  # the lifecycle's forge lookup of the default branch answers nothing
+        def default_branch(self, **_kw: Any) -> None:
+            return None
+
+    monkeypatch.setattr("fr.isolation.local.client_for", lambda _root: _NoForge())
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
 
 def _invoke(argv: list[str], **env: str) -> Any:
     return CliRunner().invoke(app, argv, env={**os.environ, **env})
@@ -57,7 +70,7 @@ def _flat(text: str) -> str:
 
 
 def _commands(text: str) -> list[str]:
-    return re.findall(r"`([^`]+)`", _flat(text))
+    return re.findall(r"`([^`]+)`", text)
 
 
 def _refused(res: Any) -> str:
@@ -65,167 +78,207 @@ def _refused(res: Any) -> str:
     text = _flat(res.output)
     assert "No branch or worktree was made or switched" in text and "stays" in text
     assert "branch -D" not in text and "isolation down" not in text  # nothing is deleted
+    assert "push" not in text  # origin is never written
     return text
+
+
+def _steps(text: str) -> list[str]:
+    body = text.split("To recover: ", 1)[1].split(" A landing recorded by mistake", 1)[0]
+    steps = re.split(r" (?=\d+\. )", body)
+    assert [s.split(". ", 1)[0] for s in steps] == [str(i) for i in range(1, len(steps) + 1)]
+    return [s.split(". ", 1)[1] for s in steps]
 
 
 Resolve = Callable[[Path], None]
 
 
-def _follow(text: str, resolve: Resolve | None = None) -> None:
-    """Run every printed git step in order; a merge that stops is resolved by *resolve*
-    in its worktree, then the printed commit runs. The mistake line is not a step."""
-    stopped = False
-    for cmd in _commands(text):
-        if not cmd.startswith("git -C ") or "--unset-all" in cmd:
+def _follow(
+    text: str,
+    argv: list[str],
+    *,
+    land: Callable[[], None] | None = None,
+    resolve: Resolve | None = None,
+    env: dict[str, str] | None = None,
+) -> Any:
+    """Do what the numbered steps say, then the last one: run the same command again."""
+    steps = _steps(text)
+    *actions, last = steps
+    for step in actions:
+        cmds = [shlex.split(c) for c in _commands(step) if c.startswith("git -C ")]
+        if "wait until" in step:  # the landing lands, then the step's own fetch
+            assert land is not None, step
+            land()
+            fetches = [c for c in cmds if c[3:4] == ["fetch"]]
+            checks = [c for c in cmds if c[3:4] == ["merge-base"]]
+            assert fetches and checks, step
+            for argv_ in [*fetches, *checks]:  # the proof it names now says it holds them
+                subprocess.run(argv_, check=True, capture_output=True)
             continue
-        argv = shlex.split(cmd)
-        if argv[3:4] == ["commit"]:
-            if stopped:
-                subprocess.run(argv, check=True, capture_output=True)
-                stopped = False
-            continue
-        done = subprocess.run(argv, capture_output=True, text=True)
-        if done.returncode != 0 and argv[3:4] == ["merge"] and resolve is not None:
-            resolve(Path(argv[2]))
-            stopped = True
-            continue
-        assert done.returncode == 0, f"{cmd}\n{done.stdout}\n{done.stderr}"
-    assert not stopped, "a merge stopped and no commit step followed"
+        assert cmds, f"a step with nothing to run: {step}"
+        stopped = False
+        for argv_ in cmds:
+            if argv_[3:4] == ["commit"]:
+                if stopped:
+                    subprocess.run(argv_, check=True, capture_output=True)
+                continue
+            done = subprocess.run(argv_, capture_output=True, text=True)
+            if done.returncode != 0 and argv_[3:4] == ["merge"] and resolve is not None:
+                resolve(Path(argv_[2]))
+                stopped = True
+                continue
+            assert done.returncode == 0, f"{step}\n{done.stdout}\n{done.stderr}"
+    assert last.startswith("Run the same"), last
+    again = list(argv)
+    if argv[:2] == ["isolation", "up"]:
+        flags = next(c for c in _commands(last) if c.startswith("--requires "))
+        again += shlex.split(flags)
+        if "without `--base" in last:
+            i = again.index("--base")
+            del again[i : i + 2]
+    else:
+        assert "--requires" not in last and "--base" not in last
+    return _invoke(again, **(env or {}))
 
 
-def _again(argv: list[str], text: str) -> list[str]:
-    """The last step: the same `fr isolation up` with the printed `--requires` added."""
-    flags = next(c for c in _commands(text) if c.startswith("--requires "))
-    return [*argv, *shlex.split(flags)]
+# ---------- the worlds ----------
 
 
-def _holds(checkout: Path, sha: str) -> None:
-    _git(checkout, "merge-base", "--is-ancestor", sha, "HEAD")
+@dataclass
+class World:
+    origin: Path
+    upstream: Path
+    clone: Path
+    start: str  # the commit the clone's HEAD is at
 
 
-def _wt(repo: Path, branch: str) -> Path:
-    state = load_state(repo, branch)
+def _world(tmp_path: Path, clone: str) -> World:
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    up = tmp_path / "upstream"
+    _git(tmp_path, "init", "-q", "-b", "main", str(up))
+    _git(up, "remote", "add", "origin", f"file://{origin}")
+    for name in ("a", "b"):  # two commits, so a --depth 1 clone is shallow
+        (up / name).write_text(f"{name}\n")
+        _git(up, "add", "-A")
+        _git(up, "commit", "-qm", name)
+    _git(up, "push", "-q", "origin", "main", "main:refs/heads/other")
+    repo = tmp_path / "repo"
+    how = {"full": [], "shallow": ["--depth", "1"], "single": ["--single-branch", "-b", "other"]}
+    _git(tmp_path, "clone", "-q", *how[clone], f"file://{origin}", str(repo))
+    if clone == "shallow":
+        assert _git(repo, "rev-parse", "--is-shallow-repository") == "true"
+    return World(origin, up, repo, _git(repo, "rev-parse", "HEAD"))
+
+
+def _commit_landing(w: World, name: str = "landed.txt", text: str = "landed\n") -> str:
+    (w.upstream / name).write_text(text)
+    _git(w.upstream, "add", "-A")
+    _git(w.upstream, "commit", "-qm", f"land {name}")
+    return _git(w.upstream, "rev-parse", "HEAD")
+
+
+def _lands(w: World) -> None:
+    _git(w.upstream, "push", "-q", "origin", "main")
+
+
+def _argv(command: str, w: World, *extra: str) -> list[str]:
+    if command == "up":
+        return ["isolation", "up", "--repo", str(w.clone), "--branch", "feat/x", *extra]
+    return ["run", "start", "fr-goal", "--branch", "feat/x", "--run-id", "r1", *extra]
+
+
+def _checkout(w: World, external: bool) -> Path:
+    if external:
+        return w.clone
+    state = load_state(w.clone, "feat/x")
     assert state is not None
     return Path(state.worktree)
 
 
-def _origin_world(tmp_path: Path) -> tuple[Path, str]:
-    """A clone whose main is pushed; returns (clone, main before the landing)."""
-    repo, _origin = make_repo_with_origin(tmp_path)
-    return repo, _git(repo, "rev-parse", "main")
+def _accepted(res: Any, w: World, land: str, external: bool) -> None:
+    assert res.exit_code == 0, res.output
+    _git(w.clone, "rev-parse", "--verify", "refs/heads/feat/x")  # the branch exists
+    checkout = _checkout(w, external)
+    assert _git(checkout, "rev-parse", "--abbrev-ref", "HEAD") == "feat/x"
+    _git(checkout, "merge-base", "--is-ancestor", land, "HEAD")
 
 
-def _land(repo: Path, name: str = "landed.txt", text: str = "landed\n") -> str:
-    """The prerequisite lands: a commit on origin's main."""
-    (repo / name).write_text(text)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", f"land {name}")
-    _git(repo, "push", "-q", "origin", "main")
-    return _git(repo, "rev-parse", "HEAD")
+KINDS = ["workspace", "local", "origin-only", "new", "ext-on", "ext-other", "ext-new"]
+CASES = [
+    *[(k, c) for k in KINDS for c in ("up", "run")],
+    ("new --no-fetch", "up"),
+    ("new --no-fetch", "run"),
+    ("new --base", "up"),
+]
+# `fr run start` refuses a --single-branch clone of another branch before any record is read
+# ("cannot find the default branch of remote `origin`"), so it has no start to check there.
+MATRIX = [
+    (kind, command, clone)
+    for kind, command in CASES
+    for clone in ("full", "shallow", "single")
+    if not (command == "run" and clone == "single")
+]
 
 
-def _up(repo: Path, *args: str) -> list[str]:
-    return ["isolation", "up", "--repo", str(repo), *args]
+@pytest.mark.parametrize(("kind", "command", "clone"), MATRIX)
+def test_each_printed_recovery_ends_in_an_accepted_start(
+    kind: str, command: str, clone: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = _world(tmp_path, clone)
+    external = kind.startswith("ext-")
+    env = {"FR_REPO_ROOT": str(w.clone)}
+    if external:
+        monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")  # the container evidence
+        _write_marker(w.clone)
+        if kind == "ext-on":
+            _git(w.clone, "switch", "-q", "-c", "feat/x")
+        elif kind == "ext-other":
+            _git(w.clone, "branch", "feat/x")
+    elif kind == "workspace":
+        assert _invoke(_argv("up", w)).exit_code == 0  # before the record: as today
+    elif kind == "local":
+        _git(w.clone, "branch", "feat/x")
+    elif kind == "origin-only":
+        _git(w.upstream, "push", "-q", "origin", f"{w.start}:refs/heads/feat/x")
+    land = _commit_landing(w)
+    if kind != "new":  # a plain new branch fetches origin itself: it is refused only before
+        _lands(w)
+    requires.record(w.clone, "feat/x", [Landing(land, "batch-1")])
+    extra = {"new --no-fetch": ["--no-fetch"], "new --base": ["--base", w.start]}.get(kind, [])
+    argv = _argv(command, w, *extra)
+    before = _snapshot(w.clone)
+
+    text = _refused(_invoke(argv, **env))
+
+    assert _snapshot(w.clone) == before
+    if external:
+        assert "--base" not in text
+    res = _follow(text, argv, land=lambda: _lands(w), env=env)
+    _accepted(res, w, land, external)
 
 
-# ---------- each kind, followed to an accepted start ----------
-
-
-def test_a_workspace_merges_origins_default_branch_there(tmp_path: Path) -> None:
-    repo, _old = _origin_world(tmp_path)
-    assert _invoke(_up(repo, "--branch", "feat/x")).exit_code == 0
-    land = _land(repo)
-    argv = _up(repo, "--branch", "feat/x", "--requires", land)
-
-    text = _refused(_invoke(argv))
-
-    assert f"git -C {_wt(repo, 'feat/x')} merge --no-edit" in text
-    _follow(text)
-    assert _invoke(_again(argv, text)).exit_code == 0
-    _holds(_wt(repo, "feat/x"), land)
-
-
-def test_a_local_branch_merges_in_a_named_worktree_through_a_conflict(tmp_path: Path) -> None:
-    repo, old = _origin_world(tmp_path)
-    _git(repo, "branch", "feat/x", old)
-    wt = tmp_path / "side"
-    _git(repo, "worktree", "add", "-q", str(wt), "feat/x")
-    _commit(wt, "README.md")  # the branch's own change to the file the landing changes too
-    _git(repo, "worktree", "remove", str(wt))
-    land = _land(repo, "README.md", "landed\n")
-    argv = _up(repo, "--branch", "feat/x", "--requires", land)
+def test_a_merge_that_stops_is_resolved_where_the_message_says(tmp_path: Path) -> None:
+    w = _world(tmp_path, "full")
+    _git(w.clone, "switch", "-q", "-c", "feat/x")
+    (w.clone / "a").write_text("the branch's own\n")
+    _git(w.clone, "commit", "-qam", "own")
+    _git(w.clone, "switch", "-q", "main")
+    land = _commit_landing(w, "a", "landed\n")  # the same file: the merge stops
+    _lands(w)
+    requires.record(w.clone, "feat/x", [Landing(land, "batch-1")])
+    argv = _argv("up", w)
 
     text = _refused(_invoke(argv))
 
     def resolve(where: Path) -> None:
         assert where.name.endswith("--merge")  # the path the message names
-        (where / "README.md").write_text("both\n")
-        _git(where, "add", "README.md")
+        (where / "a").write_text("both\n")
+        _git(where, "add", "a")
 
-    _follow(text, resolve)
-    assert _git(repo, "worktree", "list", "--porcelain").count("worktree ") == 1  # removed
-    assert _invoke(_again(argv, text)).exit_code == 0
-    _holds(_wt(repo, "feat/x"), land)
-    assert (_wt(repo, "feat/x") / "README.md").read_text() == "both\n"
-
-
-def test_a_branch_only_on_origin_gets_a_local_branch_with_the_merge(tmp_path: Path) -> None:
-    repo, old = _origin_world(tmp_path)
-    _git(repo, "push", "-q", "origin", f"{old}:refs/heads/feat/x")
-    land = _land(repo)
-    origin = tmp_path / "origin.git"
-    argv = _up(repo, "--branch", "feat/x", "--requires", land)
-
-    text = _refused(_invoke(argv))
-
-    assert "push" not in text  # origin is never written
-    _follow(text)
-    assert _invoke(_again(argv, text)).exit_code == 0
-    _holds(_wt(repo, "feat/x"), land)
-    assert _git(origin, "rev-parse", "feat/x") == old
-
-
-def test_a_new_branch_waits_for_origin_and_offers_base(tmp_path: Path) -> None:
-    repo, old = _origin_world(tmp_path)
-    _git(repo, "checkout", "-q", "-b", "side")
-    land = _commit(repo, "landed.txt")
-    _git(repo, "checkout", "-q", "main")
-    argv = _up(repo, "--branch", "feat/x", "--requires", land)
-
-    text = _refused(_invoke(argv))
-
-    assert "wait until origin's default branch holds them" in text and "`--base`" in text
-    _git(repo, "push", "-q", "origin", f"{land}:refs/heads/main")  # it lands
-    assert _invoke(_again(argv, text)).exit_code == 0
-    _holds(_wt(repo, "feat/x"), land)
-    assert old != land
-
-
-@pytest.mark.parametrize("setup", ["head-is-branch", "branch-elsewhere", "new-branch"])
-def test_external_mode_never_offers_base_and_its_steps_work(
-    setup: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")  # the container evidence
-    repo = make_repo(tmp_path)
-    main = _git(repo, "rev-parse", "main")
-    _git(repo, "checkout", "-q", "-b", "land")
-    land = _commit(repo, "landed.txt")
-    _git(repo, "checkout", "-q", "main")
-    if setup == "head-is-branch":
-        _git(repo, "switch", "-q", "-c", "feat/x")
-    elif setup == "branch-elsewhere":
-        _git(repo, "branch", "feat/x", main)
-    _write_marker(repo)
-    argv = _up(repo, "--branch", "feat/x", "--requires", land)
-
-    text = _refused(_invoke(argv))
-
-    assert "--base" not in text
-    _follow(text)
-    assert _invoke(_again(argv, text)).exit_code == 0
-    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "feat/x"
-    _holds(repo, land)
-    assert _git(repo, "rev-parse", "main") == main  # no other branch was moved
+    res = _follow(text, argv, resolve=resolve)
+    _accepted(res, w, land, external=False)
+    assert (_checkout(w, False) / "a").read_text() == "both\n"
+    assert _git(w.clone, "worktree", "list", "--porcelain").count("worktree ") == 2
 
 
 # ---------- fr run start ----------
@@ -234,52 +287,47 @@ def test_external_mode_never_offers_base_and_its_steps_work(
 def test_a_stealth_run_start_is_run_again_as_it_was(tmp_path: Path) -> None:
     from tests.unit.stealth_repo import make_tracking
 
-    repo, _old = _origin_world(tmp_path)
+    w = _world(tmp_path, "full")
     track = make_tracking(tmp_path)
-    _git(repo, "checkout", "-q", "-b", "side")
-    land = _commit(repo, "landed.txt")
-    _git(repo, "checkout", "-q", "main")
-    requires.record(repo, "feat/s", [Landing(land, "batch-1")])
-    argv = ["run", "start", "fr-goal", "--branch", "feat/s", "--stealth", f"{track}@main"]
+    land = _commit_landing(w)
+    requires.record(w.clone, "feat/x", [Landing(land, "batch-1")])
+    argv = ["run", "start", "fr-goal", "--branch", "feat/x", "--stealth", f"{track}@main"]
+    env = {"FR_REPO_ROOT": str(w.clone)}
 
-    text = _refused(_invoke(argv, FR_REPO_ROOT=str(repo)))
+    text = _refused(_invoke(argv, **env))
 
-    assert "run the same `fr run start` again" in text
-    assert "--requires" not in text.split("To recover:")[1].split("A landing recorded")[0]
-    assert "fr run start --base" not in text and "`fr isolation up`" in text
-    _git(repo, "push", "-q", "origin", f"{land}:refs/heads/main")  # it lands
-    again = _invoke(argv, FR_REPO_ROOT=str(repo))
-    assert again.exit_code == 0, again.output
-    state = load_state(repo, "feat/s")
+    assert "Run the same `fr run start` again" in text
+    res = _follow(text, argv, land=lambda: _lands(w), env=env)
+    _accepted(res, w, land, external=False)
+    state = load_state(w.clone, "feat/x")
     assert state is not None and state.placement == "stealth"
-    _holds(Path(state.worktree), land)
 
 
 def test_run_start_adds_no_recovery_to_an_unreadable_record(tmp_path: Path) -> None:
-    repo, _old = _origin_world(tmp_path)
-    _git(repo, "config", "--add", "branch.feat/x.fr-requires", "")
+    w = _world(tmp_path, "full")
+    _git(w.clone, "config", "--add", "branch.feat/x.fr-requires", "")
 
-    res = _invoke(["run", "start", "fr-goal", "--branch", "feat/x"], FR_REPO_ROOT=str(repo))
+    res = _invoke(_argv("run", w), FR_REPO_ROOT=str(w.clone))
 
     text = _flat(res.output)
     assert res.exit_code == 2, res.output
     assert "not a full commit id" in text
-    assert "run the same" not in text and "To recover" not in text
+    assert "the same" not in text and "To recover" not in text
 
 
 # ---------- the record stays, and a wrong landing comes out alone ----------
 
 
 def test_a_landing_recorded_by_mistake_comes_out_alone(tmp_path: Path) -> None:
-    repo, main = _origin_world(tmp_path)
+    w = _world(tmp_path, "full")
     wrong = "f" * 40
-    requires.record(repo, "feat/x", [Landing(main, "batch-1")])
-    before = _snapshot(repo)
+    requires.record(w.clone, "feat/x", [Landing(w.start, "batch-1")])
+    before = _snapshot(w.clone)
 
-    text = _refused(_invoke(_up(repo, "--branch", "feat/x", "--requires", wrong)))
+    text = _refused(_invoke(_argv("up", w, "--requires", wrong)))
 
-    assert _snapshot(repo) == before
+    assert _snapshot(w.clone) == before
     unset = next(c for c in _commands(text) if "--unset-all" in c and wrong in c)
     subprocess.run(shlex.split(unset), check=True)
-    assert requires.required(repo, "feat/x") == (Landing(main, "batch-1"),)
-    assert _invoke(_up(repo, "--branch", "feat/x")).exit_code == 0
+    assert requires.required(w.clone, "feat/x") == (Landing(w.start, "batch-1"),)
+    assert _invoke(_argv("up", w)).exit_code == 0

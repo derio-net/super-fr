@@ -1267,7 +1267,7 @@ class LocalWorktreeDevcontainerTarget:
             if landings:
                 head = requires.head_of(worktree, run=self.run)
                 where = f"its workspace {worktree}"
-                self._require(branch, landings, head, where, "workspace", worktree)
+                self._require(branch, landings, head, where, "workspace", checkout=worktree)
             self._ensure_validator_wrapper_in_worktree(worktree)
             return None  # already provisioned — up() is idempotent on the worktree
         # Classify <B> against origin/<B> (#438, spec §3.E). The probe runs
@@ -1322,11 +1322,13 @@ class LocalWorktreeDevcontainerTarget:
                 ref_exists=self._ref_exists,
             )
             if landings and cold.fallback is not None:
-                raise requires.local_head_refusal(self.repo_root, branch, landings, cold.fallback)
+                raise requires.local_head_refusal(
+                    self.repo_root, branch, landings, cold.fallback, self.run
+                )
             start_point, log_line = cold.start_point, cold.line
             checkout = start_point or "HEAD"
             sha = start_sha = self._rev(checkout)
-            self._require(branch, landings, sha or checkout, checkout, "new")
+            self._require(branch, landings, sha or checkout, checkout, "new", base=base)
             print(f"{log_line} ({_short(sha)})" if sha else log_line, file=sys.stderr)
             argv = ["git", "worktree", "add", str(worktree), "-b", branch]
             if start_point is not None:
@@ -1372,18 +1374,11 @@ class LocalWorktreeDevcontainerTarget:
         commit: str,
         where: str,
         kind: requires.StartKind,
-        checkout: Path | None = None,
+        **kw: Any,
     ) -> None:
-        requires.check(
-            self.repo_root,
-            branch,
-            commit,
-            where,
-            landings,
-            kind=kind,
-            checkout=checkout,
-            run=self.run,
-        )
+        """`requires.check` on this lifecycle's clone and runner."""
+        root, run = self.repo_root, self.run
+        requires.check(root, branch, commit, where, landings, kind=kind, run=run, **kw)
 
     def _set_upstream(self, branch: str) -> None:
         """branch.<B>.{remote,merge} — what --track would have written. A

@@ -130,7 +130,7 @@ def test_a_cold_start_lacking_a_landing_is_refused(cls: type, tmp_path: Path) ->
         _add(cls, repo, GitRunner(), "feat/new")
 
     assert _snapshot(repo) == before
-    assert "--base" in str(e.value)
+    assert "wait until origin's default branch holds every landing" in str(e.value)
 
 
 @pytest.mark.parametrize("cls", TARGETS)
