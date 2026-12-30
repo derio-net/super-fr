@@ -349,3 +349,80 @@ def test_a_hand_merge_with_no_recorded_cut_is_not_taken(rig: Rig) -> None:
     for verb in ("branch", "reset"):
         assert _printed(why, verb) == 0
     rig.passes_with_a_new_proof(head)
+
+
+def _back_to_the_cut(rig: Rig) -> None:
+    """The PR's branch force-pushed back to the head the workspace was cut from."""
+    git(rig.ws, "reset", "-q", "--hard", rig.first)
+    assert rig.push() == rig.first
+
+
+def _proves_at_the_cut(rig: Rig) -> None:
+    rig.stage_1()  # the proof made at this head counts again
+    rig.prove("back at the first head")
+    last = rig.journal().rindex("op walk-live: proof")
+    assert f"head: {rig.first}" in rig.journal()[last:]
+    rig.stage_1()
+
+
+def test_a_pr_put_back_to_the_cut_leaves_nothing_of_the_head_merged_since(rig: Rig) -> None:
+    """p2-r18: the cut is the PR's head again, but the workspace holds another one's commits."""
+    commit(rig.ops, {"README.md": "an op wrote this\n"}, "chore: what an op changed")
+    _merge_by_hand(rig, {"app.txt": "2\n", "extra.py": "dropped later\n"})
+    _back_to_the_cut(rig)
+    _keep_the_resolution(rig, rig.recut())
+    assert not (rig.ops / "extra.py").exists() and rig.walks()
+    assert (rig.ops / "README.md").read_text() == "an op wrote this\n"
+    assert (rig.ops / "app.txt").read_text() == "1\n"
+    _proves_at_the_cut(rig)
+    assert not (rig.ops / "extra.py").exists()
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_pr_put_back_to_the_cut_with_nothing_merged_goes_on(rig: Rig) -> None:
+    before = git(rig.ops, "rev-parse", "HEAD")
+    commit(rig.ws, {"app.txt": "2\n"}, "feat: more")
+    rig.push()
+    assert "was cut from" in rig.refused()
+    _back_to_the_cut(rig)
+    _proves_at_the_cut(rig)
+    git(rig.ops, "merge-base", "--is-ancestor", before.strip(), "HEAD")  # nothing was replayed
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_head_dropped_by_way_of_the_cut_stays_known(rig: Rig) -> None:
+    """C1, C2 merged by hand, C1 again, then C3: the run at C1 settled nothing."""
+    _merge_by_hand(rig, {"app.txt": "2\n", "extra.py": "dropped later\n"})
+    _back_to_the_cut(rig)
+    assert "was cut from" in rig.refused()
+    commit(rig.ws, {"app.txt": "3\n"}, "feat: another way")
+    head = rig.push()
+    _keep_the_resolution(rig, rig.recut())
+    assert not (rig.ops / "extra.py").exists() and rig.walks()
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_an_unfinished_merge_settles_nothing(rig: Rig) -> None:
+    """At the cut again while the merge is only begun: finished later, it is still known."""
+    commit(rig.ws, {"extra.py": "dropped later\n", **_touch_the_row(rig)}, "feat: more")
+    rig.push()
+    assert _printed(rig.recut(), "merge") != 0
+    _back_to_the_cut(rig)
+    assert "was cut from" in rig.refused()
+    _resolve(rig, "--ours")
+    git(rig.ops, "commit", "-q", "--no-edit")
+    assert "was cut from" in rig.refused()
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_recorded_stage_1_is_not_done_while_another_head_was_asked_for(rig: Rig) -> None:
+    """Stage 1 was done at C1 before C2 came: at C1 again, the unit never reaches the pass."""
+    from fr.ops.gate import run
+
+    rig.stage_1()
+    _merge_by_hand(rig, {"app.txt": "2\n", "extra.py": "dropped later\n"})
+    _back_to_the_cut(rig)
+    gate, said = gate_of(rig.primary, "r1", pr_forge(rig.primary, "feat/walk"), Answers())
+    result = run(gate, "ops-pre")
+    assert result.failed == 1 and "was cut from" in result.why, (result, said)

@@ -1670,16 +1670,23 @@ def stage_1(gate: Gate) -> None:
         base = head
     reused = gate.host.workspace(t.ops_branch)
     cut = gate.state.cut()
-    if not merged and cut != head:  # before it is acted on or named in a refusal (p2-r18)
-        gate.state.add_asked(head)
-    if reused is not None and not merged and cut != head and reused.holds(head, _earlier(gate)):
-        gate.state.set_cut(head)  # brought to it by hand, as `_hold_head` asked
-        cut = head
-    if reused is not None and not merged and cut != head:  # p4-r5: exactly the PR head
-        raise StageFailed(
-            f"the ops workspace {t.ops_branch} was cut from {cut or 'unknown'}, "
-            f"not PR #{t.pr}'s head {head}; " + gate.redo_stage_1()
-        )
+    # The cut is trusted only while nothing else was asked for since (p2-r18): a head merged by
+    # hand is still in the workspace when the PR is put back to the cut.
+    if not merged and (cut != head or gate.state.asked()):
+        gate.state.add_asked(head)  # before it is acted on or named in a refusal
+        if reused is not None:
+            if not reused.holds(head, _earlier(gate)):  # p4-r5: exactly the PR head
+                what = (
+                    f"not PR #{t.pr}'s head {head}"
+                    if cut != head
+                    else f"PR #{t.pr}'s head, and may hold commits of a head asked for since"
+                )
+                raise StageFailed(
+                    f"the ops workspace {t.ops_branch} was cut from {cut or 'unknown'}, "
+                    f"{what}; " + gate.redo_stage_1()
+                )
+            gate.state.set_cut(head)  # brought to it by hand, as `_hold_head` asked
+            cut = head
     if reused is not None and merged and not cut:
         raise StageFailed(
             f"the ops workspace {t.ops_branch} was cut from unknown; " + gate.redo_stage_1()
@@ -3229,11 +3236,14 @@ def _recorded(n: int) -> Callable[[Gate, set[int]], bool]:
 def _cut(gate: Gate, recorded: set[int]) -> bool:
     """Stage 1 is done while its record stands AND its workspace does: an operator who
     took the workspace down to re-cut it from a moved head (`redo_stage_1`) gets stage 1
-    again, as long as nothing was merged yet."""
+    again, as long as nothing was merged yet. So does one whose workspace was asked to be brought
+    to another head: only stage 1 can tell what it holds now (p2-r18)."""
     if 1 not in recorded:
         return False
     if _merged(gate, recorded):
         return True
+    if gate.state.asked():
+        return False
     return gate.host.workspace(gate.target.ops_branch) is not None
 
 

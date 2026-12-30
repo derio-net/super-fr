@@ -178,10 +178,12 @@ class OpsWorkspace:
         return self._tree.replay_bound(head, earlier)
 
     def holds(self, head: str, earlier: Sequence[str]) -> bool:
-        from fr.triage.gitseam import git
+        from fr.triage.gitseam import git, git_ok
 
         if self.branch() == "HEAD":  # detached: a rebase is half-way
             return False
+        if git_ok(["rev-parse", "--quiet", "--verify", "MERGE_HEAD"], self.path):
+            return False  # a merge is
         if self.head() == head:
             return True
         if not earlier or not self.here(earlier) or not self.is_ancestor(head):
