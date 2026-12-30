@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.paths import KIND_DIRS
@@ -14,6 +14,9 @@ from fr.parser import Plan
 from fr.plan_review.journal import _spec_journal_entries, plan_names
 from fr.render import plan_locally_complete
 from fr.version_floor import CEILING_VERSION, PRE_4_20_PROBES, admits
+
+if TYPE_CHECKING:
+    from fr.ops.coverage import Coverage
 
 
 @dataclass(frozen=True)
@@ -699,8 +702,39 @@ def _premerge_coverage_issues(plan: Plan) -> list[ReviewIssue]:
         found = plan_coverage(root, spec_rel, plan.dir)
     except CoverageError as e:
         return [ReviewIssue(severity="warn", message=f"pre-merge rows not checked: {e}")]
-    message = coverage_message(found) if found is not None else None
-    return [] if message is None else [ReviewIssue(severity="error", message=message)]
+    if found is None:
+        return []
+    message = coverage_message(found)
+    issues = [] if message is None else [ReviewIssue(severity="error", message=message)]
+    return issues + _print_only_scenarios(root, found)
+
+
+def _print_only_scenarios(root: Path, found: Coverage) -> list[ReviewIssue]:
+    """Spec 2026-12-batch-premerge-ops-coverage R25: a warning per pre-merge row whose
+    `scenario:` is a script that only prints instructions (`fr.ops.lint.script_print_only`):
+    the steps it prints are a person's, so they belong in the op that walks the row."""
+    from fr.ops.lint import script_print_only
+
+    issues = []
+    for row in found.rows:
+        path = root / row.scenario if row.scenario else None
+        try:
+            text = path.read_text() if path is not None and path.is_file() else None
+        except OSError, UnicodeDecodeError:
+            continue  # unread: the warning errs toward silence
+        if text is not None and script_print_only(text):
+            issues.append(
+                ReviewIssue(
+                    severity="warn",
+                    message=(
+                        f"row `{row.id}` ({row.strategy}): its scenario `{row.scenario}` only "
+                        "prints instructions. A person walks this row, so those steps are the "
+                        "`commands:` of the op that names it in `rows:` "
+                        f"(`{found.stub}` proposes it), not a scenario"
+                    ),
+                )
+            )
+    return issues
 
 
 def _ops_print_only_issues(plan: Plan) -> list[ReviewIssue]:

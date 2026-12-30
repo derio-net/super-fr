@@ -140,3 +140,42 @@ def test_deliver_passes_the_same_body_without_it(
 def test_near_misses_in_a_summary_are_not_returned(line: str) -> None:
     """l-tests-r5: a heading that only resembles a step word is not refused."""
     assert handwritten_after_merge(_body(line), minimal=True) == []
+
+
+# -- a person's work before the merge (spec 2026-12-batch-premerge-ops-coverage R24) ---------
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "### Before merging\n\n```sh\ngh api repos/o/r --jq .visibility\n```",
+        "## Operator walk\n\nRun `kubectl apply -f walk.yaml`.",
+        "**Manual steps**\n\n1. `gh pr checks 1 --watch`",
+    ],
+)
+def test_a_hand_written_pre_merge_section_with_a_command_is_returned(section: str) -> None:
+    from fr.record.pr_body import handwritten_before_merge
+
+    heading = section.split("\n")[0]
+    assert handwritten_before_merge(_body(section), minimal=False) == [heading]
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "### Before merging\n\nRead the notes.",
+        "## Operator walk\n\n`fr ops gate --run r1 --gate ops-pre`",
+        "**Manual steps**\n\n```\nfr tester gate --run r1 --yes\n```",
+    ],
+)
+def test_no_command_or_only_fr_calls_is_not_returned(section: str) -> None:
+    from fr.record.pr_body import handwritten_before_merge
+
+    assert handwritten_before_merge(_body(section), minimal=True) == []
+
+
+def test_fr_rendered_pre_merge_heading_is_allowed() -> None:
+    from fr.record.pr_body import handwritten_before_merge
+
+    rendered = "## Pre-merge verification owed\n\n- `x` (prerelease) — `gh api repos/o/r`"
+    assert handwritten_before_merge(_body(rendered, rendered), minimal=True) == []

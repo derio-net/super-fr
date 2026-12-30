@@ -287,6 +287,37 @@ def print_only(command: str) -> bool:
     return any(w in PRINT_ONLY or _ASSIGNMENT.match(w) for w in map(_word, words))
 
 
+SCRIPT_QUIET = PRINT_ONLY | frozenset({"read", "test", "[", "[[", "local", "return", "shift"})
+"""First words a whole script may use and still only print (spec
+2026-12-batch-premerge-ops-coverage R25): the printing builtins, and the terminal questions
+around them (`[ -t 0 ]`, `read -r -p …`), which change no state outside the script."""
+
+
+def script_print_only(text: str) -> bool:
+    """Whether a whole script (a scenario) only prints: shell options, `exit`, the terminal
+    questions around them and functions that only print do not count as acting; running `fr`,
+    `git`, any other program, a sourced file (`.`, `source`) or a function that acts does.
+    Anything the scan cannot balance counts as acting, so the warning errs toward silence."""
+    if not text.strip():
+        return False
+    try:
+        tokens, _ = _tokens(text)
+    except ValueError:
+        return False
+    functions = {
+        name
+        for i, name in enumerate(tokens[:-1])
+        if tokens[i + 1] == "()" or (i > 0 and tokens[i - 1] == "function")
+    }
+
+    def quiet(word: str, nxt: str | None) -> bool:
+        return word in SCRIPT_QUIET or word in functions or word == "function"
+
+    if _acts(text, quiet):
+        return False
+    return any(_word(t) in PRINT_ONLY - {"exit", "set", ":", "true", "false"} for t in tokens)
+
+
 _GREP_STOPS = frozenset("qml")  # `-q`, `-m N` and `-l` stop at a match
 _GREP_TAKES = frozenset("efABCDd")  # the rest of the cluster is this option's value
 _WRAPPER = frozenset({"env", "nice", "nohup", "stdbuf", "sudo", "timeout"})

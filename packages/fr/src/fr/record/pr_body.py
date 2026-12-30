@@ -74,6 +74,7 @@ __all__ = [
     "durable_pr_body_path",
     "fr_markers",
     "handwritten_after_merge",
+    "handwritten_before_merge",
     "held_issues",
     "holds_open_for_run",
     "issue_refs",
@@ -265,6 +266,19 @@ def handwritten_after_merge(body: str, *, minimal: bool) -> list[str]:
         if text is not None and names_step(text, PR_BODY_STEP_WORDS):
             found.append(line)
     return found
+
+
+def handwritten_before_merge(body: str, *, minimal: bool) -> list[str]:
+    """The lines of a live PR body that open a hand-written section of a person's work before
+    the merge holding a command (spec 2026-12-batch-premerge-ops-coverage R24): a heading or a
+    bold lead naming it (`fr.ops.prose.PRE_MERGE_STEP_WORDS`), with a command under it that is
+    not an `fr ops` or `fr tester` call. fr's own rendered headings are allowed; under
+    `forge.pr_body: full` only the part above fr's render marker is searched, under `minimal`
+    the whole body."""
+    from fr.ops.prose import pr_body_pre_merge_prose
+
+    scanned = body if minimal else body.split(_RENDER_MARKER, 1)[0]
+    return [s.heading for s in pr_body_pre_merge_prose(scanned, _rendered_headings())]
 
 
 def _one_ref_per_link(match: re.Match[str]) -> str:

@@ -352,6 +352,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
         durable_pr_body_path,
         fr_markers,
         handwritten_after_merge,
+        handwritten_before_merge,
         missing_sections,
         render_pr_body,
         required_sections,
@@ -429,6 +430,27 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
                     "refused: the PR body carries a hand-written after-merge section:\n"
                     f"{lines}\nA step someone runs after merge belongs in {carrier}, "
                     "whose ops fr renders under `## Manual operations`. Move it there, remove "
+                    f"the section (`{edit}`), and resolve again",
+                    markup=False,
+                    soft_wrap=True,
+                ),
+            ),
+            2,
+        )
+    if handwritten := handwritten_before_merge(live, minimal=minimal):  # premerge-ops R24
+        from fr.ops.coverage import DEBUG_WHERE, PLAN_WHERE
+        from fr.run.followup import is_debug
+
+        edit = pr_command(repo_root, "edit", ref=ref, body=rel)
+        lines = "\n".join(f"  {line}" for line in handwritten)
+        where = DEBUG_WHERE if is_debug(state) else PLAN_WHERE
+        raise RunRefusal(
+            (
+                Say(
+                    "refused: the PR body writes the commands of a person's step before the "
+                    f"merge as text:\n{lines}\nA step a person runs before the merge belongs "
+                    f"in an op of {where} that names its acceptance row (`rows:`), run by "
+                    f"`fr ops gate --run {state.run} --gate ops-pre`. Move it there, remove "
                     f"the section (`{edit}`), and resolve again",
                     markup=False,
                     soft_wrap=True,

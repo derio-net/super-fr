@@ -1,9 +1,13 @@
-"""Post-merge operator steps written as prose (spec 2026-12-01-post-merge-steps R1-R4).
+"""Operator steps written as prose (spec 2026-12-01-post-merge-steps R1-R4, spec
+2026-12-batch-premerge-ops-coverage R24).
 
 A step someone must run after a PR merges has one tracked carrier, the plan's `ops.yaml`
-(`docs/ops.md`). This module finds the untracked ones: a command in a spec section whose
-heading names a post-merge step (R1), and it holds the PR body's narrower word list (R4),
-which `fr.record.pr_body.handwritten_after_merge` reads. Each list is defined here once.
+(`docs/ops.md`), and so does a person's walk before the merge: an op that names its row. This
+module finds the untracked ones: a command in a spec section whose heading names a post-merge
+step (R1), or a person's work before the merge; and it holds the PR body's narrower word list
+(R4), which `fr.record.pr_body.handwritten_after_merge` reads, and the scan of a hand-written
+section before the merge, which `fr.record.pr_body.handwritten_before_merge` reads. Each list
+and the section scan are defined here once.
 """
 
 from __future__ import annotations
@@ -45,21 +49,42 @@ PR_BODY_STEP_WORDS: tuple[str, ...] = (
 )
 """R4: the PR body's list, narrower than R1's (a `## Deployment notes` summary is allowed)."""
 
+PRE_MERGE_STEP_WORDS: tuple[str, ...] = (
+    "before merging",
+    "before merge",
+    "before the merge",
+    "pre-merge",
+    "pre merge",
+    "operator walk",
+    "manual step",
+)
+"""R24: a heading (or, in a PR body, a bold lead) containing one of these names a person's
+work before the merge. Plain advice is normal text there, so such a section counts only when
+it holds a command that is not an `fr ops` or `fr tester` call."""
+
+_FR_TRACKED = re.compile(r"^(?:uv run )?fr (?:ops|tester)\b")
+"""A command that runs tracked work: never counted as a person's loose step."""
+
 SHELL_FENCE_TAGS: tuple[str, ...] = ("", "sh", "bash", "shell", "console", "zsh")
 """A fence with one of these info strings holds commands; any other language holds none."""
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(\S.*?)\s*#*\s*$")
+_BOLD_RE = re.compile(r"^\s*\*\*([^*]+)\*\*")
+_BOLD_LEVEL = 7
+"""A bold lead opens a section deeper than any heading: the next heading or lead ends it."""
 _EXEMPT_RE = re.compile(r"^(?:\d+(?:\.\d+)*[.)]?\s+)?(?:test plan|verification)\b", re.IGNORECASE)
 """`## Test Plan` and `## Verification` (a section number allowed): each has its own carrier."""
 
 
 @dataclass(frozen=True)
 class ProseStep:
-    """A spec section that names a post-merge step and holds commands (R1)."""
+    """A spec section that names a post-merge step and holds commands (R1), or, with
+    *before*, a person's work before the merge (R24)."""
 
     heading: str
     line: int
     commands: tuple[str, ...]
+    before: bool = False
 
 
 def names_step(text: str, words: Sequence[str]) -> bool:
@@ -79,6 +104,33 @@ def post_merge_prose(text: str) -> list[ProseStep]:
     command (R1), in order. Only `##` and deeper headings open a section; a section runs to
     the next heading of the same or a higher level; the Test Plan and Verification sections
     and their subsections are never searched; headings inside a fence are not headings."""
+    return _sections(text, SPEC_STEP_WORDS)
+
+
+def pre_merge_prose(text: str) -> list[ProseStep]:
+    """Every section of a spec whose heading names a person's work before the merge and that
+    holds a command other than an `fr ops` or `fr tester` call (R24), read as
+    `post_merge_prose` reads its sections."""
+    return _sections(text, PRE_MERGE_STEP_WORDS, before=True)
+
+
+def pr_body_pre_merge_prose(text: str, allowed: frozenset[str]) -> list[ProseStep]:
+    """`pre_merge_prose` over the hand-written part of a PR body (R24): a heading of any level
+    or a bold lead opens a section; a heading in *allowed* (fr's own) opens none."""
+    return _sections(text, PRE_MERGE_STEP_WORDS, before=True, body=True, allowed=allowed)
+
+
+def _sections(
+    text: str,
+    words: Sequence[str],
+    *,
+    before: bool = False,
+    body: bool = False,
+    allowed: frozenset[str] = frozenset(),
+) -> list[ProseStep]:
+    """The one section scan. *before*: only a command that is not an `fr ops`/`fr tester`
+    call counts. *body*: a PR body, where a heading of any level and a bold lead open a
+    section and no section is exempt."""
     found: list[ProseStep] = []
     open_: tuple[str, int, int] | None = None  # heading, line, level
     exempt: int | None = None  # level of the exempt section we are inside
@@ -91,9 +143,11 @@ def post_merge_prose(text: str) -> list[ProseStep]:
         nonlocal open_
         if open_ is not None:
             spans = (" ".join(m.group(1).split()) for m in _SPAN_RE.finditer(" ".join(prose)))
-            cmds = tuple(commands + [s for s in spans if span_is_command(s)])
+            cmds = [*commands, *(s for s in spans if span_is_command(s))]
+            if before:
+                cmds = [c for c in cmds if not _FR_TRACKED.match(c)]
             if cmds:
-                found.append(ProseStep(heading=open_[0], line=open_[1], commands=cmds))
+                found.append(ProseStep(open_[0], open_[1], tuple(cmds), before))
         open_ = None
         commands.clear()
         prose.clear()
@@ -110,38 +164,64 @@ def post_merge_prose(text: str) -> list[ProseStep]:
             fence_lines.append(raw)
             continue
         heading = _HEADING_RE.match(raw.rstrip())
-        if heading is None:
+        bold = _BOLD_RE.match(raw) if body and heading is None else None
+        if heading is None and bold is None:
             if collecting:
                 prose.append(raw)
             continue
-        level, title = len(heading.group(1)), heading.group(2)
+        if heading is not None:
+            level, title = len(heading.group(1)), heading.group(2)
+        else:
+            assert bold is not None
+            level, title = _BOLD_LEVEL, bold.group(1)
         if exempt is not None and level <= exempt:
             exempt = None
         if open_ is not None and level <= open_[2]:
             close()
-        if level < 2 or exempt is not None:
+        if (level < 2 and not body) or exempt is not None or raw.strip() in allowed:
             continue
-        if _EXEMPT_RE.match(title):
+        if not body and _EXEMPT_RE.match(title):
             exempt = level
-        elif open_ is None and names_step(title, SPEC_STEP_WORDS):
-            open_ = (raw.rstrip(), i, level)
+        elif open_ is None and names_step(title, words):
+            open_ = (raw.strip() if body else raw.rstrip(), i, level)
+        if bold is not None and open_ is not None:
+            prose.append(raw[bold.end() :])  # the rest of a lead line is text of its section
     close()
     return found
 
 
 def prose_refusal(spec_rel: str, steps: Sequence[ProseStep]) -> str:
-    """The refusal R2 names: the spec, each heading with its line, each command, and where a
-    post-merge step belongs. There is no escape line."""
-    lines = [f"{spec_rel}: a post-merge operator step is written as spec prose:"]
+    """The refusal R2 and R24 name: the spec, each heading with its line, each command, and
+    where the step belongs. There is no escape line."""
+    lines: list[str] = []
+    after = [s for s in steps if not s.before]
+    if after:
+        lines.append(f"{spec_rel}: a post-merge operator step is written as spec prose:")
+        lines += _listed(after)
+        lines.append(
+            "A step a human runs after merge belongs in the plan's ops.yaml (docs/ops.md; "
+            "run and record it with fr ops), an import into the wave driver's own state "
+            "included. Move it there, or take the command out of that section."
+        )
+    before = [s for s in steps if s.before]
+    if before:
+        lines.append(f"{spec_rel}: a person's step before the merge is written as spec prose:")
+        lines += _listed(before)
+        lines.append(
+            "A step a person runs before the merge belongs in an op of the plan's ops.yaml "
+            "that names its acceptance row (`rows:`; `fr ops stub` proposes it), run with "
+            "`fr ops gate --run <id> --gate ops-pre`. Move it there, or take the command out "
+            "of that section."
+        )
+    return "\n".join(lines)
+
+
+def _listed(steps: Sequence[ProseStep]) -> list[str]:
+    lines: list[str] = []
     for step in steps:
         lines.append(f"  line {step.line}: {step.heading}")
         lines.extend(f"    {cmd}" for cmd in step.commands)
-    lines.append(
-        "A step a human runs after merge belongs in the plan's ops.yaml (docs/ops.md; "
-        "run and record it with fr ops), an import into the wave driver's own state included. "
-        "Move it there, or take the command out of that section."
-    )
-    return "\n".join(lines)
+    return lines
 
 
 def spec_prose_refusal(spec_rel: str, spec: Path) -> str | None:
@@ -158,7 +238,7 @@ def spec_prose_refusal(spec_rel: str, spec: Path) -> str | None:
         return f"{spec_rel} cannot be read as UTF-8 text: {exc}"
     except OSError as exc:
         return f"{spec_rel} cannot be read: {exc.strerror or exc}"
-    steps = post_merge_prose(text)
+    steps = post_merge_prose(text) + pre_merge_prose(text)
     return prose_refusal(spec_rel, steps) if steps else None
 
 

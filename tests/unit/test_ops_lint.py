@@ -221,3 +221,45 @@ def test_self_review_warns_on_an_early_reader(tmp_path: Path, monkeypatch) -> No
     said = [i for i in self_review(parse_plan(plan_dir)) if "pipefail" in i.message]
     assert [i.severity for i in said] == ["warn"]
     assert "`protect`" in said[0].message and "`check:`" in said[0].message
+
+
+# --- a scenario script that only prints (spec 2026-12-batch-premerge-ops-coverage R25) ------
+
+PRINTS = """#!/usr/bin/env bash
+set -euo pipefail
+instructions() {
+  cat <<'EOF2'
+1. Start a session on the pre-release.
+2. Run gh pr create --draft.
+EOF2
+}
+instructions
+if [ -t 0 ]; then read -r -p "Done? " answer; fi
+exit 3
+"""
+
+
+def test_a_script_that_prints_a_heredoc_from_a_function_and_exits_is_print_only() -> None:
+    from fr.ops.lint import script_print_only
+
+    assert script_print_only(PRINTS)
+    assert script_print_only("#!/bin/sh\necho 'walk it by hand'\nexit 2\n")
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        PRINTS.replace("instructions\n", "instructions\nfr ops gate --run r --yes\n"),
+        PRINTS.replace("instructions\n", "instructions\ngit push origin HEAD\n"),
+        PRINTS.replace("  cat <<'EOF2'", "  touch /tmp/walked\n  cat <<'EOF2'"),
+        PRINTS.replace("instructions\n", "instructions\n. ./lib.sh\n"),
+        PRINTS.replace("instructions\n", "instructions\nsource ./lib.sh\n"),
+        PRINTS.replace("EOF2\n}", "}"),  # an unclosed heredoc: unbalanced
+        "#!/bin/sh\necho 'unclosed\n",
+        "",
+    ],
+)
+def test_a_script_that_acts_or_cannot_be_read_is_not(script: str) -> None:
+    from fr.ops.lint import script_print_only
+
+    assert not script_print_only(script)

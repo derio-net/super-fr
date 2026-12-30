@@ -90,6 +90,22 @@ def test_self_review_refuses_a_check_on_a_harnessed_row(tmp_path: Path) -> None:
     assert "harnesses" in error and "`walk-live`" in error
 
 
+def test_self_review_warns_of_a_scenario_that_only_prints(tmp_path: Path) -> None:
+    """R25: the scenario of a pre-merge row prints instructions and acts on nothing."""
+    from tests.unit.test_ops_lint import PRINTS
+
+    def warnings(root: Path, script: str) -> list[str]:
+        _review(root, None)
+        (root / "s.sh").write_text(script)
+        plan = parse_plan(root / ARTIFACT_ROOT / "plans" / "2026-07-04-toy")
+        return [i.message for i in self_review(plan) if i.severity == "warn"]
+
+    (warning,) = [w for w in warnings(tmp_path / "a", PRINTS) if "only prints" in w]
+    assert "`live` (prerelease)" in warning and "`s.sh`" in warning and "rows:" in warning
+    acting = PRINTS.replace("instructions\n", "instructions\nfr verification walk --run r\n")
+    assert not [w for w in warnings(tmp_path / "b", acting) if "only prints" in w]
+
+
 # --- deliver and the spec-review warning ------------------------------------------------
 
 
