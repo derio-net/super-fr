@@ -140,7 +140,7 @@ visual:
     script: /tmp/triage-shell-evidence/p1/capture.py
     shots:
       - {path: /tmp/triage-shell-evidence/p1/shots/overview-dates.png, shows: [overview-dates]}
-      - {path: /tmp/triage-shell-evidence/p1/shots/issues-dates.png, shows: [issues-dates]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/issues-dates.png, shows: [issues-dates, age-counts-up]}
       - {path: /tmp/triage-shell-evidence/p1/shots/batches-dates.png, shows: [batches-dates]}
       - {path: /tmp/triage-shell-evidence/p1/shots/history-dates.png, shows: [history-dates]}
       - {path: /tmp/triage-shell-evidence/p1/shots/origins-dates.png, shows: [origins-dates]}
