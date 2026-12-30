@@ -362,3 +362,220 @@ closeout's walk builder moved to `fr.ops.row_walks.walk_item`, which `_row_walks
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 Refactored in P2.T3.S4: `_excluded` is the one decision of which records count inside the stage, and the two refreshes share `_update_artifact`; holds' op loader is `_run_ops`, which the op items and the row items share.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Under quiet and stealth the ops-pre refresh reads the plan of a planless debug run and stops stage 2 whenever the artifact branch moved (phase 2)
+
+Under quiet and stealth the ops-pre refresh reads the plan of a planless debug run and stops stage 2 whenever the artifact branch moved.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · The real host judges succession as for a merged PR, so a clean merge of the default branch into an open PR invalidates its proofs (phase 2)
+
+The real host judges succession as for a merged PR, so a clean merge of the default branch into an open PR invalidates its proofs.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · Stage 2 passes a row that names several harnesses on a walk whose proof was made on another build (phase 2)
+
+Stage 2 passes a row that names several harnesses on a walk whose proof was made on another build.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Recording.walks commits a journal that already had uncommitted changes when it writes an owed walk (phase 2)
+
+Recording.walks commits a journal that already had uncommitted changes when it writes an owed walk.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · After the workspace is cut again as instructed the old ops branch is reused, so a new proof binds to the old head and never counts (phase 2)
+
+After the workspace is cut again as instructed the old ops branch is reused, so a new proof binds to the old head and never counts.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · A second ops-pre refresh excludes the valid new proof of an op that an earlier refresh reopened (phase 2)
+
+A second ops-pre refresh excludes the valid new proof of an op that an earlier refresh reopened.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · A check op whose walk the pin or PR head already carries never gets a new walk, so the gate cannot pass (phase 2)
+
+A check op whose walk the pin or PR head already carries never gets a new walk, so the gate cannot pass.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · A row named by an op closed as N/A and another closed as DONE is never walked and blocks the gate (phase 2)
+
+A row named by an op closed as N/A and another closed as DONE is never walked and blocks the gate.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · A debug run under repo refuses to walk a merged row that its own branch amends, though the spec requires an op for it (phase 2)
+
+A debug run under repo refuses to walk a merged row that its own branch amends, though the spec requires an op for it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · Two runs on one plan stop prove and the gate with no remedy named, and an unreadable run or a shallow clone is not explained (phase 2)
+
+Two runs on one plan stop prove and the gate with no remedy named, and an unreadable run or a shallow clone is not explained.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · For a row that names harnesses the printed command lacks the harness, the refusal names a command that does nothing, and the last closer alone picks the walker (phase 2)
+
+For a row that names harnesses the printed command lacks the harness, the refusal names a command that does nothing, and the last closer alone picks the walker.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · A record with no head or text is reported as the op having moved (phase 2)
+
+A record with no head or text is reported as the op having moved.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · The row check of the ops-pre gate is written twice, in gate.py and holds.py, with a redundant import (phase 2)
+
+The row check of the ops-pre gate is written twice, in gate.py and holds.py, with a redundant import.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · No test drives the ops-pre refresh and restart through the unit runner (phase 2)
+
+No test drives the ops-pre refresh and restart through the unit runner.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · After a conflicting merge of the new PR head, the printed hand merge and re-run is refused again because the cut was never recorded (phase 2)
+
+After a conflicting merge of the new PR head, the printed hand merge and re-run is refused again because the cut was never recorded.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r16 · finding [open] (reviewer: in scope) · After a force-pushed PR head the merged ops workspace keeps dropped product code while its proofs bind to the new head (phase 2)
+
+After a force-pushed PR head the merged ops workspace keeps dropped product code while its proofs bind to the new head.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r17 · finding [open] (reviewer: in scope) · The amending fragment is judged against the default branch's tip, so a fragment that only main changed counts as the branch's own and refuses the walk (phase 2)
+
+The amending fragment is judged against the default branch's tip, so a fragment that only main changed counts as the branch's own and refuses the walk.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r18 · finding [open] (reviewer: in scope) · A PR head merged by hand but not yet recorded as the cut is taken for evidence when the PR is then rewritten, so its dropped code stays while proofs bind to the new head (phase 2)
+
+A PR head merged by hand but not yet recorded as the cut is taken for evidence when the PR is then rewritten, so its dropped code stays while proofs bind to the new head.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19 created=2026-12-30T14:38:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r19 · finding [open] (reviewer: in scope) · When the PR is put back to the cut and merges before the gate runs again, stage 3 ignores the asked heads and its printed commands commit a hand-merged dropped head's code as evidence, which is pushed on the ops branch (phase 2)
+
+When the PR is put back to the cut and merges before the gate runs again, stage 3 ignores the asked heads and its printed commands commit a hand-merged dropped head's code as evidence, which is pushed on the ops branch.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-2 created=2026-12-30T14:38:46+00:00 phase=2 -->
+### review-phase-2 · review · Phase 2 review (phase 2)
+
+Whole review by Phase2Reviewer: 14 findings in scope. Four fix checks, each by a fresh agent (Phase2Checker, 2, 3, 4), raised five more; the operator allowed the fourth round. p2-r1 to p2-r18 are fixed and confirmed. p2-r19 is open: fr marks it as a follow-up under the operator's answer.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-walk-evidence-2 created=2026-12-30T14:38:46+00:00 phase=2 -->
+### premerge-walk-evidence-2 · decision · A row is walked once every op naming it is closed and at least one is DONE (phase 2)
+
+Corrects premerge-walk-evidence after the phase 2 review. When every op naming the row is closed as N/A, the gate refuses and names `rows_without_op:`. The walker is the closer of a harness the row still owes, else the last closer. An op-written walk counts only while every op entry it cites counts.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-debug-merged-row-2 created=2026-12-30T14:38:46+00:00 phase=2 -->
+### premerge-debug-merged-row-2 · decision · A debug run under repo amends a merged row in the one fragment of its branch that amends it (phase 2)
+
+Corrects premerge-debug-merged-row. Amendments are judged from the merge base. Several fragments refuse. None refuses with an `fr acceptance amend` command to run as printed, for a fragment named after the run. An unreadable default ref refuses and names the fetch.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-ops-workspace-holds created=2026-12-30T14:38:46+00:00 phase=2 -->
+### premerge-ops-workspace-holds · decision · The ops workspace is the PR head plus the ops branch's own commits, nothing else (phase 2)
+
+Adds to premerge-ops-pre-binding-open-pr. Succession on an open PR is judged against the default ref. Stage 1 records every PR head it asks for until a cut is recorded; the commits of a dropped head are replayed away or refused. A check whose record the head or the pin carries is applied again with `fr ops apply --again`. The refresh pushes the stage's own unpushed records before it takes the moved ops.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Under quiet and stealth the ops-pre refresh reads the plan of a planless debug run and stops stage 2 whenever the artifact branch moved (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: The real host judges succession as for a merged PR, so a clean merge of the default branch into an open PR invalidates its proofs (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: Stage 2 passes a row that names several harnesses on a walk whose proof was made on another build (phase 2)
+
+Fixed in 6d9c9b8d43 and 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: Recording.walks commits a journal that already had uncommitted changes when it writes an owed walk (phase 2)
+
+Fixed in 6d9c9b8d43; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: After the workspace is cut again as instructed the old ops branch is reused, so a new proof binds to the old head and never counts (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: A second ops-pre refresh excludes the valid new proof of an op that an earlier refresh reopened (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: A check op whose walk the pin or PR head already carries never gets a new walk, so the gate cannot pass (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: A row named by an op closed as N/A and another closed as DONE is never walked and blocks the gate (phase 2)
+
+Fixed in 6d9c9b8d43 and 69ce2cee79; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: A debug run under repo refuses to walk a merged row that its own branch amends, though the spec requires an op for it (phase 2)
+
+Fixed in 6d9c9b8d43, 69ce2cee79 and 9731c22c0d; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: Two runs on one plan stop prove and the gate with no remedy named, and an unreadable run or a shallow clone is not explained (phase 2)
+
+Fixed in 6d9c9b8d43, 4d7f578fd3 and 69ce2cee79; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: For a row that names harnesses the printed command lacks the harness, the refusal names a command that does nothing, and the last closer alone picks the walker (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: A record with no head or text is reported as the op having moved (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: The row check of the ops-pre gate is written twice, in gate.py and holds.py, with a redundant import (phase 2)
+
+Fixed in 4d7f578fd3; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: No test drives the ops-pre refresh and restart through the unit runner (phase 2)
+
+Fixed in 4d7f578fd3, 69ce2cee79 and e3c861643d; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: After a conflicting merge of the new PR head, the printed hand merge and re-run is refused again because the cut was never recorded (phase 2)
+
+Fixed in e954983335; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r16 -->
+### p2-r16-resolved · finding [fixed] · resolves p2-r16: After a force-pushed PR head the merged ops workspace keeps dropped product code while its proofs bind to the new head (phase 2)
+
+Fixed in e954983335; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r17 -->
+### p2-r17-resolved · finding [fixed] · resolves p2-r17: The amending fragment is judged against the default branch's tip, so a fragment that only main changed counts as the branch's own and refuses the walk (phase 2)
+
+Fixed in af7a312885; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18-resolved created=2026-12-30T14:38:46+00:00 phase=2 state=fixed resolves=p2-r18 -->
+### p2-r18-resolved · finding [fixed] · resolves p2-r18: A PR head merged by hand but not yet recorded as the cut is taken for evidence when the PR is then rewritten, so its dropped code stays while proofs bind to the new head (phase 2)
+
+Fixed in 8062c30d69 and 72ca9ee77a; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-premerge-ops-coverage-efdcc012b838 created=2026-12-30T14:38:48+00:00 phase=2 decided_by=operator -->
+### review-rounds-feat-batch-premerge-ops-coverage-efdcc012b838 · decision · the operator marks 1 open finding(s) as follow-ups (phase 2)
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- p2-r19
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19-resolved created=2026-12-30T14:38:48+00:00 phase=2 state=open resolves=p2-r19 out_of_scope=true answered_by=operator -->
+### p2-r19-resolved · finding [out-of-scope] · resolves p2-r19: When the PR is put back to the cut and merges before the gate runs again, stage 3 ignores the asked heads and its printed commands commit a hand-merged dropped head's code as evidence, which is pushed on the ops branch (phase 2)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-premerge-ops-coverage-efdcc012b838.
