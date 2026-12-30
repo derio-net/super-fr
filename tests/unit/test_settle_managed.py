@@ -150,4 +150,7 @@ def test_the_merge_sentence_is_true_where_no_queue_proves_the_landing() -> None:
 
     assert "queue" not in MERGE_TARGET_SENTENCE
     route = MERGE_TARGET_SENTENCE.partition("because the base moved, ")[2]
-    assert "fetch the target" in route and "full-suite log" in route and "started since" in route
+    assert "fetch the target" in route and "newer pull-request run" in route
+    # l-docs-accuracy-r1: the log leads, and the run must report the new base too
+    assert 0 < route.index("full-suite log") < route.index("tests: ci")
+    assert "also reports the new base" in route

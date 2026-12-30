@@ -72,6 +72,7 @@ from fr.triage.queue_exec import (
     read_proven_slots,
     record_trusted,
     required_names,
+    safe_answer,
 )
 from fr.triage.queue_facts import durable_conflicts, durable_trials
 from fr.triage.queue_handback import handback_onto
@@ -596,7 +597,8 @@ class QueueMixin(DriverState):
         repo with a pr-open batch whose evidence relies on it, and for no other (spec
         2026-12-batch-queue-delivery-evidence R7): a repo with no queue record yet too. A
         repo collect skipped, or whose read failed for now, is `unread` and read again; since
-        when is kept in memory for `wave_queue._unread_warns`."""
+        when is kept in memory for `wave_queue._unread_warns`, also of a repo this pass did
+        not read (*skip*): the pacer carries one between two of its reads."""
         skipped = set(skip)
         relying = {repos[e.batch.id] for e in queue if e.batch.id in repos
                    and e.pr.cursor is not None and e.pr.cursor.queue_evidence}  # fmt: skip
@@ -619,9 +621,10 @@ class QueueMixin(DriverState):
                 self._queue_again.add(repo)
         was, now = self._told.enforcement_since, self.ports.now()
         self._told.enforcement_since = {
-            r: was.get(r, now) for r, answer in out.items() if answer.state == "unread"
+            **{r: since for r, since in was.items() if r in skipped},
+            **{r: was.get(r, now) for r, answer in out.items() if answer.state == "unread"},
         }
-        return out
+        return {r: safe_answer(answer) for r, answer in out.items()}
 
     def _unread_witness(self, repo: str, key: str, line: str) -> None:
         """A read behind a slot's merge-ref proof failed: said once, and tried again (R14a). The

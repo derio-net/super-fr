@@ -239,7 +239,7 @@ def _enforcement(
     relies on it, read as the driver reads it (`queue_exec.read_enforcement`, queue-delivery-
     evidence R7). With no clone here it is `unread`, so such a batch holds on the page."""
     from fr.queue_enforcement import config_lapse
-    from fr.triage.queue_exec import read_enforcement
+    from fr.triage.queue_exec import read_enforcement, safe_answer
 
     relying = {e.pr.repo for e in queue if e.pr.cursor is not None and e.pr.cursor.queue_evidence}
     out: dict[str, Enforcement] = {}
@@ -256,8 +256,8 @@ def _enforcement(
                 forge_of(repo), Checkout(clone.path), repo, facts.config_for(repo)
             )
         except Exception as exc:  # noqa: BLE001 — never raises: unread, as a failed read is
-            out[repo] = Enforcement("unread", clean(str(exc)))
-    return out
+            out[repo] = Enforcement("unread", str(exc))
+    return {repo: safe_answer(answer) for repo, answer in out.items()}
 
 
 NO_DIFF_WHY = (

@@ -143,7 +143,11 @@ def test_a_lapsed_hold_names_the_next_move() -> None:
     assert "restore" in said and "current base" in said
     # p1b-r7: the run is delivered, so the route opens `deliver` again and names fresh proof
     assert "--supersede" in said and "--reopen-debug" in said
-    assert "full-suite log" in said and "started since" in said
+    # l-docs-accuracy-r1, r5: the log leads, the run must report the new base, and the debug
+    # command reopens the review
+    assert said.index("full-suite log") < said.index("tests: ci")
+    assert "newer pull-request run that also reports the new base" in said
+    assert "reopens the declaration and the review too" in said
     assert r.facts.whose_move == "the operator"
 
 
@@ -487,6 +491,93 @@ def test_the_driver_remembers_since_when_the_answer_is_unread(tmp_path: Any) -> 
     assert driver._told.enforcement_since == {}
 
 
+def test_an_unread_answer_is_read_again_and_a_clone_that_failed_proves_nothing(
+    tmp_path: Any,
+) -> None:
+    """l-tests-r3: every failed read holds, and asks for the repo's queue again."""
+    from fr.gh import GhError
+    from fr.triage.gitseam import Checkout, GitError
+
+    from tests.unit.test_queue_ci_evidence import world
+
+    w = world(tmp_path)
+    relying, repos = [_entry(RELYING)], {"b1": REPO}
+    proven = _Driver(Checkout(w.root), w.client)
+    assert _reads(proven, _Facts(), relying, repos)[REPO].state == "proven"
+    assert proven._queue_again == set()
+
+    down = _Driver(Checkout(w.root), w.client)
+    w.client.branch_rule_replies = {(REPO, "main"): GhError("HTTP 502")}  # type: ignore[attr-defined]
+    assert _reads(down, _Facts(), relying, repos)[REPO].state == "unread"
+    assert down._queue_again == {REPO}
+
+    class _NoFetch(_Driver):
+        def _fetched_reader(self, repo: str) -> Any:
+            raise GitError("git fetch failed: no route to host")
+
+    lost = _NoFetch(None, w.client)
+    answer = _reads(lost, _Facts(), relying, repos)[REPO]
+    assert answer.state == "unread" and "no route to host" in answer.why
+    assert lost._queue_again == {REPO}
+
+
+SECRET = "ghp_" + "c" * 36
+HOSTILE = f"HTTP 502 https://u:{SECRET}@github.com/o/r \x1b[31mred /Users/someone/clone"
+
+
+def _assert_clean(why: str) -> None:
+    assert SECRET not in why and "\x1b" not in why and "/Users/someone" not in why
+    assert "HTTP 502" in why
+
+
+def test_the_reasons_the_driver_repeats_are_clean(tmp_path: Any) -> None:
+    """l-security-r2: a held action, a queue line and a Need repeat the reason."""
+    from fr.gh import GhError
+    from fr.triage.gitseam import Checkout, GitError
+
+    from tests.unit.test_queue_ci_evidence import world
+
+    w = world(tmp_path)
+    w.client.branch_rule_replies = {(REPO, "main"): GhError(HOSTILE)}  # type: ignore[attr-defined]
+    relying, repos = [_entry(RELYING)], {"b1": REPO}
+
+    class _NoFetch(_Driver):
+        def _fetched_reader(self, repo: str) -> Any:
+            raise GitError(HOSTILE)
+
+    for driver in (_Driver(Checkout(w.root), w.client), _NoFetch(None, w.client)):
+        _assert_clean(_reads(driver, _Facts(), relying, repos)[REPO].why)
+
+
+def test_the_reasons_the_board_shows_are_clean(tmp_path: Any) -> None:
+    """l-security-r2: a published card's verdict repeats the reason."""
+    from fr.gh import GhError
+    from fr.triage.board_reads import _Clone, _enforcement
+
+    from tests.unit.test_queue_ci_evidence import world
+
+    w = world(tmp_path)
+    w.client.branch_rule_replies = {(REPO, "main"): GhError(HOSTILE)}  # type: ignore[attr-defined]
+    for clone in (_Clone(w.root), _Clone(None, f"the clone here could not be read ({HOSTILE})")):
+        got = _enforcement([_entry(RELYING)], _Facts(), lambda r: w.client,  # type: ignore[arg-type]
+                           lambda r, c=clone: c)  # type: ignore[misc]  # fmt: skip
+        _assert_clean(got[REPO].why)
+        assert got[REPO].state == "unread"
+
+
+def test_a_block_collect_ignored_is_not_said_to_be_missing() -> None:
+    """l-errors-r7: collect drops the `queue:` block of an unprotected configuration branch,
+    so the reason names that cause beside an absent block, and what to restore."""
+
+    class _Dropped:
+        def config_for(self, repo: str) -> Any:
+            return _config(None)
+
+    answer = _reads(_Driver(object(), object()), _Dropped(), [_entry(RELYING)], {"b1": REPO})[REPO]
+    assert answer.state == "lapsed" and "no `queue:` block" in answer.why
+    assert "absent" in answer.why and "configuration branch is not protected" in answer.why
+
+
 def test_an_offline_board_holds_a_relying_batch() -> None:
     from fr.triage.board_reads import _Clone, _enforcement
 
@@ -524,6 +615,29 @@ def test_the_board_reads_no_clone_for_a_relying_batch_in_a_repo_with_no_queue() 
     assert cloned == []
     answer = reads.enforcement[BOARD_REPO]
     assert answer.state == "lapsed" and "no `queue:` block" in answer.why
+
+
+def test_an_older_facts_file_holds_a_batch_whose_pr_its_issue_links() -> None:
+    """l-tests-r4: a batch PR is looked for in its members' `prs` first."""
+    from fr.triage.batch import pr_open_queue
+    from fr.triage.batch_drive import drive_pass
+    from fr.triage.views import drive_snapshot
+
+    from tests.unit.test_triage_board_reads import _APPROVAL
+    from tests.unit.triage_board_fixtures import REPO as BOARD_REPO
+    from tests.unit.triage_board_fixtures import batch, dispatch, facts, issue, j, judgements, pr
+
+    cursor = {"run": "r1", "step": "deliver", "kind": "deliver-done", "pre_ops": False}
+    linked = pr(20, "feat/batch-x", labels=["approved-fr"], cursor=cursor, cursor_read="read")
+    f = facts([issue(1, prs=[linked])], schema=27, config={BOARD_REPO: {"queue": {"ci": "push"}}})
+    x = batch("x", [1], wave=1, events=[dispatch("x"), _APPROVAL])
+    jd = judgements({"widgets#1": j(1)}, [x], schema=9)
+    (entry,) = pr_open_queue(jd.batches, f, jd.issues)
+    assert entry.pr.cursor is not None and entry.pr.cursor.queue_evidence is True
+    plan = drive_pass(drive_snapshot(f, jd))
+    assert "x" in plan.awaiting and "x" not in plan.ready
+    (held,) = [a for a in plan.actions if a.kind == "held" and a.batch == "x"]
+    assert held.detail.startswith("Approved, held: its evidence relies on the merge queue")
 
 
 def test_an_older_facts_file_holds_its_delivered_batch(tmp_path: Any) -> None:
@@ -581,3 +695,39 @@ def test_the_drivers_board_says_since_when_the_answer_is_unread() -> None:
     reads, _, _ = _read(*_world(cursor=relying), told=told)
     assert reads.enforcement[BOARD_REPO].state == "unread"
     assert reads.enforcement_since == {BOARD_REPO: since}
+
+
+@pytest.mark.parametrize("bypassed", [False, True])
+def test_the_board_shows_the_answer_the_forge_gave(tmp_path: Any, bypassed: bool) -> None:
+    """l-tests-r6: read with a real clone and the captured rulesets, a proven queue merges the
+    batch next on its card and a bypass holds it, as in the driver's pass."""
+    import copy
+
+    from fr.triage.batch_drive import drive_pass
+    from fr.triage.views import drive_snapshot
+
+    from tests.unit.test_queue_ci_evidence import world
+    from tests.unit.test_queue_enforcement import REQUIRE, RULES, RULESETS
+    from tests.unit.test_triage_board_reads import _APPROVAL, Forge, _card, _read, _world
+    from tests.unit.triage_board_fixtures import DELIVERED
+    from tests.unit.triage_board_fixtures import REPO as BOARD_REPO
+
+    rulesets = copy.deepcopy(RULESETS)
+    if bypassed:
+        rulesets[REQUIRE]["bypass_actors"] = [{"actor_type": "RepositoryRole"}]
+
+    class _Rules(Forge):
+        def branch_rules(self, repo: str, base: str) -> Any:
+            return copy.deepcopy(RULES)
+
+        def ruleset(self, repo: str, ruleset_id: int) -> Any:
+            return rulesets[ruleset_id]
+
+    relying = {**DELIVERED["cursor"], "queue_evidence": True}
+    f, jd = _world(labels=["approved-fr"], events=[_APPROVAL], cursor=relying)
+    reads, _, _ = _read(f, jd, _Rules(), clone=world(tmp_path).root)
+    assert reads.enforcement[BOARD_REPO].state == ("lapsed" if bypassed else "proven")
+    readiness = _card(f, jd, reads).readiness
+    assert readiness.kind == ("queue-unproven" if bypassed else "merges-next")
+    assert ("lets 1 actor(s) bypass it" in readiness.verdict) is bypassed
+    assert ("x" in drive_pass(drive_snapshot(f, jd, reads=reads)).ready) is not bypassed

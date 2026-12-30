@@ -21,8 +21,9 @@ MERGE_TARGET_SENTENCE: Final = (
     "fix the PR needs, or an integration failure that needs a change in the PR. Being behind, "
     "stale base metadata or a normal landing is none: a merge changes the revision, which then "
     "needs its own checks. If `deliver` refuses its proof because the base moved, fetch the "
-    "target and give it a full-suite log, or `tests: ci` from a pull-request run started since "
-    "(a re-run keeps the merge it first tested)."
+    "target and give it a full-suite log. `tests: ci` then counts only from a newer pull-request "
+    "run that also reports the new base: a re-run keeps the merge it first tested, and the forge "
+    "may go on reporting the old base after a push."
 )
 """The text beside `MANAGED_SENTENCE` in every driver brief (the queue-delivery-evidence
 spec, R12). It reaches repos whose queue proves nothing (`queue.ci: none`) and runs under the

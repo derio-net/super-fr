@@ -426,10 +426,11 @@ def _next(kind: VerdictKind, d: Delivered, mover: Mover, batch: Batch, pr: LiveP
 
 
 LAPSED_ACTION = (
-    "restore the rule the reason names, or have the session deliver again on the current base: "
+    "restore what the reason names, or have the session deliver again on the current base: "
     "reopen `deliver` (`fr run adopt <plan> --supersede --pr <url> --yes`, or for a debug run "
-    "`fr run reshape <run-id> --reopen-debug --yes`), fetch the base, and give it a full-suite "
-    "log or `tests: ci` from a pull-request run started since the base moved"
+    "`fr run reshape <run-id> --reopen-debug --yes`, which reopens the declaration and the "
+    "review too, so review again first), fetch the base, and give it a full-suite log "
+    "(`tests: ci` counts only from a newer pull-request run that also reports the new base)"
 )
 """R7: what the operator does about evidence that relies on a queue the forge stopped
 enforcing. The run is delivered, so its session reopens `deliver` first."""

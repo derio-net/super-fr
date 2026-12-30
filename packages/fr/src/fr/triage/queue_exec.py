@@ -1483,6 +1483,12 @@ def read_enforcement(
     return Enforcement("proven", "") if why is None else Enforcement("lapsed", why)
 
 
+def safe_answer(answer: Enforcement) -> Enforcement:
+    """*answer* with its reason cleaned (`safe_reason`): a card, a queue line, a held action
+    and a Need all repeat it, and it can carry a git or forge error's own text."""
+    return replace(answer, why=safe_reason(answer.why, 1000))
+
+
 RerunRead = Callable[[str], "RerunVerdict | None"]
 """`fr.triage.ci_rerun.read_verdict` for a combination's commit: what its failing CI asks."""
 
