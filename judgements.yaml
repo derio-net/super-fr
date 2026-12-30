@@ -39915,6 +39915,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T15:42:48.356777Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -57423,6 +57430,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T15:43:00.396386Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -60720,6 +60734,12 @@ batches:
     head: 15dcc254afc4b8ab62861a7a308b2cdc2509b678
     voided_at: 183ed0eea6f100274105262fa7d462c1e4fb5706
     patch_id: dc383ae1e06b648e2c4f36d53c44b3f49df2f8b9
+    fragment: 1e7d64a72db7b4479a3189ba74d4fcae9091329a422ec95047f53b02f98bc498
+  - kind: approval
+    at: '2026-12-30T15:38:54.707178Z'
+    pr: 2339
+    head: 183ed0eea6f100274105262fa7d462c1e4fb5706
+    patch_id: 643a360040b9556710e3325f8326474f22ccaf23
     fragment: 1e7d64a72db7b4479a3189ba74d4fcae9091329a422ec95047f53b02f98bc498
 - id: epic-relationships
   title: 'Epic discovery: initiative links and optional parent-only publication'
@@ -66434,6 +66454,25 @@ queues:
   - kind: train_end
     at: '2026-12-30T12:32:34.773052Z'
     detail: 'the train ends: landed nothing, handed back triage-shell'
+  - kind: train_open
+    at: '2026-12-30T15:40:44.702466Z'
+    base: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
+    members:
+    - batch: triage-shell
+  - kind: queue_built
+    at: '2026-12-30T15:42:24.665901Z'
+    slot: 1
+    sha: 6e761776b4c4799420f556e53c27d7fd262a85a5
+    entry:
+      batch: triage-shell
+    head: 183ed0eea6f100274105262fa7d462c1e4fb5706
+    patch_id: 643a360040b9556710e3325f8326474f22ccaf23
+    base: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
+    parent: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
+    release:
+      sha: bafebe38b164fee5f2ec660ba030cacdb04edb45
+      kind: final
+      version: 11.15.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
