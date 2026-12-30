@@ -779,11 +779,21 @@ steps:
             code_tree: b76173e77bfe3402cc90059e76205ea27a97cdf5f81fba7eeb4b072e6dd5fd97
             changes: []
             predecessor: a78b7d841f33d22632d03189e1dc7cd834c9387b81ca995ad917f5c8c7901cb0
-            revision: 9e87f68eceb92356c4134ceedacc70c13864f9e38b5b109db027a2b1833713f4
+            revision: 0fb9def9930320ed1efcc0af4476514981a2546373b782244f7a52740e45e5b1
             transitions:
             - predecessor: a456c5cc9580ce2424c8bb60d3a32fe6659c4daeee7b58359ee994756e652dc8
               event: claim
               results: {}
+            - predecessor: 9e87f68eceb92356c4134ceedacc70c13864f9e38b5b109db027a2b1833713f4
+              event: fix-check
+              results:
+                round: '1'
+                from: 9c11e517155399d795521909f2a0edde187bb8d0
+                to: 104814137f843d12d53cf62859edc71ad628aac5
+                tree: 62a4789f43cb1ad0bc0c32903fd565a3884b7ca645942c8c5038569bbbf237c5
+                findings: p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r10,p3-r11,p3-r12
+                opened: '2026-12-30T17:40:29.962274+00:00'
+                session: 40395819-c4bc-452c-bcb9-82fb157bfde9
             journaled: 126
           agent: Phase3Reviewer
           harness: omp
