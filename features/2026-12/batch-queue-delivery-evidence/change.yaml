@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: A batch PR's green CI stays proof when main moves on, where the forge enforces the wave merge queue's proof; the driver holds such a batch until it proves that again
