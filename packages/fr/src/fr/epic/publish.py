@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -15,13 +16,14 @@ from fr.artifacts import paths
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.layout import layout_for
 from fr.artifacts.view import _git as _git_bytes
-from fr.artifacts.view import _objects
+from fr.artifacts.view import _objects, view_for
 from fr.epic import links
 from fr.epic import root as epic_root
 from fr.epic.check import Problem, check_epic, check_published, checkout_charts, locate_epic
 from fr.epic.guards import read_issue_record
 from fr.epic.index import Behind, find_index, patch_index, render_index
-from fr.epic.model import Epic, EpicError, parse_epic
+from fr.epic.intake import landed
+from fr.epic.model import EPIC_REF_RE, Epic, EpicError, parse_epic
 from fr.epic.publication import (
     AttachLink,
     BranchState,
@@ -87,6 +89,40 @@ def _default(root: Path) -> str:
     return ref.removeprefix("origin/")
 
 
+class ChartReads:
+    """The charts one command reads, each built once and only when first asked: as the checkout
+    holds them (`at(None)`) or at a ref (`at(ref)`): the fetched `fr` branch under quiet, the
+    remote default branch under `repo`. Under quiet `fr` is fetched once (`fetched`), before
+    any chart at its tip is read. A chart at a ref serves what an index discloses, so its specs
+    are not read."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._at: dict[str | None, links.Charts] = {}
+
+    def at(self, ref: str | None) -> links.Charts:
+        if ref not in self._at:
+            if ref is None:
+                self._at[ref] = checkout_charts(self.root)
+            else:
+                self._at[ref] = landed(self.root, replace(view_for(self.root), ref=ref)).charts([])
+        return self._at[ref]
+
+    def disclosure(self, ref: str | None, epic: Epic, repo: str) -> Mapping[str, links.Disclosed]:
+        """What an index of *epic* may say of the charts it names, as they are at *ref*; no
+        chart is read for an epic that names none."""
+        return links.disclosure(self.at(ref), epic, repo) if epic.relationships else {}
+
+    @cached_property
+    def fetched(self) -> str:
+        """The tip of the `fr` branch, fetched once (quiet). A detached reader has a snapshot,
+        not a placement worktree: fetch into the shared tracking ref through the product repo."""
+        from fr.placement.quiet import QUIET_BRANCH
+
+        reader = epic_root.Home(self.root, paths.epic_read_root(self.root), QUIET_BRANCH)
+        return epic_root.fetch(reader)
+
+
 @dataclass
 class Source:
     root: Path
@@ -101,8 +137,10 @@ class Source:
     text: str
     epic: Epic
     archived: bool
-    charts: links.Charts
-    """Every chart as a reader of the checkout sees it: what the index discloses of others."""
+    reads: ChartReads
+    peers: str | None = None
+    """The ref the charts this one names are read at for its index: the fetched `fr` under
+    quiet once online, else the checkout (`None`)."""
     tip: str = "HEAD"
     """The commit whose history holds this chart's saved versions."""
     authoritative: str | None = None
@@ -116,7 +154,10 @@ class Source:
         *,
         online: bool,
         publishing: bool = False,
+        reads: ChartReads | None = None,
     ) -> Source:
+        """*reads*: the charts this command reads already, shared by each chart it reads."""
+        reads = reads or ChartReads(root)
         placement = paths.outside_repo(root) or paths.REPO
         if placement == paths.STEALTH:
             raise EpicError("placement stealth: no public epic index")
@@ -176,14 +217,11 @@ class Source:
             text,
             parse_epic(text),
             archived,
-            checkout_charts(root),
+            reads,
         )
         if online:
             if placement == paths.QUIET:
-                # A detached reader has a snapshot, not a placement worktree.
-                # Fetch into the shared tracking ref through the product repo.
-                reader = epic_root.Home(root, paths.epic_read_root(root), branch)
-                source.tip = epic_root.fetch(reader)
+                source.tip = source.peers = at = reads.fetched
                 reference = _at_ref(root, source.tip, rel)
                 if reference is None:
                     raise EpicError(f"missing {rel} on the fetched {branch} branch")
@@ -194,14 +232,36 @@ class Source:
                     raise EpicError("dirty or stale epic source on the fr branch")
                 source.archived = slug in epic_root.closed(root)
             else:
-                reference = _at_ref(root, f"refs/remotes/origin/{branch}", rel)
+                at = f"refs/remotes/origin/{branch}"
+                reference = _at_ref(root, at, rel)
             if reference is not None:
-                source.authoritative = source.render(parse_epic(reference))
+                # what that ref publishes: its chart, and the charts it names at that ref
+                epic = parse_epic(reference)
+                source.authoritative = source.render(epic, reads.disclosure(at, epic, repo))
         return source
 
     def disclosure(self, epic: Epic | None = None) -> Mapping[str, links.Disclosed]:
         """What the index of *epic* (this chart by default) may say of the charts it names."""
-        return links.disclosure(self.charts, epic or self.epic, self.repo)
+        return self.reads.disclosure(self.peers, epic or self.epic, self.repo)
+
+    def peers_committed(self) -> None:
+        """Under `repo`, refuse while a chart whose issue numbers the index shows differs from
+        HEAD: an index holding numbers no commit holds could never be verified again."""
+        if self.placement != paths.REPO:
+            return
+        told = self.disclosure()
+        charts = self.reads.at(self.peers)
+        for row in self.epic.relationships:
+            m = EPIC_REF_RE.match(row.target)
+            if row.id not in told or m is None:
+                continue
+            file = charts.charts[m["slug"]].file
+            text = (self.root / file).read_bytes().decode().replace("\r\n", "\n")
+            if _at_ref(self.root, "HEAD", file) != text:
+                raise EpicError(
+                    f"commit {file} first; the index would show issue numbers of epic "
+                    f"{m['slug']} that no commit holds"
+                )
 
     def render(
         self, epic: Epic | None = None, disclosure: Mapping[str, links.Disclosed] | None = None
@@ -222,12 +282,13 @@ class Source:
         got since leaves the index behind, a number no chart holds is an edit.
 
         Only this version and the ones before it count, so an index from a newer or an
-        unrelated branch is never one. The render holds today's link, so an index published
-        before the chart, the repository or its default branch was renamed refuses too. A
-        history git cannot read whole raises: it proves nothing.
+        unrelated branch is never one; of a closed chart, which is never published again, only
+        this one. The render holds today's link, so an index published before the chart, the
+        repository or its default branch was renamed refuses too. A history git cannot read
+        whole raises: it proves nothing.
         """
         block = find_index(issue_body, self.slug)
-        if block is None or self.archived:
+        if block is None:
             return None
         body = block.body.replace("\r\n", "\n")
         if body in (self.render(), self.authoritative):
@@ -239,11 +300,17 @@ class Source:
         }
 
         def renders(epic: Epic) -> bool:
-            told = links.recorded(self.charts, epic, published, self.repo)
+            told = (
+                links.recorded(self.reads.at(self.peers), epic, published, self.repo)
+                if published
+                else published
+            )
             return told is not None and self.render(epic, told) == body
 
         if renders(self.epic):
             return Behind()
+        if self.archived:
+            return None
         whole(self.root, "finding the last published version of an epic index")
         # Plumbing, so no `log.*` setting hides a version. `-m`: a merge that wrote its own
         # version shows it against each parent.
@@ -274,7 +341,7 @@ class Source:
         return None
 
     def validate(self) -> None:
-        problems = check_epic(self.root, self.slug, path=self.path, charts=self.charts)
+        problems = check_epic(self.root, self.slug, path=self.path, charts=self.reads.at(None))
         if problems:
             raise EpicError("; ".join(p.message for p in problems))
         if self.archived:
@@ -519,6 +586,8 @@ class Forge:
             native_links=self.native,
             revision=revision,
         )
+        if any(isinstance(action, UpdateIndex) for action in plan.actions):
+            source.peers_committed()
         if self.native:
             # After planning, each recovery is unique or absent.
             parent = (
@@ -539,10 +608,11 @@ class Forge:
 
 
 def online_check(
-    root: Path, slug: str, client: Callable[[], GhClient]
+    root: Path, slug: str, client: Callable[[], GhClient], reads: ChartReads | None = None
 ) -> tuple[list[Problem], list[str]]:
+    """*reads*: the charts the command reads already, shared by every chart it checks."""
     adapter = client()
-    source = Source.read(root, slug, lambda: adapter, online=True)
+    source = Source.read(root, slug, lambda: adapter, online=True, reads=reads)
     checkout = source.render()
     parent = QualifiedIssue.parse(source.epic.issue or "", repo=source.repo)
     evidence = Forge(adapter, source).read(parent)

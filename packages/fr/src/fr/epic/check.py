@@ -174,13 +174,16 @@ def check_published(
     *revision*: the saved chart the index was proved to hold (`Source.superseded`)."""
     problems: list[Problem] = []
     notes: list[str] = []
-    if revision:
+    if revision and closed:
+        # its own chart did not change, and fr publishes no closed epic again
+        notes.append(f"the index {revision.why}; it stays as it is")
+    elif revision:
         behind = f"the index {revision.why}; preview a refresh with `fr epic publish {slug}`"
         problems.append(Problem("index-behind", behind))
     elif why := check_index(body, slug, checkout, authoritative, closed=closed):
         problems.append(Problem("index", why))
     if parent.children is None:
-        return problems, ["native links unchecked: this forge has no sub-issues"]
+        return problems, [*notes, "native links unchecked: this forge has no sub-issues"]
     linked: set[QualifiedIssue] = set()
     for child in parent.children:
         if child.state is IssueState.UNKNOWN or child.identity in linked:

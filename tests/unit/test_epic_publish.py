@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from fr.cli import app
 from fr.commands import epic_cmd
 from fr.epic import index, publication, publish
 from fr.epic.index import find_index
+from fr.epic.links import Disclosed
 from fr.epic.model import parse_epic
 from fr.epic.publication import creation_marker
 from fr.ghclient import ListingCapped, PublicationProject, UnsupportedBatchOps
@@ -1371,25 +1373,175 @@ def test_an_older_chart_with_its_older_disclosure_is_still_proven(
     invoke("check", "demo")
 
 
-def test_a_target_number_edited_in_the_index_stays_drift(linked: Path, forge: FakeGhClient) -> None:
-    _commit(linked, OTHER_REL, *OTHER_PARENT)
-    invoke(*PUBLISH)
-    parent = forge.issues[REPO, 1]
+def _forge_block(parent: Any, raw: tuple[str, str], text: tuple[str, str]) -> None:
+    """Edit the index in *parent* as a person would: the same change in the text and in the
+    decoded machine line."""
     block = find_index(parent.body, "demo")
     assert block
-    *text, data, close = block.body.split("\n")
+    *human, data, close = block.body.split("\n")
     encoded = data.removeprefix("<!-- fr-epic-data: ").removesuffix(" -->")
-    raw = base64.b64decode(encoded).decode().replace('"#9"', '"#99"')
-    human = "\n".join(text).replace("of #9 (", "of #99 (").replace("related #9:", "related #99:")
-    edited = "\n".join(
-        [human, f"<!-- fr-epic-data: {base64.b64encode(raw.encode()).decode()} -->", close]
-    )
-    assert "#99" in human and edited != block.body
+    decoded = base64.b64decode(encoded).decode()
+    assert raw[0] in decoded and text[0] in "\n".join(human)
+    line = base64.b64encode(decoded.replace(*raw).encode()).decode()
+    edited = "\n".join(["\n".join(human).replace(*text), f"<!-- fr-epic-data: {line} -->", close])
     parent.body = parent.body.replace(block.body, edited)
+
+
+@pytest.mark.parametrize(
+    "raw,text",
+    [
+        (('"epic":"#9"', '"epic":"#99"'), ("of #9 (", "of #99 (")),
+        (('"issue":"#10"', '"issue":"#11"'), ("(#10)", "(#11)")),
+        (('"child":"S1"', '"child":"S2"'), ("S1 of #9", "S2 of #9")),
+    ],
+    ids=["parent-number", "child-issue", "child-id"],
+)
+def test_a_target_number_edited_in_the_index_stays_drift(
+    raw: tuple[str, str], text: tuple[str, str], linked: Path, forge: FakeGhClient
+) -> None:
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    _commit(linked, OTHER_REL, "| first | |", "| first | #10 |")
+    invoke(*PUBLISH)
+    parent = forge.issues[REPO, 1]
+    assert "S2 needs S1 of #9 (#10)" in parent.body
+    _forge_block(parent, raw, text)
     body, count = parent.body, forge.attempted_mutations
     assert "reconcile" in invoke("check", "demo", code=1)
     assert "reconcile" in invoke(*PUBLISH, code=2)
     assert parent.body == body and forge.attempted_mutations == count
+
+
+def test_a_related_number_that_changed_is_named_as_a_cause_of_drift(
+    linked: Path, forge: FakeGhClient
+) -> None:
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    _commit(linked, OTHER_REL, "| first | |", "| first | #10 |")
+    invoke(*PUBLISH)
+    _commit(linked, OTHER_REL, "| first | #10 |", "| first | #11 |")
+    message = invoke("check", "demo", code=1)
+    assert "reconcile" in message and "a chart it names changed" in message
+
+
+def test_an_older_branch_accepts_the_index_the_default_branch_renders(
+    linked: Path, forge: FakeGhClient
+) -> None:
+    invoke(*PUBLISH)
+    git(linked, "switch", "-qc", "later")
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    invoke(*PUBLISH)
+    assert "S2 needs S1 of #9" in forge.issues[REPO, 1].body
+    git(linked, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(linked, "switch", "-q", "feat/x")
+    invoke("check", "demo")
+
+
+def test_a_closed_chart_behind_a_related_chart_is_a_note_not_a_problem(
+    linked: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(epic_cmd, "origin_slug", lambda root: REPO)
+    invoke(*PUBLISH)
+    for n in (2, 3):
+        forge.issues[REPO, n].state = "CLOSED"
+    invoke("close", "demo", "--yes")
+    _commit(linked, OTHER_REL, *OTHER_PARENT)
+    git(linked, "update-ref", "refs/remotes/origin/main", "HEAD")
+    body = forge.issues[REPO, 1].body
+    assert "related chart" in invoke("check", "demo")
+    assert forge.issues[REPO, 1].body == body
+
+
+def test_an_uncommitted_related_chart_is_never_disclosed(linked: Path, forge: FakeGhClient) -> None:
+    invoke(*PUBLISH)
+    parent = forge.issues[REPO, 1]
+    body, count = parent.body, forge.attempted_mutations
+    path = linked / OTHER_REL
+    path.write_text(path.read_text().replace(*OTHER_PARENT))
+    for command in (("publish", "demo"), PUBLISH):
+        assert f"commit {OTHER_REL} first" in invoke(*command, code=2)
+    assert parent.body == body and forge.attempted_mutations == count
+    git(linked, "commit", "-qam", "other has its parent")
+    invoke(*PUBLISH)
+    assert "S2 needs S1 of #9" in parent.body
+
+
+def test_one_check_builds_the_charts_once_per_ref(
+    linked: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_epic(linked, "third", text=charted(EPIC, "| L1 | related | | epic:other | Same. | |\n"))
+    add_entries(linked, "third", decision("d1"), decision("d2"))
+    git(linked, "add", "-A")
+    git(linked, "commit", "-qm", "third")
+    invoke(*PUBLISH)
+    invoke("publish", "third", "--yes")
+    git(linked, "update-ref", "refs/remotes/origin/main", "HEAD")
+    builds: list[str | None] = []
+    checkout, landed = publish.checkout_charts, publish.landed
+
+    def at_checkout(root: Path, *rest: Any) -> Any:
+        builds.append(None)
+        return checkout(root, *rest)
+
+    def at_ref(root: Path, view: Any) -> Any:
+        builds.append(view.ref)
+        return landed(root, view)
+
+    monkeypatch.setattr(publish, "checkout_charts", at_checkout)
+    monkeypatch.setattr(publish, "landed", at_ref)
+    invoke("check")
+    assert builds == [None, "refs/remotes/origin/main"]
+
+
+QUIET_ROWS = "| L1 | needs | S2 | epic:other#S1 | Reads its contract. | |\n"
+
+
+@pytest.fixture
+def quiet_linked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> tuple[Placed, Path]:
+    """A quiet `demo`, published, which suggests a child of `other`, a chart with no parent;
+    then another host publishes `other` on `fr`, and this one has not fetched it."""
+    fixture = placed(paths.QUIET, tmp_path)
+    home = paths.epic_write_root(fixture.root)
+    commit_placement(
+        fixture, {home / EPIC_REL: charted(SIMPLE, QUIET_ROWS), home / OTHER_EPIC: OTHER}
+    )
+    enter(fixture.root, monkeypatch)
+    invoke(*PUBLISH)
+    clone = second_clone(fixture, tmp_path)
+    push_from(clone, fixture, {OTHER_EPIC: OTHER.replace(*OTHER_PARENT)})
+    return fixture, home / EPIC_REL
+
+
+OTHER_EPIC = "other/epic.md"
+SHOWN = "- L1 · S2 needs S1 of #9 (no issue yet) · suggestion: Reads its contract."
+
+
+def test_quiet_publish_reads_related_charts_at_the_fetched_fr(
+    quiet_linked: tuple[Placed, Path], forge: FakeGhClient
+) -> None:
+    parent = forge.issues[REPO, 1]
+    assert SHOWN not in parent.body
+    assert "update parent index" in invoke("publish", "demo")
+    invoke(*PUBLISH)
+    assert SHOWN in parent.body
+    assert "nothing to change" in invoke(*PUBLISH)
+
+
+def test_quiet_check_of_an_index_another_host_refreshed_is_clean(
+    quiet_linked: tuple[Placed, Path], forge: FakeGhClient
+) -> None:
+    parent = forge.issues[REPO, 1]
+    block = find_index(parent.body, "demo")
+    assert block
+    link = re.search(r"\]\(([^)]*)\)", block.body)
+    assert link
+    told = {"L1": Disclosed("#9", "S1")}
+    epic = parse_epic(quiet_linked[1].read_text())
+    refreshed = index.render_index(epic, "demo", link[1], repo=REPO, disclosure=told)
+    assert SHOWN in refreshed
+    parent.body = parent.body.replace(block.body, refreshed)
+    invoke("check", "demo")
+    assert "nothing to change" in invoke(*PUBLISH)
 
 
 def test_a_quiet_chart_with_relationships_publishes_to_nothing_left_to_do(

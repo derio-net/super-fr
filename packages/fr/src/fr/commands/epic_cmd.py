@@ -130,7 +130,8 @@ def check_cmd(
     try:
         slugs = [slug] if slug is not None else _live_slugs(root)
         found: list[str] = []
-        charts = checkout_charts(root)
+        reads = publish.ChartReads(root)
+        charts = reads.at(None)
         for name in slugs:
             problems = check_epic(
                 root,
@@ -142,7 +143,7 @@ def check_cmd(
             if not offline and not any(p.code == "structure" for p in problems):
                 try:
                     if load_epic(root, name).epic.issue:
-                        live, notes = publish.online_check(root, name, _make_gh_client)
+                        live, notes = publish.online_check(root, name, _make_gh_client, reads)
                         problems.extend(live)
                         for note in notes:
                             typer.echo(f"{name}: {note}")
