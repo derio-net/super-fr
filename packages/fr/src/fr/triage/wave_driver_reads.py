@@ -261,7 +261,7 @@ class ReadsMixin(DriverState):
         for b in chosen:  # p2-r10, p2-r19, p2-r20: each hold asked again, counted on its own
             if (p := proofs.get(b.id)) and p.hold and (repo := batch_repo(b, facts)):
                 self._hold_again[f"{b.id}\0{p.hold.kind}\0{p.hold.found}"] = repo
-            for d in b.after:  # a prerequisite's typed obligations the pass could not read
+            for d in b.after if stages.get(b.id) == "proposed" else ():  # p2-r25: gated one
                 if (
                     d in lifecycle
                     and lifecycle[d] is None

@@ -67,7 +67,7 @@ from fr.triage.model import (
     QueueRecord,
     RedHandbackEvent,
 )
-from fr.triage.prerequisites import landing_hold
+from fr.triage.prerequisites import landing_hold, pass_gate
 from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
 from fr.triage.views import (
@@ -739,10 +739,10 @@ def _card(
     reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
     lane = lane_of(batch, facts, stop, approval, reruns)
     column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
-    # prerequisite-ancestry p2-r8: the gate the proof asked (typed obligations), as the pass
-    proof = snapshot.proofs.get(batch.id) if snapshot is not None else None
-    gated = proof.gate[1] if proof is not None and proof.gate is not None else ""
-    if gated and column == "proposed":
+    # prerequisite-ancestry p2-r8: a gate that waits (typed obligations), with or without a proof
+    gate = pass_gate(batch, snapshot) if snapshot is not None and column == "proposed" else None
+    gated = gate[1] if gate is not None and gate[0] == "waiting" else ""  # `next_up`'s (p2-r24)
+    if gated:
         column = "waiting"
     stage = derive_batch_stage(batch, facts)
     deps = tuple(Dep(d, dependency_state(batch, d, batches, facts)) for d in batch.after)

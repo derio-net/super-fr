@@ -1230,7 +1230,7 @@ runner, the start (`fr.isolation.requires.start_of`); anything unread is a `Hold
 (`redact`, `visible`) when the `Hold` is made. Git and file reads catch only `READ_ERRORS`;
 the two forge reads (the merged PR's view in `_landing`, `obligations_of`) take any failure as
 unread, at those calls alone; a repository with no clone raises `NoCloneError`. A hold, and a
-chosen batch's prerequisite whose typed obligations went unread, goes into
+proposed chosen batch's prerequisite whose typed obligations went unread, goes into
 `WaveDriver._hold_again` keyed `batch\0kind\0finding`: `PacingState.holds` counts each one's
 planned passes apart from the queue's `retrying`, and the next pass reads its repo while the
 count is below `pacing.QUEUE_TRIES`, which `AGAIN` names. `Reads` carries what each caller reads through, its printed scope
@@ -1246,9 +1246,10 @@ the steps in words: `check(offline=True)`, no `ls-remote`), `adopt_proof` `batch
 `board_proofs` the pages' (no fetch, no `set-head`: a clone with no `origin/HEAD`, or one it
 cannot read, is not checked; one view per merged PR per render, a failure too; the page's own
 `scope_args` from `BoardReads`, and the typed obligations it read in `BoardReads.lifecycle`, which
-the page's snapshot judges by; `queue list` asks none). A proof's `gate` puts its Batches card in
-Waiting with the reason and the dependency as its party (`kanban._card`). `batch.dependency_state_at(batch, dep, stage,
-labels=, lifecycle=, moved=)` is the one stage-and-gate rule, waivers included (a waiver older
+the page's snapshot judges by; `queue list` asks none). A gate that waits puts its Batches card in
+Waiting with the reason and the dependency as its party (`kanban._card` asks `pass_gate` on the
+page's snapshot, as `next_up` does, whether or not the page proved the batch).
+`batch.dependency_state_at(batch, dep, stage, labels=, lifecycle=, moved=)` is the one stage-and-gate rule, waivers included (a waiver older
 than `last_moved(dep)` does not count). Judgements schema 21 adds `Batch.waivers`
 (`fr triage batch waive`, `commands/triage_waive_cmd.py`). The budgets were not raised: the pass's
 checks moved to `prerequisites.py` and `_cloud_preflight` to `triage/cloud_brief.py`.
