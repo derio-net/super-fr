@@ -676,8 +676,18 @@ steps:
             code_tree: 1da4f0277875d7955684de5a558c3b66ba0bd584fda5b5cbe93f4d6427d7cdd7
             changes: []
             predecessor: c0bb409d858e4d0d40763e61eca106bbb473404cc247c85e090bd51dbdb3a051
-            revision: ec914779d3083bebb22caeb995818edb5f045b8bfd7a8cd3c86e5c1a2443b193
-            transitions: []
+            revision: 3c25aae372d63cc9c8f808e0c76bc6c292470ef3a083a81ac2e790b4f0f10b99
+            transitions:
+            - predecessor: ec914779d3083bebb22caeb995818edb5f045b8bfd7a8cd3c86e5c1a2443b193
+              event: fix-check
+              results:
+                round: '2'
+                from: 7e262bfbca532b9e3007fefd619b9dc58a39671b
+                to: 14734ef6752f9ccf544c3b8a6059e4d80c5a194d
+                tree: f608cb2d3b4ce4e0562a1a5e51e6721acebd78c0d94b127b7eb31111edcdb414
+                findings: p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r16,p2-r17,p2-r18
+                opened: '2026-12-30T21:36:37.151982+00:00'
+                session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
             journaled: 80
           harness: omp
           session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
