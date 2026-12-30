@@ -824,9 +824,13 @@ def queue_base(root: Path, expected: str, *, actual: str | None = None) -> str:
     target = _proof_target(root, expected, actual)
     if target is None:
         raise CiEvidenceRefused("cannot verify the product base against origin")
-    remote, expected = target
-    ref = f"refs/remotes/{remote}/{expected}"
-    _git(root, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{expected}:{ref}")
+    return _fetched_tip(root, *target)
+
+
+def _fetched_tip(root: Path, remote: str, branch: str) -> str:
+    """*branch*'s tip on *remote* now, fetched into its remote-tracking ref."""
+    ref = f"refs/remotes/{remote}/{branch}"
+    _git(root, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{branch}:{ref}")
     return _git(root, "rev-parse", "--verify", ref).strip()
 
 
@@ -895,8 +899,11 @@ def queue_rule(
     """None when queue-verified delivery applies to *branch*'s PR onto *base* (R1), else why
     not: "" for a branch that is not a batch branch, for which nothing is read; otherwise
     the fact, read in order: the branch, the `queue:` block at the reviewed tip of the
-    configuration space, then the forge (the gate set *gates_of* gives, its rules). A read
+    configuration space, then the forge (the gate set *gates_of* gives, its rules). Under
+    `repo` that tip and the gate set are the target branch's, so it is fetched first; a caller
+    that may fall back to the current-base rule asks `_present_base` before this. A read
     that failed for now raises `EnforcementUnread`."""
+    from fr.config.protection import ProtectionReadError, UncheckedTipError
     from fr.ghclient import HostRefusedError
     from fr.hostclient import FORGE_ERRORS
     from fr.queue_enforcement import configuration_refusal, unenforced
@@ -904,22 +911,36 @@ def queue_rule(
 
     if not is_batch_branch(branch):
         return ""
+    if (forge := _forge_refusal(root)) is not None:
+        return forge
+    default = _live_default(root)
+    if base == default:
+        try:
+            _fetched_tip(root, "origin", default)
+        except CiEvidenceRefused as e:
+            raise EnforcementUnread(_bare(e)) from e
     found = _queue_config(root, client)
     if isinstance(found, str):
         return found
     block, versioned = found
-    if (forge := _forge_refusal(root)) is not None:
-        return forge
-    default = _live_default(root)
     if (why := configuration_refusal(base, block, versioned, default)) is not None:
         return why
     try:
         return unenforced(client, repo, base, block, versioned, gates_of(), default)
+    except CiEvidenceRefused as e:  # the gate set: unread, malformed, or none is named
+        if isinstance(e.__cause__, ProtectionReadError | UncheckedTipError | GitUnavailableError):
+            raise EnforcementUnread(_bare(e)) from e
+        return _bare(e)
     except HostRefusedError:
         raise
     except FORGE_ERRORS as e:
         stderr = str(getattr(e, "stderr", "") or "")
         raise EnforcementUnread(" ".join(f"a forge read failed: {e} {stderr}".split())) from e
+
+
+def _bare(refused: CiEvidenceRefused) -> str:
+    """*refused*'s text for a line that says itself which evidence it speaks of (a log's too)."""
+    return str(refused).removeprefix("tests: ci — ")
 
 
 def _forge_refusal(root: Path) -> str | None:
@@ -943,28 +964,29 @@ def log_base(
     against. Under the queue rule a fresh log's base is the newest target commit HEAD holds
     (the merge base with the tip fetched now), never the tip. The rule is a fresh log's by
     R1, asked as `verify_ci` asks it; a recorded witness's is the one it recorded, and one
-    that relied on the queue is refused once R1 no longer holds. *client* None is built
-    only when the forge is asked."""
+    that relied on the queue is refused once R1 no longer holds. *base* "" is the remote's
+    default branch, as `proof_base` reads it. *client* None is built only when the forge is
+    asked."""
     from fr._hosts import origin_slug
     from fr.settle.managed import is_batch_branch
 
     wanted = recorded.queue if recorded is not None else is_batch_branch(branch)
     repo = origin_slug(root) if wanted else None
+    relies = recorded is not None and recorded.queue
+    present = "" if relies else _present_base(root, base)
     why: str | None = ""
     if repo:
+        if not base and (target := _proof_target(root, base, None)) is not None:
+            _, base = target
         if client is None:
             from fr.hostclient import client_for
 
             client = client_for(root)
 
-        def gates() -> list[str]:
-            try:
-                return _gate_names(root, client, repo, base)
-            except CiEvidenceRefused:
-                return []  # none declared or required: `unenforced` names that
-
-        why = queue_rule(root, client, repo, branch, base, gates)
-    if recorded is not None and recorded.queue and why is not None:
+        why = queue_rule(
+            root, client, repo, branch, base, lambda: _gate_names(root, client, repo, base)
+        )
+    if relies and why is not None:
         raise CiEvidenceRefused(
             "the recorded suite proof relies on the merge queue, and "
             + (why or f"{branch} is not a batch branch")
@@ -972,12 +994,7 @@ def log_base(
     if why is None:
         live = queue_base(root, base)
         return (live if recorded is not None else _merge_base(root, "HEAD", live)), True
-    try:
-        return proof_base(root, base), False
-    except CiEvidenceRefused as e:
-        if not why:
-            raise
-        raise CiEvidenceRefused(f"{e} (queue-verified delivery does not apply: {why})") from e
+    return _current_base(present, why), False
 
 
 def _queue_config(root: Path, client: Any) -> tuple[QueueBlock | None, bool] | str:
@@ -1037,6 +1054,32 @@ def proof_base(root: Path, expected: str, *, actual: str | None = None) -> str:
             f"base {remote}/{expected} changed or disappeared; fetch and recheck"
         )
     return fetched
+
+
+def _present_base(
+    root: Path, expected: str, *, actual: str | None = None
+) -> str | CiEvidenceRefused:
+    """`proof_base`'s answer, or its refusal, held until `queue_rule` has said which rule
+    applies: `queue_rule` fetches the target, after which a stale fetch would no longer show."""
+    try:
+        return proof_base(root, expected, actual=actual)
+    except CiEvidenceRefused as e:
+        return e
+
+
+def _current_base(present: str | CiEvidenceRefused, why: str) -> str:
+    """The base `_present_base` held, or its refusal raised (`_lapsed`)."""
+    if isinstance(present, str):
+        return present
+    raise _lapsed(present, why)
+
+
+def _lapsed(refused: CiEvidenceRefused, why: str) -> CiEvidenceRefused:
+    """The current-base rule's refusal, naming *why* the queue rule did not apply ("" for a
+    branch it is never asked for)."""
+    if not why:
+        return refused
+    return CiEvidenceRefused(f"{refused} (queue-verified delivery does not apply: {why})")
 
 
 def delivery_pr(
@@ -1330,25 +1373,23 @@ def verify_ci(
     if (recovery or recheck) and (recorded is None or recorded.kind != "ci"):
         raise CiEvidenceRefused("the returned CI proof is malformed")
     queue, why = False, ""
-    if expected_base is not None and (recorded is None or recorded.queue):
-        # R1, asked once; a recorded proof is rechecked by the rule it recorded (R9)
-        unproven = queue_rule(repo_root, client, repo, branch, base, gate_set)
-        if recorded is not None and unproven is not None:
-            raise CiEvidenceRefused(
-                "the returned CI proof relies on the merge queue, and "
-                + (unproven or f"{branch} is not a batch branch")
-            )
-        queue, why = unproven is None, unproven or ""
     pinned: str | None = None
-    if expected_base is not None and queue:
-        pinned = queue_base(repo_root, expected_base, actual=base)
-    elif expected_base is not None:
-        try:
-            pinned = proof_base(repo_root, expected_base, actual=base)
-        except CiEvidenceRefused as e:
-            if not why:
-                raise
-            raise CiEvidenceRefused(f"{e} (queue-verified delivery does not apply: {why})") from e
+    if expected_base is not None:
+        relies = recorded is not None and recorded.queue
+        present = "" if relies else _present_base(repo_root, expected_base, actual=base)
+        if recorded is None or relies:
+            # R1, asked once; a recorded proof is rechecked by the rule it recorded (R9)
+            unproven = queue_rule(repo_root, client, repo, branch, base, gate_set)
+            if relies and unproven is not None:
+                raise CiEvidenceRefused(
+                    "the returned CI proof relies on the merge queue, and "
+                    + (unproven or f"{branch} is not a batch branch")
+                )
+            queue, why = unproven is None, unproven or ""
+        if queue:
+            pinned = queue_base(repo_root, expected_base, actual=base)
+        else:
+            pinned = _current_base(present, why)
     if recorded is not None and pinned is not None:
         if (stands := base_stands(repo_root, recorded, pinned)) is not None:
             raise CiEvidenceRefused(f"the returned CI proof's {stands}")
@@ -1492,6 +1533,8 @@ def verify_ci(
             f"tests: ci — gate check(s) {', '.join(absent)} absent on {ci_sha[:12]}: "
             "CI finished without reporting them."
         )
+    # A lost acknowledgement put the receipt commit on the PR: the proof is its parent's.
+    receipt = recovery if recorded is not None and recorded.tested != ci_sha else None
     proof = ""
     tested = ""
     if pinned is not None:
@@ -1506,14 +1549,17 @@ def verify_ci(
                     or result.get("run_conclusion") != "success"
                 ):
                     raise CiEvidenceRefused(f"tests: ci — {name} has no successful workflow")
-        if queue:
+        if not queue:
+            try:
+                proof = _gate_proof(repo_root, pr, head, base, pinned, by_gate)
+            except CiEvidenceRefused as e:  # a base that moved is refused here once fetched
+                raise _lapsed(e, why) from None
+        elif receipt is None:  # a receipt's own merge proves nothing `_confirmed_proof` needs
             merge, tested, runs = _tested_merge(
                 repo_root, client, repo, pr, head, base, pinned, by_gate,
                 recorded.merge if recorded is not None else "",
             )  # fmt: skip
             proof = f"{merge}.{runs}"
-        else:
-            proof = _gate_proof(repo_root, pr, head, base, pinned, by_gate)
         if _check_pushed(repo_root, recovery=recovery is not None) != (branch, head):
             raise CiEvidenceRefused("tests: ci — product head changed while reading checks")
         if not queue and proof_base(repo_root, expected_base or "", actual=base) != pinned:
@@ -1523,11 +1569,11 @@ def verify_ci(
         tree = code_tree(repo_root)
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
-    if recovery and recorded is not None and pinned and recorded.tested != ci_sha:
+    if receipt is not None and pinned is not None:
         try:
-            _confirmed_proof(repo_root, client, repo, pr, gates, recovery, head, pinned)
+            _confirmed_proof(repo_root, client, repo, pr, gates, receipt, head, pinned)
         except GitUnavailableError as exc:
             raise CiEvidenceRefused(f"cannot compare the published product tree: {exc}") from exc
-        return recovery
+        return receipt
     named = tested if queue else base_sha or UNKNOWN_BASE
     return Witness("ci", tested=ci_sha, base=named, proof=proof, queue=queue, tree=tree).text()

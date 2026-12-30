@@ -393,6 +393,8 @@ def test_a_hidden_bypass_list_refuses_a_moved_base_naming_the_fact(tmp_path: Pat
     with pytest.raises(ci.CiEvidenceRefused, match="changed") as exc:
         ci.verify_ci(w.root, w.client, expected_base="main")
     assert "bypass list is hidden" in str(exc.value)
+    with pytest.raises(ci.CiEvidenceRefused, match="bypass list is hidden"):
+        ci.verify_ci(w.root, w.client, expected_base="main")  # the target is fetched now
 
 
 def test_an_unenforced_repo_on_an_unmoved_base_proves_under_the_current_base_rule(

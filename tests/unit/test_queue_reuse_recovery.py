@@ -12,12 +12,16 @@ from types import SimpleNamespace
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.gh import GhError
+from fr.config.protection import ProtectionReadError, UncheckedTipError
+from fr.gh import GhError, GhHostRefusedError
 from fr.record.pr_body import _tests
 from fr.run import ci_evidence as ci
 from fr.run.code_tree import code_tree
+from fr.run.evidence import suite
+from fr.run.evidence.ci import ci_tests_witness
 from fr.run.evidence.suite import reuse_tests_witness
 from fr.run.model import RunState, StepRecord, UnitRecord
+from fr.run.verdict import Verdict
 from fr.run.witness import parse_witness
 
 from tests.unit.test_queue_ci_evidence import BATCH, CHECK_RUN, World, _git, _rule_reads, world
@@ -25,10 +29,13 @@ from tests.unit.test_queue_enforcement import PROTECT
 from tests.unit.test_run_ci_evidence import REPO, _with
 
 
-def _state(w: World, witness: str, *, step: str = "implement", unit: str = "phase/1") -> RunState:
+def _state(
+    w: World, witness: str, *, step: str = "implement", unit: str = "phase/1",
+    base: str | None = "main",
+) -> RunState:  # fmt: skip
     return RunState(
         run="r", workflow="fr-goal@2", branch=BATCH, started="2026-12-01T00:00:00+00:00",
-        cursor="deliver", base_branch="main",
+        cursor="deliver", base_branch=base,
         steps={step: StepRecord(state="done", units={
             unit: UnitRecord(state="done", evidence={"tests": witness})})},
     )  # fmt: skip
@@ -48,6 +55,37 @@ def _client_for(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
 def _log(w: World, base: str, *, queue: bool = True) -> str:
     landing = ";landing=queue" if queue else ""
     return f"suite.log@0123456789ab;base={base}{landing};tree={code_tree(w.root)}"
+
+
+def _land(w: World, tmp_path: Path, name: str, text: str) -> str:
+    """Another PR lands *text* as `.fr/<name>` on origin's main; this clone does not fetch it."""
+    side = tmp_path / "side"
+    _git(tmp_path, "clone", "-q", str(w.origin), str(side))
+    side.joinpath(".fr", name).write_text(text)
+    _git(side, "add", "-A")
+    _git(side, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qm", "config")
+    _git(side, "push", "-q", "origin", "main")
+    return _git(side, "rev-parse", "HEAD")
+
+
+def _require(w: World, name: str) -> None:
+    for rule in w.client.branch_rule_replies[REPO, "main"]:  # type: ignore[attr-defined]
+        if rule["type"] == "required_status_checks":
+            rule["parameters"]["required_status_checks"].append({"context": name})
+
+
+def _offer_log(w: World, tmp_path: Path, *, base: str | None = None) -> Verdict[str]:
+    """`deliver` offered a fresh, finished full-suite log."""
+    log = tmp_path / "suite.log"
+    log.write_text("1 passed\nexit=0\n")
+    return suite.tests_witness(
+        "deliver", str(log), w.root, _state(w, _log(w, w.base), base=base),
+        done=True, phase=False, opened="2026-12-01T00:00:00+00:00", holder=None,
+    )  # fmt: skip
+
+
+def _said(verdict: Verdict[str]) -> str:
+    return " ".join(line.text for line in verdict.refusal)
 
 
 # ── tests: reuse (P1.T4.S1) ────────────────────────────────────────────────
@@ -140,6 +178,103 @@ def test_a_failed_enforcement_read_leaves_a_local_log_pending(tmp_path: Path) ->
         ci.log_base(w.root, w.client, BATCH, "main")
 
 
+def test_a_fresh_log_with_no_run_base_follows_the_queue_rule_on_the_default_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world(tmp_path)
+    w.advance(2)
+    _client_for(monkeypatch, w)
+    verdict = _offer_log(w, tmp_path)
+    parsed = parse_witness(verdict.witness or "")
+    assert parsed is not None, _said(verdict)
+    assert (parsed.queue, parsed.base) == (True, w.base)
+
+
+def test_reuse_of_a_log_with_no_run_base_survives_main_advancing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world(tmp_path)
+    witness = _log(w, w.base)
+    w.advance(3)
+    _client_for(monkeypatch, w)
+    verdict = reuse_tests_witness("deliver", w.root, _state(w, witness, base=None))
+    assert verdict.witness == f"reused:phase/1:{witness}", _said(verdict)
+
+
+def test_a_fresh_log_outside_the_enforced_queue_still_refuses_a_stale_fetch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world(tmp_path)
+    w.client.rulesets[REPO, PROTECT]["bypass_actors"] = [{"actor_id": 5}]
+    w.advance()
+    _client_for(monkeypatch, w)
+    verdict = _offer_log(w, tmp_path)
+    assert verdict.witness is None
+    assert "fetch and recheck" in _said(verdict) and "bypass" in _said(verdict)
+
+
+def _claim(w: World, tmp_path: Path, claim: str) -> Verdict[str]:
+    if claim == "ci":
+        return ci_tests_witness("deliver", w.root, done=True, expected_base="main")
+    if claim == "log":
+        return _offer_log(w, tmp_path)
+    return reuse_tests_witness("deliver", w.root, _state(w, _log(w, w.base)))
+
+
+@pytest.mark.parametrize("claim", ["ci", "log", "reuse"])
+@pytest.mark.parametrize(
+    "error",
+    [
+        ProtectionReadError("the rules of fr-config could not be read: HTTP 502"),
+        UncheckedTipError("cannot fetch fr-config from origin"),
+    ],
+    ids=["protection-read", "unchecked-tip"],
+)
+def test_a_gate_configuration_read_that_fails_for_now_is_pending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: str, error: Exception
+) -> None:
+    w = world(tmp_path)
+    _client_for(monkeypatch, w)
+
+    def failed(space: object) -> None:
+        raise error
+
+    # the gate set's own read is of a quiet configuration branch; `triage.yaml` reads as before
+    space = SimpleNamespace(ref="origin/fr-config", default_ref="origin/fr-config")
+    monkeypatch.setattr(ci, "_pinned", lambda root: space)
+    monkeypatch.setattr("fr.config.trust.snapshot", failed)
+    verdict = _claim(w, tmp_path, claim)
+    assert verdict.witness is None and verdict.exit_code == ci.CI_PENDING_EXIT, _said(verdict)
+    assert str(error) in _said(verdict) and "Nothing was recorded" in _said(verdict)
+
+
+@pytest.mark.parametrize("claim", ["ci", "log", "reuse"])
+def test_a_malformed_gate_file_is_named_as_malformed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: str
+) -> None:
+    w = world(tmp_path)
+    _land(w, tmp_path, "ci.yaml", "gate_checks: {not: a list}\n")
+    _client_for(monkeypatch, w)
+    verdict = _claim(w, tmp_path, claim)
+    assert verdict.witness is None and verdict.exit_code == 2
+    assert "must be `gate_checks:" in _said(verdict)
+    assert "no gate check is named" not in _said(verdict)
+
+
+@pytest.mark.parametrize("claim", ["log", "reuse"])
+def test_a_refused_forge_host_refuses_a_local_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: str
+) -> None:
+    w = world(tmp_path)
+    w.client.branch_rule_replies[REPO, "main"] = GhHostRefusedError(  # type: ignore[attr-defined]
+        "gh is not logged in to ghe.example.com"
+    )
+    _client_for(monkeypatch, w)
+    verdict = _claim(w, tmp_path, claim)
+    assert verdict.witness is None and verdict.exit_code == 2
+    assert "refused the host" in _said(verdict) and "ghe.example.com" in _said(verdict)
+
+
 # ── publication recovery (P1.T4.S1) ────────────────────────────────────────
 
 
@@ -181,16 +316,24 @@ def test_recovery_is_refused_after_a_gate_is_re_run(tmp_path: Path) -> None:
 def test_recovery_is_refused_after_the_gate_set_changes(tmp_path: Path) -> None:
     w = world(tmp_path)
     witness = ci.verify_ci(w.root, w.client, expected_base="main")
-    side = tmp_path / "side"  # main declares a new gate; the PR head is unchanged
-    _git(tmp_path, "clone", "-q", str(w.origin), str(side))
-    side.joinpath(".fr/ci.yaml").write_text("gate_checks: [ci-ok, lint]\n")
-    _git(side, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qam", "gates")
-    _git(side, "push", "-q", "origin", "main")
-    _git(w.root, "fetch", "-q", "origin")
-    for rule in w.client.branch_rule_replies[REPO, "main"]:  # type: ignore[attr-defined]
-        if rule["type"] == "required_status_checks":
-            rule["parameters"]["required_status_checks"].append({"context": "lint"})
+    _land(w, tmp_path, "ci.yaml", "gate_checks: [ci-ok, lint]\n")  # the PR head is unchanged
+    _require(w, "lint")
     _not_rechecked(w, witness, "lint")
+
+
+def test_recovery_is_refused_after_the_queue_lands_by_merge(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    witness = ci.verify_ci(w.root, w.client, expected_base="main")
+    _land(w, tmp_path, "triage.yaml", "queue:\n  ci: push\n  land: merge\n")
+    _not_rechecked(w, witness, "queue.land: merge")
+
+
+def test_a_fresh_proof_reads_the_gate_set_main_declares_now(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    _land(w, tmp_path, "ci.yaml", "gate_checks: [ci-ok, security]\n")
+    _require(w, "security")
+    with pytest.raises(ci.CiEvidenceRefused, match="security"):
+        ci.verify_ci(w.root, w.client, expected_base="main")
 
 
 def test_recovery_is_refused_after_the_pr_is_retargeted(tmp_path: Path) -> None:
@@ -259,6 +402,25 @@ def test_a_lost_acknowledgement_survives_main_advancing_and_a_rebuilt_merge_ref(
     _published(w)
     _rebuilt(w)
     assert ci.verify_ci(w.root, w.client, expected_base="main", recovery=witness) == witness
+
+
+def test_a_lost_acknowledgement_needs_no_notice_on_the_receipts_own_run(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    witness = ci.verify_ci(w.root, w.client, expected_base="main")
+    _published(w)
+    w.client.annotations.clear()
+    _rebuilt(w)
+    assert ci.verify_ci(w.root, w.client, expected_base="main", recovery=witness) == witness
+
+
+def test_a_lost_acknowledgement_still_needs_the_receipts_own_gates_green(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    witness = ci.verify_ci(w.root, w.client, expected_base="main")
+    _published(w)
+    _rebuilt(w)
+    w.gate(conclusion="failure", run_conclusion="failure")
+    with pytest.raises(ci.CiEvidenceRefused, match="did not succeed"):
+        ci.verify_ci(w.root, w.client, expected_base="main", recovery=witness)
 
 
 def test_a_lost_acknowledgements_base_must_be_its_merges_first_parent(tmp_path: Path) -> None:

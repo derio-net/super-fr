@@ -339,6 +339,7 @@ def tests_witness(
 ) -> Verdict[str]:
     """The test claim of a record or flag return. A failure never vouches for a tree.
     A schema-2 log is bound to its base by `ci_evidence.log_base` (R10)."""
+    from fr.ghclient import HostRefusedError
     from fr.run.ci_evidence import CiEvidenceRefused, EnforcementUnread, log_base
     from fr.run.code_tree import code_tree
     from fr.run.evidence.ci import ci_tests_witness
@@ -368,6 +369,8 @@ def tests_witness(
         witness = replace(parsed, base=base, queue=queue, tree=tree).text()
     except EnforcementUnread as exc:
         return _unread_enforcement(key, exc, result.warnings)
+    except HostRefusedError as exc:
+        return host_refused(key, "tests", exc, result.warnings)
     except (GitUnavailableError, CiEvidenceRefused) as exc:
         return Verdict(
             None, refusal=refusal(f"{key}: tests: {escape(str(exc))}"), warnings=result.warnings
@@ -388,6 +391,20 @@ def _unread_enforcement(key: str, exc: Exception, warnings: tuple[Say, ...] = ()
         ),
         warnings=warnings,
         exit_code=CI_PENDING_EXIT,
+    )
+
+
+def host_refused(
+    key: str, claim: str, exc: Exception, warnings: tuple[Say, ...] = ()
+) -> Verdict[str]:
+    """The forge's host trust gate refused, which no retry answers: exit 2."""
+    return Verdict(
+        None,
+        refusal=refusal(
+            f"[red]{key}: {claim} — the forge refused the host: {escape(str(exc))}. "
+            "Nothing was recorded.[/red]"
+        ),
+        warnings=warnings,
     )
 
 
@@ -466,6 +483,7 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
             ),
         )
     if workflow_schema(state) == 2:
+        from fr.ghclient import HostRefusedError
         from fr.run.ci_evidence import (
             CiEvidenceRefused,
             EnforcementUnread,
@@ -492,6 +510,8 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
             stands = base_stands(repo_root, parsed, live)
         except EnforcementUnread as exc:
             return _unread_enforcement(key, exc)
+        except HostRefusedError as exc:
+            return host_refused(key, "tests: reuse", exc)
         except CiEvidenceRefused as exc:
             return Verdict(None, refusal=refusal(f"{key}: tests: reuse — {escape(str(exc))}"))
         if stands is not None:

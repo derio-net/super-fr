@@ -16,7 +16,7 @@ from pathlib import Path
 from rich.markup import escape
 
 from fr.run.evidence import refusal
-from fr.run.evidence.suite import TESTS_CI
+from fr.run.evidence.suite import TESTS_CI, host_refused
 from fr.run.verdict import Verdict
 
 
@@ -50,13 +50,7 @@ def ci_tests_witness(
             ci_evidence.verify_ci(repo_root, expected_base=expected_base, recheck=recorded)
         )
     except HostRefusedError as e:
-        return Verdict(
-            None,
-            refusal=refusal(
-                f"[red]{key}: tests: ci — the forge refused the host: {escape(str(e))}. "
-                "Nothing was recorded.[/red]"
-            ),
-        )
+        return host_refused(key, "tests: ci", e)
     except FORGE_ERRORS as e:
         stderr = str(getattr(e, "stderr", "") or "")
         detail = " ".join(f"{e} {stderr if stderr not in str(e) else ''}".split())

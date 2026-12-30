@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 from fr import gh as _gh
-from fr.ghclient import UnsupportedForgeOperation
+from fr.ghclient import BaseRules, UnsupportedForgeOperation
 from fr.real_ghclient import RealGhClient
 from fr.real_ghrestclient import RealGhRestClient
 from fr.real_glabclient import RealGlabClient
@@ -108,7 +108,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_created_at": "2026-10-08T14:44:42Z",
         "run_prs": [1088],
         "run_pr_bases": {1088: "main"},
-        "check_run_id": records["ci-ok"]["check_run_id"],
+        "check_run_id": 113374481054,
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -281,6 +281,44 @@ def test_required_check_names_are_names_whether_or_not_they_reported(client_on) 
 
     assert names == ["ci/external", "lint", "test", "typecheck"]
     assert fake.routes() == [f"{R}/branches/main", f"{R}/rules/branches/main"]
+
+
+class _PagedRulesGh:
+    """DERIVED: `rules/branches/main` over two pages (GitHub answers 30 rules unless asked),
+    *second* on the second; `branches/main` requires nothing itself."""
+
+    def __init__(self, second: Any) -> None:
+        self.pages = {
+            f"{R}/rules/branches/main": [{"type": "deletion", "ruleset_id": i} for i in range(30)],
+            f"{R}/rules/branches/main?per_page=30&page=2": second,
+            f"{R}/branches/main": {},
+        }
+
+    def __call__(self, argv: list[str]) -> str:
+        return json.dumps(self.pages[argv[-1]])
+
+
+def test_branch_rules_reads_every_page(client_on) -> None:
+    queue = {"type": "merge_queue", "ruleset_id": 31}
+    gate = {
+        "type": "required_status_checks",
+        "parameters": {
+            "strict_required_status_checks_policy": True,
+            "required_status_checks": [{"context": "ci-ok"}],
+        },
+    }
+    client = client_on(_PagedRulesGh([queue, gate]))
+
+    rules = client.branch_rules(REPO, "main")
+
+    assert len(rules) == 32 and rules[30:] == [queue, gate]
+    assert client.required_check_names(REPO, "main") == ["ci-ok"]
+    assert client.base_rules(REPO, "main") == BaseRules(merge_queue=True, strict_checks=True)
+
+
+def test_a_malformed_later_page_of_rules_is_a_malformed_answer(client_on) -> None:
+    reply = client_on(_PagedRulesGh({"message": "x"})).branch_rules(REPO, "main")
+    assert reply == {"message": "x"}  # never the first page as though it were all
 
 
 def test_the_fake_serves_required_names_and_the_open_pr() -> None:

@@ -603,6 +603,7 @@ class RealGhRestClient:
     how one `gh` command runs (`GhRun`); `fr.gh._run_gh` when None."""
 
     PER_PAGE = 100
+    RULES_PAGE = 30  # GitHub's default page of `rules/branches/{branch}`
 
     def __init__(self, host: str | None = None, run: GhRun | None = None) -> None:
         self._host = host
@@ -1176,8 +1177,21 @@ class RealGhRestClient:
         """`GET rules/branches/{branch}`: the effective rules, as GitHub answers them (spec
         2026-11-19-event-driven-a-la-carte R7). The forge's error propagates, the free-plan
         403 included; `required_check_names`, `base_rules` and `fr.config.protection` each
-        decide what it means. `RealGhClient.branch_rules` is this method."""
-        return self._api(f"repos/{repo}/rules/branches/{_q(branch)}")
+        decide what it means. `RealGhClient.branch_rules` is this method.
+
+        Every page is read, because a caller may rely on a rule being absent. The first is
+        asked for as GitHub pages it (`RULES_PAGE`). A page that is no list is the whole
+        answer: malformed, never the rules read before it."""
+        route = f"repos/{repo}/rules/branches/{_q(branch)}"
+        rules = answer = self._api(route)
+        page = 1
+        while isinstance(answer, list) and len(answer) == self.RULES_PAGE:
+            page += 1
+            answer = self._api(f"{route}?per_page={self.RULES_PAGE}&page={page}")
+            if not isinstance(answer, list):
+                return answer
+            rules += answer
+        return rules
 
     def base_rules(self, repo: str, branch: str) -> BaseRules:
         """`GET rules/branches/{branch}` for a `merge_queue` rule and a strict
