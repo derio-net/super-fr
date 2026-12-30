@@ -12,7 +12,7 @@ target of a relationship only (spec 2026-12-batch-epic-relationships R4).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -118,11 +118,16 @@ class Landed:
     closed: frozenset[str]
     unread: dict[str, str]
 
-    def charts(self, specs: list[SpecLink]) -> Charts:
-        """The input of `fr.epic.links`, with *specs* proving delivery."""
+    def charts(self, specs: list[SpecLink], unread: Sequence[UnreadSpec] = ()) -> Charts:
+        """The input of `fr.epic.links`, with *specs* proving delivery; *unread*: the archived
+        specs that cannot be read, any of which may deliver a target with no issue."""
         files = {slug: (f"epic:{slug}", text) for slug, text in self.texts.items()}
         return charts_from(
-            files, closed=lambda: self.closed, specs=lambda: specs, unread=self.unread
+            files,
+            closed=lambda: self.closed,
+            specs=lambda: specs,
+            unread=self.unread,
+            unread_specs=lambda: unread,
         )
 
 
@@ -307,7 +312,10 @@ def run_intake(
         work = work_on(root, child, view)
         reasons = ready(child.epic, child.sub.id, work.links, issues)
         reasons += held(
-            charts.charts([*work.others, *work.links]), child.slug, child.sub.id, issues
+            charts.charts([*work.others, *work.links], work.unread),
+            child.slug,
+            child.sub.id,
+            issues,
         )
     except (EpicError, SettingsError) as e:
         return str(e), ""

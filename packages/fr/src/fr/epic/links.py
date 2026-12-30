@@ -32,7 +32,7 @@ from fr.epic.model import (
     parse_epic,
 )
 from fr.epic.ready import IssueStates, State, delivered
-from fr.epic.speclink import SpecLink
+from fr.epic.speclink import SpecLink, UnreadSpec
 from fr.issue_relations import QualifiedIssue
 
 SCHEMA: Final = 1
@@ -48,6 +48,9 @@ GROUPS: Final = (
     "related",
 )
 """What `view` shows of one chart, in order."""
+
+UNREAD_SPECS: Final = "no readable spec delivers it, and an archived spec cannot be read"
+"""Why a target child with no issue is unknown when an archived spec cannot be read."""
 
 Node = tuple[str, str | None]
 """A chart and one of its children, or the whole chart (`None`)."""
@@ -133,11 +136,20 @@ class Charts:
     unread: Mapping[str, str]
     read_specs: Callable[[], Iterable[SpecLink]] = field(repr=False, compare=False)
     read_closed: Callable[[], Collection[str]] = field(repr=False, compare=False)
+    read_unread_specs: Callable[[], Iterable[UnreadSpec]] = field(
+        default=tuple, repr=False, compare=False
+    )
 
     @cached_property
     def spec_links(self) -> tuple[SpecLink, ...]:
         """Every spec that names a chart: what delivers a child with no issue."""
         return tuple(self.read_specs())
+
+    @cached_property
+    def unread_specs(self) -> tuple[UnreadSpec, ...]:
+        """The archived specs that cannot be read or whose key is malformed: any may deliver a
+        child with no issue."""
+        return tuple(self.read_unread_specs())
 
     @cached_property
     def closed(self) -> frozenset[str]:
@@ -176,10 +188,12 @@ def charts_from(
     closed: Callable[[], Collection[str]],
     specs: Callable[[], Iterable[SpecLink]],
     unread: Mapping[str, str] | None = None,
+    unread_specs: Callable[[], Iterable[UnreadSpec]] = tuple,
 ) -> Charts:
     """The one constructor of `Charts`: *texts* is slug -> (its file as a reader names it, its
-    text); a text that cannot be parsed joins *unread*. *closed* and *specs* are called at most
-    once, when a judgement needs them."""
+    text); a text that cannot be parsed joins *unread*. *closed*, *specs* and *unread_specs*
+    (the archived specs that cannot be read) are called at most once, when a judgement needs
+    them."""
     parsed: dict[str, Chart] = {}
     bad = dict(unread or {})
     for slug, (file, text) in texts.items():
@@ -189,7 +203,7 @@ def charts_from(
             bad[slug] = str(e)
         else:
             parsed[slug] = Chart(slug, epic, file)
-    return Charts(MappingProxyType(parsed), MappingProxyType(bad), specs, closed)
+    return Charts(MappingProxyType(parsed), MappingProxyType(bad), specs, closed, unread_specs)
 
 
 class ReadOnce:
@@ -219,6 +233,9 @@ def _prerequisite(charts: Charts, to: End, issues: IssueStates) -> tuple[str, st
     done = delivered(sub, charts.specs_of(slug) if sub.issue is None else [], issues)
     if done is None:
         return "unknown", f"cannot read {sub.issue}, so it may or may not be delivered"
+    if not done and sub.issue is None and charts.unread_specs:
+        names = "; ".join(f"{u.name} ({u.why})" for u in charts.unread_specs)
+        return "unknown", f"{UNREAD_SPECS}: {names}"
     return ("satisfied", "it is delivered") if done else ("blocking", "it is not delivered")
 
 
@@ -489,6 +506,8 @@ class View:
     links: tuple[Shown, ...]
     charts: tuple[str, ...]
     unread: tuple[tuple[str, str], ...]
+    specs: tuple[UnreadSpec, ...] = ()
+    """The archived specs that cannot be read, when a shown target is unknown for them."""
 
 
 def _groups(charts: Charts, slug: str) -> dict[str, list[int]]:
@@ -531,7 +550,9 @@ def view(charts: Charts, slug: str | None, issues: IssueStates) -> View:
         live = set(charts.charts) - charts.closed
         grouped = {}
         picked = [at for at, link in enumerate(every) if link.source.epic in live]
-    shown = {at: Shown(every[at], _state(charts, every[at], once)[0]) for at in picked}
+    states = {at: _state(charts, every[at], once) for at in picked}
+    shown = {at: Shown(every[at], states[at][0]) for at in picked}
+    blind = any(cause.startswith(UNREAD_SPECS) for _, cause in states.values())
     named = {e for s in shown.values() for e in (s.link.source.epic, s.link.target.epic) if e}
     if slug is not None:
         named.add(slug)
@@ -543,6 +564,7 @@ def view(charts: Charts, slug: str | None, issues: IssueStates) -> View:
         tuple(shown.values()),
         tuple(sorted(s for s in named if s in charts.charts)),
         tuple(sorted(charts.unread.items())),
+        charts.unread_specs if blind else (),
     )
 
 
@@ -654,4 +676,9 @@ def lines(charts: Charts, shown: View) -> list[str]:
             other = link.target.epic if link.source.epic == slug else link.source.epic
             if other is not None and other != slug:
                 out.append(f"    {_chart_line(charts, other)}")
+    out += [
+        f"cannot read archived spec {u.name} ({u.why}): a target with no issue it may "
+        "deliver is unknown"
+        for u in shown.specs
+    ]
     return out

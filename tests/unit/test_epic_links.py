@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fr.epic.links import Charts, charts_from, document, held, lines, problems, view
 from fr.epic.ready import OfflineIssues, State
-from fr.epic.speclink import SpecLink
+from fr.epic.speclink import SpecLink, UnreadSpec
 
 from tests.unit.epic_helpers import EPIC, charted
 
@@ -319,3 +319,20 @@ def test_specs_and_closed_records_are_read_only_when_a_judgement_needs_them() ->
     held(charts, "triage", "S2", Counting({}))
     held(charts, "triage", "S2", Counting({}))
     assert asked == ["closed", "specs"]
+
+
+def test_an_unreadable_archived_spec_leaves_a_target_with_no_issue_unknown() -> None:
+    texts = {"ops": chart(), "triage": chart(TRIAGE, s2="#12"), "observe": chart(OBSERVE)}
+    broken = UnreadSpec("2026-10-01-broken", "line 2: not a date", True, Path("broken.md"))
+    charts = charts_from(
+        {s: (f"epics/{s}.md", t) for s, t in texts.items()},
+        closed=lambda: (),
+        specs=lambda: (),
+        unread_specs=lambda: (broken,),
+    )
+    assert _state(charts, Counting({})) == "unknown"
+    assert "cannot read archived spec 2026-10-01-broken (line 2: not a date)" in "\n".join(
+        lines(charts, view(charts, "triage", Counting({})))
+    )
+    reasons = held(charts, "triage", "S2", Counting({}))
+    assert reasons and "2026-10-01-broken" in reasons[0]

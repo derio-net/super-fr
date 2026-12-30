@@ -279,3 +279,16 @@ def test_a_slug_the_charts_do_not_hold_is_refused_not_skipped(
         check_epic(repo, "Demo", ready_for="S2", issues=_States({"#22": "open"}))
     with pytest.raises(EpicError, match="no epic 'Demo'"):
         check_epic(repo, "Demo")
+
+
+def test_an_unreadable_archived_spec_leaves_a_target_with_no_issue_unknown(repo: Path) -> None:
+    rows = "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n"
+    write_epic(repo, text=charted(EPIC, rows))
+    write_epic(repo, "observe", EPIC)
+    broken = write_spec(repo, "2026-10-01-broken", "observe#S2", archived=True)
+    broken.write_text(
+        broken.read_text().replace("fr_schema: 2\n", "fr_schema: 2\nmade: 2026-13-45\n")
+    )
+    problems = check_epic(repo, "demo", ready_for="S2")
+    held = [p.message for p in problems if p.message.startswith("L1:")]
+    assert held and "no readable spec delivers it" in held[0] and "2026-10-01-broken" in held[0]

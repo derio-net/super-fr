@@ -707,3 +707,22 @@ def test_a_target_with_no_issue_is_freed_only_by_an_archive_that_landed(
     git(root, "push", "-q", "origin", "HEAD:main")
     refusal, notice = run_intake(root, 12)
     assert not refusal and "epic: demo#S2" in notice
+
+
+BROKEN_SPEC = "---\nfr_schema: 2\nmade: 2026-13-45\nepic: observe#S2\n---\n# Broken\n"
+
+
+def test_an_unreadable_archived_spec_leaves_a_target_with_no_issue_unknown(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=BOUND)
+    write_epic(root, "observe", EPIC)
+    path = root / f"{ARTIFACT_ROOT}/implemented/specs/2026-10-01-broken-design.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(BROKEN_SPEC)
+    _commit(root)
+    _land(tmp_path, root)
+    refusal, _ = run_intake(root, 12)
+    assert "L1: S2 needs observe#S2 (Reads its contract.): no readable spec delivers it" in refusal
+    assert "2026-10-01-broken" in refusal.split("no readable spec delivers it", 1)[1]

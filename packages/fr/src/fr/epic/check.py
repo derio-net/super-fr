@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from fr.acceptance.logical import EPIC_KINDS, resolve_logical_at
@@ -25,7 +26,7 @@ from fr.epic.links import Charts, charts_from, held
 from fr.epic.links import problems as relationship_problems
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, ready
-from fr.epic.speclink import SpecLink, malformed_keys, spec_links, spec_name
+from fr.epic.speclink import SpecLink, malformed_keys, read_specs, spec_links, spec_name
 from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
 from fr.journal.model import (
     JournalEntry,
@@ -105,11 +106,13 @@ def checkout_charts(root: Path, edited: Mapping[str, Path] | None = None) -> Cha
             texts[slug] = (names.get(slug, str(path)), path.read_text())
         except (OSError, UnicodeError) as e:
             unread[slug] = str(e)
+    specs = cache(lambda: read_specs(root))  # one read, for the links and the unread ones
     return charts_from(
         texts,
         closed=lambda: {*archived, *epic_root.closed(root)},
-        specs=lambda: spec_links(root),
+        specs=lambda: specs().links,
         unread=unread,
+        unread_specs=lambda: [u for u in (*specs().unread, *specs().malformed) if u.archived],
     )
 
 
