@@ -51,7 +51,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     load_judgements,
 )
-from fr.triage.prerequisites import READ_ERRORS, continuing
+from fr.triage.prerequisites import READ_ERRORS, clean_text, continuing
 from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
@@ -461,7 +461,7 @@ class RecoveryMixin(DriverState):
         try:
             root = (here if path is None else self.ports.make_checkout(path)).main_worktree()
         except READ_ERRORS as exc:
-            return f"{repo}'s clone cannot be read: {' '.join(str(exc).split())}"
+            return f"{repo}'s clone cannot be read: {clean_text(str(exc))}"
         return continuing(root, branch)
 
     def _kept_sessions(self, snap: Snapshot) -> list[str]:

@@ -103,7 +103,7 @@ Clone = Callable[[str], "Checkout"]
 """A repository's clone, fetched from origin; raises one of `READ_ERRORS` when it cannot."""
 
 
-def _clean(text: str) -> str:
+def clean_text(text: str) -> str:
     """Forge and git text, safe to print and to publish, on one line (`board_reads.clean`)."""
     from fr.debt.render import redact
     from fr.triage.batch_dispatch import visible
@@ -124,8 +124,8 @@ class Hold:
     recovery: str
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "expected", _clean(self.expected))
-        object.__setattr__(self, "found", _clean(self.found))
+        object.__setattr__(self, "expected", clean_text(self.expected))
+        object.__setattr__(self, "found", clean_text(self.found))
 
 
 @dataclass(frozen=True)
@@ -438,7 +438,7 @@ def _landing(batch: Batch, dep: Batch, facts: Facts, reads: Reads) -> _Landed | 
             f"its default branch could not be named or read: {_words(exc)}",
             f"if origin's default branch changed, {set_head}; then {again}",
         )
-    base = _clean(str(answer.get("base_ref") or ""))
+    base = clean_text(str(answer.get("base_ref") or ""))
     if base != name:
         return Hold(
             "other-base",
@@ -676,7 +676,8 @@ def continuing(root: Path, branch: str, again: str = AGAIN) -> str | None:
         start = start_of(root, branch)
         name = known_default(root)
     except READ_ERRORS as exc:
-        return f"{branch}'s record of landings or its start cannot be read: {_clean(_words(exc))}"
+        why = clean_text(_words(exc))
+        return f"{branch}'s record of landings or its start cannot be read: {why}"
     if start is None:
         return f"{branch} has a record of landings, and no branch or workspace in {root}"
     hold = _start_hold(root, branch, start, "", landings, name, again)
