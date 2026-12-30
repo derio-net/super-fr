@@ -3,7 +3,7 @@ run: 2026-12-batch-queue-delivery-evidence
 workflow: fr-goal-light@2
 branch: feat/batch-queue-delivery-evidence
 started: '2026-12-29T22:38:50+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -307,8 +307,12 @@ steps:
           reviewer: SpecPlanReview3
           findings: earlier-review-s1,earlier-review-s2,earlier-review-s3,earlier-review-s4,earlier-review-s5,earlier-review-s6,earlier-review-s7,earlier-review-s8,earlier-review-s9,earlier-review-s10,earlier-review-s11,earlier-review-s12,earlier-review-s13,earlier-review-s14,earlier-review-s15,s16,s17,s18,s19,s20
   plan-review:
-    state: running
-    at: '2026-12-30T00:03:17+00:00'
+    state: done
+    at: '2026-12-30T00:05:36+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence'\
+      \ is 67 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -353,6 +357,10 @@ steps:
             predecessor: 60c54fb3547aed9e0caf56b6f75f573cda28699def8aa2747b2fc9b6b22edb19
             revision: d1077b3322bbc0758d0de1f7f69b808bbd7be34ec81a7f55765af4a5d099ca81
             transitions: []
+            receipt: d2079b79d901c7280eecc66a0472a24e74d29985545a834b841c1cf8c704c5f8
+            results: {}
+          returned: '2026-12-30T00:05:36+00:00'
+          outcome: done
   implement:
     state: pending
     members:
