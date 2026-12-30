@@ -97,9 +97,14 @@ rows:
     - spec:2026-12-batch-premerge-ops-coverage#R12
     - spec:2026-12-batch-premerge-ops-coverage#R13
     - spec:2026-12-batch-premerge-ops-coverage#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_row_walks.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ops_premerge_publish
+    status: ci
+    notes: Closing an op that names rows walks them in the op record's commit (apply,
+      attest, prove); unit tests and the quiet part of the publish scenario run in CI.
     scenario: tests/scenarios/ops-premerge-publish.sh
   - id: op-proof-bound-to-build
     capability: Manual operations
