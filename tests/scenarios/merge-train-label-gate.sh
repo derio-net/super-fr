@@ -95,8 +95,8 @@ EOF2
 drive() { run_fr out triage batch drive --once --yes --keep-sessions --repo "$repo" --dir "$state" \
   --checkout "$repo=$PWD"; }
 board() {  # the board over the facts the last pass collected
-  run_fr page triage backlog --repo "$repo" --dir "$state"; require_exit 0 "$page"
-  cat "$state/backlog.html"
+  run_fr page triage overview --repo "$repo" --dir "$state"; require_exit 0 "$page"
+  cat "$state/overview.html"
 }
 log() { cat "$FAKE_GH_LOG"; }
 R="repos/$repo"
