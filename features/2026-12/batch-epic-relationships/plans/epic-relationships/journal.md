@@ -53,3 +53,118 @@ Both readers were written against charts_from from the start (checkout_charts in
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 lines() and document() were written over the one View that view() returns; nothing was left to fold.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · A binding row with a good From but a malformed To holds every child of the chart, not only the one it names (phase 1)
+
+links.py `held`. Breaks R4.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · A repeated Relationships section is dropped by the parser, so run start releases a child its binding row should hold (phase 1)
+
+model.py `parse_epic`; intake runs no validator.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · A misspelt Relationships heading passes the check and silently disables its binding rows (phase 1)
+
+structure.py reports only missing required sections.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · fr epic links omits rows whose To does not parse and collapses rows that share an id (phase 1)
+
+links.py view.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · With no remote ref, an unreadable archived chart crashes run start and fr epic child for every issue (phase 1)
+
+intake.py reads archived files with no OSError handling.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · Every epic check pays for another full read of specs and closed records, even with no relationships (phase 1)
+
+check.py `checkout_charts`; measured 4 to 7 s in this repo.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · No intake test covers a target child with no issue; emptying Work.others leaves the selected tests green (phase 1)
+
+tests/unit/test_epic_intake.py.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · The text of fr epic links does not say that a chart is closed (phase 1)
+
+links.py `_chart_line`.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · docs/epics.md still says three sections hold a table and every other one is free prose (phase 1)
+
+Made stale by the new table.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=out -->
+### p1-r10 · finding [open] (reviewer: out of scope) · The epic table parser silently drops a row without a leading pipe, in every table (phase 1)
+
+model.py `_table`. Markdown renders such a row; fr ignores it and the validator reports nothing. Fix: refuse a non-blank line directly under a table row.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-30T01:00:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · A binding row whose From is a well-formed id the chart lacks (S9) holds no child at run start, while docs/epics.md now says a From that names no child holds every child (phase 1)
+
+Raised by the check of round 1.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-30T01:00:42+00:00 phase=1 -->
+### review-p1 · review · Phase 1 review: ten findings, one more in the fix check (phase 1)
+
+Findings p1-r1 to p1-r11. Nine fixes checked in round 1, p1-r11 in round 2. p1-r10 is out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: A binding row with a good From but a malformed To holds every child of the chart, not only the one it names (phase 1)
+
+939ffdba78..634deae64f: a From that names a child holds that child alone, whatever To holds.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: A repeated Relationships section is dropped by the parser, so run start releases a child its binding row should hold (phase 1)
+
+parse_epic refuses a second Relationships section.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: A misspelt Relationships heading passes the check and silently disables its binding rows (phase 1)
+
+parse_epic refuses the Relationships table under any other heading.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: fr epic links omits rows whose To does not parse and collapses rows that share an id (phase 1)
+
+An unparsed To is shown as unknown with its raw text; rows are kept by position.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: With no remote ref, an unreadable archived chart crashes run start and fr epic child for every issue (phase 1)
+
+A closed chart that cannot be read holds only the rows aimed at it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: Every epic check pays for another full read of specs and closed records, even with no relationships (phase 1)
+
+Specs and closed records are read lazily and once per command: 3 spec reads, 8 before the feature.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: No intake test covers a target child with no issue; emptying Work.others leaves the selected tests green (phase 1)
+
+A three-step intake test: held uncommitted, held committed, freed once landed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: The text of fr epic links does not say that a chart is closed (phase 1)
+
+The line of a closed chart says closed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: docs/epics.md still says three sections hold a table and every other one is free prose (phase 1)
+
+The guide counts Relationships among the tables.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=open resolves=p1-r10 out_of_scope=true -->
+### p1-r10-resolved · finding [out-of-scope] · resolves p1-r10: The epic table parser silently drops a row without a leading pipe, in every table (phase 1)
+
+The rule predates this change and covers all epic tables; changing it can refuse charts that pass today.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-30T01:00:42+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: A binding row whose From is a well-formed id the chart lacks (S9) holds no child at run start, while docs/epics.md now says a From that names no child holds every child (phase 1)
+
+61a2854981: a From that is no child of the chart holds every child; tested.

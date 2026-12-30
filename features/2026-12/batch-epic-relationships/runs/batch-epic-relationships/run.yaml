@@ -312,7 +312,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T00:01:36+00:00'
           ticket:
@@ -363,7 +363,7 @@ steps:
             code_tree: 713e0f0b27b0551f34648bf1011f2d9b0a492439537d53956067f6b704e9037a
             changes: []
             predecessor: e0e53a4926c1495212b34875d2dce890432eb9719b56fa99eea26cbc386b47ed
-            revision: cd80f2afb089c436afe878795c12d5be624291efbc9d7e0edcf0df47aa2d9a49
+            revision: 54236c090f9476a47a487d070f72cacc372d88b5bbf709327c988bf3e761b0bd
             transitions:
             - predecessor: ae0c335795192ddabce6eb59b628a98dadb0d14bce1b6a68b42403a2166677cc
               event: fix-check
@@ -392,9 +392,27 @@ steps:
                 findings: p1-r11
                 opened: '2026-12-30T00:59:50.248888+00:00'
                 session: c0c98586-864d-4f10-897f-5e5112a576e0
+            - predecessor: cd80f2afb089c436afe878795c12d5be624291efbc9d7e0edcf0df47aa2d9a49
+              event: fix-checked
+              results:
+                round: '2'
+                checker: FixCheckP1b
+                answers: p1-r11=fixed
+            receipt: e47562cd20de31fac67e12c5953cc7b7c44072436c36d8b506e26abeab3694a5
+            results:
+              journal:plan: ddceff7908b935047e57b67e41abf491b573e57e3567c2b4eb84ba8955fe8408
             journaled: 8
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: c0c98586-864d-4f10-897f-5e5112a576e0
+          returned: '2026-12-30T01:01:21+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: ReviewPhase1
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11
+          fix_checks: 1:FixCheckP1:b929b6d94001..634deae64fca;2:FixCheckP1b:634deae64fca..61a285498168
   journal-check:
     state: pending
   lens-review:
