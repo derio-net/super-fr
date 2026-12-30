@@ -1,0 +1,35 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2026-12-batch-worker-capacity --step implement-phase --item phase/1 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2026-12/batch-worker-capacity/runs/batch-worker-capacity/records/implement-phase__phase-1.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 15
+run: 2026-12-batch-worker-capacity
+step: implement-phase
+item: phase/1
+ticket: 8c547352f031bf2c67c68f574afeab3dee1b5e9bc9e5472b27b61bc14edf75ff
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T4.S3]
+refactor: {}
+journal:
+  - kind: decision
+    id: wc-limits-module
+    phase: 1
+    title: "drive_limits imports activity.Seen only under TYPE_CHECKING"
+    body: "activity -> dwell -> kanban -> drive_limits is a cycle at import; the rules duck-type a `Seen` (status, reason, background) and treat a str as why a read failed."
+  - kind: decision
+    id: wc-cap-refused
+    phase: 1
+    title: "`_cap_refused` now names the kind a refused start reads as (warn or held)"
+    body: "A worker limit filled within the pass reports `held` with the plan's words; an outstanding count that disagrees with the plan stays the old `planned, but the executor counts ...` warning, now naming `--max-inflight`."
+  - kind: discovery
+    id: wc-idle-probe-double-read
+    phase: 1
+    title: "a pass now reads each runner twice: the worker limit's read and the idle probe"
+    body: "tests/unit/test_triage_batch_drive_idle.py isolates the worker read (`triage_batch_cmd.observe` patched) to keep testing the idle probe alone; a runner that cannot be loaded is warned once with the worker read's consequence, which comes first. Folding the idle probe onto the same read is left as it is."
+  - kind: discovery
+    id: wc-generic-held-phrase
+    phase: 1
+    title: "a card held by anything but a limit now reads `held`, not `held by the in-flight cap`"
+    body: "The old phrase named the cap for every `held` action (a claim, a quota hold, a runner refusal); a limit's hold now names its limit (`held_phrase`)."
+  - {kind: lens, lens: tests, title: "the executor's substitution and slot count are new seams; check the scenario and unit cases cover each"}
+resolves: []
+evidence: {}
