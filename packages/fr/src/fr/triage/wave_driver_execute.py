@@ -383,8 +383,10 @@ class ExecuteMixin(DriverState):
                 action = self._substitute(action, facts)  # a start that did not happen left room
                 outcome, did = self._act(action, facts)
                 acted = acted or did
-                if did and action.kind == "dispatch":
-                    publish_pass(self, snap, plan, facts, carried, after_dispatch=True)
+                if did and action.kind == "dispatch":  # counted as the summary counts (r5)
+                    counted = plan.in_flight - self._unstarted | self._substituted
+                    publish_pass(self, snap, replace(plan, in_flight=counted), facts, carried,
+                                 after_dispatch=True)  # fmt: skip
                 if self._cap_refused:  # refused before any write: a warning, or a limit's hold
                     action = replace(action, kind=self._cap_refused)
                 self._cap_refused = ""

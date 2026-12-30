@@ -279,10 +279,12 @@ def test_the_backlog_and_batches_pages_name_the_last_drivers_limits(
     from fr.triage.drive_limits import Record, save_record
 
     monkeypatch.setattr(triage_kanban_cmd, "local_ci_none", lambda facts: (frozenset(), []))
-    _state(tmp_path)
+    launch = {"runner": "fake", "harness": "claude", "model": "claude-opus-5-5"}
+    batch = {"id": "b1", "title": "b1", "ids": ["super-fr#529"], "wave": 1, "launch": launch}
+    _state_with(tmp_path, judgements_edit=lambda d: d.update(schema=3, batches=[batch]))
     at = datetime(2026, 12, 30, 11, 0, tzinfo=UTC)
     save_record(tmp_path, Record(at=at, max_inflight=5, max_workers=2, outstanding={},
-                                 workers={}))  # fmt: skip
+                                 workers={"x1": "working", "x2": "working"}))  # fmt: skip
     assert _render_cmd(tmp_path).exit_code == 0
     board = CliRunner().invoke(
         app, ["triage", "batches", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
@@ -290,6 +292,12 @@ def test_the_backlog_and_batches_pages_name_the_last_drivers_limits(
     assert board.exit_code == 0, board.output
     for name in ("backlog.html", "batches.html"):
         assert "--max-inflight 5, --max-workers 2" in (tmp_path / name).read_text(), name
+    # l-tests-r4: the pages plan with the record's limits and workers, not the defaults
+    assert "held by the worker limit" in (tmp_path / "batches.html").read_text()
+    assert (
+        "the worker limit (--max-workers 2) is full: x1 (working), x2 (working)"
+        in (tmp_path / "backlog.html").read_text()
+    )
 
 
 def test_render_open_hands_the_file_uri_to_webbrowser_once(

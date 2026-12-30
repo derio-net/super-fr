@@ -708,7 +708,8 @@ def test_a_new_major_rehomes_the_driver_itself_and_its_lease_carries_over(
     _drifting(world, state, cursors={3: "5.17.1"}, release="v6.0.0")
     outbox = tmp_path / "outbox.json"
 
-    first = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
+    first = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO,
+                  "--max-workers", "2")  # fmt: skip
 
     assert first.exit_code == 0, first.output
     requests = json.loads(outbox.read_text())["requests"]
@@ -722,6 +723,7 @@ def test_a_new_major_rehomes_the_driver_itself_and_its_lease_carries_over(
     assert stop["request_tag"] == "driver:rehome:v6.0.0"
     assert HOST_ID in stop["prompt"] and "fr triage drive pass" in stop["prompt"]
     assert "--generation 1" in stop["prompt"]
+    assert "--max-workers 2" in stop["prompt"]  # l-tests-r2
     assert selfupdate["installs"] == []
     holder = load_lease(state)
     assert holder is not None and holder.holder.endswith(f"cloud:{HOST_ID}")

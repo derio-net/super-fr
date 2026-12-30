@@ -735,6 +735,129 @@ def test_an_idle_worker_with_background_work_holds_its_slot(
     assert _driver(tmp_path)._read_workers(facts, judgements) == {"d1": words}
 
 
+class ConflictWorks(ReadingRunner):
+    """The batch's own session idles while its fresh conflict session works."""
+
+    def session_statuses(self, items: Any) -> dict[str, str]:
+        return {i.id: "working" if "/run/conflict-" in i.id else "idle" for i in items}
+
+
+FRESH_CONFLICT = (
+    "      - {kind: conflict, at: 2026-10-02T11:50:00Z, head: sha-1, paths: [a.py], "
+    "delivered: fresh}\n"
+)
+
+
+def test_a_working_conflict_session_holds_its_batchs_slot(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r1: every session of a batch is read, not only its own."""
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: ConflictWorks())
+    world.issues[1] = "open"
+    _state(tmp_path, world, _cmd_batch("d1", 1, events=_dispatch_event("d1") + FRESH_CONFLICT))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text().replace("schema: 3", "schema: 5"))  # conflict events
+    facts, judgements = world.facts(), load_judgements(path)
+    assert _driver(tmp_path)._read_workers(facts, judgements) == {"d1": WORKING}
+
+
+def test_a_batch_merged_an_hour_ago_is_read_from_its_landing(
+    tmp_path: Path, world: World, checkout: DriveCheckout, reading: ReadingRunner
+) -> None:
+    """l-tests-r1: dispatched 26 hours ago, merged an hour ago, still working: it counts."""
+    reading.status = "working"
+    world.issues[1] = "closed"
+    world.pr(101, "feat/batch-d1", [1], state="MERGED",
+             merged_at=(NOW - timedelta(hours=1)).isoformat())  # fmt: skip
+    _state(tmp_path, world, _cmd_batch("d1", 1, events=_dispatch_event("d1")))
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    assert _driver(tmp_path)._read_workers(facts, judgements) == {"d1": WORKING}
+
+
+def test_a_worker_the_last_record_saw_working_is_read_past_24_hours(
+    tmp_path: Path, world: World, checkout: DriveCheckout, reading: ReadingRunner
+) -> None:
+    """l-tests-r1: the record on disk keeps a long-landed working worker read."""
+    reading.status = "working"
+    world.issues[1] = "open"
+    _state(tmp_path, world, _cmd_batch("c1", 1, events=CANCELLED_LONG_AGO))
+    record = drive_limits.Record(
+        at=NOW, max_inflight=4, max_workers=4, outstanding={}, workers={"c1": WORKING}
+    )
+    drive_limits.save_record(tmp_path, record)
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    assert _driver(tmp_path)._read_workers(facts, judgements) == {"c1": WORKING}
+
+
+def test_a_batch_in_flight_on_a_runner_this_driver_does_not_carry_holds_a_slot(
+    tmp_path: Path, world: World, checkout: DriveCheckout, reading: ReadingRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-tests-r1 (R3): a cloud batch under the host driver counts with its own words."""
+    _one_live_two_proposed(world, tmp_path)
+    driver = _driver(tmp_path)
+    monkeypatch.setattr(type(driver.adapter), "carries", lambda self, name: False)
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    assert driver._read_workers(facts, judgements) == {"d1": drive_limits.elsewhere_words("fake")}
+
+
+class FailsP1P3(FakeRunner):
+    def dispatch(self, item: Any) -> str | None:
+        if item.id.endswith(("batch-p1", "batch-p3")):
+            raise RuntimeError("tab busy")
+        return super().dispatch(item)
+
+
+def test_a_start_that_worked_resets_the_runners_count(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r3: failed, started, failed is not two in a row: p4 is still tried."""
+    fake = FailsP1P3()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    for i in range(1, 5):
+        world.issues[i] = "open"
+    _state(tmp_path, world, *(_cmd_batch(f"p{i}", i) for i in range(1, 5)))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "4")
+    assert [i.id for i in fake.dispatched] == [f"{REPO}/run/batch-p{i}" for i in (2, 4)], out
+
+
+def test_a_runner_that_fails_twice_does_not_stop_another_runner(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r3: each runner keeps its own count."""
+    down, other = FakeRunner(), FakeRunner()
+    down.fail = RuntimeError("tab busy")
+    monkeypatch.setattr(triage_batch_cmd, "load_runner",
+                        lambda name: {"fake": down, "other": other}[name])  # fmt: skip
+    for i in range(1, 4):
+        world.issues[i] = "open"
+    q3 = _cmd_batch("q3", 3).replace("runner: fake", "runner: other")
+    _state(tmp_path, world, _cmd_batch("p1", 1), _cmd_batch("p2", 2), q3)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "3")
+    assert down.calls.count("dispatch") == 2, out
+    assert [i.id for i in other.dispatched] == [f"{REPO}/run/batch-q3"], out
+
+
+def test_the_pages_published_after_a_substituted_start_count_the_substitute(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r5: published with the set the summary counts: d1 and p2, never p1."""
+    fake = AskRaises()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    published: list[set[str]] = []
+
+    def publish(driver: Any, snap: Any, plan: Pass, *args: Any, after_dispatch: bool = False,
+                **kw: Any) -> None:  # fmt: skip
+        if after_dispatch:
+            published.append(set(plan.in_flight))
+
+    monkeypatch.setattr("fr.triage.wave_driver_execute.publish_pass", publish)
+    _one_live_two_proposed(world, tmp_path)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "2")
+    assert [i.id for i in fake.dispatched] == [f"{REPO}/run/batch-p2"], out
+    assert published == [{"d1", "p2"}], out
+
+
 def test_the_loop_command_carries_the_worker_limit() -> None:
     argv = triage_batch_cmd.loop_command(
         batch_ids=None, scope=triage_batch_cmd._scope(REPO, None), scope_args=["--repo", REPO],
