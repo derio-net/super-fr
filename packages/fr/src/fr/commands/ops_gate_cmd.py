@@ -174,6 +174,11 @@ class OpsWorkspace:
             for s in shas
         )
 
+    def made_on(self, branch: str) -> frozenset[str]:
+        from fr.ops.own_records import made_on
+
+        return made_on(self.path, branch)
+
     def follows(self, head: str, earlier: Sequence[str]) -> bool:
         from fr.triage.gitseam import git_ok
 
@@ -719,13 +724,11 @@ def recorded_open(
         )  # fmt: skip
         live = _live_head(gate)
         proven = _proven_ops(source.load().ops)
-        if proven and engine.build_moved(gate, OpsWorkspace(root), passed, live):
-            return [
-                f"op {', '.join(proven)}: the pass was given for {passed[:12]}, and the product "
-                f"code of PR #{pr} changed since (the build moved, the op did not)"
-            ]
-        if (moved := _ops_moved_here(gate, root, passed)) is not None:
-            return [moved]
+        moved = engine.build_moved(gate, OpsWorkspace(root), passed, live) if proven else None
+        if moved is not None:
+            return [f"op {', '.join(proven)}: the pass was given for {passed[:12]}, and {moved}"]
+        if (changed := _ops_moved_here(gate, root, passed)) is not None:
+            return [changed]
         with _evidence_checkout(gate, root) as tree:
             return engine.recorded_open(gate, tree, live)
     except (AcceptanceError, GitError, RunLookupError, ScratchError, SettingsError, OSError,

@@ -31,7 +31,7 @@ import json
 import os
 import re
 import shlex
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
@@ -218,6 +218,11 @@ class OpsTree(Protocol):
 
     def here(self, shas: Sequence[str]) -> bool:
         """Whether each of *shas* is a commit this repository still has."""
+        ...
+
+    def made_on(self, branch: str) -> Container[str]:
+        """The digests of the op records and walks `fr ops` wrote on *branch* in this clone
+        (`fr.ops.own_records`); `OSError` when that cannot be read."""
         ...
 
     def follows(self, head: str, earlier: Sequence[str]) -> bool:
@@ -408,6 +413,8 @@ class GateState(Protocol):
 
     def add_asked(self, sha: str) -> None: ...
 
+    def heads(self) -> list[str]: ...
+
     def pushed(self) -> str | None: ...
 
     def set_pushed(self, sha: str) -> None: ...
@@ -486,7 +493,8 @@ class HostGateState:
 
     def set_cut(self, sha: str) -> None:
         """Record the cut; the heads asked for until now are settled by it (`asked`)."""
-        self._write({**{k: v for k, v in self._data().items() if k != "asked"}, "cut": sha})
+        kept = {k: v for k, v in self._data().items() if k != "asked"}
+        self._write({**kept, "cut": sha, "heads": list(dict.fromkeys([*self.heads(), sha]))})
 
     def asked(self) -> list[str]:
         """The PR heads stage 1 asked the ops workspace to be brought to since the cut, oldest
@@ -497,6 +505,17 @@ class HostGateState:
     def add_asked(self, sha: str) -> None:
         if sha not in (asked := self.asked()):
             self._write({**self._data(), "asked": [*asked, sha]})
+
+    def heads(self) -> list[str]:
+        """Every head this host ever cut the ops workspace from or asked it to be brought to,
+        oldest first. Unlike `asked`, no later cut settles one: what the PR carried there is
+        never the stage's own evidence, wherever a merge left it. A file written before fr kept
+        them tells its cut, its verified head and the ones still asked for."""
+        data = self._data()
+        raw = data.get("heads")
+        kept = [str(s) for s in raw] if isinstance(raw, list) else []
+        named = [str(s) for s in (data.get("cut"), data.get("head")) if s is not None]
+        return list(dict.fromkeys([*kept, *named, *self.asked()]))
 
     def pushed(self) -> str | None:
         """The ops branch's sha fr last pushed: the lease of the next push."""
@@ -1226,21 +1245,34 @@ def _closed(
 
 def _why_not_counted(gate: Gate, tree: OpsTree, lo: LoadedOp) -> str:
     """Why the record that closes *lo* does not count inside the stage (R16): the build moved
-    since its proof, or the record came with the PR or is from before an update."""
+    since its proof, no `fr ops` here made the record, or it is from before an update."""
     if (off := _off_build(gate, tree)(lo.op.id)) is not None:
-        return f"{_build_moved_why(gate, off)}: record it again on this build; "
+        return f"{_build_moved_why(off)}: record it again on this build; "
+    ev = _evidence(gate, tree).latest(lo.op.id, runbook=False)
+    ex = ops_placement.exclusions(gate, tree)
+    if ev is not None and ev.entry_id in ex.entries_plan | ex.entries_not_made_here:
+        if ex.shares_its_id(ev.entry_id):
+            return (
+                f"its record {ev.entry_id} does not count here: the PR carries a record with the "
+                "same id beside the one made here, so which of them is meant cannot be told; "
+                "record it again (it gets an id of its own); "
+            )
+        if ev.entry_id not in ex.entries_plan:
+            return (
+                f"its record {ev.entry_id} does not count here: nothing shows that `fr ops` made "
+                f"it on {gate.branch} (an earlier head of the PR may have carried it), and this "
+                "stage did not do it; make sure it is done; "
+            )
     return (
         "its record does not count here (it came with the PR, or is from before an update), "
         "and this stage did not do it; make sure it is done; "
     )
 
 
-def _build_moved_why(gate: Gate, off: tuple[str, str]) -> str:
+def _build_moved_why(off: tuple[str, str, str]) -> str:
     """What `_off_build` found of a record, in words."""
-    return (
-        f"its record {off[0]} was made on {off[1][:12]}, and the product code of PR "
-        f"#{gate.target.pr} changed since (the build moved, the op did not)"
-    )
+    entry, made_on, why = off
+    return f"its record {entry} was made on {made_on[:12]}, and {why}"
 
 
 def _op_moved(gate: Gate, tree: OpsTree, lo: LoadedOp) -> str | None:
@@ -1272,15 +1304,16 @@ def _recorded_here(lo: LoadedOp, gate: Gate, tree: OpsTree, at_head: set[str]) -
 
 
 def _excluded(gate: Gate, tree: OpsTree, head: str | None = None) -> Callable[[str], set[str]]:
-    """The plan-journal entry ids that close nothing, per op: the PR head's own, for an op a
-    refresh reopened every entry from before that refresh (R6), and for an op that names rows
-    a proof or an attestation made on a build the PR's product code has left (spec
-    2026-12-batch-premerge-ops-coverage R15; *head*: see `build_moved`). The one place that
-    decides which records count inside the stage."""
+    """The plan-journal entry ids that close nothing, per op: the PR head's own and those no
+    `fr ops` here made (`Exclusions.entries_not_made_here`), for an op a refresh reopened every
+    entry from before that refresh (R6), and for an op that names rows a proof or an attestation
+    made on a build the PR's product code has left (spec 2026-12-batch-premerge-ops-coverage
+    R15; *head*: see `build_moved`). The one place that decides which records count inside the
+    stage."""
     from fr.ops.refresh import closure_exclusions
 
-    at_head = ops_placement.exclusions(gate, tree).entries_plan
-    reopened = closure_exclusions(gate.state, at_head)
+    ex = ops_placement.exclusions(gate, tree)
+    reopened = closure_exclusions(gate.state, ex.entries_plan | ex.entries_not_made_here)
     moved = _off_build(gate, tree, head)
 
     def excluded(op_id: str) -> set[str]:
@@ -1292,17 +1325,17 @@ def _excluded(gate: Gate, tree: OpsTree, head: str | None = None) -> Callable[[s
 
 def _off_build(
     gate: Gate, tree: OpsTree, head: str | None = None
-) -> Callable[[str], tuple[str, str] | None]:
-    """Per op id, `(entry id, head)` of its latest proof or attestation when that record is
-    bound to a head (only an op that names rows records one) whose product code the PR's is no
-    longer (R15, `build_moved`); else None. Read per op when first asked, and only while the PR
-    is open: the ops-pre pass binds the PR's own build, and after the merge it stands."""
+) -> Callable[[str], tuple[str, str, str] | None]:
+    """Per op id, `(entry id, head, why)` of its latest proof or attestation when that record is
+    bound to a head (only an op that names rows records one) that is not the PR's build any more
+    (R15, `build_moved`); else None. Read per op when first asked, and only while the PR is open:
+    the ops-pre pass binds the PR's own build, and after the merge it stands."""
     from fr.ops.evidence import BOUND_RESULTS
 
-    found: dict[str, tuple[str, str] | None] = {}
+    found: dict[str, tuple[str, str, str] | None] = {}
     evidence: list[Any] = []
 
-    def off(op_id: str) -> tuple[str, str] | None:
+    def off(op_id: str) -> tuple[str, str, str] | None:
         if op_id not in found:
             if not evidence:
                 evidence.append(_evidence(gate, tree))
@@ -1313,30 +1346,42 @@ def _off_build(
                 and ev.result in BOUND_RESULTS
                 and ev.head
                 and str(gate.view().get("state") or "") != "MERGED"
-                and build_moved(gate, tree, ev.head, head)
+                and (why := build_moved(gate, tree, ev.head, head)) is not None
             ):
-                found[op_id] = (str(ev.entry_id), ev.head)
+                found[op_id] = (str(ev.entry_id), ev.head, why)
         return found[op_id]
 
     return off
 
 
-def build_moved(gate: Gate, tree: OpsTree, recorded: str, head: str | None = None) -> bool:
-    """Whether the PR's product code moved since *recorded*, the head a proof was made on
-    (R15): not when it is the PR head judged, or when only commits of fr's own files and clean
-    merges of the default branch follow it, in any order (`GateHost.proof_covers`). The stages
-    judge the pinned head, where unknown is moved: they ask for the proof again. A caller that
-    names *head* (`fr ops publish`, the PR's live one) is refused instead (`StageFailed`): it
-    would take a pass off for a read that failed."""
+def build_moved(gate: Gate, tree: OpsTree, recorded: str, head: str | None = None) -> str | None:
+    """Why the PR is not the build at *recorded*, the head a proof was made on, any more (R15),
+    or None: it is the PR head judged, or only commits of fr's own files and clean merges of the
+    default branch follow it, in any order (`GateHost.proof_covers`). The stages judge the
+    pinned head, where a read that failed counts as moved and is said as what it is. A caller
+    that names *head* (`fr ops publish`, the PR's live one) is refused instead (`StageFailed`):
+    it would take a pass off for that failure. *recorded* comes from a journal the PR may have
+    written, so only a full sha reaches git."""
     judged = gate.pinned_head() if head is None else head
     if recorded == judged:
-        return False
+        return None
+    if not SHA_RE.fullmatch(recorded):
+        return "that is no full commit sha, so which build it proves cannot be told"
     try:
-        return not gate.host.proof_covers(recorded, judged, tree.path)
-    except StageFailed:
+        if gate.host.proof_covers(recorded, judged, tree.path):
+            return None
+    except StageFailed as exc:
         if head is not None:
             raise
-        return True
+        return (
+            f"whether the build moved since cannot be told ({exc.why}): run this again, and only "
+            "if it still cannot"
+        )
+    return (
+        f"the head of PR #{gate.target.pr} is no longer that build: its product code changed, or "
+        "a rewrite, or a merge that is not a clean one of the default branch, came between (the "
+        "build moved, the op did not)"
+    )
 
 
 def _unclosed(
@@ -2221,9 +2266,9 @@ def _row_items(gate: Gate, tree: OpsTree, head: str | None = None) -> list[GateI
     try:  # the one rule `fr run dod` reads too (p2-r13)
         return pre_merge_row_items(
             tree.path, gate.target.run,
-            exclude_walks=ops_placement.exclusions(gate, tree).walks,
+            exclude_walks=ops_placement.exclusions(gate, tree).pre_merge_walks,
             exclude_op_entries=_excluded(gate, tree, head),
-            moved=(lambda h: build_moved(gate, tree, h, head)) if open_pr else None,
+            moved=(lambda h: bool(build_moved(gate, tree, h, head))) if open_pr else None,
         )  # fmt: skip
     except (AcceptanceError, OpsLoadError, SettingsError, OSError) as exc:
         raise StageFailed(f"the rows the pre-merge ops name cannot be read: {exc}", code=2) from exc
@@ -2252,7 +2297,7 @@ def recorded_open(gate: Gate, tree: OpsTree, head: str) -> list[str]:
         if item.discharged:
             continue
         moved = off(item.what.split()[1])
-        lines.append(f"{item.what}: {_build_moved_why(gate, moved)}" if moved else item.line)
+        lines.append(f"{item.what}: {_build_moved_why(moved)}" if moved else item.line)
     return lines + [i.line for i in _row_items(gate, tree, head) if not i.discharged]
 
 
@@ -2309,9 +2354,9 @@ def _owed_on(gate: Gate, tree: OpsTree, lo: LoadedOp) -> list[str]:
     try:
         rows = {r.id: r for r in effective(tree.path).matrix.rows}
         loaded = run_ops(tree.path, gate.target.run, None)
+        carried = ops_placement.exclusions(gate, tree).pre_merge_walks
     except (AcceptanceError, OpsLoadError, SettingsError, OSError) as exc:
         raise StageFailed(f"the acceptance rows cannot be read: {exc}", code=2) from exc
-    carried = ops_placement.exclusions(gate, tree).walks
     pre = [x for x in (loaded[0] if loaded else ()) if x.op.phase == "pre-merge"]
     excluded = _excluded(gate, tree)
     out: list[str] = []
@@ -2320,7 +2365,7 @@ def _owed_on(gate: Gate, tree: OpsTree, lo: LoadedOp) -> list[str]:
         if row is None or not row.harnesses or loaded is None:
             continue
         skip = set(carried.get(rid, ())) | stale_walks(
-            row, pre, loaded[1], excluded, lambda h: build_moved(gate, tree, h)
+            row, pre, loaded[1], excluded, lambda h: bool(build_moved(gate, tree, h))
         )  # the walks the gate does not count (`fr.ops.holds.pre_merge_row_items`)
         walks = [w for w in row.walks if w not in skip]
         out += [h for h in owed_harnesses(row, walks) if h not in out]
@@ -2357,6 +2402,12 @@ def _warn_uncovered(gate: Gate, tree: OpsTree) -> None:
     except CoverageError as exc:
         gate.say(f"warning: whether each pre-merge row has an op cannot be told: {exc}")
         return
+    for r in found.unresolved if found is not None else ():
+        gate.say(
+            f"warning: row {r.id} ({r.strategy}): its strategy does not resolve ({r.error}), so "
+            "whether a person walks it before the merge cannot be told; this pass does not walk "
+            "it (correct its `verify:`, or the strategy manifest)"
+        )
     if found is not None and found.missing:
         rows = ", ".join(f"{r.id} ({r.strategy})" for r in found.missing)
         gate.say(

@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +43,14 @@ ops:
 
 
 class Rig:
-    """Run r1 on `feat/walk`, its PR open, stage 1 once run and its op proven at the first head."""
+    """Run r1 on `feat/walk`, its PR open, stage 1 once run and its op proven at the first head.
+    *before* adds to the PR before it is first pushed; without *prove* the op stays open."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    forged = ""  # the commit of a record nobody made (`test_ops_forged_records`)
+
+    def __init__(
+        self, tmp_path: Path, before: Callable[[Rig], None] | None = None, prove: bool = True
+    ) -> None:
         self.primary = make_repo(tmp_path)
         wrapper = self.primary / "scripts/validate-plans.sh"  # `fr isolation up` asks for it
         wrapper.parent.mkdir()
@@ -64,9 +70,12 @@ class Rig:
         shutil.copy(held, mine)
         commit(self.ws, {"app.txt": "1\n"}, "feat: the good part")
         commit(self.ws, {"bad.py": "bad\n"}, "feat: a part the PR drops later")
+        if before is not None:
+            before(self)
         self.first = self.push()
         assert "closes by a recorded proof" in self.refused()
-        self.prove("at the first head")
+        if prove:
+            self.prove("at the first head")
 
     @property
     def ops(self) -> Path:
@@ -100,9 +109,9 @@ class Rig:
         assert code == 0, out
         return self.refused()
 
-    def prove(self, note: str) -> Any:
+    def prove(self, note: str, *more: str) -> Any:
         done = invoke(self.ops, "ops", "prove", "walk-live", "--plan", PLAN_REL, "--run", "r1",
-                      "--note", note, env=OPS_ENV)  # fmt: skip
+                      "--note", note, *more, env=OPS_ENV)  # fmt: skip
         assert done.exit_code == 0, (done.output, done.exception)
         return done
 
@@ -534,7 +543,7 @@ class Branch:
                             primary=self.root)  # fmt: skip
         gate = Gate(target, HostCheckout(self.root), FakeForge(), FakePrompt(), [].append, state,
                     auto_remote())  # fmt: skip
-        return build_moved(gate, OpsWorkspace(self.root), self.proved)
+        return build_moved(gate, OpsWorkspace(self.root), self.proved) is not None
 
 
 @pytest.mark.parametrize(
@@ -579,3 +588,19 @@ def test_commits_that_cannot_be_read_have_moved_the_build(tmp_path: Path) -> Non
     assert branch.moved()
     branch.proved = "d" * 40
     assert branch.moved()
+
+
+def test_git_takes_no_option_from_the_head_of_a_proof(tmp_path: Path) -> None:
+    """l-security-r3: `rev-list --output=<path>` would write a file outside the checkout."""
+    from fr.triage.gitseam import Checkout, GitError
+
+    branch = Branch(tmp_path)
+    branch.fr()
+    head = git(branch.root, "rev-parse", "HEAD").strip()
+    (tmp_path / "outside").mkdir()
+    option = f"--output={tmp_path}/outside/pwned"
+    with pytest.raises(GitError):
+        Checkout.at(branch.root).proof_covers(option, head)
+    branch.proved = option
+    assert branch.moved()
+    assert list((tmp_path / "outside").iterdir()) == []

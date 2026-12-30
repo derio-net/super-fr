@@ -1197,11 +1197,12 @@ class Checkout:
 
         chain = git(
             ["rev-list", "--first-parent", "--parents", "--topo-order", "--reverse",
-             f"{proved}..{head}"],
+             "--end-of-options", f"{proved}..{head}"],
             self.path,
         ).splitlines()  # fmt: skip
         if not chain:
-            return git(["rev-parse", "--verify", f"{head}^{{commit}}"], self.path).strip() == proved
+            found = ["rev-parse", "--verify", "--end-of-options", f"{head}^{{commit}}"]
+            return git(found, self.path).strip() == proved
         if chain[0].split()[1:2] != [proved]:
             return False
         start = proved  # where the stretch without a merge begins

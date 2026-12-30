@@ -472,8 +472,9 @@ def _same_ops_at(source: OpsSource, head: str) -> bool:
     if outside_repo(source.root) is not None:
         return True
     try:
-        git(["rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"], folder)
-        return git_ok(["diff", "--quiet", head, "--", *specs], folder)
+        found = ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{head}^{{commit}}"]
+        sha = git(found, folder).strip()
+        return git_ok(["diff", "--quiet", "--end-of-options", sha, "--", *specs], folder)
     except GitError as exc:
         raise _refuse(
             f"the PR head {head[:12]} that the pass was given for cannot be read here: "

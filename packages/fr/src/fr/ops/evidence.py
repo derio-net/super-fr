@@ -180,14 +180,18 @@ class JournalEvidence:
         self._every: dict[str, OpEvidence] | None = None
         self._history: dict[str, list[OpEvidence]] | None = None
 
-    def _files(self) -> Sequence[Path]:
+    def files(self) -> Sequence[Path]:
         found = self.journals
         return journal_files(self.repo_root, "plan", self.plan_slug) if found is None else found
+
+    def entries(self) -> list[JournalEntry]:
+        """Every op record of the plan, as its journals hold them."""
+        return [e for path in self.files() for e in entries_at(path) if _evidence(e) is not None]
 
     def history(self, op_id: str) -> list[OpEvidence]:
         """Every entry of the plan op *op_id*, oldest first (`history`)."""
         if self._history is None:
-            self._history = history(e for path in self._files() for e in entries_at(path))
+            self._history = history(e for path in self.files() for e in entries_at(path))
         return self._history.get(op_id, [])
 
     def latest(self, op_id: str, *, runbook: bool) -> OpEvidence | None:
@@ -198,7 +202,7 @@ class JournalEvidence:
                 )
             return self._every.get(op_id)
         if self._plan is None:
-            self._plan = fold(e for path in self._files() for e in entries_at(path))
+            self._plan = fold(e for path in self.files() for e in entries_at(path))
         return self._plan.get(op_id)
 
 
@@ -238,6 +242,7 @@ def record_op(
     *journal*: a planless run's evidence file (`fr.ops.source.OpsSource.journal`), its debug
     journal or that journal's `after-merge/` part, with *read* every part of it; *plan_slug*
     then names the debug journal, and the entry is of scope `debug`."""
+    from fr.ops.own_records import entry_digest, note
     from fr.ops.placement_writes import ops_journal
 
     if journal is None:
@@ -275,4 +280,5 @@ def record_op(
         ),
     )
     append_journal_entry(path, plan_slug, entry)
+    note(repo_root, [entry_digest(entry)])
     return entry

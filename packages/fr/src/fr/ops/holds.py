@@ -157,7 +157,10 @@ class GateItem:
         return f"{self.what}: {self.why}"
 
 
-EXCLUDED_OP = "closed only by evidence the PR head carries, or from before a refresh"
+EXCLUDED_OP = (
+    "closed only by evidence that does not count: a head of the PR carries or carried it, no "
+    "`fr ops` here made it, or it is from before a refresh"
+)
 """Why an op whose latest evidence `exclude_op_entries` names stays open (`_op_items`)."""
 
 NO_OUTCOME = "no recorded outcome"

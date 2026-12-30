@@ -257,6 +257,22 @@ class FakeTree:
     def here(self, shas: Sequence[str]) -> bool:
         return True
 
+    def made_on(self, branch: str) -> Any:
+        """Everything but what the PR head carries was made here: `test_ops_forged_records`
+        has the records nobody made."""
+        from fr.journal.model import parse_journal
+        from fr.ops.own_records import entry_digest
+
+        carried = {entry_digest(e) for path, text in self.head_files.items()
+                   if path.endswith(".md") and "/journals/" in path
+                   for e in parse_journal(text)}  # fmt: skip
+
+        class Made:
+            def __contains__(self, digest: object) -> bool:
+                return digest not in carried
+
+        return Made()
+
     def follows(self, head: str, earlier: Sequence[str]) -> bool:
         return True  # `test_ops_moved_head` rewrites a PR's branch, with real git
 
@@ -2805,7 +2821,7 @@ def test_l_security_r3_a_head_carried_op_closure_holds_stage_6(ops_root: Path) -
     with pytest.raises(gate_mod.StageFailed) as failed:
         gate_mod.stage_6(gate)
 
-    assert "op pre [pre-merge]: closed only by evidence the PR head carries" in failed.value.why
+    assert "op pre [pre-merge]: closed only by evidence that does not count" in failed.value.why
     assert not _gate_passes(tree)
 
 

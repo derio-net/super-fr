@@ -351,3 +351,77 @@ def test_the_rows_without_op_hint_applied_as_printed_clears_the_row(rows_root: P
     gate, host, tree, forge, prompt, said = _stage_2(rows_root)
     host.live["walk-r1"] = "N/A"
     assert run(gate, "ops-pre").ok, said
+
+
+# --- what the unit says ----------------------------------------------------------------------
+
+
+def test_a_build_that_cannot_be_read_is_not_said_to_have_changed(rows_root: Path) -> None:
+    """l-errors-r3: the proof does not count, and the stage says what it could not read."""
+    from fr.ops.gate import StageFailed
+
+    _proof(rows_root, head=OTHER)
+    _set_row(rows_root, walks=[WALK])
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+
+    def unread(proved: str, head: str, at: Path) -> bool:
+        raise StageFailed("git timed out after 30s")
+
+    host.proof_covers = unread  # type: ignore[method-assign]
+    result = run(gate, "ops-pre")
+    assert result.failed == 2, said
+    assert "git timed out after 30s" in result.why and "run this again" in result.why
+    assert "changed" not in result.why and "the build moved, the op did not" not in result.why
+
+
+@pytest.mark.parametrize("head", ["--output=x", "abc1234", "A" * 40])
+def test_a_recorded_head_that_is_no_full_sha_never_reaches_git(rows_root: Path, head: str) -> None:
+    """l-security-r3: it comes from a journal the PR may have written."""
+    _proof(rows_root, head=head)
+    _set_row(rows_root, walks=[WALK])
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    host.proof_covers = lambda *a: pytest.fail("asked git")  # type: ignore[method-assign]
+    result = run(gate, "ops-pre")
+    assert result.failed == 2 and "no full commit sha" in result.why, result.why
+
+
+def test_a_row_whose_strategy_does_not_resolve_is_warned_about(rows_root: Path) -> None:
+    """l-errors-r5: unknown is never covered, and the pass of a delivered run goes on. The
+    control characters of its id do not reach the screen (l-security-r4)."""
+    write_matrix(
+        rows_root,
+        [{**row(SPEC, rid="r1", status="walk-owed"), "walks": [WALK]},
+         {**row(SPEC, rid="a\x1b[2J\x1b[Hforged", status="walk-owed"),
+          "verify": "gone-strategy"}],
+    )  # fmt: skip
+    _proof(rows_root)
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    assert run(gate, "ops-pre").ok, said
+    (line,) = [s for s in said if s.startswith("warning:") and "gone-strategy" in s]
+    assert "a[2J[Hforged" in line and "does not resolve" in line and "cannot be told" in line
+    assert not any("\x1b" in s for s in said)
+
+
+def test_what_an_earlier_head_carried_stays_out_after_a_new_cut(rows_root: Path) -> None:
+    """l-security-r1: step outcomes and walks of every head the host state knows."""
+    from fr.artifacts.paths import ARTIFACT_ROOT
+    from fr.ops import placement
+
+    from tests.unit.test_ops_gate import SPEC_SLUG
+
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    gate.state.add_asked(OTHER)
+    gate.state.set_cut(HEAD)
+    _set_row(rows_root, walks=[WALK])
+    fragment = _fragment(rows_root).relative_to(rows_root).as_posix()
+    outcome = (
+        "<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 "
+        "created=2026-12-01T00:00:00+00:00 -->\n### test-plan-step-1 · discovery · ran\n\nx\n"
+    )
+    then = {fragment: _fragment(rows_root).read_text(),
+            f"{ARTIFACT_ROOT}/journals/specs/{SPEC_SLUG}.md": outcome}  # fmt: skip
+    tree.show = lambda ref, path: then.get(path) if ref == OTHER else None  # type: ignore[method-assign]
+    tree.list_files = lambda ref, folder: [fragment] if ref == OTHER else []  # type: ignore[method-assign]
+    carried = placement.exclusions(gate, tree)
+    assert "test-plan-step-1" in carried.entries_spec
+    assert [w.evidence for w in carried.walks["r1"]] == [WALK["evidence"]]
