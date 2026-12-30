@@ -18,7 +18,7 @@ from fr.ops.model import OP_ID_PATTERN, TODO_CHECK, Op, OpPhase, check_left_out
 from fr.run import units
 from fr.run.model import RunState, RunStateError, Ticket, validate_run_id, workflow_schema
 from fr.run.ticket_inputs import content_digest
-from fr.settings import SettingsError, load_settings
+from fr.settings import SettingsError
 from fr.yamlio import StrictLoader, load_foreign
 
 if TYPE_CHECKING:
@@ -155,6 +155,7 @@ class Followup(BaseModel):
         return OpSet(tuple(LoadedOp(op, path, i) for i, op in enumerate(self.ops, 1)))
 
     def policy(self, root: Path) -> None:
+        from fr.settings import load_settings
         from fr.verification.spec_section import unlisted_envs
 
         if self.none:
