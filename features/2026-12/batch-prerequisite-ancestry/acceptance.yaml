@@ -46,9 +46,13 @@ rows:
       expected landing, the checkout found or the missing evidence, and how to recover
     origin:
     - spec:2026-12-batch-prerequisite-ancestry#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_prerequisite_pages.py
+      - super-fr:tests/unit/test_triage_prerequisite_pass.py#test_an_unproven_batch_is_held_takes_no_slot_and_an_independent_one_starts
+    status: ci
+    notes: unit tests of the driver's held lines and the pages' hint and next-up, run
+      in CI
     verify: none
   - id: continued-sessions-keep-their-prerequisites
     capability: triage-batches
