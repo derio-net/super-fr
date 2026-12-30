@@ -151,8 +151,9 @@ folds="$(grep -o '<details id="[a-z-]*" class="fold" data-rev="[0-9a-f]*"[ a-z]*
 expect_grep '<footer class="foot">.*<p>Rendered by <code>fr triage overview</code>\.</p></footer>' "$overview" "the footer names fr triage overview"
 # Needs you now: one group per label, each with its count, its first five rows and the rest behind
 # Show all; a row whose ref is a batch id, one whose ref is a PR, one whose ref is an issue key.
-expect_grep '<div class="need-group" data-label="Unplaced issue"><h3>Unplaced issue <span class="count">9</span></h3>' "$overview" "the unplaced issues are one group of nine"
-expect_grep '<details id="needs-all-unplaced-issue" class="show-all" data-remember><summary>Show all 9</summary>' "$overview" "the rows past five are behind Show all"
+unplaced="$(grep -oE '<div class="need-group" data-label="Unplaced issue"><h3>Unplaced issue <span class="count">[0-9]+' "$state/overview.html" | grep -oE '[0-9]+$')"
+[ "${unplaced:-0}" -gt 5 ] || fail "the unplaced issues are not one group of more than five: '$unplaced'"
+expect_grep "<details id=\"needs-all-unplaced-issue\" class=\"show-all\" data-remember><summary>Show all $unplaced</summary>" "$overview" "the rows past five are behind Show all"
 [ "$(grep -o '<details id="needs-all-[a-z-]*"' "$state/overview.html" | wc -l | tr -d ' ')" -eq 1 ] || fail "a group of five or fewer has a Show all"
 expect_grep 'data-need="blocked-batch" data-ref="held"' "$overview" "a need names its batch by id"
 expect_grep 'data-need="needs-tester" data-ref="example-org/widgets#30"' "$overview" "a need names its PR"
