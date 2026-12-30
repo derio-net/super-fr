@@ -32,17 +32,17 @@ What the code does today:
 
 | ID | Requirement |
 |---|---|
-| R1 | The driver has two limits. The outstanding limit, `--max-inflight` (default 4, its meaning kept), bounds batches that are dispatched and not landed. The worker limit, `--max-workers`, bounds active workers; without it, it equals the outstanding limit. A batch starts only when both have room. Both options exist on `batch drive` and `drive pass`, and a supervised, restarted or printed drive command carries them. |
-| R2 | The outstanding limit counts the batches this drive selected, stage `dispatched` or `pr-open`, except a gated PR on the queue's waiting list and a batch of a repo the driver refuses. A batch outside the selection never counts against it. |
-| R3 | The worker limit counts every batch of the scope whose worker is active, in the selection or not, at most once per batch, whatever runner holds it. A worker is active when its runner says it works, or is idle with work in the background; when it is blocked (a question, a permission or a cause fr does not know); when it was started, adopted, replaced or handed work less than 5 minutes ago; and, for a batch in flight, when its state is unknown or could not be read. |
+| R1 | The driver has two limits. The outstanding limit, `--max-inflight` (its meaning and its defaults kept: 4 on `batch drive`, 3 on the cloud's `drive pass`), bounds batches that are dispatched and not landed. The worker limit, `--max-workers`, bounds active workers; without it, it equals the outstanding limit. A batch starts only when both have room. Both commands take both options, and a supervised, restarted, re-homed or printed drive command carries them. |
+| R2 | The outstanding limit counts the batches this drive selected (those named, else the default selection), stage `dispatched` or `pr-open`, except a gated PR on the queue's waiting list and a batch of a repo the driver refuses. A selected batch whose repo this pass could not read still counts. A batch outside the selection never counts against it. |
+| R3 | The worker limit counts every batch of the scope whose worker is active, in the selection or not, at most once per batch, whatever runner holds it. A worker is active when its runner says it works, or is idle with work in the background; when it is blocked (a question, a permission or a cause fr does not know); when it was started, adopted, replaced, re-homed or handed work less than 5 minutes ago; and when its state is unknown or could not be read, also because this driver does not carry its runner. |
 | R4 | A worker is not active when its runner says it is idle or done with nothing in the background, or that it is gone, and none of the 5-minute cases of R3 holds. This is so whether or not its run delivered, so a delivered batch that waits for CI, the queue, an approval or a gate holds no worker slot. A worker that resumes counts again from the next read. |
-| R5 | A batch that is no longer in flight counts while its session is seen working or blocked, for 24 hours after its last event. An unread session of such a batch does not count. |
-| R6 | A red or conflict hand-back is never held by the worker limit. It takes a slot at once, before any batch the same pass starts. The count may then pass the limit, and new batches wait until it is below it. |
-| R7 | One pass never starts more batches than both limits allow, counting what it started and handed back itself. A restarted driver counts the same workers from the recorded events and a fresh read. A batch is started once. |
+| R5 | A batch that landed or was cancelled counts by the same rules for 24 hours after its last event, then no more. |
+| R6 | A red, conflict or archive-conflict hand-back and a re-home are never held by the worker limit. Each takes a slot at once, before any batch the same pass starts. The count may then pass the limit, and new batches wait until it is below it. |
+| R7 | One pass never starts more batches than both limits allow, counting what it started, handed back and re-homed itself. A restarted driver counts the same workers from what was recorded and a fresh read. A batch is started once. |
 | R8 | A batch held for its prerequisites, by a claim, by intake or by a live walk uses no slot and is reported for that reason, before either limit. fr never stops a worker, closes a session or drops a PR to free a slot. |
-| R9 | When a limit holds a batch, the driver's line names the limit with its option and number, each batch in it with why it counts, and what frees a slot. When both are full it names both. Each full pass ends with both counts. |
-| R10 | A runner that refuses or fails to start a batch is reported as that, with the runner's own cause. It uses no slot, is never shown as a full limit, and does not end the driver; the batch is tried again on a later pass. A quota hold keeps its own line. fr reserves nothing in the host's ledger: that stays with super-fr#2189. |
-| R11 | The Batches page, "Next up" on the Backlog and `fr triage drive status` show both limits as the last driver ran with them, both counts, who is in each and the time of that reading. A card held by a limit names that limit. With no reading on this host they say so and use the defaults. |
+| R9 | When a limit holds a batch, the driver's line names the limit with its option and number, each batch in it with why it counts, and what frees a slot. When both are full it names both. Each pass that is not quiet ends with both counts. |
+| R10 | A runner that refuses or fails to start a batch is reported as that, with the runner's own cause. It uses no slot, is never shown as a full limit, and does not end the driver. The slot goes to the next batch in the same pass, and the refused one is tried again on a later pass. One case still ends the driver, as today: the runner already holds the batch's session and no dispatch is recorded, which only `--repair` settles. A quota hold keeps its own line. fr reserves nothing in the host's ledger: that stays with super-fr#2189. |
+| R11 | The Batches page, "Next up" on the Backlog and `fr triage drive status` show both limits as the last driver on this host ran with them, both counts, who is in each and the time of that reading. A card held by a limit names that limit. With no reading on this host they say so and use the defaults. While another host drives, `drive status` says that the reading is there. |
 | R12 | A looping driver starts a held batch on its next pass after a worker slot frees, also when nothing changed on the forge, unless the quota is below its floor. |
 | R13 | `docs/explainers/fr-wave-driver.md`, `docs/host-capacity.md` and the `fr-triage` skill describe both limits, their scope and defaults, what counts, and how they relate to the host's capacity. |
 
@@ -53,24 +53,30 @@ What the code does today:
 `fr/triage/drive_limits.py` is a new pure module. It holds both rules, their words and the record.
 Nothing else counts.
 
-| Worker's state (evidence) | In flight | Not in flight, event under 24 h |
-|---|---|---|
-| working, or idle with background work | counts, `working` | counts |
-| blocked with a reason | counts, `waits for your answer` | counts |
-| blocked with no reason | counts, `blocked` | counts |
-| started or handed work under 5 minutes ago | counts, `just started` / `just handed work` | does not count |
-| unknown, read failed, runner cannot say | counts, `state unknown` and why | does not count |
-| idle or done, no background work | free | free |
-| absent | free | free |
+A batch is looked at while it is in flight, or while its last event is under 24 hours old.
 
-- `outstanding(snap, stages, waiting)` replaces `cap_occupants` and applies R2.
+| Worker's state (evidence) | Holds a worker slot |
+|---|---|
+| working, or idle with background work | yes, `working` |
+| blocked with a reason | yes, `waits for your answer` |
+| blocked with no reason | yes, `blocked` |
+| started or handed work under 5 minutes ago | yes, `just started` / `just handed work` |
+| unknown, read failed, runner cannot say | yes, `state unknown` and why |
+| on a runner this driver does not carry | yes, `runs on <runner>, which this driver does not read` |
+| idle or done, no background work | no |
+| absent | no |
+
+- `outstanding(snap, stages, waiting)` replaces `cap_occupants` and applies R2. It reads a new
+  `Snapshot.drive`, the drive's selection before the batches of unread repos are left out:
+  `Snapshot.selected` lacks those, and must not free their slots.
 - `active_workers(batches, stages, items, seen, now)` gives batch id to words (R3-R5). A batch with
   several sessions (its own, a fresh conflict session) counts once, with the first state that
   counts in the table's order.
 - The 5-minute case reads events only: `dispatch` (an adoption writes one too), `conflict` and
   `archive_conflict` with `delivered` `session` or `fresh`, `red_handback` with `delivered:
-  session`, and a succeeded `replacement`. A later `cancel` ends it. An event time ahead of the
-  clock counts as now. This case is why a restart seconds after a dispatch does not start one
+  session`, and a succeeded `replacement`; and, for a re-home, the drift ledger (`drift.py`). A
+  later `cancel` ends it. An event time ahead of the clock counts as now. This case is why a
+  restart seconds after a dispatch does not start one
   batch too many, and why a session that the runner does not list yet is not free.
 - With no reading at all (`Snapshot.workers` is `None`: an offline view) every batch in flight
   counts as `not read`.
@@ -92,7 +98,8 @@ since a session read needs no forge.
 
 `Snapshot` gets `max_workers` (`None`: the outstanding limit) and `workers`. `drive_pass` step 4
 asks `drive_limits.hold` where it asked the cap, after the prerequisites and the runner refusal,
-and adds each planned start to both sets. `Pass` carries both sets.
+and adds each planned start to both sets. `Pass` carries both sets as they were before the planned
+starts.
 
 The executor counts from the plan's sets, not from the stages. Before each dispatch it adds the
 batches the pass started and, from the judgements it has just loaded, those in the 5-minute case.
@@ -101,20 +108,31 @@ the worker limit filled that way, the batch is reported `held` with the same wor
 a disagreement on the outstanding limit stays a warning. `_act` no longer passes a count through
 every branch.
 
+A start that fails adds nothing to the executor's sets. A `held` action that a limit caused is in
+the plan at its place in the dispatch order, so the executor asks `hold` again there and starts the
+batch when an earlier start failed and left room. Only such a failure can leave room, so a pass
+that planned no start still starts nothing. The pass's summary counts it as started.
+
+`_drift` moves before the actions, so the sessions it re-homes are counted before any start.
+
 super-fr#2351 changes when a prerequisite is met, in the steps before this one. This change adds
 nothing between a met prerequisite and `hold`, and keeps the held batch out of both counts.
 
 ### Runner refusal
 
-In a driver pass (`read_errors`), a `preflight` refusal in `dispatch_batch` raises
-`RunnerDispatchError`, as a failed `dispatch` does. `_dispatch_failed` says `not started: <cause>;
+In a driver pass (`read_errors`), a `preflight` refusal and a `can_dispatch` refusal in
+`dispatch_batch` raise `RunnerDispatchError`, as a failed `dispatch` does. A live session with no
+recorded dispatch still ends the driver: it is a worker nobody counts until the operator records
+it. `_dispatch_failed` says `not started: <cause>;
 it holds no slot and is tried again on a later pass`, in full once per batch and cause. `--once`
 then exits 1, not 2. `fr triage batch dispatch` keeps its exit 2.
 
 ### The record and the pages
 
-At the end of each full `--yes` pass the driver writes `drive-limits.json` in the scope's state
-directory: mode 0600, host-local (no entry of `state_ref.REF_FILES`), schema 1, strict. It holds
+At the end of each `--yes` pass that is not quiet, an essential one included, the driver writes
+`drive-limits.json` in the scope's state directory: mode 0600, host-local (no entry of
+`state_ref.REF_FILES`), schema 1, strict. `batch merge` writes none: it runs with no limits of its
+own and would replace the drive's. The file holds
 the time, both limits, the named batches (none: the default selection), both sets with their
 words, and the batches a limit held. A write that fails is one warning per cause. A file that
 cannot be read is no record, with a note.
@@ -130,6 +148,12 @@ the workers before it probes. When a slot is free now, or a limit differs from t
 the repos of the held batches join those read whatever the probes say (`always` in `Pacer.plan`),
 so the pass plans. Otherwise it stays quiet.
 
+### The cloud driver
+
+`drive pass` keeps its default of 3 and gets `--max-workers`. When the cloud driver re-homes
+itself, `drift.driver_brief` names both limits in the command it gives the new session, which
+today drops `--max-inflight`.
+
 ### Not in this change
 
 Reserving in the host's ledger (super-fr#2189), limits per repo, a setting in a file, and any
@@ -141,15 +165,23 @@ change to approval, CI, gates, claims or prerequisites.
   packages/fr/src/fr/triage/
 +   drive_limits.py          # pure: outstanding, active workers, hold line, drive-limits.json
 +   wave_driver_slots.py     # mixin: reads the workers, the record, the wake of a quiet pass
-    batch_drive.py           # Snapshot.max_workers/workers; step 4 asks drive_limits.hold
+    batch_drive.py           # Snapshot.drive/max_workers/workers; step 4 asks drive_limits.hold
 -     cap_occupants
+    wave_driver.py           # max_workers beside max_inflight
+    wave_driver_snapshot.py  # fills the three Snapshot fields
     wave_driver_execute.py   # counts from the plan's sets plus this pass's starts and hand-backs
+    wave_driver_queue.py     # _dispatch_failed: not started, no slot, tried again
     wave_driver_ports.py     # port `observe`
-    batch_dispatch.py        # a driver's preflight refusal is RunnerDispatchError
-    views.py, kanban.py      # plan with the record's limits; held cards name the limit
+    batch_dispatch.py        # a driver's preflight or can_dispatch refusal is RunnerDispatchError
+    drift.py                 # the re-homed driver's command carries both limits
+    pacing.py                # Pacer.plan: the repos a freed slot wakes join `always`
+    views.py, kanban.py, render.py  # plan with the record's limits; held cards name the limit
   packages/fr/src/fr/commands/
     triage_batch_cmd.py      # --max-workers, loop_command, build_driver
     triage_drive_cmd.py      # drive pass --max-workers; drive status prints the counts
+    triage_drive_loop.py     # the supervised command
+    triage_drive_loose.py    # act_loose without the passed count
+    triage_kanban_cmd.py, triage_cmd.py  # write_board and write_backlog read the record
 ```
 
 ```text
@@ -167,7 +199,7 @@ strategy: candidate
 `tests/scenarios/drive-limits.sh` runs the installed `fr triage batch drive` on a disposable scope
 with a stub forge and a stub hc, never a live wave. It walks: the wave 40 mix, where the new batch
 starts exactly once at `--max-inflight 5 --max-workers 2`; each limit full alone; a runner that
-refuses, then takes the batch; a session that cannot be read; a batch outside the selection, idle
+refuses the first batch while the next one starts, then takes it; a session that cannot be read; a batch outside the selection, idle
 and then working; a red hand-back that takes the slot of a new batch; a driver restarted directly
 after a dispatch; a dependent batch that keeps waiting; and a quiet pass after a worker went idle.
 

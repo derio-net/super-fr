@@ -21,6 +21,9 @@ phase:
   - packages/fr/src/fr/triage/render.py
   - packages/fr/src/fr/triage/wave_queue.py
   - packages/fr/src/fr/triage/pacing.py
+  - packages/fr/src/fr/triage/drift.py
+  - packages/fr-claude-cloud/src/fr_claude_cloud/runner.py
+  - .changes/*.yaml
   - packages/fr/src/fr/commands/triage_*.py
   - plugins/super-fr/skills/fr-triage/SKILL.md
   - .opencode/skills/fr-triage/SKILL.md
@@ -41,7 +44,7 @@ tasks:
   steps:
   - id: P1.T1.S1
     text: |-
-      Red: tests/unit/test_triage_drive_limits.py over the pure module: the spec's "What counts" table, row by row, in flight and not in flight; one count for a batch with two sessions; each event kind of the 5-minute case, a later cancel, an event ahead of the clock, the 5-minute and 24-hour boundaries; no reading at all counts every batch in flight as `not read`; `outstanding` leaves out a batch outside the selection, a waiting gated PR and a refused repo; the hold line for each limit alone and for both, with option, number, occupants, why and what frees a slot.
+      Red: tests/unit/test_triage_drive_limits.py over the pure module: the spec's "What counts" table, row by row, in flight, landed and cancelled; one count for a batch with two sessions; a runner this driver does not carry, with its own words; each event kind of the 5-minute case, a later cancel, an event ahead of the clock, the 5-minute and 24-hour boundaries; no reading at all counts every batch in flight as `not read`; `outstanding` leaves out a batch outside the selection, a waiting gated PR and a refused repo, and keeps a selected batch whose repo was not read; the hold line for each limit alone and for both, with option, number, occupants, why and what frees a slot.
   - id: P1.T1.S2
     text: |-
       Green: write packages/fr/src/fr/triage/drive_limits.py (`outstanding`, `active_workers`, `hold`, the words). No import of a command module, fr_dispatch or typer.
@@ -53,10 +56,10 @@ tasks:
   steps:
   - id: P1.T2.S1
     text: |-
-      Red: in tests/unit/test_triage_driver_cap.py the wave 40 mix as a Snapshot (one working, one in train, two delivered and done, one idle outside the selection) at max_inflight 5: the sixth batch is dispatched once; each limit full alone; a worker outside the selection that works counts against the worker limit only; a dependent batch still waits and takes no slot. Then driven through WaveDriver with a fake runner: an unread, raising or missing runner keeps its workers' slots; a red hand-back in the pass takes the slot of a planned start, which reads `held`; a second driver directly after a dispatch counts it; a runner that refuses in preflight or fails to dispatch holds no slot, does not stop the loop, exits 1 under --once and is tried again; `batch dispatch` keeps exit 2; `batch merge` reads no worker.
+      Red: in tests/unit/test_triage_driver_cap.py the wave 40 mix as a Snapshot (one working, one in train, two delivered and done, one idle outside the selection) at max_inflight 5: the sixth batch is dispatched once; each limit full alone; a worker outside the selection that works counts against the worker limit only; a dependent batch still waits and takes no slot. Then driven through WaveDriver with a fake runner: a selected batch of a skipped repo still counts; when the first start is refused the next batch, held by the limit in the plan, starts in the same pass and the summary counts it; a re-home and an archive-conflict hand-back take a slot before any start; a live session with no recorded dispatch still ends the driver; an unread, raising or missing runner keeps its workers' slots; a red hand-back in the pass takes the slot of a planned start, which reads `held`; a second driver directly after a dispatch counts it; a runner that refuses in preflight or fails to dispatch holds no slot, does not stop the loop, exits 1 under --once and is tried again; `batch dispatch` keeps exit 2; `batch merge` reads no worker.
   - id: P1.T2.S2
     text: |-
-      Green: Snapshot.max_workers and workers, both sets on Pass, step 4 of drive_pass on `drive_limits.hold`, `cap_occupants` removed with every caller moved; the `observe` port and packages/fr/src/fr/triage/wave_driver_slots.py; the executor counts from the plan's sets, this pass's starts and the freshly loaded events; the preflight refusal of a driver's dispatch is RunnerDispatchError. `--max-workers` on `batch drive` and `drive pass`, through build_driver, loop_command and the supervised command.
+      Green: Snapshot.max_workers and workers, both sets on Pass, step 4 of drive_pass on `drive_limits.hold`, `cap_occupants` removed with every caller moved; the `observe` port and packages/fr/src/fr/triage/wave_driver_slots.py; the executor counts from the plan's sets, this pass's starts and the freshly loaded events; the preflight and can_dispatch refusals of a driver's dispatch are RunnerDispatchError; `_drift` runs before the actions. `--max-workers` on `batch drive` and `drive pass`, through build_driver, loop_command, the supervised command and drift.driver_brief, which carries both limits.
   - id: P1.T2.S3
     text: |-
       Refactor: `_act` and `act_loose` no longer pass a count through every branch; module budgets and the 1,000-line layering limit hold.
@@ -65,7 +68,7 @@ tasks:
   steps:
   - id: P1.T3.S1
     text: |-
-      Red: tests for drive-limits.json (round trip, mode 0600, strict, unreadable is no record with a note, a failed write is one warning per cause and never fails the pass, absent from state_ref.REF_FILES); the pass line with both counts; the Batches page, Next up and `drive status` with a record (its limits, occupants, time, named selection) and without one; a held card names its limit; a quiet pass plans when a held batch's worker slot is free or a limit changed, stays quiet when not, and never below the quota floor.
+      Red: tests for drive-limits.json (round trip, mode 0600, strict, unreadable is no record with a note, a failed write is one warning per cause and never fails the pass, absent from state_ref.REF_FILES, written by an essential and a partial pass, never by `batch merge`); `drive status` while another host drives; the pass line with both counts; the Batches page, Next up and `drive status` with a record (its limits, occupants, time, named selection) and without one; a held card names its limit; a quiet pass plans when a held batch's worker slot is free or a limit changed, stays quiet when not, and never below the quota floor.
   - id: P1.T3.S2
     text: |-
       Green: write and read the record; `drive_snapshot`, `build_board`, `next_up` and `drive status` take it; the wake through `always` of Pacer.plan.
