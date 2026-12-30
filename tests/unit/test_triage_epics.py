@@ -1072,8 +1072,8 @@ def test_the_order_warning_counts_an_open_prerequisite_in_another_chart():
 
 def test_a_parent_published_before_the_split_awaits_design():
     forge = _forge(
-        [_raw(30, body=_index()), _raw(31, body=_index())],
-        sub_issues={(REPO, 30): (), (REPO, 31): ForgeError("failed")},
+        [_raw(30, body=_index()), _raw(31, body=_index()), _raw(32, body=_index(("S1", 33, ())))],
+        sub_issues={(REPO, 30): (), (REPO, 31): ForgeError("failed"), (REPO, 32): ()},
     )
     facts = collect_facts(forge, SCOPE, now=NOW)
     checks = EpicRelationships(facts).checks(_judged())
@@ -1082,11 +1082,13 @@ def test_a_parent_published_before_the_split_awaits_design():
     features = [
         {"rank": 1, "title": "Empty", "epic": "product#30"},
         {"rank": 2, "title": "Unread", "epic": "product#31"},
+        {"rank": 3, "title": "Split", "epic": "product#32"},
     ]
     issues = render_issues(facts, _judged(features=features))
 
     def state(title: str) -> str:
         return issues.split(f'data-feature="{title}"', 1)[1].split("</tr>", 1)[0]
 
+    assert "<td>0 open</td>" in state("Split")  # its index lists a child whose link is gone
     assert "<td>awaiting design</td>" in state("Empty")
     assert "epic not collected" in state("Unread")

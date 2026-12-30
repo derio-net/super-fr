@@ -1176,8 +1176,7 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
             state = f"{opened} open"
             if unknown:
                 state += f", {unknown} unknown"
-            native = members.native  # only ever a complete one
-            if native is not None and native.state == "open" and not native.children:
+            if members.awaiting_design:
                 state = "awaiting design"
         rows.append(
             f'<tr data-feature="{esc(f.title)}"><td>{f.rank}</td><td>{esc(f.title)}</td>'

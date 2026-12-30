@@ -25,6 +25,19 @@ from fr.triage.sets import is_set_apart
 class Members:
     keys: Sequence[str]
     native: NativeParent | None = None
+    charted: bool = False
+    """The epic's collected index lists sub-features, whatever the native links say."""
+
+    @property
+    def awaiting_design(self) -> bool:
+        """An open epic with no child yet: `native` is only ever a complete read."""
+        native = self.native
+        return (
+            native is not None
+            and native.state == "open"
+            and not native.children
+            and not self.charted
+        )
 
     def actionable(self, issue: Issue, facts: Facts) -> bool:
         if self.native is None:
@@ -115,7 +128,8 @@ class EpicRelationships:
                 return None  # never show a partial group as complete
             key = issue_key(child.repo, child.number)
             keys.append(key if self._identity(key) == child else str(child))
-        return Members(keys, native)
+        index = self.facts.epics.get(str(parent))
+        return Members(keys, native, charted=index is not None and bool(index.sub_features))
 
     def checks(self, judgements: Judgements) -> RelationshipChecks:
         ranked = {self._identity(f.epic) for f in judgements.features if f.epic is not None}

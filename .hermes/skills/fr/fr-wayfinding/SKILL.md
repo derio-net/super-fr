@@ -92,17 +92,17 @@ Repair the pointer only with verified provenance; if the append failed, retry on
 Review chart and journal together for provenance, redaction, stable ids, child order and open questions. Keep raw journal text out of the brief.
 Under `repo`, commit the chart alongside the journal commits for review under repo policy; else save the reviewed edit. Run `fr epic check "$slug" --offline` against the saved chart. Stop for review; report slug, decisions, open questions, order and refusals.
 
-Publishing needs separate issue read/write authority and compatible tracking, git and issue policies; never render or publish under stealth. Recheck offline first. For new numbers use a named non-default branch and a committed chart (`repo`) or current saved chart (quiet).
+Publishing needs separate issue read/write authority and compatible tracking, git and issue policies; never render or publish under stealth. Recheck offline first. For new numbers use a named non-default branch and a committed chart (`repo`) or current saved chart (quiet). Abandoning a PR cannot undo creation. Keep the parent open. After any interruption inspect printed and saved numbers and forge state before another offer or preview. Never match by title or recreate uncertain issues.
 
 **A parent before the split:** for a valid saved chart with no `S` row, no `issue:` and no `parent-unpublished` entry, offer to publish a tracking parent or keep the chart unpublished; after a decline offer again only when the operator asks.
-Say that collection then shows an open epic with no ranked feature, awaiting design; that ranking it needs the operator's own judgement; that an overview or early exploration can stay a chart only; and that under quiet an unpublished chart is not private: anyone who reads the repository reads it on the `fr` branch.
+Say that after collection `fr triage check` lists an open epic without a feature; that ranking it needs the operator's own judgement, and the board then shows it as awaiting design; that an overview or early exploration can stay a chart only; and that under quiet an unpublished chart is not private: anyone who reads the repository reads it on the `fr` branch.
 Show `fr epic render "$slug"` and the preview `fr epic publish "$slug" --parent-only`. Only on explicit approval of the creation run it with `--yes`, which saves the number and the empty index, then `fr epic check "$slug"`. No answer publishes nothing.
-On a decline append a `discovery` with id `parent-unpublished` (`-2` and on when taken) that states the choice. On resume an `issue:` is the parent: never offer or create another. After the split the steps below add the children to it, with their own preview and approval. Publication implies no rank, readiness, batch or run.
+On a decline append a `discovery` with id `parent-unpublished` (`-2` and on when taken) that states the choice, and stop. It covers the parent alone: once the chart has an `S` row the steps below are open again. On resume an `issue:` is the parent: never offer or create another. Publication implies no rank, readiness, batch or run.
 
+**A chart with sub-features, or the refresh of a published parent:** the same parent gets the children, with their own preview and approval.
 1. Show `fr epic render "$slug"` and the action preview `fr epic publish "$slug"`. Confirm creations, numbers, links and index changes explicitly with the operator.
-2. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online. Abandoning a PR cannot undo creation. Keep the parent open. After interruption inspect printed and saved numbers and forge state before previewing again. Never match by title or recreate uncertain issues.
-3. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. `index-behind` names the saved chart the block still holds, or a related chart's changed number: a refresh is safe.
-   Under `repo`, commit each version before publishing it. Any other mismatch is drift: stop and reconcile with the operator per the guide, preserving surrounding text. Never force a refresh. Restart at preview.
+2. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online.
+3. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. `index-behind` names the saved chart the block still holds, or a related chart's changed number: a refresh is safe. Under `repo`, commit each version before publishing it. Any other mismatch is drift: stop and reconcile with the operator per the guide, preserving surrounding text. Never force a refresh. Restart at preview.
 
 ## Hand off eligible children
 

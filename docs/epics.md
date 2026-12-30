@@ -442,9 +442,10 @@ After the split, publish without `--parent-only`. The preview lists the children
 and attach to the same parent; review and approve it as usual.
 
 `fr epic status` of a chart with no child prints `no sub-features yet: awaiting design`.
-Collection lists the parent under open epics without a feature, never among parents whose
-children are all closed. A ranked feature whose epic is open, fully read and childless
-shows `awaiting design`. Publishing the parent ranks nothing and makes nothing ready; it
+After collection, `fr triage check` lists the parent under open epics without a feature,
+never among parents whose children are all closed. Once you rank it, the board shows
+`awaiting design` while the epic is open, fully read and childless, and its index lists no
+sub-feature. Publishing the parent ranks nothing and makes nothing ready; it
 creates no batch and no run. Ranking it is a judgement of its own.
 
 Keeping the chart unpublished is a choice too: an overview or an early exploration can stay
@@ -490,7 +491,8 @@ features:
 epic index. The group follows the parent's children, including children not
 yet charted. It never writes that list back into the feature. An unavailable
 parent or child list shows `epic not collected`, not a confirmed empty group. An open
-parent whose child list was read in full and is empty shows `awaiting design`.
+parent whose child list was read in full and is empty shows `awaiting design`, unless its
+index lists sub-features.
 When membership is known but a child's state is not, the group lists the
 child and counts it as `unknown` separately from the open children.
 Recollect after upgrading from facts older than schema 26.
