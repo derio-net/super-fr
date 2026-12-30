@@ -363,7 +363,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2026-12-30T01:57:10+00:00'
+    at: '2026-12-30T02:37:34+00:00'
     members:
     - implement-phase
     - review-phase
@@ -487,6 +487,63 @@ steps:
           outcome: done
         evidence:
           visual: none
+      phase/1/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-30T02:37:34+00:00'
+          ticket:
+            id: 8ff6d395d0fc758817500a1f8e34210ab9139508683128e16ed878d10fb45427
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-queue-delivery-evidence
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-queue-delivery-evidence
+              plan: plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence
+              journal:plan: journal:plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence
+            effect: agent
+            inputs:
+              spec: b5f4c17f0ad7d920dd85156210e8e7abd10a03c6f6c2186d1dcc4fa9937fc618
+              plan: 106cad2512023dcc55a82fa3d3f6e44d46b44b461af2e76d4090b3575efb0c14
+              journal:plan: 65a9d266900c41cb0d8c9d54450d2697fdcc66299aaeff379192180f427a9110
+            product_head: 8260b399b0c03c4dd067f92a388868c7a2600215
+            code_tree: 4bd87d77f0763fb3d475dc579e8d4cc60c3dc479f7e01c7fd1ef9fc3c3ac595c
+            changes: []
+            predecessor: 1dd77bf4f4e18fb49f25229219f78b4069ad58f2c00d833df37876dfbcdf0122
+            revision: a58b1690960b6b53e4c2bdb73f44b0918c6dbffd5ca6cf65b1a9357f61382408
+            transitions: []
+            journaled: 14
+          harness: omp
+          session: 175cd017-713d-43a6-9db1-e309859d47cf
   journal-check:
     state: pending
   lens-review:
