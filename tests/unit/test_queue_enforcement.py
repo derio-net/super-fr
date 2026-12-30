@@ -320,6 +320,27 @@ def test_a_bypass_list_on_a_ruleset_that_supplies_no_counted_rule_changes_nothin
     assert 777 not in [c["id"] for n, c in client.calls if n == "ruleset"]
 
 
+def test_a_bypass_on_a_second_strict_ruleset_is_named() -> None:
+    # DERIVED: a second ruleset requires ci-ok strictly too, and someone may bypass it
+    again = copy.deepcopy(next(r for r in RULES if r["type"] == "required_status_checks"))
+    again["ruleset_id"] = 4242
+    rulesets = {**copy.deepcopy(RULESETS), 4242: dict(RULESETS[REQUIRE], id=4242,
+                                                      bypass_actors=[{"actor_id": 5}])}  # fmt: skip
+    why = _ask(_forge(rules=[*copy.deepcopy(RULES), again], rulesets=rulesets))
+    assert why is not None and "4242" in why and "bypass" in why, why
+
+
+@pytest.mark.parametrize(
+    ("where", "fact"),
+    [("branch_rules", "target's rules is malformed"), ("ruleset", "is malformed")],
+)
+def test_a_reply_that_is_not_json_is_malformed(where: str, fact: str) -> None:
+    client = _forge()
+    setattr(client, where, lambda *a, **k: json.loads("<html>"))
+    why = _ask(client)
+    assert why is not None and fact in why, why
+
+
 def test_a_forge_that_cannot_read_rules_answers_a_reason() -> None:
     client = _forge(rules=UnsupportedForgeOperation("branch_rules", "gitlab"))
     assert _ask(client) == "the gitlab forge cannot show main's rules"

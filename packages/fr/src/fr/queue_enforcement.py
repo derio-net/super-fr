@@ -42,6 +42,22 @@ class Enforcement:
     why: str = "not read this pass"
 
 
+def failed_for_now(exc: BaseException) -> bool:
+    """Whether *exc*, or any cause under it, is a git read, a protection read or a fetch of the
+    configuration tip that failed: it decides nothing (R1). A reader wraps one in a plain
+    `SettingsError` or `TriageError`, so the type alone does not say. The worker and the driver
+    both ask this, so one failure is not pending for one and a disproved fact for the other."""
+    from fr.config.protection import ProtectionReadError, UncheckedTipError
+    from fr.git import GitUnavailableError
+    from fr.triage.gitseam import GitError
+
+    failed = (GitError, GitUnavailableError, ProtectionReadError, UncheckedTipError)
+    cause: BaseException | None = exc
+    while cause is not None and not isinstance(cause, failed):
+        cause = cause.__cause__
+    return cause is not None
+
+
 def unenforced(
     client: Any,
     repo: str,
@@ -74,6 +90,8 @@ def unenforced(
                 "ruleset (HTTP 403)"
             )
         raise
+    except ValueError:  # the reply is not JSON, as `fr.config.protection` reads one
+        return MALFORMED_RULES
     counted = _counted(rules, base, gates)
     if isinstance(counted, str):
         return counted
@@ -179,6 +197,8 @@ def _ruleset(client: Any, repo: str, ruleset_id: int) -> str | None:
         if "HTTP 404" not in f"{exc} {getattr(exc, 'stderr', '') or ''}":
             raise
         return f"ruleset {ruleset_id} cannot be read with this token (HTTP 404)"
+    except ValueError:  # not JSON
+        reply = None
     if not isinstance(reply, dict) or not isinstance(reply.get("enforcement"), str):
         return f"the forge's answer for ruleset {ruleset_id} is malformed"
     name = (

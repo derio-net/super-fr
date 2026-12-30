@@ -25,7 +25,15 @@ from fr.run.proof_recovery import _check
 from fr.run.verdict import Verdict
 from fr.run.witness import Witness, parse_witness
 
-from tests.unit.test_queue_ci_evidence import BATCH, CHECK_RUN, World, _git, _rule_reads, world
+from tests.unit.test_queue_ci_evidence import (
+    BATCH,
+    CHECK_RUN,
+    World,
+    _git,
+    _rule_reads,
+    timed_out,
+    world,
+)
 from tests.unit.test_queue_enforcement import PROTECT
 from tests.unit.test_run_ci_evidence import REPO, _with
 
@@ -228,8 +236,9 @@ def _claim(w: World, tmp_path: Path, claim: str) -> Verdict[str]:
     [
         ProtectionReadError("the rules of fr-config could not be read: HTTP 502"),
         UncheckedTipError("cannot fetch fr-config from origin"),
+        timed_out(),
     ],
-    ids=["protection-read", "unchecked-tip"],
+    ids=["protection-read", "unchecked-tip", "git-timeout"],
 )
 def test_a_gate_configuration_read_that_fails_for_now_is_pending(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: str, error: Exception
@@ -274,6 +283,60 @@ def test_a_refused_forge_host_refuses_a_local_log(
     verdict = _claim(w, tmp_path, claim)
     assert verdict.witness is None and verdict.exit_code == 2
     assert "refused the host" in _said(verdict) and "ghe.example.com" in _said(verdict)
+
+
+def _log_refusal(w: World, witness: str, claim: str) -> str:
+    """Why *claim* (a `tests: reuse`, or publication recovery) refuses the recorded log."""
+    if claim == "reuse":
+        verdict = reuse_tests_witness("deliver", w.root, _state(w, witness))
+        assert verdict.witness is None and verdict.exit_code == 2
+        return _said(verdict)
+    with pytest.raises(ci.CiEvidenceRefused) as exc:
+        _check(w.root, _state(w, witness), witness, None)
+    return str(exc.value)
+
+
+@pytest.mark.parametrize("claim", ["reuse", "recovery"])
+def test_a_recorded_queue_log_falls_when_the_target_is_rewritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: str
+) -> None:
+    w = world(tmp_path)
+    _client_for(monkeypatch, w)
+    other = _git(w.origin, "commit-tree", f"{w.base}^{{tree}}", "-m", "rewritten root")
+    _git(w.origin, "update-ref", "refs/heads/main", other)
+    assert "no longer in the target's history" in _log_refusal(w, _log(w, w.base), claim)
+
+
+@pytest.mark.parametrize("claim", ["reuse", "recovery"])
+def test_a_recorded_queue_log_falls_on_a_base_its_tree_does_not_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: str
+) -> None:
+    w = world(tmp_path)
+    _client_for(monkeypatch, w)
+    tip = w.advance()  # on the target, and not in HEAD
+    text = _log_refusal(w, _log(w, tip), claim)
+    assert "not the newest target commit HEAD holds" in text
+
+
+@pytest.mark.parametrize("claim", ["reuse", "recovery"])
+def test_a_recorded_queue_log_still_stands_after_an_advance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: str
+) -> None:
+    w = world(tmp_path)
+    _client_for(monkeypatch, w)
+    w.advance()
+    witness = _log(w, w.base)
+    if claim == "reuse":
+        assert reuse_tests_witness("deliver", w.root, _state(w, witness)).witness
+    else:
+        _check(w.root, _state(w, witness), witness, None)
+
+
+def test_recovery_names_a_malformed_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    w = world(tmp_path)
+    _client_for(monkeypatch, w)
+    witness = _log(w, w.base).replace("suite.log@0123456789ab", "suite.log")
+    assert "names no full-suite log" in _log_refusal(w, witness, "recovery")
 
 
 # ── publication recovery (P1.T4.S1) ────────────────────────────────────────
@@ -533,3 +596,12 @@ def test_the_pr_body_names_a_queue_logs_base(tmp_path: Path) -> None:
     w = world(tmp_path)
     line = _tests(w.root, _state(w, _log(w, w.base), step="deliver", unit="step/deliver"))
     assert line is not None and f"`{w.base}`" in line and "merge queue" in line
+
+
+def test_the_pr_body_names_a_reused_queue_logs_base(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    reused = f"reused:phase/1:{_log(w, w.base)}"
+    line = _tests(w.root, _state(w, reused, step="deliver", unit="step/deliver"))
+    assert line is not None and "reused from `phase/1`" in line
+    assert f"on `{w.base}`, the newest target commit it holds" in line
+    assert "the merge queue verifies the combination that lands" in line

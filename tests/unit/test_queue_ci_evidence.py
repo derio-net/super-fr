@@ -12,6 +12,7 @@ and a weakened fact are derived from those captures, and each test says which.
 from __future__ import annotations
 
 import copy
+import json
 import os
 import subprocess
 from dataclasses import dataclass
@@ -21,9 +22,11 @@ from typing import Any
 import pytest
 from fr.config.protection import ProtectionError, ProtectionReadError, UncheckedTipError
 from fr.gh import GhError
+from fr.git import GitUnavailableError
 from fr.run import ci_evidence as ci
 from fr.run.evidence.ci import ci_tests_witness
 from fr.run.witness import parse_witness
+from fr.settings import SettingsError
 
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_queue_enforcement import CAPTURED, PROTECT, REQUIRE, RULES, RULESETS
@@ -85,7 +88,12 @@ class World:
         return record
 
     def notice(self, *messages: str, check_run: int = CHECK_RUN) -> None:
-        self.client.annotations[REPO, check_run] = [dict(NOTICE, message=m) for m in messages]
+        """What `ci-ok` prints (`scripts/ci_lane.py record`): its captured ci-lane notice, then
+        an `fr-tested-merge` one per message."""
+        lane = json.loads((CAPTURED / "annotations-162815645434.json").read_text())
+        self.client.annotations[REPO, check_run] = [
+            *lane, *(dict(NOTICE, message=m) for m in messages)
+        ]  # fmt: skip
 
 
 def world(tmp_path: Path, *, branch: str = BATCH, triage: str | None = TRIAGE) -> World:
@@ -185,6 +193,17 @@ def test_a_rebuilt_merge_ref_with_the_notice_present_proves_the_tested_merge(
     _queue_witness(w, tested)
 
 
+def test_only_a_notice_of_that_title_names_the_tested_merge(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    merge = _git(w.origin, "rev-parse", "refs/pull/7/merge")
+    w.notice(merge)
+    # DERIVED: the same title at another level is somebody else's line
+    w.client.annotations[REPO, CHECK_RUN].append(
+        dict(NOTICE, annotation_level="warning", message="not a sha")
+    )
+    _queue_witness(w, merge)
+
+
 def test_no_notice_while_the_live_merge_ref_predates_the_run(tmp_path: Path) -> None:
     w = world(tmp_path)
     merge = _git(w.origin, "rev-parse", "refs/pull/7/merge")
@@ -207,7 +226,46 @@ def test_a_run_older_than_the_merge_ref_with_no_notice_is_refused(tmp_path: Path
     w = world(tmp_path)
     tip = w.advance()
     w.merge_ref(w.merge(tip, date="2026-12-03T00:00:00Z"))
-    _refused(w, "fr-tested-merge")
+    assert "fr-tested-merge" in _refused(w, "created before")
+
+
+UNBOUND = [
+    ({"run_event": "push"}, "a push run, not a pull_request run"),
+    ({"run_prs": [8]}, "not for PR #7 alone"),
+    ({"run_prs": [7, 8]}, "not for PR #7 alone"),
+    ({"run_prs": []}, "not for PR #7 alone"),
+    ({"run_pr_bases": {7: "other"}}, "not against main"),
+    ({"run_created_at": "2026-12-01T09:59:59Z"}, "created before"),
+    ({"run_created_at": ""}, "created before"),
+    ({"run_id": 0}, "no Actions run"),
+    ({"run_attempt": 0}, "no Actions run"),
+]
+
+
+@pytest.mark.parametrize("notice", [True, False], ids=["notice", "merge-ref"])
+@pytest.mark.parametrize(("fields", "why"), UNBOUND)
+def test_a_gate_run_not_made_for_this_prs_merge_is_refused_naming_why(
+    tmp_path: Path, notice: bool, fields: dict[str, Any], why: str
+) -> None:
+    w = world(tmp_path)
+    if notice:
+        w.notice(_git(w.origin, "rev-parse", "refs/pull/7/merge"))
+    w.gate(**fields)
+    text = _refused(w, why)
+    assert "start a new pull-request run" in text and "re-run CI" not in text
+
+
+def test_a_commit_status_gate_is_named_as_one(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    # DERIVED: what `commit_checks` answers for a status, but with a run to reach this check
+    w.gate(check_run_id=0, workflow="", run_id=0)
+    _refused(w, "no Actions run")
+
+
+def test_a_pr_with_no_merge_ref_and_no_notice_is_refused_naming_it(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    _git(w.origin, "update-ref", "-d", "refs/pull/7/merge")
+    _refused(w, "no merge ref")
 
 
 def test_a_repeated_notice_is_refused(tmp_path: Path) -> None:
@@ -424,13 +482,68 @@ def test_an_enforcement_read_that_fails_for_now_is_pending(
     assert "CI has not finished" not in text
 
 
+@pytest.mark.parametrize("read", ["ls-remote --symref", "fetch"])
+def test_an_origin_that_cannot_be_reached_for_the_queue_rule_is_pending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, read: str
+) -> None:
+    w = world(tmp_path)
+    answer = ci.git_answer
+
+    def unreachable(root: Path, *args: str) -> Any:
+        if " ".join(args).startswith(read):
+            return subprocess.CompletedProcess(args, 128, "", "fatal: could not read from remote")
+        return answer(root, *args)
+
+    monkeypatch.setattr(ci, "git_answer", unreachable)
+    verdict = _verdict(w, monkeypatch)
+    assert verdict.witness is None and verdict.exit_code == ci.CI_PENDING_EXIT
+    text = verdict.refusal[0].text
+    assert "could not read from remote" in text and "Nothing was recorded" in text
+
+
+@pytest.mark.parametrize("where", ["branch_rules", "ruleset"])
+def test_a_rules_reply_that_is_not_json_leaves_the_current_base_rule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    w = world(tmp_path)
+    w.advance()
+    monkeypatch.setattr(w.client, where, lambda *a, **k: json.loads("<html>"))
+    verdict = _verdict(w, monkeypatch)
+    assert verdict.witness is None and verdict.exit_code == 2
+    assert "changed" in verdict.refusal[0].text and "malformed" in verdict.refusal[0].text
+
+
+def timed_out() -> SettingsError:
+    """`read_at_default`'s error when git gave no answer: a `SettingsError` whose cause is
+    git's."""
+    exc = SettingsError("cannot read the settings: git show timed out after 30s")
+    exc.__cause__ = GitUnavailableError("git show timed out after 30s")
+    return exc
+
+
+def test_a_git_error_while_reading_the_history_is_not_a_rewritten_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world(tmp_path)
+    answer = ci.git_answer
+
+    def broken(root: Path, *args: str) -> Any:
+        if args[:2] == ("merge-base", "--is-ancestor"):
+            return subprocess.CompletedProcess(args, 128, "", "fatal: bad object")
+        return answer(root, *args)
+
+    monkeypatch.setattr(ci, "git_answer", broken)
+    assert "rewritten" not in _refused(w, "fatal: bad object")
+
+
 @pytest.mark.parametrize(
     "error",
     [
         ProtectionReadError("the rules of fr-config could not be read: HTTP 502"),
         UncheckedTipError("cannot fetch fr-config from origin"),
+        timed_out(),
     ],  # fmt: skip
-    ids=["protection-read", "unchecked-tip"],
+    ids=["protection-read", "unchecked-tip", "git-timeout"],
 )
 def test_a_configuration_read_that_fails_for_now_is_pending(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
@@ -464,7 +577,5 @@ def test_an_unprotected_configuration_branch_leaves_the_current_base_rule(
 
 
 def test_the_captured_annotation_shape_is_the_notice_shape() -> None:
-    import json
-
     captured = json.loads((CAPTURED / "annotations-162815645434.json").read_text())[0]
     assert set(NOTICE) | {"message", "blob_href", "start_column", "end_column"} == set(captured)

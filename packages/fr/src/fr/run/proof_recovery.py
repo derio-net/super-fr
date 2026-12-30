@@ -21,8 +21,10 @@ def _check(root: Path, state: RunState, witness: str, pr: str | None) -> None:
 
     base = state.base_branch or ""
     parsed = parse_witness(witness)
-    proof = parsed.inner() if parsed is not None else None
-    if proof is None or not proof.tree or proof.tree != code_tree(root) or dirty_code_paths(root):
+    if parsed is None:
+        raise CiEvidenceRefused("the returned tests proof is malformed")
+    proof = parsed.inner()
+    if not proof.tree or proof.tree != code_tree(root) or dirty_code_paths(root):
         raise CiEvidenceRefused("the returned tests proof no longer covers the product tree")
     if pr is not None:
         identity = ci_evidence.delivery_pr(
@@ -38,14 +40,19 @@ def _check(root: Path, state: RunState, witness: str, pr: str | None) -> None:
         # The original log can live outside this checkout. Its committed witness, not
         # some other unit's most recent log (or a new local file), is what we recheck,
         # by the rule it recorded.
+        if not FRESH_LOG_WITNESS.fullmatch(proof.log):
+            raise CiEvidenceRefused(
+                f"the returned suite proof names no full-suite log: {proof.log!r}"
+            )
         live, _ = ci_evidence.log_base(root, None, state.branch, base, recorded=proof)
-        if not FRESH_LOG_WITNESS.fullmatch(proof.log) or ci_evidence.base_stands(root, proof, live):
-            raise CiEvidenceRefused("the returned suite proof is invalid or its base changed")
+        if (stands := ci_evidence.base_stands(root, proof, live)) is not None:
+            raise CiEvidenceRefused(f"the returned suite proof's {stands}")
 
 
 def revalidate(root: Path, state: RunState, key: str) -> None:
-    """Raise CiPending (75) while the returned proof's CI is still running, or
-    CiEvidenceRefused (2), which also names a forge that could not be read: an outage is
+    """Raise CiPending (75) while the returned proof's CI is still running, or while whether
+    the merge queue it relies on is enforced cannot be read (`EnforcementUnread`), or
+    CiEvidenceRefused (2), which also names a forge whose other reads failed: that outage is
     never pending CI. Never redo a completed effect."""
     for record in state.steps.values():
         for unit in units.unit_keys(record):

@@ -843,12 +843,12 @@ def base_stands(root: Path, recorded: Witness, live: str) -> str | None:
         _, parents = _commit_of(root, recorded.merge)
         if parents[:1] != [base]:
             return f"base {base[:12]} is not the first parent of its merge {recorded.merge[:12]}"
-    elif (newest := _merge_base(root, "HEAD", live)) != base:
+    if not _is_ancestor(root, base, live):
+        return f"base {base[:12]} is no longer in the target's history at {live[:12]}"
+    if recorded.kind == "log" and (newest := _merge_base(root, "HEAD", live)) != base:
         return (
             f"base changed: {base[:12]} is not the newest target commit HEAD holds ({newest[:12]})"
         )
-    if not _is_ancestor(root, base, live):
-        return f"base {base[:12]} is no longer in the target's history at {live[:12]}"
     return None
 
 
@@ -858,9 +858,15 @@ def _merge_base(root: Path, a: str, b: str) -> str:
 
 def _is_ancestor(root: Path, a: str, b: str) -> bool:
     try:
-        return git_answer(root, "merge-base", "--is-ancestor", a, b).returncode == 0
+        res = git_answer(root, "merge-base", "--is-ancestor", a, b)
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
+    if res.returncode not in (0, 1):  # 1 is git's "no"; anything else is no answer
+        raise CiEvidenceRefused(
+            f"tests: ci — git could not tell whether {a[:12]} is in the history of {b[:12]}: "
+            f"{res.stderr.strip() or res.returncode}"
+        )
+    return res.returncode == 0
 
 
 def _commit_of(root: Path, sha: str) -> tuple[datetime | None, list[str]]:
@@ -903,10 +909,14 @@ def queue_rule(
     `repo` that tip and the gate set are the target branch's, so it is fetched first; a caller
     that may fall back to the current-base rule asks `_present_base` before this. A read
     that failed for now raises `EnforcementUnread`."""
-    from fr.config.protection import ProtectionReadError, UncheckedTipError
     from fr.ghclient import HostRefusedError
     from fr.hostclient import FORGE_ERRORS
-    from fr.queue_enforcement import configuration_refusal, unenforced
+    from fr.queue_enforcement import (
+        MALFORMED_RULES,
+        configuration_refusal,
+        failed_for_now,
+        unenforced,
+    )
     from fr.settle.managed import is_batch_branch
 
     if not is_batch_branch(branch):
@@ -928,9 +938,11 @@ def queue_rule(
     try:
         return unenforced(client, repo, base, block, versioned, gates_of(), default)
     except CiEvidenceRefused as e:  # the gate set: unread, malformed, or none is named
-        if isinstance(e.__cause__, ProtectionReadError | UncheckedTipError | GitUnavailableError):
+        if failed_for_now(e):
             raise EnforcementUnread(_bare(e)) from e
         return _bare(e)
+    except ValueError:  # the gate set is the base's required checks, and the reply is not JSON
+        return MALFORMED_RULES
     except HostRefusedError:
         raise
     except FORGE_ERRORS as e:
@@ -1000,8 +1012,9 @@ def log_base(
 def _queue_config(root: Path, client: Any) -> tuple[QueueBlock | None, bool] | str:
     """`(queue block, versioned)` of `.fr/triage.yaml` at its configuration space's reviewed
     tip, or why it cannot be trusted or read (a reason: the current-base rule stays). A
-    protection read or a fetch of the tip that failed is `EnforcementUnread`."""
+    git read, a protection read or a fetch of the tip that failed is `EnforcementUnread`."""
     from fr.config import protection
+    from fr.queue_enforcement import failed_for_now
     from fr.settings import SettingsError
     from fr.triage.model import parse_triage_config
 
@@ -1010,9 +1023,9 @@ def _queue_config(root: Path, client: Any) -> tuple[QueueBlock | None, bool] | s
         text = protection.read_checked(
             config_space(root), client, "triage", "trust the merge queue to prove the landing"
         )
-    except (protection.ProtectionReadError, protection.UncheckedTipError) as e:
-        raise EnforcementUnread(str(e)) from e
     except SettingsError as e:
+        if failed_for_now(e):
+            raise EnforcementUnread(str(e)) from e
         return f"{triage} cannot be trusted: {e}"
     if text is None:
         return f"no {triage} on the default branch"
@@ -1183,25 +1196,30 @@ def _tested_merge(
             merge = _notice_of(client, repo, name, result)
             if merge is not None:
                 created, _ = _commit_of(root, merge)
-                if not result.get("run_attempt") or not _made_after(result, created, number, base):
+                if (why := _unbound(result, created, number, base)) is not None:
                     raise CiEvidenceRefused(
-                        f"tests: ci — {name}'s run is not PR #{number}'s against {base} made "
-                        f"after its merge commit {merge[:12]} was written"
+                        f"tests: ci — {name}'s run cannot have tested the merge commit "
+                        f"{merge[:12]} its notice names: {why}; {NEW_RUN}"
                     )
             else:
                 if live_ref is None:
                     listing = _git(root, "ls-remote", "origin", f"refs/pull/{number}/merge").split()
                     live_ref = listing[0] if listing else ""
-                known = (c for c in (recorded, live_ref) if c)
-                merge = next(
-                    (c for c in known if _ran_on(root, c, head, result, number, base)), None
-                )
+                whys: list[str] = []
+                for known in dict.fromkeys(c for c in (recorded, live_ref) if c):
+                    why = _not_run_on(root, known, head, result, number, base)
+                    if why is None:
+                        merge = known
+                        break
+                    whys.append(why)
                 if merge is None:
+                    if not live_ref:
+                        whys.append(f"origin has no merge ref for PR #{number}")
                     raise CiEvidenceRefused(
-                        f"tests: ci — {name}'s run carries no {TESTED_MERGE_TITLE} notice, and PR "
-                        f"#{number}'s merge ref was written after it ran, so the base it tested "
-                        "cannot be told; print the notice from the gate's job "
-                        "(docs/reference/workflow-shapes.md), or re-run CI"
+                        f"tests: ci — {name}'s run carries no {TESTED_MERGE_TITLE} notice, and the "
+                        f"base it tested cannot be told: {'; '.join(dict.fromkeys(whys))}. Print "
+                        "the notice from the gate's job (docs/reference/workflow-shapes.md), or "
+                        f"{NEW_RUN}"
                     )
             merges.setdefault(merge, []).append(name)
             runs.append((name, result["run_id"], result["run_attempt"]))
@@ -1254,23 +1272,43 @@ def _notice_of(client: Any, repo: str, name: str, result: dict[str, Any]) -> str
     return notes[0]
 
 
-def _made_after(result: dict[str, Any], created: datetime | None, number: int, base: str) -> bool:
+NEW_RUN = "start a new pull-request run (a re-run keeps its old creation time)"
+"""The way out of a gate run that cannot be bound to a merge commit."""
+
+
+def _unbound(
+    result: dict[str, Any], created: datetime | None, number: int, base: str
+) -> str | None:
+    """Why *result*'s run was not made for PR *number*'s merge commit onto *base* written at
+    *created*, None when it was. `_ran_on_the_parent` decides; the rest names its condition."""
     from fr.triage.queue_trust import _ran_on_the_parent
 
-    return created is not None and _ran_on_the_parent(result, created, number, base)
-
-
-def _ran_on(
-    root: Path, merge: str, head: str, result: dict[str, Any], number: int, base: str
-) -> bool:
-    """Whether *merge* merges *head* and *result*'s run was made for it: after it was written."""
-    created, parents = _commit_of(root, merge)
+    if not result.get("workflow") or not result.get("run_id") or not result.get("run_attempt"):
+        return "the gate names no Actions run (a commit status has none)"
+    if created is not None and _ran_on_the_parent(result, created, number, base):
+        return None
+    if (event := result.get("run_event")) != "pull_request":
+        return f"it is a {event or 'nameless'} run, not a pull_request run"
+    if (prs := result.get("run_prs")) != [number]:
+        listed = ", ".join(f"#{n}" for n in prs or ()) or "none"
+        return f"it is not for PR #{number} alone (its PRs: {listed})"
+    if (result.get("run_pr_bases") or {}).get(number) != base:
+        return f"its PR is not against {base}"
     return (
-        len(parents) == 2
-        and parents[1] == head
-        and bool(result.get("run_attempt"))
-        and _made_after(result, created, number, base)
+        f"it was created before that merge commit was written "
+        f"({result.get('run_created_at') or 'no time'}, {created})"
     )
+
+
+def _not_run_on(
+    root: Path, merge: str, head: str, result: dict[str, Any], number: int, base: str
+) -> str | None:
+    """Why *result*'s run did not test *merge*, None when *merge* merges *head* and the run was
+    made for it: after it was written."""
+    created, parents = _commit_of(root, merge)
+    if len(parents) != 2 or parents[1] != head:
+        return f"the merge commit {merge[:12]} does not merge the head {head[:12]}"
+    return _unbound(result, created, number, base)
 
 
 def _confirmed_proof(
