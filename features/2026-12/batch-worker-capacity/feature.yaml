@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-worker-capacity
 base: ebbf5e5f4ae42c8419bae5167bdab68443ba8cdf
+heads:
+- fa8fbdf1da147c1491322a6c9d93cd2fccf102b6
