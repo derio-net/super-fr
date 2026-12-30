@@ -615,7 +615,7 @@ def _gate(
     target = GateTarget(run=_state(), repo=REPO, pr=5, plan_rel=PLAN, profile="ops",
                         primary=PRIMARY)  # fmt: skip
     if up:  # a workspace stage 1 cut from the verified head (p4-r5)
-        _host(ops_root).set_cut(HEAD)
+        _host(ops_root).set_cut(_host(ops_root).head() or HEAD)
     gate = Gate(target, host, forge, prompt, said.append, _host(ops_root), auto_remote())
     return gate, host, tree, forge, prompt, said
 
