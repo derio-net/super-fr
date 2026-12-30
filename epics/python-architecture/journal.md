@@ -17,3 +17,16 @@ standalone: Make the engine separately installable. Add a packaging and compatib
 
 Operator answer: {"boundary":"package"}
 Enforce a one-way boundary across the existing fr package. Keep one installation. Remove engine imports of commands and guard against their return. Cover all eight proposed children.
+
+<!-- fr:journal kind=decision scope=epic id=one-acceptance-observation created=2026-12-30T16:38:12+00:00 decided_by=operator -->
+### one-acceptance-observation · decision · Use one completed observation per acceptance report
+
+Q2. If inputs change during an acceptance report, is one completed observation sufficient, or should the report detect changes and withhold the result?
+
+Recording this choice authorizes two pushes to the fr branch: append the Q2 decision to the epic journal, then save D2 in the chart after verification. No issue or code changes.
+
+one-observation: Record one completed observation per report (recommended). Use the same result for rows and counts. No extra freshness check; a later report reads again. Keep read failures visible.
+withhold: Record a change check. Withhold results when changing inputs are detected, at the cost of extra reads and possible refusals.
+park: Leave Q2 open without either push.
+
+Operator answer: {"q2":"one-observation"}
