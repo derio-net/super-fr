@@ -92,9 +92,15 @@ rows:
     - spec:2026-12-batch-prerequisite-ancestry#R7
     - spec:2026-12-batch-prerequisite-ancestry#R8
     - spec:2026-12-batch-prerequisite-ancestry#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_isolation_requires.py
+      - super-fr:tests/unit/test_isolation_requires_up.py
+      - super-fr:tests/unit/test_isolation_requires_recovery.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_isolation_requires
+    status: ci
+    notes: phase 1's unit tests and the isolation-requires scenario, run in CI
     verify: candidate
     scenario: tests/scenarios/isolation-requires.sh
 amendments:
