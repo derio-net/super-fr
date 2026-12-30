@@ -56,9 +56,16 @@ rows:
     origin:
     - spec:2026-12-batch-premerge-ops-coverage#R7
     - spec:2026-12-batch-premerge-ops-coverage#R20
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_premerge_refusals.py#test_the_debug_resolve_refuses_an_uncovered_row_and_writes_nothing
+      - super-fr:tests/unit/test_premerge_refusals.py#test_deliver_refuses_a_debug_run_naming_the_followup
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ops_premerge_coverage
+    status: ci
+    notes: A debug run is refused at the debug resolve and at deliver for a row its
+      branch adds or amends with no op or reason. Unit tests and the scenario run in
+      CI.
     scenario: tests/scenarios/ops-premerge-coverage.sh
   - id: premerge-steps-not-prose
     capability: Manual operations
