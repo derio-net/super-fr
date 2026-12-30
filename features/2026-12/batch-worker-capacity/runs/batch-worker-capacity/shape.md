@@ -14,6 +14,8 @@
   packages/fr/src/fr/commands/triage_*.py  # --max-workers; pages and drive status read the record
   packages/fr-dispatch/src/fr_dispatch/
 +   protocols.py RehomeTracker      # optional: does the runner still hold a pending re-home
+-   protocols.py SessionActivity    # background work comes from SessionObserver alone
+  packages/fr-herdr/src/fr_herdr/runner.py  # the classic runner is a SessionObserver; an unread pane has a cause
   packages/fr-claude-cloud/src/fr_claude_cloud/runner.py  # implements it over its mailbox
 + tests/scenarios/drive-limits.sh   # the installed `batch drive` on a disposable scope
 ```
