@@ -23,7 +23,6 @@ merge commit it tested (`_tested_merge`) and must still be in the target's histo
 
 from __future__ import annotations
 
-import re
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -36,7 +35,7 @@ import yaml
 from fr.checkstate import is_superseded
 from fr.config.space import ConfigSpace, config_space, rel
 from fr.git import GitUnavailableError, git_answer
-from fr.run.witness import Witness, parse_witness
+from fr.run.witness import FULL_ID, Witness, parse_witness
 
 if TYPE_CHECKING:
     from fr.triage.model import QueueBlock
@@ -104,8 +103,6 @@ class EnforcementUnread(CiPending):
 TESTED_MERGE_TITLE = "fr-tested-merge"
 """The title of the notice a gate check's job prints, naming the merge commit its run tested
 (`scripts/ci_lane.py record`; R3, R11)."""
-
-_FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
 def _git(repo_root: Path, *args: str) -> str:
@@ -869,9 +866,12 @@ def _is_ancestor(root: Path, a: str, b: str) -> bool:
 def _commit_of(root: Path, sha: str) -> tuple[datetime | None, list[str]]:
     """`(committer date, parents)` of commit *sha*, fetched by sha from origin when this clone
     lacks it (GitHub serves any commit of the repository by sha). One that cannot be fetched
-    is refused."""
+    is refused, and so, before any git call, is a value that is no full object id: git would
+    take it for a refspec or an option."""
     from fr.triage.timestamps import parse_aware
 
+    if not FULL_ID.fullmatch(sha):
+        raise CiEvidenceRefused(f"tests: ci — the merge commit {sha!r} is not a full object id")
     try:
         held = git_answer(root, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
         if not held:
@@ -1246,7 +1246,7 @@ def _notice_of(client: Any, repo: str, name: str, result: dict[str, Any]) -> str
             f"tests: ci — {name}'s check run carries {len(notes)} {TESTED_MERGE_TITLE} notices; "
             "its job prints one, naming the merge commit it tested"
         )
-    if not isinstance(notes[0], str) or not _FULL_SHA.fullmatch(notes[0]):
+    if not isinstance(notes[0], str) or not FULL_ID.fullmatch(notes[0]):
         raise CiEvidenceRefused(
             f"tests: ci — {name}'s {TESTED_MERGE_TITLE} notice is malformed ({notes[0]!r}): it "
             "is the full sha of the merge commit its run tested"

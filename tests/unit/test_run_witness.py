@@ -20,6 +20,7 @@ LOG = "suite.log@0123456789ab"
         LOG,  # a fresh log
         f"{LOG};tree={TREE}",  # a phase's log
         f"{LOG};base={BASE};tree={TREE}",  # schema 2
+        f"{LOG};base=local;tree={TREE}",  # schema 2 with no remote
         f"reused:phase/1:{LOG};base={BASE};tree={TREE}",
         f"reused:phase/2:ci:{HEAD}+{BASE};proof={MERGE}.{DIGEST};tree={TREE}",
         # the two forms of queue-verified delivery
@@ -65,6 +66,15 @@ def test_a_current_base_witness_does_not_rely_on_the_queue() -> None:
         f"{LOG};color=red;tree={TREE}",
         f";base={BASE};tree={TREE}",
         "reused:phase/1",
+        # relying on the queue, whose recheck hands these to git (l-security-r1)
+        f"ci:--prune+{BASE};landing=queue;proof={MERGE}.{DIGEST};tree={TREE}",
+        f"ci:{HEAD}+unknown;landing=queue;proof={MERGE}.{DIGEST};tree={TREE}",
+        f"ci:{HEAD}+{BASE};landing=queue;proof=--prune.{DIGEST};tree={TREE}",
+        f"ci:{HEAD}+{BASE};landing=queue;proof={MERGE[:12]}.{DIGEST};tree={TREE}",
+        f"ci:{HEAD}+{BASE};landing=queue;tree={TREE}",
+        f"{LOG};base=refs/heads/main;landing=queue;tree={TREE}",
+        f"{LOG};landing=queue;tree={TREE}",
+        f"reused:phase/1:{LOG};base=HEAD;landing=queue;tree={TREE}",
     ],
 )
 def test_anything_else_is_no_witness(text: str) -> None:

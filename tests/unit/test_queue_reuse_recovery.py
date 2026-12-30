@@ -21,8 +21,9 @@ from fr.run.evidence import suite
 from fr.run.evidence.ci import ci_tests_witness
 from fr.run.evidence.suite import reuse_tests_witness
 from fr.run.model import RunState, StepRecord, UnitRecord
+from fr.run.proof_recovery import _check
 from fr.run.verdict import Verdict
-from fr.run.witness import parse_witness
+from fr.run.witness import Witness, parse_witness
 
 from tests.unit.test_queue_ci_evidence import BATCH, CHECK_RUN, World, _git, _rule_reads, world
 from tests.unit.test_queue_enforcement import PROTECT
@@ -441,6 +442,72 @@ def test_a_lost_acknowledgements_base_must_stay_in_the_targets_history(tmp_path:
     _git(w.origin, "update-ref", "refs/heads/main", other)
     with pytest.raises(ci.CiEvidenceRefused, match="history"):
         ci.verify_ci(w.root, w.client, expected_base="main", recovery=witness)
+
+
+# ── a recorded value never reaches git unless it is an object id (l-security-r1) ──
+
+HOSTILE = [
+    f"+refs/heads/{BATCH}:refs/heads/main",
+    f"+refs/heads/{BATCH}:refs/remotes/origin/main",
+    f"+refs/heads/{BATCH}:refs/tags/v9",
+    "--prune",
+    "--upload-pack=touch${IFS}PWNED #",
+    "refs/heads/main",
+    "abc1234",
+]
+HOSTILE_IDS = ["to-branch", "to-remote", "to-tag", "prune", "upload-pack", "ref", "short"]
+
+
+def _untouched(w: World) -> tuple[str, bool]:
+    """What a hostile value would change: this clone's refs, and the file its command makes."""
+    return _git(w.root, "for-each-ref"), any(w.root.parent.rglob("PWNED"))
+
+
+@pytest.mark.parametrize("field", ["merge", "base", "tested"])
+@pytest.mark.parametrize("value", HOSTILE, ids=HOSTILE_IDS)
+def test_a_crafted_ci_witness_is_refused_before_git_sees_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    w = world(tmp_path)
+    witness = ci.verify_ci(w.root, w.client, expected_base="main")
+    parsed = parse_witness(witness)
+    assert parsed is not None
+    _git(w.root, "update-ref", "refs/remotes/origin/gone", w.base)  # what --prune would delete
+    old = {"merge": parsed.merge, "base": w.base, "tested": w.head}[field]
+    crafted = witness.replace(old, value)
+    before = _untouched(w)
+    _client_for(monkeypatch, w)
+    assert reuse_tests_witness("deliver", w.root, _state(w, crafted)).witness is None
+    with pytest.raises(ci.CiEvidenceRefused):
+        ci.verify_ci(w.root, w.client, expected_base="main", recovery=crafted)
+    with pytest.raises(ci.CiEvidenceRefused):
+        _check(w.root, _state(w, crafted), crafted, None)
+    assert _untouched(w) == before
+
+
+@pytest.mark.parametrize("value", HOSTILE, ids=HOSTILE_IDS)
+def test_a_crafted_log_witness_is_refused_before_git_sees_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    w = world(tmp_path)
+    crafted = _log(w, value)
+    before = _untouched(w)
+    _client_for(monkeypatch, w)
+    assert reuse_tests_witness("deliver", w.root, _state(w, crafted)).witness is None
+    with pytest.raises(ci.CiEvidenceRefused):
+        _check(w.root, _state(w, crafted), crafted, None)
+    assert _untouched(w) == before
+
+
+@pytest.mark.parametrize("value", HOSTILE, ids=HOSTILE_IDS)
+def test_only_a_full_object_id_is_fetched_as_a_merge_commit(tmp_path: Path, value: str) -> None:
+    w = world(tmp_path)
+    _git(w.root, "update-ref", "refs/remotes/origin/gone", w.base)
+    before = _untouched(w)
+    crafted = Witness("ci", tested=w.head, base=w.base, proof=f"{value}.d", queue=True, tree="t")
+    with pytest.raises(ci.CiEvidenceRefused, match="not a full object id"):
+        ci.base_stands(w.root, crafted, w.base)
+    assert _untouched(w) == before
 
 
 # ── the PR body (P1.T4.S2) ─────────────────────────────────────────────────

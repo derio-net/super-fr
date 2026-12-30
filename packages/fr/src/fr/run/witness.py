@@ -11,16 +11,22 @@ Forms, each field after the first optional and in this order:
 
 `;landing=queue` says the witness relies on the merge queue: its base is the one CI (or the
 log) tested, not the target's tip when it was recorded, and the queue proves the landing.
-A text that does not read back exactly as it was written is no witness.
+A text that does not read back exactly as it was written is no witness. Neither is one that
+relies on the queue and names a tested head, base or merge that is not a full object id: its
+recheck hands them to git, and a run file is text anyone who can push it may write.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
 REUSED_PREFIX = "reused:"
 QUEUE_LANDING = "landing=queue"
+
+FULL_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+"""A full git object id, sha1 or sha256: what a value must be (`fullmatch`) to reach git."""
 
 
 @dataclass(frozen=True)
@@ -90,8 +96,17 @@ def parse_witness(text: str) -> Witness | None:
         if proof:
             return None
         parsed = Witness("log", base=base, log=head, queue=queue, tree=tree)
+    if queue and not _names_objects(parsed):
+        return None
     parsed = replace(parsed, reused_from=unit)
     return parsed if parsed.text() == text else None
+
+
+def _names_objects(witness: Witness) -> bool:
+    ids = [witness.base or ""]
+    if witness.kind == "ci":
+        ids += [witness.tested, witness.merge]
+    return all(FULL_ID.fullmatch(i) for i in ids)
 
 
 def _fields(rest: list[str]) -> tuple[str | None, bool, str, str | None] | None:
