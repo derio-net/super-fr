@@ -64,7 +64,7 @@ The finish line is zero engine imports of commands, not fewer lines per file.
 | S5 | structured-resolve-outcomes | #2359 | | Give flag and record callers structured results, ordered notices, holds and refusals. Keep their distinct terminal output without deriving data from printed lines. |
 | S6 | run-resolution-operation | #2360 | S5 | Let both callers use one resolution operation outside the CLI. Preserve gate order, retry safety and the existing commit boundary: restore a refused record before a commit, never undo a landed commit. |
 | S7 | acceptance-observation | #2361 | | Derive each status or summary from one fold, including contested and retired rows. Keep local evidence, ordering and unavailable states distinct, without carrying live decisions between requests. |
-| S8 | selective-command-loading | | S2 | Use the shared entry checks while loading only what a normal invocation needs. Keep identity and version lightweight, and preserve complete help, completion, generated command references and embedded invocations. |
+| S8 | selective-command-loading | #2362 | S2 | Use the shared entry checks while loading only what a normal invocation needs. Keep identity and version lightweight, and preserve complete help, completion, generated command references and embedded invocations. |
 
 ## Open questions
 | ID | Question | Blocks |
