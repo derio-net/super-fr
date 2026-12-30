@@ -800,3 +800,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2343.
 ### p2-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2344] · resolves p2-r6: At phone width the Next up tags break in the middle and split their borders (phase 2)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2344.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved-2 created=2026-12-30T05:08:13+00:00 state=open resolves=l-docs-accuracy-r7 tracked_by=https://github.com/derio-net/super-fr/issues/2345 -->
+### l-docs-accuracy-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2345] · resolves l-docs-accuracy-r7: fr-audit SKILL.md:97-99 says unnamed sections are appended before the fragments and waves live on History/Origins; the code appends after all entries and sends waves to Overview
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2345.
