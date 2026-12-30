@@ -78,9 +78,16 @@ rows:
     - spec:2026-12-batch-epic-relationships#R9
     - spec:2026-12-batch-epic-relationships#R10
     - spec:2026-12-batch-epic-relationships#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_index.py#test_a_chart_without_relationships_keeps_its_bytes
+      - super-fr:tests/unit/test_epic_index.py#test_a_disclosed_row_names_issues_reason_and_whether_it_binds
+      - super-fr:tests/unit/test_epic_publish.py#test_a_changed_related_issue_leaves_the_index_behind_not_drifted
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_epic_links
+    status: ci
+    notes: 'Unit and scenario tests run in CI''s full suite on PR #2338; the installed
+      candidate walked the scenario.'
     verify: candidate
     scenario: tests/scenarios/epic-links.sh
   - id: epic-parent-only-publication
