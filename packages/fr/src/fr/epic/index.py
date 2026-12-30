@@ -378,22 +378,28 @@ def check_index(
     current = find_index(text, slug)
     if current is None:
         return f"missing index for {slug}"
-    if closed and _drift(current.body, slug, checkout, authoritative):
+    if closed and _drift(current, slug, checkout, authoritative):
         return (
             "the index differs from the chart of this closed epic, and fr publishes no closed "
             "epic again; compare them yourself:\n" + _diff(checkout, _lf(current.body))
         )
-    return _drift(current.body, slug, checkout, authoritative)
+    return _drift(current, slug, checkout, authoritative)
 
 
-def _drift(body: str, slug: str, checkout: str, authoritative: str | None) -> str | None:
-    actual = _lf(body)
+def _drift(current: ParsedBlock, slug: str, checkout: str, authoritative: str | None) -> str | None:
+    actual = _lf(current.body)
     if actual == checkout or (authoritative is not None and actual == authoritative):
         return None
+    related = (
+        ", a chart it names changed an issue number or lost the child a row names"
+        if current.data.links
+        else ""
+    )
     return (
         "reconcile the changed epic index before publishing. It matches no saved version of "
         "this chart: edited outside fr, never committed here, published by another fr "
-        "version, or its link changed (chart moved, repository or default branch renamed). "
+        "version, or its link changed (chart moved, repository or default branch renamed)"
+        f"{related}. "
         "Move wanted edits into the chart, then replace the block with "
         f"`fr epic render {slug}`:\n" + _diff(checkout, actual)
     )
@@ -411,7 +417,7 @@ def patch_index(
         return text + separator + checkout
     if _lf(current.body) == checkout:
         return text
-    drift = _drift(current.body, slug, checkout, authoritative)
+    drift = _drift(current, slug, checkout, authoritative)
     if drift:
         raise IndexBlockError(drift)
     return text[: current.start] + checkout + text[current.start + len(current.body) :]

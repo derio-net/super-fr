@@ -381,7 +381,10 @@ fr renders each version with the numbers the block itself shows, as long as each
 chart still holds them, or the child had no issue yet. `check` then reports `index-behind`,
 saying that the index holds an older issue number of a related chart, and `publish`
 refreshes it. A number in the block that the target chart does not hold is an edit, and
-drift.
+drift. Under quiet, fr fetches `fr` first and reads the other charts there; under `repo`,
+it reads them in your checkout, and refuses to write an index while a chart whose numbers it
+shows has changes that are not committed. A closed epic whose index is behind only gets a
+note: fr publishes no closed epic again.
 
 **Drift.** Any other block is refused, and `--yes` does not override that. The
 likely causes are:
@@ -392,6 +395,7 @@ likely causes are:
 - The link in the block changed: the chart's file moved, or someone renamed the repository
   or its default branch.
 - Another fr version rendered it differently.
+- A chart it names changed an issue number the block shows, or lost the child a row names.
 
 To recover:
 

@@ -359,3 +359,10 @@ def test_an_empty_links_list_is_refused_in_a_block_and_kept_in_facts() -> None:
     ]  # fmt: skip
     parsed = find_index(_encoded(json.dumps(_links(*legal))))
     assert parsed and len(parsed.data.links) == 6
+
+
+def test_drift_names_a_related_chart_only_when_the_index_has_links() -> None:
+    plain, linked = render(), _disclosed()
+    cause = "a chart it names changed"
+    assert cause not in (check_index(plain.replace("One.", "Edited."), "demo", plain) or "")
+    assert cause in (check_index(linked.replace("One.", "Edited."), "demo", linked) or "")
