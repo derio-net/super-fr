@@ -255,6 +255,10 @@ def test_a_script_that_prints_a_heredoc_from_a_function_and_exits_is_print_only(
         PRINTS.replace("instructions\n", "instructions\n. ./lib.sh\n"),
         PRINTS.replace("instructions\n", "instructions\nsource ./lib.sh\n"),
         PRINTS.replace("EOF2\n}", "}"),  # an unclosed heredoc: unbalanced
+        # p1-r8: a test that is not a terminal question checks something
+        '#!/bin/sh\n[ "$(grep -c foo out.log)" -gt 0 ] || { echo FAIL; exit 1; }\necho ok\n',
+        "#!/bin/sh\ntest -x ./bin/fr || { echo 'no fr'; exit 1; }\n",
+        "#!/bin/bash\n[[ -s out.log ]] && echo ok\n",
         "#!/bin/sh\necho 'unclosed\n",
         "",
     ],

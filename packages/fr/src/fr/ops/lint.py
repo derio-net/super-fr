@@ -287,10 +287,12 @@ def print_only(command: str) -> bool:
     return any(w in PRINT_ONLY or _ASSIGNMENT.match(w) for w in map(_word, words))
 
 
-SCRIPT_QUIET = PRINT_ONLY | frozenset({"read", "test", "[", "[[", "local", "return", "shift"})
+SCRIPT_QUIET = PRINT_ONLY | frozenset({"read", "local", "return", "shift"})
 """First words a whole script may use and still only print (spec
 2026-12-batch-premerge-ops-coverage R25): the printing builtins, and the terminal questions
-around them (`[ -t 0 ]`, `read -r -p …`), which change no state outside the script."""
+around them (`read -r -p …`), which change no state outside the script."""
+_TESTS = frozenset({"test", "[", "[["})
+"""A test checks something, unless it only asks whether a terminal is there (`[ -t 0 ]`)."""
 
 
 def script_print_only(text: str) -> bool:
@@ -311,6 +313,8 @@ def script_print_only(text: str) -> bool:
     }
 
     def quiet(word: str, nxt: str | None) -> bool:
+        if word in _TESTS:
+            return nxt == "-t"  # p1-r8: any other test checks something
         return word in SCRIPT_QUIET or word in functions or word == "function"
 
     if _acts(text, quiet):
