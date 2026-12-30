@@ -58,7 +58,7 @@ The finish line is zero engine imports of commands, not fewer lines per file.
 | ID | Slug | Issue | Needs | Builds |
 |----|------|-------|-------|--------|
 | S1 | engine-boundary-checks | #1724 | | Catch new reverse imports and show how a protected operation reached CLI code, including indirect and dynamic loading on exercised paths. Distinguish existing exceptions from regressions. |
-| S2 | command-entry-policy | | | Give repository lookup and entry checks a home below the CLI. Keep identity checks before migration, read-only exemptions intact and failures visible without an engine calling a command. |
+| S2 | command-entry-policy | #2356 | | Give repository lookup and entry checks a home below the CLI. Keep identity checks before migration, read-only exemptions intact and failures visible without an engine calling a command. |
 | S3 | publication-context | | | Let configuration, placement and change fragments find the remote and the right approval journal without loading push or run commands. Keep each caller's authority and refusal rules. |
 | S4 | isolation-target-selection | | | Let start, adoption and isolation select a backend without private command helpers. Preserve external detection, creation defaults, recorded modes and the difference between reuse and resume. |
 | S5 | structured-resolve-outcomes | | | Give flag and record callers structured results, ordered notices, holds and refusals. Keep their distinct terminal output without deriving data from printed lines. |
