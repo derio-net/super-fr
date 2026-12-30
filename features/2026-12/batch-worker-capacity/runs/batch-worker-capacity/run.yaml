@@ -749,6 +749,8 @@ steps:
                 pr: https://github.com/derio-net/super-fr/pull/2363
           harness: omp
           session: 702803c9-292c-43c2-9683-258c5120c431
+          returned: '2026-12-30T19:37:05+00:00'
+          outcome: abandoned
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
