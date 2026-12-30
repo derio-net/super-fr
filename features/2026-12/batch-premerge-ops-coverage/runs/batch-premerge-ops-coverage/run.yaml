@@ -849,7 +849,7 @@ steps:
             code_tree: a65ac41aefcef28b2cfc6550713eee988bb50080d81e439283989a06fd43dd39
             changes: []
             predecessor: ccdd25eb468c8d6ffec2b58173113d50ac19f92992f73d05d24638f6edacc573
-            revision: cde0519be664766b1e2cd2de3595763ce8119b15fb76b06bc95bcb3916a4532c
+            revision: 5c3f238e58dedd5e3d44955866e2355bf2cc3b8385e3600ccedea0998008ede8
             transitions:
             - predecessor: c224966453463043a10c2b64ee083fd1f06ad6afd55a43c9ece0d0c1dc3781d3
               event: claim
@@ -881,6 +881,25 @@ steps:
                 findings: p3-r16
                 opened: '2026-12-30T19:59:40.336320+00:00'
                 session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+            - predecessor: cde0519be664766b1e2cd2de3595763ce8119b15fb76b06bc95bcb3916a4532c
+              event: fix-checked
+              results:
+                round: '3'
+                checker: Phase3Checker3
+                answers: p3-r16=fixed
+                raised: p3-r17:in
+            - predecessor: cde0519be664766b1e2cd2de3595763ce8119b15fb76b06bc95bcb3916a4532c
+              event: fix-check
+              results:
+                round: '4'
+                from: a366fc83d9093354d48d44807ec4449919b78ad5
+                to: 362322d0cb3b361f1ab75e50e11e1253823ab5b2
+                tree: 7f70969b041a79284850151990892328700615d60f456b24eb281a66743d7d9b
+                findings: p3-r17
+                opened: '2026-12-30T21:53:44.747037+00:00'
+                session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+                request: review-rounds-feat-batch-premerge-ops-coverage-2d24b2f933b5
+                allowed: One more round
             journaled: 139
           agent: Phase3Reviewer2
           harness: omp
