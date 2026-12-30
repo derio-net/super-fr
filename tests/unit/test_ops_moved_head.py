@@ -159,6 +159,26 @@ def _drop_the_bad_part(rig: Rig, files: dict[str, str]) -> str:
     return rig.push()
 
 
+def _keep_the_resolution(rig: Rig, why: str) -> None:
+    """Run the commands *why* prints for a hand merge that a replay would drop, as printed."""
+    end = 'chore(ops): the evidence of this branch"'
+    script = why[why.index("  git -C ") : why.index(end) + len(end)]
+    if subprocess.run(["bash", "-c", script], capture_output=True, check=False).returncode:
+        _resolve(rig, "--ours")
+        git(rig.ops, "commit", "-q", "--no-edit")
+        assert subprocess.run(["bash", "-c", script], check=False).returncode == 0
+
+
+def _merge_by_hand(rig: Rig, files: dict[str, str]) -> None:
+    """The PR gains *files* and a change of the row, and the merge the gate then prints is
+    resolved by hand; the gate is not run again."""
+    commit(rig.ws, {**files, **_touch_the_row(rig)}, "feat: more")
+    rig.push()
+    assert _printed(rig.recut(), "merge") != 0
+    _resolve(rig, "--ours")
+    git(rig.ops, "commit", "-q", "--no-edit")
+
+
 def _own(rig: Rig, head: str) -> list[str]:
     return git(rig.ops, "log", "--format=%s", f"{head}..HEAD").splitlines()
 
@@ -255,12 +275,77 @@ def test_a_replay_never_loses_what_a_hand_merge_resolved(rig: Rig) -> None:
     git(rig.ws, "reset", "-q", "--hard", "HEAD~2")
     commit(rig.ws, {"app.txt": "3\n"}, "feat: rewritten")
     head = rig.push()
-    why = rig.recut()
-    script = why[why.index("  git -C ") :].split('chore(ops): the evidence of this branch"')[0]
-    script += 'chore(ops): the evidence of this branch"'
-    if subprocess.run(["bash", "-c", script], capture_output=True, check=False).returncode:
-        _resolve(rig, "--ours")
-        git(rig.ops, "commit", "-q", "--no-edit")
-        assert subprocess.run(["bash", "-c", script], check=False).returncode == 0
+    _keep_the_resolution(rig, rig.recut())
     assert not (rig.ops / "bad.py").exists() and rig.walks()
+    rig.passes_with_a_new_proof(head)
+
+
+def test_a_head_merged_by_hand_and_then_rewritten_leaves_no_dropped_code(rig: Rig) -> None:
+    """p2-r18: the merged head was asked for and never became the cut. A commit of the ops
+    branch's own that touches a product file is kept."""
+    commit(rig.ops, {"README.md": "an op wrote this\n"}, "chore: what an op changed")
+    _merge_by_hand(rig, {"app.txt": "2\n", "extra.py": "dropped later\n"})
+    git(rig.ws, "rm", "-q", "extra.py")
+    git(rig.ws, "commit", "-q", "--amend", "--no-edit")
+    head = rig.push()
+    _keep_the_resolution(rig, rig.recut())
+    assert not (rig.ops / "extra.py").exists() and rig.walks()
+    assert (rig.ops / "README.md").read_text() == "an op wrote this\n"
+    rig.passes_with_a_new_proof(head)
+    assert not (rig.ops / "extra.py").exists()
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_every_head_asked_for_since_the_cut_is_the_prs(rig: Rig) -> None:
+    """p2-r18: two heads merged by hand before a run took either, both dropped since."""
+    _merge_by_hand(rig, {"app.txt": "2\n", "extra.py": "dropped later\n"})
+    git(rig.ws, "rm", "-q", "extra.py")
+    (rig.ws / "extra2.py").write_text("dropped later too\n")
+    git(rig.ws, "add", "extra2.py")
+    git(rig.ws, "commit", "-q", "--amend", "--no-edit")
+    second = rig.push()
+    assert "was cut from" in rig.refused()
+    begun = ["git", "-C", str(rig.ops), "merge", "-q", "--no-edit", second]
+    assert subprocess.run(begun, capture_output=True, check=False).returncode != 0
+    _resolve(rig, "--ours")
+    git(rig.ops, "commit", "-q", "--no-edit")
+    assert (rig.ops / "extra.py").exists() and (rig.ops / "extra2.py").exists()
+    git(rig.ws, "rm", "-q", "extra2.py")
+    git(rig.ws, "commit", "-q", "--amend", "--no-edit")
+    head = rig.push()
+    _keep_the_resolution(rig, rig.recut())
+    assert not list(rig.ops.glob("extra*.py")) and rig.walks()
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_head_asked_for_that_is_no_longer_here_refuses(rig: Rig) -> None:
+    """What such a head held cannot be told, so nothing in the workspace is taken for evidence."""
+    import json
+
+    from fr.ops.gate import gate_state_path
+
+    path = gate_state_path(rig.primary, "r1")
+    path.write_text(json.dumps({**json.loads(path.read_text()), "asked": ["d" * 40]}))
+    commit(rig.ws, {"app.txt": "2\n"}, "feat: more")
+    head = rig.push()
+    why = rig.recut()
+    assert "d" * 12 in why, why
+    for verb in ("branch", "reset"):
+        assert _printed(why, verb) == 0
+    rig.passes_with_a_new_proof(head)
+
+
+@pytest.mark.scenario  # each builds the PR and its workspace anew
+def test_a_hand_merge_with_no_recorded_cut_is_not_taken(rig: Rig) -> None:
+    """The asked head alone tells nothing of what the workspace held before it."""
+    from fr.ops.gate import gate_state_path
+
+    head = _drop_the_bad_part(rig, {"app.txt": "2\n"})
+    gate_state_path(rig.primary, "r1").unlink()
+    git(rig.ops, "merge", "-q", "--no-edit", head)
+    assert "was cut from unknown" in rig.refused()
+    why = rig.recut()
+    for verb in ("branch", "reset"):
+        assert _printed(why, verb) == 0
     rig.passes_with_a_new_proof(head)

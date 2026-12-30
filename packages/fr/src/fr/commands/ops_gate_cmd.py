@@ -160,29 +160,44 @@ class OpsWorkspace:
         git(["fetch", "--quiet", "origin"], self.path)  # objects only, as merge_commit
         return git_ok(["merge-base", "--is-ancestor", sha, "HEAD"], self.path)
 
-    def follows(self, head: str, cut: str) -> bool:
+    def here(self, shas: Sequence[str]) -> bool:
+        from fr.ops.gate import SHA_RE
         from fr.triage.gitseam import git_ok
 
-        return git_ok(["merge-base", "--is-ancestor", cut, head], self.path)
+        return all(
+            SHA_RE.match(s) and git_ok(["cat-file", "-e", f"{s}^{{commit}}"], self.path)
+            for s in shas
+        )
 
-    def holds(self, head: str, cut: str | None) -> bool:
+    def follows(self, head: str, earlier: Sequence[str]) -> bool:
+        from fr.triage.gitseam import git_ok
+
+        return all(git_ok(["merge-base", "--is-ancestor", e, head], self.path) for e in earlier)
+
+    def replay_bound(self, head: str, earlier: Sequence[str]) -> str:
+        return self._tree.replay_bound(head, earlier)
+
+    def holds(self, head: str, earlier: Sequence[str]) -> bool:
         from fr.triage.gitseam import git
 
         if self.branch() == "HEAD":  # detached: a rebase is half-way
             return False
         if self.head() == head:
             return True
-        if cut is None or not self.is_ancestor(head):
+        if not earlier or not self.here(earlier) or not self.is_ancestor(head):
             return False
 
         def beyond(*args: str) -> set[str]:
             return set(git(["rev-list", *args, f"^{head}"], self.path).split())
 
-        if beyond("HEAD") & beyond(cut):
+        if beyond("HEAD") & beyond(*earlier):
             return False
-        # a plain rebase copied the old commits: `=` marks one whose patch *cut* has too
-        marked = beyond("--cherry-mark", "--right-only", "--no-merges", f"{cut}...HEAD")
-        return not any(line.startswith("=") for line in marked)
+        # a plain rebase copied the old commits: `=` marks one whose patch an earlier head has too
+        return not any(
+            line.startswith("=")
+            for e in earlier
+            for line in beyond("--cherry-mark", "--right-only", "--no-merges", f"{e}...HEAD")
+        )
 
     def in_default(self, sha: str, default: str) -> bool:
         from fr.ops.gate import SHA_RE

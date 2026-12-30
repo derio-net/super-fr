@@ -216,16 +216,25 @@ class OpsTree(Protocol):
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
         ...
 
-    def follows(self, head: str, cut: str) -> bool:
-        """Whether PR head *head* only added to *cut* (which is its ancestor): false once the
-        PR's branch was rewritten."""
+    def here(self, shas: Sequence[str]) -> bool:
+        """Whether each of *shas* is a commit this repository still has."""
         ...
 
-    def holds(self, head: str, cut: str | None) -> bool:
-        """Whether the ops branch is PR head *head* and nothing else but its own commits since
-        *cut*, the head it was cut from: none of the PR's earlier commits, nor a copy of one,
-        that *head* no longer has. With no *cut* only *head* itself is that. False while a merge
-        or a rebase is unfinished."""
+    def follows(self, head: str, earlier: Sequence[str]) -> bool:
+        """Whether PR head *head* only added to its *earlier* heads (each is its ancestor): false
+        once the PR's branch was rewritten."""
+        ...
+
+    def replay_bound(self, head: str, earlier: Sequence[str]) -> str:
+        """The commit to give `rebase_onto` as the upstream of a replay onto *head* that leaves
+        out the commits of every one of the *earlier* heads."""
+        ...
+
+    def holds(self, head: str, earlier: Sequence[str]) -> bool:
+        """Whether the ops branch is PR head *head* and nothing else but its own commits: none of
+        the PR's *earlier* heads' commits, nor a copy of one, that *head* no longer has. With no
+        earlier head, or one that is not here, only *head* itself is that. False while a merge or
+        a rebase is unfinished."""
         ...
 
     def in_default(self, sha: str, default: str) -> bool:
@@ -395,6 +404,10 @@ class GateState(Protocol):
 
     def set_cut(self, sha: str) -> None: ...
 
+    def asked(self) -> list[str]: ...
+
+    def add_asked(self, sha: str) -> None: ...
+
     def pushed(self) -> str | None: ...
 
     def set_pushed(self, sha: str) -> None: ...
@@ -468,7 +481,18 @@ class HostGateState:
         return str(cut) if cut is not None else None
 
     def set_cut(self, sha: str) -> None:
-        self._write({**self._data(), "cut": sha})
+        """Record the cut; the heads asked for until now are settled by it (`asked`)."""
+        self._write({**{k: v for k, v in self._data().items() if k != "asked"}, "cut": sha})
+
+    def asked(self) -> list[str]:
+        """The PR heads stage 1 asked the ops workspace to be brought to since the cut, oldest
+        first: any of them may have been merged there by hand (review p2-r18)."""
+        raw = self._data().get("asked")
+        return [str(s) for s in raw] if isinstance(raw, list) else []
+
+    def add_asked(self, sha: str) -> None:
+        if sha not in (asked := self.asked()):
+            self._write({**self._data(), "asked": [*asked, sha]})
 
     def pushed(self) -> str | None:
         """The ops branch's sha fr last pushed: the lease of the next push."""
@@ -1646,7 +1670,9 @@ def stage_1(gate: Gate) -> None:
         base = head
     reused = gate.host.workspace(t.ops_branch)
     cut = gate.state.cut()
-    if reused is not None and not merged and cut != head and reused.holds(head, cut):
+    if not merged and cut != head:  # before it is acted on or named in a refusal (p2-r18)
+        gate.state.add_asked(head)
+    if reused is not None and not merged and cut != head and reused.holds(head, _earlier(gate)):
         gate.state.set_cut(head)  # brought to it by hand, as `_hold_head` asked
         cut = head
     if reused is not None and not merged and cut != head:  # p4-r5: exactly the PR head
@@ -1701,6 +1727,14 @@ def stage_1(gate: Gate) -> None:
     gate.finish(gate.tree(), 1, f"head: {head}\npre-merge ops closed on {t.ops_branch}", head=head)
 
 
+def _earlier(gate: Gate) -> list[str]:
+    """The heads the PR is known to have had: the one the ops workspace was cut from and each
+    one asked for since. Every commit of theirs is the PR's, never evidence. None when the cut is
+    not recorded: what else the workspace may hold is then unknown."""
+    cut = gate.state.cut() or gate.state.head()
+    return list(dict.fromkeys([cut, *gate.state.asked()])) if cut else []
+
+
 def _hold_head(gate: Gate, tree: OpsTree, head: str) -> None:
     """Make sure the ops workspace is PR head *head* and its own evidence commits, before it is
     recorded as cut from it: a proof made there is bound to the merge base with the feature's
@@ -1710,21 +1744,25 @@ def _hold_head(gate: Gate, tree: OpsTree, head: str) -> None:
     commands to run by hand. Nothing is pushed, and no evidence commit is lost."""
     from fr.triage.gitseam import HandMergeError
 
-    cut = gate.state.cut() or gate.state.head()
-    if tree.holds(head, cut):
+    earlier = _earlier(gate)
+    if tree.holds(head, earlier):
         return
     t = gate.target
     at = f"git -C {shlex.quote(str(tree.path))}"
-    if cut is None and tree.follows(head, tree.head()):
-        cut = tree.head()  # it has no commit of its own
-    if cut is None:
-        raise _set_aside(gate, tree, head, "which head it was cut from is not recorded")
-    adds = tree.follows(head, cut)
+    if gone := [e for e in earlier if not tree.here([e])]:
+        named = ", ".join(e[:12] for e in gone)
+        raise _set_aside(gate, tree, head, f"the PR's earlier head {named} is no longer here")
+    if not earlier:
+        earlier = [tree.head()]  # no commit of its own, if the PR's head follows it
+        if not tree.follows(head, earlier):
+            raise _set_aside(gate, tree, head, "which head it was cut from is not recorded")
+    adds = tree.follows(head, earlier)
+    bound = "" if adds else tree.replay_bound(head, earlier)
     try:
         if adds:
             tree.merge_commit(head, f"chore(ops): bring {t.ops_branch} to PR #{t.pr}'s head")
         else:
-            tree.rebase_onto(head, cut)
+            tree.rebase_onto(head, bound)
     except HandMergeError as exc:
         raise StageFailed(
             f"PR #{t.pr} was rewritten and the evidence commits of {t.ops_branch} cannot be "
@@ -1735,7 +1773,7 @@ def _hold_head(gate: Gate, tree: OpsTree, head: str) -> None:
         by_hand = (
             f"`{at} merge --no-edit {head}`, resolve and commit any conflict"
             if adds
-            else f"`{at} rebase --reapply-cherry-picks --no-rebase-merges --onto={head} {cut}`, "
+            else f"`{at} rebase --reapply-cherry-picks --no-rebase-merges --onto={head} {bound}`, "
             "resolve any conflict and continue the rebase to its end"
         )
         raise StageFailed(
@@ -1745,7 +1783,7 @@ def _hold_head(gate: Gate, tree: OpsTree, head: str) -> None:
             f"there, {by_hand}, then `fr ops gate {t.rerun}`",
             code=2,
         ) from exc
-    if not tree.holds(head, cut):
+    if not tree.holds(head, earlier):
         raise _set_aside(gate, tree, head, "it still has commits of the PR that the head dropped")
 
 

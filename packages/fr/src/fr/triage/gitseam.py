@@ -1820,11 +1820,7 @@ class Worktree:
             return git(["rev-parse", "--verify", "--end-of-options", spec], self.path).strip()
 
         base, cut = commit(new_base), commit(upstream)
-        bound = git(
-            ["-c", "user.name=fr", "-c", "user.email=fr@example.invalid", "commit-tree",
-             "-p", cut, "-p", base, "-m", "fr: the bound of a replay", f"{base}^{{tree}}"],
-            self.path,
-        ).strip()  # fmt: skip
+        bound = self.replay_bound(base, [cut])
         self._refuse_hand_merges(bound, base)
         argv = ["rebase", "--reapply-cherry-picks", "--no-rebase-merges", f"--onto={base}",
                 "--end-of-options", bound]  # fmt: skip
@@ -1832,6 +1828,17 @@ class Worktree:
             return
         git_ok(["rebase", "--abort"], self.path)
         raise GitError(f"`git rebase --onto {new_base} {upstream}` failed in {self.path}")
+
+    def replay_bound(self, new_base: str, upstreams: Sequence[str]) -> str:
+        """A commit whose history is that of *new_base* and of every one of *upstreams*, with
+        *new_base*'s files: the one bound `git rebase` takes for a replay onto *new_base* of
+        what none of them holds."""
+        parents = [a for sha in (*upstreams, new_base) for a in ("-p", sha)]
+        return git(
+            ["-c", "user.name=fr", "-c", "user.email=fr@example.invalid", "commit-tree",
+             *parents, "-m", "fr: the bound of a replay", f"{new_base}^{{tree}}"],
+            self.path,
+        ).strip()  # fmt: skip
 
     def _refuse_hand_merges(self, bound: str, base: str) -> None:
         """Refuse a merge commit in `bound..HEAD` whose files differ from what git merges by

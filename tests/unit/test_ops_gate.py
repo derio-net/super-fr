@@ -254,10 +254,13 @@ class FakeTree:
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
 
-    def follows(self, head: str, cut: str) -> bool:
+    def here(self, shas: Sequence[str]) -> bool:
+        return True
+
+    def follows(self, head: str, earlier: Sequence[str]) -> bool:
         return True  # `test_ops_moved_head` rewrites a PR's branch, with real git
 
-    def holds(self, head: str, cut: str | None) -> bool:
+    def holds(self, head: str, earlier: Sequence[str]) -> bool:
         return self.head_sha == head
 
     def in_default(self, sha: str, default: str) -> bool:
@@ -1901,6 +1904,17 @@ def test_the_host_state_keeps_reopened_ops_and_the_entries_before_them(ops_root:
     assert state.reopened() == (frozenset({"post", "new"}), frozenset({"e1", "e2"}))
     state.clear_reopened()
     assert state.reopened() == (frozenset(), frozenset())
+
+
+def test_the_heads_asked_for_are_kept_until_a_cut_is_recorded(ops_root: Path) -> None:
+    state = _host(ops_root)
+    state.set_cut(HEAD)
+    assert state.asked() == []  # a file written before the key
+    for sha in (TIP, "b" * 40, TIP):
+        state.add_asked(sha)
+    assert state.asked() == [TIP, "b" * 40] and state.cut() == HEAD
+    state.set_cut(TIP)
+    assert state.asked() == [] and state.cut() == TIP
 
 
 def test_forget_drops_the_stages_from_n_and_keeps_the_rest(ops_root: Path) -> None:
