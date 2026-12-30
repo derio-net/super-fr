@@ -244,3 +244,23 @@ def test_the_replay_ends_a_waived_wait_at_the_waiver() -> None:
     now = datetime.fromisoformat("2026-12-31T00:00:00+00:00")
     met = _dependency_met(b, a, [a, b], world, None, None, now)  # type: ignore[arg-type]
     assert met == datetime.fromisoformat("2026-12-30T10:00:00+00:00")
+
+
+def test_a_proposed_batch_whose_branch_is_on_origin_is_held_not_refused(tmp_path: Path) -> None:
+    """p2a-r4: the driver holds a proposed batch whose branch someone already pushed (a dispatch
+    would refuse it, ending the pass); the way on adopts or cancels, and deletes nothing."""
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-a")
+    git(o.dev, "switch", "-q", "-c", "feat/batch-b", "main")
+    git(o.dev, "push", "-q", "origin", "feat/batch-b")
+    forge = Forge()
+    forge.merged(REPO, 1, landing)
+    world = facts((REPO, 1, "a"), open_=(2,))
+    proof = proof_of(batch("b", 2, after=["a"]), [merged("a", 1)], world, forge, {REPO: o})
+    hold = proof.hold
+    assert hold is not None and hold_text(hold).startswith("its start is not proven (branch-taken)")
+    assert hold.kind == "branch-taken" and hold.found == "feat/batch-b is already on origin"
+    text = hold.recovery
+    assert "fr triage batch adopt b --tab <tab> --branch feat/batch-b" in text
+    assert "fr triage batch cancel b" in text
+    assert "push" not in text and "delete" not in text and "branch -D" not in text

@@ -20,6 +20,7 @@ import re
 import shlex
 import subprocess
 import sys
+from datetime import UTC, datetime
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -193,11 +194,13 @@ class World:
             git(self.dev, "push", "-q", "origin", f"HEAD:refs/heads/pending-{bid}")
             git(self.dev, "reset", "-q", "--hard", "HEAD~1")
         self.issues[n] = "closed"
+        # after its batch's dispatch, which a pass of this scenario stamps with the clock
+        opened = max("2026-12-29T11:00:00Z", datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
         self.prs.append(PullRequest(repo=REPO, number=n, title=bid, state="MERGED",
                                     is_draft=False, url=f"https://github.com/{REPO}/pull/{n}",
                                     head_ref=branch, head_oid=head, author="operator",
                                     cross_repo=False, labels=list(labels),
-                                    created_at="2026-12-29T11:00:00Z"))  # fmt: skip
+                                    created_at=opened))  # fmt: skip
         self.forge.add_pr(REPO, n, state="MERGED", merge_commit=landing, head_ref=branch,
                           labels=list(labels))  # fmt: skip
         self.save()
@@ -303,6 +306,12 @@ def chain_and_fan_in(order: tuple[str, str]) -> None:
     counts = {bid: w.launches(bid) for bid in "cdeu"}
     if counts != {"c": 1, "d": 1, "e": 0, "u": 1}:
         fail(f"launches {counts} after both landed: {got}")
+    w.land("u", 6)  # a slot frees, so the in-flight cap does not hold e
+    w.expected["e"] = [w.land("c", 3)]  # the chain's second link: c lands, e starts from it
+    got = w.drive()
+    expect(got, "e", "dispatched")
+    if w.launches("e") != 1:
+        fail(f"e launched {w.launches('e')} times once c landed: {got}")
 
 
 def squash() -> None:

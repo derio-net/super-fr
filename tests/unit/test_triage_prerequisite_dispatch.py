@@ -10,6 +10,7 @@ branch is made, and a hold at any point starts nothing and claims nothing.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -428,3 +429,38 @@ def test_hand_dispatch_asks_the_rule_the_pass_asks(world: Any, case: str) -> Non
     }[case]
     assert why in flat, out
     assert runner.dispatched == [] and git(o.clone, "branch", "--list", BRANCH) == ""
+
+
+def test_a_cancelled_batchs_stale_branch_on_origin_follows_its_steps_to_a_launch(
+    world: Any,
+) -> None:
+    """p2a-r4: a cancelled batch whose old branch is on origin alone and lacks the landing:
+    dispatch holds it with steps; followed as printed, the next dispatch launches it."""
+    state, o, client, runner = world
+    text = (state / "judgements.yaml").read_text()
+    text = text.replace(
+        "    after: [pre]\n",
+        "    after: [pre]\n    events:\n"
+        '      - {kind: dispatch, at: "2026-12-29T09:00:00Z", runner: fake, handle: h0,'
+        f" branch: {BRANCH}}}\n"
+        '      - {kind: cancel, at: "2026-12-29T09:30:00Z", reason: dropped}\n',
+    )
+    (state / "judgements.yaml").write_text(text)
+    git(o.dev, "switch", "-q", "-c", BRANCH, "main")
+    commit(o.dev, "old-work")
+    git(o.dev, "push", "-q", "origin", BRANCH)
+    git(o.dev, "switch", "-q", "main")
+    _land(o, client)
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 2, out
+    flat = _flat(out)
+    assert "(stale-start)" in flat and runner.dispatched == []
+    steps = flat.split("To recover: ", 1)[1]
+    assert "push" not in steps and "branch -D" not in steps and "--force" not in steps
+    for line in re.findall(r"`([^`]+)`", steps):
+        if line.startswith("fr ") or line.endswith("commit --no-edit"):
+            continue
+        subprocess.run(line, shell=True, check=True, capture_output=True)
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 0, out
+    assert len(runner.dispatched) == 1
