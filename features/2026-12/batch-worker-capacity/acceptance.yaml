@@ -106,3 +106,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_driver_cap.py#test_the_executor_counts_the_plans_sets_not_the_live_stages
     why: super-fr#2352 replaced this test with the limits it now checks
+  - row: driver-cap-one-rule
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_cap.py#test_the_executor_counts_the_plans_occupants_not_the_live_stages
+    why: super-fr#2352 replaced this test with the limits it now checks
