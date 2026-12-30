@@ -176,6 +176,49 @@ steps:
           session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
           returned: '2026-12-30T12:42:43+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-30T12:42:53+00:00'
+          ticket:
+            id: 99e3b064dd8058198314c8591cd123e54a08004d3cb9d0b39ca434ef24598b0c
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-prerequisite-ancestry
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-prerequisite-ancestry
+            effect: agent
+            inputs:
+              spec: 84458efaaecda17934fc4941578805451fb79c3389fa1afa9e148965bdb68481
+            product_head: c30b4bf57bb2da2777fc75da1e68f03caa66b195
+            code_tree: 757a92483c5d6e72d403e1f90ef4be1b834d2660231a1e7ee37d55c57806d89f
+            changes: []
+            predecessor: 881cf1a0003a1829914c5ba9fba98f1652dbbcdbf28394dbd457b6587d3e4b3a
+            revision: f4411617d248203c7aca9b1ff5ef92a38fe768caf536081c19dd96b2db7005eb
+            transitions: []
+          harness: omp
+          session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
   plan-review:
     state: pending
   implement:
