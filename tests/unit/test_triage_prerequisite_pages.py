@@ -416,3 +416,33 @@ def test_the_backlog_command_prints_the_edit_with_its_own_options(
     assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(
         state / "backlog.html"
     )
+
+
+# ------------------------------------------- a card the page could not check (p2-r24)
+
+OWED = "its post-merge ops are owed: gate:ops-post not passed"
+
+
+@pytest.mark.parametrize("clone", ["none", "no-origin-head"])
+def test_the_card_and_next_up_agree_on_a_batch_the_page_could_not_check(
+    tmp_path: Path, clone: str
+) -> None:
+    """p2-r24: the driver's answer says `pre` owes its ops; the page has no clone of the repo,
+    or one with no `origin/HEAD`. The card waits for `pre`, with the reason `next_up` gives,
+    never "queued"."""
+    o, landing = _landed(tmp_path)
+    if clone == "no-origin-head":
+        git(o.clone, "remote", "set-head", "origin", "--delete")
+    facts, judgements = _world()
+    told = DriverVerdicts()
+    told.obligations["pre"] = OWED
+    path = None if clone == "none" else o.clone
+    reads = read_board(facts, judgements, lambda r: _client(landing), lambda r: path, told=told)
+    assert "dep" not in reads.proofs
+    [row] = [r for r in next_up(facts, judgements, reads=reads) if r.ref == "dep"]
+    board = build_board(facts, judgements, {}, reads=reads)
+    card = _card(board, "dep")
+    [column] = [col for col in board.columns if card in col.cards]
+    assert OWED in row.reason and card.hint == row.reason
+    assert column.key == "waiting" and card.wait.party == "dependency"
+    assert [(d.batch_id, d.state) for d in card.after] == [("pre", "waiting")]

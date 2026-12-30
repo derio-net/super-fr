@@ -23,6 +23,7 @@ from fr.commands import triage_batch_cmd, triage_kanban_cmd
 from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
 from fr.isolation.requires import Landing, required
+from fr.triage import pacing_state
 from fr.triage.board_reads import read_board
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
@@ -447,3 +448,33 @@ def test_the_drivers_backlog_page_prints_the_edit_with_the_drivers_options(
     driver._write_pages(False)
     page = " ".join(html.unescape((tmp_path / "backlog.html").read_text("utf-8")).split())
     assert f"fr triage batch edit b2 --no-after {shlex.join(args)}" in page
+
+
+def test_unread_obligations_force_no_pass_for_a_dependent_already_dispatched(
+    tmp_path: Path, world: World, runner: FakeRunner, clones: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """p2-r25, the checker's 14 passes: b2 is dispatched already and b1's comments can never be
+    read. b2's start waits on nothing, so no pass is planned for it: the first pass, and those
+    the dispatch's own records plan, read the repo; the rest are quiet."""
+    clone, dev = clones
+    landing = _merged(dev)
+    _git(dev, "push", "-q", "origin", "main")
+    _world(tmp_path, world, landing)
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]", events=_dispatch_event("b2")))  # fmt: skip
+
+    listed = world.list_issue_comments
+
+    def unreadable(repo: str, number: int) -> Any:  # b1's PR's comments, never read
+        if number == 101:
+            raise GhError("HTTP 502: the forge is down")
+        return listed(repo, number)
+
+    monkeypatch.setattr(world, "list_issue_comments", unreadable)
+    rig = _rig(tmp_path, world, monkeypatch, 14, lambda n: None)
+    code, out = rig.drive(tmp_path)
+    assert len(rig.naps) == 14, out
+    state = pacing_state.load(tmp_path)[0]
+    assert not [h for h in state.holds if "obligations-unread" in h], state.holds
+    assert len(rig.collects) < 11, rig.collects
