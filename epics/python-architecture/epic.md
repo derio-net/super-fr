@@ -50,6 +50,7 @@ The finish line is zero engine imports of commands, not fewer lines per file.
 | ID | Decision | Journal |
 |----|----------|---------|
 | D1 | Keep one installation and enforce a one-way boundary across the existing fr package. Remove engine imports of commands and guard against their return. Include all eight children. | one-way-package |
+| D2 | Use one completed observation per acceptance report. Derive rows and counts from that result without a second freshness check. Keep read failures visible and evaluate the next report afresh. | one-acceptance-observation |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -66,7 +67,6 @@ The finish line is zero engine imports of commands, not fewer lines per file.
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q2 | If inputs change during an acceptance report, is one completed observation sufficient, or should the report detect changes and withhold the result? | S7 |
 | Q3 | Should startup improvements be judged by what gets loaded, with timings reported, or also by a latency budget on a reference machine? | S8 |
 
 ## Non-goals
