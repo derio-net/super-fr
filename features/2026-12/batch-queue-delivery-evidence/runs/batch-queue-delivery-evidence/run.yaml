@@ -713,7 +713,63 @@ steps:
           lenses: docs-accuracy=29:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=32:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8;security=40:l-security-r1,l-security-r2;tests=47:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9
           fix_checks: 1:LensFixCheck1:754c80cf6e06..a9b0896e12b9
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-30T05:03:12+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-30T05:03:12+00:00'
+          ticket:
+            id: cbf64c5394f7dd5f39d9a72fb769d39435ca7e32022a451a8d1e64051a88fc49
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-queue-delivery-evidence
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-queue-delivery-evidence
+              plan: plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence
+            effect: agent
+            inputs:
+              spec: b5f4c17f0ad7d920dd85156210e8e7abd10a03c6f6c2186d1dcc4fa9937fc618
+              plan: 106cad2512023dcc55a82fa3d3f6e44d46b44b461af2e76d4090b3575efb0c14
+            product_head: a9b0896e12b95168b2484ddaadc07e2bd0556ef8
+            code_tree: 8d3992b264c1875dafb024a53a0f40f51e99107480701e3145b9a75c4af6a8d3
+            changes: []
+            predecessor: 04b629536ec9714dfa3056559cefa8d5f9ce6b29e9bb0eb6090b159761c63e5a
+            revision: cbb185155f95952d2706a305e0c8862099bf2fda61c8705ff0b3f94edde4d212
+            transitions: []
+          harness: omp
+          session: 175cd017-713d-43a6-9db1-e309859d47cf
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
