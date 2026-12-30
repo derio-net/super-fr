@@ -84,24 +84,24 @@ fr journal add --scope epic --slug "$slug" --kind decision \
 Keep source labels when mapping nonstandard keys to new D ids. To replace or withdraw, use a fresh entry id and
 `--supersedes "$previous_entry"` on the applicable decision command. Keep the D id; update its pointer and text (`withdrawn` for withdrawal).
 
-**Recover before another question:** compare the chart, pending copy and journal by id and contents. A dangling pointer proves nothing.
-If the exact append landed, do not repeat it. Repair the pointer only with verified provenance; if the append failed, retry only
-while the matching answer is still verifiable in this session's window. Otherwise park the Q for a fresh exchange.
-Treat an operator entry that no row names as unverified, as above. Never overwrite history.
+**Recover before another question:** compare the chart, pending copy and journal by id and contents. A dangling pointer proves nothing. If the exact append landed, do not repeat it.
+Repair the pointer only with verified provenance; if the append failed, retry only while the matching answer is still verifiable in this session's window. Otherwise park the Q for a fresh exchange. Treat an operator entry that no row names as unverified, as above. Never overwrite history.
 
 ## Stop offline; publish only with separate authority
 
 Review chart and journal together for provenance, redaction, stable ids, child order and open questions. Keep raw journal text out of the brief.
-Under `repo`, commit the chart alongside the journal commits for review under repo policy. Else save the reviewed edit.
-Run `fr epic check "$slug" --offline` against the saved chart. Stop for review; report slug, decisions, open questions, order and refusals.
+Under `repo`, commit the chart alongside the journal commits for review under repo policy; else save the reviewed edit. Run `fr epic check "$slug" --offline` against the saved chart. Stop for review; report slug, decisions, open questions, order and refusals.
 
-Only with separate issue read/write authority and compatible tracking, git and issue policies:
+Publishing needs separate issue read/write authority and compatible tracking, git and issue policies; never render or publish under stealth. Recheck offline first. For new numbers use a named non-default branch and a committed chart (`repo`) or current saved chart (quiet).
 
-1. Recheck offline. For new numbers use a named non-default branch and a committed chart (`repo`) or current saved chart (quiet). Never render or publish under stealth.
-2. Show `fr epic render "$slug"` and the action preview `fr epic publish "$slug"`. Confirm creations, numbers, links and index changes explicitly with the operator.
-3. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online. Abandoning a PR cannot undo creation. Keep the parent open.
-   After interruption inspect printed and saved numbers and forge state before previewing again. Never match by title or recreate uncertain issues.
-4. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. `index-behind` names the saved chart the block still holds: a refresh is safe.
+**A parent before the split:** for a valid saved chart with no `S` row, no `issue:` and no `parent-unpublished` entry, offer to publish a tracking parent or keep the chart unpublished; after a decline offer again only when the operator asks.
+Say that collection then shows an open epic with no ranked feature, awaiting design; that ranking it needs the operator's own judgement; that an overview or early exploration can stay a chart only; and that under quiet an unpublished chart is not private: anyone who reads the repository reads it on the `fr` branch.
+Show `fr epic render "$slug"` and the preview `fr epic publish "$slug" --parent-only`. Only on explicit approval of the creation run it with `--yes`, which saves the number and the empty index, then `fr epic check "$slug"`. No answer publishes nothing.
+On a decline append a `discovery` with id `parent-unpublished` (`-2` and on when taken) that states the choice. On resume an `issue:` is the parent: never offer or create another. After the split the steps below add the children to it, with their own preview and approval. Publication implies no rank, readiness, batch or run.
+
+1. Show `fr epic render "$slug"` and the action preview `fr epic publish "$slug"`. Confirm creations, numbers, links and index changes explicitly with the operator.
+2. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online. Abandoning a PR cannot undo creation. Keep the parent open. After interruption inspect printed and saved numbers and forge state before previewing again. Never match by title or recreate uncertain issues.
+3. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. `index-behind` names the saved chart the block still holds, or a related chart's changed number: a refresh is safe.
    Under `repo`, commit each version before publishing it. Any other mismatch is drift: stop and reconcile with the operator per the guide, preserving surrounding text. Never force a refresh. Restart at preview.
 
 ## Hand off eligible children
@@ -114,7 +114,7 @@ Stop on unknown issue state, blocking Q, open or unreadable need (in this chart 
 Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
 
 For board ranking, offer a Feature with the operator's rank, title, why and start and `epic: <repo-name>#N` (parent issue), not `ids`.
-Native children give membership: an unavailable parent or child list reads **epic not collected**, not empty. `Needs` come from the trusted index: without it the order is unknown, not free.
+Native children give membership: an unavailable parent or child list reads **epic not collected**, not empty; an open epic with none reads **awaiting design**. `Needs` come from the trusted index: without it the order is unknown, not free.
 Without an authorized, supported handoff print the proposal only. Never create state, collect, schedule, dispatch or change batches. Neither a wave nor `after` proves readiness.
 
 Inspired by [Matt Pocock's wayfinder](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/wayfinder/SKILL.md) ([MIT](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/LICENSE)); no upstream dependency.
