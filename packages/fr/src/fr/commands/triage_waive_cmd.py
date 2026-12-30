@@ -33,6 +33,7 @@ from fr.triage.batch import (
     dependency_labels,
     dependency_why,
     derive_batch_stage,
+    last_moved,
 )
 from fr.triage.batch_preflight import _replace
 from fr.triage.model import Waiver
@@ -69,8 +70,10 @@ def batch_waive_command(
             f"{dep_id} is {stage}: only a finished prerequisite (merged, partial, obsolete, "
             "cancelled, abandoned or left-scope) is waived; until then the driver waits for it"
         )
+    # never before the prerequisite's last move, whose clock may run ahead: else it never counts
+    at = max(_now(), last_moved(dep) or _now())
     waiver = Waiver.model_validate(
-        {"prerequisite": dep_id, "stage": stage, "reason": reason.strip(), "at": _now()}
+        {"prerequisite": dep_id, "stage": stage, "reason": reason.strip(), "at": at}
     )
     kept = [w for w in batch.waivers if w.prerequisite != dep_id]
     new = batch.model_copy(update={"waivers": [*kept, waiver]})
