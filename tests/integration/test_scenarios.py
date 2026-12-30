@@ -561,6 +561,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-unconverted",
         "run-found-anywhere",
         "host-capacity",
+        "isolation-requires",
     }
     assert on_disk == here
 
@@ -880,6 +881,13 @@ def test_archive_dry_run(installed: Path, tmp_path: Path) -> None:
 
 def test_auto_migrate_workspace(installed: Path, tmp_path: Path) -> None:
     _scenario("auto-migrate-workspace", installed, tmp_path)
+
+
+def test_isolation_requires(installed: Path, tmp_path: Path) -> None:
+    """`fr isolation up` and `fr run start` refuse a new, reused or resumed checkout that lacks
+    a landing recorded for its branch, and change nothing; a branch with no record behaves as
+    before (spec 2026-12-batch-prerequisite-ancestry R7, R8, R15)."""
+    _scenario("isolation-requires", installed, tmp_path)
 
 
 def test_auto_migrate_ci_in_place(installed: Path, tmp_path: Path) -> None:
