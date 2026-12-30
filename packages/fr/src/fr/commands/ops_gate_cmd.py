@@ -10,7 +10,8 @@ previews by default and acts with `--yes`. Registered on `fr ops` by `ops_cmd`.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
@@ -19,7 +20,9 @@ import typer
 from fr.git_policy.writer import RemoteWriteGate, gate_for
 
 if TYPE_CHECKING:
+    from fr.ops.gate import Gate, GateTarget
     from fr.ops.placement import Located
+    from fr.run.model import RunState
 
 
 def _refuse(message: str) -> NoReturn:
@@ -575,7 +578,6 @@ def gate(
     from fr.commands.gate_cmd import resolve_target
     from fr.git import repo_root as git_repo_root
     from fr.ops import gate as engine
-    from fr.run.closeout import primary_checkout
 
     if before is not None and (not why or not why.strip()):
         _refuse("--before needs --why: a skip of the landing order is recorded with its reason")
@@ -612,19 +614,7 @@ def gate(
     if unit is not None:
         _refuse_unserved(root, chosen, unit)
     profiles = _ops_profiles(root)
-    target = engine.GateTarget(
-        run=state,
-        repo=repo,
-        pr=pr,
-        plan_rel=plan_rel,
-        profile=chosen,
-        primary=primary_checkout(root),
-        placement=located.placement,
-        owner_branch=located.feature_branch,
-        stealth_ref=located.stealth_ref,
-        feature_root=located.feature_root,
-        debug_journal=debug_journal,
-    )
+    target = _target(root, located, repo, pr, plan_rel, debug_journal, chosen)
     prompt = _prompt()
     g = engine.Gate(
         target,
@@ -661,6 +651,94 @@ def gate(
         return
     result = engine.run(g) if unit is None else engine.run(g, unit)
     raise typer.Exit(code=result.code)
+
+
+def _target(
+    root: Path,
+    located: Located,
+    repo: str,
+    pr: int,
+    plan_rel: str | None,
+    debug_journal: str | None,
+    profile: str,
+) -> GateTarget:
+    from fr.ops.gate import GateTarget
+    from fr.run.closeout import primary_checkout
+
+    return GateTarget(
+        run=located.state,
+        repo=repo,
+        pr=pr,
+        plan_rel=plan_rel,
+        profile=profile,
+        primary=primary_checkout(root),
+        placement=located.placement,
+        owner_branch=located.feature_branch,
+        stealth_ref=located.stealth_ref,
+        feature_root=located.feature_root,
+        debug_journal=debug_journal,
+    )
+
+
+def recorded_open(root: Path, state: RunState, repo: str, pr: int, forge: Any) -> list[str]:
+    """What the gate's own evidence of run *state* leaves open before the merge, for `fr ops
+    publish` (`fr.ops.gate.recorded_open`), read where the ops-pre unit left it, with this
+    host's record of that unit. Asks nothing and runs no op. `StageFailed` says why it cannot
+    be read."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops import gate as engine
+    from fr.ops.placement import locate_run
+    from fr.ops.source import run_source
+    from fr.run.cursors import RunLookupError
+    from fr.scratch import ScratchError
+    from fr.settings import SettingsError
+    from fr.triage.gitseam import GitError
+
+    emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
+    plan_rel = emitted.get("plan")
+    prompt = _prompt()
+    try:
+        journal = None if plan_rel else run_source(root, state.run, state=state).journal_name
+        located = locate_run(root, state.run, None)
+        target = _target(root, located, repo, pr, plan_rel, journal, "")
+        gate = engine.Gate(
+            target, HostCheckout(target.primary), forge, prompt, lambda _line: None,
+            engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
+            RemoteWriteGate("ask", "ask", prompt),
+        )  # fmt: skip
+        with _evidence_checkout(gate, root) as tree:
+            return engine.recorded_open(gate, tree)
+    except (AcceptanceError, GitError, RunLookupError, ScratchError, SettingsError, OSError,
+            ValueError) as exc:  # fmt: skip
+        raise engine.StageFailed(str(exc), code=2) from exc
+
+
+@contextmanager
+def _evidence_checkout(gate: Gate, root: Path) -> Iterator[OpsWorkspace]:
+    """A checkout that holds what the ops-pre unit recorded: under `repo` the ops branch, in its
+    workspace or, without one, in a temporary checkout of it; under quiet the artifact branch,
+    which the feature's own checkout *root* reads too."""
+    from fr.ops.gate import StageFailed
+    from fr.scratch import detached_worktree
+
+    t = gate.target
+    if t.placement != "repo":
+        yield OpsWorkspace(root)
+        return
+    if (up := gate.host.workspace(t.ops_branch)) is not None:
+        tree = OpsWorkspace(up.path)
+        if (here := tree.branch()) != t.ops_branch:  # a rebase half-way holds only some of it
+            raise StageFailed(f"the ops workspace {up.path} is on {here}, not on {t.ops_branch}")
+        yield tree
+        return
+    tip = gate.host.rev_parse(f"refs/heads/{t.ops_branch}")
+    if tip is None:
+        raise StageFailed(
+            f"the evidence is on the branch {t.ops_branch}, which is not here: run it on the "
+            "machine where `fr ops gate` passed the run"
+        )
+    with detached_worktree(t.primary, tip, "fr-ops-publish-") as path:
+        yield OpsWorkspace(path)
 
 
 def _planless_journal(

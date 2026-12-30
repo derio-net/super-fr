@@ -1067,6 +1067,7 @@ def publish(
     Run it from the feature's workspace once the changed ops are committed and pushed. It needs
     no new delivery and no new PR head. It removes gate:ops-pre-passed when that pass no longer
     covers what the run owes, and never adds a pass. A refusal writes nothing."""
+    from fr.commands.ops_gate_cmd import recorded_open
     from fr.git import repo_root
     from fr.ops.publish import PublishRefused
     from fr.ops.publish import publish as publish_ops
@@ -1076,7 +1077,7 @@ def publish(
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository; run it from the feature's workspace", "publish")
     try:
-        done = publish_ops(root, run, _publish_forge)
+        done = publish_ops(root, run, _publish_forge, recorded_open)
     except PublishRefused as exc:
         _refuse(exc.why, "publish")
     for line in done.lines(run):

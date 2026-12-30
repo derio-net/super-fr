@@ -2166,20 +2166,17 @@ def stage_2(gate: Gate) -> None:
     )
 
 
-def row_holds(gate: Gate, tree: OpsTree, pre: Sequence[LoadedOp]) -> list[str]:
-    """R14: one line per row the pre-merge ops name that has no passing walk (one per harness
-    it names) outside what the PR head and the artifact pin carry, worked out from the ops and
-    the walks, never from the row's status. None under `artifacts.acceptance: off`."""
+def _row_items(gate: Gate, tree: OpsTree) -> list[GateItem]:
+    """The rows the pre-merge ops name, as the ops-pre unit judges them: by the walks outside
+    what the PR head and the artifact pin carry, whose records still count (R14)."""
     from fr.acceptance.model import AcceptanceError
-    from fr.ops.holds import ALL_NA, pre_merge_row_items
+    from fr.ops.holds import pre_merge_row_items
     from fr.ops.load import OpsLoadError
     from fr.settings import SettingsError
 
-    if not any(lo.op.rows for lo in pre):
-        return []
     open_pr = str(gate.view().get("state") or "") != "MERGED"
     try:  # the one rule `fr run dod` reads too (p2-r13)
-        items = pre_merge_row_items(
+        return pre_merge_row_items(
             tree.path, gate.target.run,
             exclude_walks=ops_placement.exclusions(gate, tree).walks,
             exclude_op_entries=_excluded(gate, tree),
@@ -2187,8 +2184,37 @@ def row_holds(gate: Gate, tree: OpsTree, pre: Sequence[LoadedOp]) -> list[str]:
         )  # fmt: skip
     except (AcceptanceError, OpsLoadError, SettingsError, OSError) as exc:
         raise StageFailed(f"the rows the pre-merge ops name cannot be read: {exc}", code=2) from exc
+
+
+def recorded_open(gate: Gate, tree: OpsTree) -> list[str]:
+    """One line per pre-merge op, and per row one names, that the evidence recorded in *tree*
+    leaves open, counted as the ops-pre unit counts it (`_excluded`, `_row_items`); no probe
+    runs. A journal that cannot be read refuses: it is unknown, never open."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops.holds import _journal_problem, pre_merge_op_items, run_ops
+    from fr.ops.load import OpsLoadError
+
+    run = gate.target.run
+    try:
+        loaded = run_ops(tree.path, run, None)
+        if loaded is not None and (why := _journal_problem(tree.path, loaded[2])) is not None:
+            raise StageFailed(f"the op evidence cannot be read: {why}", code=2)
+        ops = pre_merge_op_items(tree.path, run, exclude_op_entries=_excluded(gate, tree))
+    except (AcceptanceError, OpsLoadError, OSError) as exc:
+        raise StageFailed(f"the op evidence cannot be read: {exc}", code=2) from exc
+    return [i.line for i in [*ops, *_row_items(gate, tree)] if not i.discharged]
+
+
+def row_holds(gate: Gate, tree: OpsTree, pre: Sequence[LoadedOp]) -> list[str]:
+    """R14: one line per row the pre-merge ops name that has no passing walk (one per harness
+    it names) outside what the PR head and the artifact pin carry, worked out from the ops and
+    the walks, never from the row's status. None under `artifacts.acceptance: off`."""
+    from fr.ops.holds import ALL_NA
+
+    if not any(lo.op.rows for lo in pre):
+        return []
     out: list[str] = []
-    for item in items:
+    for item in _row_items(gate, tree):
         if item.discharged:
             continue
         rid = item.what.split()[1]

@@ -7,29 +7,43 @@ from __future__ import annotations
 
 import re
 import shlex
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fr.cli import app
 from fr.ghclient import UnsupportedBatchOps
+from fr.ops.evidence import record_op
 from fr.run.model import RunState, StepRecord, save_run_state
 from fr.verification.labels import sync_exit_labels
 from fr.verification.lifecycle import parse_owed
 from typer.testing import CliRunner
 
-from tests.unit.ops_row_support import Prompt, trust
-from tests.unit.ops_unit_support import OPS_ENV, PROFILES
+from tests.unit.ops_row_support import Prompt
+from tests.unit.ops_unit_support import (
+    OPS_ENV,
+    PROFILES,
+    Answers,
+    commit,
+    gate_of,
+    invoke,
+    isolated_fr,
+    operator,
+)
 from tests.unit.settings_repo import git, land_on_main, make_repo
 from tests.unit.test_ops_coverage import PLAN_REL, SPEC, SPEC_REL, _planned
 from tests.unit.test_ops_gate import REPO, FakeForge
 
+__all__ = ["operator"]
+
 cli = CliRunner()
+OPS_BRANCH = f"chore/ops-{Path(PLAN_REL).name}"
 URL = f"https://github.com/{REPO}/pull/5"
 WALK = "  - {id: walk-live, summary: Walk it, phase: pre-merge, check: proof, rows: [live]}\n"
 PLAIN = "  - {id: plain, summary: Turn the flag on, phase: pre-merge, check: proof}\n"
 LEFT_OUT = "rows_without_op: {live: only a real session shows it; walked after the release}\n"
-WRITES = ("labels", "comment", "edit_comment")
+WRITES = ("ensure_labels", "labels", "comment", "edit_comment")
 
 
 def ops_text(*ops: str, left_out: bool = False) -> str:
@@ -68,12 +82,38 @@ class Rig:
     def markers(self) -> list[Any]:
         return [o for c in self.forge.comments if (o := parse_owed(c["body"])) is not None]
 
-    def prove(self, op: str) -> None:
-        """*op* proved in an ops profile, as an ops workspace runs `fr ops prove`."""
-        done = cli.invoke(app, ["ops", "prove", op, "--plan", PLAN_REL, "--run", "r1",
-                                "--note", "walked it"], env=OPS_ENV)  # fmt: skip
-        assert done.exit_code == 0, done.output
-        git(self.root, "push", "-q", "origin", "feat/walk")
+    def passed(self) -> None:
+        """The pass on the PR, given for the ops as published, with the hold taken off."""
+        head = self.forge.pr["head_oid"]
+        self.forge.pr["labels"] = _verification(self)
+        bound = [("r1", m.digest) for m in self.markers()]
+        self.forge.passed_at(head, *(bound[0] if bound else ()))
+
+    @property
+    def ops_workspace(self) -> Path:
+        from fr.isolation.types import load_state
+
+        state = load_state(self.root, OPS_BRANCH)
+        assert state is not None
+        return Path(state.worktree)
+
+    def pass_the_gate(self, *ops: str) -> None:
+        """The real ops-pre unit from the operator's clone: it stops for each proof of *ops*,
+        which is recorded in the ops workspace it made, and passes."""
+        from fr.ops.gate import run
+
+        def unit() -> Any:
+            gate, said = gate_of(self.root, "r1", self.forge, Answers())
+            return run(gate, "ops-pre"), said
+
+        stopped, said = unit()
+        assert not stopped.ok, said
+        for op in ops:
+            done = invoke(self.ops_workspace, "ops", "prove", op, "--plan", PLAN_REL, "--run",
+                          "r1", "--note", "walked it", env=OPS_ENV)  # fmt: skip
+            assert done.exit_code == 0, (done.output, done.exception)
+        result, said = unit()
+        assert result.ok, (result, said)
 
 
 @pytest.fixture
@@ -87,14 +127,17 @@ def make_rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
     def make(ops: str, *, workflow: str = "fr-goal@2", labels: tuple[str, ...] = ()) -> Rig:
         root = make_repo(tmp_path)
+        commit(root, {".fr/profiles.yaml": PROFILES}, "chore: the ops profile")
+        git(root, "push", "-q", "origin", "main")
         # an origin a forge slug can be read from, as a hosted one is
         git(root, "remote", "set-url", "origin", f"file://localhost{tmp_path / 'origin.git'}")
         git(root, "checkout", "-q", "-b", "feat/walk")
         monkeypatch.chdir(root)
         (root / SPEC_REL).parent.mkdir(parents=True, exist_ok=True)
         (root / SPEC_REL).write_text(SPEC)
-        (root / ".fr").mkdir()
-        (root / ".fr" / "profiles.yaml").write_text(PROFILES)
+        (root / "scripts").mkdir()  # `fr isolation up` asks for the wrapper
+        (root / "scripts" / "validate-plans.sh").write_text("exit 0\n")
+        (root / "scripts" / "validate-plans.sh").chmod(0o755)
         create(
             repo_root=root, slug=Path(PLAN_REL).name, spec=SPEC_REL, target_repo=REPO,
             fr_version=f">=6.0.0rc3,<{CEILING_VERSION}", prose="# walk\n",
@@ -140,7 +183,7 @@ def test_an_op_added_after_delivery_holds_the_pr_and_a_second_run_writes_nothing
 def test_a_changed_op_replaces_the_marker_in_place_and_withdraws_the_pass(make_rig: Any) -> None:
     rig = make_rig(ops_text(WALK, PLAIN))
     (old,) = rig.markers()
-    rig.forge.passed_at(rig.forge.pr["head_oid"])  # stage 2 passed the ops as delivered
+    rig.passed()  # stage 2 passed the ops as delivered
     rig.change_ops(ops_text(WALK, PLAIN.replace("Turn the flag on", "Turn both flags on")))
 
     done = rig.publish()
@@ -156,30 +199,105 @@ def test_a_changed_op_replaces_the_marker_in_place_and_withdraws_the_pass(make_r
     assert "labels removed: gate:ops-pre-passed" in done.output
     pulled = [i for i, c in enumerate(rig.forge.calls) if c[0] == "labels"]
     edited = [i for i, c in enumerate(rig.forge.calls) if c[0] == "edit_comment"]
-    assert pulled and edited and max(pulled) < min(edited)  # the pass is off before the marker
+    assert pulled and edited and max(edited) < min(pulled)  # the marker voids the pass first
+
+
+def _reads_as_passed(rig: Rig) -> bool:
+    """What the queue takes from the PR: the labels, and the pass bound to the published ops."""
+    from fr.labels import pre_merge_held
+    from fr.verification.lifecycle import read_lifecycle, unbound_pre
+
+    life = read_lifecycle(rig.forge.comments, lambda _c: True)
+    last = life.releases[-1]
+    return not pre_merge_held(rig.forge.pr["labels"]) and not unbound_pre(
+        life, last.head, last.patch
+    )
+
+
+@pytest.mark.parametrize(
+    ("workflow", "held", "expected"),
+    [
+        ("fr-goal@2", False, ["passed", "held", "held", "held"]),
+        ("fr-goal@2", True, ["passed", "held"]),
+        ("fr-goal@1", False, ["passed", "passed", "passed"]),
+        ("fr-goal@1", True, ["passed"]),
+    ],
+)
+def test_a_write_that_fails_says_how_the_pr_reads_and_a_second_run_finishes(
+    make_rig: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    workflow: str,
+    held: bool,
+    expected: list[str],
+) -> None:
+    """R19: each write fails in turn. Once the marker is in, a schema-2 PR never reads as passed;
+    a schema-1 one does until its pass is off, and the error says so."""
+    from copy import deepcopy
+
+    from fr.gh import GhError
+
+    rig = make_rig(ops_text(WALK, PLAIN), workflow=workflow)
+    rig.passed()
+    if held:
+        rig.forge.pr["labels"].append("gate:ops-pre")
+    rig.change_ops(ops_text(WALK, PLAIN.replace("Turn the flag on", "Turn both flags on")))
+    kept = deepcopy((rig.forge.pr, rig.forge.comments, rig.forge.label_log))
+    left = 0
+
+    def failing(name: str) -> Any:
+        real = getattr(rig.forge, name)
+
+        def write(*args: Any, **kwargs: Any) -> Any:
+            nonlocal left
+            left -= 1
+            if left == 0:
+                raise GhError("HTTP 502")
+            return real(*args, **kwargs)
+
+        return write
+
+    for name in ("ensure_labels", "edit_pr_labels", "comment_pr", "edit_issue_comment"):
+        monkeypatch.setattr(rig.forge, name, failing(name))
+    seen: list[str] = []
+    for n in range(1, 10):
+        rig.forge.pr, rig.forge.comments, rig.forge.label_log = deepcopy(kept)
+        left = n
+        done = rig.publish()
+        if done.exit_code == 0:
+            break  # there is no n-th write
+        reads = "passed" if _reads_as_passed(rig) else "held"
+        seen.append(reads)
+        assert "HTTP 502" in done.output and f"now reads as {reads}" in done.output, done.output
+        (again,) = re.findall(r"`(fr ops publish --run r1)` again", done.output)
+        finished = cli.invoke(app, shlex.split(again)[1:])
+        assert finished.exit_code == 0, finished.output
+        assert _gates(rig) == ["gate:ops-pre"] and not _reads_as_passed(rig)
+    assert seen == expected
 
 
 @pytest.mark.parametrize("workflow", ["fr-goal@1", "fr-goal@2"])
-def test_an_open_op_withdraws_the_pass_putting_the_hold_on_first(
-    make_rig: Any, workflow: str
-) -> None:
-    """R19 for a schema-1 run (no marker) and a schema-2 one (the same marker): the op is open,
-    the hold was taken off, and the hold goes back on before the pass comes off."""
-    rig = make_rig(ops_text(WALK), workflow=workflow)
+def test_a_pass_not_given_for_these_ops_is_withdrawn(make_rig: Any, workflow: str) -> None:
+    """R19: the marker is right already, so only what the pass was given for tells it is stale:
+    the digest it names, or for a schema-1 run the ops at the head it names."""
+    rig = make_rig(ops_text(WALK, PLAIN), workflow=workflow)
     rig.forge.pr["labels"] = _verification(rig)
-    rig.forge.passed_at(rig.forge.pr["head_oid"])
-    markers = rig.markers()
+    main = git(rig.root, "rev-parse", "main").strip()
+    rig.forge.passed_at(main, *(("r1", "0" * 64) if rig.markers() else ()))
 
     done = rig.publish()
 
     assert done.exit_code == 0, done.output
-    assert "pre-merge work is open: op walk-live" in done.output
-    assert [c for c in rig.forge.calls if c[0] == "labels"][:2] == [
-        ("labels", (5, ["gate:ops-pre"], [])),
-        ("labels", (5, [], ["gate:ops-pre-passed"])),
-    ]
+    assert "the ops-pre pass no longer covers the run" in done.output
     assert _gates(rig) == ["gate:ops-pre"]
-    assert rig.markers() == markers  # nothing else was owed: the marker is as it was
+
+
+def test_a_schema_1_pass_goes_when_a_closed_op_with_no_row_changed(make_rig: Any) -> None:
+    rig = make_rig(ops_text(WALK, PLAIN), workflow="fr-goal@1")
+    rig.passed()
+    rig.change_ops(ops_text(WALK, PLAIN.replace("Turn the flag on", "Turn both flags on")))
+    done = rig.publish()
+    assert done.exit_code == 0 and "nothing says that it was given for" in done.output, done.output
+    assert _gates(rig) == ["gate:ops-pre"]
 
 
 def _gates(rig: Rig) -> list[str]:
@@ -190,18 +308,48 @@ def _verification(rig: Rig) -> list[str]:
     return [n for n in rig.forge.pr["labels"] if n.startswith("verification:")]
 
 
-def test_a_pass_that_still_covers_the_run_stays_and_no_hold_is_added(make_rig: Any) -> None:
-    rig = make_rig(ops_text(WALK))
-    trust(rig.root)
-    rig.prove("walk-live")
-    rig.forge.pr["labels"] = _verification(rig)
-    rig.forge.passed_at(rig.forge.pr["head_oid"])
+@pytest.mark.scenario  # the unit's stages over real workspaces, some 50 s on a loaded laptop
+@pytest.mark.parametrize("workflow", ["fr-goal@1", "fr-goal@2"])
+def test_a_pass_stays_by_the_evidence_on_the_ops_branch(
+    operator: None, make_rig: Any, workflow: str
+) -> None:
+    """R19: the real unit passed the run, so its evidence is on the ops branch alone. Publish
+    reads it there, from the workspace or without one; what cannot be read refuses, and a
+    record that took the proof back withdraws the pass."""
+    rig = make_rig(ops_text(WALK, PLAIN), workflow=workflow)
+    rig.pass_the_gate("walk-live", "plain")
+    rig.forge.pr["labels"].remove("gate:ops-pre")
 
+    def stays() -> None:
+        done = rig.publish()
+        assert done.exit_code == 0 and "nothing changed" in done.output, done.output
+        assert rig.writes() == [] and _gates(rig) == ["gate:ops-pre-passed"]
+
+    stays()
+    ops = rig.ops_workspace
+    slug = Path(PLAN_REL).name
+    (journal,) = [p for p in ops.rglob(f"{slug}*.md") if "op-walk-live-1" in p.read_text()]
+    text = journal.read_text()
+    journal.write_text(text.replace("kind=op ", "kind=unheard-of "))
+    _refused(rig, "whether the pre-merge ops are closed cannot be read")
+    journal.write_text(text)
+    git(ops, "checkout", "-q", "--detach")
+    _refused(rig, f"not on {OPS_BRANCH}")
+    git(ops, "checkout", "-q", OPS_BRANCH)
+    down = ["isolation", "down", "--repo", str(rig.root), "--branch", OPS_BRANCH, "--force"]
+    assert isolated_fr(down, rig.root)[0] == 0
+    stays()  # the branch without its workspace
+    git(rig.root, "branch", "-m", OPS_BRANCH, "kept")
+    _refused(rig, f"on the branch {OPS_BRANCH}, which is not here")
+    git(rig.root, "branch", "-m", "kept", OPS_BRANCH)
+    git(rig.root, "worktree", "add", "-q", str(ops), OPS_BRANCH)
+    record_op(ops, slug, op="walk-live", result="failed", phase="pre-merge", reason="it broke")
+    git(ops, "commit", "-qam", "chore(ops): it did not hold")
+    git(rig.root, "worktree", "remove", str(ops))
     done = rig.publish()
-
     assert done.exit_code == 0, done.output
-    assert rig.writes() == [] and _gates(rig) == ["gate:ops-pre-passed"]
-    assert "nothing changed" in done.output
+    assert "pre-merge work is open: op walk-live" in done.output
+    assert _gates(rig) == ["gate:ops-pre"]
 
 
 def _refused(rig: Rig, *phrases: str) -> str:
@@ -260,6 +408,86 @@ def test_ops_not_pushed_are_refused_and_the_printed_push_clears_it(make_rig: Any
     pushed = cli.invoke(app, shlex.split(command[0])[1:])
     assert pushed.exit_code == 0, pushed.output
     assert rig.publish().exit_code == 0
+
+
+def _run_printed(said: str) -> None:
+    """Run the `git` commands *said* prints, as printed, in their order."""
+    printed = re.findall(r"`(git -C [^`]+)`", said)
+    assert printed, said
+    for command in printed:
+        subprocess.run(shlex.split(command), check=True, capture_output=True)
+
+
+def test_a_checkout_behind_origin_is_told_to_pull(make_rig: Any) -> None:
+    rig = make_rig(ops_text(WALK))
+    rig.change_ops(ops_text(WALK, PLAIN))
+    git(rig.root, "reset", "-q", "--hard", "HEAD~1")  # another clone pushed the change
+    said = _refused(rig, "is behind origin/feat/walk", "pull")
+    assert "push" not in said
+    _run_printed(said)
+    assert rig.publish().exit_code == 0
+
+
+def test_a_checkout_that_diverged_is_told_to_join_and_then_push(make_rig: Any) -> None:
+    rig = make_rig(ops_text(WALK))
+    rig.change_ops(ops_text(WALK, PLAIN))
+    git(rig.root, "reset", "-q", "--hard", "HEAD~1")
+    commit(rig.root, {"app.txt": "x\n"}, "feat: more")
+    said = _refused(rig, "each hold commits the other lacks", "then push (`fr push`")
+    _run_printed(said)
+    pushed = cli.invoke(app, ["push"])
+    assert pushed.exit_code == 0, pushed.output
+    assert rig.publish().exit_code == 0
+
+
+@pytest.mark.parametrize("branch", ["feat/stacked", OPS_BRANCH])
+def test_another_branch_than_the_runs_is_refused_and_never_told_to_push(
+    make_rig: Any, branch: str
+) -> None:
+    """R18: the ops of a branch on top of the run's are not the PR's, pushed or not."""
+    rig = make_rig(ops_text(WALK))
+    git(rig.root, "checkout", "-q", "-b", branch)
+    rig.ops.write_text(ops_text(WALK, PLAIN))
+    git(rig.root, "commit", "-qam", "chore(ops): one more")
+    said = _refused(rig, f"is on {branch}", "`fr isolation up --branch feat/walk`")
+    assert "push" not in said
+    git(rig.root, "push", "-q", "origin", branch)
+    _refused(rig, f"is on {branch}")
+
+
+def test_a_pr_of_another_branch_is_refused(make_rig: Any) -> None:
+    rig = make_rig(ops_text(WALK))
+    rig.forge.pr["head_ref"] = "feat/other"
+    _refused(rig, "PR #5 is of the branch feat/other, not of feat/walk")
+
+
+def test_an_origin_that_cannot_be_read_is_not_an_unpushed_branch(make_rig: Any) -> None:
+    rig = make_rig(ops_text(WALK))
+    git(rig.root, "remote", "set-url", "origin", f"file://localhost{rig.root}/gone.git")
+    assert "push" not in _refused(rig, "cannot compare the ops with origin/feat/walk")
+
+
+def test_ops_that_git_ignores_are_not_committed(make_rig: Any) -> None:
+    rig = make_rig(ops_text(left_out=True))
+    rig.ops.unlink()
+    git(rig.root, "commit", "-qam", "chore(ops): none")
+    git(rig.root, "push", "-q", "origin", "feat/walk")
+    (rig.root / ".git" / "info" / "exclude").write_text("ops.yaml\n")
+    rig.ops.write_text(ops_text(WALK))
+    _refused(rig, "not committed")
+
+
+def test_a_marker_whose_author_cannot_be_read_is_not_a_missing_one(
+    make_rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = make_rig(ops_text(WALK))
+    rig.passed()
+
+    def unread(repo: str, login: str) -> str:
+        raise OSError("HTTP 503")
+
+    monkeypatch.setattr(rig.forge, "repo_permission", unread)
+    _refused(rig, "who wrote its markers is not known", "HTTP 503")
 
 
 def test_an_exit_that_cannot_be_read_is_refused(make_rig: Any) -> None:

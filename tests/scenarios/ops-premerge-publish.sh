@@ -191,8 +191,8 @@ class Forge:
         self.pr["events"] += [{"event": "labeled", "label": x, "actor": "operator",
                                "created_at": "2026-12-16T10:00:00Z"} for x in sorted(set(add) - on)]
 
-    def ensure_labels(self, repo, labels):
-        pass
+    def ensure_labels(self, repo, labels):  # writes each label's definition on the repo
+        self.calls.append(("ensure_labels", [x.name for x in labels]))
 
     def list_issue_comments(self, repo, n):
         return [dict(c) for c in self.pr["comments"]]
@@ -394,6 +394,11 @@ code, out = gate()
 assert code == 0 and "gate:ops-pre-passed" in forge.pr["labels"], out
 assert held(forge) == [], forge.pr["labels"]
 
+# R19: with nothing changed the pass stays, and nothing is written
+forge.calls.clear()
+code, out = step("publish after the pass", ws, "ops", "publish", "--run", run)
+assert code == 0 and "nothing changed: nothing written" in out and not forge.calls, out
+
 # R19: a corrected op, published, takes the pass off; the hold is on
 write_ops({**WALK, "summary": "Walk a real session on the pre-release of this head"})
 code, out = step("publish the corrected op", ws, "ops", "publish", "--run", run)
@@ -571,6 +576,11 @@ assert code != 0 and "ops prove walk-live" in out, out
 prove(out)
 code, out = gate()
 assert code == 0 and released(forge) == forge.pr["head_oid"], out
+
+# R19: the evidence of the pass is on the ops branch alone, and publish reads it there
+forge.calls.clear()
+code, out = step("publish after the pass", ws, "ops", "publish", "--run", "r1")
+assert code == 0 and "nothing changed: nothing written" in out and not forge.calls, out
 
 # an op added by a commit on the PR: the head moves, `fr ops publish` takes the pass off,
 # one re-cut, and the proof made before still counts: only fr's own files changed

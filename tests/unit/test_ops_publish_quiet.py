@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -35,16 +36,29 @@ __all__ = ["feature", "operator"]
 URL = f"https://github.com/{REPO}/pull/5"
 
 
-def _delivered(ws: Path, here: Path, fid: str, forge: FakeForge) -> None:
-    """The run's deliver step done, naming PR #5, pushed to `fr`; the PR's marker published."""
+def _delivered(
+    ws: Path, here: Path, fid: str, forge: FakeForge, workflow: str | None = None
+) -> None:
+    """The run's deliver step done, naming PR #5, pushed to `fr`; the PR's marker published,
+    unless the run is one of a schema-1 *workflow*, which publishes none."""
     path = layout_for(ws).path("run", fid)
     doc = yaml.safe_load(path.read_text())
+    doc["workflow"] = workflow or doc.get("workflow")
     doc["steps"].setdefault("deliver", {})
     doc["steps"]["deliver"].update(state="done", emitted={"pr": URL})
     path.write_text(yaml.safe_dump(doc))
     commit(here, {}, "chore(fr): delivered")
     git(here, "push", "-q", "origin", "fr")
-    publish(ws, fid, forge)
+    if workflow is None:
+        publish(ws, fid, forge)
+
+
+def _publishable(here: Path, fid: str) -> Path:
+    """The plan's `_meta.yaml` as self-review takes it; its path."""
+    meta = next(here.glob("plans/*/_meta.yaml"))
+    text = re.sub(r"(?m)^spec: .*$", f"spec: {repo_rel('spec', fid)}", meta.read_text())
+    meta.write_text(text + "fr_version: '>=6.0.0rc3,<99.0.0'\n")
+    return meta
 
 
 def _seam(monkeypatch: pytest.MonkeyPatch, forge: FakeForge, primary: Path) -> None:
@@ -69,9 +83,7 @@ def test_a_planned_pass_refused_for_unpublished_ops_names_the_publish_that_clear
     primary, ws, here, fid = feature
     marker = tmp_path / "applied"
     _planned(ws, here, fid, [_check(marker)])
-    meta = next(here.glob("plans/*/_meta.yaml"))
-    text = re.sub(r"(?m)^spec: .*$", f"spec: {repo_rel('spec', fid)}", meta.read_text())
-    meta.write_text(text + "fr_version: '>=6.0.0rc3,<99.0.0'\n")
+    meta = _publishable(here, fid)
     forge = pr_forge(primary, "feat/x")
     _delivered(ws, here, fid, forge)
     old = _marker(forge)
@@ -94,6 +106,36 @@ def test_a_planned_pass_refused_for_unpublished_ops_names_the_publish_that_clear
     result = run(again, "ops-pre")
     assert result.ok, (result, said)
     assert _labelled(forge, "gate:ops-pre-passed")
+
+
+def test_a_schema_1_pass_under_quiet_goes_once_the_ops_are_on_the_artifact_branch(
+    tmp_path: Path, feature: tuple[Path, Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R18: another machine pushed to `fr` meanwhile, and the printed pull and push publish the
+    ops. R19: no PR head holds them, so nothing says that a schema-1 pass was given for them."""
+    primary, ws, here, fid = feature
+    _planned(ws, here, fid, [_check(tmp_path / "applied")])
+    meta = _publishable(here, fid)
+    forge = pr_forge(primary, "feat/x")
+    _delivered(ws, here, fid, forge, "fr-goal@1")
+    forge.pr["labels"] = []
+    forge.passed_at(forge.pr["head_oid"])
+    _seam(monkeypatch, forge, primary)
+    commit(here, {"notes.md": "another feature's\n"})
+    git(here, "push", "-q", "origin", "fr")
+    git(here, "reset", "-q", "--hard", "HEAD~1")
+    changed = {**_check(tmp_path / "applied"), "summary": "Enable the flag, as corrected"}
+    commit(here, {str(meta.parent.relative_to(here) / "ops.yaml"): _ops([changed])})
+
+    refused = invoke(ws, "ops", "publish", "--run", fid)
+
+    assert refused.exit_code == 2 and "each hold commits the other lacks" in refused.output
+    for command in re.findall(r"`(git -C [^`]+)`", refused.output):
+        subprocess.run(shlex.split(command), check=True, capture_output=True)
+    done = invoke(ws, "ops", "publish", "--run", fid)
+    assert done.exit_code == 0, done.output
+    assert "nothing says that it was given for the ops as they are now" in done.output
+    assert _labelled(forge, "gate:ops-pre") and "gate:ops-pre-passed" not in forge.pr["labels"]
 
 
 def test_the_refusal_names_the_cut_again_while_the_workspace_lacks_the_pr_head(

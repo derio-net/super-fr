@@ -546,9 +546,9 @@ class FakeForge:
         """No `.fr/settings.yaml`: `forge.comments` is on (only-operator-approves R7)."""
         raise FileNotFoundError(f"HTTP 404: Not Found: {repo}:{path}")
 
-    def passed_at(self, head: str) -> None:
+    def passed_at(self, head: str, run: str | None = None, digest: str | None = None) -> None:
         """The pre-merge unit's pass as stage 2 leaves it: the label added by fr's login and
-        the marker naming *head*."""
+        the marker naming *head*, bound to a schema-2 *run* and its obligations *digest*."""
         from fr.triage.approval import release_marker
 
         self.pr["labels"] = [*self.pr["labels"], "gate:ops-pre-passed"]
@@ -557,7 +557,7 @@ class FakeForge:
                                "created_at": "2026-11-28T00:00:00Z"})  # fmt: skip
         self.comments.append({"association": "OWNER", "author": "operator",
                               "id": len(self.comments) + 1,
-                              "body": release_marker(head, "ab12cd")})  # fmt: skip
+                              "body": release_marker(head, "ab12cd", run, digest)})  # fmt: skip
 
     def land(self) -> None:
         """What the merge queue does between two runs of the stage."""
