@@ -348,3 +348,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-triage-shell--triage-shell-p2 created=2026-12-29T23:15:56+00:00 -->
 ### phase-split-2026-12-batch-triage-shell--triage-shell-p2 · decision · ask: Overview is its own reviewable ask, on top of the shell every page shares
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-30T06:50:31+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
