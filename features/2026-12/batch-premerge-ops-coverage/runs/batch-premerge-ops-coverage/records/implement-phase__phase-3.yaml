@@ -1,0 +1,51 @@
+schema_version: 16
+run: 2026-12-batch-premerge-ops-coverage
+step: implement-phase
+item: phase/3
+ticket: 647e4d3f1e9d9145f650030e92a0f4a85599cbc8af09edfe2182cb4768d9f19d
+outcome: done
+ticks: [P3.T1.S1, P3.T1.S2, P3.T1.S3, P3.T3.S1, P3.T3.S2, P3.T3.S3]
+refactor:
+  P3.T1: "fr ops publish reuses sync_exit_labels (one new keep_passed flag), pr_target (renamed from _target) and the self-review op checks; nothing was left duplicated"
+  P3.T3: "text only: the pages and five skills gained paragraphs, and two wrapped lines per skill were joined to stay under the 120-line cap"
+journal:
+  - kind: decision
+    id: premerge-publish-hold-first
+    phase: 3
+    title: "fr ops publish puts the hold on and takes the stale pass off before it calls sync_exit_labels"
+    body: |
+      The design said the withdrawal comes after the sync. A hold beside a pass reads as passed, so a sync that added the hold and then failed before the pass came off would leave the PR open. Publish adds `gate:ops-pre` (when the run owes it), then removes the pass, then calls `sync_exit_labels(..., keep_passed=True)`, which never adds a hold back beside a pass that still stands. Every R18 check runs before the first write.
+  - kind: decision
+    id: premerge-publish-pushed-carriers
+    phase: 3
+    title: "Only the ops carriers must be committed and pushed: ops.yaml and the phase files, or the debug declaration"
+    body: |
+      Checking the whole plan directory refused a publish while the DevOps stage's own unpushed journal records sat there. `fr.ops.publish.unpublished` compares only the files the ops are read from with `origin/<branch>` after a fetch, and names `fr push` for a feature branch or `git -C <checkout> push origin <branch>` for the artifact branch.
+  - kind: decision
+    id: premerge-binding-fix
+    phase: 3
+    title: "run_binding's refusal names the review route for a debug run, the re-cut when the ops workspace lacks the PR head, else fr ops publish"
+    body: |
+      `fr.ops.gate._binding_fix` asks `tree.is_ancestor(<live PR head>)`; when that read fails it names both fixes rather than guess.
+  - kind: finding
+    id: premerge-stage1-stale-after-recut
+    phase: 3
+    review_scope: in
+    title: "After a re-cut whose stage 1 stops for a proof, the next run skips stage 1 and refuses for the old verified head"
+    body: |
+      Seen in tests/scenarios/ops-premerge-publish.sh. The PR head moves, the operator runs the printed `fr isolation down`, and the gate cuts the workspace from the new head; stage 1 stops and asks for a new proof. Once it is proved, the next `fr ops gate --gate ops-pre` treats stage 1 as done (its record from the old head still stands and the workspace is up, `fr.ops.gate._cut`), and stage 2 refuses: "head moved from <old> (verified in stage 1)". A second re-cut, as printed, clears it; the scenario follows that. A likely fix: `_cut` treats stage 1 as not done while `state.cut()` differs from the head stage 1 recorded.
+  - kind: finding
+    id: premerge-scenario-repo-part-missing
+    phase: 3
+    review_scope: in
+    title: "The publish scenario has no repo part yet"
+    body: |
+      P3.T2.S1 asks for one part under `repo`: an op changed by a commit on the PR, the workspace cut again, the earlier proof still valid. Only the quiet part is written and passes. The repo routes are covered by unit tests (test_ops_publish.py runs fr ops publish under repo; test_ops_moved_head.py the re-cut and the kept proof), not by the scenario.
+  - kind: discovery
+    id: premerge-publish-planned-gate-test-slow
+    phase: 3
+    title: "The quiet planned publish-and-pass test is in the scenario tier"
+    body: |
+      tests/unit/test_ops_publish_quiet.py's planned test runs the unit's stages twice (some 50 s on a loaded host), so it is marked `scenario` beside the slow ops-pre drift test; AGENTS.md lists it.
+resolves: []
+evidence: {}

@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: An acceptance row a person walks before the merge now needs an op or a written reason, closing the op walks the row, a proof counts only for the build and op it was made on, and fr ops publish puts changed ops on an open PR
