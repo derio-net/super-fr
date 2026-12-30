@@ -313,6 +313,8 @@ question or a permission prompt, and since when. It never reports what the sessi
 `OrchestratorAlerter` gives a notice to the orchestrator when a worker waits for an answer.
 The `herdr-core` runner implements both (see
 [Waits and notices](../herdr-control-sessions.md#waits-and-notices)).
+`RehomeTracker` says whether a re-home is still pending. The wave driver sends that batch
+nothing until it is done; the claude-cloud runner implements it.
 `SessionPresenter` puts each session where the operator can see it and says whether that
 worked (`show_sessions(items)`, a `SessionView` for each). The herdr-core runner shows its
 workers in Herdr tabs ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)).

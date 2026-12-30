@@ -257,6 +257,12 @@ Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-aler
   `delivered`, `undelivered` with a reason, or `uncertain` with a reason. It never raises for
   a refusal.
 
+`RehomeTracker` has one method, `rehome_pending(item_id)`. It returns True while a re-home
+the runner was asked for is not recorded yet, so the new session does not exist yet. The wave
+driver then sends that batch no hand-back, and the batch keeps its worker slot. A runner that
+re-homes at once needs no such method. The claude-cloud runner implements it over its
+mailbox.
+
 `SessionPresenter` has one method, `show_sessions(items)`. It puts each item's live session
 where the operator can see it and returns a `SessionView` for each. The view has the handle,
 whether the session is visible, and its tab and space. It gives the reason when the session is
