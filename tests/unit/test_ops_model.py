@@ -255,7 +255,18 @@ def test_a_post_merge_op_takes_no_rows() -> None:
         Op.model_validate({**PRE, "phase": "post-merge", "rows": ["live"]})
 
 
-@pytest.mark.parametrize("rows", [["live", "live"], [""], [" "], ["a b"]])
+def test_any_id_the_acceptance_model_takes_may_be_named() -> None:
+    """p1-r12: an acceptance id has no pattern, so `rows:` and `rows_without_op:` take one with
+    a space or a slash, as `fr ops stub` writes it."""
+    from fr.ops.model import OpsFile
+
+    op = Op.model_validate({**PRE, "rows": ["live walk", "a/b"]})
+    assert op.rows == ("live walk", "a/b")
+    left = OpsFile.model_validate({"schema_version": 4, "rows_without_op": {"live walk": "r"}})
+    assert left.rows_without_op == {"live walk": "r"}
+
+
+@pytest.mark.parametrize("rows", [["live", "live"], [""], [" "]])
 def test_a_duplicate_or_blank_row_id_is_refused(rows: list[str]) -> None:
     with pytest.raises(ValidationError, match="row"):
         Op.model_validate({**PRE, "rows": rows})

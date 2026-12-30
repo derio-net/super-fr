@@ -33,12 +33,12 @@ wrote and nobody has given a real probe yet. `fr plan self-review` refuses it (R
 
 OP_ID_PATTERN = r"^[A-Za-z0-9][\w.-]*$"
 ENV_PATTERN = rf"^{ENV_RE.pattern}$"
-_ROW_ID_RE = re.compile(r"\S+")
 
 
 def _row_id_problem(row: str) -> str | None:
-    """Why *row* cannot name an acceptance row (blank, or with a space in it), or None."""
-    return None if _ROW_ID_RE.fullmatch(row) else f"row id {row!r} is blank or has a space"
+    """Why *row* cannot name an acceptance row, or None: an acceptance id has no pattern
+    (`fr.acceptance.model.Row.id`), so only a blank one is refused."""
+    return None if row.strip() else f"row id {row!r} is blank"
 
 
 def check_left_out(left_out: Mapping[str, str], none: str | None = None) -> None:

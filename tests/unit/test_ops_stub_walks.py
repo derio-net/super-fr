@@ -47,9 +47,16 @@ def test_a_declared_id_is_left_alone() -> None:
     assert [o["id"] for o in ops] == ["walk-client"]
 
 
-def test_a_row_id_an_op_id_cannot_spell_is_made_one() -> None:
+def test_a_row_id_an_op_id_cannot_spell_is_made_one_and_loads(tmp_path: Path) -> None:
+    """p1-r12: the stub the command writes for such a row is an `ops.yaml` fr loads."""
+    from fr.ops.load import load_ops
+    from fr.ops.stub import append_ops
+
     (op,) = propose_walks([OwedRow("a/b c", "prerelease")], set(), lambda r: [])
     assert op["id"] == "walk-a-b-c" and op["rows"] == ["a/b c"]
+    (tmp_path / "ops.yaml").write_text(append_ops(None, [op]))
+    (loaded,) = load_ops(tmp_path, tmp_path).ops
+    assert loaded.op.rows == ("a/b c",)
 
 
 def test_a_walk_runs_through_fr_verification_walk() -> None:
