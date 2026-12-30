@@ -146,3 +146,20 @@ def test_each_footer_names_the_command_by_its_new_name(name: str) -> None:
     want = "fr triage batches" if name == "batches" else "fr triage overview"
     assert want in footer
     assert "fr triage board" not in footer and "fr triage render" not in footer
+
+
+def test_every_section_of_overview_and_issues_is_an_h2() -> None:
+    """Spec 2026-12-batch-triage-shell R4: a page's own sections share one heading level, so
+    one size; a fold inside a section (a tier, a repo's debt) is no heading of the page."""
+    for page in (render_overview(*busy(), rendered_at=AT), render_issues(*busy(), rendered_at=AT)):
+        depth, plain, seen = 0, [], 0
+        for tag in re.finditer(r"<details([^>]*)>(<summary>.{0,4})?|</details>", page):
+            if tag[0] == "</details>":
+                depth -= 1
+                continue
+            if depth == 0 and 'class="fold"' in tag[1]:
+                seen += 1
+                if tag[2] != "<summary><h2>":
+                    plain.append(tag[1])
+            depth += 1
+        assert seen >= 5 and plain == []

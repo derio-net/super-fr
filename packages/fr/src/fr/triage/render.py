@@ -564,6 +564,7 @@ def _possible_duplicates(groups: Sequence[CandidateGroup], by_key: dict[str, Iss
         "Possible duplicates",
         len(groups),
         f'<div class="possible-duplicates">{body}</div>',
+        heading="h2",
         items=[k for g in groups for k in g.keys],
     )
 
@@ -748,7 +749,9 @@ def _prs_section(
         '<section class="prs"><p class="tier-desc">Open pull requests, with their '
         f'implementation anchor and delivery verdict.</p><div class="rows">{body}</div></section>'
     )
-    return fold("prs", "PRs", len(prs), inner, items=[f"{p.repo}#{p.number}" for p in prs])
+    return fold(
+        "prs", "PRs", len(prs), inner, heading="h2", items=[f"{p.repo}#{p.number}" for p in prs]
+    )
 
 
 def _masthead(
@@ -897,6 +900,7 @@ def _patterns(judgements: Judgements, linker: Linker | None = None) -> str:
         "Patterns",
         len(judgements.patterns),
         f'<section class="patterns">{items}</section>',
+        heading="h2",
         items=[p.title for p in judgements.patterns],
     )
 
@@ -1148,7 +1152,7 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
         f"{head}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
     )
     return fold(
-        "ranked-features", "Ranked features", len(judgements.features), table,
+        "ranked-features", "Ranked features", len(judgements.features), table, heading="h2",
         items=[f.title for f in judgements.features],
     )  # fmt: skip
 
@@ -1176,7 +1180,10 @@ def _parked(facts: Facts, judgements: Judgements) -> str:
             note = f" <em>duplicate of {ref}</em>"
         lis.append(f"<li>{_link(i.key, i.url)} {issue_title(i.title)}{note}</li>")
     items = "".join(lis)
-    return fold("parked", "Parked", len(parked), f"<ul>{items}</ul>", items=[i.key for i in parked])
+    return fold(
+        "parked", "Parked", len(parked), f"<ul>{items}</ul>", heading="h2",
+        items=[i.key for i in parked],
+    )  # fmt: skip
 
 
 WAVE_COUNTS = (
@@ -1440,7 +1447,10 @@ def _awaiting_live(
         + "".join(row(i, judgements.issues.get(i.key), "awaiting-live") for i in issues)
         + "</div></section>"
     )
-    return fold("awaiting-live", "Awaiting live", len(issues), inner, items=[i.key for i in issues])
+    return fold(
+        "awaiting-live", "Awaiting live", len(issues), inner, heading="h2",
+        items=[i.key for i in issues],
+    )  # fmt: skip
 
 
 def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
@@ -1464,7 +1474,7 @@ def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
         f"<ul>{items}</ul>"
     )
     return fold(
-        "closed-in-progress", "Closed but in progress", len(entries), inner,
+        "closed-in-progress", "Closed but in progress", len(entries), inner, heading="h2",
         items=[e.key for e in entries],
     )  # fmt: skip
 
@@ -1561,7 +1571,7 @@ def _sections(
             folds.append(_section(str(tier.n), sev, title, desc, rows, [k for k, _ in tiered]))
         return fold(
             "backlog-by-tier", "Backlog by tier", len(keys), FILTER_BAR + "".join(folds),
-            items=keys,
+            heading="h2", items=keys,
         )  # fmt: skip
 
     @cache
