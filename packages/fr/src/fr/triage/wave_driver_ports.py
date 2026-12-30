@@ -59,6 +59,7 @@ if TYPE_CHECKING:
         Scope,
     )
     from fr.triage.pacing import Pacer
+    from fr.triage.prerequisites import StartProof
     from fr.triage.probe import PassPlan
     from fr.triage.queue_authority import QueueAuthority
     from fr.triage.queue_comment import CommentBook
@@ -194,6 +195,7 @@ class DriverState(Protocol):
     _push_logs: dict[tuple[str, str], PushLog]  # per pass: (repo, branch) -> its push log
     _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo
+    _landings: dict[tuple[str, int], Mapping[str, Any]]  # (repo, PR) -> its merged answer
     _patch_ids: dict[str, PatchIdOf]
     _told: DriverVerdicts
     _approved_now: set[tuple[str, str]]
@@ -302,6 +304,14 @@ class DriverState(Protocol):
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None: ...
 
     def _fetched_reader(self, repo: str) -> Checkout: ...
+
+    def _landing_view(self, facts: Facts) -> Callable[[str, int], Mapping[str, Any]]: ...
+
+    def _proofs(
+        self, facts: Facts, batches: Sequence[Batch], chosen: Sequence[Batch],
+        stages: Mapping[str, str], labels: Mapping[str, tuple[str, ...] | None],
+        lifecycle: Mapping[str, str | None],
+    ) -> dict[str, StartProof]: ...  # fmt: skip
 
     def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr: ...
 

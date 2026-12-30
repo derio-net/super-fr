@@ -19,26 +19,52 @@ from tests.unit.fakes import FakeGhClient
 
 REPO = "derio-net/example-repo"
 AT = "2026-12-30T10:00:00Z"
-DISPATCH = {"kind": "dispatch", "at": "2026-12-29T10:00:00Z", "runner": "herdr",
-            "handle": "w1:p0", "branch": "feat/batch-b"}  # fmt: skip
-STAGES = ("proposed", "dispatched", "pr-open", "merged", "partial", "obsolete", "cancelled",
-          "abandoned", "left-scope")  # fmt: skip
+DISPATCH = {
+    "kind": "dispatch",
+    "at": "2026-12-29T10:00:00Z",
+    "runner": "herdr",
+    "handle": "w1:p0",
+    "branch": "feat/batch-b",
+}
+STAGES = (
+    "proposed",
+    "dispatched",
+    "pr-open",
+    "merged",
+    "partial",
+    "obsolete",
+    "cancelled",
+    "abandoned",
+    "left-scope",
+)
 FINISHED = ("merged", "partial", "obsolete", "cancelled", "abandoned", "left-scope")
 
 
 def _batch(waived: str | None = None, **kw: Any) -> Batch:
     waivers = [{"prerequisite": "a", "stage": waived, "reason": "why", "at": AT}] if waived else []
     return Batch.model_validate(
-        {"id": "b", "title": "b", "ids": ["example-repo#2"], "after": ["a"], "waivers": waivers,
-         **kw}
-    )  # fmt: skip
+        {
+            "id": "b",
+            "title": "b",
+            "ids": ["example-repo#2"],
+            "after": ["a"],
+            "waivers": waivers,
+            **kw,
+        }
+    )
 
 
 UNWAIVED = {
-    "proposed": "waiting", "dispatched": "waiting", "pr-open": "waiting", "merged": "satisfied",
-    "partial": "unsatisfiable", "obsolete": "unsatisfiable", "cancelled": "unsatisfiable",
-    "abandoned": "unsatisfiable", "left-scope": "unsatisfiable",
-}  # fmt: skip
+    "proposed": "waiting",
+    "dispatched": "waiting",
+    "pr-open": "waiting",
+    "merged": "satisfied",
+    "partial": "unsatisfiable",
+    "obsolete": "unsatisfiable",
+    "cancelled": "unsatisfiable",
+    "abandoned": "unsatisfiable",
+    "left-scope": "unsatisfiable",
+}
 
 
 @pytest.mark.parametrize("stage", STAGES)
@@ -57,9 +83,13 @@ def test_every_stage_with_a_waiver_at_it(stage: str) -> None:
 
 @pytest.mark.parametrize(
     ("waived", "now"),
-    [("cancelled", "abandoned"), ("obsolete", "cancelled"), ("partial", "abandoned"),
-     ("merged", "partial")],
-)  # fmt: skip
+    [
+        ("cancelled", "abandoned"),
+        ("obsolete", "cancelled"),
+        ("partial", "abandoned"),
+        ("merged", "partial"),
+    ],
+)
 def test_a_waiver_whose_stage_changed_does_not_count(waived: str, now: str) -> None:
     assert dependency_state_at(_batch(waived=waived), "a", now) == UNWAIVED[now]
 
@@ -110,22 +140,33 @@ def _issue(n: int, *, state: str = "open") -> Issue:
 
 
 def _facts(*issues: Issue, prs: list[PullRequest] | None = None) -> Facts:
-    return Facts(viewer="operator", schema=3, scope="derio-net--example-repo", kind="repo",
-                 collected_at="2026-12-30T09:00:00+00:00", repos=[REPO], issues=list(issues),
-                 prs=prs or [], config={})  # fmt: skip
+    return Facts(
+        viewer="operator",
+        schema=3,
+        scope="derio-net--example-repo",
+        kind="repo",
+        collected_at="2026-12-30T09:00:00+00:00",
+        repos=[REPO],
+        issues=list(issues),
+        prs=prs or [],
+        config={},
+    )
 
 
 JUDGEMENTS = {
     "schema": 20,
     "tiers": [{"n": 1, "title": "Now"}],
-    "issues": {"example-repo#1": {"tier": 1}, "example-repo#2": {"tier": 1},
-               "example-repo#3": {"tier": 1}},
+    "issues": {
+        "example-repo#1": {"tier": 1},
+        "example-repo#2": {"tier": 1},
+        "example-repo#3": {"tier": 1},
+    },
     "batches": [
         {"id": "a", "title": "a", "ids": ["example-repo#1"]},
         {"id": "b", "title": "b", "ids": ["example-repo#2"], "after": ["a"]},
         {"id": "c", "title": "c", "ids": ["example-repo#3"]},
     ],
-}  # fmt: skip
+}
 
 
 @pytest.fixture

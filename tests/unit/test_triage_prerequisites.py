@@ -123,26 +123,68 @@ def batch(bid: str, n: int, *, repo: str = "demo", **kw: Any) -> Batch:
 
 
 def merged(bid: str, n: int, *, repo: str = "demo") -> Batch:
-    event = {"kind": "dispatch", "at": DISPATCHED, "runner": "herdr", "handle": bid,
-             "branch": f"feat/batch-{bid}"}  # fmt: skip
+    event = {
+        "kind": "dispatch",
+        "at": DISPATCHED,
+        "runner": "herdr",
+        "handle": bid,
+        "branch": f"feat/batch-{bid}",
+    }
     return batch(bid, n, repo=repo, events=[event])
 
 
 def facts(*landed: tuple[str, int, str], open_: tuple[int, ...] = ()) -> Facts:
     """Facts where each (owner/repo, n, batch id) is a merged PR #n of `feat/batch-<id>` whose
     member issue #n is closed; *open_* are open issues of REPO."""
-    issues = [Issue(repo=r, number=n, title=f"i{n}", state="closed", author_association="OWNER",
-                    url=f"https://github.com/{r}/issues/{n}") for r, n, _ in landed]  # fmt: skip
-    issues += [Issue(repo=REPO, number=n, title=f"i{n}", state="open", author_association="OWNER",
-                     url=f"https://github.com/{REPO}/issues/{n}") for n in open_]  # fmt: skip
-    prs = [PullRequest(repo=r, number=n, title=b, state="MERGED", is_draft=False,
-                       url=f"https://github.com/{r}/pull/{n}", head_ref=f"feat/batch-{b}",
-                       head_oid="0" * 40, author="operator", cross_repo=False,
-                       created_at="2026-12-29T11:00:00Z")
-           for r, n, b in landed]  # fmt: skip
-    return Facts(viewer="operator", schema=3, scope="example-org", kind="org",
-                 collected_at="2026-12-30T09:00:00+00:00", repos=sorted({REPO, OTHER}),
-                 issues=issues, prs=prs, config={})  # fmt: skip
+    issues = [
+        Issue(
+            repo=r,
+            number=n,
+            title=f"i{n}",
+            state="closed",
+            author_association="OWNER",
+            url=f"https://github.com/{r}/issues/{n}",
+        )
+        for r, n, _ in landed
+    ]
+    issues += [
+        Issue(
+            repo=REPO,
+            number=n,
+            title=f"i{n}",
+            state="open",
+            author_association="OWNER",
+            url=f"https://github.com/{REPO}/issues/{n}",
+        )
+        for n in open_
+    ]
+    prs = [
+        PullRequest(
+            repo=r,
+            number=n,
+            title=b,
+            state="MERGED",
+            is_draft=False,
+            url=f"https://github.com/{r}/pull/{n}",
+            head_ref=f"feat/batch-{b}",
+            head_oid="0" * 40,
+            author="operator",
+            cross_repo=False,
+            created_at="2026-12-29T11:00:00Z",
+        )
+        for r, n, b in landed
+    ]
+    return Facts(
+        viewer="operator",
+        schema=3,
+        scope="example-org",
+        kind="org",
+        collected_at="2026-12-30T09:00:00+00:00",
+        repos=sorted({REPO, OTHER}),
+        issues=issues,
+        prs=prs,
+        config={},
+    )
 
 
 def proof_of(
@@ -154,8 +196,14 @@ def proof_of(
     *,
     local: bool = True,
 ) -> StartProof:
-    return prove(dependent, [*batches, dependent], world, view=forge.view,
-                 clone=lambda r: clones[r].fetched(), local=local)  # fmt: skip
+    return prove(
+        dependent,
+        [*batches, dependent],
+        world,
+        view=forge.view,
+        clone=lambda r: clones[r].fetched(),
+        local=local,
+    )
 
 
 def commands(text: str) -> list[str]:
@@ -202,8 +250,13 @@ def test_a_squash_landing_is_proven_though_the_pr_head_is_not_on_main(tmp_path: 
     assert subprocess.run(on_main, capture_output=True).returncode == 1  # the head never landed
     forge = Forge()
     forge.merged(REPO, 1, landing)
-    proof = proof_of(batch("b", 2, after=["a"]), [merged("a", 1)],
-                     facts((REPO, 1, "a"), open_=(2,)), forge, {REPO: o})  # fmt: skip
+    proof = proof_of(
+        batch("b", 2, after=["a"]),
+        [merged("a", 1)],
+        facts((REPO, 1, "a"), open_=(2,)),
+        forge,
+        {REPO: o},
+    )
     assert proof.hold is None and proof.landings == (Landing(landing, "a"),)
     assert head not in {ln.sha for ln in proof.landings}
 
@@ -228,8 +281,13 @@ def test_a_prerequisite_in_another_repository_is_proven_there_and_not_recorded(
     forge = Forge()
     forge.merged(OTHER, 1, landing)
     a = merged("a", 1, repo="other")
-    proof = proof_of(batch("b", 2, after=["a"]), [a], facts((OTHER, 1, "a"), open_=(2,)), forge,
-                     {REPO: here, OTHER: there})  # fmt: skip
+    proof = proof_of(
+        batch("b", 2, after=["a"]),
+        [a],
+        facts((OTHER, 1, "a"), open_=(2,)),
+        forge,
+        {REPO: here, OTHER: there},
+    )
     assert proof.hold is None and proof.landings == ()
     assert proof.elsewhere == ((OTHER, Landing(landing, "a")),)
 
@@ -239,11 +297,20 @@ def test_a_waived_prerequisite_is_listed_and_not_proven(tmp_path: Path) -> None:
     waiver = {"prerequisite": "a", "stage": "obsolete", "reason": "r", "at": DISPATCHED}
     b = batch("b", 2, after=["a"], waivers=[waiver])
     world = facts(open_=(2,)).model_copy(
-        update={"issues": [*facts(open_=(2,)).issues,
-                           Issue(repo=REPO, number=1, title="i1", state="closed",
-                                 url=f"https://github.com/{REPO}/issues/1",
-                                 author_association="OWNER")]}
-    )  # fmt: skip
+        update={
+            "issues": [
+                *facts(open_=(2,)).issues,
+                Issue(
+                    repo=REPO,
+                    number=1,
+                    title="i1",
+                    state="closed",
+                    url=f"https://github.com/{REPO}/issues/1",
+                    author_association="OWNER",
+                ),
+            ]
+        }
+    )
     forge = Forge()
     proof = proof_of(b, [batch("a", 1)], world, forge, {REPO: o})
     assert proof.hold is None and proof.waived == ("a",) and proof.landings == ()
@@ -258,8 +325,9 @@ def test_a_remote_runners_proof_never_reads_the_start(tmp_path: Path) -> None:
     forge.merged(REPO, 1, landing)
     world = facts((REPO, 1, "a"), open_=(2,))
     local = proof_of(batch("b", 2, after=["a"]), [merged("a", 1)], world, forge, {REPO: o})
-    remote = proof_of(batch("b", 2, after=["a"]), [merged("a", 1)], world, forge, {REPO: o},
-                      local=False)  # fmt: skip
+    remote = proof_of(
+        batch("b", 2, after=["a"]), [merged("a", 1)], world, forge, {REPO: o}, local=False
+    )
     assert local.hold is not None and local.hold.kind == "stale-start"
     assert remote.hold is None and remote.start is None and remote.landings == local.landings
 
@@ -289,8 +357,14 @@ def test_fetch_failed(tmp_path: Path) -> None:
     def broken(repo: str) -> Checkout:
         raise GitError("`git fetch` failed: could not read from remote repository")
 
-    proof = prove(batch("b", 2, after=["a"]), [merged("a", 1), batch("b", 2, after=["a"])], world,
-                  view=forge.view, clone=broken, local=True)  # fmt: skip
+    proof = prove(
+        batch("b", 2, after=["a"]),
+        [merged("a", 1), batch("b", 2, after=["a"])],
+        world,
+        view=forge.view,
+        clone=broken,
+        local=True,
+    )
     assert proof.hold is not None and proof.hold.kind == "fetch-failed"
     assert landing in proof.hold.expected
     assert "could not read from remote repository" in proof.hold.found
@@ -348,8 +422,11 @@ def test_shallow_is_held_and_its_unshallow_proves_it_in_that_clone(tmp_path: Pat
     _, landing = o.land("feat/batch-a")
     o.move()  # the landing is now below the tip a depth-1 clone brings
     shallow = tmp_path / "shallow-clone"
-    subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{o.bare}", str(shallow)],
-                   check=True, capture_output=True)  # fmt: skip
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", f"file://{o.bare}", str(shallow)],
+        check=True,
+        capture_output=True,
+    )
     o = Origin(o.bare, o.dev, shallow)
     forge = Forge()
     forge.merged(REPO, 1, landing)
@@ -413,5 +490,9 @@ def test_a_batch_with_no_same_repo_landing_gets_no_branch_and_no_record(tmp_path
     proof = StartProof("b", "feat/batch-b", local=True)
     assert ensure_start(proof, Checkout(o.clone)) == proof
     assert git(o.clone, "branch", "--list", "feat/batch-b") == ""
-    assert subprocess.run(["git", "-C", str(o.clone), "config", "--get-regexp", "fr-"],
-                          capture_output=True).returncode == 1  # fmt: skip
+    assert (
+        subprocess.run(
+            ["git", "-C", str(o.clone), "config", "--get-regexp", "fr-"], capture_output=True
+        ).returncode
+        == 1
+    )

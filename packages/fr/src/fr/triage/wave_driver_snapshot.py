@@ -350,6 +350,8 @@ class SnapshotMixin(DriverState):
         self._gates_unread = set(gated_unread) - cut
         final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
         lifecycles = self._lifecycles(facts, judgements.batches, stages)  # §D typed joins
+        dep_labels = merged_labels(judgements.batches, stages, facts)
+        proofs = self._proofs(facts, judgements.batches, chosen, stages, dep_labels, lifecycles[0])
         cursors = fact_cursors(queue)
         for bid, (_, position, read) in cursors.items():  # R14a: an approved PR waits on it
             again = read == "unread" or plan_read_failed(position)
@@ -372,8 +374,10 @@ class SnapshotMixin(DriverState):
             now=now,
             max_inflight=self.max_inflight,
             merged_at=merged_at,
-            dep_labels=merged_labels(judgements.batches, stages, facts),
+            dep_labels=dep_labels,
             dep_lifecycle=lifecycles[0],
+            proofs=proofs,
+            proofs_read=True,
             closeout_lifecycle=lifecycles[1],
             released=frozenset(released),
             archives=archives,

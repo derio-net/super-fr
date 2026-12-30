@@ -1850,10 +1850,29 @@ def test_the_cap_counts_batches_outside_the_selection(
     assert _lines(out, "held") == ["held b5: the in-flight cap (4) is full: o1, o2, o3, o4"]
 
 
+def _landings_proven(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every landing proven, as `fr.triage.prerequisites.prove` answers over real clones
+    (`test_triage_prerequisite_*`): these tests are about the stage rule alone."""
+    from fr.triage import batch_dispatch, prerequisites
+    from fr.triage.batch import batch_branch
+    from fr.triage.model import Batch
+
+    def proven(batch: Batch, *_: Any, local: bool, **__: Any) -> prerequisites.StartProof:
+        return prerequisites.StartProof(batch.id, batch_branch(batch), local)
+
+    monkeypatch.setattr(prerequisites, "prove", proven)
+    monkeypatch.setattr(batch_dispatch, "prove", proven)
+
+
 def test_a_merged_dependency_outside_the_selection_is_not_blocking(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """rg-3: `drive b2` where b1 (unselected) is merged dispatches b2."""
+    _landings_proven(monkeypatch)
     world.issues.update({1: "closed", 2: "open"})
     world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
@@ -1865,10 +1884,15 @@ def test_a_merged_dependency_outside_the_selection_is_not_blocking(
 
 
 def test_a_waved_batch_on_an_unwaved_merged_batch_is_not_blocked(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """rg-3: the default selection (batches with a wave) still resolves its
     dependencies over every batch."""
+    _landings_proven(monkeypatch)
     world.issues.update({1: "closed", 2: "open"})
     world.pr(101, "feat/batch-b0", [1], state="MERGED", merged_at=NOW.isoformat())
     _state(tmp_path, world, _unwaved("b0", 1, events=_dispatch_event("b0")),
@@ -2196,7 +2220,8 @@ def test_once_with_only_blocked_work_left_exits_3(
     _blocked_state(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 3, out
-    assert _lines(out, "blocked") == ["blocked b1: waits on b0 is cancelled"]
+    [line] = _lines(out, "blocked")  # R12: it names the way out, a waiver or an edit
+    assert line.startswith("blocked b1: waits on b0 is cancelled; waive it with ")
 
 
 def test_the_loop_ends_with_exit_3_naming_the_blocked_batches(

@@ -28,6 +28,7 @@ from fr.triage.batch import (
     BatchStage,
     allowed_authors,
     batch_branch,
+    batch_repo,
     batch_workflow,
     distrust,
     last_dispatch,
@@ -61,6 +62,7 @@ from fr.triage.model import (
     Launch,
     PullRequest,
 )
+from fr.triage.prerequisites import REMOTE_RUNNERS, StartProof, pass_proofs
 from fr.triage.runview import view_of
 from fr.triage.session_tabs import batch_sessions
 from fr.triage.wave_driver_ports import DriverState
@@ -207,6 +209,46 @@ class ReadsMixin(DriverState):
             self._rerun_memo, self.ports.say, handed=handed,
         )  # fmt: skip
         return pr if verdict is None else replace(pr, rerun=verdict)
+
+    def _landing_view(self, facts: Facts) -> Callable[[str, int], Mapping[str, Any]]:
+        """`pr_view` of a prerequisite's merged PR, kept for the process once it names its
+        merge commit (2026-12-batch-prerequisite-ancestry R1): a merged PR never changes."""
+
+        def view(repo: str, number: int) -> Mapping[str, Any]:
+            if (repo, number) not in self._landings:
+                answer = self.client(facts, repo).pr_view(repo, number)
+                if answer.get("state") != "MERGED" or not answer.get("merge_commit"):
+                    return answer  # an answer that proves nothing is read again
+                self._landings[repo, number] = answer
+            return self._landings[repo, number]
+
+        return view
+
+    def _proofs(
+        self,
+        facts: Facts,
+        batches: Sequence[Batch],
+        chosen: Sequence[Batch],
+        stages: Mapping[str, str],
+        labels: Mapping[str, tuple[str, ...] | None],
+        lifecycle: Mapping[str, str | None],
+    ) -> dict[str, StartProof]:
+        """The landings' proofs of the chosen batches that could start (R1-R6), asked every
+        pass. A remote runner's start is never read (R3)."""
+
+        def local(batch: Batch) -> bool:
+            try:
+                to = self.adapter.runner_for(batch)
+            except TriageError:
+                return True  # refused: never dispatched by this driver, `refused` holds it
+            config = facts.config_for(batch_repo(batch, facts) or "")
+            named = to or batch.launch.runner or config.defaults.launch.runner
+            return named not in REMOTE_RUNNERS
+
+        return pass_proofs(
+            chosen, batches, facts, stages=stages, labels=labels, lifecycle=lifecycle,
+            view=self._landing_view(facts), clone=self._fetched_reader, local=local,
+        )  # fmt: skip
 
     def _fetched_reader(self, repo: str) -> Checkout:
         """`_reader`, fetched once per pass (p4-r7): every read of `origin/<default>` a

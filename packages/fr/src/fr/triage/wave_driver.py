@@ -10,6 +10,7 @@ command-layer effect it takes is read through `self.ports`
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -198,6 +199,9 @@ class WaveDriver(
         # (repo, PR) -> its merged head, merge commit, head branch and head repository: none
         # changes after the merge
         self._merged_prs: dict[tuple[str, int], tuple[str, str, str, str]] = {}
+        # (repo, PR) -> a prerequisite's merged answer, its landing (2026-12-batch-prerequisite-
+        # ancestry R1): read once per process, never kept while it names no merge commit
+        self._landings: dict[tuple[str, int], Mapping[str, Any]] = {}
         self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
         self._patch_ids: dict[str, PatchIdOf] = {}  # per pass: each repo's patch-id reader

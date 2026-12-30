@@ -15,7 +15,7 @@ from typing import Annotated
 
 import typer
 
-from fr.commands.triage_batch_cmd import _find, _now, _replace, _write
+from fr.commands.triage_batch_cmd import _find, _now, _write
 from fr.commands.triage_cmd import (
     DirOpt,
     OrgOpt,
@@ -34,6 +34,7 @@ from fr.triage.batch import (
     dependency_why,
     derive_batch_stage,
 )
+from fr.triage.batch_preflight import _replace
 from fr.triage.model import Waiver
 
 
@@ -68,7 +69,9 @@ def batch_waive_command(
             f"{dep_id} is {stage}: only a finished prerequisite (merged, partial, obsolete, "
             "cancelled, abandoned or left-scope) is waived; until then the driver waits for it"
         )
-    waiver = Waiver(prerequisite=dep_id, stage=stage, reason=reason.strip(), at=_now())
+    waiver = Waiver.model_validate(
+        {"prerequisite": dep_id, "stage": stage, "reason": reason.strip(), "at": _now()}
+    )
     kept = [w for w in batch.waivers if w.prerequisite != dep_id]
     new = batch.model_copy(update={"waivers": [*kept, waiver]})
     _write(target, _replace(judgements.batches, new), facts, read=judgements.batches)

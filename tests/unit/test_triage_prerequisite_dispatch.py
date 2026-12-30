@@ -1,0 +1,367 @@
+"""`fr triage batch dispatch` of a batch with prerequisites (spec
+2026-12-batch-prerequisite-ancestry R1-R8, R11, R13).
+
+The clone is a real throwaway repository with an origin beside it (tmp_path); the forge is
+`FakeGhClient` and the runner `FakeRunner`, so nothing reaches a real forge or runner. The
+proof comes after the fetch and before the brief; with `--yes` the record is written before the
+branch is made, and a hold at any point starts nothing and claims nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.cli import app
+from fr.commands import triage_batch_cmd
+from fr.triage import batch_dispatch
+from fr.triage.batch_dispatch import render_brief
+from fr.triage.gitseam import Checkout, GitError
+from fr.triage.model import Facts, Issue, PullRequest, load_judgements
+from fr.triage.prerequisites import PrerequisiteHoldError, StartProof
+from typer.testing import CliRunner
+
+from tests.unit.fakes import FakeGhClient
+from tests.unit.test_triage_batch_dispatch import FakeRunner
+from tests.unit.test_triage_prerequisites import Origin, commit, git, origin
+
+REPO = "derio-net/super-fr"
+BRANCH = "feat/batch-dep"
+
+JUDGEMENTS = """\
+schema: 21
+tiers:
+  - {n: 1, title: Now}
+issues:
+  super-fr#575: {tier: 1}
+  super-fr#577: {tier: 1}
+  super-fr#420: {tier: 1}
+batches:
+  - id: pre
+    title: The prerequisite
+    ids: ["super-fr#575"]
+    events:
+      - {kind: dispatch, at: "2026-12-29T10:00:00Z", runner: fake, handle: h,
+         branch: feat/batch-pre}
+  - id: dep
+    title: The dependent
+    ids: ["super-fr#577"]
+    after: [pre]
+    launch: {runner: fake, harness: claude, model: claude-opus-5-5}
+  - id: free
+    title: No prerequisite
+    ids: ["super-fr#420"]
+    launch: {runner: fake, harness: claude, model: claude-opus-5-5}
+"""
+
+
+class Clone(Checkout):
+    """A real clone whose origin is a path, presented as REPO's."""
+
+    def origin_repo(self) -> str | None:
+        return REPO
+
+
+def _facts() -> Facts:
+    def issue(n: int, state: str) -> Issue:
+        return Issue(
+            repo=REPO,
+            number=n,
+            title=f"issue {n}",
+            state=state,  # type: ignore[arg-type]
+            url=f"https://github.com/{REPO}/issues/{n}",
+            author_association="OWNER",
+        )
+
+    merged = PullRequest(
+        repo=REPO,
+        number=10,
+        title="pre",
+        state="MERGED",
+        is_draft=False,
+        url=f"https://github.com/{REPO}/pull/10",
+        head_ref="feat/batch-pre",
+        head_oid="0" * 40,
+        author="operator",
+        cross_repo=False,
+        created_at="2026-12-29T11:00:00Z",
+    )
+    return Facts(
+        viewer="operator",
+        schema=22,
+        scope="derio-net--super-fr",
+        kind="repo",
+        collected_at="2026-12-30T09:00:00+00:00",
+        repos=[REPO],
+        issues=[issue(575, "closed"), issue(577, "open"), issue(420, "open")],
+        prs=[merged],
+        config={},
+    )
+
+
+@pytest.fixture
+def world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Origin, FakeGhClient, FakeRunner]:
+    for key, value in {
+        "HOME": str(tmp_path / "home"),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "XDG_CONFIG_HOME": str(tmp_path / "home" / ".config"),
+    }.items():
+        monkeypatch.setenv(key, value)
+    (tmp_path / "gitcfg").write_text("")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitcfg"))
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@t")
+    o = origin(tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "judgements.yaml").write_text(JUDGEMENTS, encoding="utf-8")
+    (state / "facts.json").write_text(json.dumps(_facts().to_json()), encoding="utf-8")
+    client = FakeGhClient()
+    for n in (575, 577, 420):
+        client.add_issue(REPO, n)
+    runner = FakeRunner()
+    monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: client)
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
+    monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: Clone(o.clone))
+    return state, o, client, runner
+
+
+def _land(o: Origin, client: FakeGhClient, *, base: str = "main") -> str:
+    _, landing = o.land("feat/batch-pre")
+    client.add_pr(
+        REPO, 10, state="MERGED", merge_commit=landing, head_ref="feat/batch-pre", base_ref=base
+    )
+    return landing
+
+
+def _dispatch(state: Path, *args: str) -> tuple[int, str]:
+    result = CliRunner().invoke(
+        app, ["triage", "batch", "dispatch", *args, "--repo", REPO, "--dir", str(state)]
+    )
+    return result.exit_code, result.output
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _record(o: Origin) -> list[str]:
+    res = subprocess.run(
+        ["git", "-C", str(o.clone), "config", "--get-all", f"branch.{BRANCH}.fr-requires"],
+        capture_output=True,
+        text=True,
+    )
+    return res.stdout.split()
+
+
+def _branch(o: Origin) -> str:
+    return git(o.clone, "branch", "--list", BRANCH)
+
+
+def _claims(client: FakeGhClient) -> list[Any]:
+    return [kw for name, kw in client.calls if name == "comment_issue"]
+
+
+def test_without_yes_a_hold_is_reported_and_no_brief_is_printed(world: Any) -> None:
+    state, o, client, runner = world
+    landing = _land(o, client)
+    git(o.dev, "push", "-q", "origin", "+HEAD~1:main")  # origin's main loses the landing
+    code, out = _dispatch(state, "dep")
+    text = _flat(out)
+    assert code == 2, out
+    assert "batch 'dep' is held: prerequisite pre is not proven (not-landed)" in text
+    assert landing in text and "brief:" not in out and runner.calls == []
+    assert _branch(o) == "" and _record(o) == []
+
+
+def test_without_yes_the_brief_names_the_landings_and_the_way_in(world: Any) -> None:
+    state, o, client, runner = world
+    landing = _land(o, client)
+    code, out = _dispatch(state, "dep")
+    assert code == 0, out
+    assert f"`{landing}` (batch `pre`)" in out
+    assert f"fr isolation up --branch {BRANCH} --requires {landing}" in _flat(out)
+    assert _branch(o) == "" and _record(o) == [] and runner.calls == []  # nothing written
+
+
+def test_with_yes_the_record_then_the_branch_at_the_fetched_default_commit(world: Any) -> None:
+    state, o, client, runner = world
+    landing = _land(o, client)
+    tip = git(o.dev, "rev-parse", "main")
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 0, out
+    assert git(o.clone, "rev-parse", BRANCH) == tip
+    assert _record(o) == [landing, "pre"]
+    assert git(o.clone, "config", f"branch.{BRANCH}.fr-start") == tip
+    [item] = runner.dispatched
+    assert f"--requires {landing}" in item.payload["brief"]
+    assert load_judgements(state / "judgements.yaml").batches[1].events[-1].kind == "dispatch"
+
+
+def test_an_existing_branch_that_holds_the_landing_is_left_as_it_is(world: Any) -> None:
+    state, o, client, runner = world
+    _land(o, client)
+    git(o.clone, "fetch", "-q", "origin")
+    git(o.clone, "branch", BRANCH, "origin/main")
+    git(o.clone, "switch", "-q", BRANCH)
+    mine = commit(o.clone, "work-in-progress")
+    git(o.clone, "switch", "-q", "main")
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 0, out
+    assert git(o.clone, "rev-parse", BRANCH) == mine and len(runner.dispatched) == 1
+
+
+def test_a_stale_branch_is_held_and_nothing_is_claimed_or_launched(world: Any) -> None:
+    state, o, client, runner = world
+    git(o.clone, "branch", BRANCH)  # made before the landing
+    old = git(o.clone, "rev-parse", BRANCH)
+    _land(o, client)
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 2 and "(stale-start)" in _flat(out)
+    assert git(o.clone, "rev-parse", BRANCH) == old
+    assert runner.dispatched == [] and _claims(client) == []
+
+
+def test_a_branch_that_appears_stale_between_the_proof_and_the_launch_is_a_hold(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The proof was made with no branch; one appears, lacking the landing, before the record
+    is written: the command exits 2, and the driver's form raises its own hold."""
+    state, o, client, runner = world
+    old = git(o.clone, "rev-parse", "HEAD")
+    _land(o, client)
+    made = Checkout.make_branch
+
+    def raced(self: Checkout, branch: str, commit_: str) -> None:
+        git(o.clone, "branch", branch, old)  # someone else made it meanwhile
+        made(self, branch, commit_)
+
+    monkeypatch.setattr(Checkout, "make_branch", raced)
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 2 and "is held" in out
+    assert runner.dispatched == [] and _claims(client) == []
+    assert _record(o)[0] and git(o.clone, "rev-parse", BRANCH) == old  # never moved
+    judgements = load_judgements(state / "judgements.yaml")
+    facts = Facts.model_validate(json.loads((state / "facts.json").read_text()))
+    with pytest.raises(PrerequisiteHoldError) as held:
+        batch_dispatch.dispatch_batch(
+            state,
+            facts,
+            judgements,
+            judgements.batches[1],
+            yes=True,
+            read_errors=True,
+            ports=triage_batch_cmd.command_ports(),
+        )
+    assert held.value.hold.kind == "stale-start" and runner.dispatched == []
+
+
+def test_a_stop_after_the_record_launches_once_on_the_next_run(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, o, client, runner = world
+    landing = _land(o, client)
+
+    def stopped(self: Checkout, branch: str, commit_: str) -> None:
+        raise GitError("the driver stopped here")
+
+    with monkeypatch.context() as m:
+        m.setattr(Checkout, "make_branch", stopped)
+        code, _ = _dispatch(state, "dep", "--yes")
+    assert code == 2 and _record(o) == [landing, "pre"] and _branch(o) == ""
+    assert runner.dispatched == []
+    code, out = _dispatch(state, "dep", "--yes")  # the record is found again; the branch is made
+    assert code == 0, out
+    assert len(runner.dispatched) == 1 and _record(o) == [landing, "pre"]
+    code, out = _dispatch(state, "dep", "--yes")  # after the launch: never a second one
+    assert code == 2 and "never started twice" in _flat(out) and len(runner.dispatched) == 1
+
+
+def test_a_stop_after_the_branch_launches_once_from_it(world: Any) -> None:
+    state, o, client, runner = world
+    landing = _land(o, client)
+    git(o.clone, "fetch", "-q", "origin")
+    tip = git(o.clone, "rev-parse", "origin/main")
+    git(o.clone, "config", "--add", f"branch.{BRANCH}.fr-requires", f"{landing} pre")
+    git(o.clone, "branch", "--no-track", BRANCH, tip)  # what a stop after the branch leaves
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 0, out
+    assert git(o.clone, "rev-parse", BRANCH) == tip and len(runner.dispatched) == 1
+
+
+def test_a_remote_runner_reads_no_start_writes_nothing_and_briefs_requires(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, o, client, runner = world
+    monkeypatch.setattr(batch_dispatch, "worker_remedy", lambda: None)
+    git(o.clone, "branch", BRANCH)  # a stale local branch a local start would be
+    landing = _land(o, client)
+    code, out = _dispatch(state, "dep", "--yes", "--to", "claude-cloud")
+    assert code == 0, out
+    [item] = runner.dispatched
+    brief = _flat(item.payload["brief"])
+    assert f"5. Enter isolation with `fr isolation up --branch {BRANCH} --requires {landing}`" in (
+        brief
+    )
+    assert _record(o) == []  # the worker records it in its own clone
+
+
+def test_a_batch_with_no_prerequisites_gets_no_branch_no_record_and_no_forge_read(
+    world: Any,
+) -> None:
+    state, o, client, runner = world
+    _land(o, client)
+    code, out = _dispatch(state, "free", "--yes")
+    assert code == 0, out
+    assert git(o.clone, "branch", "--list", "feat/batch-free") == ""
+    assert ("pr_view", {"repo": REPO, "number": 10}) not in client.calls
+    assert "--requires" not in runner.dispatched[0].payload["brief"]
+
+
+def test_the_brief_of_a_batch_with_no_proof_is_byte_identical() -> None:
+    from tests.unit.test_triage_batch_dispatch import JUDGEMENTS as PLAIN
+    from tests.unit.test_triage_batch_dispatch import _facts as plain_facts
+
+    judgements = load_judgements_text(PLAIN)
+    batch, facts = judgements.batches[0], plain_facts()
+    kw: dict[str, Any] = {"repo": REPO, "closing_refs": ["Refs #577"], "reserved_version": None}
+    for runner in (None, "claude-cloud"):
+        assert render_brief(batch, judgements, facts, runner=runner, **kw) == render_brief(
+            batch, judgements, facts, runner=runner, prerequisites=None, **kw
+        )
+        empty = StartProof(batch.id, "feat/batch-lifecycle", local=True)
+        assert render_brief(batch, judgements, facts, runner=runner, **kw) == render_brief(
+            batch, judgements, facts, runner=runner, prerequisites=empty, **kw
+        )
+
+
+def test_a_waived_prerequisite_is_named_as_waived_without_its_reason() -> None:
+    from tests.unit.test_triage_batch_dispatch import JUDGEMENTS as PLAIN
+    from tests.unit.test_triage_batch_dispatch import _facts as plain_facts
+
+    judgements = load_judgements_text(PLAIN)
+    proof = StartProof("lifecycle", "feat/batch-lifecycle", local=True, waived=("old",))
+    brief = render_brief(
+        judgements.batches[0],
+        judgements,
+        plain_facts(),
+        repo=REPO,
+        closing_refs=["Refs #577"],
+        reserved_version=None,
+        prerequisites=proof,
+    )
+    assert "- Waived prerequisites, whose landings it starts without: `old`." in brief
+    assert "--requires" not in brief
+
+
+def load_judgements_text(text: str) -> Any:
+    import yaml
+    from fr.triage.model import Judgements
+
+    return Judgements.model_validate(yaml.safe_load(text))

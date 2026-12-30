@@ -14,7 +14,7 @@ from fr.triage.label_trust import TrustReader
 from fr.verification.labels import Qualifier, gate_pass_comment
 from fr.verification.lifecycle import Owed, owed_marker
 
-from tests.unit.test_triage_batch_drive import _batch, _dispatched, _kinds, _snap
+from tests.unit.test_triage_batch_drive import _batch, _dispatched, _kinds, _proven, _snap
 from tests.unit.test_triage_exit_gates_drive import _landed, _ledger
 from tests.unit.triage_board_fixtures import batch as mk_batch
 from tests.unit.triage_board_fixtures import dispatch, facts, issue, j, judgements, pr
@@ -256,7 +256,7 @@ def test_typed_ops_obligations_hold_an_after_and_an_unread_one_too() -> None:
 
     def plan(lifecycle: str | None) -> Any:
         snap = _snap(batches, stages, released=frozenset({"base"}), existing=frozenset(),
-                     dep_lifecycle={"base": lifecycle})  # fmt: skip
+                     dep_lifecycle={"base": lifecycle}, **_proven("child"))  # fmt: skip
         return drive_pass(snap)
 
     assert ("dispatch", "child") not in _kinds(plan("its post-merge ops are owed: x").actions)
