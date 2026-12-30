@@ -55,6 +55,7 @@ UNKNOWN = "state unknown"
 NOT_READ = "not read"
 CANNOT_TELL = "the runner cannot tell"
 NO_REPO = "its repo is not in the facts"
+REHOMING = "being re-homed"  # its runner holds a re-home not yet recorded (p1-r1, p1-r13)
 STAGE_WORDS: Mapping[str, str] = {
     "dispatched": "dispatched, no PR yet",
     "pr-open": "its PR is open",
@@ -304,8 +305,8 @@ def counts_line(
 class Record(BaseModel):
     """`drive-limits.json`: what the last driver on this host counted, at *at*, with its
     limits, the batches it was named (None: the default selection), both sets with their
-    words, and the batches a limit held with the limits that held them. Host-local, never
-    on the state ref."""
+    words, the batches a limit held with the limits that held them, and when each proposed
+    batch's start last failed (p1-r12). Host-local, never on the state ref."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
@@ -317,6 +318,7 @@ class Record(BaseModel):
     outstanding: dict[str, str]
     workers: dict[str, str]
     held: dict[str, tuple[LimitName, ...]] = Field(default_factory=dict)
+    failed: dict[str, AwareDatetime] = Field(default_factory=dict)
 
     def previous(self) -> frozenset[str]:
         """The batches this reading saw working or blocked: still read past 24 hours."""

@@ -280,6 +280,7 @@ class ExecuteMixin(DriverState):
             _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         # the workers, read before the plan, in plan mode too (batch-worker-capacity R3)
         self._pass_workers = None if self.queue_only else self._read_workers(facts, judgements)
+        self._failed_starts(facts, judgements)  # the order a failed start leaves (p1-r12)
         snap = self.snapshot(facts, judgements, self.ports.now(), carried, in_pass=True)
         if self.yes:  # batch-landing-evidence R5: kept before the pass acts
             self._keep_baselines(facts, judgements)

@@ -813,6 +813,21 @@ def test_the_pass_module_reaches_no_runner_git_process_or_clock() -> None:
 # ------------------------------------------- review fixes (phase 2 review rg-*)
 
 
+def test_a_batch_whose_start_failed_goes_behind_the_rest_and_none_leaves_the_order() -> None:
+    """p1-r12: batches with no failed start first, in the dispatch order, then the failed
+    ones, the oldest failure first."""
+    batches = [_batch("a", 1), _batch("b", 2), _batch("c", 3)]
+    stages = {b.id: "proposed" for b in batches}
+
+    def started(**kw: Any) -> list[str]:
+        got = drive_pass(_snap(batches, stages, max_inflight=3, **kw))
+        return [b for k, b in _kinds(got.actions) if k == "dispatch"]
+
+    assert started() == ["a", "b", "c"]
+    failed = {"a": NOW - timedelta(minutes=1), "b": NOW - timedelta(minutes=5)}
+    assert started(failed_starts=failed) == ["c", "b", "a"]
+
+
 def test_batches_outside_the_selection_count_against_the_worker_limit_only() -> None:
     """rg-3, batch-worker-capacity R2, R3: `drive b5` with four other batches in flight
     starts nothing while their workers are active, and starts it once they are not."""

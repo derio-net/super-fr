@@ -623,6 +623,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
    disagrees with the plan, it prints a warning with both counts, never a plain hold. A runner
    that refuses or fails to start a batch is reported with its own words: that batch holds no
    slot, the next batch may start in the same pass, and the refused one is tried again later.
+   Once two starts in a row on one runner did not happen, that runner is not asked again in
+   that pass. A batch whose start failed goes behind every batch that has not failed, so two
+   batches that can never start do not keep the others from starting.
    A landing the queue made frees its slots on the next pass, not in the pass that made it.
 5. **Tidies.** The driver closes a finished batch's sessions: its own, its close-out's, and
    each session it started to resolve a conflict. One that is still working or blocked stays

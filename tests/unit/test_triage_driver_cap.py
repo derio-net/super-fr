@@ -584,6 +584,34 @@ def test_held_batches_after_a_failed_start_read_the_judgements_once(
     assert len(loads) == 1
 
 
+class NeverP1P2(FakeRunner):
+    """Takes every batch but p1 and p2, which it can never start (a harness it lacks)."""
+
+    def can_dispatch(self, item: Any) -> bool:
+        super().can_dispatch(item)
+        return not item.id.endswith(("batch-p1", "batch-p2"))
+
+
+def test_two_batches_that_never_start_do_not_keep_a_third_from_starting(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r12: a failed start goes to the back of the order, in the record, so the next pass
+    of a new driver process starts p3 though p1 and p2 come first and never start."""
+    fake = NeverP1P2()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    for i in (1, 2, 3):
+        world.issues[i] = "open"
+    _state(tmp_path, world, *(_cmd_batch(f"p{i}", i) for i in (1, 2, 3)))
+    args = ("--once", "--yes", "--single-pass", "--max-inflight", "1")
+    code, out = _drive(tmp_path, *args)
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None and set(record.failed) == {"p1", "p2"}, out
+    code, out = _drive(tmp_path, *args)  # a new driver: it rotates from the record
+    assert [i.id for i in fake.dispatched] == [f"{REPO}/run/batch-p3"], out
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None and set(record.failed) == {"p1", "p2"}
+
+
 def test_the_loop_command_carries_the_worker_limit() -> None:
     argv = triage_batch_cmd.loop_command(
         batch_ids=None, scope=triage_batch_cmd._scope(REPO, None), scope_args=["--repo", REPO],

@@ -117,6 +117,8 @@ class WaveDriver(
         self._down_said: set[str] = set()  # per pass: the runners said to be asked no more
         self._judged: tuple[tuple[int, int], Judgements] | None = None  # per pass: parsed
         self._kept_limits: Record | None = None  # the record this driver could not write
+        self._failed_before: dict[str, datetime] = {}  # per pass: failed starts, as read
+        self._failed_now: dict[str, datetime] = {}  # per pass: the starts that failed in it
         self.warned: set[str] = set()
         self.reported: set[str] = set()  # merge and dispatch refusals already printed in full
         self.read_failures: set[str] = set()  # forge read failures, since the last good pass

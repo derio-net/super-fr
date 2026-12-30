@@ -229,6 +229,7 @@ class Snapshot:
     max_inflight: int = DEFAULT_MAX_INFLIGHT  # the outstanding limit (batch-worker-capacity R1)
     max_workers: int | None = None  # the worker limit; None: the outstanding limit's number
     workers: Mapping[str, str] | None = None  # active workers -> why (`drive_limits`); None: unread
+    failed_starts: Mapping[str, datetime] = field(default_factory=dict)  # batch -> last failed
     merged_at: Mapping[str, datetime] = field(default_factory=dict)
     released: frozenset[str] = frozenset()  # merged batches whose release commit landed
     # merged batch id -> its PR's labels, None unread (gates-and-queue R29e: `after` waits
@@ -1273,7 +1274,10 @@ def drive_pass(snap: Snapshot) -> Pass:
     # belt and braces: a ci-rerun's batch is already in flight or closing, which keeps the pass
     # from done and stalled; counting the re-run too keeps that true if either ever changes
     pending += sum(a.kind == "ci-rerun" for a in actions)
-    for batch in sorted(chosen, key=_dispatch_key):
+    # p1-r12: a batch whose start failed goes behind every one that has not, oldest failure first
+    failed = snap.failed_starts
+    for batch in sorted(chosen, key=lambda b: (b.id in failed, failed.get(b.id, snap.now),
+                                               _dispatch_key(b))):  # fmt: skip
         if stages.get(batch.id) != "proposed" or batch.id in held_ids:
             continue
         if batch.id in snap.awaiting:

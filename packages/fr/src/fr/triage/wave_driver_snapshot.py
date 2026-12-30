@@ -374,6 +374,7 @@ class SnapshotMixin(DriverState):
             max_inflight=self.max_inflight,
             max_workers=self.max_workers,
             workers=self._pass_workers,
+            failed_starts=self._failed_before,
             merged_at=merged_at,
             dep_labels=merged_labels(judgements.batches, stages, facts),
             dep_lifecycle=lifecycles[0],
