@@ -364,3 +364,288 @@ The rules moved to the paragraph that governs both paths.
 ### p3-r4-resolved · finding [fixed] · resolves p3-r4: A ranked open epic whose trusted index lists sub-features but whose native links are gone shows `awaiting design` (phase 3)
 
 An epic whose index lists sub-features keeps its count; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/epics.md:253,292 says `fr epic links` works under every placement and omits that it exits 2 over any stale artifact under repo, such as another chart still at schema 1 (trigger.py:330)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/epics.md:216 says a needs row binds only on a decision that is not withdrawn, but any non-empty Decision cell holds the child at run start (model.py:108, links.py:247)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · docs/epics.md:272-274 tells JSON consumers to drop only charts with a null issue, but overview, link fields and unread also name unpublished charts (links.py:568-598)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · docs/epics.md:237 says part-of and related links have no state, but a row whose To does not parse is `unknown` for every kind, suggestions included (links.py:236)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · docs/epics.md:635 "What a read shows" omits `fr epic links`, which also reads charts as last fetched under quiet and stealth (check.py:85)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · docs/epics.md:512-514 omits a third cause of the "cannot be judged" warning: this chart's own index is behind a target published since, fixed by a refresh and recollect (triage/epics.py:82)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · fr-wayfinding SKILL.md:51 allows a related same-repo issue but gives To only as `epic:<slug>[#S<n>]`, never `#<n>` (structure.py:966)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · fr-wayfinding SKILL.md:51 says a needs row binds only with an answered decision, though a checked import binds too (R3, docs/epics.md:216-218)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · fr-triage SKILL.md:96-97 still names facts schema 26 and only the old order warning, and neither it nor docs/explainers/fr-triage.md:316 explains `awaiting design` (render.py:1180)
+
+Raised by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · `fr epic check <slug> --ready` silently skips every cross-chart check when the slug is not a key of `charts` (`Demo` for `demo` on macOS) and exits 0 on a held child (check.py:155, :345)
+
+Raised by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · A code fence with mismatched markers hides `## Relationships` from parse_epic, so run start releases a child its binding row holds (model.py:242-281)
+
+Raised by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · The batch order warning drops a disclosed binding prerequisite whose state is unknown instead of marking it unjudged (triage/epics.py:192-196)
+
+Raised by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · An over-long issue number in an index's `links` passes validation and then crashes the order warning of the triage pages with an uncaught ValueError (index.py:160-162)
+
+Raised by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · check --ready and links report `blocking`, not `unknown`, and name no cause when the archived spec that would deliver a target with no issue cannot be read (check.py:111)
+
+Raised by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · An unreadable related chart is disclosed as one with no parent issue, so check reports the published index as edited outside fr and advises replacing it (links.py:280-298)
+
+Raised by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-30T04:41:59+00:00 state=open review_scope=out -->
+### l-errors-r7 · finding [open] (reviewer: out of scope) · Triage collection drops an invalid epic index with no warning, so its order warnings vanish as if nothing were unmet (collect_epics.py:45-48)
+
+Raised by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · An index `links` entry with an issue number over 4300 digits passes find_index and is saved in facts, then QualifiedIssue.parse raises an uncaught ValueError in batch_warnings and the triage backlog cannot render; the sub-feature issue check already refuses such a number
+
+Raised by LensSecurity.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test runs `fr epic links` with a readable forge: hardwiring it offline leaves every unit test and scenario green, so its satisfied and blocking states are unproven at the command (R5)
+
+Raised by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Closed charts in `fr epic links` are tested only as one text line under repo: a JSON `closed` that is always false, closed charts in the all-live list, and ignored closed records under quiet and stealth all pass (R5, R6)
+
+Raised by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · Run start with a target child that has no issue is tested only under repo: dropping the landed specs of other charts under quiet and stealth holds the child for good and no test fails (R4)
+
+Raised by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · The validator tests miss legal forms: refusing a whole-chart suggestion or a related child, or losing the own-chart refusal for `<slug>/epic.md`, passes (R1-R3)
+
+Raised by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · Rows that do not bind are barely tested: a part-of row that binds through its Decision cell, a removed child named only by a suggestion or related row, and an incoming related row that is not shown all pass (R2, R5, R8)
+
+Raised by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · Edge states of publication and the board have no test: a closed epic behind its own older chart, its note on a forge without sub-issues, a closed childless epic, and a child with both an open and an unjudged need (R10, R11, R15)
+
+Raised by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · A prose line that starts with an inline triple-backtick code span is read as a fence opener, so with a later info-string fence it hides `## Relationships`: run start frees the held child and the validator reports nothing (model.py:56)
+
+Raised by FixCheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · `_table` takes a header inside a code fence and restarts the fence state after it, so a fenced example above the real Relationships table drops the binding row silently when an info-string fence follows, or refuses the chart naming a closing fence as never closed (model.py:182, :200)
+
+Raised by FixCheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · `superseded` swallows the new EpicError for an unreadable related chart when only an earlier saved version names it, so check still reports the index as edited outside fr and advises replacing it (publish.py:336-340)
+
+Raised by FixCheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-errors-r11 · finding [open] (reviewer: in scope) · A cross-chart prerequisite whose state is unknown warns as unjudged even when `after` names the batch that holds it, though its issue is known and an open one is covered (triage/epics.py:197)
+
+Raised by FixCheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-30T04:41:59+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · docs/explainers/fr-triage.md:337 says a cross-chart need cannot be judged only when the index has no issue for it, and omits the cause this fix adds: its issue's state cannot be read (triage/epics.py:197)
+
+Raised by FixCheckLens.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-30T04:41:59+00:00 -->
+### review-lenses · review · Lens review: security, errors, tests and docs accuracy over the whole diff
+
+28 findings, five of them raised by the first fix check. One is out of scope (l-errors-r7). Two fix check rounds; the second raised nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/epics.md:253,292 says `fr epic links` works under every placement and omits that it exits 2 over any stale artifact under repo, such as another chart still at schema 1 (trigger.py:330)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/epics.md:216 says a needs row binds only on a decision that is not withdrawn, but any non-empty Decision cell holds the child at run start (model.py:108, links.py:247)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: docs/epics.md:272-274 tells JSON consumers to drop only charts with a null issue, but overview, link fields and unread also name unpublished charts (links.py:568-598)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/epics.md:237 says part-of and related links have no state, but a row whose To does not parse is `unknown` for every kind, suggestions included (links.py:236)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: docs/epics.md:635 "What a read shows" omits `fr epic links`, which also reads charts as last fetched under quiet and stealth (check.py:85)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: docs/epics.md:512-514 omits a third cause of the "cannot be judged" warning: this chart's own index is behind a target published since, fixed by a refresh and recollect (triage/epics.py:82)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: fr-wayfinding SKILL.md:51 allows a related same-repo issue but gives To only as `epic:<slug>[#S<n>]`, never `#<n>` (structure.py:966)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: fr-wayfinding SKILL.md:51 says a needs row binds only with an answered decision, though a checked import binds too (R3, docs/epics.md:216-218)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: fr-triage SKILL.md:96-97 still names facts schema 26 and only the old order warning, and neither it nor docs/explainers/fr-triage.md:316 explains `awaiting design` (render.py:1180)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: `fr epic check <slug> --ready` silently skips every cross-chart check when the slug is not a key of `charts` (`Demo` for `demo` on macOS) and exits 0 on a held child (check.py:155, :345)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: A code fence with mismatched markers hides `## Relationships` from parse_epic, so run start releases a child its binding row holds (model.py:242-281)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: The batch order warning drops a disclosed binding prerequisite whose state is unknown instead of marking it unjudged (triage/epics.py:192-196)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: An over-long issue number in an index's `links` passes validation and then crashes the order warning of the triage pages with an uncaught ValueError (index.py:160-162)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: check --ready and links report `blocking`, not `unknown`, and name no cause when the archived spec that would deliver a target with no issue cannot be read (check.py:111)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: An unreadable related chart is disclosed as one with no parent issue, so check reports the published index as edited outside fr and advises replacing it (links.py:280-298)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-30T04:41:59+00:00 state=open resolves=l-errors-r7 out_of_scope=true -->
+### l-errors-r7-resolved · finding [out-of-scope] · resolves l-errors-r7: Triage collection drops an invalid epic index with no warning, so its order warnings vanish as if nothing were unmet (collect_epics.py:45-48)
+
+The handler predates this change and drops every invalid index the same way; a collection warning is a change of its own.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: An index `links` entry with an issue number over 4300 digits passes find_index and is saved in facts, then QualifiedIssue.parse raises an uncaught ValueError in batch_warnings and the triage backlog cannot render; the sub-feature issue check already refuses such a number
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test runs `fr epic links` with a readable forge: hardwiring it offline leaves every unit test and scenario green, so its satisfied and blocking states are unproven at the command (R5)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Closed charts in `fr epic links` are tested only as one text line under repo: a JSON `closed` that is always false, closed charts in the all-live list, and ignored closed records under quiet and stealth all pass (R5, R6)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: Run start with a target child that has no issue is tested only under repo: dropping the landed specs of other charts under quiet and stealth holds the child for good and no test fails (R4)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: The validator tests miss legal forms: refusing a whole-chart suggestion or a related child, or losing the own-chart refusal for `<slug>/epic.md`, passes (R1-R3)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: Rows that do not bind are barely tested: a part-of row that binds through its Decision cell, a removed child named only by a suggestion or related row, and an incoming related row that is not shown all pass (R2, R5, R8)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: Edge states of publication and the board have no test: a closed epic behind its own older chart, its note on a forge without sub-issues, a closed childless epic, and a child with both an open and an unjudged need (R10, R11, R15)
+
+Fixed in e6a8f0f8f7..3f9a356116 and confirmed by the check of round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: A prose line that starts with an inline triple-backtick code span is read as a fence opener, so with a later info-string fence it hides `## Relationships`: run start frees the held child and the validator reports nothing (model.py:56)
+
+Fixed in 2bdd8343df and confirmed by the check of round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: `_table` takes a header inside a code fence and restarts the fence state after it, so a fenced example above the real Relationships table drops the binding row silently when an info-string fence follows, or refuses the chart naming a closing fence as never closed (model.py:182, :200)
+
+Fixed in 2bdd8343df and confirmed by the check of round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r10 -->
+### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: `superseded` swallows the new EpicError for an unreadable related chart when only an earlier saved version names it, so check still reports the index as edited outside fr and advises replacing it (publish.py:336-340)
+
+Fixed in 2bdd8343df and confirmed by the check of round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-errors-r11 -->
+### l-errors-r11-resolved · finding [fixed] · resolves l-errors-r11: A cross-chart prerequisite whose state is unknown warns as unjudged even when `after` names the batch that holds it, though its issue is known and an open one is covered (triage/epics.py:197)
+
+Fixed in 2bdd8343df and confirmed by the check of round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-30T04:41:59+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: docs/explainers/fr-triage.md:337 says a cross-chart need cannot be judged only when the index has no issue for it, and omits the cause this fix adds: its issue's state cannot be read (triage/epics.py:197)
+
+Fixed in 2bdd8343df and confirmed by the check of round 2.
