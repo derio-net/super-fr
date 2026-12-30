@@ -149,24 +149,40 @@ def test_deliver_refuses_an_unreadable_input_naming_it(repo: Path) -> None:
     assert "cannot be checked" in said and "ops" in said
 
 
-def test_the_pr_body_lists_a_debug_runs_rows(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from fr.ops.coverage import OwedRow
-    from fr.record.pr_body import _pre_merge_rows
+def test_the_pr_body_lists_a_debug_runs_rows(repo: Path) -> None:
+    """R23, l-tests-r3: the rendered body, beside a tester step and under a file's `none:`."""
+    from fr.artifacts.layout import layout_for
+    from fr.record.pr_body import render_pr_body
+    from fr.run.model import parse_run_state
 
-    rows = [OwedRow("live", "client-live", acceptance="it walks"), OwedRow("lab", "prerelease")]
-    monkeypatch.setattr("fr.ops.coverage.feature_rows", lambda root: rows)
-    followup = (
-        FOLLOWUP.replace(
-            "tester:",
-            "ops:\n- {id: walk-live, summary: s, phase: pre-merge, check: proof,"
-            " rows: [live]}\ntester:",
-        )
-        + "rows_without_op: {lab: no lab here}\n"
+    from tests.unit.ops_unit_support import debug_run
+    from tests.unit.settings_repo import git
+    from tests.unit.test_ops_coverage import _fragment, _row_of
+
+    git(repo, "push", "-q", "-u", "origin", "feat/walk")
+    _fragment(
+        repo,
+        "2026-12-01-walk",
+        [_row_of("live", verify="client-live"), _row_of("lab", verify="prerelease")],
     )
-    live, lab = _pre_merge_rows(repo, _debug(repo, followup))
-    assert "`live` (client-live) — it walks" in live and "`walk-live`" in live
+
+    def owed(op: dict[str, Any] | None = None, **declared: Any) -> list[str]:
+        debug_run(repo, "d1", op, **declared)
+        state = parse_run_state(layout_for(repo).path("run", "d1").read_text())
+        body = render_pr_body(repo, state)
+        section = body.split("## Pre-merge verification owed\n")[1].split("\n## ")[0]
+        return section.strip().splitlines()
+
+    op = {"id": "walk-live", "summary": "s", "phase": "pre-merge", "check": "proof",
+          "rows": ["live"]}  # fmt: skip
+    step = yaml.safe_load(FOLLOWUP)["tester"]
+    tester, live, lab = owed(op, tester=step, rows_without_op={"lab": "no lab here"})
+    assert "`t`" in tester and "connect" in tester
+    assert "`live` (client-live) — live holds" in live and "`walk-live`" in live
     assert "fr ops gate --run d1 --gate ops-pre" in live
-    assert "not walked before this merge: no lab here" in lab
+    assert "`lab` (prerelease)" in lab and "not walked before this merge: no lab here" in lab
+    for line, name in zip(owed(none="nobody is around"), ("live", "lab"), strict=True):
+        assert f"`{name}` (" in line and "not walked before this merge: nobody is around" in line
 
 
 def test_spec_review_warns_of_rows_that_will_need_ops(repo: Path) -> None:

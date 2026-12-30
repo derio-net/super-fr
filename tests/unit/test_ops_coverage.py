@@ -292,6 +292,17 @@ FOLLOWUP = (
 )
 
 
+def test_a_files_none_leaves_out_every_owed_row_of_a_run(repo: Path) -> None:
+    """R5, l-tests-r5: read from the plan's `ops.yaml` and from a debug run's followup."""
+    planned = run_coverage(repo, _planned(repo, "schema_version: 4\nnone: no lab this month\n"))
+    assert planned is not None and [r.id for r in planned.rows] == ["live"]
+    assert planned.left_out == {"live": "no lab this month"} and not planned.refused
+    _fragment(repo, "2026-12-01-walk", [_row_of("fix", verify="client-live")])
+    debug = run_coverage(repo, _debug(repo, "schema_version: 2\nnone: no client here\n"))
+    assert debug is not None and [r.id for r in debug.rows] == ["fix"]
+    assert debug.left_out == {"fix": "no client here"} and not debug.refused
+
+
 def test_a_debug_run_answers_for_the_rows_its_branch_adds_and_amends(repo: Path) -> None:
     earlier = [
         _row_of("old", "2026-11-01-earlier", verify="client-live"),

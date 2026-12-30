@@ -129,9 +129,10 @@ def quiet_repo(tmp_path: Path) -> Path:
     return root
 
 
-def debug_run(ws: Path, run: str, op: dict[str, Any]) -> None:
+def debug_run(ws: Path, run: str, op: dict[str, Any] | None = None, **declared: Any) -> None:
     """Debug run *run* of the workspace *ws*'s branch, its fix pushed, with *op* its one declared
-    operation, pinned and reviewed: its cursor, its declaration and its debug journal `bug`."""
+    operation and *declared* the other keys of its declaration, pinned and reviewed: its cursor,
+    its declaration and its debug journal `bug`."""
     from fr.artifacts.layout import layout_for
     from fr.artifacts.paths import outside_repo
     from fr.journal.model import JournalEntry, append_journal_entry
@@ -150,7 +151,8 @@ def debug_run(ws: Path, run: str, op: dict[str, Any]) -> None:
                          title="cause", body="x")  # fmt: skip
     journal.parent.mkdir(parents=True, exist_ok=True)
     append_journal_entry(journal, slug, entry)
-    declaration = yaml.safe_dump({"schema_version": 2, "ops": [op]}, sort_keys=False)
+    work = {"schema_version": 2, **({"ops": [op]} if op else {}), **declared}
+    declaration = yaml.safe_dump(work, sort_keys=False)
     doc: dict[str, Any] = {
         "run": run,
         "branch": git(ws, "symbolic-ref", "--short", "HEAD").strip(),
