@@ -5,9 +5,55 @@ fr_schema: 1
 
 ## Brief
 
+Shorten the wait for plan review, an acceptance answer, a debt report or an
+epic lookup as a repository grows. Measure the whole command before choosing
+what to change. A faster answer is useful only if it names the same work,
+preserves the same failures and is still true on the next invocation.
+
+### What we know
+
+- On the old layout, #2024 attributed 385 of 397 seconds to Git. Batching in
+  PR #2026 took one fold from 223 seconds to 9. That fix shipped. Its lesson is
+  to separate waiting for other processes from Python work, not to promise
+  that speedup again.
+- At product `bafebe38b164`, plan linkage, verification and gate coverage ask
+  separately for overlapping inputs. The 18,172 subprocesses in #1868 were
+  for 236 plans in one test, not a single CLI invocation. Compare both paths:
+  CLI Git reuse and a direct library call have different lifetimes.
+- The placement tree at `5ebbf0ab9ba2` holds 537 features, 294 plans, 282 specs
+  and 309 run cursors. Epic status reads even archived cursors for spec links.
+  PR #2338 already tackles repeated reads in epic checks. Measure what remains
+  on the version being changed, not the work that PR removes.
+- The YAML example in #1286 is an old, single large matrix. Today's fragments,
+  plans and cursors have different sizes and reader contracts. A faster parser
+  on one file is not evidence that a command is faster.
+
+### How to compare
+
+Start with a small checkout and a growing history. Vary one source of work
+at a time: merged features, active plans, charts or cursor volume. Compare
+fresh processes against identical inputs on the same host, both on first use
+and on repeat. Record revision, placement, sizes, machine load, variability
+and peak memory. Separate Python CPU, Git processes and time, forge calls and
+waiting, files and bytes parsed, and fold counts. Do not add overlapping times.
+Keep network variability out of local comparisons; report live waits separately.
+
+Use the same inputs to compare outputs, ordering, warnings, exit status and
+any writes. Include unreadable inputs and a change between reads. No omitted
+history, stale approvals or silent empty answers. A small repo should not pay
+for a large one's shortcut. If the measured cost is gone, report that finding
+and drop the proposed optimization rather than introducing machinery.
 
 ## Vocabulary
 
+- **Fold:** deriving effective acceptance rows, including contested rows,
+  amendments and the evidence needed to admit them.
+- **Structural cost:** work a command does as one input grows, such as Git
+  launches per open plan or spec parses per chart.
+- **Repeat:** another process on the same inputs, not a second call against
+  globals left in memory. A batch of library calls is a separate workload.
+- **Immutable input:** identified by exact content and interpretation, not by
+  a branch name or the product HEAD alone. Live gate evidence is not immutable.
 
 ## Decisions
 | ID | Decision | Journal |
@@ -16,10 +62,28 @@ fr_schema: 1
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
 |----|------|-------|-------|--------|
+| S1 | command-cost-baselines | | | Make before/after command profiles reproducible on small and history-heavy inputs. Cover the workloads below, with `fr run check --idle` and `fr acceptance status --brief` as frequent-call controls. Distinguish fixed startup cost from work that grows. |
+| S2 | plan-review-reads | #1868 | S1 | Reduce repeated settings, spec, workflow and matrix work in `fr plan self-review` and a fixed corpus of reviews. Keep ordered diagnostics, exemptions and gate coverage; independent library calls must still see changes. |
+| S3 | debt-history-reads | | S1 | Make `fr debt --offline` spend less time dating plans as the number of open branches grows. Compare activity from local and pushed history, preserving merge ages, unknown dates, stale classifications and ordering. |
+| S4 | epic-read-scaling | | S1 | Reduce remaining spec and cursor work in `fr epic check --offline` and `fr epic status --offline` as charts and runs accumulate. Preserve archived and cross-feature links, every unreadable input and the distinction between absent and unknown. |
+| S5 | yaml-reader-cost | #1286 | S1 | Give readers one policy in `fr.yamlio` and prevent regressions. Use faster parsing where equivalent, preserving duplicate detection, source locations, foreign-input limits, fallback without libyaml and exact writer bytes. Measure real command gains separately. |
+| S6 | acceptance-history-cost | | S1 | Reduce the work inside one acceptance fold in `fr acceptance check` and its readers. Separate immutable history and fragment processing from live admission. Retain merge order, contested and retired rows, local edits, gate changes and failures. |
 
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
+| Q1 | What evidence should justify shipping a performance change: a repeatable end-to-end speedup, or also a proven reduction in how work grows when timing is noisy? | S1, S2, S3, S4, S5, S6 |
+| Q2 | Should new reuse stop at a single read operation, or may a measured repeat-call bottleneck justify retaining immutable derived data across invocations? | S6 |
+| Q3 | Should this epic own the full reader policy in #1286, or only the measured hot readers, leaving the wider migration with that issue? | S5 |
 
 ## Non-goals
+
+- Python architecture (#2355) owns command loading and reducing status and
+  summary to one fold. Measure those paths here without claiming their gains.
+  Rebaseline after overlapping changes land; the other epic need not finish first.
+- No native port or integration, daemon, blanket cache keyed by HEAD, or reuse
+  of mutable gate decisions. Report any remaining CPU cost separately.
+- No changes to publishing, scheduling, trust, CI sharding (#2354) or agent
+  costs (#597). The temporary cost of converting an old branch on read (#2030)
+  is not a baseline for an already converted repository.
 
