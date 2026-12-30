@@ -822,7 +822,8 @@ def epic_order_warning(warnings: Sequence[UnmetNeed]) -> str:
         return ""
     unjudged = (
         "has a prerequisite in another chart that cannot be judged from the index "
-        "(the chart is not published, or the child has no issue yet)"
+        "(the chart is not published, the child has no issue yet, "
+        "or its issue's state cannot be read)"
     )
     items = "".join(
         f"<li>{esc(str(w.member))} "

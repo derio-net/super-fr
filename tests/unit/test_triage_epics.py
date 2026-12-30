@@ -1092,3 +1092,22 @@ def test_a_parent_published_before_the_split_awaits_design():
     assert "<td>0 open</td>" in state("Split")  # its index lists a child whose link is gone
     assert "<td>awaiting design</td>" in state("Empty")
     assert "epic not collected" in state("Unread")
+
+
+def test_a_prerequisite_in_another_chart_whose_state_is_unknown_cannot_be_judged():
+    body = _linked("example", [("S1", 11)], [_link("L1", "S1", True, "#20", "S1", "#21")])
+    forge = _forge(
+        [
+            _raw(10, nativeChildCount=1, body=body),
+            _raw(11),
+            _raw(20, nativeChildCount=1, body=_linked("other", [("S1", 21)], [])),
+        ],
+        sub_issues={(REPO, 10): (_child(11),), (REPO, 20): (_child(21, "unknown"),)},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    judged = _judged(11, batches=[{"id": "later", "title": "Later", "ids": ["product#11"]}])
+    warnings = EpicRelationships(facts).batch_warnings(judged.batches)
+    assert [(str(w.member), w.needs, w.unjudged) for w in warnings.get("later", ())] == [
+        (f"{REPO}#11", (), True)
+    ]
+    assert "or its issue's state cannot be read" in render_backlog(facts, judged)

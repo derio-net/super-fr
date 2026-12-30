@@ -75,22 +75,22 @@ class UnmetNeed:
     member: QualifiedIssue
     needs: tuple[QualifiedIssue, ...]
     unjudged: bool = False
-    """A binding prerequisite in another chart has no issue in the index: the chart is not
-    published or the child has no issue yet, so it cannot be judged."""
+    """A binding prerequisite in another chart cannot be judged: the index has no issue for it
+    (the chart is not published or the child has no issue yet), or its state cannot be read."""
 
 
 def _prerequisites(
     index: EpicIndex, repo: str, indexed: Mapping[str, QualifiedIssue]
-) -> Iterator[tuple[str, QualifiedIssue | None]]:
-    """(child, the issue it needs) for each prerequisite the index records: a Needs within
-    the chart whose child has an issue, and a binding link to another chart, whose issue is
-    `None` when the index has none to give."""
+) -> Iterator[tuple[str, QualifiedIssue | None, bool]]:
+    """(child, the issue it needs, whether in another chart) for each prerequisite the index
+    records: a Needs within the chart whose child has an issue, and a binding link to another
+    chart, whose issue is `None` when the index has none to give."""
     for row in index.sub_features:
-        yield from ((row.id, indexed[before]) for before in row.needs if before in indexed)
+        yield from ((row.id, indexed[b], False) for b in row.needs if b in indexed)
     for link in index.links:
         if link.binding and link.from_ is not None:
             issue = QualifiedIssue.parse(link.issue, repo=repo) if link.issue else None
-            yield link.from_, issue
+            yield link.from_, issue, True
 
 
 class EpicRelationships:
@@ -161,12 +161,15 @@ class EpicRelationships:
             QualifiedIssue(i.repo, i.number): i.state for i in self.facts.issues
         }
         native_states: dict[QualifiedIssue, str] = {}
+        unread: set[QualifiedIssue] = set()
 
         def observe(key: str, state: str) -> None:
-            if state == "unknown":
-                return
             issue = QualifiedIssue.parse(key)
-            if issue.repo in self.visible and native_states.get(issue) != "open":
+            if issue.repo not in self.visible:
+                return
+            if state == "unknown":
+                unread.add(issue)
+            elif native_states.get(issue) != "open":
                 native_states[issue] = state
 
         for ref, parent in self.parents.items():
@@ -175,6 +178,7 @@ class EpicRelationships:
                 observe(key, state)
         # The reconciled native list may be newer than an untouched repo's issue list.
         states.update(native_states)
+        unread -= states.keys()  # an issue whose only observed state is unknown
         needs: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
         unjudged: set[QualifiedIssue] = set()
         for key, index in self.facts.epics.items():
@@ -186,11 +190,11 @@ class EpicRelationships:
                 for row in index.sub_features
                 if row.issue is not None
             }
-            for sid, need in _prerequisites(index, repo, indexed):
+            for sid, need, cross in _prerequisites(index, repo, indexed):
                 member = indexed.get(sid)
                 if member is None or states.get(member) != "open":
                     continue
-                if need is None:
+                if need is None or (cross and need in unread):
                     unjudged.add(member)
                 elif states.get(need) == "open":
                     needs[member].add(need)
