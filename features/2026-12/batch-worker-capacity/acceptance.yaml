@@ -82,3 +82,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_waiting_pr_holds_no_outstanding_slot
     why: super-fr#2352 replaced this test with the limits it now checks
+  - row: queue-trains
+    op: drop-level
+    base: 12
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_waiting_pr_holds_no_session_slot
+    why: super-fr#2352 replaced this test with the limits it now checks
