@@ -63,3 +63,10 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+amendments:
+  - row: batch-card-background-wait
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_session_activity.py#test_an_unreadable_pane_leaves_its_session_unread
+    why: super-fr#2352 replaced this test with the limits it now checks
