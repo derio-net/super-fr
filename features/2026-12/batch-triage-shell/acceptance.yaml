@@ -384,3 +384,21 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_board_views.py#test_the_backlog_is_ordered_since_needs_next_waves_then_batches
     why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-board-first-screen
+    op: set-status
+    base: 3
+    status: ci
+    notes: super-fr#2310 renamed the test with the page; what it checks stays.
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-board-first-screen
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_board_views.py#test_overview_is_ordered_needs_waves_next_then_the_closed_folds
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
+  - row: triage-board-first-screen
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_board_views.py#test_the_backlog_is_ordered_since_needs_next_waves_then_batches
+    why: super-fr#2310 renamed the test with the page; what it checks stays.
