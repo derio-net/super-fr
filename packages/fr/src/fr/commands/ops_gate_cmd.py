@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
 
+from fr.commands.common import echo
 from fr.git_policy.writer import RemoteWriteGate, gate_for
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 
 
 def _refuse(message: str) -> NoReturn:
-    typer.echo(f"fr ops gate: {message}", err=True)
+    echo(f"fr ops gate: {message}", err=True)
     raise typer.Exit(code=2)
 
 
@@ -301,7 +302,7 @@ class HostCheckout:
         except GitError as exc:  # a deleted branch: the PR head may still be here
             if strict:
                 raise
-            typer.echo(f"fr ops gate: warning: {exc}", err=True)
+            echo(f"fr ops gate: warning: {exc}", err=True)
 
     def materialise(self, ref: str, paths: Sequence[str]) -> Path:
         """*paths* as *ref* carries them, in a fresh temporary directory: one `git archive
@@ -626,7 +627,7 @@ def gate(
         HostCheckout(target.primary),
         _forge(root),
         prompt,
-        typer.echo,
+        echo,
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
         _remote_gate(target.primary, prompt),
     )
@@ -652,7 +653,7 @@ def gate(
         except unread as exc:  # the forge could not be read: named, never a traceback
             _refuse(f"cannot read PR #{pr} of {repo} on {host}: {exc}; nothing done")
         for line in lines:
-            typer.echo(line)
+            echo(line)
         return
     result = engine.run(g) if unit is None else engine.run(g, unit)
     raise typer.Exit(code=result.code)

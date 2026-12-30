@@ -23,7 +23,7 @@ from fr.ops.evidence import recorded_close
 from fr.ops.identity import IdentityError, IdentityResolver
 from fr.ops.lint import print_only
 from fr.ops.load import LoadedOp
-from fr.ops.mask import last_line, sanitise_reason
+from fr.ops.mask import last_line, sanitise_reason, strip_control
 from fr.ops.model import UndoNone
 from fr.ops.probe import DEFAULT_TIMEOUT, NOT_FOUND, TIMED_OUT, run_interactive, run_probe_full
 
@@ -88,13 +88,14 @@ class TtyPrompt:
 
     def _line(self, question: str) -> str:
         """Ask on the tty and read one line back, unbuffered at the descriptor (a text
-        "r+" stream on a tty read nothing back after its own write)."""
+        "r+" stream on a tty read nothing back after its own write). A question quotes the
+        PR, so no control character of it reaches the terminal."""
         try:
             fd = os.open(self.tty, os.O_RDWR | os.O_NOCTTY)
         except OSError:
             return ""
         try:
-            os.write(fd, question.encode())
+            os.write(fd, strip_control(question).encode())
             got = bytearray()
             while not got.endswith(b"\n"):
                 chunk = os.read(fd, 1)

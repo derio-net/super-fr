@@ -44,7 +44,9 @@ but not the operator's global one, and git refuses to commit without an identity
 
 
 def _say(line: str) -> None:
-    print(line, file=sys.stderr, flush=True)
+    from fr.ops.mask import strip_control
+
+    print(strip_control(line), file=sys.stderr, flush=True)
 
 
 @contextmanager

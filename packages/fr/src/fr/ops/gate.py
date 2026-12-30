@@ -852,6 +852,14 @@ class Gate:
     _counted: tuple[dict[str, Any], list[str]] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
+    def __post_init__(self) -> None:
+        """What the gate says quotes the PR (row ids, commands, git's words): *say* is its one
+        way to the operator's screen, and no control character passes it."""
+        from fr.ops.mask import strip_control
+
+        out = self.say
+        self.say = lambda line: out(strip_control(line))
+
     # -- reads ----------------------------------------------------------------
 
     def view(self, *, fresh: bool = False) -> dict[str, Any]:
@@ -1369,7 +1377,6 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     made its check pass (gh#1293); still open, it is left to the operator. The ops that need
     it are not run, the others are, then the stage stops naming what closes each (gh#1983)."""
     from fr.ops.apply import by_hand, confirmation_text
-    from fr.ops.mask import strip_control
 
     t = gate.target
     tree = gate.tree()
@@ -1389,7 +1396,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
         argv = gate.exec_args("ops", "apply", lo.op.id, *_op_source(gate, tree, lo), *flags)
         code, out = gate.host.fr(argv, terminal=lo.op.interactive)
         if out.strip():
-            gate.say(strip_control(out.rstrip()))
+            gate.say(out.rstrip())
         return code
 
     left_open: set[str] = set()  # the operator closes it

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 import typer
 
 from fr.artifacts.paths import plan_id
-from fr.commands.common import plan_folder
+from fr.commands.common import echo, plan_folder
 from fr.ops.model import PHASES
 from fr.ops.trust import CODE_KEY, diff, tree_changes
 
@@ -48,9 +48,7 @@ PROFILE_WARNING = (
 def _refuse(message: str, verb: str = "status") -> NoReturn:
     """Exit 2, saying *message* without control characters: a refusal quotes names and link
     targets that anyone who can commit chooses."""
-    from fr.ops.mask import strip_control
-
-    typer.echo(f"fr ops {verb}: {strip_control(message)}", err=True)
+    echo(f"fr ops {verb}: {message}", err=True)
     raise typer.Exit(code=2)
 
 
@@ -350,7 +348,7 @@ def _select(
     except (OpsLoadError, OrderError, SourceError) as e:
         _refuse(str(e), verb)
     for warning in opset.warnings:
-        typer.echo(f"fr ops {verb}: warning: {warning}", err=True)
+        echo(f"fr ops {verb}: warning: {warning}", err=True)
     fp, tree = _current_fingerprint(verb, opset.ops, config, root, source)
     return Selection(root, source, opset, ordered, config, fp, tree)
 
@@ -514,7 +512,7 @@ def _op_rows(verb: str, sel: Selection, selected: Sequence[LoadedOp]) -> OpRows 
 
 def _say_walks(rows: OpRows | None) -> None:
     for line in rows.lines if rows is not None else ():
-        typer.echo(f"row {line}")
+        echo(f"row {line}")
 
 
 def _recording(sel: Selection):  # type: ignore[no-untyped-def]
@@ -540,18 +538,18 @@ def _report_ready(sel: Selection, runner: Any) -> int:
 
     probed = [lo for lo in sel.ordered if lo.op.ready]
     if not probed:
-        typer.echo("no selected op declares `ready:`")
+        echo("no selected op declares `ready:`")
         return 0
     failed = 0
     for lo in probed:
         rc, out = runner(lo.op.ready, {})
         line = last_line(out)
         if rc == 0:
-            typer.echo(f"READY      {lo.op.id}")
+            echo(f"READY      {lo.op.id}")
             continue
         failed += 1
         why = sanitise_reason(line, runner_secrets(runner)) or f"exit {rc}"
-        typer.echo(f"NOT READY  {lo.op.id}: {why}")
+        echo(f"NOT READY  {lo.op.id}: {why}")
     return 1 if failed else 0
 
 
@@ -585,9 +583,9 @@ def status(
     sel = _select("status", op_id, plan, runbook, phase, run=run)
     try:
         if not in_ops_profile(sel.root):
-            typer.echo(PROFILE_WARNING, err=True)
+            echo(PROFILE_WARNING, err=True)
     except ProfilesUnreadError as e:
-        typer.echo(
+        echo(
             f"fr ops status: {e}, so whether this is an ops profile is unknown; checks run with "
             "this environment's credentials",
             err=True,
@@ -600,11 +598,11 @@ def status(
     rows = op_status(sel.ordered, runner=runner, identities=identities, journal=journal)
     payload = [r.as_row() for r in rows]
     if as_json:
-        typer.echo(json.dumps(payload, indent=2))
+        echo(json.dumps(payload, indent=2))
     elif payload:
-        typer.echo(render_text(payload, explain=explain))
+        echo(render_text(payload, explain=explain))
     else:
-        typer.echo("no ops selected")
+        echo("no ops selected")
     raise typer.Exit(code=exit_code(rows))
 
 
@@ -678,23 +676,23 @@ def apply(
             )
     except ApplyRefused as e:
         for step in e.result.steps if e.result else ():
-            typer.echo(step.message)
+            echo(step.message)
         _refuse(str(e), "apply")
     except OrderError as e:
         _refuse(str(e), "apply")
     for step in result.steps:
-        typer.echo(step.message)
+        echo(step.message)
     _say_walks(rows)
     if not result.steps:
-        typer.echo("no ops selected")
+        echo("no ops selected")
     if result.needs_attestation:
-        typer.echo(
+        echo(
             "needs attestation (applied, nothing to check): "
             + ", ".join(result.needs_attestation)
             + " — run `fr ops attest <op> --note …`"
         )
     if result.needs_proof:
-        typer.echo(
+        echo(
             "needs a recorded proof: "
             + ", ".join(result.needs_proof)
             + " — run `fr ops prove <op> --note …`"
@@ -785,7 +783,7 @@ def _close_by_word(
             )
     except AttestRefused as e:
         _refuse(str(e), verb)
-    typer.echo(f"{op_id}: {row.label}")
+    echo(f"{op_id}: {row.label}")
     _say_walks(rows)
 
 
@@ -816,16 +814,16 @@ def trust(
     fp, tree = _current_fingerprint("trust", opset.ops, config, root, source)
     trusted = load_trust(root, source.key)
     if trusted is not None and trusted.sha256 == set_hash(fp):
-        typer.echo(f"already trusted (granted {trusted.granted}); nothing written")
+        echo(f"already trusted (granted {trusted.granted}); nothing written")
         return
-    typer.echo(describe(opset.ops, config, root))
+    echo(describe(opset.ops, config, root))
     changes = diff(fp, trusted)
     if trusted is not None:
-        typer.echo(f"since the grant of {trusted.granted}: " + "; ".join(changes.lines()))
+        echo(f"since the grant of {trusted.granted}: " + "; ".join(changes.lines()))
     if not _interactive():
         _refuse("trust is granted only at a terminal; nothing written", "trust")
     if not typer.confirm(f"Trust these {len(opset.ops)} op(s) to run on this machine?"):
-        typer.echo("not trusted; nothing written")
+        echo("not trusted; nothing written")
         raise typer.Exit(code=1)
     journal = source.journal() if source.journal_name else None
     with recording(root, source.key, journal) as rec:
@@ -836,7 +834,7 @@ def trust(
                 else grant_source_trust(root, source.key, journal, fp, tree=tree)
             )
         )
-    typer.echo(f"trusted: {entry.id} (sha256 {set_hash(fp)}); the grant is yours, not the repo's")
+    echo(f"trusted: {entry.id} (sha256 {set_hash(fp)}); the grant is yours, not the repo's")
 
 
 # --- safety helpers (R10): generic, tool-neutral ---------------------------------
@@ -889,7 +887,7 @@ def seal(
     except helpers.HelperError as e:
         _refuse(str(e), "seal")
     if rc != 0:
-        typer.echo(
+        echo(
             f"fr ops seal: the encrypt command failed (exit {rc}); {target} is unchanged", err=True
         )
     raise typer.Exit(code=rc)
@@ -986,7 +984,7 @@ def stub(
         if yes or plan is not None:
             _refuse("--run is preview only; it takes neither --yes nor --plan", "stub")
         try:
-            typer.echo("\n".join(checklist(repo_root(Path.cwd()), run)))
+            echo("\n".join(checklist(repo_root(Path.cwd()), run)))
         except (ValueError, GitUnavailableError) as exc:
             _refuse(str(exc), "stub")
         return
@@ -1015,11 +1013,11 @@ def stub(
     except (StubError, OpsLoadError, ValueError, OSError, TestPlanHeadingError) as e:
         _refuse(str(e), "stub")  # a `CoverageError` too: it names the read that failed
     for line in named:
-        typer.echo(line)
+        echo(line)
     if not new_ops and named:
         return
     if not new_ops:
-        typer.echo(
+        echo(
             "fr ops stub: no ops-post command step without an op pointer, and no pre-merge "
             "row without an op"
         )
@@ -1030,13 +1028,11 @@ def stub(
         ops_text = append_ops(ops_bytes.decode() if ops_bytes is not None else None, new_ops)
     except (StubError, ValueError, OSError) as e:
         _refuse(str(e), "stub")
-    typer.echo(yaml.safe_dump({"ops": new_ops}, sort_keys=False).rstrip())
+    echo(yaml.safe_dump({"ops": new_ops}, sort_keys=False).rstrip())
     for edit in edits:
-        typer.echo(
-            f"{parsed.spec_path}: step {edit.n}: {edit.old.strip()}\n  -> {edit.new.strip()}"
-        )
+        echo(f"{parsed.spec_path}: step {edit.n}: {edit.old.strip()}\n  -> {edit.new.strip()}")
     if not yes:
-        typer.echo("fr ops stub: nothing written; pass --yes to write")
+        echo("fr ops stub: nothing written; pass --yes to write")
         return
     # the spec first: if ops.yaml then fails, the spec is restored, and a re-run sees
     # no pointers and no stubs (review p3-r6)
@@ -1046,7 +1042,7 @@ def stub(
     except BaseException:
         _write_bytes_atomic(spec, spec_bytes)
         raise
-    typer.echo(f"fr ops stub: wrote {len(new_ops)} op(s) to {ops_path} and the spec")
+    echo(f"fr ops stub: wrote {len(new_ops)} op(s) to {ops_path} and the spec")
 
 
 def _publish_forge(root: Path) -> Any:
@@ -1081,7 +1077,7 @@ def publish(
     except PublishRefused as exc:
         _refuse(exc.why, "publish")
     for line in done.lines(run):
-        typer.echo(line)
+        echo(line)
 
 
 # --- the DevOps stage (R15): its own module, registered here ------------------------
