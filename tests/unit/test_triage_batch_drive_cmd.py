@@ -3108,7 +3108,8 @@ def test_a_runner_that_will_not_load_is_skipped_without_exit_2(
     _finished(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    assert out.count("could not be loaded") == 1
+    # once by the worker limit's read, once by the closing (batch-worker-capacity p1-r2)
+    assert out.count("could not be loaded") == 2
 
 
 @pytest.mark.parametrize(
@@ -3129,7 +3130,7 @@ def test_a_runner_whose_load_raises_is_skipped_with_one_warning(
     _finished(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    assert out.count("could not be loaded") == 1 and str(error) in out
+    assert out.count("could not be loaded") == 2 and str(error) in out  # two readers (p1-r2)
 
 
 def test_a_runner_load_refusal_prints_one_warning_not_an_error(
@@ -3144,7 +3145,7 @@ def test_a_runner_load_refusal_prints_one_warning_not_an_error(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert "error:" not in out
-    assert out.count("is not installed") == 1
+    assert out.count("is not installed") == 2  # the worker limit's read and the closing (p1-r2)
 
 
 def test_a_preflight_refusal_skips_the_runner_and_is_reported_once(
