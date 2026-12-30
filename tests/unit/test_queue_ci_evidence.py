@@ -101,6 +101,8 @@ def world(tmp_path: Path, *, branch: str = BATCH, triage: str | None = TRIAGE) -
     origin.parent.mkdir()
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     _git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    _git(origin, "config", "user.email", "t@example.com")  # the merges are written here
+    _git(origin, "config", "user.name", "T")
     root = tmp_path / "work"
     root.mkdir()
     _git(root, "init", "-q", "-b", "main")

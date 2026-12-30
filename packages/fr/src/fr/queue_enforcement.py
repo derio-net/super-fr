@@ -75,9 +75,8 @@ def unenforced(
     why = configuration_refusal(base, block, versioned, default)
     if why is not None:
         return why
-    from fr.gh import GhError
     from fr.ghclient import UnsupportedForgeOperation
-    from fr.real_ghrestclient import _plan_lacks_rulesets
+    from fr.real_ghrestclient import GhError, _plan_lacks_rulesets
 
     try:
         rules = client.branch_rules(repo, base)
@@ -186,8 +185,8 @@ def _counted(rules: object, base: str, gates: Sequence[str]) -> set[int] | str:
 def _ruleset(client: Any, repo: str, ruleset_id: int) -> str | None:
     """Why ruleset *ruleset_id* may not count (not active, or a bypass list that is not
     empty, hidden or malformed), None when it is active and nobody may bypass it."""
-    from fr.gh import GhError
     from fr.ghclient import UnsupportedForgeOperation
+    from fr.real_ghrestclient import GhError
 
     try:
         reply = client.ruleset(repo, ruleset_id)
