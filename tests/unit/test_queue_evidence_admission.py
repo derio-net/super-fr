@@ -402,6 +402,16 @@ def test_a_forge_that_cannot_name_the_gate_set_has_lapsed(
     assert answer.state == "lapsed" and "gitlab" in answer.why
 
 
+def test_a_gate_set_reply_that_is_not_json_has_lapsed(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r4: a malformed answer is a named reason, not a pass that failed."""
+    import json
+
+    answer = _gate_read(tmp_path, monkeypatch, json.JSONDecodeError("Expecting value", "<html>", 0))
+    assert answer.state == "lapsed" and "malformed" in answer.why
+
+
 def test_an_unreadable_default_branch_is_unread() -> None:
     from fr.triage.errors import TriageError
     from fr.triage.queue_exec import read_enforcement

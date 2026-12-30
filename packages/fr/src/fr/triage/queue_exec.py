@@ -1455,9 +1455,7 @@ def read_enforcement(
     `required_names`: `proven`, `lapsed` with the fact (a forge that cannot answer is one), or
     `unread` with the cause of a read that failed for now (git, a protection read or a fetch
     of the tip behind the gate set, a forge read). A failed read is never a disproved fact."""
-    from fr.config.protection import ProtectionReadError, UncheckedTipError
-    from fr.git import GitUnavailableError
-    from fr.queue_enforcement import config_lapse, unenforced
+    from fr.queue_enforcement import MALFORMED_RULES, config_lapse, failed_for_now, unenforced
 
     if (lapsed := config_lapse(config)) is not None:  # no clone, no forge read
         return lapsed
@@ -1472,14 +1470,11 @@ def read_enforcement(
     except UnsupportedForgeOperation as exc:
         return Enforcement("lapsed", str(exc))
     except TriageError as exc:
-        failed = (GitError, GitUnavailableError, ProtectionReadError, UncheckedTipError)
-        cause: BaseException | None = exc
-        while cause is not None and not isinstance(cause, failed):
-            cause = cause.__cause__
-        unread = cause is not None
-        return Enforcement("unread" if unread else "lapsed", str(exc))
+        return Enforcement("unread" if failed_for_now(exc) else "lapsed", str(exc))
     except FORGE_ERRORS as exc:
         return Enforcement("unread", f"a forge read failed: {exc}")
+    except ValueError:  # the gate checks' reply is not JSON
+        return Enforcement("lapsed", MALFORMED_RULES)
     return Enforcement("proven", "") if why is None else Enforcement("lapsed", why)
 
 
