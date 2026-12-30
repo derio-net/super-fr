@@ -1124,8 +1124,8 @@ TAKEN = HerdrError("agent name b-demo-1234 is already used", code="agent_name_ta
 @pytest.mark.parametrize(
     ("listing", "why"),
     [
-        ({"result": None}, "pane w2:p9 not listed"),
-        ({"result": {"agents": None}}, "pane w2:p9 not listed"),
+        ({"result": None}, "herdr agent list returned no list of agents"),
+        ({"result": {"agents": None}}, "herdr agent list returned no list of agents"),
         (_agents("junk"), "pane w2:p9 not listed"),  # type: ignore[arg-type]
         (_agents(), "pane w2:p9 not listed"),
         (RuntimeError("listing exploded"), "listing exploded"),

@@ -240,7 +240,8 @@ A runner may implement protocols beside `Runner`: `SessionInspector` (session st
 `SessionNotes` (why a session is blocked). The driver and the pages take background work
 from a `SessionObserver`'s observations (below). Both herdr runners implement it. The classic
 herdr runner gives no reason and no time. For an item whose pane cannot be read, it gives the
-cause instead: which herdr command failed and its exit status, never herdr's output.
+cause instead: which herdr command failed and, in short, why. That is herdr's error code, its
+exit status, or that herdr was not found or gave no usable answer. It never holds herdr's output.
 
 Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-alerts):
 
