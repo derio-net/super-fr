@@ -708,8 +708,12 @@ steps:
             code_tree: f9a8a50f78bf12cb53e1ffe752679f754789d685b69a96a5a12850bd561b8499
             changes: []
             predecessor: 3f0e483e987be5a5c3d1f5d8676a8057907f438b18ee65ccc5e45632d34396f6
-            revision: 3466ab75bc6c7286537d466a8f6d786e9d1a84c0600e0860175d953c8e58535e
-            transitions: []
+            revision: 5c364917c192dfc820ac378e0ca39e6db7086d5b7210058ab4c06fd2355b9d2a
+            transitions:
+            - predecessor: 3466ab75bc6c7286537d466a8f6d786e9d1a84c0600e0860175d953c8e58535e
+              event: claim
+              results: {}
+          agent: Phase3Executor
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
