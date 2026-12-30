@@ -141,3 +141,13 @@ def test_every_driver_brief_says_when_to_merge_the_target_branch(name: str) -> N
     for blocker in ("a conflict", "an upstream fix", "an integration failure"):
         assert blocker in MERGE_TARGET_SENTENCE
     assert "Being behind" in MERGE_TARGET_SENTENCE and "its own checks" in MERGE_TARGET_SENTENCE
+
+
+def test_the_merge_sentence_is_true_where_no_queue_proves_the_landing() -> None:
+    """queue-delivery-evidence p1b-r7: every brief carries it, also in a repo with
+    `queue.ci: none`; and it names the way to fresh proof under the current-base rule."""
+    from fr.settle.managed import MERGE_TARGET_SENTENCE
+
+    assert "queue" not in MERGE_TARGET_SENTENCE
+    route = MERGE_TARGET_SENTENCE.partition("because the base moved, ")[2]
+    assert "fetch the target" in route and "full-suite log" in route and "started since" in route

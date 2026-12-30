@@ -19,11 +19,14 @@ MANAGED_SENTENCE: Final = (
 MERGE_TARGET_SENTENCE: Final = (
     "Merge the target branch into this PR only for a named blocker: a conflict, an upstream "
     "fix the PR needs, or an integration failure that needs a change in the PR. Being behind, "
-    "stale base metadata or a normal landing is none: the merge queue tests the combination "
-    "that lands, and a merge changes the revision, which then needs its own checks."
+    "stale base metadata or a normal landing is none: a merge changes the revision, which then "
+    "needs its own checks. If `deliver` refuses its proof because the base moved, fetch the "
+    "target and give it a full-suite log, or `tests: ci` from a pull-request run started since "
+    "(a re-run keeps the merge it first tested)."
 )
-"""The sentence beside `MANAGED_SENTENCE` in every driver brief (the queue-delivery-evidence
-spec, R12)."""
+"""The text beside `MANAGED_SENTENCE` in every driver brief (the queue-delivery-evidence
+spec, R12). It reaches repos whose queue proves nothing (`queue.ci: none`) and runs under the
+current-base rule, so it promises no queue proof and names the way to fresh proof."""
 
 
 def is_batch_branch(branch: str) -> bool:

@@ -800,12 +800,15 @@ repo with one, that the repo still meets every condition: the `queue:` block, th
 with their strict gate checks and force-push block, and empty bypass lists. Until then the
 card reads "Approved, held: its evidence relies on the merge queue, and <reason>", and
 `fr triage batch merge` says the same. When a condition no longer holds, the batch leaves its
-train; restore the rule the reason names, or have the session deliver again on the current
-base. When the read failed for now, the driver reads it again on the next pass, and an open
-train that holds such a batch waits as it is, landing nothing; it says the cause once. The
-hold does not change whether the batch counts as delivered, whether a red pull request goes
-back to its session, or whether the board asks for your label. A board drawn without live
-reads, and a facts file collected by an older fr, hold the batch too.
+train. Restore the rule the reason names, or have the session deliver again on the current
+base: it reopens the run's `deliver` step, fetches the base, and gives a full-suite log or CI
+from a pull-request run started since the base moved. The workflow shapes reference has the
+commands. When the read failed for now, the driver reads it again on the next pass, and an open
+train that holds such a batch waits as it is, landing nothing. The driver says the cause once,
+and once it has lasted `queue.stall_hours` it asks for you on every pass. The hold does not
+change whether the batch counts as delivered, whether a red pull request goes back to its
+session, or whether the board asks for your label. A board drawn without live reads, and a
+facts file collected by an older fr, hold the batch too.
 
 It refuses to guess. When a push alters a batch's diff, fr removes the label, and you label
 it again: you approved those changes, not a branch.

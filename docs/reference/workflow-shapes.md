@@ -223,12 +223,23 @@ read that failed for now decides nothing: the return stays pending with exit 75.
 
 If the checks are pending, exit 75 keeps the ticket: retry that same return after
 they finish. For a deferred draft use `fr pr request-ci` when ready. A missing,
-cancelled or failed gate is not proof. After a fix, or a change to the base under the
-current-base contract, fetch the base and obtain fresh proof rather than reusing the old
-result. Merge the target branch only for a named blocker: a conflict, an upstream fix the PR
-needs, or an integration failure that needs a change in the PR. Being behind is none, and a
-merge changes the revision, which then needs its own checks. A stealth phase needs local
+cancelled or failed gate is not proof. After a fix, obtain fresh proof rather than reusing
+the old result. Merge the target branch only for a named blocker: a conflict, an upstream fix
+the PR needs, or an integration failure that needs a change in the PR. Being behind is none,
+and a merge changes the revision, which then needs its own checks. A stealth phase needs local
 proof before delivery; do not publish early to get CI.
+
+When the base moves under the current-base contract, the old CI result no longer counts, but
+the PR's code need not change. Fetch the base, then give one of these:
+
+- a full-suite log of the unchanged code (`tests: <log>`);
+- `tests: ci` from a pull-request run that started after the base moved. Re-running the old run
+  does not help, because it keeps the merge commit it first tested. On GitHub, closing and
+  reopening the PR starts a new one.
+
+A run that has already delivered needs its `deliver` step reopened first. For a run with a
+plan use `fr run adopt <plan> --supersede --pr <url> --yes`, with `--workflow <shape>` when it
+is not `fr-goal`. For a debug run use `fr run reshape <run-id> --reopen-debug --yes`.
 
 ## The commands
 

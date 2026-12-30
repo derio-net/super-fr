@@ -1367,8 +1367,9 @@ So before it resolves `deliver`, the agent runs `fr pr settle --wait <s>`. If it
 into the branch, never by rebase or force-push, so the history and any approval stay as
 they were. The agent merges the base only for such a blocker: a conflict, an upstream fix
 the pull request needs, or an integration failure that needs a change in it. Being behind
-is none, because a merge changes the revision, which then needs its own checks. A red
-check is fixed by an ordinary commit. The agent pushes with `fr push`
+is none, because a merge changes the revision, which then needs its own checks. If `deliver`
+refuses its test proof because the base moved, the agent fetches the base and gives a
+full-suite log, or CI from a pull-request run that started since. A red check is fixed by an ordinary commit. The agent pushes with `fr push`
 and runs the command again. After three fix rounds it stops and reports to you. When
 the `deliver` resolve has pushed, the agent runs the same loop once more and reports
 what it said. A fix at that point is a commit after `deliver`. If the command exits 2, it

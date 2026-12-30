@@ -139,7 +139,11 @@ def test_an_approved_relying_batch_is_held_with_the_reason(answer: Enforcement, 
 
 def test_a_lapsed_hold_names_the_next_move() -> None:
     r = batch_readiness(_batch(), _relying(enforcement=LAPSED))
-    assert "restore" in r.facts.next_action and "current base" in r.facts.next_action
+    said = r.facts.next_action
+    assert "restore" in said and "current base" in said
+    # p1b-r7: the run is delivered, so the route opens `deliver` again and names fresh proof
+    assert "--supersede" in said and "--reopen-debug" in said
+    assert "full-suite log" in said and "started since" in said
     assert r.facts.whose_move == "the operator"
 
 
