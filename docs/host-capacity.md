@@ -8,6 +8,7 @@ covers:
   - packages/fr/src/fr/capacity/**
   - packages/fr/src/fr/commands/hosts_capacity_cmd.py
   - packages/fr/src/fr/commands/hosts_cmd.py
+  - packages/fr/src/fr/triage/drive_limits.py
 ---
 
 # Host capacity

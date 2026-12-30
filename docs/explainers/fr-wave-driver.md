@@ -18,6 +18,8 @@ covers:
   - packages/fr/src/fr/commands/triage_batch_cmd.py
   - packages/fr/src/fr/commands/triage_queue_cmd.py
   - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/drive_limits.py
+  - packages/fr/src/fr/commands/triage_drive_cmd.py
   - packages/fr/src/fr/triage/session_tabs.py
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
@@ -425,8 +427,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
 
     A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
-    the first pass after a low quota held the dispatches, and a worker slot that freed while a
-    limit held a batch (see [Why are there two limits?](#why-are-there-two-limits)). After a
+    the first pass after a low quota held the dispatches. A worker slot that freed while a
+    limit held a batch also wakes the driver when both limits then have room, and that pass
+    reads the held batches' repos (see [Why are there two limits?](#why-are-there-two-limits)).
+    After a
     pass that failed once it had read the forge, the next one reads every repo again, or,
     while the quota is low, those with
     open work. A pass that finds none of this is quiet: it reads no repo, plans nothing and acts
@@ -463,7 +467,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     when it carries a gate label fr cannot read, as `fr release status` counts it. When none waits, the lowest wave with a gated pull request ready goes first. A pull
     request with no post-merge gate joins from any wave, and one you added belongs to the
     wave whose gates are open. Until it joins, a gated pull request is on the waiting list.
-    The queue builds nothing for it and runs no CI for it, and its session holds no slot. A
+    The queue builds nothing for it and runs no CI for it. It holds no outstanding slot, but
+    its worker still holds a worker slot while it is active. A
     conflict with the base branch is shown on its line, but it is not handed back while the
     pull request waits. When fr cannot read which merged pull requests still wait on a gate,
     or a pull request's own labels, no gated pull request joins, and the line says why. This
@@ -625,7 +630,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
    slot, the next batch may start in the same pass, and the refused one is tried again later.
    Once two starts in a row on one runner did not happen, that runner is not asked again in
    that pass. A batch whose start failed goes behind every batch that has not failed, so two
-   batches that can never start do not keep the others from starting.
+   batches that can never start do not keep the others from starting. One refusal still ends
+   the driver with exit 2: the runner already holds the batch's session live, and no dispatch
+   is recorded for it.
    A landing the queue made frees its slots on the next pass, not in the pass that made it.
 5. **Tidies.** The driver closes a finished batch's sessions: its own, its close-out's, and
    each session it started to resolve a conflict. One that is still working or blocked stays
@@ -708,12 +715,15 @@ cleanly if it is not.
 
 `fr triage drive status` tells you what holds the scope, and changes nothing. It shows the
 driver's pid, whether it is alive on this host, which process supervises it, how many
-restarts there were, when the last pass ran and the last refusal. Then it lists what each
+restarts there were, when the last pass ran and the last refusal. It shows both limits from
+this host's `drive-limits.json`: each limit and its count, who is in each, and the batches a
+limit held. Then it lists what each
 batch in flight does, from this host's record and with its age (see
 [What does each batch in flight do?](#what-does-each-batch-in-flight-do)). It exits 0 when a
 live driver holds the scope and 3 when none does. A lease that another host holds is reported
 as held elsewhere and is not probed. The record is on the host that drives. So with another
-host's lease the command lists no batch: it names that host, and you run the command there.
+host's lease the command lists no batch and no limits: it names that host, says the limits
+are read there, and you run the command there.
 
 Everything a looping driver and its supervisor print also goes to `drive.log` in the scope's
 state directory, one line each with a UTC time and a kind: `pass`, `action`, `transient`,
@@ -769,8 +779,9 @@ When a wait opens, the watch tells the orchestrator at once, again after 5 minut
 escalation after 15 minutes. It never types into a worker's terminal and never answers a
 form. [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how fr finds the
 orchestrator, when it types, how to label it and how to set the `alert` command. The worker
-limit reads the same sessions: a worker that waits for your answer still holds its slot, and
-one that is idle or done holds none, unless it is being moved to a new session.
+limit reads the same sessions: a worker that waits for your answer still holds its slot. One
+that is idle or done holds none, unless it has work in the background, was started or handed
+work less than 5 minutes ago, or is being moved to a new session.
 
 On herdr-core the question's text never leaves the session. It is not in the record, the log, a
 notice, the pages or the forge. A Claude cloud session is different: when it is blocked, its
@@ -797,7 +808,9 @@ driver has two limits, and a batch starts only when both have room.
   newer fr, and a hand-back waits until that is done; and when fr cannot read its state. A state fr
   cannot read is never a free slot. Any other worker that is idle or done with nothing in the
   background, or gone, holds no slot. A batch that landed or was cancelled is looked at for
-  24 hours, and after that only while its worker still works.
+  24 hours. After that it counts only while its worker still works, waits for your answer or
+  is blocked. If fr cannot read that worker then, it holds no slot, and fr reads it again on
+  the next pass.
 
 When a limit holds a batch, the line names the limit with its option and number, each batch
 in it with why it counts, and what frees a slot:
@@ -807,11 +820,12 @@ held new: the worker limit (--max-workers 2) is full: a (working), b (waits for 
 ```
 
 Each pass that is not quiet ends with both counts, as in `outstanding 3 of 4, workers 2 of
-2`. The driver leaves what it counted in `drive-limits.json` in the state directory, on this
-host only. The Batches page, Next up on the Backlog and `fr triage drive status` show both
-limits from that record, with when it was read. Without one, they say so and use the
-defaults. When a worker goes idle, the next pass starts a held batch, even when nothing
-changed on the forge, unless the quota is below its floor.
+2`. Such a pass with `--yes` leaves what it counted in `drive-limits.json` in the state
+directory, on this host only. The Batches page and Next up on the Backlog show both limits
+from that record, with when it was read. So does `fr triage drive status`, unless another
+host holds the lease. Without a record, or with one that cannot be read, they say so and use
+the defaults. When a worker goes idle and both limits then have room, the next pass starts a
+held batch, even when nothing changed on the forge, unless the quota is below its floor.
 
 fr never stops a worker, closes a session or drops a pull request to free a slot. The
 host's own capacity ledger ([Host capacity](../host-capacity.md)) is a separate count, which
@@ -986,8 +1000,9 @@ included.
 
 `--once` makes a single pass. It exits 0 when it acted or everything is done, and 3 when it
 did nothing and work remains (a draft, CI, a dependency, a blocked batch). It exits 2 when
-it refused. A forge write that fails, or a runner that refuses or fails to start a batch,
-exits 1. On the host, `--once --yes` refuses with exit 2 and the looping command when its
+it refused. A forge write that fails, or a runner that refuses, raises or fails to start a
+batch, exits 1. A runner that already holds a batch's session live, with no dispatch
+recorded, exits 2. On the host, `--once --yes` refuses with exit 2 and the looping command when its
 pass would dispatch a batch, because one pass
 leaves the rest of the wave undone. `--single-pass` says the one pass is deliberate.
 
