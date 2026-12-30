@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: Every triage page shares one top bar, layout, fonts and dated sources, remembers which sections you opened, and the Backlog page is now Overview (`fr triage overview`, `overview.html`), which groups what needs you, shows the active waves with their progress first, and folds the rest
