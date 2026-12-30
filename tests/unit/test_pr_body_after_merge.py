@@ -215,3 +215,38 @@ def test_a_command_chained_after_a_tracked_call_is_returned(command: str) -> Non
 
     section = f"## Operator walk\n\n```sh\n{command}\n```"
     assert handwritten_before_merge(_body(section), minimal=False) == ["## Operator walk"]
+
+
+@pytest.mark.parametrize("joined", ["<id>;", "<id>&&", "<id>|"])
+def test_an_operator_joined_to_a_bracket_still_splits_the_chain(joined: str) -> None:
+    """p1-r17."""
+    from fr.record.pr_body import handwritten_before_merge
+
+    command = f"fr ops gate --run {joined} kubectl delete ns prod"
+    section = f"## Operator walk\n\n```sh\n{command}\n```"
+    assert handwritten_before_merge(_body(section), minimal=False) == ["## Operator walk"]
+
+
+@pytest.mark.parametrize(
+    "command", ["fr ops status 2>&1", "fr ops status &> out.log", "fr ops status >| out.log"]
+)
+def test_a_real_redirect_keeps_a_tracked_call_tracked(command: str) -> None:
+    """p1-r17: a redirect is no chain."""
+    from fr.record.pr_body import handwritten_before_merge
+
+    section = f"## Operator walk\n\n```sh\n{command}\n```"
+    assert handwritten_before_merge(_body(section), minimal=False) == []
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "**Before merging**\n\n`kubectl delete ns x`",
+        "**Before merging**\n\nRun this:\n\n```sh\nkubectl delete ns x\n```",
+    ],
+)
+def test_a_bold_lead_alone_on_its_line_is_a_heading(section: str) -> None:
+    """p1-r18: its section runs to the next heading or bold lead."""
+    from fr.record.pr_body import handwritten_before_merge
+
+    assert handwritten_before_merge(_body(section), minimal=False) == ["**Before merging**"]

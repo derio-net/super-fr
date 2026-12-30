@@ -288,6 +288,18 @@ def print_only(command: str) -> bool:
 
 
 _CHAIN = frozenset({"&&", "||", ";", "|", "|&", "&", ";;", "(", ")"})
+_REDIRECT = re.compile(r"^(?:&>>?|[<>]&|>>|>\||<<<?|<>|[<>])")
+"""The redirect operator a joined punctuation token starts with (`2>&1`, `&>`, `>|`, ...)."""
+
+
+def _split_joined(tok: str) -> list[str]:
+    """A punctuation token the lexer joined from a redirect and a chain operator (`>;`, `>&&`,
+    as `<id>;` spells it) as its two parts (p1-r17); any other token as it is."""
+    if not (set(tok) <= _PUNCT) or not ("<" in tok or ">" in tok):
+        return [tok]
+    m = _REDIRECT.match(tok)
+    rest = tok[m.end() :] if m else ""
+    return [tok[: m.end()], rest] if m and rest and rest in _CHAIN else [tok]
 
 
 def simple_commands(command: str) -> list[list[str]] | None:
@@ -299,7 +311,11 @@ def simple_commands(command: str) -> list[list[str]] | None:
         return None
     out: list[list[str]] = []
     argv: list[str] = []
-    for tok in [*tokens, ";"]:
+    for tok in [part for t in [*tokens, ";"] for part in _split_joined(t)]:
+        if tok.startswith(">") and len(argv) >= 2 and argv[-2] == "<" and tok[1:] in _CHAIN:
+            # `<id>|`: the `>` closes a placeholder (`<id>`), the rest is the chain (p1-r17)
+            argv[-2:] = [f"<{argv[-1]}>"]
+            tok = tok[1:]
         if tok in _CHAIN or (set(tok) <= _PUNCT and not ("<" in tok or ">" in tok)):
             if argv:
                 out.append(argv)

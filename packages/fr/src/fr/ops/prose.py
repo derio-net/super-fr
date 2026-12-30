@@ -133,8 +133,8 @@ def pre_merge_prose(text: str) -> list[ProseStep]:
 
 
 def pr_body_pre_merge_prose(text: str, allowed: frozenset[str]) -> list[ProseStep]:
-    """`pre_merge_prose` over the hand-written part of a PR body (R24): a heading of any level
-    or a bold lead opens a section; a heading in *allowed* (fr's own) opens none."""
+    """`pre_merge_prose` over the hand-written part of a PR body (R24): a `##` or deeper
+    heading or a bold lead opens a section; a heading in *allowed* (fr's own) opens none."""
     return _sections(text, PRE_MERGE_STEP_WORDS, before=True, body=True, allowed=allowed)
 
 
@@ -147,8 +147,9 @@ def _sections(
     allowed: frozenset[str] = frozenset(),
 ) -> list[ProseStep]:
     """The one section scan. *before*: only a command that is not an `fr ops`/`fr tester`
-    call counts. *body*: a PR body, where a heading of any level and a bold lead open a
-    section and no section is exempt."""
+    call counts. *body*: a PR body, where a `##` or deeper heading and a bold lead open a
+    section, an H1 and an HTML comment open none, and no section is exempt. A bold lead alone
+    on its line is a heading; one with text after it ends at a later paragraph (p1-r18)."""
     found: list[ProseStep] = []
     open_: tuple[str, int, int] | None = None  # heading, line, level
     exempt: int | None = None  # level of the exempt section we are inside
@@ -173,6 +174,7 @@ def _sections(
     if body:  # a comment renders nothing, as in a PR template; its lines keep their count
         text = _COMMENT_RE.sub(lambda m: "\n" * m.group().count("\n"), text)
     after_blank = False  # a bold lead's section ends at a later paragraph (p1-r7)
+    bold_alone = False  # unless the lead is alone on its line: then it is a heading (p1-r18)
     for i, raw in enumerate(text.splitlines(), start=1):
         collecting = open_ is not None and exempt is None
         if FENCE_RE.match(raw):
@@ -188,7 +190,7 @@ def _sections(
         heading = _HEADING_RE.match(raw.rstrip())
         bold = _BOLD_RE.match(raw) if body and heading is None else None
         if heading is None and bold is None:
-            if open_ is not None and open_[2] == _BOLD_LEVEL and raw.strip():
+            if open_ is not None and open_[2] == _BOLD_LEVEL and raw.strip() and not bold_alone:
                 if after_blank and not _LIST_OR_INDENT_RE.match(raw):
                     close()  # a paragraph that is not its list or fence
                     collecting = False
@@ -212,6 +214,7 @@ def _sections(
             exempt = level
         elif open_ is None and names_step(title, words):
             open_ = (raw.strip() if body else raw.rstrip(), i, level)
+            bold_alone = bold is not None and not raw[bold.end() :].strip()
         if bold is not None and open_ is not None:
             prose.append(raw[bold.end() :])  # the rest of a lead line is text of its section
     close()
