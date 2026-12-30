@@ -300,7 +300,7 @@ def render_index(
                 raise IndexBlockError(f"duplicate or self-linked issue #{number}")
             assigned.add(number)
             issue = f"#{number}"
-        members.append({"id": sf.id, "issue": issue, "needs": sf.needs})
+        members.append(SubFeatureData(sf.id, issue, sf.needs))
         needs = f" · needs: {', '.join(sf.needs)}" if sf.needs else ""
         rows.append(f"- {sf.id} · {sf.slug} · {issue or '—'}{needs}: {sf.builds}")
     section("Sub-features", rows)
@@ -318,9 +318,7 @@ def render_index(
         raise IndexBlockError("reserved marker in authored epic content")
     if redact(human) != human:
         raise IndexBlockError("remove credentials or private paths from epic content")
-    data: dict[str, Any] = {"slug": slug, "sub_features": members}
-    if links:
-        data["links"] = [link.payload() for link in links]
+    data = IndexData(slug, tuple(members), tuple(links)).payload()
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     encoded = base64.b64encode(raw.encode()).decode("ascii")
     return f"<!-- fr-epic:{slug} -->\n{human}\n\n<!-- fr-epic-data: {encoded} -->\n{_CLOSE}"
