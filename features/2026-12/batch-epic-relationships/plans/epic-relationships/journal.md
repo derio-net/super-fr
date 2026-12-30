@@ -649,3 +649,13 @@ Fixed in 2bdd8343df and confirmed by the check of round 2.
 ### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: docs/explainers/fr-triage.md:337 says a cross-chart need cannot be judged only when the index has no issue for it, and omits the cause this fix adds: its issue's state cannot be read (triage/epics.py:197)
 
 Fixed in 2bdd8343df and confirmed by the check of round 2.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved-2 created=2026-12-30T04:46:57+00:00 phase=1 state=open resolves=p1-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2340 -->
+### p1-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2340] · resolves p1-r10: The epic table parser silently drops a row without a leading pipe, in every table (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2340.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved-2 created=2026-12-30T04:46:57+00:00 state=open resolves=l-errors-r7 tracked_by=https://github.com/derio-net/super-fr/issues/2341 -->
+### l-errors-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2341] · resolves l-errors-r7: Triage collection drops an invalid epic index with no warning, so its order warnings vanish as if nothing were unmet (collect_epics.py:45-48)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2341.
