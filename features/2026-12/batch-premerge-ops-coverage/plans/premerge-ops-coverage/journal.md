@@ -634,3 +634,68 @@ fr ops publish reuses sync_exit_labels (one new keep_passed flag), pr_target (re
 ### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
 
 text only: the pages and five skills gained paragraphs, and two wrapped lines per skill were joined to stay under the 120-line cap
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · A failure between adding the hold and removing the stale pass leaves the PR reading as passed, though code, docs and AGENTS.md say it stays held (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r10 · finding [open] (reviewer: in scope) · docs/ops.md still says fr ops stub stamps schema_version 2 and describes only post-merge steps (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r11 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r11 · finding [open] (reviewer: in scope) · Acceptance row late-ops-published cites the scenario in its notes but has no int reference in its levels (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r12 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r12 · finding [open] (reviewer: in scope) · docs/ops.md does not say that each op of a longer walk must name the row, so earlier proofs are not bound to the build (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r13 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r13 · finding [open] (reviewer: in scope) · The fr-goal skill still says the PR body lists pre-merge rows with their exact walk command and a Ready-checklist line to tick, which R23 removed (phase 3)
+
+Returned by Phase3Checker to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · Under repo, fr ops publish reads no ops-branch evidence, so it withdraws a valid pass when nothing changed (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · build_moved loses a proof when an fr-only commit follows a clean merge of the default branch, against R15 and docs/ops.md (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · build_moved now keeps a proof across a merge that dropped the default branch's code, once a clean merge follows it (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · For a schema-1 run, changing a closed op that names no row leaves gate:ops-pre-passed on and publish says nothing changed (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · Under repo, fr ops publish checks the current branch instead of the PR's, so it can publish a digest of ops the PR does not hold, or advise pushing the ops branch (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r7 · finding [open] (reviewer: in scope) · docs/explainers/01-fr-goal.md is stamped as still true but describes the pre-merge checkbox and command that R23 removed (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r8 · finding [open] (reviewer: in scope) · A checkout behind origin is told its ops are not pushed and to push, instead of to pull (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9 created=2026-12-30T18:07:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r9 · finding [open] (reviewer: in scope) · fr ops publish says nothing was written but rewrites the repo's label definitions on each run, and the test fakes hide it (phase 3)
+
+Returned by Phase3Reviewer to a review that was abandoned (ticket 84be86a32285); kept by fr at the abandon.
