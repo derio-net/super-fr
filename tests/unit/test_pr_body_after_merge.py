@@ -179,3 +179,39 @@ def test_fr_rendered_pre_merge_heading_is_allowed() -> None:
 
     rendered = "## Pre-merge verification owed\n\n- `x` (prerelease) — `gh api repos/o/r`"
     assert handwritten_before_merge(_body(rendered, rendered), minimal=True) == []
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        # p1-r7: a bold lead's section ends at the first paragraph that is not its list or fence
+        "**Pre-merge review:** done.\n\nRun `uv run pytest tests/unit` locally.",
+        # an H1 is the document's title, never a section
+        "# Read this before the merge\n\n`kubectl apply -f x.yaml`",
+        # an HTML comment, as in a PR template, renders nothing
+        "<!--\n## Before merging\n\n```sh\ngh api repos/o/r\n```\n-->",
+        # a prompt sign before a tracked call
+        "## Operator walk\n\n```sh\n$ fr ops gate --run r1 --gate ops-pre\n```",
+    ],
+)
+def test_ordinary_text_is_not_a_pre_merge_section(section: str) -> None:
+    from fr.record.pr_body import handwritten_before_merge
+
+    assert handwritten_before_merge(_body(section), minimal=False) == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "fr ops status && kubectl delete ns prod",
+        "fr ops status; kubectl delete ns prod",
+        "fr ops status | sh",
+        "fr ops apply $(kubectl get ns -o name) --yes",
+    ],
+)
+def test_a_command_chained_after_a_tracked_call_is_returned(command: str) -> None:
+    """p1-r7: only a chain whose every part is an `fr ops` or `fr tester` call is exempt."""
+    from fr.record.pr_body import handwritten_before_merge
+
+    section = f"## Operator walk\n\n```sh\n{command}\n```"
+    assert handwritten_before_merge(_body(section), minimal=False) == ["## Operator walk"]

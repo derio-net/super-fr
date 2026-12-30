@@ -287,6 +287,33 @@ def print_only(command: str) -> bool:
     return any(w in PRINT_ONLY or _ASSIGNMENT.match(w) for w in map(_word, words))
 
 
+_CHAIN = frozenset({"&&", "||", ";", "|", "|&", "&", ";;", "(", ")"})
+
+
+def simple_commands(command: str) -> list[list[str]] | None:
+    """Every simple command of *command* as its words: the parts of its chain (`&&`, `||`, `;`,
+    `|`, a newline) and of every substitution's body. None when the scan cannot balance it."""
+    try:
+        tokens, bodies = _tokens(command)
+    except ValueError:
+        return None
+    out: list[list[str]] = []
+    argv: list[str] = []
+    for tok in [*tokens, ";"]:
+        if tok in _CHAIN or (set(tok) <= _PUNCT and not ("<" in tok or ">" in tok)):
+            if argv:
+                out.append(argv)
+            argv = []
+        else:
+            argv.append(tok)
+    for body in bodies:
+        inner = simple_commands(body)
+        if inner is None:
+            return None
+        out += inner
+    return out
+
+
 SCRIPT_QUIET = PRINT_ONLY | frozenset({"read", "local", "return", "shift"})
 """First words a whole script may use and still only print (spec
 2026-12-batch-premerge-ops-coverage R25): the printing builtins, and the terminal questions

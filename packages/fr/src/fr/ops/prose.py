@@ -62,8 +62,26 @@ PRE_MERGE_STEP_WORDS: tuple[str, ...] = (
 work before the merge. Plain advice is normal text there, so such a section counts only when
 it holds a command that is not an `fr ops` or `fr tester` call."""
 
-_FR_TRACKED = re.compile(r"^(?:uv run )?fr (?:ops|tester)\b")
-"""A command that runs tracked work: never counted as a person's loose step."""
+_PROMPT = "$ "
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_LIST_OR_INDENT_RE = re.compile(r"^(?:\s*(?:[-*+]|\d+[.)])\s|\s{2,}\S)")
+
+
+def _tracked(command: str) -> bool:
+    """Whether *command* runs tracked work only: every part of its chain (`&&`, `||`, `;`,
+    `|`, a newline, a substitution) an `fr ops` or `fr tester` call (p1-r7). A prompt sign
+    before it is not part of it; text the scan cannot balance is not tracked."""
+    from fr.ops.lint import simple_commands
+
+    parts = simple_commands(command.strip().removeprefix(_PROMPT))
+    if not parts:
+        return False
+    for argv in parts:
+        words = argv[2:] if argv[:2] == ["uv", "run"] else argv
+        if words[:1] != ["fr"] or words[1:2] not in (["ops"], ["tester"]):
+            return False
+    return True
+
 
 SHELL_FENCE_TAGS: tuple[str, ...] = ("", "sh", "bash", "shell", "console", "zsh")
 """A fence with one of these info strings holds commands; any other language holds none."""
@@ -145,13 +163,16 @@ def _sections(
             spans = (" ".join(m.group(1).split()) for m in _SPAN_RE.finditer(" ".join(prose)))
             cmds = [*commands, *(s for s in spans if span_is_command(s))]
             if before:
-                cmds = [c for c in cmds if not _FR_TRACKED.match(c)]
+                cmds = [c for c in cmds if not _tracked(c)]
             if cmds:
                 found.append(ProseStep(open_[0], open_[1], tuple(cmds), before))
         open_ = None
         commands.clear()
         prose.clear()
 
+    if body:  # a comment renders nothing, as in a PR template; its lines keep their count
+        text = _COMMENT_RE.sub(lambda m: "\n" * m.group().count("\n"), text)
+    after_blank = False  # a bold lead's section ends at a later paragraph (p1-r7)
     for i, raw in enumerate(text.splitlines(), start=1):
         collecting = open_ is not None and exempt is None
         if FENCE_RE.match(raw):
@@ -159,6 +180,7 @@ def _sections(
                 commands.extend(fenced_commands(fence_lines))
             fenced, fence_shell = not fenced, _fence_tag(raw) in SHELL_FENCE_TAGS
             fence_lines = []
+            after_blank = False
             continue
         if fenced:
             fence_lines.append(raw)
@@ -166,9 +188,15 @@ def _sections(
         heading = _HEADING_RE.match(raw.rstrip())
         bold = _BOLD_RE.match(raw) if body and heading is None else None
         if heading is None and bold is None:
+            if open_ is not None and open_[2] == _BOLD_LEVEL and raw.strip():
+                if after_blank and not _LIST_OR_INDENT_RE.match(raw):
+                    close()  # a paragraph that is not its list or fence
+                    collecting = False
+            after_blank = not raw.strip()
             if collecting:
                 prose.append(raw)
             continue
+        after_blank = False
         if heading is not None:
             level, title = len(heading.group(1)), heading.group(2)
         else:
@@ -178,7 +206,7 @@ def _sections(
             exempt = None
         if open_ is not None and level <= open_[2]:
             close()
-        if (level < 2 and not body) or exempt is not None or raw.strip() in allowed:
+        if level < 2 or exempt is not None or raw.strip() in allowed:
             continue
         if not body and _EXEMPT_RE.match(title):
             exempt = level

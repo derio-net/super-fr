@@ -222,3 +222,12 @@ def test_the_post_merge_words_behave_as_before_beside_them() -> None:
     text = _spec("## Rollout", "", "`fr ops apply x --yes`")
     assert [s.commands for s in post_merge_prose(text)] == [("fr ops apply x --yes",)]
     assert pre_merge_prose(text) == []
+
+
+def test_a_spec_command_chained_after_a_tracked_call_is_refused() -> None:
+    """p1-r7: the spec and the PR body share the reader."""
+    from fr.ops.prose import pre_merge_prose
+
+    text = _spec("## Before merging", _FENCE, "fr ops status && kubectl delete ns prod", _FENCE)
+    (step,) = pre_merge_prose(text)
+    assert step.commands == ("fr ops status && kubectl delete ns prod",)
