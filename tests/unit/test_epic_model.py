@@ -169,7 +169,10 @@ def test_a_second_relationships_section_is_refused_naming_its_line() -> None:
     from tests.unit.epic_helpers import EPIC, charted
 
     text = charted(EPIC)
-    again = "## Relationships\n| ID | Kind | From | To | Why | Decision |\n|----|------|------|----|-----|----------|\n\n"
+    again = (
+        "## Relationships\n| ID | Kind | From | To | Why | Decision |\n"
+        "|----|------|------|----|-----|----------|\n\n"
+    )
     text = text.replace("## Non-goals", again + "## Non-goals")
     line = (
         text.splitlines().index("## Relationships", text.splitlines().index("## Relationships") + 1)
