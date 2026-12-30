@@ -40206,6 +40206,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T22:02:57.975538Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -57987,6 +57994,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-30T22:03:04.935052Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -61338,6 +61352,16 @@ batches:
     head: f96b7ecdaba7262a703f8d479a7af6072e481c6b
     patch_id: 386aa8c1e02b4a8e60c099d2a288b33031d29822
     fragment: 35718c571131dda54483362b4a405057a07df613e9557709dc314735b63cda23
+  - kind: closeout
+    at: '2026-12-30T22:03:38.359622Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-epic-relationships
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-30T22:05:50.862970Z'
+    keys:
+    - super-fr#2322
+    - super-fr#2325
 - id: premerge-ops-coverage
   title: Require tracked operations for manual pre-merge verification
   ids:
@@ -61393,6 +61417,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-30T22:04:27.786494Z'
+    runner: herdr-core
+    handle: t1s6
+    branch: feat/batch-triage-interactions
 - id: wave-operations
   title: 'Triage experience S3: Follow live waves in Operations'
   ids:
@@ -61562,6 +61592,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-30T22:05:07.945823Z'
+    runner: herdr-core
+    handle: t1s7
+    branch: feat/batch-origins-freshness
 - id: architecture-coverage
   title: 'Triage experience S12: Explain architecture coverage and residuals'
   ids:
@@ -61633,6 +61669,15 @@ batches:
     head: fc162eef46b2397f82793d85651044315a22ead6
     patch_id: 39da7a5a851545c02ce98eb75c9f21a5fc656fa2
     fragment: 4c0cec7959f46629f6df6d590f30c84b3e9dcbe602da85d23cd0304d0f513308
+  - kind: closeout
+    at: '2026-12-30T22:04:11.524058Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-worker-capacity
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-30T22:05:50.862970Z'
+    keys:
+    - super-fr#2352
 - id: ci-reliability
   title: 'CI reliability: fresh timings, faster scenarios and timeout recovery'
   ids:
@@ -67136,6 +67181,9 @@ queues:
   - kind: train_end
     at: '2026-12-30T21:55:05.038331Z'
     detail: 'the train ends: landed epic-relationships, worker-capacity'
+  - kind: queue_merged
+    at: '2026-12-30T22:02:30.932312Z'
+    main: d0e055296d3035193dd517f9fcc17c623bccee14
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
