@@ -80,7 +80,8 @@ from fr.triage.prerequisites import (
     View,
     brief_lines,
     ensure_start,
-    hold_text,
+    held_line,
+    no_clone,
     prove,
     requires_command,
 )
@@ -704,11 +705,7 @@ def _held(ports: DriverPorts, batch: Batch, hold: Hold, read_errors: bool) -> No
     nothing and takes no slot; exit 2 for `batch dispatch`."""
     if read_errors:
         raise PrerequisiteHoldError(batch.id, hold)
-    ports.fail(f"batch {batch.id!r} is held: {hold_text(hold)}")
-
-
-def _no_clone(repo: str) -> Checkout:
-    raise TriageError(f"this command reads no clone of {repo}; the driver reads every repository")
+    ports.fail(held_line(batch.id, hold))
 
 
 def dispatch_batch(
@@ -822,7 +819,7 @@ def dispatch_batch(
             judgements.batches,
             facts,
             view=views or view,
-            clone=lambda r: checkout if r.lower() == here else (clones or _no_clone)(r),
+            clone=lambda r: checkout if r.lower() == here else (clones or no_clone)(r),
             local=runner_name not in REMOTE_RUNNERS,
         )
         if proof.hold is not None:

@@ -115,7 +115,17 @@ class PrerequisiteHoldError(TriageError):
 
     def __init__(self, batch_id: str, hold: Hold) -> None:
         self.batch_id, self.hold = batch_id, hold
-        super().__init__(f"batch {batch_id!r} is held: {hold_text(hold)}")
+        super().__init__(held_line(batch_id, hold))
+
+
+def held_line(batch_id: str, hold: Hold) -> str:
+    """`batch dispatch`'s refusal of a held batch, and the driver's exception's words."""
+    return f"batch {batch_id!r} is held: {hold_text(hold)}"
+
+
+def no_clone(repo: str) -> Checkout:
+    """The clone of *repo* a command that reads only its own clone does not have: a hold."""
+    raise TriageError(f"this command reads no clone of {repo}; the driver reads every repository")
 
 
 def hold_text(hold: Hold) -> str:
@@ -501,7 +511,7 @@ def fetched_once(checkout: Checkout, repo: str) -> Clone:
 
     def clone(asked: str) -> Checkout:
         if asked.lower() != repo.lower():
-            raise TriageError(f"this command reads no clone of {asked}; the driver reads them all")
+            return no_clone(asked)
         if not done:
             checkout.fetch()
             done.append(checkout)
