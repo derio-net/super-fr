@@ -112,9 +112,21 @@ rows:
     - spec:2026-12-batch-triage-shell#R7
     - spec:2026-12-batch-triage-shell#R8
     - spec:2026-12-batch-triage-shell#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_fold_script.py#test_closing_and_opening_survive_a_reload
+      - super-fr:tests/unit/test_triage_fold_script.py#test_a_rerender_with_another_set_marks_a_closed_section_and_opening_clears_it
+      - super-fr:tests/unit/test_triage_fold_script.py#test_a_hash_link_opens_a_section_the_reader_closed_and_keeps_it_stored_closed
+      - super-fr:tests/unit/test_triage_fold_script.py#test_two_scopes_and_two_pages_do_not_share_a_key
+      - super-fr:tests/unit/test_triage_fold_script.py#test_a_storage_that_throws_changes_nothing
+      - super-fr:tests/unit/test_triage_fold_script.py#test_the_wave_time_blocks_are_remembered_by_their_wave
+      - super-fr:tests/unit/test_triage_fold_marks.py#test_a_changed_identity_changes_the_folds_set
+      - super-fr:tests/unit/test_triage_fold_marks.py#test_a_changed_text_leaves_the_folds_set_alone
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_shell
+    status: ci
+    notes: Shipped by super-fr#2310. The script runs under node in CI and was driven
+      in a browser.
     verify: candidate
     visual:
       states:
