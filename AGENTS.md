@@ -262,7 +262,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     file left for an fr below S1 to fail on; restart the driver after upgrading), and a
     one-repo scope may name its state repo as `triage.state_repo` in `.fr/settings.yaml`
     (`schema: 2`, R20): `facts.json` (collect), `judgements.yaml` (the
-    agent's, shape in spec §3.D), the pages (`fr triage backlog` writes Backlog
+    agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview
     and Issues, `batches` the Batches page; one name each, read from
     `components.PAGES`, spec 2026-11-18-triage-pages-ux). It is never
     committed by default, so it is NOT an artifact kind. This repo keeps a
@@ -347,16 +347,18 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `session_tabs.batch_sessions` must name the same sessions. `fr_herdr.hc_alert` finds the
     orchestrator and types only into an empty box. The record, the notices and the log hold no
     session's text, nor do the pages for a herdr-core question; a cloud session's **Session
-    blocked** row on the Backlog does hold the text the cloud gives (`session_notes`).
-    **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
-    `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
-    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads
+    blocked** row on Overview does hold the text the cloud gives (`session_notes`).
+    **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`
+    over a driver `Snapshot` built from the facts and, when given, the driver's live answers
+    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs; `split_unfinished_waves` splits
+    Overview's unfinished waves into active and other). `board_reads.read_board` reads
     those answers at render (a label's adder, for every labelled PR in a repo with an `approvers:` list; a cancelled-only red PR's re-run verdict, a repo held under
     `git.push`/`git.pr: ask`) through the driver's own rules, never writing the forge; every render reads
     them, the driver's pages through its `checkouts`. `issue_ref.parse_issue_ref` is the one parser of an issue
     reference for `fr triage admit` and `fr triage issue show`. `snapshot.py` stores/diffs the per-render
     snapshots (`render.py` reads no clock; the command passes it),
-    `components.py` holds the colour tokens, the phone gutter and the one `tabs()` component. `Judgement.kind` and
+    `shell.py`'s `page_shell` writes every page's document (fonts, top bar, masthead, source dates, page padding);
+    `components.py` holds the colour tokens, the one `fold()` and the tab script authored fragments use (`[data-tabs]`). `Judgement.kind` and
     `Judgements.features` load on any schema; `check` has an `unplaced` set.
     **Timestamps:** `timestamps.py`'s `parse_aware` is the one reader of a forge or fact timestamp
     that must be timezone-aware (`None` for missing, unparseable or naive); a second function with
@@ -883,7 +885,7 @@ uv run --no-project python scripts/bump-version.py --check   # version lockstep
 uv run pytest -m "" -n auto --no-cov --store-durations   # refresh .test_durations (every test, scenarios included)
 ```
 
-The `test` job in CI is sharded 7 ways with pytest-split, balanced by the
+The `test` job in CI is sharded 10 ways with pytest-split, balanced by the
 committed `.test_durations` file. Refresh it with the command above after a
 test file grows or shrinks a lot — a stale file only makes the shards less
 balanced, never wrong; the CI time-budget watcher is what notices when the
@@ -1010,7 +1012,7 @@ running a full suite once drove a 16-thread host to load ~800 (gh#1225).
 holds the rule.
 
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
-`plan`, `collect`, `test` (sharded x7), `split-check`, `coverage`, `scoped-tests`,
+`plan`, `collect`, `test` (sharded x10), `split-check`, `coverage`, `scoped-tests`,
 `validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
 `docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this

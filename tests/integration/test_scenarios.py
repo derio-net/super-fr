@@ -561,6 +561,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-unconverted",
         "run-found-anywhere",
         "host-capacity",
+        "triage-shell",
     }
     assert on_disk == here
 
@@ -1280,6 +1281,14 @@ def test_host_capacity(installed: Path, tmp_path: Path) -> None:
     2026-12-batch-host-capacity R1-R10): the installed fr's ledger against a stub herdr and
     docker, its HOME, config and host cache in scratch directories."""
     _scenario("host-capacity", installed, tmp_path)
+
+
+def test_triage_shell(installed: Path, tmp_path: Path) -> None:
+    """Rows triage-shell-one-frame, -offline, -source-dates and triage-folds-remembered (spec
+    2026-12-batch-triage-shell R1-R9): the six pages the installed fr writes from one fixture
+    state share one bar, date their sources, embed their fonts, load nothing and carry the
+    fold attributes."""
+    _scenario("triage-shell", installed, tmp_path)
 
 
 for _name, _fn in list(globals().items()):

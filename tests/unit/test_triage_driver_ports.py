@@ -76,7 +76,7 @@ class FakePorts:
             "act_loose": lambda driver, action, facts, n: ("acted on the loose PR", True, n),
             "loose_ledgers": lambda *a: (),
             "write_board": lambda *a, **k: (self.target / "batches.html", 0),
-            "write_backlog": lambda *a, **k: SimpleNamespace(snapshot=None),
+            "write_overview": lambda *a, **k: SimpleNamespace(snapshot=None),
             "write_history": lambda *a, **k: SimpleNamespace(snapshot=None),
             "say": lambda line: self.said.append(line),
             "emit": lambda kind, line: self.said.append(f"{kind} {line}"),
@@ -277,7 +277,7 @@ def test_each_port_is_wired_to_its_own_name() -> None:
         if expected is not None:
             ok = path == expected
         else:
-            ok = path[-1] in (field, f"_{field}")  # `_now`, or `triage_cmd.write_backlog`
+            ok = path[-1] in (field, f"_{field}")  # `_now`, or `triage_cmd.write_overview`
         if not ok:
             wrong.append(f"{field} -> {'.'.join(path)}")
     assert not wrong, wrong

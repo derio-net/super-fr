@@ -68,7 +68,7 @@ cheap session. Never drop it from the comparison silently or count it as zero.
 
 ## Pages
 
-Four triage pages answer: "What do I do next?" (board), "Where do defects come from?" (origins), "What is the system?" (architecture), "How did we get here?" (history). Each holds hand-written analysis in fragments: renders rebuild sections, erasing hand edits.
+Six triage pages answer: "What do I do next?" (Overview), "What is open, and how is it ranked?" (Issues), "What is running, and what needs me?" (Batches), "Where do defects come from?" (Origins), "What is the system?" (Architecture), "How did we get here?" (History). Every page but Batches takes hand-written analysis in fragments: renders rebuild sections, erasing hand edits.
 **Audit page (measured).** `fr usage report --session <id>… --format html -o
 $HOME/.cache/fr/usage/<name>.html`. Report the pooled shares and the per-session
 range, name the sessions, and state what was unavailable.
@@ -105,7 +105,7 @@ or adds and why, derive it from the measured figures, and label every such figur
 exists to prevent. When the change ships, render again and put the measured figure beside the
 projection; keep both.
 
-Refresh the inputs first when you want a current page: `fr triage backlog` stores a snapshot, and
+Refresh the inputs first when you want a current page: `fr triage overview` stores a snapshot, and
 `fr triage origins collect` plus the `fr-origins` skill provide the origins data. **Publishing
 stays yours**: fr writes a file in the scope's state directory (`fr triage scope show` names it);
 copy or host it wherever the operator publishes, after redacting any third-party identity it carries.

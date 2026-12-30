@@ -20,7 +20,7 @@ from fr.triage.errors import TriageError
 from fr.triage.kanban import Board
 from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts, Judgements, Scope, Skipped, TriageConfig
-from fr.triage.render import render_backlog
+from fr.triage.render import render_overview
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_dispatch import FakeCheckout
@@ -148,7 +148,7 @@ def test_the_banner_names_ignored_keys_and_skipped_repos_escaped() -> None:
 
 def test_triage_html_renders_the_banner_directly_under_the_nav_and_no_skipped_note() -> None:
     facts = _facts(config_ignored={REPO: ["future_key"]}, skipped=[Skipped(repo="o/r", reason="x")])
-    page = render_backlog(facts, Judgements.model_validate({"schema": 1}))
+    page = render_overview(facts, Judgements.model_validate({"schema": 1}))
     nav_end = page.index("</nav>")
     assert page.index('role="alert"') > nav_end
     assert "<nav" not in page[nav_end : page.index('role="alert"')]
@@ -204,7 +204,8 @@ def test_write_board_passes_the_skew_banner_and_places_it_under_the_header(
     out, _ = write_board(Scope(kind="org", target="derio-net"), tmp_path, scope_args=[])
     page = out.read_text(encoding="utf-8")
     assert page.count('role="alert"') == 1
-    assert page.index("</header>") < page.index('role="alert"') < page.index("future_key")
+    mast = page.index('<header class="mast">')
+    assert mast < page.index('role="alert"') < page.index("future_key") < page.index("</header>")
     assert "o/r" in page
 
 

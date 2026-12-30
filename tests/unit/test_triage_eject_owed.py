@@ -491,8 +491,8 @@ def test_an_owed_conflict_handback_is_retried_with_the_conflict_brief_onto_its_s
 
 
 def test_the_backlog_page_carries_the_session_status_into_the_need() -> None:
-    from fr.triage.render import render_backlog
+    from fr.triage.render import render_overview
 
     facts, jd = _busy_owing(31)
-    assert "its session is working" in render_backlog(facts, jd, sessions={"c-red": "working"})
-    assert "its session is" not in render_backlog(facts, jd)
+    assert "its session is working" in render_overview(facts, jd, sessions={"c-red": "working"})
+    assert "its session is" not in render_overview(facts, jd)

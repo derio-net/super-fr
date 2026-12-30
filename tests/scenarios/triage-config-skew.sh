@@ -10,10 +10,10 @@ state="$(mktemp -d)"
 trap 'rm -rf "$state"' EXIT
 cp "$here/fixtures/config-skew-facts.json" "$state/facts.json"
 
-run_fr out triage backlog --org example-org --dir "$state"
+run_fr out triage overview --org example-org --dir "$state"
 require_exit 0 "$out"
-html="$(cat "$state/backlog.html")"
-expect_grep 'role="alert"' "$html" "the skew banner is on backlog.html"
+html="$(cat "$state/overview.html")"
+expect_grep 'role="alert"' "$html" "the skew banner is on overview.html"
 expect_grep 'future_key' "$html" "the ignored key is named"
 expect_grep 'example-org/gadgets' "$html" "the skipped repo is named"
 

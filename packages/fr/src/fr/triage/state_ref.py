@@ -56,8 +56,9 @@ REF_FILES: tuple[str, ...] = (
     "judgements.yaml",
     "origins.yaml",
     "subsystems.yaml",
-    "board/",  # the Backlog's and Issues' old fragment directory, still read as a fallback
-    "backlog/",
+    "board/",  # the old fragment directory of Overview and Issues, still a fallback input
+    "backlog/",  # Overview's old fragment directory, still a fallback input
+    "overview/",
     "issues/",
     "origins/",
     "architecture/",

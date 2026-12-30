@@ -34,7 +34,7 @@ from fr.commands.triage_cmd import (
 )
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.errors import TriageError
-from fr.triage.fragments import resolve_manifest
+from fr.triage.fragments import appended_notes, resolve_manifest
 from fr.triage.model import Judgements, Scope, load_judgements
 from fr.triage.origins import (
     CLASSIFICATION_FILE,
@@ -184,11 +184,7 @@ def write_origins(
     folder, _ = fragment_dir(target, "origins")
     resolved = resolve_manifest(folder, GENERATED)
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
-    if resolved.appended:
-        notes.append(
-            f"the manifest does not name {', '.join(resolved.appended)}; they are shown after "
-            "the entries it lists, in the default order"
-        )
+    notes += appended_notes(resolved)
     for note in notes:
         say(note)
     out = target / page("origins").file
@@ -196,7 +192,14 @@ def write_origins(
     write_text_atomic(
         out,
         render_origins(
-            facts, origins, judgements, resolved, notes, present=present, rendered_at=now
+            facts,
+            origins,
+            judgements,
+            resolved,
+            notes,
+            present=present,
+            scope=scope.name,
+            rendered_at=now,
         ),
     )
     refresh_navs(target, "origins", warn=triage_cmd.warn_nav)

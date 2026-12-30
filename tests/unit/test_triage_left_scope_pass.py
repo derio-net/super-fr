@@ -9,7 +9,7 @@ from fr.triage import claim_sync as cs
 from fr.triage.batch_drive import finished_waves
 from fr.triage.claims import owed_claims, owed_releases, releasing
 from fr.triage.model import Facts, Truncation, load_judgements
-from fr.triage.views import cancelled_waves, preselected_wave
+from fr.triage.views import cancelled_waves
 from fr.triage.wave_queue import is_terminal
 
 from tests.unit.test_triage_batch_drive import _batch, _dispatched, _snap
@@ -79,17 +79,6 @@ def test_the_pass_plans_no_action_for_a_left_scope_batch() -> None:
     a = _dispatched("a", 1)
     snap = _snap([a], {"a": "left-scope"}, me="s-me", held={"super-fr#1": _claim()})
     assert not drive_pass(snap).actions
-
-
-def test_preselected_wave_skips_a_left_scope_batch() -> None:
-    from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
-
-    f = facts([issue(1)])
-    judged = {"widgets#1": j(), "other#1": j()}
-    gone = batch("a", [1], wave=2)
-    gone["ids"] = ["other#1"]  # its repo is not among the facts' repos
-    jj = judgements(judged, [gone, batch("b", [1], wave=1)])
-    assert preselected_wave(f, jj) == 1
 
 
 def test_an_orphan_cancelled_batch_plans_no_release(tmp_path: Path) -> None:
