@@ -1,0 +1,88 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-prerequisite-ancestry
+repo: derio-net/super-fr
+rows:
+  - id: dependent-starts-from-landed-prerequisites
+    capability: triage-batches
+    acceptance: A batch with prerequisites is dispatched by itself, exactly once, as
+      soon as every prerequisite's merge commit is on the default branch and in the
+      branch its worker will use; until then it is held, whatever the forge's labels
+      and states say
+    origin:
+    - spec:2026-12-batch-prerequisite-ancestry#R1
+    - spec:2026-12-batch-prerequisite-ancestry#R2
+    - spec:2026-12-batch-prerequisite-ancestry#R3
+    - spec:2026-12-batch-prerequisite-ancestry#R4
+    - spec:2026-12-batch-prerequisite-ancestry#R5
+    - spec:2026-12-batch-prerequisite-ancestry#R6
+    - spec:2026-12-batch-prerequisite-ancestry#R11
+    - spec:2026-12-batch-prerequisite-ancestry#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/prerequisite-landings.sh
+  - id: waived-prerequisite-is-explicit
+    capability: triage-batches
+    acceptance: A prerequisite with no landing, an obsolete one included, blocks its
+      dependent until the operator waives it with a reason or removes it; a waiver never
+      lifts an ops-post hold
+    origin:
+    - spec:2026-12-batch-prerequisite-ancestry#R9
+    - spec:2026-12-batch-prerequisite-ancestry#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/prerequisite-landings.sh
+  - id: held-dependent-says-why
+    capability: triage-batches
+    acceptance: The driver and the pages name the prerequisite that holds a batch, the
+      expected landing, the checkout found or the missing evidence, and how to recover
+    origin:
+    - spec:2026-12-batch-prerequisite-ancestry#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: continued-sessions-keep-their-prerequisites
+    capability: triage-batches
+    acceptance: A batch session is not replaced, restarted, started afresh or adopted
+      while its branch lacks a landing recorded for it; sessions dispatched before the
+      record existed are left alone
+    origin:
+    - spec:2026-12-batch-prerequisite-ancestry#R14
+    - spec:2026-12-batch-prerequisite-ancestry#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: worker-refuses-a-start-without-its-prerequisites
+    capability: isolation
+    acceptance: fr isolation up and fr run start refuse a new, reused or resumed checkout
+      that lacks a landing recorded for its branch, and change nothing; a branch with
+      no record behaves as before
+    origin:
+    - spec:2026-12-batch-prerequisite-ancestry#R7
+    - spec:2026-12-batch-prerequisite-ancestry#R8
+    - spec:2026-12-batch-prerequisite-ancestry#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/isolation-requires.sh
+amendments:
+  - row: batch-obsolete-stage
+    op: reword
+    base: 0
+    acceptance: 'A never-dispatched batch whose members are all closed is obsolete:
+      never dispatched, blocks its dependents until it is waived or removed from their
+      `after`, listed by check for cancelling; a partly-closed proposed batch names
+      its closed members'
+    why: 'spec 2026-12-batch-prerequisite-ancestry R10: an obsolete batch has no landing,
+      so it no longer meets its dependents by itself'

@@ -3,11 +3,14 @@ run: 2026-12-batch-prerequisite-ancestry
 workflow: fr-goal@2
 branch: feat/batch-prerequisite-ancestry
 started: '2026-12-30T12:02:44+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-30T12:03:19+00:00'
+    state: done
+    at: '2026-12-30T12:27:50+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: f58abadb9a3b49cd47901b09f46bbc124f3ff9ae90850a53298a272e7cb06180
             revision: fa7a35139d8cdb2959e1a2316d3193c4e62e4110d36241b505ffbda1232f0d33
             transitions: []
+            receipt: e88f3e51d6e1f4fb8f1abc957aab28beff3e0b1cc89d23103be8ad54b446cc0e
+            results: {}
           harness: omp
           session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
+          returned: '2026-12-30T12:27:50+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:

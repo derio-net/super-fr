@@ -1,0 +1,70 @@
+schema_version: 3
+run: 2026-12-batch-prerequisite-ancestry
+captures:
+- host: h-b6a66ecd
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-30T12:27:51+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 7569
+        cache_write: 315678
+        cache_read: 2862367
+        output: 33146
+        usd: 3.7910934
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 1.1136041055747283
+        turns: 7
+      other:
+        usd: 1.729858370703251
+        turns: 16
+      paperwork:
+        usd: 0.9476309237220202
+        turns: 7
+    steps:
+      (outside run):
+        usd: 1.0263943061763874
+        turns: 10
+        input: 1492
+        cache_write: 102507
+        cache_read: 754252
+        output: 2683
+      brainstorm:
+        usd: 2.7646990938236122
+        turns: 11
+        input: 6077
+        cache_write: 213171
+        cache_read: 2108115
+        output: 30463
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 1.0263943061763876
+          turns: 10
+          input: 1492
+          cache_write: 102507
+          cache_read: 754252
+          output: 2683
+        brainstorm:
+          usd: 2.764699093823612
+          turns: 11
+          input: 6077
+          cache_write: 213171
+          cache_read: 2108115
+          output: 30463
+    units:
+      step/brainstorm:
+        orchestrator:
+          usd: 2.550573492967304
+          turns: 10
+          input: 6075
+          cache_write: 190732
+          cache_read: 1982616
+          output: 29626
