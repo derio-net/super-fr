@@ -30,6 +30,8 @@ it does not stop or inspect a pane.
 `post_merge_restart: idle` uses the same eligibility as `fr-herdr restart-idle
 --yes`. Preview without `--yes` first. Claude resumes; managed OpenCode recovers
 fresh from durable cursors, records and journals. Never restart the initial goal.
+The driver's restart leaves out a batch session whose branch lacks a landing recorded for it, and
+says so once; `fr triage batch replace` refuses such a session and names the recovery.
 
 The runner and terminal do not decide whether a fix needs a plan. The
 [wave driver](explainers/fr-wave-driver.md) checks the batch's recorded `debug` skill

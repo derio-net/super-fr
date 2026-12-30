@@ -88,7 +88,8 @@ issue that has none), and `cx` is your size estimate of the fix: `XS`, `S`, `S-M
 Some lists in the file are the engine's alone, and you never write them: the batches' events,
 the merge queues, and `baselines:`, where the driver keeps the commit each merged gated PR
 landed with (schema 19), so it judges the PR's gates by what that commit held. From schema 20
-an approval also holds the digest of the PR's change fragment on `fr`.
+an approval also holds the digest of the PR's change fragment on `fr`. Schema 21 adds a batch's
+`waivers`, which only `fr triage batch waive` writes.
 
 Then draw the pages:
 
@@ -401,7 +402,10 @@ event, and nothing on the forge is touched. A `cancel` without `--orphaned` refu
 
 `fr triage batch drive` runs batches to completion in waves. A wave is a set of batches that
 may run at the same time; a batch names the wave it belongs to, or the batch it must come
-`after`. The driver merges ready pull requests through one merge queue per repo: it tests each
+`after`. A batch with prerequisites starts only once each one's merge commit is on the default
+branch and in the branch its worker starts from; until then it is held and the driver says why
+([fr-wave-driver](fr-wave-driver.md) says how to recover, and how to waive a prerequisite).
+The driver merges ready pull requests through one merge queue per repo: it tests each
 ready pull request on top of the ones ahead of it, in the order they became ready, and lands
 the tested result. A pull request that changes a file one ahead of it also changes waits behind
 the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`, in its configuration space (on `fr-config` under quiet); without one the driver
