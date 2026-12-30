@@ -120,3 +120,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_obsolete.py#test_the_drive_dispatches_a_batch_after_an_obsolete_one_and_never_the_obsolete_one
     why: 'spec 2026-12-batch-prerequisite-ancestry R10: the test now shows an obsolete
       prerequisite blocks until waived, under a new name'
+  - row: batch-obsolete-stage
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_obsolete.py#test_the_drive_blocks_a_batch_after_an_obsolete_one_until_it_is_waived
+    why: 'spec 2026-12-batch-prerequisite-ancestry R10: an obsolete batch blocks its
+      dependents until waived'
