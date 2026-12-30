@@ -373,12 +373,13 @@ def _merged_unamended(root: Path) -> set[str]:
 
 
 def _amending_fragment(root: Path, rid: str) -> str | None:
-    """The feature of the one acceptance fragment this branch added or changed that amends
-    row *rid*: where a debug run, which names no spec, amends a merged row (R7, R10). None
-    under quiet and stealth (the branch's own feature takes it) and when no such fragment
-    exists, or the checkout has no remote at all. Raises `RowWalkError` when several do, and
-    when a remote exists but its default branch cannot be read: unknown is never "unmerged"."""
-    from fr.acceptance.fragment import parse_fragment
+    """The feature of the one acceptance fragment this branch amended row *rid* in since its
+    merge base with the default branch (`fr.acceptance.fold.amending_features`): where a debug
+    run, which names no spec, amends a merged row (R7, R10). None under quiet and stealth (the
+    branch's own feature takes it), when no such fragment exists, or when the checkout has no
+    remote at all. Raises `RowWalkError` when several do, and when a remote exists but its default
+    branch, or the merge base, cannot be read: unknown is never "unmerged"."""
+    from fr.acceptance.fold import amending_features
     from fr.acceptance.model import AcceptanceError
     from fr.artifacts.layout import layout_for
     from fr.artifacts.paths import outside_repo
@@ -386,7 +387,6 @@ def _amending_fragment(root: Path, rid: str) -> str | None:
 
     if outside_repo(root) is not None:
         return None
-    folder = layout_for(root, read_only=True).path("acceptance-fragment")
     default = remote_default_ref(root)
     if not isinstance(default, str):
         remotes = git_answer(root, "remote").stdout.split()
@@ -396,19 +396,8 @@ def _amending_fragment(root: Path, rid: str) -> str | None:
             f"the default branch cannot be read, so whether row {rid} merged cannot be told: "
             "`git fetch origin` and `git remote set-head origin -a`, then run this again"
         )
-    found: list[str] = []
     try:
-        top = Path(git_answer(root, "rev-parse", "--show-toplevel").stdout.strip())
-        for path in sorted(folder.glob("*.yaml")):
-            text = path.read_text()
-            frag = parse_fragment(text, source=path.name)
-            if not any(a.row == rid for a in frag.amendments):
-                continue
-            rel = path.resolve().relative_to(top.resolve()).as_posix()
-            shown = git_answer(root, "show", f"{default}:{rel}")
-            if shown.returncode == 0 and shown.stdout == text:
-                continue  # as the default branch holds it: another feature's amendment
-            found.append(frag.feature)
+        found = amending_features(root, layout_for(root, read_only=True), rid)
     except (AcceptanceError, GitUnavailableError, OSError, ValueError) as exc:
         raise RowWalkError(f"the fragments that amend row {rid} cannot be read: {exc}") from exc
     if len(found) > 1:

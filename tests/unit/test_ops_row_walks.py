@@ -496,6 +496,71 @@ def test_a_debug_run_amends_a_merged_row_in_its_branchs_one_fragment(tmp_path: P
         _amending_fragment(root, "live")
 
 
+def _amended(feature: str, notes: list[str]) -> dict[str, str]:
+    data = {"schema_version": 2, "feature": feature, "repo": "o/r", "amendments": [
+        {"row": "live", "op": "set-status", "base": n, "why": "w", "status": "walk-owed",
+         "notes": note} for n, note in enumerate(notes)]}  # fmt: skip
+    return {f"{FRAGMENTS_REL}/{feature}.yaml": yaml.safe_dump(data, sort_keys=False)}
+
+
+def test_only_amendments_added_since_the_merge_base_are_the_branchs_own(tmp_path: Path) -> None:
+    """p2-r17: a fragment only main changed since the fork, and one of an earlier feature that
+    the branch changed without amending the row again, are not where its walk goes."""
+    from fr.ops.row_walks import RowWalkError, _amending_fragment
+
+    from tests.unit.settings_repo import make_repo
+
+    def write(files: dict[str, str]) -> None:
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text)
+        commit(root)
+
+    root = make_repo(tmp_path)
+    write(_amended("second", ["one"]))
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", "-b", "fix")
+    write({k: v + "# a comment\n" for k, v in _amended("second", ["one"]).items()})
+    assert _amending_fragment(root, "live") is None
+    write(_amended("bug", ["mine"]))
+    git(root, "checkout", "-q", "main")
+    write(_amended("second", ["one", "two"]))
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", "fix")
+    assert _amending_fragment(root, "live") == "bug"
+    write(_amended("second", ["one", "ours"]))
+    with pytest.raises(RowWalkError, match="several fragments"):
+        _amending_fragment(root, "live")
+
+
+def test_no_merge_base_refuses_and_its_fetch_clears_it(tmp_path: Path) -> None:
+    import re
+    import shlex
+
+    from fr.ops.row_walks import RowWalkError, _amending_fragment
+
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    git(root, "checkout", "-q", "-b", "fix")
+    for rel, text in _amended("bug", ["mine"]).items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    commit(root)
+    git(root, "push", "-q", "origin", "fix")
+    git(root, "checkout", "-q", "main")
+    commit(root, "main moves")
+    git(root, "push", "-q", "origin", "main")
+    shallow = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", "--no-single-branch", "-b", "fix",
+                    f"file://{tmp_path / 'origin.git'}", str(shallow)], check=True)  # fmt: skip
+    with pytest.raises(RowWalkError) as caught:
+        _amending_fragment(shallow, "live")
+    (command,) = re.findall(r"`(git fetch [^`]+)`", str(caught.value))
+    subprocess.run(shlex.split(command), cwd=shallow, check=True, capture_output=True)
+    assert _amending_fragment(shallow, "live") == "bug"
+
+
 def test_a_shallow_clone_and_a_missing_branch_name_the_fetch_that_clears_them(
     tmp_path: Path,
 ) -> None:
