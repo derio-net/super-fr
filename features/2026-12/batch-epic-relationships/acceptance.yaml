@@ -100,8 +100,15 @@ rows:
     - spec:2026-12-batch-epic-relationships#R13
     - spec:2026-12-batch-epic-relationships#R14
     - spec:2026-12-batch-epic-relationships#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_publish.py#test_parent_only_previews_then_creates_one_parent_with_an_empty_index
+      - super-fr:tests/unit/test_epic_publish.py#test_parent_only_refuses_a_chart_with_a_child_before_any_forge_write
+      - super-fr:tests/unit/test_triage_epics.py#test_a_parent_published_before_the_split_awaits_design
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_epic_parent_only
+    status: ci
+    notes: 'Unit and scenario tests run in CI''s full suite on PR #2338; the installed
+      candidate walked the scenario.'
     verify: candidate
     scenario: tests/scenarios/epic-parent-only.sh
