@@ -4,7 +4,7 @@ step: implement-phase
 item: phase/3
 ticket: 647e4d3f1e9d9145f650030e92a0f4a85599cbc8af09edfe2182cb4768d9f19d
 outcome: done
-ticks: [P3.T1.S1, P3.T1.S2, P3.T1.S3, P3.T3.S1, P3.T3.S2, P3.T3.S3]
+ticks: [P3.T1.S1, P3.T1.S2, P3.T1.S3, P3.T2.S1, P3.T3.S1, P3.T3.S2, P3.T3.S3]
 refactor:
   P3.T1: "fr ops publish reuses sync_exit_labels (one new keep_passed flag), pr_target (renamed from _target) and the self-review op checks; nothing was left duplicated"
   P3.T3: "text only: the pages and five skills gained paragraphs, and two wrapped lines per skill were joined to stay under the 120-line cap"
@@ -41,11 +41,23 @@ journal:
     title: "The publish scenario has no repo part yet"
     body: |
       P3.T2.S1 asks for one part under `repo`: an op changed by a commit on the PR, the workspace cut again, the earlier proof still valid. Only the quiet part is written and passes. The repo routes are covered by unit tests (test_ops_publish.py runs fr ops publish under repo; test_ops_moved_head.py the re-cut and the kept proof), not by the scenario.
+  - kind: decision
+    id: premerge-proof-succession-after-fr-commit
+    phase: 3
+    title: "A proof's succession may start at any later PR commit whose code tree is still the proof's"
+    body: |
+      The scenario's repo part found that an op corrected by a commit on the PR, then a clean merge of the default branch, lost the proof: the trees differ (main's file) and the clean succession refused the fr-only commit, though R15 keeps the proof for each alone. `fr.ops.gate.build_moved` now also tries a clean succession from each first-parent commit after the proof whose code tree equals the proof's.
   - kind: discovery
     id: premerge-publish-planned-gate-test-slow
     phase: 3
     title: "The quiet planned publish-and-pass test is in the scenario tier"
     body: |
       tests/unit/test_ops_publish_quiet.py's planned test runs the unit's stages twice (some 50 s on a loaded host), so it is marked `scenario` beside the slow ops-pre drift test; AGENTS.md lists it.
-resolves: []
+resolves:
+  - id: premerge-stage1-stale-after-recut
+    state: fixed
+    body: "`fr.ops.gate._cut` counts stage 1 done only while the head it recorded is the workspace's cut, beside phase 2's empty `asked` rule. A re-cut whose stage 1 stopped for a proof is taken up on that cut by the next run, and stage 2 judges the head stage 1 finished on. Red then green through run(gate, \"ops-pre\") under repo (test_ops_moved_head.py) and quiet (test_ops_publish_quiet.py); the scenario's second re-cut is gone."
+  - id: premerge-scenario-repo-part-missing
+    state: fixed
+    body: "ops-premerge-publish.sh part two, under repo: an op added on the PR (pass withdrawn by fr ops publish, one re-cut, the proof still counts), a clean merge of the default branch (still counts), a code change (asked for again, one re-cut). Both parts pass locally."
 evidence: {}
