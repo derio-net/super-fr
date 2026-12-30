@@ -195,3 +195,105 @@ the local heading sizes are gone (f0e48b9e75).
 ### p1-r7-resolved · finding [fixed] · resolves p1-r7: The bar's links move between pages (phase 1)
 
 one weight for every bar link (f0e48b9e75).
+
+<!-- fr:journal kind=decision scope=plan id=p2-legacy-lists created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-legacy-lists · decision · Legacy holds ordered tuples of old files and old directories; remove_legacy returns every path it removed (phase 2)
+
+Overview's legacy is `Legacy(("backlog.html", "triage.html"), ("backlog", "board"))`; Issues keeps
+`board/`, Batches `board.html`. `fragment_dir` reads the first old directory that exists, with the
+note the pages already gave. `overview/` joins `REF_FILES` and `DURABLE_DIRS`.
+
+<!-- fr:journal kind=decision scope=plan id=p2-old-names created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-old-names · decision · fr triage backlog and fr triage render are hidden old names that say "is now fr triage overview" and run it (phase 2)
+
+One helper, `_old_overview_name`, prints the message and calls `overview_command`. Both old names are
+hidden from `fr triage --help`; the CLI reference lists `fr triage overview`.
+
+<!-- fr:journal kind=decision scope=plan id=p2-appended-note created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-appended-note · decision · A generated section a manifest does not name is a page note and a warning on Overview and Issues too (phase 2)
+
+`_page_manifest` now says "<Page>: the manifest does not name <sections>; they are shown after the
+entries it lists, in the default order", as History, Origins and Architecture already did, so an older
+Overview manifest names `other-waves` in the command's output.
+
+<!-- fr:journal kind=decision scope=plan id=p2-needs-groups created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-needs-groups · decision · Needs you now groups rows by NEED_LABELS label; the row drops its own kind label, the group heading carries it (phase 2)
+
+Each group is `<div class="need-group" data-label>` with an h3 of the label and count, then
+`components.show_all(rows, 5, "needs-all-<slug>")`; Next up uses the same function with 10 and
+`next-up-all`. The rows are computed once per render (`functools.cache` in `_sections`) and shared
+with the waves' "needs you" counts.
+
+<!-- fr:journal kind=decision scope=plan id=p2-wave-blocks created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-wave-blocks · decision · Waves are blocks with id wave-panel-<key> in the folds waves and other-waves; the wave tabs and preselected_wave are gone (phase 2)
+
+`views.active_waves(judgements, stages)` splits the unfinished waves (highest first, the no-wave group
+last in Other). Each block has its summary (`WAVE_COUNTS`: merged, merged with issues still open, in
+flight, waiting, ended without merging; zeros left out; "· N need(s) you" only when N > 0) and its
+table. `preselected_wave` had no caller left and was deleted with its tests; `tabs()` stays in
+components. With no active wave the fold keeps the kind toolbar and says why (none dispatched, every
+wave finished, or no wave at all).
+
+<!-- fr:journal kind=decision scope=plan id=p2-empty-time created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-empty-time · decision · An empty source time renders "never" (phase 2)
+
+`source_html` treats an empty text as no time, so facts with `collected_at: ""` read `forge facts
+never`; tested through `fr triage overview` and `fr triage batches`.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-history-wave-links created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-history-wave-links · discovery · History links an unfinished wave nowhere; its wave table links each batch's card on Overview (phase 2)
+
+`wave_href(key, False)` is used only by Next up. The interaction wave-link-from-history is History's
+finished-wave table link to a card (`overview.html#batch-a-merged`), which opens All batches at the
+card; a wave link opening Other unfinished waves was shot from Next up (wave-link-opens-other-waves).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-operator-waits-flake created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-operator-waits-flake · discovery · operator-waits failed once under a load average of 46 and passed on the rerun (phase 2)
+
+Its failing check reads batches.html ("the card shows the wait"), which this phase does not change; the
+rerun of operator_waits passed. The machine was shared with other sessions throughout.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-acceptance-refs created=2026-12-30T02:00:23+00:00 phase=2 -->
+### p2-acceptance-refs · discovery · Test ids for the new rows, and the older rows' test ids this phase renamed or removed (phase 2)
+
+triage-overview:
+- tests/unit/test_triage_board_views.py#test_overview_is_ordered_needs_waves_next_then_the_closed_folds
+- tests/unit/test_triage_board_views.py#test_overview_opens_needs_waves_and_next_up_and_closes_the_rest
+- tests/unit/test_triage_board_views.py#test_needs_you_now_groups_rows_by_label_in_the_order_of_their_first_rows
+- tests/unit/test_triage_board_views.py#test_a_group_of_exactly_five_has_no_show_all
+- tests/unit/test_triage_board_views.py#test_a_healthy_board_needs_nothing
+- tests/unit/test_triage_board_views.py#test_next_up_shows_ten_rows_and_puts_the_rest_behind_show_all
+- tests/unit/test_triage_board_views.py#test_a_wave_with_a_dispatched_batch_is_active_and_a_finished_one_is_in_neither
+- tests/unit/test_triage_board_views.py#test_each_wave_block_has_its_heading_its_summary_and_its_table
+- tests/unit/test_triage_board_views.py#test_wave_counts_put_every_stage_in_one_group
+- tests/unit/test_triage_board_views.py#test_a_wave_summary_adds_up_to_its_batches_and_leaves_out_zero_counts
+- tests/unit/test_triage_board_views.py#test_a_batch_needs_you_through_its_id_its_pr_or_an_issue_key_and_counts_once
+- tests/unit/test_triage_board_views.py#test_the_needs_you_count_on_a_wave_comes_from_the_rows_needs_you_now_shows
+- tests/unit/test_triage_board_views.py#test_no_active_wave_says_so_and_keeps_the_kind_toolbar
+- tests/unit/test_triage_board_views.py#test_the_kind_filter_hides_rows_in_both_wave_sections_and_says_when_a_block_is_empty
+- tests/unit/test_triage_board_views.py#test_next_up_shows_the_wave_as_a_linked_field_and_links_batch_and_dependencies
+- tests/unit/test_triage_components.py#test_the_fold_targets_a_hash_can_reach_sit_inside_their_details
+- tests/unit/test_triage_render.py#test_a_finished_wave_is_in_neither_wave_section
+- tests/unit/test_triage_render_command.py#test_fr_triage_overview_writes_both_pages_and_removes_the_old_files
+- tests/unit/test_triage_render_command.py#test_an_old_name_says_the_new_one_then_does_the_same
+- tests/unit/test_triage_render_command.py#test_the_help_and_open_name_overview
+- tests/unit/test_triage_render_command.py#test_an_overview_directory_wins_over_backlog_and_backlog_over_board
+- tests/unit/test_triage_render_command.py#test_a_manifest_that_does_not_name_other_waves_puts_it_after_its_entries
+- tests/unit/test_triage_nav_pages.py#test_the_registry_names_every_page_once_in_nav_order
+- tests/unit/test_triage_batch_board.py#test_all_batches_is_a_closed_fold_on_overview_and_the_tiers_are_on_issues
+- tests/scenarios/triage-shell.sh
+triage-folds-remembered (added this phase): tests/unit/test_triage_page_writers.py#test_a_command_says_never_for_an_empty_collect_time
+triage-shell-docs: none (verify: none)
+Older rows' test ids renamed or removed (old -> new):
+- tests/unit/test_triage_awaiting_live.py#test_an_awaiting_live_batch_is_not_next_up_and_holds_no_wave_open -> tests/unit/test_triage_awaiting_live.py#test_an_awaiting_live_batch_is_not_next_up (the wave preselection it also checked is gone with the tabs)
+- tests/unit/test_triage_board_views.py#test_the_backlog_is_ordered_since_needs_next_waves_then_batches -> tests/unit/test_triage_board_views.py#test_overview_is_ordered_needs_waves_next_then_the_closed_folds
+- tests/unit/test_triage_drive_pages.py#test_a_backlog_write_that_raises_keeps_the_snapshot_owed -> tests/unit/test_triage_drive_pages.py#test_an_overview_write_that_raises_keeps_the_snapshot_owed
+- tests/unit/test_triage_page_writers.py#test_write_backlog_writes_both_pages_with_the_moment_passed_in -> tests/unit/test_triage_page_writers.py#test_write_overview_writes_both_pages_with_the_moment_passed_in
+- tests/unit/test_triage_pages_split.py#test_the_backlog_holds_the_decisions_only -> tests/unit/test_triage_pages_split.py#test_overview_holds_the_decisions_only
+- tests/unit/test_triage_render.py#test_a_finished_wave_is_not_a_board_tab_and_the_selected_tab_exists -> tests/unit/test_triage_render.py#test_a_finished_wave_is_in_neither_wave_section
+- tests/unit/test_triage_render_command.py#test_fr_triage_render_is_an_alias_that_says_so -> tests/unit/test_triage_render_command.py#test_an_old_name_says_the_new_one_then_does_the_same
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-30T02:00:23+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+browser evidence and docs: the browser pass found nothing to fix, and the docs edits are the step itself
