@@ -387,3 +387,47 @@ def test_a_workspace_left_on_an_older_head_is_brought_to_the_new_one(
     git(root, "reset", "-q", "--hard", "HEAD~1")  # back on h1 + evidence
     gate_mod._hold_head(gate, Tree(root), h2)  # type: ignore[arg-type]
     assert pr_head(root, "feat/x") == h2 and (root / "evidence.md").exists()
+
+
+def test_the_rows_without_op_hint_applied_as_printed_clears_the_row(rows_root: Path) -> None:
+    import re
+
+    (rows_root / PLAN / "ops.yaml").write_text(OPS.replace(
+        "check: proof, rows: [r1]}", "check: 'false', na_if: 'true', rows: [r1]}"))  # fmt: skip
+    record_op(rows_root, "p", op="walk-r1", result="na", phase="pre-merge")
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    host.live["walk-r1"] = "N/A"
+    first = run(gate, "ops-pre")
+    assert "take `r1` out of the `rows:` of walk-r1" in first.why, first.why
+    (left,) = re.findall(r"`(rows_without_op: \{r1: <reason>\})`", first.why)
+    text = (rows_root / PLAN / "ops.yaml").read_text().replace(", rows: [r1]", "")
+    (rows_root / PLAN / "ops.yaml").write_text(text + left.replace("<reason>", "lab only") + "\n")
+    gate, host, tree, forge, prompt, said = _stage_2(rows_root)
+    host.live["walk-r1"] = "N/A"
+    assert run(gate, "ops-pre").ok, said
+
+
+def test_a_proof_from_a_head_with_the_same_code_tree_counts_real_git(tmp_path: Path) -> None:
+    """R15 with real git and the real code tree: a head that changed only fr's own files keeps
+    the proof; one that changed product code does not."""
+    from types import SimpleNamespace
+
+    from fr.artifacts.paths import ARTIFACT_ROOT
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+    proved = git(root, "rev-parse", "HEAD").strip()
+    (root / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "plans" / "ops.yaml").write_text("schema_version: 4\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "an op added")
+    head = git(root, "rev-parse", "HEAD").strip()
+    gate = SimpleNamespace(pinned_head=lambda: head,
+                           host=SimpleNamespace(pr_succession=lambda a, b: False))  # fmt: skip
+    tree = SimpleNamespace(path=root)
+    assert not gate_mod.build_moved(gate, tree, proved)  # type: ignore[arg-type]
+    (root / "README.md").write_text("code\n")
+    git(root, "commit", "-qam", "code")
+    head = git(root, "rev-parse", "HEAD").strip()
+    assert gate_mod.build_moved(gate, tree, proved)  # type: ignore[arg-type]

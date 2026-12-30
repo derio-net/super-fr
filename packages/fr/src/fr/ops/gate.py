@@ -2072,9 +2072,11 @@ def row_holds(gate: Gate, tree: OpsTree, pre: Sequence[LoadedOp]) -> list[str]:
         rid = item.what.split()[1]
         namers = [lo for lo in pre if rid in lo.op.rows]
         if item.why == ALL_NA:
+            names = ", ".join(lo.op.id for lo in namers)
             fix = (
-                "if nobody walks it before this merge, leave it out with "
-                f"`rows_without_op: {{{rid}: <reason>}}` beside the ops"
+                f"if nobody walks it before this merge, take `{rid}` out of the `rows:` of "
+                f"{names} and leave it out with `rows_without_op: {{{rid}: <reason>}}` beside "
+                "the ops"
             )
         else:
             fix = "record it: " + "; ".join(_walk_fix(gate, tree, lo) for lo in namers)

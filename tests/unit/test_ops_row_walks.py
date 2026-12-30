@@ -494,3 +494,66 @@ def test_a_debug_run_amends_a_merged_row_in_its_branchs_one_fragment(tmp_path: P
          "amendments": [amend]}))  # fmt: skip
     with pytest.raises(RowWalkError, match="several fragments"):
         _amending_fragment(root, "live")
+
+
+def test_a_shallow_clone_and_a_missing_branch_name_the_fetch_that_clears_them(
+    tmp_path: Path,
+) -> None:
+    """p2-r10 with real git: each message's fetch, run as printed, lets the head be told."""
+    import re
+    import shlex
+
+    from fr.ops.binding import BindingError, pr_head
+
+    from tests.unit.settings_repo import make_repo
+
+    work = make_repo(tmp_path)
+    git(work, "checkout", "-q", "-b", "feat/x")
+    for n in range(3):
+        (work / "f.txt").write_text(f"{n}\n")
+        git(work, "add", "-A")
+        git(work, "commit", "-qm", f"pr {n}")
+    git(work, "push", "-q", "origin", "feat/x")
+    base = git(work, "rev-parse", "HEAD").strip()
+    shallow = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", "--no-single-branch",
+                    f"file://{tmp_path / 'origin.git'}", str(shallow)], check=True)  # fmt: skip
+    git(shallow, "checkout", "-q", "-b", "chore/ops", "origin/main")
+
+    def run_printed(where: Path, exc: BindingError) -> None:
+        (command,) = re.findall(r"`(git fetch [^`]+)`", str(exc))
+        subprocess.run(["git", "-C", str(where), *shlex.split(command)[1:]], check=True,
+                       capture_output=True)  # fmt: skip
+
+    with pytest.raises(BindingError, match="unshallow") as caught:
+        pr_head(shallow, "feat/x")
+    run_printed(shallow, caught.value)
+    assert pr_head(shallow, "feat/x") == git(shallow, "merge-base", "HEAD", "origin/feat/x").strip()
+    git(shallow, "update-ref", "-d", "refs/remotes/origin/feat/x")
+    git(shallow, "branch", "-q", "-D", "feat/x") if "feat/x" in git(shallow, "branch") else None
+    with pytest.raises(BindingError, match="is not here") as caught:
+        pr_head(shallow, "feat/x")
+    run_printed(shallow, caught.value)
+    assert pr_head(shallow, "feat/x") and base
+
+
+def test_an_unreadable_default_ref_refuses_and_its_fetch_clears_it(tmp_path: Path) -> None:
+    """p2-r9: with a remote, an unknown default branch is never "nothing merged"."""
+    from fr.ops.row_walks import RowWalkError, _amending_fragment
+
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    (root / FRAGMENTS_REL).mkdir(parents=True)
+    git(root, "remote", "set-head", "origin", "-d")
+    git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    with pytest.raises(RowWalkError, match="git fetch origin") as caught:
+        _amending_fragment(root, "live")
+    assert "git remote set-head origin -a" in str(caught.value)
+    git(root, "fetch", "-q", "origin")
+    git(root, "remote", "set-head", "origin", "-a")
+    assert _amending_fragment(root, "live") is None
+    lone = tmp_path / "lone"
+    git(tmp_path, "init", "-q", str(lone))
+    (lone / FRAGMENTS_REL).mkdir(parents=True)
+    assert _amending_fragment(lone, "live") is None  # no remote at all

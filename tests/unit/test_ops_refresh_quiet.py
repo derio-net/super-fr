@@ -787,17 +787,34 @@ def test_the_ops_pre_unit_goes_back_to_stage_1_and_passes(
 
 def test_the_ops_pre_unit_stops_after_its_restart_limit(
     quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """p2-r14 with real drift: each time the operator confirms an update, another push changes
+    the pre-merge op again, so every pass restarts until the limit stops it."""
     from fr.ops.gate import run
 
     gate, tree, seed, checkout, pin = quiet
+    gate.host.live.update(pre="DONE", mut="DONE")  # type: ignore[attr-defined]
+    monkeypatch.setattr(gate_mod, "apply_phase", lambda g, phase: None)
+    monkeypatch.setattr(
+        gate, "finish", lambda t, n, body, head=None, done=True: gate.state.mark(n, head=head)
+    )
     gate.state.mark(1, head="a" * 40)
+    pushed = [0]
 
-    def moving(g: object, t: object) -> None:
-        raise Restart("pre-merge ops moved (pre); back to stage 1")
+    class Moving(FakePrompt):
+        def confirm(self, text: str) -> bool:
+            self.asked.append(text)
+            if "changed: pre" in text:  # another feature moves it while this is read
+                pushed[0] += 1
+                _commit(seed, {f"{FEATURE}/plans/p/ops.yaml": OPS.replace(
+                    "create the thing", f"create it {pushed[0]} times")})  # fmt: skip
+                _push(seed)
+            return True
 
-    monkeypatch.setattr("fr.ops.refresh.refresh_pre", moving)
-    monkeypatch.setattr(gate_mod, "stage_1", lambda g: g.finish(g.tree(), 1, "x", head="a" * 40))
+    _changed_pre_op(seed)
+    gate.prompt = Moving()
     result = run(gate, "ops-pre")
     assert result.failed == 2 and "again" in result.why, result
+    assert pushed[0] == gate_mod.MAX_RESTARTS + 1

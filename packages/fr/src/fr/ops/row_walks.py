@@ -340,7 +340,8 @@ def _amending_fragment(root: Path, rid: str) -> str | None:
     """The feature of the one acceptance fragment this branch added or changed that amends
     row *rid*: where a debug run, which names no spec, amends a merged row (R7, R10). None
     under quiet and stealth (the branch's own feature takes it) and when no such fragment
-    exists or no default ref says what merged. Raises `RowWalkError` when several do."""
+    exists, or the checkout has no remote at all. Raises `RowWalkError` when several do, and
+    when a remote exists but its default branch cannot be read: unknown is never "unmerged"."""
     from fr.acceptance.fragment import parse_fragment
     from fr.acceptance.model import AcceptanceError
     from fr.artifacts.layout import layout_for
@@ -352,7 +353,13 @@ def _amending_fragment(root: Path, rid: str) -> str | None:
     folder = layout_for(root, read_only=True).path("acceptance-fragment")
     default = remote_default_ref(root)
     if not isinstance(default, str):
-        return None  # no default ref: no row is merged here, so each moves in place
+        remotes = git_answer(root, "remote").stdout.split()
+        if not remotes:
+            return None  # no remote at all: nothing merged anywhere, each row moves in place
+        raise RowWalkError(
+            f"the default branch cannot be read, so whether row {rid} merged cannot be told: "
+            "`git fetch origin` and `git remote set-head origin -a`, then run this again"
+        )
     found: list[str] = []
     try:
         top = Path(git_answer(root, "rev-parse", "--show-toplevel").stdout.strip())
