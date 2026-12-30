@@ -73,6 +73,7 @@ from fr.triage.views import (
     drive_snapshot,
     driver_owns_rerun,
     drivers_rerun,
+    page_now,
     queue_unconfigured,
 )
 from fr.triage.waits import Wait, wait_of
@@ -510,10 +511,12 @@ def _default_plan(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     limits: Record | None = None,
+    now: datetime | None = None,
 ) -> tuple[Snapshot, Pass]:
     """The snapshot and the pass the drive would make on these facts and the driver's live
     answers (*reads*), selecting what it selects by default, with the limits and workers of
-    the last driver on this host (*limits*), else the defaults (R6): built once per board."""
+    the last driver on this host (*limits*), else the defaults (R6): built once per board,
+    deciding at *now* (`drive_snapshot`)."""
     snapshot = drive_snapshot(
         facts,
         judgements,
@@ -523,6 +526,7 @@ def _default_plan(
         gated=gated,
         reads=reads,
         limits=limits,
+        now=now,
     )
     chosen = replace(snapshot, selected=default_selection(judgements.batches))
     return chosen, drive_pass(chosen)
@@ -980,6 +984,7 @@ def build_board(
         facts, judgements, ci_none, scope_args,
         final_envs=final_envs, gated=gated, reads=reads,  # the driver's (p8-r4, t8-b1, R4)
         limits=limits,
+        now=page_now(facts, now),  # a collect time it cannot read is shown as written (R5)
     )  # fmt: skip
     actions, awaiting = _first_actions(plan), _awaiting(snapshot, plan)
     queued = _in_merge_queue(plan)

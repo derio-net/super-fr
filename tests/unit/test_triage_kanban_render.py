@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fr.triage import kanban_render
-from fr.triage.components import GUTTER_CSS, PAGE_SCRIPT, TOKENS_CSS
+from fr.triage.components import TOKENS_CSS
 from fr.triage.kanban import Board, Card, EventRow, build_board, cutoff_hidden_waves
 from fr.triage.kanban_render import CSS, SCRIPT, render_board
 from fr.triage.wave_report import WaveReport
@@ -54,7 +54,7 @@ def test_a_board_with_no_batches_says_so() -> None:
     f = facts([])
     board = build_board(f, judgements({}), {})
     page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=30, notes=[])
-    assert "No batches" in page and 'class="board"' not in page
+    assert "No batches" in page and 'class="board' not in page
     assert "<!DOCTYPE html>" in page and "<title>" in page
 
 
@@ -512,8 +512,8 @@ def test_hostile_titles_are_escaped_and_never_reach_the_script() -> None:
     page = _page(hostile=True)
     assert HOSTILE not in page
     assert html.escape(HOSTILE, quote=True) in page
-    assert page.count("<script") == 1
-    assert "alert" not in _script(page)
+    assert page.count("<script") == 2
+    assert all("alert" not in s for s in re.findall(r"<script>(.*?)</script>", page, re.S))
     assert "<img" not in page
 
 
@@ -525,13 +525,15 @@ def test_non_https_urls_are_not_linked() -> None:
 
 
 def test_the_script_element_is_the_module_constant() -> None:
-    assert _script(_page()) == SCRIPT + PAGE_SCRIPT
-    assert _script(_page(hostile=True)) == SCRIPT + PAGE_SCRIPT
+    from fr.triage.shell import SHELL_SCRIPT
+
+    for page in (_page(), _page(hostile=True)):
+        assert re.findall(r"<script>(.*?)</script>", page, re.S) == [SCRIPT, SHELL_SCRIPT]
 
 
 def test_refresh_reaches_the_script_as_a_body_attribute() -> None:
-    assert re.search(r'<body data-refresh="30"[ >]', _page())
-    assert re.search(r'<body data-refresh="0"[ >]', _page(refresh=0))
+    assert re.search(r'<body [^>]*data-refresh="30"[ >]', _page())
+    assert re.search(r'<body [^>]*data-refresh="0"[ >]', _page(refresh=0))
     assert "dataset.refresh" in SCRIPT
 
 
@@ -553,7 +555,9 @@ def test_the_same_inputs_give_the_same_bytes() -> None:
 
 
 def test_the_look_is_shared_and_stacks_at_phone_width() -> None:
-    assert TOKENS_CSS in CSS and GUTTER_CSS in CSS
+    from fr.triage.shell import SHELL_CSS
+
+    assert TOKENS_CSS in SHELL_CSS and SHELL_CSS in _page()
     assert "max-width: 720px" in CSS
     assert "overflow-wrap" in CSS
 
@@ -643,8 +647,10 @@ def test_a_card_with_no_claims_shows_no_claim_line() -> None:
 
 
 def test_the_page_keeps_its_tokens_and_gutter_with_the_held_group() -> None:
+    from fr.triage.shell import SHELL_CSS
+
     page = _claim_board()
-    assert TOKENS_CSS in page and GUTTER_CSS in page
+    assert TOKENS_CSS in page and SHELL_CSS in page
 
 
 # ------------------------------------------------ the quota footer (quota-pacing R14)
@@ -875,7 +881,10 @@ def test_time_per_wave_has_a_block_per_wave_after_the_queue_and_marks_the_cutoff
     section = section[: section.index("</section>")]
     assert "<h2>Time per wave</h2>" in section
     blocks = re.findall(r"<details class=\"wave-time-block\"([^>]*)>(.*?)</details>", section, re.S)
-    assert [b[0].strip() for b in blocks] == ['data-wave="1" data-cutoff-hidden', 'data-wave="2"']
+    assert [b[0].strip() for b in blocks] == [
+        'id="wave-time-1" data-remember data-wave="1" data-cutoff-hidden',
+        'id="wave-time-2" data-remember data-wave="2"',
+    ]
     w2 = blocks[1][1]
     assert "<summary>wave 2" in w2
     assert (
@@ -887,7 +896,7 @@ def test_time_per_wave_has_a_block_per_wave_after_the_queue_and_marks_the_cutoff
         w2,
     )
     assert "No time measured outside Done." in blocks[0][1]
-    assert page.index('<section class="wave-time">') < page.index('class="board"')
+    assert page.index('<section class="wave-time">') < page.index('class="board wide"')
 
 
 def test_a_long_batch_id_wraps_in_its_own_element_and_the_table_scrolls() -> None:

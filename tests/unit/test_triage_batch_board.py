@@ -10,7 +10,7 @@ import re
 from typing import Any
 
 from fr.triage.model import Facts, Issue, Judgements, PullRequest
-from fr.triage.render import IN_FLIGHT, render_backlog, render_issues
+from fr.triage.render import IN_FLIGHT, render_issues, render_overview
 
 REPO = "derio-net/super-fr"
 SHARED = "packages/fr/src/fr/isolation/local.py"
@@ -116,15 +116,17 @@ def _section(html: str) -> str:
     return match.group(0)
 
 
-def test_the_batches_fold_is_on_the_backlog_and_the_tiers_on_issues() -> None:
-    backlog, issues = render_backlog(FACTS, JUDGEMENTS), render_issues(FACTS, JUDGEMENTS)
-    assert '<section class="batches">' in backlog and '<section class="tier' not in backlog
+def test_all_batches_is_a_closed_fold_on_overview_and_the_tiers_are_on_issues() -> None:
+    overview, issues = render_overview(FACTS, JUDGEMENTS), render_issues(FACTS, JUDGEMENTS)
+    assert '<section class="batches">' in overview and '<section class="tier' not in overview
     assert '<section class="tier' in issues and '<section class="batches">' not in issues
-    assert backlog.index('<details id="batches" class="fold" open>') > backlog.index('id="waves"')
+    fold = re.search(r'<details id="batches" class="fold" data-rev="[0-9a-f]{12}">', overview)
+    assert fold and fold.start() > overview.index('id="since-last-report"')
+    assert "<summary><h2>All batches</h2>" in overview
 
 
 def test_each_batch_card_shows_members_stage_version_and_pr() -> None:
-    section = _section(render_backlog(FACTS, JUDGEMENTS))
+    section = _section(render_overview(FACTS, JUDGEMENTS))
     card = re.search(r'<details class="batch" data-batch="lifecycle".*?</details>', section, re.S)
     assert card
     body = card.group(0)
@@ -137,13 +139,13 @@ def test_each_batch_card_shows_members_stage_version_and_pr() -> None:
 
 
 def test_batch_titles_are_escaped() -> None:
-    section = _section(render_backlog(FACTS, JUDGEMENTS))
+    section = _section(render_overview(FACTS, JUDGEMENTS))
     assert "Docs &lt;sweep&gt;" in section
     assert "<sweep>" not in section
 
 
 def test_pr_open_batches_show_the_planned_order_with_shared_files() -> None:
-    section = _section(render_backlog(FACTS, JUDGEMENTS))
+    section = _section(render_overview(FACTS, JUDGEMENTS))
     plan = re.search(r'<ol class="merge-order">.*?</ol>', section, re.S)
     assert plan
     steps = re.findall(r"<li.*?</li>", plan.group(0), re.S)
@@ -173,17 +175,17 @@ def test_in_progress_is_in_flight_with_its_own_pill() -> None:
 
 def test_no_batches_renders_no_batches_section() -> None:
     plain = Judgements.model_validate({"schema": 1, "tiers": [{"n": 1, "title": "Now"}]})
-    assert '<section class="batches">' not in render_backlog(FACTS, plain)
+    assert '<section class="batches">' not in render_overview(FACTS, plain)
 
 
 def test_the_board_is_deterministic_with_batches() -> None:
-    assert render_backlog(FACTS, JUDGEMENTS) == render_backlog(FACTS, JUDGEMENTS)
+    assert render_overview(FACTS, JUDGEMENTS) == render_overview(FACTS, JUDGEMENTS)
 
 
 def test_every_card_is_a_closed_details_with_its_stage_and_a_linkable_id() -> None:
     from fr.triage.batch import derive_batch_stage
 
-    section = _section(render_backlog(FACTS, JUDGEMENTS))
+    section = _section(render_overview(FACTS, JUDGEMENTS))
     cards = re.findall(r'<details class="batch"[^>]*>', section)
     assert len(cards) == len(JUDGEMENTS.batches) == 3
     for tag, b in zip(cards, JUDGEMENTS.batches, strict=True):
@@ -193,7 +195,7 @@ def test_every_card_is_a_closed_details_with_its_stage_and_a_linkable_id() -> No
 
 
 def test_the_stage_filter_is_hidden_with_one_checked_box_per_stage_present() -> None:
-    section = _section(render_backlog(FACTS, JUDGEMENTS))
+    section = _section(render_overview(FACTS, JUDGEMENTS))
     fieldset = re.search(r"<fieldset[^>]*>.*?</fieldset>", section, re.S)
     assert fieldset and " hidden" in re.match(r"<fieldset[^>]*>", fieldset.group(0)).group(0)  # type: ignore[union-attr]
     boxes = re.findall(r"<input[^>]*>", fieldset.group(0))
@@ -203,13 +205,13 @@ def test_the_stage_filter_is_hidden_with_one_checked_box_per_stage_present() -> 
 
 
 def test_no_batches_means_no_filter_and_the_fold_script_ships_once() -> None:
-    page = render_backlog(FACTS, JUDGEMENTS)
+    page = render_overview(FACTS, JUDGEMENTS)
     from fr.triage.components import FOLD_SCRIPT
     from fr.triage.render import STAGE_FILTER_SCRIPT
 
     assert page.count(STAGE_FILTER_SCRIPT) == 1 and page.count(FOLD_SCRIPT) == 1
     plain = Judgements.model_validate({"schema": 1, "tiers": [{"n": 1, "title": "Now"}]})
-    assert "<fieldset" not in render_backlog(FACTS, plain)
+    assert "<fieldset" not in render_overview(FACTS, plain)
 
 
 def test_the_stage_script_only_checks_the_targets_stage_and_leaves_opening_to_the_fold_script() -> (
@@ -231,7 +233,7 @@ def test_an_empty_filter_says_so_and_the_merge_order_follows_it() -> None:
     merge-order rows hide with their batch's card."""
     from fr.triage.render import STAGE_FILTER_SCRIPT
 
-    section = _section(render_backlog(FACTS, JUDGEMENTS))
+    section = _section(render_overview(FACTS, JUDGEMENTS))
     empty = re.search(r'<p class="filter-empty"[^>]*>([^<]*)</p>', section)
     assert empty and " hidden" in empty.group(0) and "No batches match" in empty.group(1)
     assert ".filter-empty" in STAGE_FILTER_SCRIPT
@@ -261,7 +263,7 @@ def test_the_merge_plan_hides_whole_when_no_step_is_shown() -> None:
     from fr.triage.render import STAGE_FILTER_SCRIPT
 
     assert "div.merge-plan" in STAGE_FILTER_SCRIPT
-    section = _section(render_backlog(FACTS, JUDGEMENTS))
+    section = _section(render_overview(FACTS, JUDGEMENTS))
     if 'class="merge-order"' in section:
         plan = re.search(r'<div class="merge-plan">(.*?)</div>', section, re.S)
         assert (
@@ -288,9 +290,9 @@ def _attribute_matches(selector: str, value: str) -> bool:
 def test_the_stage_scripts_link_selector_matches_the_batch_links_the_page_carries() -> None:
     from fr.triage.render import STAGE_FILTER_SCRIPT
 
-    page = render_backlog(FACTS, JUDGEMENTS)
+    page = render_overview(FACTS, JUDGEMENTS)
     hrefs = re.findall(r'<a [^>]*href="([^"]*#batch-[^"]*)"', page)
-    assert hrefs and any(h.startswith("backlog.html#batch-") for h in hrefs)
+    assert hrefs and any(h.startswith("overview.html#batch-") for h in hrefs)
     selector = re.search(r"closest\('([^']+)'\)", STAGE_FILTER_SCRIPT)
     assert selector
     for href in hrefs:
@@ -298,8 +300,8 @@ def test_the_stage_scripts_link_selector_matches_the_batch_links_the_page_carrie
 
 
 def test_the_checker_refuses_a_prefix_selector_against_a_page_qualified_href() -> None:
-    assert _attribute_matches('a[href*="#batch-"]', "backlog.html#batch-b1")
-    assert not _attribute_matches('a[href^="#batch-"]', "backlog.html#batch-b1")
+    assert _attribute_matches('a[href*="#batch-"]', "overview.html#batch-b1")
+    assert not _attribute_matches('a[href^="#batch-"]', "overview.html#batch-b1")
 
 
 # ---------------------------------------------- the Activity panel (batch-train-truth R23)

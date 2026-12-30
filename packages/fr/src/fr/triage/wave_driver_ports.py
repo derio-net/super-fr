@@ -579,7 +579,7 @@ class DriverPorts:
     write_board: Callable[..., tuple[Path, int]]
     publish: Callable[[Scope, Path, Path, set[str]], bool]
     one_line: Callable[[BaseException], str]
-    write_backlog: Callable[..., Any]
+    write_overview: Callable[..., Any]
     write_origins: Callable[..., Any]
     write_architecture: Callable[..., Any]
     write_history: Callable[..., Any]

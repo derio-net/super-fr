@@ -20,21 +20,16 @@ from urllib.parse import quote
 
 from fr.triage.batch import BATCH_STAGES, batch_pr
 from fr.triage.components import (
-    BASE_CSS,
     BOARD_CSS,
-    CHROME_CSS,
     COLUMN_SCRIPT,
     GRID_CSS,
-    GUTTER_CSS,
-    PAGE_CSS,
-    PAGE_SCRIPT,
-    TOKENS_CSS,
+    PILL_CSS,
+    REPORT_CSS,
+    WAVE_REPORT_CSS,
     Linker,
     board_column,
     fold,
     page,
-    page_header,
-    rendered_by,
     when,
 )
 from fr.triage.dwell import Ledger, WaveTime, format_duration, wave_time
@@ -42,8 +37,9 @@ from fr.triage.fragments import Resolved, splice
 from fr.triage.history_waves import WaveRow, wave_rows
 from fr.triage.kanban_render import older_per_repo, report_table, wave_block
 from fr.triage.model import Facts, Judgements
-from fr.triage.render import FONTS, esc, wave_table
+from fr.triage.render import esc, wave_table
 from fr.triage.replay import replay_data
+from fr.triage.shell import Source, page_shell
 from fr.triage.snapshot import Snapshot, diff_snapshots
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import batch_stages, finished_waves, waves
@@ -51,24 +47,18 @@ from fr.triage.wave_report import WaveReport, only
 
 DASH = "—"
 GENERATED = ("replay", "finished-waves", "archive")
-MOVED = {"waves": "backlog"}  # a section an old manifest may name that the Backlog owns
+MOVED = {"waves": "overview"}  # a section an old manifest may name that Overview owns
 RENAMED = {"timeline": "replay"}  # the Snapshot timeline's ticks live on the replay's slider
 
 CSS = (
-    TOKENS_CSS
-    + BASE_CSS
+    REPORT_CSS
     + GRID_CSS
     + """
+:root { --local: 40px; }
+.stages summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+.stage-list { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem;
+  margin-top: 6px; }
 .mono { font-family: var(--mono); font-size: .92em; }
-.pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
-  background: var(--muted); white-space: nowrap; }
-.pill.bstage-dispatched, .pill.bstage-pr-open { background: var(--live); }
-.pill.bstage-merged { background: var(--accent); }
-.pill.bstage-partial { background: var(--sev-2); }
-.pill.bstage-cancelled, .pill.bstage-abandoned, .pill.bstage-obsolete { background: var(--sev-4); }
-.pill.bstage-left-scope { background: var(--muted); }
-.pill.bstage-proposed { background: transparent; color: var(--muted);
-  border: 1px solid var(--line); }
 .scroll { overflow-x: auto; max-width: 100%; }
 table.waves { border-collapse: collapse; width: 100%; }
 table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-align: top; }
@@ -77,17 +67,18 @@ table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-al
 .wave-detail[hidden] { display: none; }
 .wave-report table { border-collapse: collapse; }
 .wave-report th, .wave-report td { padding: 2px 8px; text-align: left; }
-.wave-scroll { overflow-x: auto; max-width: 100%; }
-.wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
 /* A wave's report sits in a cell of the waves table: with no width of its own its table
    would widen that table, and the report would scroll with it. Width 0 keeps it out of the
    table's sizing; it then takes the cell's width, at most the viewport's less the page's
    padding, and scrolls inside its own box (triage-board-fixes R9). */
-.wave-detail .wave-report .wave-scroll { width: 0; min-width: min(100%, calc(100vw - 32px)); }
-.wave-detail .wave-report h3, .wave-detail .wave-report .meta { max-width: calc(100vw - 32px);
-  overflow-wrap: anywhere; }
-nav.sticky { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px 18px;
-  padding: 8px 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+.wave-detail .wave-report .wave-scroll { width: 0;
+  min-width: min(100%, calc(100vw - 2 * var(--pad))); }
+.wave-detail .wave-report h3, .wave-detail .wave-report .meta {
+  max-width: calc(100vw - 2 * var(--pad)); overflow-wrap: anywhere; }
+/* The section links stick below the top bar, one line high: `--local`. */
+nav.sticky { position: sticky; top: var(--bar); z-index: 5; height: var(--local);
+  display: flex; align-items: center; gap: 18px; overflow-x: auto; white-space: nowrap;
+  background: var(--surface); border-bottom: 1px solid var(--line); }
 nav.sticky a { color: var(--accent); text-decoration: none; }
 .replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .replay-slider { position: relative; margin: 14px 0 6px; }
@@ -99,11 +90,8 @@ nav.sticky a { color: var(--accent); text-decoration: none; }
 .replay-tick { position: absolute; width: 8px; height: 14px; margin-left: -4px; padding: 0;
   border: 0; border-radius: 2px; background: var(--accent); cursor: pointer; }
 #replay-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
-/* The replay board takes the page's whole width, as the Batches board does (gh#1842); the
-   rest of the page keeps the reading width. */
-main { max-width: none; }
-main > :not(.wide) { max-width: 1040px; margin-left: auto; margin-right: auto; }
-.wide > .lede, #replay-panel { max-width: 1040px; }
+/* The replay (`.wide`) takes the page's whole width for its board, as the Batches board does
+   (gh#1842); the shell keeps the rest of it at the content width. */
 .replay-card { background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
   padding: 3px 6px;
   margin-bottom: 6px; font-size: .8rem; overflow-wrap: anywhere; }
@@ -113,9 +101,8 @@ main > :not(.wide) { max-width: 1040px; margin-left: auto; margin-right: auto; }
 .replay-tone { display: block; height: 3px; border-radius: 2px; margin: 3px 0 2px; }
 """
     + BOARD_CSS
-    + CHROME_CSS
-    + PAGE_CSS
-    + GUTTER_CSS
+    + PILL_CSS
+    + WAVE_REPORT_CSS
 )
 
 
@@ -129,10 +116,6 @@ Array.prototype.forEach.call(document.querySelectorAll("button.wave-toggle"), fu
   });
 });
 """
-
-
-def _stamp(moment: datetime) -> str:
-    return when(moment)
 
 
 def _list(items: Sequence[str]) -> str:
@@ -463,8 +446,8 @@ def _wave_cells(row: WaveRow) -> str:
             f'<span class="mono">{esc(bid)}</span> · '
             f"{esc(_approx(format_duration(took.total_seconds()), approximate))}"
         )
-    first = DASH if row.first_dispatch is None else esc(_stamp(row.first_dispatch))
-    end = DASH if row.end is None else esc(_approx(_stamp(row.end.at), row.end.approximate))
+    first = DASH if row.first_dispatch is None else esc(when(row.first_dispatch))
+    end = DASH if row.end is None else esc(_approx(when(row.end.at), row.end.approximate))
     cycles = DASH if row.cycles is None else str(row.cycles)
     return (
         f"<td>{first}</td><td>{end}</td>"
@@ -521,7 +504,7 @@ def _finished_waves(
             batches,
             facts,
             judgements,
-            page("backlog").file,
+            page("overview").file,
             linker=linker,
             prs={b.id: batch_pr(b, facts) for b in batches},
         )
@@ -553,6 +536,7 @@ def _finished_waves(
             len(between),
             "".join(report_table(r) for r in between),
             heading="h3",
+            items=[" ".join([r.repo, *(p.key for p in r.prs)]) for r in between],
         )
         if between
         else ""
@@ -585,18 +569,19 @@ def render_history(
         "archive": lambda: _archive(archives),
     }
     body = splice(resolved, generated)
-    title = f"History · {facts.scope}"
-    notes_html = "".join(f"<li>{esc(n)}</li>" for n in notes)
-    return (
-        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{esc(title)}</title>\n{FONTS}\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n"
-        f'<header class="mast"><h1>{esc(title)}</h1><div class="meta">'
-        f"<span>collected {esc(facts.collected_at)}</span>"
-        f"{rendered_by(rendered_at, 'fr triage history render')}</div>"
-        f'<ul class="notes">{notes_html}</ul></header>\n'
-        f"{page_header('history', present)}\n{_NAV}\n"
-        + "\n".join(body)
-        + f"\n</main>\n<script>{COLUMN_SCRIPT}{PAGE_SCRIPT}{SCRIPT}</script>\n"
-        f"<script>{REPLAY_SCRIPT}</script>\n</body>\n</html>\n"
+    latest = max((at for at, _ in snapshots), default=None)
+    return page_shell(
+        "history",
+        scope=facts.scope,
+        present=present,
+        sources=[
+            Source("forge facts", facts.collected_at),
+            Source("latest snapshot", latest),
+            Source("rendered", rendered_at),
+        ],
+        command="fr triage history render",
+        body=f"{_NAV}\n" + "\n".join(body),
+        notes=notes,
+        css=CSS,
+        script=COLUMN_SCRIPT + SCRIPT + REPLAY_SCRIPT,
     )

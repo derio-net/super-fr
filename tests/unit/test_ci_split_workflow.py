@@ -47,15 +47,15 @@ def test_plan_job_restores_the_cache_falls_back_and_uploads_one_artifact() -> No
     assert upload["with"]["name"] == "durations-plan"
 
 
-def test_test_job_splits_seven_ways_by_the_plans_file() -> None:
+def test_test_job_splits_ten_ways_by_the_plans_file() -> None:
     test = JOBS["test"]
     assert "plan" in _needs("test")
     assert test["timeout-minutes"] == 20
-    assert test["strategy"]["matrix"]["shard"] == [1, 2, 3, 4, 5, 6, 7]
+    assert test["strategy"]["matrix"]["shard"] == list(range(1, 11))
     assert "python" not in test["strategy"]["matrix"]
     run = _pytest_step("test")["run"]
     for flag in (
-        "--splits 7",
+        "--splits 10",
         "--splitting-algorithm least_duration",
         "--store-durations",
         "--clean-durations",

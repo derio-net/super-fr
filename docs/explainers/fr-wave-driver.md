@@ -436,7 +436,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     open work. A pass that finds none of this is quiet: it reads no repo, plans nothing and acts
     on no batch. With `--yes` it still shows workers that have no tab (see below).
     On your machine, a looping driver also prints what the sessions do on a quiet pass. It also
-    writes the Batches and Backlog pages once when a wait for your answer or its notice changed,
+    writes the Batches and Overview pages once when a wait for your answer or its notice changed,
     or when the driver has just started with batches in flight, unless the quota is low. It
     tries again on the next pass when a page could not be written or published. The cloud driver
     has no session watch: its quiet pass says nothing about sessions and writes no page.
@@ -475,8 +475,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     keeps the gate walks of one wave apart from the next, so that a final release can be cut
     between waves. An instance at an environment that the repo lists with `holds_final:
     false` (`environments:` in `.fr/settings.yaml`) holds only its feature's close-out, so it
-    is not counted here. The driver reads that list from each repo's clone. The Backlog and
-    Batches pages use the same reader, but only for the repo of the clone their command runs
+    is not counted here. The driver reads that list from each repo's clone. Overview and the
+    Batches page use the same reader, but only for the repo of the clone their command runs
     in. Where the list was not read, every instance counts, and the waiting line says that
     the list was not read. When the repo lists no environments, every instance counts too.
 
@@ -785,7 +785,7 @@ work less than 5 minutes ago, or is being moved to a new session.
 
 On herdr-core the question's text never leaves the session. It is not in the record, the log, a
 notice, the pages or the forge. A Claude cloud session is different: when it is blocked, its
-**Session blocked** row on the Backlog shows the text that the cloud gives. Think of that before
+**Session blocked** row on Overview shows the text that the cloud gives. Think of that before
 you publish the pages of a scope with cloud sessions.
 
 ## Why are there two limits?
@@ -821,7 +821,7 @@ held new: the worker limit (--max-workers 2) is full: a (working), b (waits for 
 
 Each pass that is not quiet ends with both counts, as in `outstanding 3 of 4, workers 2 of
 2`. Such a pass with `--yes` leaves what it counted in `drive-limits.json` in the state
-directory, on this host only. The Batches page and Next up on the Backlog show both limits
+directory, on this host only. The Batches page and Next up on Overview show both limits
 from that record, with when it was read. So does `fr triage drive status`, unless another
 host holds the lease. Without a record, or with one that cannot be read, they say so and use
 the defaults. When a worker goes idle and both limits then have room, the next pass starts a
@@ -1040,7 +1040,7 @@ We built the driver around the few moments that are yours:
   says nothing while it can read the landing: [the tester gate](../tester-gate.md) says how to
   walk them.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
-  `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one
+  `post_merge` and failing CI on a batch each show under **Needs you now** on Overview. It gives one
   row per item, each linking the pull request or issue.
 
 `fr triage batches` writes the Batches page, `batches.html`: a Kanban of every batch by stage
@@ -1048,7 +1048,7 @@ with four "Needs you" lanes (developer, reviewer, tester, devops). While a drive
 `--yes` it re-renders that page on every pass that collected. A pass that stands quiet because
 nothing changed, and an essential-only one (the quota is low), leave the last page as it is.
 There is one exception, on your machine only. After a wait for your answer opened, ended or got
-a new notice line, the next quiet pass of a looping driver writes the Batches and Backlog pages
+a new notice line, the next quiet pass of a looping driver writes the Batches and Overview pages
 once, unless the quota is low. The cloud driver's quiet pass writes no page.
 (`fr triage board` is the old name of the
 command and still works.)
@@ -1068,11 +1068,11 @@ same lines, with its trust rule where a batch has "delivered": the rule admitted
 why it did not.
 
 The driver keeps the other pages current too. After the Batches page, each pass that
-collected re-renders the Backlog, the Issues page and History. It also
+collected re-renders Overview, the Issues page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
 exists. Each page states when it was rendered. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
-page, except the Batches and Backlog pages that a quiet pass on your machine writes after a wait
+page, except the Batches and Overview pages that a quiet pass on your machine writes after a wait
 or its notice changed (above). A page that cannot be written gives one warning for each distinct
 cause, and the pass goes on.
 
@@ -1082,7 +1082,7 @@ which a wave finished. Within a process, every other pass reuses that measuremen
 scope's repo has no usable clone, Architecture renders with no measurement and the driver
 says so once. It never shows a remembered one.
 
-The driver also stores a snapshot, the record that the Backlog's "Since last report" and the
+The driver also stores a snapshot, the record that Overview's "Since last report" and the
 History replay read. It stores one on the first page-writing pass of a scope that has no
 page memory yet, when the board differs from the last stored snapshot. After that it stores
 one each time a wave finishes, and at no other time.
@@ -1092,9 +1092,9 @@ waves that were unfinished at its last page-writing pass, and whether a snapshot
 owed. It holds no line counts. It travels in the state ref, so the rules are the same for the
 host driver and for the cloud driver, which starts a new process on every wake. A wave that
 finishes while no driver runs, or on a pass that writes no page, is snapshotted by the next
-pass that writes pages. If the Backlog write fails on that pass, the snapshot stays owed
+pass that writes pages. If the Overview write fails on that pass, the snapshot stays owed
 until a write succeeds. A file that is not exactly in that shape counts as no memory.
-A snapshot taken by hand with `fr triage backlog` still
+A snapshot taken by hand with `fr triage overview` still
 happens whenever the board changed.
 
 ## Where does it run?

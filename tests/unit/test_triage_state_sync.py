@@ -46,7 +46,7 @@ def _state(root: Path) -> Path:
         "subsystems.yaml": "subsystems: []\n",
         "facts.json": "{}\n",
         "origins-facts.json": "{}\n",
-        "backlog.html": "<html></html>\n",
+        "overview.html": "<html></html>\n",
         "history.html": "<html></html>\n",
         "drive.lock": "123\n",
         "board/manifest.yaml": "sections: []\n",
@@ -101,6 +101,7 @@ def test_the_durable_set_is_the_specs() -> None:
     assert DURABLE_DIRS == (
         "board",
         "backlog",
+        "overview",
         "issues",
         "origins",
         "architecture",

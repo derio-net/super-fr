@@ -27,7 +27,8 @@ from tests.unit.triage_board_fixtures import busy
 
 REPO = "example-org/widgets"
 AT = datetime(2026, 11, 18, 9, 30, tzinfo=UTC)
-STAMP = re.compile(r"rendered \d{4}-\d\d-\d\d \d\d:\d\d UTC")
+STAMP = re.compile(r'rendered <time datetime="[^"]*">\d{4}-\d\d-\d\d \d\d:\d\d UTC</time>')
+RENDERED_AT = 'rendered <time datetime="2026-11-18T09:30:00Z">2026-11-18 09:30 UTC</time>'
 
 
 def _state(tmp_path: Path) -> Path:
@@ -68,23 +69,23 @@ def _copy(state: Path, name: str) -> Path:
     return other
 
 
-def test_write_backlog_writes_both_pages_with_the_moment_passed_in(tmp_path: Path) -> None:
+def test_write_overview_writes_both_pages_with_the_moment_passed_in(tmp_path: Path) -> None:
     state = _state(tmp_path)
     cmd = _copy(state, "cmd")
     warned: list[str] = []
-    out = triage_cmd.write_backlog(
+    out = triage_cmd.write_overview(
         _scope(), state, now=AT, warn=warned.append, loader=None, prefix="fr", ci_none=frozenset()
     ).path
-    _command(cmd, "backlog")
-    assert out == state / "backlog.html"
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
-    for name in ("backlog.html", "issues.html"):
+    _command(cmd, "overview")
+    assert out == state / "overview.html"
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
+    for name in ("overview.html", "issues.html"):
         assert _normal((state / name).read_text("utf-8")) == _normal(
             (cmd / name).read_text("utf-8")
         )
 
 
-def test_write_backlog_hands_its_loader_and_ci_none_to_the_session_read(
+def test_write_overview_hands_its_loader_and_ci_none_to_the_session_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state = _state(tmp_path)
@@ -97,7 +98,7 @@ def test_write_backlog_hands_its_loader_and_ci_none_to_the_session_read(
 
     monkeypatch.setattr(triage_kanban_cmd, "read_sessions", spy)
     loader = lambda name: None  # noqa: E731
-    triage_cmd.write_backlog(
+    triage_cmd.write_overview(
         _scope(), state, now=AT, warn=lambda m: None, loader=loader, prefix="pfx",
         ci_none=frozenset({REPO}),
     )  # fmt: skip
@@ -109,7 +110,7 @@ def test_write_history_matches_the_command(tmp_path: Path) -> None:
     cmd = _copy(state, "cmd")
     out = triage_history_cmd.write_history(_scope(), state, now=AT, warn=lambda m: None).path
     _command(cmd, "history", "render")
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
     assert _normal(out.read_text("utf-8")) == _normal((cmd / "history.html").read_text("utf-8"))
 
 
@@ -128,7 +129,7 @@ def test_write_origins_matches_the_command(tmp_path: Path) -> None:
     cmd = _copy(state, "cmd")
     out = triage_origins_cmd.write_origins(_scope(), state, now=AT, warn=lambda m: None).path
     _command(cmd, "origins", "render")
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
     assert _normal(out.read_text("utf-8")) == _normal((cmd / "origins.html").read_text("utf-8"))
 
 
@@ -166,7 +167,7 @@ def test_write_architecture_returns_its_measurement_and_reuses_one_without_git(
         _scope(), state, now=AT, warn=lambda m: None, checkout=nowhere, measured=written.measured
     )
     assert spy.calls == 1 and again.measured is written.measured
-    assert "rendered 2026-11-18 09:30 UTC" in again.path.read_text(encoding="utf-8")
+    assert RENDERED_AT in again.path.read_text(encoding="utf-8")
 
 
 def test_write_architecture_with_no_clone_renders_with_no_measurement(tmp_path: Path) -> None:
@@ -183,7 +184,7 @@ def test_write_architecture_with_no_clone_renders_with_no_measurement(tmp_path: 
 def test_write_board_takes_the_moment(tmp_path: Path) -> None:
     state = _state(tmp_path)
     out, _ = triage_kanban_cmd.write_board(_scope(), state, scope_args=["--repo", REPO], now=AT)
-    assert "rendered 2026-11-18 09:30 UTC" in out.read_text(encoding="utf-8")
+    assert RENDERED_AT in out.read_text(encoding="utf-8")
 
 
 def test_a_broken_manifest_raises_for_the_caller_and_the_command_exits_2(tmp_path: Path) -> None:
@@ -209,9 +210,35 @@ def test_a_legacy_file_that_cannot_be_removed_is_a_warning_not_a_failure(
     state = _state(tmp_path)
     for module in (triage_cmd, triage_kanban_cmd):
         monkeypatch.setattr(module, "remove_legacy", refuse)
-    for verb in ("backlog", "batches"):
+    for verb in ("overview", "batches"):
         result = CliRunner().invoke(app, ["triage", verb, "--repo", REPO, "--dir", str(state)])
         assert result.exit_code == 0, result.output
         assert "old file was not removed" in result.output and "read-only" in result.output
-    assert (state / "backlog.html").is_file() and (state / "issues.html").is_file()
+    assert (state / "overview.html").is_file() and (state / "issues.html").is_file()
     assert (state / "batches.html").is_file()
+
+
+@pytest.mark.parametrize("command", ["overview", "batches"])
+def test_a_command_says_never_for_an_empty_collect_time(tmp_path: Path, command: str) -> None:
+    state = _state(tmp_path)
+    facts = json.loads((state / "facts.json").read_text(encoding="utf-8"))
+    facts["collected_at"] = ""
+    (state / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+    _command(state, command)
+    page = (state / f"{command}.html").read_text(encoding="utf-8")
+    assert '<span class="source">forge facts never</span>' in page
+
+
+@pytest.mark.parametrize("command", ["overview", "batches"])
+def test_a_command_writes_its_page_from_facts_with_an_unreadable_collect_time(
+    tmp_path: Path, command: str
+) -> None:
+    """Spec 2026-12-batch-triage-shell R5 (review p1-r5): through the whole command, the
+    activity record's reads of the board included, not the render alone."""
+    state = _state(tmp_path)
+    facts = json.loads((state / "facts.json").read_text(encoding="utf-8"))
+    facts["collected_at"] = "2026-10-02 around noon"
+    (state / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+    _command(state, command)
+    page = (state / f"{command}.html").read_text(encoding="utf-8")
+    assert '<span class="source">forge facts 2026-10-02 around noon</span>' in page

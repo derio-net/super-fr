@@ -54,6 +54,7 @@ from fr.triage.batch import (
     derive_batch_stage,
     foreign_batch_prs,
     is_open,
+    last_dispatch,
     meets_dependency,
     merged_labels,
     pr_open_queue,
@@ -134,6 +135,19 @@ def collected(facts: Facts) -> datetime:
     return parsed
 
 
+def page_now(facts: Facts, rendered_at: datetime | None) -> datetime:
+    """A page's "now" for the decision views: the collect time, or, when the facts carry one
+    fr cannot read (a page shows it as written, spec 2026-12-batch-triage-shell R5), the
+    render's own moment. Without either it raises as `collected` does; the driver's own
+    paths call `collected` and stay strict."""
+    parsed = parse_aware(facts.collected_at)
+    if parsed is not None:
+        return parsed
+    if rendered_at is None:
+        return collected(facts)
+    return rendered_at
+
+
 # ------------------------------------------------------------- the driver's view
 
 
@@ -202,6 +216,7 @@ def drive_snapshot(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    now: datetime | None = None,
 ) -> Snapshot:
     """The snapshot the driver would decide from, built from the facts and the caller's
     *reads*: each open batch PR as the facts show it, every stage derived, the
@@ -220,7 +235,8 @@ def drive_snapshot(
     its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3). *limits* is
     the last driver's record on this host (`drive_limits.Record`): the plan takes its limits,
     its workers and its selection; with none, the defaults and no workers read
-    (batch-worker-capacity R11)."""
+    (batch-worker-capacity R11). *now* is the moment it decides at; None is the collect time
+    (`collected`), as the driver uses."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -282,7 +298,7 @@ def drive_snapshot(
         queue_records=tuple(judgements.queues),
         scope_args=tuple(facts_scope_args(facts) if scope_args is None else scope_args),
         scope_id=driven_by,
-        now=collected(facts),
+        now=collected(facts) if now is None else now,
         max_inflight=limits.max_inflight if limits is not None else DEFAULT_MAX_INFLIGHT,
         max_workers=limits.max_workers if limits is not None else None,
         workers=dict(limits.workers) if limits is not None else None,
@@ -515,6 +531,7 @@ def needs_you(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    now: datetime | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *waits* are the
     open waits for an answer of the activity record (`activity.wait_rows`, wait-alerts R8):
@@ -538,6 +555,7 @@ def needs_you(
         final_envs=final_envs,
         gated=gated,
         reads=reads,
+        now=now,
     )
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
@@ -845,11 +863,17 @@ def batch_tier(keys: Sequence[str], issues: Mapping[str, Judgement]) -> int | No
     return min(tiers) if tiers else None
 
 
-def next_up(facts: Facts, judgements: Judgements, *, limits: Record | None = None) -> list[NextRow]:
+def next_up(
+    facts: Facts,
+    judgements: Judgements,
+    *,
+    limits: Record | None = None,
+    now: datetime | None = None,
+) -> list[NextRow]:
     """What would start next, in the driver's order: the batches its plan dispatches,
     then the proposed batches it would hold (and why, in the plan's own words), then the
-    ranked features that still have open issues. *limits* as `drive_snapshot`'s."""
-    snap = drive_snapshot(facts, judgements, limits=limits)
+    ranked features that still have open issues. *limits* and *now* as `drive_snapshot`'s."""
+    snap = drive_snapshot(facts, judgements, limits=limits, now=now)
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     issues = judgements.issues
@@ -939,8 +963,33 @@ def waves(judgements: Judgements) -> dict[str, list[Batch]]:
     return grouped
 
 
+def split_unfinished_waves(
+    judgements: Judgements, stages: Mapping[str, str]
+) -> tuple[dict[str, list[Batch]], dict[str, list[Batch]]]:
+    """Overview's two wave sections (spec 2026-12-batch-triage-shell R13, R14): the active
+    waves, each unfinished numbered wave with at least one dispatched batch, and the other
+    unfinished waves, plus the batches with no wave (`UNWAVED`, always last). Both are
+    ordered highest wave number first; a finished wave (`finished_waves` over *stages*, the
+    derived stage of each batch by id) is in neither."""
+    done = finished_waves(judgements.batches, stages)
+    active: dict[str, list[Batch]] = {}
+    other: dict[str, list[Batch]] = {}
+    grouped = waves(judgements)
+    unwaved = grouped.pop(UNWAVED, None)
+    for key in sorted(grouped, key=int, reverse=True):
+        if key in done:
+            continue
+        batches = grouped[key]
+        into = active if any(last_dispatch(b) is not None for b in batches) else other
+        into[key] = batches
+    if unwaved:
+        other[UNWAVED] = unwaved
+    return active, other
+
+
 def batch_stages(facts: Facts, judgements: Judgements) -> dict[str, str]:
-    """Every batch's derived stage, by batch id: the *stages* `finished_waves` takes."""
+    """Every batch's derived stage, by batch id: the *stages* `finished_waves` and
+    `split_unfinished_waves` take."""
     return {b.id: derive_batch_stage(b, facts) for b in judgements.batches}
 
 
@@ -961,32 +1010,6 @@ def cancelled_waves(batches: Iterable[Batch], stages: Mapping[str, str]) -> froz
         if b.wave is not None and stages.get(b.id) not in {"cancelled", "abandoned", "obsolete"}
     }
     return finished_waves(batches, stages) - delivered
-
-
-def preselected_wave(
-    facts: Facts, judgements: Judgements, among: Collection[str] | None = None
-) -> int | None:
-    """The most recent wave (R16): the highest wave number with a batch not yet merged,
-    else the highest. A cancelled batch never merges, so it does not hold a wave open.
-    With *among* (wave keys), only those waves are considered: the board passes the
-    unfinished ones, the history page the finished ones (triage-pages-goal R8)."""
-    waved = [
-        (b.wave, derive_batch_stage(b, facts), b)
-        for b in judgements.batches
-        if b.wave is not None and (among is None or str(b.wave) in among)
-    ]
-    if not waved:
-        return None
-    # A planned batch whose members all await their live walk is no work: the driver
-    # holds it (`AWAITING_LIVE_HOLD`), so it holds no wave open either. A merged one
-    # needs no such rule, since its awaiting members count as closed.
-    live = [
-        n
-        for n, stage, b in waved
-        if stage not in {"merged", "cancelled", "obsolete", "left-scope"}
-        and not batch_awaits_live(b, facts)
-    ]
-    return max(live) if live else max(n for n, _, _ in waved)
 
 
 def kind_counts(facts: Facts, judgements: Judgements) -> dict[str, int]:

@@ -4,8 +4,8 @@
 directory (`~/.cache/fr/triage/<scope>/`, a git repository of its own, spec 2026-11-19 R17;
 `--dir` names one outright). `check` reports the
 four sets (unranked, settled, orphaned, unreachable) and exits 0 whatever they hold.
-`backlog` writes the Backlog and Issues pages (`render` is its old name), and `--open`
-hands the Backlog to `webbrowser`.
+`overview` writes the Overview and Issues pages (`backlog` and `render` are its old names),
+and `--open` hands Overview to `webbrowser`.
 The `batch` sub-app's verbs live in `fr.commands.triage_batch_cmd` (spec
 2026-09-25-triage-batches). The engine lives in `fr.triage`; this module only
 parses flags and does I/O.
@@ -16,7 +16,7 @@ it never reads or writes a registered artifact (spec §3.F′).
 Exit codes: 0 success (skipped repos and truncation warnings are reported,
 not failed); 2 usage (not exactly one of --repo/--org), an unreadable
 judgements.yaml, a forge failure in repo scope, or an org scope in which
-no repo could be read (review r-p2-empty); for check/backlog, a missing
+no repo could be read (review r-p2-empty); for check/overview, a missing
 facts.json (the message names the collect command) or an unreadable state file.
 """
 
@@ -70,7 +70,7 @@ from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.drive_errors import fail_exit
 from fr.triage.driver_record import view_inputs
 from fr.triage.errors import TriageError
-from fr.triage.fragments import moved_notes, resolve_manifest
+from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
 from fr.triage.intake import issue_reason
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
@@ -101,13 +101,13 @@ from fr.triage.probe import (
 )
 from fr.triage.quota import is_rate_limited
 from fr.triage.render import (
-    BACKLOG_GENERATED,
-    BACKLOG_MOVED,
     ISSUES_GENERATED,
     ISSUES_MOVED,
+    OVERVIEW_GENERATED,
+    OVERVIEW_MOVED,
     plural,
-    render_backlog,
     render_issues,
+    render_overview,
 )
 from fr.triage.runview import ViewLookup
 from fr.triage.scope_config import load_durable, mirror_state_repo, scope_id, write_durable
@@ -1397,7 +1397,7 @@ MatrixOpt = Annotated[
         help="Checkout whose acceptance fragments to track (default: this checkout).",
     ),
 ]
-OpenBacklogOpt = Annotated[bool, typer.Option("--open", help="Open the Backlog in a browser.")]
+OpenOverviewOpt = Annotated[bool, typer.Option("--open", help="Open Overview in a browser.")]
 
 
 def say_warning(text: str) -> None:
@@ -1406,7 +1406,7 @@ def say_warning(text: str) -> None:
 
 class PageWritten(NamedTuple):
     """What a page writer wrote: the page's path, the parenthetical its command prints,
-    and what only some writers have (the backlog's snapshot, the architecture's
+    and what only some writers have (Overview's snapshot, the architecture's
     measurement the driver reuses)."""
 
     path: Path
@@ -1423,13 +1423,15 @@ def _page_manifest(
     warn: Callable[[str], None],
 ) -> tuple[Any, list[str]]:
     """Page *key*'s resolved manifest and its page notes (R3, R4): the fragment-directory
-    fallback and each section another page owns, each also said to *warn*, plus a warning
+    fallback and the generated sections the manifest does not name, which come after its
+    entries, each also said to *warn* with each section another page owns, plus a warning
     per manifest entry with no file. A broken manifest raises `TriageError`."""
     folder, fallback = fragment_dir(target_dir, key)
     resolved = resolve_manifest(folder, generated, moved)
     for name in resolved.missing:
         warn(f"manifest entry {name} has no file in {folder.name}/")
     notes = [fallback] if fallback else []
+    notes += [f"{page(key).title}: {a}" for a in appended_notes(resolved)]
     for note in [*notes, *(f"{page(key).title}: {m}" for m in moved_notes(resolved))]:
         warn(note)
     return resolved, notes
@@ -1441,7 +1443,7 @@ def refuse(exc: TriageError) -> typer.Exit:
     return typer.Exit(code=2)
 
 
-def write_backlog(
+def write_overview(
     scope: Scope,
     target: Path,
     *,
@@ -1455,7 +1457,7 @@ def write_backlog(
     rerun_memo: RerunMemo | None = None,
     told: DriverVerdicts | None = None,
 ) -> PageWritten:
-    """Render the Backlog and Issues pages into the state directory *target* from the
+    """Render the Overview and Issues pages into the state directory *target* from the
     facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
     render time. Needs you now reads sessions through *loader* and *prefix*, and the repos
     judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
@@ -1478,8 +1480,8 @@ def write_backlog(
     _, facts, judgements = _load_state(scope, target, None, read_only=True)
     snap = take_snapshot(facts, judgements, acceptance=acceptance_rows(matrix))
     since = diff_snapshots(previous_snapshot(target, snap), snap)
-    backlog_resolved, backlog_notes = _page_manifest(
-        target, "backlog", BACKLOG_GENERATED, BACKLOG_MOVED, warn
+    overview_resolved, overview_notes = _page_manifest(
+        target, "overview", OVERVIEW_GENERATED, OVERVIEW_MOVED, warn
     )
     issues_resolved, issues_notes = _page_manifest(
         target, "issues", ISSUES_GENERATED, ISSUES_MOVED, warn
@@ -1496,11 +1498,11 @@ def write_backlog(
         if (repo := batch_repo(b, facts)) is not None
         and (status := session_reads.statuses.get(batch_item_id(repo, b.id))) is not None
     }  # fmt: skip
-    present = pages_present(target, "backlog", "issues")
-    out = target / page("backlog").file
+    present = pages_present(target, "overview", "issues")
+    out = target / page("overview").file
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
-        backlog_notes = [*backlog_notes, *unread]
+        overview_notes = [*overview_notes, *unread]
     reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
     # the open waits for an answer (wait-alerts R8): the record, observed here in memory
     final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
@@ -1510,11 +1512,11 @@ def write_backlog(
         reads=reads,
     )  # fmt: skip
     limits, unusable = drive_limits.load_record(target)  # Next up plans with them (R11)
-    backlog = render_backlog(
-        facts, judgements, since, backlog_resolved,
+    overview = render_overview(
+        facts, judgements, since, overview_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=ci_none, stops=load_stops(target), present=present,
-        notes=[*backlog_notes, *reads.notes, *session_reads.failures, *record_notes,
+        notes=[*overview_notes, *reads.notes, *session_reads.failures, *record_notes,
                *drive_limits.page_notes(limits, unusable)],
         rendered_at=now,
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
@@ -1524,32 +1526,32 @@ def write_backlog(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,
         rendered_at=now,
     )  # fmt: skip
-    write_text_atomic(out, backlog)
+    write_text_atomic(out, overview)
     write_text_atomic(target / page("issues").file, issues)
-    for key in ("backlog", "issues"):
+    for key in ("overview", "issues"):
         try:
             remove_legacy(target, key)
         except OSError as exc:
             warn(f"the {page(key).title} page's old file was not removed: {exc}")
-    refresh_navs(target, "backlog", warn=warn_nav)
+    refresh_navs(target, "overview", warn=warn_nav)
     detail = f"{out} and {page('issues').file} ({plural(len(facts.issues), 'issue')})"
     return PageWritten(out, detail, snap)
 
 
-@triage_app.command("backlog")
-def backlog_command(
+@triage_app.command("overview")
+def overview_command(
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
     workspace: WorkspaceOpt = None,
-    open_: OpenBacklogOpt = False,
+    open_: OpenOverviewOpt = False,
     matrix: MatrixOpt = None,
 ) -> None:
-    """Write the Backlog and Issues pages from facts.json and judgements.yaml.
+    """Write the Overview and Issues pages from facts.json and judgements.yaml.
 
     Also stores a snapshot of what the board shows under `snapshots/` in the state
-    directory (the latest 30 are kept; one identical to the latest is not stored); the
-    Backlog's "Since last report" is the diff against the last DIFFERENT readable one.
+    directory (the latest 30 are kept; one identical to the latest is not stored);
+    Overview's "Since last report" is the diff against the last DIFFERENT readable one.
     The effective acceptance matrix is read only for a single repo whose checkout you
     are in, or from the checkout --matrix names.
     """
@@ -1568,7 +1570,7 @@ def backlog_command(
     else:
         matrix_path = matrix_for_scope(scope.target if scope.kind == "repo" else None, Path.cwd())
     try:
-        written = write_backlog(scope, target_dir, now=datetime.now(UTC), matrix=matrix_path)
+        written = write_overview(scope, target_dir, now=datetime.now(UTC), matrix=matrix_path)
     except TriageError as exc:
         raise refuse(exc) from exc
     out = written.path
@@ -1587,18 +1589,23 @@ def backlog_command(
         webbrowser.open(out.resolve().as_uri())
 
 
+@triage_app.command("backlog", hidden=True)
 @triage_app.command("render", hidden=True)
-def render_command(
+def old_overview_command(
+    ctx: typer.Context,
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
     workspace: WorkspaceOpt = None,
-    open_: OpenBacklogOpt = False,
+    open_: OpenOverviewOpt = False,
     matrix: MatrixOpt = None,
 ) -> None:
-    """The old name of `fr triage backlog` (R2): says so, then runs it."""
-    err_console.print("fr triage render is now fr triage backlog", markup=False, soft_wrap=True)
-    backlog_command(
+    """An old name of `fr triage overview` (spec 2026-12-batch-triage-shell R10): says the new
+    one, then runs it."""
+    err_console.print(
+        f"fr triage {ctx.info_name} is now fr triage overview", markup=False, soft_wrap=True
+    )
+    overview_command(
         repo=repo, org=org, dir_override=dir_override, workspace=workspace, open_=open_,
         matrix=matrix,
     )  # fmt: skip

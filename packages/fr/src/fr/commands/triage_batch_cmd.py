@@ -2275,7 +2275,7 @@ def command_ports() -> DriverPorts:
         write_board=_late("triage_kanban_cmd", "write_board"),
         publish=_late("triage_kanban_cmd", "publish"),
         one_line=_late("triage_kanban_cmd", "one_line"),
-        write_backlog=_late("triage_cmd", "write_backlog"),
+        write_overview=_late("triage_cmd", "write_overview"),
         write_origins=_page("triage_origins_cmd", "write_origins"),
         write_architecture=_page("triage_architecture_cmd", "write_architecture"),
         write_history=_page("triage_history_cmd", "write_history"),

@@ -267,14 +267,16 @@ def offline_flights(
     now: datetime,
     named: Collection[str] | None = None,
     read: bool = True,
+    as_of: datetime | None = None,
     **reads: Any,
 ) -> tuple[activity.Published, frozenset[str]]:
     """The batches the watch keeps as `facts.json` and `judgements.yaml` alone say, through the
     board's offline snapshot (`views.drive_snapshot`, *reads* its inputs) and the counted ids.
-    *read* False publishes them as additions only: nothing the record holds is removed."""
+    *read* False publishes them as additions only: nothing the record holds is removed. *as_of* is
+    the snapshot's "now"; None, the facts' own collect time, which must then be readable."""
     from fr.triage.views import drive_snapshot
 
-    snap = drive_snapshot(facts, judgements, **reads)
+    snap = drive_snapshot(facts, judgements, now=as_of, **reads)
     if named:
         snap = replace(snap, selected=frozenset(n.lower() for n in named))
     plan = drive_pass(snap)
@@ -334,9 +336,13 @@ def page_record(
     its facts stand, each with when it was last seen. A page reads no run's step, so the forge
     side of a batch on record keeps the time of the driver's read: a step is as old here as in
     `drive status`."""
+    from fr.triage.views import page_now
+
     record, note = activity.load(target)
     notes = [note] if note is not None else []
-    published, _ = offline_flights(facts, judgements, prefix=prefix, now=now, **reads)
+    published, _ = offline_flights(
+        facts, judgements, prefix=prefix, now=now, as_of=page_now(facts, now), **reads
+    )
     read_at = {b: e.flight.forge.read_at for b, e in record.batches.items()}
     flights = tuple(
         f.model_copy(

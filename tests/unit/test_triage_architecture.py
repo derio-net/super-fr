@@ -254,9 +254,7 @@ def test_page_has_a_real_title_the_three_theme_blocks_and_the_gutter() -> None:
     assert ":root {" in page
     assert "@media (prefers-color-scheme: dark)" in page
     assert ':root[data-theme="light"]' in page and ':root[data-theme="dark"]' in page
-    assert re.search(
-        r"max-width: 480px\) \{\s*main \{ padding-left: 16px; padding-right: 16px", page
-    )
+    assert "@media (max-width: 480px) { :root { --pad: 16px; } }" in page
     # the page carries the shared tab and fold script, so a fragment's tab set works (R17)
     from fr.triage.components import PAGE_SCRIPT
 
@@ -286,7 +284,7 @@ def test_the_page_opens_with_its_nav_and_goal() -> None:
     page = _page()
     assert re.search(r'<a [^>]*href="architecture.html"[^>]*aria-current="page"', page)
     assert re.search(r'class="goal">What is the system, and where does it hurt\?<', page)
-    assert page.index("</header>") < page.index('class="pages"') < page.index('id="summary"')
+    assert page.index('class="pages"') < page.index("</header>") < page.index('id="summary"')
 
 
 def test_a_fragment_between_generated_sections_renders_there() -> None:
@@ -294,7 +292,9 @@ def test_a_fragment_between_generated_sections_renders_there() -> None:
         entries=[Entry("summary"), Entry("mid.html"), Entry("subsystems"), Entry("size-table")],
         fragments=[("mid.html", "<p>MID</p>")],
     )
-    at = [_pos(page, x) for x in ('id="summary"', "MID", 'id="subsystems"', 'id="size-table"')]
+    at = [
+        _pos(page, x) for x in ('id="summary"', "<p>MID</p>", 'id="subsystems"', 'id="size-table"')
+    ]
     assert at == sorted(at)
 
 
@@ -429,7 +429,7 @@ def test_a_missing_manifest_entry_is_shown_on_the_page() -> None:
 
 def test_no_horizontal_page_scroll_rules_are_present() -> None:
     page = _page()
-    assert "overflow-x: hidden" in page
+    assert "html, body { margin: 0; overflow-x: clip; }" in page
     assert ".scroll { overflow-x: auto; }" in page
 
 
@@ -437,7 +437,7 @@ def test_a_long_unbreakable_token_wraps_inside_its_subsystem_card() -> None:
     """gh#901: at 400px an issue title carrying a long test name overflowed its card.
 
     `min-width: 0` keeps the card in its grid track, but the text inside it still
-    needs a break opportunity, or `html { overflow-x: hidden }` clips it. The rule
+    needs a break opportunity, or `html { overflow-x: clip }` clips it. The rule
     sits on the card so the title, the subsystem name and the path list all wrap.
     """
     from fr.triage.architecture import CSS
@@ -572,7 +572,7 @@ def test_a_manifest_naming_a_moved_section_notes_the_owning_page(
     result = _run(state, checkout)
     assert result.exit_code == 0, result.output
     page = (state / "architecture.html").read_text(encoding="utf-8")
-    assert "`waves`, which is now on the Backlog page" in page
+    assert "`waves`, which is now on the Overview page" in page
     assert "`timeline`, which is now on the History page" in page
     assert "no file" not in page and "no file" not in result.output
     assert 'id="waves"' not in page and "snapshot-timeline" not in page
@@ -606,12 +606,12 @@ def test_architecture_render_refreshes_the_nav_of_a_sibling_page(
 
     state = _state(tmp_path)
     (state / "subsystems.yaml").write_text(yaml.safe_dump(SUBSYSTEMS), encoding="utf-8")
-    (state / "backlog.html").write_text(
-        f"<html>{nav_html('backlog', ('backlog',))}</html>\n", encoding="utf-8"
+    (state / "overview.html").write_text(
+        f"<html>{nav_html('overview', ('overview',))}</html>\n", encoding="utf-8"
     )
     result = _run(state, checkout)
     assert result.exit_code == 0, result.output
-    assert 'href="architecture.html"' in (state / "backlog.html").read_text(encoding="utf-8")
+    assert 'href="architecture.html"' in (state / "overview.html").read_text(encoding="utf-8")
 
 
 def test_architecture_render_writes_its_page_atomically(
