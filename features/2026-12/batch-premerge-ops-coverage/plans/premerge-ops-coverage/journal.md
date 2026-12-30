@@ -50,3 +50,265 @@ New module; the readers it needed were made public once (`branch_row_ids` in the
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 The deliver gate and the spec-review warning reuse `fr.ops.coverage`; the debug refusal is one function beside `resolve_proof`; nothing duplicated.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · Self-review and fr ops stub ignore the workflow shape's default strategy, so only deliver sees the row (phase 1)
+
+Self-review and fr ops stub ignore the workflow shape's default strategy, so only deliver sees the row.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · With artifacts.gates off the PR body says "None." for a pre-merge row a person still owes (phase 1)
+
+With artifacts.gates off the PR body says "None." for a pre-merge row a person still owes.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · The ops 3 to 4 stamp hop changes the quiet and stealth trust tree, so existing grants lapse (phase 1)
+
+The ops 3 to 4 stamp hop changes the quiet and stealth trust tree, so existing grants lapse.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · A row whose strategy does not resolve is dropped silently by coverage, the debug checks and the PR body (phase 1)
+
+A row whose strategy does not resolve is dropped silently by coverage, the debug checks and the PR body.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · A debug run under repo is refused for a missing merge base even when the repo has no acceptance rows (phase 1)
+
+A debug run under repo is refused for a missing merge base even when the repo has no acceptance rows.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · The stub says nothing is missing when walk-<row-id> exists but does not name the row (phase 1)
+
+The stub says nothing is missing when walk-<row-id> exists but does not name the row.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · The PR-body pre-merge scan refuses ordinary text and lets a command chained after fr ops through (phase 1)
+
+The PR-body pre-merge scan refuses ordinary text and lets a command chained after fr ops through.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · The print-only scenario warning flags scripts that really test something (phase 1)
+
+The print-only scenario warning flags scripts that really test something.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · A walked row that also has a reason is rendered as not walked before this merge (phase 1)
+
+A walked row that also has a reason is rendered as not walked before this merge.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · A recorded plan missing from the checkout reads as a plan with no ops instead of a read error (phase 1)
+
+A recorded plan missing from the checkout reads as a plan with no ops instead of a read error.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · deliver accepts a covering op that still has the stub's check TODO (phase 1)
+
+deliver accepts a covering op that still has the stub's check TODO.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · A row id with a space gets a stub that ops.yaml then refuses to load (phase 1)
+
+A row id with a space gets a stub that ops.yaml then refuses to load.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · No test runs run_coverage under a real quiet or stealth layout, as P1.T3.S2 asks (phase 1)
+
+No test runs run_coverage under a real quiet or stealth layout, as P1.T3.S2 asks.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r14 · finding [open] (reviewer: in scope) · coverage_message has where and stub parameters that only tests use (phase 1)
+
+coverage_message has where and stub parameters that only tests use.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r15 · finding [open] (reviewer: in scope) · With artifacts.gates off, deliver and the debug resolve now refuse when a coverage input cannot be read (phase 1)
+
+With artifacts.gates off, deliver and the debug resolve now refuse when a coverage input cannot be read.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r16 · finding [open] (reviewer: in scope) · fr ops stub says nothing is missing for a row whose strategy does not resolve, though the refusal points there (phase 1)
+
+fr ops stub says nothing is missing for a row whose strategy does not resolve, though the refusal points there.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r17 · finding [open] (reviewer: in scope) · A chain operator directly after a closing angle bracket still lets a command chained after fr ops through (phase 1)
+
+A chain operator directly after a closing angle bracket still lets a command chained after fr ops through.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r18 · finding [open] (reviewer: in scope) · A bold pre-merge lead followed by a plain paragraph with a command is no longer refused in the PR body (phase 1)
+
+A bold pre-merge lead followed by a plain paragraph with a command is no longer refused in the PR body.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r19 · finding [open] (reviewer: in scope) · The walk command the stub writes does not quote a row id that contains a space (phase 1)
+
+The walk command the stub writes does not quote a row id that contains a space.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r20 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r20 · finding [open] (reviewer: in scope) · A subshell close or a two-word placeholder joined to a chain operator still lets a command chained after fr ops through (phase 1)
+
+A subshell close or a two-word placeholder joined to a chain operator still lets a command chained after fr ops through.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r21 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r21 · finding [open] (reviewer: in scope) · A tracked fr ops call with an input file followed by a joined output redirect is now read as a chain and refused (phase 1)
+
+A tracked fr ops call with an input file followed by a joined output redirect is now read as a chain and refused.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r22 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r22 · finding [open] (reviewer: in scope) · A bold pre-merge lead with its colon outside the bold is not read as a heading, so a command in a later paragraph passes (phase 1)
+
+A bold pre-merge lead with its colon outside the bold is not read as a heading, so a command in a later paragraph passes.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r23 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r23 · finding [open] (reviewer: in scope) · An input redirect written without a space is read as a placeholder up to the next output redirect, which hides a chained command or refuses a tracked call (phase 1)
+
+An input redirect written without a space is read as a placeholder up to the next output redirect, which hides a chained command or refuses a tracked call.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r24 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r24 · finding [open] (reviewer: in scope) · A placeholder that does not start with a letter, joined to a pipe or ampersand, now hides the command chained after fr ops (phase 1)
+
+A placeholder that does not start with a letter, joined to a pipe or ampersand, now hides the command chained after fr ops.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r25 created=2026-12-30T10:31:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r25 · finding [open] (reviewer: in scope) · An input redirect whose operand starts with a slash, dot, tilde or dollar sign is now read as a placeholder, which hides an argument-less command piped after fr ops or refuses a tracked call (phase 1)
+
+An input redirect whose operand starts with a slash, dot, tilde or dollar sign is now read as a placeholder, which hides an argument-less command piped after fr ops or refuses a tracked call.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-1 created=2026-12-30T10:31:39+00:00 phase=1 -->
+### review-phase-1 · review · Phase 1 review (phase 1)
+
+Whole review by Phase1Reviewer: 14 findings in scope. Four fix checks, each by a fresh agent (Phase1Checker, 2, 3, 4), raised 11 more; the operator allowed the fourth round. p1-r1 to p1-r24 are fixed and confirmed. p1-r25 (minor) is open: fr marks it as a follow-up under the operator's answer.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: Self-review and fr ops stub ignore the workflow shape's default strategy, so only deliver sees the row (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: With artifacts.gates off the PR body says "None." for a pre-merge row a person still owes (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: The ops 3 to 4 stamp hop changes the quiet and stealth trust tree, so existing grants lapse (phase 1)
+
+Fixed in ea90a8745e; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: A row whose strategy does not resolve is dropped silently by coverage, the debug checks and the PR body (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: A debug run under repo is refused for a missing merge base even when the repo has no acceptance rows (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: The stub says nothing is missing when walk-<row-id> exists but does not name the row (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: The PR-body pre-merge scan refuses ordinary text and lets a command chained after fr ops through (phase 1)
+
+Fixed in e0d887bc73; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: The print-only scenario warning flags scripts that really test something (phase 1)
+
+Fixed in 8df015e1ca; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: A walked row that also has a reason is rendered as not walked before this merge (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: A recorded plan missing from the checkout reads as a plan with no ops instead of a read error (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: deliver accepts a covering op that still has the stub's check TODO (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: A row id with a space gets a stub that ops.yaml then refuses to load (phase 1)
+
+Fixed in 6b636c191b; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: No test runs run_coverage under a real quiet or stealth layout, as P1.T3.S2 asks (phase 1)
+
+Fixed in a0a265fd20; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r14 -->
+### p1-r14-resolved · finding [fixed] · resolves p1-r14: coverage_message has where and stub parameters that only tests use (phase 1)
+
+Fixed in 4379c34d35; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r15 -->
+### p1-r15-resolved · finding [fixed] · resolves p1-r15: With artifacts.gates off, deliver and the debug resolve now refuse when a coverage input cannot be read (phase 1)
+
+Fixed in fec6496d72; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r16 -->
+### p1-r16-resolved · finding [fixed] · resolves p1-r16: fr ops stub says nothing is missing for a row whose strategy does not resolve, though the refusal points there (phase 1)
+
+Fixed in e8d74b49af; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r17 -->
+### p1-r17-resolved · finding [fixed] · resolves p1-r17: A chain operator directly after a closing angle bracket still lets a command chained after fr ops through (phase 1)
+
+Fixed in 48ab8d8ac1; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r18 -->
+### p1-r18-resolved · finding [fixed] · resolves p1-r18: A bold pre-merge lead followed by a plain paragraph with a command is no longer refused in the PR body (phase 1)
+
+Fixed in 48ab8d8ac1; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r19 -->
+### p1-r19-resolved · finding [fixed] · resolves p1-r19: The walk command the stub writes does not quote a row id that contains a space (phase 1)
+
+Fixed in e8d74b49af; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r20-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r20 -->
+### p1-r20-resolved · finding [fixed] · resolves p1-r20: A subshell close or a two-word placeholder joined to a chain operator still lets a command chained after fr ops through (phase 1)
+
+Fixed in 03fe33424a; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r21-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r21 -->
+### p1-r21-resolved · finding [fixed] · resolves p1-r21: A tracked fr ops call with an input file followed by a joined output redirect is now read as a chain and refused (phase 1)
+
+Fixed in 03fe33424a; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r22-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r22 -->
+### p1-r22-resolved · finding [fixed] · resolves p1-r22: A bold pre-merge lead with its colon outside the bold is not read as a heading, so a command in a later paragraph passes (phase 1)
+
+Fixed in fc05f14970; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r23-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r23 -->
+### p1-r23-resolved · finding [fixed] · resolves p1-r23: An input redirect written without a space is read as a placeholder up to the next output redirect, which hides a chained command or refuses a tracked call (phase 1)
+
+Fixed in 6794df08bd; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r24-resolved created=2026-12-30T10:31:39+00:00 phase=1 state=fixed resolves=p1-r24 -->
+### p1-r24-resolved · finding [fixed] · resolves p1-r24: A placeholder that does not start with a letter, joined to a pipe or ampersand, now hides the command chained after fr ops (phase 1)
+
+Fixed in 6794df08bd; a fresh reviewer confirmed it in a fix check.
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-premerge-ops-coverage-34af5aabd836 created=2026-12-30T10:31:41+00:00 phase=1 decided_by=operator -->
+### review-rounds-feat-batch-premerge-ops-coverage-34af5aabd836 · decision · the operator marks 1 open finding(s) as follow-ups (phase 1)
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- p1-r25
+
+<!-- fr:journal kind=finding scope=plan id=p1-r25-resolved created=2026-12-30T10:31:41+00:00 phase=1 state=open resolves=p1-r25 out_of_scope=true answered_by=operator -->
+### p1-r25-resolved · finding [out-of-scope] · resolves p1-r25: An input redirect whose operand starts with a slash, dot, tilde or dollar sign is now read as a placeholder, which hides an argument-less command piped after fr ops or refuses a tracked call (phase 1)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-premerge-ops-coverage-34af5aabd836.
