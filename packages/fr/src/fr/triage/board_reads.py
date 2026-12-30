@@ -55,6 +55,7 @@ from fr.triage.gitseam import Checkout
 from fr.triage.label_trust import TrustReader, Unread
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
+from fr.triage.prerequisites import StartProof, board_proofs
 from fr.triage.scope_config import scope_id
 from fr.triage.views import fact_approvals
 from fr.triage.wave_queue import QueueConfig, RefusedBuild
@@ -79,6 +80,8 @@ class BoardReads:
     notes: tuple[str, ...] = ()
     operators: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
     refused_builds: Mapping[str, RefusedBuild] = field(default_factory=dict)
+    # 2026-12-batch-prerequisite-ancestry R12: batch id -> its landings' proof, no fetch made
+    proofs: Mapping[str, StartProof] = field(default_factory=dict)
 
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
@@ -216,8 +219,10 @@ def read_board(
                      ci_none, rerun_memo)  # fmt: skip
     queued = {e.pr.repo for e in queue} | set(_operator_pending(facts, judgements))
     holds = _holds(queued, facts, clone_of, notes)
+    proofs = board_proofs(judgements.batches, facts, view=lambda r, n: forge_of(r).pr_view(r, n),
+                          clone_path=lambda r: clone_of(r).path, clean=clean)  # fmt: skip
     return BoardReads(approvals, reruns, holds, notes.lines(), operators,
-                      dict(told.refused_builds))  # fmt: skip
+                      dict(told.refused_builds), proofs)  # fmt: skip
 
 
 NO_DIFF_WHY = (

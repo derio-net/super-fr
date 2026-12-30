@@ -1034,8 +1034,13 @@ def _needs_section(
     return section(f'<ul class="cards">{items}</ul>', len(rows))
 
 
-def _next_section(facts: Facts, judgements: Judgements, linker: Linker | None = None) -> str:
-    rows = next_up(facts, judgements)
+def _next_section(
+    facts: Facts,
+    judgements: Judgements,
+    linker: Linker | None = None,
+    reads: BoardReads | None = None,
+) -> str:
+    rows = next_up(facts, judgements, reads=reads)
 
     def section(body: str, count: int | None) -> str:
         return fold(
@@ -1508,7 +1513,7 @@ def _sections(
             reads,
             waits,
         ),
-        "next-up": lambda: _next_section(facts, judgements, linker),
+        "next-up": lambda: _next_section(facts, judgements, linker, reads),
         "waves": lambda: _waves_section(facts, judgements, linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
         "possible-duplicates": lambda: _possible_duplicates(result.candidates, by_key),

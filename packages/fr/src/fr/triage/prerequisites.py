@@ -30,6 +30,7 @@ from fr.isolation.requires import (
     StartRefusedError,
     check,
     full_commit_id,
+    head_of,
     missing,
     record,
     required,
@@ -124,6 +125,12 @@ def hold_text(hold: Hold) -> str:
         f"prerequisite {hold.prerequisite} is not proven ({hold.kind}): expected "
         f"{hold.expected}; found {hold.found}. To recover: {hold.recovery}"
     )
+
+
+def landing_hold(detail: str) -> bool:
+    """Whether a `held` action's *detail* is a hold of this module's (R12): the pages show it
+    whole, never as the in-flight cap."""
+    return detail in (NOT_CHECKED, NOT_PROVEN) or detail.startswith("prerequisite ")
 
 
 def unwaived(batch: Batch, stages: Mapping[str, str]) -> list[str]:
@@ -323,11 +330,13 @@ def prove(
     view: View,
     clone: Clone,
     local: bool,
+    at: Path | None = None,
 ) -> StartProof:
     """Prove *batch*'s landings (R1-R5): each prerequisite no counting waiver covers must be
     merged into its repository's default branch, whose fetched tip holds the merge commit; on
-    a local runner, *batch*'s start (`fr.isolation.requires.start_of`) must hold its own
-    repository's landings and those its branch's record already names. Writes nothing."""
+    a local runner, *batch*'s start (`fr.isolation.requires.start_of`, or the HEAD of the
+    worktree *at* a session adopted works in, R14) must hold its own repository's landings and
+    those its branch's record already names. Writes nothing."""
     by_id = {b.id: b for b in batches}
     branch = batch_branch(batch)
     own = (batch_repo(batch, facts) or "").lower()
@@ -374,7 +383,7 @@ def prove(
         root = checkout.main_worktree()
         have = {ln.sha for ln in landings}
         recorded = tuple(ln for ln in required(root, branch) if ln.sha not in have)
-        start = start_of(root, branch)
+        start = start_of(root, branch) if at is None else Start(head_of(at), "workspace", str(at))
     except (TriageError, RequiresError) as exc:
         return replace(
             proof,
@@ -432,6 +441,128 @@ def ensure_start(proof: StartProof, checkout: Checkout) -> StartProof:
     if hold is not None:
         raise PrerequisiteHoldError(proof.batch, hold)
     return replace(proof, start=start)
+
+
+def continuing(root: Path, branch: str) -> str | None:
+    """Why a session of *branch* is not replaced, restarted or started afresh (R14): its start
+    lacks a landing the branch's record names, or the record or the start cannot be read. None
+    for a branch with no record (R15), or one whose start holds every landing."""
+    try:
+        landings = required(root, branch)
+        if not landings:
+            return None
+        start = start_of(root, branch)
+    except RequiresError as exc:
+        return f"{branch}'s record of landings or its start cannot be read: {_words(exc)}"
+    if start is None:
+        return f"{branch} has a record of landings, and no branch or workspace in {root}"
+    hold = _start_hold(root, branch, start, "", landings)
+    return None if hold is None else hold_text(hold)
+
+
+def adopt_proof(
+    batch: Batch,
+    batches: Sequence[Batch],
+    facts: Facts,
+    checkout: Checkout,
+    repo: str,
+    view: View,
+    *,
+    at: Path | None,
+) -> StartProof | None:
+    """`batch adopt`'s proof (R14), before its first write: None for a batch with no
+    prerequisites. *at* is the worktree the adopted session works in, whose HEAD is the start;
+    None for a session on the default branch, whose start is the batch branch's, as in a
+    dispatch."""
+    if not batch.after:
+        return None
+    clone = fetched_once(checkout, repo)
+    return prove(batch, batches, facts, view=view, clone=clone, local=True, at=at)
+
+
+def record_landings(proof: StartProof, checkout: Checkout) -> None:
+    """Write *proof*'s landings to its branch's record and make nothing: `batch adopt` of a
+    session on the default branch, whose `fr isolation up` then makes the branch and checks
+    it against this record (R7, R14)."""
+    try:
+        record(checkout.main_worktree(), proof.branch, proof.landings)
+    except (TriageError, RequiresError) as exc:
+        label = proof.landings[0].label if proof.landings else proof.batch
+        raise PrerequisiteHoldError(
+            proof.batch,
+            Hold("start-unread", label, f"{proof.branch}'s record", _words(exc), AGAIN),
+        ) from exc
+
+
+def fetched_once(checkout: Checkout, repo: str) -> Clone:
+    """*checkout* as the clone of *repo*, fetched on its first use, and no clone of another
+    repository: `batch adopt` proves with the one clone it was given."""
+    done: list[Checkout] = []
+
+    def clone(asked: str) -> Checkout:
+        if asked.lower() != repo.lower():
+            raise TriageError(f"this command reads no clone of {asked}; the driver reads them all")
+        if not done:
+            checkout.fetch()
+            done.append(checkout)
+        return checkout
+
+    return clone
+
+
+def runs_here(batch: Batch, facts: Facts, to: str | None = None) -> bool:
+    """Whether *batch*'s runner (*to*, else its `launch.runner`, else its repo's default) runs
+    its sessions on this host, so its start can be read (R2, R3)."""
+    config = facts.config_for(batch_repo(batch, facts) or "")
+    return (to or batch.launch.runner or config.defaults.launch.runner) not in REMOTE_RUNNERS
+
+
+def board_proofs(
+    batches: Sequence[Batch],
+    facts: Facts,
+    *,
+    view: View,
+    clone_path: Callable[[str], Path | None],
+    clean: Callable[[str], str],
+) -> dict[str, StartProof]:
+    """The pages' proofs (R12): `pass_proofs` through the board's own clients and clones,
+    with no fetch: `origin/<default>` as the clone last fetched it. A batch one of whose
+    repositories has no clone here gets none, so it reads as not checked, never ready. Every
+    text of a hold is *clean*."""
+    from fr.triage.batch import merged_labels
+    from fr.triage.gitseam import Checkout
+
+    stages = {b.id: derive_batch_stage(b, facts) for b in batches}
+    by_id = {b.id: b for b in batches}
+
+    def here(batch: Batch) -> bool:
+        repos = {batch_repo(by_id[d], facts) for d in batch.after if d in by_id}
+        return all(r and clone_path(r) is not None for r in {*repos, batch_repo(batch, facts)})
+
+    def clone(repo: str) -> Checkout:
+        path = clone_path(repo)
+        if path is None:
+            raise TriageError(f"no clone of {repo} here")
+        return Checkout(path)
+
+    proofs = pass_proofs(
+        [b for b in batches if here(b)],
+        batches,
+        facts,
+        stages=stages,
+        labels=merged_labels(batches, stages, facts),
+        lifecycle={},
+        view=view,
+        clone=clone,
+        local=lambda b: runs_here(b, facts),
+    )
+    out: dict[str, StartProof] = {}
+    for bid, p in proofs.items():
+        if (h := p.hold) is not None:
+            h = replace(h, expected=clean(h.expected), found=clean(h.found))
+            p = replace(p, hold=replace(h, recovery=clean(h.recovery)))
+        out[bid] = p
+    return out
 
 
 def pass_proofs(

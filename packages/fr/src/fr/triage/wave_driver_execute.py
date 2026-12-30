@@ -472,6 +472,7 @@ class ExecuteMixin(DriverState):
             # A different repo's post-merge restart sweeps the entire runner.
             if refused := facts.release_refusals():
                 exclude.extend(refused_handles(snap, refused))
+            exclude.extend(self._kept_sessions(snap))  # prerequisite-ancestry R14
         except Exception as exc:  # noqa: BLE001 - an unread state restarts nothing
             self._report_once(f"restart-state\0{exc}", f"no session restarted this pass: {exc}")
             return

@@ -61,6 +61,13 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import Batch, DispatchEvent, Facts, Judgements
+from fr.triage.prerequisites import (
+    StartProof,
+    adopt_proof,
+    ensure_start,
+    hold_text,
+    record_landings,
+)
 from fr.triage.session_tabs import show_batch
 from fr.triage.timestamps import parse_aware
 
@@ -275,6 +282,7 @@ def adopt_batch(
         ports.fail(str(exc))
     if remote_new and pending_local:
         ports.fail(f"branch {new} is already on origin and is not this adoption's: refusing")
+    proof = _proven(ports, batch, judgements, facts, checkout, owner_repo, client, at=worktree)
     allowed = allowed_authors(owner_repo, facts)
     try:
         old_open = _open_prs(client, owner_repo, old) if old != new else []
@@ -407,6 +415,8 @@ def adopt_batch(
     steps: list[tuple[str, Callable[[], object]]] = []
     if renames:
         steps.append((f"rename {old} to {new}", _rename))
+    if proof is not None and proof.landings:  # R14: on the batch's branch, after the rename
+        steps.append((f"record {new}'s landings", lambda: ensure_start(proof, checkout)))
     if publish:
         steps.append((f"publish {new}", lambda: checkout.publish_branch(new)))
     if old_pr is not None:
@@ -433,6 +443,27 @@ def adopt_batch(
         ports, steps, batch=batch, tab=tab, old=old, checkout_path=checkout_path, hold=hold
     )
     ports.say(f"adopted tab {tab} as batch {batch.id} on {new}")
+
+
+def _proven(
+    ports: DriverPorts,
+    batch: Batch,
+    judgements: Judgements,
+    facts: Facts,
+    checkout: Checkout,
+    owner_repo: str,
+    client: GhClient,
+    *,
+    at: Path | None,
+) -> StartProof | None:
+    """A batch with prerequisites is adopted only with the proof of a dispatch (2026-12-batch-
+    prerequisite-ancestry R14), read before the first write; a hold refuses, nothing written."""
+    proof = adopt_proof(
+        batch, judgements.batches, facts, checkout, owner_repo, client.pr_view, at=at
+    )
+    if proof is not None and proof.hold is not None:
+        ports.fail(f"batch {batch.id!r} cannot be adopted: {hold_text(proof.hold)}")
+    return proof
 
 
 def _adopt_event(
@@ -725,6 +756,7 @@ def _adopt_from_default(
     except TriageError as exc:
         ports.fail(str(exc))
     where = reuse or workspace_path(root, new)
+    proof = _proven(ports, batch, judgements, facts, checkout, owner_repo, client, at=None)
 
     # 2. The version and the event (step 5), then the plan.
     reserved, _floor, event, after = _adopt_event(
@@ -758,6 +790,8 @@ def _adopt_from_default(
             ports.say(warning)
 
     steps: list[tuple[str, Callable[[], object]]] = [(f"enter workspace {where}", _enter)]
+    if proof is not None and proof.landings:  # R14: recorded before `up` enters it
+        steps.insert(0, (f"record {new}'s landings", lambda: record_landings(proof, checkout)))
     if session.session:
         steps.append((f"bind session {session.session}", _bind))
     steps += _adopt_tail_steps(

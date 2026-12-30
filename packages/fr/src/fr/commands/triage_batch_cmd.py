@@ -201,6 +201,7 @@ from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
 from fr.triage.placement_gate import refuse_checkout
 from fr.triage.plan_overlap import cwd_plans
+from fr.triage.prerequisites import continuing
 from fr.triage.privacy import VisibilityUnreadable, guard_write
 from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_record import queue_writer  # noqa: F401  (a driver port)
@@ -1146,6 +1147,8 @@ def _replacement_transaction(
     refuse_workflow_release(command_ports(), facts, repo)
     checkout = _open_checkout(checkout_path, repo)
     refuse_checkout(repo, checkout.path, _fail)  # p4-r11: R30, before a session
+    if why := continuing(checkout.main_worktree(), original.branch):  # prerequisite-ancestry R14
+        _fail(f"replacement refused: {why}")
     dispatch_index = batch.events.index(original)
     audits = [e for e in batch.events[dispatch_index + 1 :] if isinstance(e, ReplacementEvent)]
     latest = audits[-1] if audits else None

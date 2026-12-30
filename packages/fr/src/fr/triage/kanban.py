@@ -65,6 +65,7 @@ from fr.triage.model import (
     QueueRecord,
     RedHandbackEvent,
 )
+from fr.triage.prerequisites import landing_hold
 from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
 from fr.triage.views import (
@@ -587,6 +588,8 @@ def action_phrase(action: Action) -> str:
     if action.kind == "held" and action.detail == AWAITING_LIVE_HOLD:
         return "held: its members await a live walk"
     if action.kind == "held" and "requires a merge queue" in action.detail:
+        return f"held: {action.detail}"
+    if action.kind == "held" and landing_hold(action.detail):  # prerequisite-ancestry R12
         return f"held: {action.detail}"
     if action.kind == "warn" and action.detail.startswith(ARCHIVE_WAIT):
         return action.detail  # an archive PR's waiting line, never "CI failing" (R9)

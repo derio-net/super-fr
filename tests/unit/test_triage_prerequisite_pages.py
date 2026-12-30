@@ -1,0 +1,111 @@
+"""What the pages show of a held dependent (spec 2026-12-batch-prerequisite-ancestry R12).
+
+`read_board` proves through its own clients and clones, with no fetch and no write, and
+`BoardReads` carries the answers: the Kanban card's hint and `next_up` name the prerequisite,
+its landing, what was found and the recovery. With no reads, or a repository it has no clone of,
+a batch with prerequisites reads as not checked, and is never next. Text from the forge or git
+is cleaned. Throwaway repositories and a fake forge only.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from fr.triage.board_reads import read_board
+from fr.triage.kanban import build_board
+from fr.triage.model import Judgements
+from fr.triage.prerequisites import NOT_CHECKED
+from fr.triage.views import next_up
+
+from tests.unit.fakes import FakeGhClient
+from tests.unit.test_triage_prerequisite_pass import REPO, _world
+from tests.unit.test_triage_prerequisites import Origin, git, origin
+from tests.unit.test_triage_prerequisites import _hermetic as _hermetic  # an autouse fixture
+
+
+def _client(landing: str) -> FakeGhClient:
+    client = FakeGhClient()
+    client.add_pr(REPO, 10, state="MERGED", merge_commit=landing, head_ref="feat/batch-pre")
+    return client
+
+
+def _state(o: Origin) -> tuple[str, str]:
+    """Every ref and the configuration of the clone: what a read must leave as it was."""
+    refs = git(o.clone, "for-each-ref", "--format=%(refname) %(objectname)")
+    return refs, git(o.clone, "config", "--local", "--list")
+
+
+def _reads(o: Origin, client: Any, judgements: Judgements, facts: Any) -> Any:
+    return read_board(facts, judgements, lambda repo: client, lambda repo: o.clone)
+
+
+def _card(board: Any, bid: str) -> Any:
+    return next(c for col in board.columns for c in col.cards if c.batch.id == bid)
+
+
+def test_read_board_proves_with_no_fetch_and_no_write(tmp_path: Path) -> None:
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")  # on origin; the clone has not fetched it
+    facts, judgements = _world()
+    before = _state(o)
+    reads = _reads(o, _client(landing), judgements, facts)
+    assert _state(o) == before
+    hold = reads.proofs["dep"].hold
+    assert hold is not None and hold.kind == "not-landed" and hold.prerequisite == "pre"
+    assert landing in hold.expected and hold.found == "it is not in the clone"
+    git(o.clone, "fetch", "-q", "origin")  # the driver's fetch, not the board's
+    assert _reads(o, _client(landing), judgements, facts).proofs["dep"].hold is None
+
+
+def test_next_up_and_the_card_name_the_hold_and_its_recovery(tmp_path: Path) -> None:
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    facts, judgements = _world()
+    reads = _reads(o, _client(landing), judgements, facts)
+    [row] = [r for r in next_up(facts, judgements, reads=reads) if r.ref == "dep"]
+    assert row.waiting
+    assert row.reason.startswith("prerequisite pre is not proven (not-landed): expected")
+    assert landing in row.reason and "To recover: the next pass checks again" in row.reason
+    card = _card(build_board(facts, judgements, {}, reads=reads), "dep")
+    assert card.hint == f"held: {row.reason}"
+
+
+def test_with_no_reads_or_no_clone_it_is_not_checked_and_never_next(tmp_path: Path) -> None:
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    facts, judgements = _world()
+    [row] = [r for r in next_up(facts, judgements) if r.ref == "dep"]
+    assert (row.reason, row.waiting) == (NOT_CHECKED, True)
+    reads = read_board(facts, judgements, lambda repo: _client(landing), lambda repo: None)
+    assert "dep" not in reads.proofs
+    [row] = [r for r in next_up(facts, judgements, reads=reads) if r.ref == "dep"]
+    assert row.reason == NOT_CHECKED
+    assert _card(build_board(facts, judgements, {}, reads=reads), "dep").hint == (
+        f"held: {NOT_CHECKED}"
+    )
+    proven = _reads(o, _client(landing), judgements, facts)
+    assert "dep" in {r.ref for r in next_up(facts, judgements, reads=proven) if not r.waiting}
+
+
+def test_forge_and_git_text_is_cleaned(tmp_path: Path) -> None:
+    o = origin(tmp_path)
+    facts, judgements = _world()
+
+    class Hostile(FakeGhClient):
+        def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+            raise RuntimeError("HTTP 502 \x1b[31mred\u202e")
+
+    reads = _reads(o, Hostile(), judgements, facts)
+    hold = reads.proofs["dep"].hold
+    assert hold is not None and hold.kind == "landing-unread"
+    assert "\x1b" not in hold.found and "\u202e" not in hold.found
+    assert "\\x1b" in hold.found and "\\u202e" in hold.found
+    assert (
+        subprocess.run(
+            ["git", "-C", str(o.clone), "status", "--porcelain"], capture_output=True, text=True
+        ).stdout
+        == ""
+    )

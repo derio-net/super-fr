@@ -307,6 +307,10 @@ class DriverState(Protocol):
 
     def _landing_view(self, facts: Facts) -> Callable[[str, int], Mapping[str, Any]]: ...
 
+    def _continuing(self, repo: str, branch: str) -> str | None: ...
+
+    def _kept_sessions(self, snap: Snapshot) -> list[str]: ...
+
     def _proofs(
         self, facts: Facts, batches: Sequence[Batch], chosen: Sequence[Batch],
         stages: Mapping[str, str], labels: Mapping[str, tuple[str, ...] | None],

@@ -105,6 +105,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     Severity,
 )
+from fr.triage.prerequisites import pass_gate
 from fr.triage.queue_exec import queue_config
 from fr.triage.queue_reports import QUEUE_REPORT_KEY
 from fr.triage.readiness import (
@@ -310,6 +311,7 @@ def drive_snapshot(
         queue_pending=pending,
         queue_removed=removed,
         refused_builds=reads.refused_builds if reads is not None else {},
+        proofs=reads.proofs if reads is not None else {},  # none read: "not checked here"
     )
 
 
@@ -836,12 +838,17 @@ def batch_tier(keys: Sequence[str], issues: Mapping[str, Judgement]) -> int | No
 
 
 def next_up(
-    facts: Facts, judgements: Judgements, *, max_inflight: int = DEFAULT_MAX_INFLIGHT
+    facts: Facts,
+    judgements: Judgements,
+    *,
+    max_inflight: int = DEFAULT_MAX_INFLIGHT,
+    reads: BoardReads | None = None,
 ) -> list[NextRow]:
     """What would start next, in the driver's order: the batches its plan dispatches,
     then the proposed batches it would hold (and why), then the ranked features that
-    still have open issues."""
-    snap = drive_snapshot(facts, judgements, max_inflight=max_inflight)
+    still have open issues. *reads* carry the landings' proofs (prerequisite-ancestry R12):
+    without them a batch with prerequisites reads as not checked, never next."""
+    snap = drive_snapshot(facts, judgements, max_inflight=max_inflight, reads=reads)
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     issues = judgements.issues
@@ -895,6 +902,8 @@ def next_up(
                 w for d in unmerged if (w := dependency_why(snap.stages.get(d), labels.get(d, ())))
             ]
             reason = f"waits for {', '.join(unmerged)} to merge" + "".join(f" ({w})" for w in owed)
+        elif (gate := pass_gate(b, snap)) is not None:  # its landings, not the cap
+            reason = gate[1]
         else:
             reason = f"the in-flight cap holds it ({in_flight} of {max_inflight} in flight)"
         rows.append(row(b, reason, True))

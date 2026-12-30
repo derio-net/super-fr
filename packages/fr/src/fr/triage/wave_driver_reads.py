@@ -28,7 +28,6 @@ from fr.triage.batch import (
     BatchStage,
     allowed_authors,
     batch_branch,
-    batch_repo,
     batch_workflow,
     distrust,
     last_dispatch,
@@ -62,7 +61,7 @@ from fr.triage.model import (
     Launch,
     PullRequest,
 )
-from fr.triage.prerequisites import REMOTE_RUNNERS, StartProof, pass_proofs
+from fr.triage.prerequisites import StartProof, pass_proofs, runs_here
 from fr.triage.runview import view_of
 from fr.triage.session_tabs import batch_sessions
 from fr.triage.wave_driver_ports import DriverState
@@ -238,12 +237,9 @@ class ReadsMixin(DriverState):
 
         def local(batch: Batch) -> bool:
             try:
-                to = self.adapter.runner_for(batch)
+                return runs_here(batch, facts, self.adapter.runner_for(batch))
             except TriageError:
                 return True  # refused: never dispatched by this driver, `refused` holds it
-            config = facts.config_for(batch_repo(batch, facts) or "")
-            named = to or batch.launch.runner or config.defaults.launch.runner
-            return named not in REMOTE_RUNNERS
 
         return pass_proofs(
             chosen, batches, facts, stages=stages, labels=labels, lifecycle=lifecycle,
