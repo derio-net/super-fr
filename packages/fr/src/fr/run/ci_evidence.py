@@ -11,21 +11,35 @@ What a green gate proves is narrower than a local log: a `pull_request`
 workflow tests the synthetic merge of the head into the base, so the witness
 names both shas. `;tree=` is HEAD's code tree, which is what `tests: reuse`
 reads (`fr.run.evidence.suite.latest_tests_witness`).
+
+Two rules bind a schema-2 proof to its base (spec 2026-12-batch-queue-delivery-evidence).
+The current-base rule: the base CI tested is the target's tip now (`proof_base`). The queue
+rule, for a batch branch whose repo's forge enforces the merge queue's proof
+(`fr.queue_enforcement`, asked once per `verify_ci`): the base CI tested is read from the
+merge commit it tested (`_tested_merge`) and must still be in the target's history
+(`queue_base`); the queue proves the combination that lands. Its witness says
+`;landing=queue` (`fr.run.witness`), and a recheck follows the rule the witness recorded.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
 
 from fr.checkstate import is_superseded
 from fr.config.space import ConfigSpace, config_space, rel
 from fr.git import GitUnavailableError, git_answer
+from fr.run.witness import Witness, parse_witness
+
+if TYPE_CHECKING:
+    from fr.triage.model import QueueBlock
 
 CI_PENDING_EXIT = 75
 """`fr run resolve`'s exit while a gate check has not finished (EX_TEMPFAIL):
@@ -74,6 +88,24 @@ class CiPending(Exception):  # noqa: N818 — the name the plan (P2.T2) fixes
         self.sha = sha
         more = f" ({detail})" if detail else ""
         super().__init__(f"CI has not finished for {sha}{more}; resolve again when it does")
+
+
+class EnforcementUnread(CiPending):
+    """Whether the forge enforces the merge queue could not be read now (spec
+    2026-12-batch-queue-delivery-evidence R1): pending like a running gate (exit
+    `CI_PENDING_EXIT`, nothing recorded), never the current-base rule, which would send a
+    worker to merge its target over a failed read."""
+
+    def __init__(self, detail: str) -> None:
+        self.sha = ""
+        Exception.__init__(self, f"cannot tell now whether the merge queue is enforced: {detail}")
+
+
+TESTED_MERGE_TITLE = "fr-tested-merge"
+"""The title of the notice a gate check's job prints, naming the merge commit its run tested
+(`scripts/ci_lane.py record`; R3, R11)."""
+
+_FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
 def _git(repo_root: Path, *args: str) -> str:
@@ -762,13 +794,14 @@ def _failed_deferral(repo_root: Path, checks: list[dict[str, Any]]) -> str:
     return f": {deferral_failed_line(label, run)}, then resolve again."
 
 
-def proof_base(root: Path, expected: str, *, actual: str | None = None) -> str:
-    """Bind schema-2 proof to the base whose gates we read. Never accept a stale fetch."""
+def _proof_target(root: Path, expected: str, actual: str | None) -> tuple[str, str] | None:
+    """`(remote, target branch)` a schema-2 proof is bound to, after the remote and
+    target-name checks; None for a checkout with no remote and no PR (`local`)."""
     from fr.git import GitRefusal, remote_default_ref, remote_name
 
     remote = remote_name(root)
     if remote is None and actual is None:
-        return "local"
+        return None
     if isinstance(remote, GitRefusal):
         raise CiEvidenceRefused(remote.reason)
     if not remote or (actual is not None and remote != "origin"):
@@ -780,6 +813,163 @@ def proof_base(root: Path, expected: str, *, actual: str | None = None) -> str:
         expected = ref.removeprefix(f"{remote}/")
     if actual is not None and actual != expected:
         raise CiEvidenceRefused(f"PR base {actual!r} is not the run's base {expected!r}")
+    return remote, expected
+
+
+def queue_base(root: Path, expected: str, *, actual: str | None = None) -> str:
+    """The target's tip under the queue rule (R2): `proof_base`'s remote and target-name
+    checks, then the tip fetched now, where `proof_base` refuses a stale fetch. It is only
+    what the tested base must lead to: never compared for equality, never written to a
+    witness."""
+    target = _proof_target(root, expected, actual)
+    if target is None:
+        raise CiEvidenceRefused("cannot verify the product base against origin")
+    remote, expected = target
+    ref = f"refs/remotes/{remote}/{expected}"
+    _git(root, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{expected}:{ref}")
+    return _git(root, "rev-parse", "--verify", ref).strip()
+
+
+def base_stands(root: Path, recorded: Witness, live: str) -> str | None:
+    """Why *recorded*'s base no longer stands against the target's tip *live*, None when it
+    does, under the rule the witness recorded (§C). The current-base rule: it is *live*.
+    The queue rule: it is the base that was tested (the recorded merge commit's first parent;
+    for a log, the newest target commit HEAD contains) and still in the target's history."""
+    if not recorded.queue:
+        return None if recorded.base == live else f"base changed: {recorded.base} -> {live}"
+    base = recorded.base or ""
+    if recorded.kind == "ci":
+        _, parents = _commit_of(root, recorded.merge)
+        if parents[:1] != [base]:
+            return f"base {base[:12]} is not the first parent of its merge {recorded.merge[:12]}"
+    elif (newest := _merge_base(root, "HEAD", live)) != base:
+        return (
+            f"base changed: {base[:12]} is not the newest target commit HEAD holds ({newest[:12]})"
+        )
+    if not _is_ancestor(root, base, live):
+        return f"base {base[:12]} is no longer in the target's history at {live[:12]}"
+    return None
+
+
+def _merge_base(root: Path, a: str, b: str) -> str:
+    return _git(root, "merge-base", a, b).strip()
+
+
+def _is_ancestor(root: Path, a: str, b: str) -> bool:
+    try:
+        return git_answer(root, "merge-base", "--is-ancestor", a, b).returncode == 0
+    except GitUnavailableError as e:
+        raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
+
+
+def _commit_of(root: Path, sha: str) -> tuple[datetime | None, list[str]]:
+    """`(committer date, parents)` of commit *sha*, fetched by sha from origin when this clone
+    lacks it (GitHub serves any commit of the repository by sha). One that cannot be fetched
+    is refused."""
+    from fr.triage.timestamps import parse_aware
+
+    try:
+        held = git_answer(root, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
+        if not held:
+            fetched = git_answer(root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                                 "origin", sha)  # fmt: skip
+            if fetched.returncode != 0:
+                raise CiEvidenceRefused(
+                    f"tests: ci — the merge commit {sha[:12]} cannot be fetched from origin: "
+                    f"{fetched.stderr.strip() or fetched.returncode}"
+                )
+    except GitUnavailableError as e:
+        raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
+    date, *parents = _git(root, "show", "-s", "--format=%cI %P", sha).split()
+    return parse_aware(date), parents
+
+
+def queue_rule(
+    root: Path,
+    client: Any,
+    repo: str,
+    branch: str,
+    base: str,
+    gates_of: Callable[[], Sequence[str]],
+) -> str | None:
+    """None when queue-verified delivery applies to *branch*'s PR onto *base* (R1), else why
+    not: "" for a branch that is not a batch branch, for which nothing is read; otherwise
+    the fact, read in order: the branch, the `queue:` block at the reviewed tip of the
+    configuration space, then the forge (the gate set *gates_of* gives, its rules). A read
+    that failed for now raises `EnforcementUnread`."""
+    from fr.ghclient import HostRefusedError
+    from fr.hostclient import FORGE_ERRORS
+    from fr.queue_enforcement import configuration_refusal, unenforced
+    from fr.settle.managed import is_batch_branch
+
+    if not is_batch_branch(branch):
+        return ""
+    found = _queue_config(root, client)
+    if isinstance(found, str):
+        return found
+    block, versioned = found
+    default = _live_default(root)
+    if (why := configuration_refusal(base, block, versioned, default)) is not None:
+        return why
+    try:
+        return unenforced(client, repo, base, block, versioned, gates_of(), default)
+    except HostRefusedError:
+        raise
+    except FORGE_ERRORS as e:
+        stderr = str(getattr(e, "stderr", "") or "")
+        raise EnforcementUnread(" ".join(f"a forge read failed: {e} {stderr}".split())) from e
+
+
+def _queue_config(root: Path, client: Any) -> tuple[QueueBlock | None, bool] | str:
+    """`(queue block, versioned)` of `.fr/triage.yaml` at its configuration space's reviewed
+    tip, or why it cannot be trusted or read (a reason: the current-base rule stays). A
+    protection read or a fetch of the tip that failed is `EnforcementUnread`."""
+    from fr.config import protection
+    from fr.settings import SettingsError
+    from fr.triage.model import parse_triage_config
+
+    triage = rel("triage")
+    try:
+        text = protection.read_checked(
+            config_space(root), client, "triage", "trust the merge queue to prove the landing"
+        )
+    except (protection.ProtectionReadError, protection.UncheckedTipError) as e:
+        raise EnforcementUnread(str(e)) from e
+    except SettingsError as e:
+        return f"{triage} cannot be trusted: {e}"
+    if text is None:
+        return f"no {triage} on the default branch"
+    try:
+        config, _ = parse_triage_config(yaml.safe_load(text) or {})
+    except (yaml.YAMLError, ValueError) as e:
+        return f"{triage} cannot be read: {str(e).splitlines()[0]}"
+    return config.queue, config.version is not None
+
+
+def _live_default(root: Path) -> str:
+    """origin's default branch as origin says it now ("" when it names none). A git read
+    that failed is `EnforcementUnread`."""
+    try:
+        res = git_answer(root, "ls-remote", "--symref", "origin", "HEAD")
+    except GitUnavailableError as e:
+        raise EnforcementUnread(f"git could not ask origin for its default branch: {e}") from e
+    if res.returncode != 0:
+        raise EnforcementUnread(
+            f"`git ls-remote --symref origin HEAD` failed: {res.stderr.strip() or res.returncode}"
+        )
+    for line in res.stdout.splitlines():
+        ref, _, name = line.partition("\t")
+        if name == "HEAD" and ref.startswith("ref: refs/heads/"):
+            return ref.removeprefix("ref: refs/heads/")
+    return ""
+
+
+def proof_base(root: Path, expected: str, *, actual: str | None = None) -> str:
+    """Bind schema-2 proof to the base whose gates we read. Never accept a stale fetch."""
+    target = _proof_target(root, expected, actual)
+    if target is None:
+        return "local"
+    remote, expected = target
     fetched = _git(root, "rev-parse", "--verify", f"refs/remotes/{remote}/{expected}").strip()
     live = _git(root, "ls-remote", remote, f"refs/heads/{expected}").split()
     if not live or live[0] != fetched:
@@ -790,9 +980,19 @@ def proof_base(root: Path, expected: str, *, actual: str | None = None) -> str:
 
 
 def delivery_pr(
-    root: Path, client: Any, expected: str, branch: str, *, recovery: bool = False
+    root: Path,
+    client: Any,
+    expected: str,
+    branch: str,
+    *,
+    recovery: bool = False,
+    witness: str | None = None,
 ) -> dict[str, Any]:
-    """The actual pushed PR and its body, independently of CI and conflict policy."""
+    """The actual pushed PR and its body, independently of CI and conflict policy. Its base
+    is checked by the rule of *witness*, the `tests` evidence just verified (or, in recovery,
+    the recorded one `proof_recovery` verifies): `queue_base` for one relying on the queue,
+    else `proof_base`. No enforcement read: a failed one cannot surface here as a PR that
+    could not be read (§C)."""
     from fr._hosts import origin_slug
     from fr.ghclient import open_pr_identity
 
@@ -803,7 +1003,9 @@ def delivery_pr(
     found = open_pr_identity(client, repo, branch)
     if not found or found.get("head_oid") != head:
         raise CiEvidenceRefused(f"no open PR with the pushed head {branch}@{head}")
-    proof_base(root, expected, actual=found.get("base_ref") or "")
+    parsed = parse_witness(witness) if witness else None
+    bind = queue_base if parsed is not None and parsed.queue else proof_base
+    bind(root, expected, actual=found.get("base_ref") or "")
     return found
 
 
@@ -849,6 +1051,125 @@ def _gate_proof(
     return f"{merge}.{digest((number, sorted(runs)))}"
 
 
+def _tested_merge(
+    root: Path,
+    client: Any,
+    repo: str,
+    number: int,
+    head: str,
+    base: str,
+    live: str,
+    by_gate: dict[str, list[dict[str, Any]]],
+    recorded: str = "",
+) -> tuple[str, str, str]:
+    """`(merge commit, tested base, gate-run digest)` under the queue rule (R2, R3, R5).
+
+    Each gate run's merge commit is its `fr-tested-merge` notice; without one, the merge
+    commit *recorded* for this return, then the live merge ref, each only when the run was
+    created at or after that commit was written. Every gate must name the same one, whose
+    parents are exactly the tested base and *head*, and the tested base must be in the
+    target's history at *live*. A notice that is malformed or repeated, or a commit that
+    fails this, is refused, never skipped."""
+    from fr.run.ticket_inputs import digest
+
+    merges: dict[str, list[str]] = {}
+    runs = []
+    live_ref: str | None = None
+    for name, results in by_gate.items():
+        for result in results:
+            merge = _notice_of(client, repo, name, result)
+            if merge is not None:
+                created, _ = _commit_of(root, merge)
+                if not result.get("run_attempt") or not _made_after(result, created, number, base):
+                    raise CiEvidenceRefused(
+                        f"tests: ci — {name}'s run is not PR #{number}'s against {base} made "
+                        f"after its merge commit {merge[:12]} was written"
+                    )
+            else:
+                if live_ref is None:
+                    listing = _git(root, "ls-remote", "origin", f"refs/pull/{number}/merge").split()
+                    live_ref = listing[0] if listing else ""
+                known = (c for c in (recorded, live_ref) if c)
+                merge = next(
+                    (c for c in known if _ran_on(root, c, head, result, number, base)), None
+                )
+                if merge is None:
+                    raise CiEvidenceRefused(
+                        f"tests: ci — {name}'s run carries no {TESTED_MERGE_TITLE} notice, and PR "
+                        f"#{number}'s merge ref was written after it ran, so the base it tested "
+                        "cannot be told; print the notice from the gate's job "
+                        "(docs/reference/workflow-shapes.md), or re-run CI"
+                    )
+            merges.setdefault(merge, []).append(name)
+            runs.append((name, result["run_id"], result["run_attempt"]))
+    if len(merges) != 1:
+        named = "; ".join(f"{', '.join(n)}: {m[:12]}" for m, n in merges.items())
+        raise CiEvidenceRefused(
+            f"tests: ci — the gate checks name different merge commits ({named})"
+        )
+    (merge,) = merges
+    _, parents = _commit_of(root, merge)
+    if len(parents) != 2 or parents[1] != head:
+        raise CiEvidenceRefused(
+            f"tests: ci — the merge commit {merge[:12]} has parents "
+            f"{', '.join(p[:12] for p in parents) or 'none'}, not a base and the head {head[:12]}"
+        )
+    tested = parents[0]
+    if not _is_ancestor(root, tested, live):
+        raise CiEvidenceRefused(
+            f"tests: ci — the tested base {tested[:12]} is not in {base}'s history at {live[:12]}: "
+            "the target was rewritten, or the merge is not onto it"
+        )
+    return merge, tested, digest((number, sorted(runs)))
+
+
+def _notice_of(client: Any, repo: str, name: str, result: dict[str, Any]) -> str | None:
+    """The merge commit gate *name*'s check run names in its one `fr-tested-merge` notice,
+    None when it carries none (or is a commit status, which has no check run)."""
+    check_run = result.get("check_run_id")
+    if not isinstance(check_run, int) or isinstance(check_run, bool) or check_run <= 0:
+        return None
+    notes = [
+        a.get("message")
+        for a in client.check_annotations(repo, check_run)
+        if isinstance(a, dict)
+        and a.get("annotation_level") == "notice"
+        and a.get("title") == TESTED_MERGE_TITLE
+    ]
+    if not notes:
+        return None
+    if len(notes) > 1:
+        raise CiEvidenceRefused(
+            f"tests: ci — {name}'s check run carries {len(notes)} {TESTED_MERGE_TITLE} notices; "
+            "its job prints one, naming the merge commit it tested"
+        )
+    if not isinstance(notes[0], str) or not _FULL_SHA.fullmatch(notes[0]):
+        raise CiEvidenceRefused(
+            f"tests: ci — {name}'s {TESTED_MERGE_TITLE} notice is malformed ({notes[0]!r}): it "
+            "is the full sha of the merge commit its run tested"
+        )
+    return notes[0]
+
+
+def _made_after(result: dict[str, Any], created: datetime | None, number: int, base: str) -> bool:
+    from fr.triage.queue_trust import _ran_on_the_parent
+
+    return created is not None and _ran_on_the_parent(result, created, number, base)
+
+
+def _ran_on(
+    root: Path, merge: str, head: str, result: dict[str, Any], number: int, base: str
+) -> bool:
+    """Whether *merge* merges *head* and *result*'s run was made for it: after it was written."""
+    created, parents = _commit_of(root, merge)
+    return (
+        len(parents) == 2
+        and parents[1] == head
+        and bool(result.get("run_attempt"))
+        and _made_after(result, created, number, base)
+    )
+
+
 def _confirmed_proof(
     root: Path,
     client: Any,
@@ -860,17 +1181,18 @@ def _confirmed_proof(
     pinned: str,
 ) -> None:
     """A lost acknowledgement put the receipt on the PR already. Its own gates
-    passed, but the committed proof on its parent must still stand as issued."""
+    passed, but the committed proof on its parent must still stand as issued, its base by
+    the rule it recorded (`base_stands`)."""
     from fr.run.code_tree import code_tree
     from fr.run.ticket_inputs import digest
 
-    tested, _, rest = original.removeprefix("ci:").partition("+")
-    base, _, identity = rest.partition(";proof=")
-    expected = identity.partition(";tree=")[0].partition(".")[2]
-    if not expected:
+    recorded = parse_witness(original)
+    expected = recorded.digest if recorded is not None and recorded.kind == "ci" else ""
+    if recorded is None or not expected:
         raise CiEvidenceRefused("the returned CI proof names no gate runs")
-    if base != pinned:
-        raise CiEvidenceRefused(f"the returned CI proof's base changed: {base} -> {pinned}")
+    tested = recorded.tested
+    if (why := base_stands(root, recorded, pinned)) is not None:
+        raise CiEvidenceRefused(f"the returned CI proof's {why}")
     parent = _git(root, "rev-parse", "HEAD^").strip()
     if tested != parent:
         raise CiEvidenceRefused(
@@ -934,12 +1256,40 @@ def verify_ci(
     pr, checks_page, base = _open_pr(
         client, repo, branch, head=head if expected_base is not None else None
     )
-    pinned = (
-        proof_base(repo_root, expected_base, actual=base) if expected_base is not None else None
-    )
-    if recovery and (recorded := recovery.partition("+")[2].partition(";")[0]) != pinned:
-        raise CiEvidenceRefused(f"the returned CI proof's base changed: {recorded} -> {pinned}")
-    gates = _gate_names(repo_root, client, repo, base)
+    gates: list[str] = []
+
+    def gate_set() -> list[str]:
+        if not gates:
+            gates.extend(_gate_names(repo_root, client, repo, base))
+        return gates
+
+    recorded = parse_witness(recovery) if recovery else None
+    if recovery and (recorded is None or recorded.kind != "ci"):
+        raise CiEvidenceRefused("the returned CI proof is malformed")
+    queue, why = False, ""
+    if expected_base is not None and (recorded is None or recorded.queue):
+        # R1, asked once; a recorded proof is rechecked by the rule it recorded (R9)
+        unproven = queue_rule(repo_root, client, repo, branch, base, gate_set)
+        if recorded is not None and unproven is not None:
+            raise CiEvidenceRefused(
+                "the returned CI proof relies on the merge queue, and "
+                + (unproven or f"{branch} is not a batch branch")
+            )
+        queue, why = unproven is None, unproven or ""
+    pinned: str | None = None
+    if expected_base is not None and queue:
+        pinned = queue_base(repo_root, expected_base, actual=base)
+    elif expected_base is not None:
+        try:
+            pinned = proof_base(repo_root, expected_base, actual=base)
+        except CiEvidenceRefused as e:
+            if not why:
+                raise
+            raise CiEvidenceRefused(f"{e} (queue-verified delivery does not apply: {why})") from e
+    if recorded is not None and pinned is not None:
+        if (stands := base_stands(repo_root, recorded, pinned)) is not None:
+            raise CiEvidenceRefused(f"the returned CI proof's {stands}")
+    gate_set()
     ci_sha, checks, walked, ci_running = _ci_sha(
         repo_root, client, repo, gates, head, bound=pinned is not None
     )
@@ -1080,6 +1430,7 @@ def verify_ci(
             "CI finished without reporting them."
         )
     proof = ""
+    tested = ""
     if pinned is not None:
         for name, results in by_gate.items():
             for result in results:
@@ -1092,20 +1443,28 @@ def verify_ci(
                     or result.get("run_conclusion") != "success"
                 ):
                     raise CiEvidenceRefused(f"tests: ci — {name} has no successful workflow")
-        proof = ";proof=" + _gate_proof(repo_root, pr, head, base, pinned, by_gate)
+        if queue:
+            merge, tested, runs = _tested_merge(
+                repo_root, client, repo, pr, head, base, pinned, by_gate,
+                recorded.merge if recorded is not None else "",
+            )  # fmt: skip
+            proof = f"{merge}.{runs}"
+        else:
+            proof = _gate_proof(repo_root, pr, head, base, pinned, by_gate)
         if _check_pushed(repo_root, recovery=recovery is not None) != (branch, head):
             raise CiEvidenceRefused("tests: ci — product head changed while reading checks")
-        if proof_base(repo_root, expected_base or "", actual=base) != pinned:
+        if not queue and proof_base(repo_root, expected_base or "", actual=base) != pinned:
             raise CiEvidenceRefused("tests: ci — base changed while reading checks")
     base_sha = next((c.get("base_sha") for g in gates for c in by_gate[g] if c.get("base_sha")), "")
     try:
         tree = code_tree(repo_root)
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
-    if recovery and pinned and not recovery.startswith(f"ci:{ci_sha}+"):
+    if recovery and recorded is not None and pinned and recorded.tested != ci_sha:
         try:
             _confirmed_proof(repo_root, client, repo, pr, gates, recovery, head, pinned)
         except GitUnavailableError as exc:
             raise CiEvidenceRefused(f"cannot compare the published product tree: {exc}") from exc
         return recovery
-    return f"ci:{ci_sha}+{base_sha or UNKNOWN_BASE}{proof};tree={tree}"
+    named = tested if queue else base_sha or UNKNOWN_BASE
+    return Witness("ci", tested=ci_sha, base=named, proof=proof, queue=queue, tree=tree).text()

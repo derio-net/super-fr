@@ -60,6 +60,15 @@ def ci_tests_witness(
             ),
             exit_code=ci_evidence.CI_PENDING_EXIT,
         )
+    except ci_evidence.EnforcementUnread as e:  # spec 2026-12-batch-queue-delivery-evidence R1
+        return Verdict(
+            None,
+            refusal=refusal(
+                f"[yellow]{key}: tests: ci — {escape(str(e))}. Nothing was recorded: "
+                "resolve again.[/yellow]"
+            ),
+            exit_code=ci_evidence.CI_PENDING_EXIT,
+        )
     except ci_evidence.CiPending as e:
         return Verdict(
             None,

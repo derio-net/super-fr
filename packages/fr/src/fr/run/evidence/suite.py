@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -28,6 +29,7 @@ from fr.run.evidence.suite_end import ends_in_exit_0, unfinished
 from fr.run.model import RunState, workflow_schema
 from fr.run.unobserved import note_unobserved, why_tests_unobservable, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Verdict
+from fr.run.witness import Witness, parse_witness
 
 
 def wrote_before(
@@ -319,7 +321,6 @@ TESTS_REUSE = "reuse"
 fresh run while the code tree it covered is unchanged (spec
 2026-09-29-fr-goal-light-path §D, R6)."""
 TREE_SEP = ";tree="
-REUSED_PREFIX = "reused:"
 TESTS_CI = "ci"
 """`tests: ci` — the forge's CI on the pushed head stands in for a local suite
 log (spec 2026-10-07-cloud-triage R22, §I; `fr.run.ci_evidence`)."""
@@ -358,9 +359,11 @@ def tests_witness(
     if not solo or not done or result.witness is None:
         return result
     try:
+        parsed = parse_witness(result.witness)
+        if parsed is None or parsed.kind != "log":
+            raise CiEvidenceRefused(f"{result.witness!r} is not a suite log's witness")
         base = proof_base(root, state.base_branch or "")
-        path, _, tree = result.witness.partition(TREE_SEP)
-        witness = f"{path};base={base}{TREE_SEP}{tree or code_tree(root)}"
+        witness = replace(parsed, base=base, tree=parsed.tree or code_tree(root)).text()
     except (GitUnavailableError, CiEvidenceRefused) as exc:
         return Verdict(
             None, refusal=refusal(f"{key}: tests: {escape(str(exc))}"), warnings=result.warnings
@@ -380,7 +383,8 @@ def latest_tests_witness(state: RunState) -> tuple[str, str] | None:
         for key, unit in (record.units or {}).items():
             seq += 1
             witness = (unit.evidence or {}).get("tests", "")
-            if TREE_SEP not in witness or witness.startswith(REUSED_PREFIX):
+            parsed = parse_witness(witness)
+            if parsed is None or parsed.tree is None or parsed.reused_from is not None:
                 continue
             # Review r2-3: only a unit that is `done` NOW vouches for its tree
             # — a failed one, or one re-dispatched since, does not.
@@ -411,9 +415,10 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
             ),
         )
     unit, witness = latest
-    recorded = witness.rpartition(TREE_SEP)[2]
-    log = witness.rpartition(TREE_SEP)[0]
-    own_log = own_log_path(repo_root, log.partition(";base=")[0])
+    parsed = parse_witness(witness)
+    assert parsed is not None and parsed.tree is not None  # `latest_tests_witness` parsed it
+    recorded = parsed.tree
+    own_log = own_log_path(repo_root, parsed.log) if parsed.kind == "log" else None
     try:
         dirty = [p for p in dirty_code_paths(repo_root) if p != own_log]
         same = code_tree(repo_root) == recorded and not dirty
@@ -444,7 +449,7 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
         from fr.run.ci_evidence import CiEvidenceRefused, proof_base
         from fr.run.evidence.ci import ci_tests_witness
 
-        if witness.startswith("ci:"):
+        if parsed.kind == "ci":
             current = ci_tests_witness(
                 key, repo_root, done=True, expected_base=state.base_branch or ""
             )
@@ -459,11 +464,11 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
             base = proof_base(repo_root, state.base_branch or "")
         except CiEvidenceRefused as exc:
             return Verdict(None, refusal=refusal(f"{key}: tests: reuse — {escape(str(exc))}"))
-        if log.rpartition(";base=")[2] != base:
+        if parsed.base != base:
             return Verdict(
                 None, refusal=refusal(f"{key}: tests: reuse — base changed; rerun the suite")
             )
-    reused = f"{REUSED_PREFIX}{unit}:{witness}"
+    reused = replace(parsed, reused_from=unit).text()
     if "tests" not in unit_evidence(state, unit).get(UNOBSERVED, "").split(","):
         return Verdict(reused)
     # Review r2-4: a reuse is no better verified than the log it reuses.
@@ -490,13 +495,13 @@ def local_stamp_witness(repo_root: Path, tests: str | None) -> tuple[str, str] |
     is no local run of the suite."""
     from fr.run.code_tree import code_tree, dirty_code_paths
 
-    if tests and ";base=" in tests and not tests.startswith(REUSED_PREFIX):
-        tests = tests.partition(";base=")[0]
-    if tests is not None and tests.startswith(REUSED_PREFIX):
-        log, sep, tree = tests.rpartition(TREE_SEP)
-        if not sep or not tree:
+    parsed = parse_witness(tests) if tests else None
+    if parsed is not None and parsed.reused_from is not None:
+        if parsed.tree is None:
             return f"tests: {tests} names no code tree"
-        return log, tree
+        return replace(parsed, tree=None).text(), parsed.tree
+    if parsed is not None and parsed.kind == "log" and parsed.base is not None:
+        tests = parsed.log
     if tests is None or not FRESH_LOG_WITNESS.match(tests):
         shown = "none" if tests is None else tests
         return (
@@ -679,6 +684,5 @@ def verify_phase_tests_log(
             ),
             warnings=tuple(warnings),
         )
-    return Verdict(
-        f"{log_witness(path, data, repo_root)}{TREE_SEP}{tree}", warnings=tuple(warnings)
-    )
+    witness = Witness("log", log=log_witness(path, data, repo_root), tree=tree)
+    return Verdict(witness.text(), warnings=tuple(warnings))

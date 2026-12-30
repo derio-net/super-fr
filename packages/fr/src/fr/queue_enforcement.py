@@ -41,7 +41,7 @@ def unenforced(
     reviewed tip has it (None: absent), *versioned* whether `.fr/triage.yaml` declares a
     `version:` block, *gates* the gate checks and *default* the repo's default branch.
     A forge read that failed for now raises the forge's error."""
-    why = _configuration(base, block, versioned, default)
+    why = configuration_refusal(base, block, versioned, default)
     if why is not None:
         return why
     from fr.gh import GhError
@@ -69,14 +69,15 @@ def unenforced(
     return None
 
 
-def _configuration(
+def configuration_refusal(
     base: str, block: QueueBlock | None, versioned: bool, default: str
 ) -> str | None:
-    """R1's configuration facts, which need no forge read."""
+    """`unenforced`'s configuration facts alone, which need no forge read: a caller asks them
+    before it reads anything else from the forge (the gate set) for `unenforced`."""
     from fr.triage.queue_exec import queue_refusal
 
     if not default or base != default:
-        return f"the PR targets {base or 'an unread branch'}, not the default branch {default or '(unread)'}"
+        return f"the PR targets {base}, not the default branch {default or '(unread)'}"
     if block is None:
         return "the repo's .fr/triage.yaml has no `queue:` block"
     if block.ci != "push":
@@ -108,9 +109,13 @@ def _counted(rules: object, base: str, gates: Sequence[str]) -> set[int] | str:
             continue
         params = rule.get("parameters")
         named = params.get("required_status_checks") if isinstance(params, dict) else None
-        strict = params.get("strict_required_status_checks_policy") if isinstance(params, dict) else None
-        if not isinstance(named, list) or not isinstance(strict, bool) or not all(
-            isinstance(c, dict) and isinstance(c.get("context"), str) for c in named
+        strict = (
+            params.get("strict_required_status_checks_policy") if isinstance(params, dict) else None
+        )
+        if (
+            not isinstance(named, list)
+            or not isinstance(strict, bool)
+            or not all(isinstance(c, dict) and isinstance(c.get("context"), str) for c in named)
         ):
             return MALFORMED_RULES
         checks.append((rule, {c["context"] for c in named}, strict))
@@ -144,8 +149,10 @@ def _ruleset(client: Any, repo: str, ruleset_id: int) -> str | None:
         return f"ruleset {ruleset_id} cannot be read with this token (HTTP 404)"
     if not isinstance(reply, dict) or not isinstance(reply.get("enforcement"), str):
         return f"the forge's answer for ruleset {ruleset_id} is malformed"
-    name = f"ruleset {ruleset_id} ({reply['name']})" if isinstance(reply.get("name"), str) else (
-        f"ruleset {ruleset_id}"
+    name = (
+        f"ruleset {ruleset_id} ({reply['name']})"
+        if isinstance(reply.get("name"), str)
+        else (f"ruleset {ruleset_id}")
     )
     if reply["enforcement"] != "active":
         return f"{name} is not active (enforcement: {reply['enforcement']})"

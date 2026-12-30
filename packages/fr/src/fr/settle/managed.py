@@ -17,6 +17,15 @@ MANAGED_SENTENCE: Final = (
 """The one sentence every driver brief carries (R5)."""
 
 
+def is_batch_branch(branch: str) -> bool:
+    """True for a batch's own head, the only driver-managed PR the queue admits by its run's
+    evidence (the queue-delivery-evidence spec, R1): narrower than `driver_managed`,
+    whose close-out, archive, export and housekeeping heads have no admission hold."""
+    from fr.triage.batch import BRANCH_PREFIX, FIX_BRANCH_PREFIX
+
+    return branch.startswith((BRANCH_PREFIX, FIX_BRANCH_PREFIX))
+
+
 def driver_managed(branch: str) -> bool:
     """True for a head only the wave driver produces: a batch branch, a collected
     close-out, a legacy per-batch archive head, a state export and a DevOps

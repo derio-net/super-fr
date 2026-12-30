@@ -146,9 +146,7 @@ def test_every_check_record_names_its_check_run() -> None:
     sha = _sha("green-head")
     records = _by_name(RealGhRestClient(run=MomentGh("green-head")).commit_checks(REPO, sha))
     runs = json.loads((CHECKS / "green-head" / "check-runs.json").read_text())["check_runs"]
-    assert records["ci-ok"]["check_run_id"] == next(
-        r["id"] for r in runs if r["name"] == "ci-ok"
-    )
+    assert records["ci-ok"]["check_run_id"] == next(r["id"] for r in runs if r["name"] == "ci-ok")
 
 
 def test_a_commit_status_names_no_check_run() -> None:
@@ -191,10 +189,19 @@ def test_the_captured_repo_proves_the_queue_enforced() -> None:
         ({"block": QueueBlock(ci="push", land="merge")}, "`queue.land: merge`"),
         ({"block": QueueBlock(ci="push", release="train")}, "refuses its configuration"),
     ],
-    ids=["other-target", "unread-default", "no-block", "ci-unset", "ci-none", "land-merge",
-         "refused"],  # fmt: skip
+    ids=[
+        "other-target",
+        "unread-default",
+        "no-block",
+        "ci-unset",
+        "ci-none",
+        "land-merge",
+        "refused",
+    ],  # fmt: skip
 )
-def test_a_configuration_fact_is_judged_before_any_forge_read(kw: dict[str, Any], fact: str) -> None:
+def test_a_configuration_fact_is_judged_before_any_forge_read(
+    kw: dict[str, Any], fact: str
+) -> None:
     client = _forge()
     why = _ask(client, **kw)
     assert why is not None and fact in why, why
@@ -219,10 +226,16 @@ def _strict(value: Any) -> Any:
 @pytest.mark.parametrize(
     ("rules", "fact"),
     [
-        (_rules_with(lambda rs: rs.append({"type": "merge_queue", "ruleset_id": 1})),
-         "forge merge queue"),
-        (_rules_with(lambda rs: rs.remove(next(r for r in rs if r["type"] == "non_fast_forward"))),
-         "force-pushes"),
+        (
+            _rules_with(lambda rs: rs.append({"type": "merge_queue", "ruleset_id": 1})),
+            "forge merge queue",
+        ),
+        (
+            _rules_with(
+                lambda rs: rs.remove(next(r for r in rs if r["type"] == "non_fast_forward"))
+            ),
+            "force-pushes",
+        ),
         (_rules_with(_strict(False)), "without the strict policy"),
         (_rules_with(_strict("true")), "malformed"),
         ({"type": "non_fast_forward"}, "malformed"),
@@ -230,8 +243,16 @@ def _strict(value: Any) -> Any:
         (_rules_with(lambda rs: rs[1].pop("ruleset_id")), "malformed"),
         (_rules_with(lambda rs: rs[2].update(parameters=None)), "malformed"),
     ],
-    ids=["merge-queue", "no-force-push-block", "not-strict", "strict-not-bool", "not-a-list",
-         "not-a-rule", "no-ruleset-id", "no-parameters"],  # fmt: skip
+    ids=[
+        "merge-queue",
+        "no-force-push-block",
+        "not-strict",
+        "strict-not-bool",
+        "not-a-list",
+        "not-a-rule",
+        "no-ruleset-id",
+        "no-parameters",
+    ],  # fmt: skip
 )
 def test_a_rules_fact_that_fails_is_named(rules: Any, fact: str) -> None:
     why = _ask(_forge(rules=rules))
@@ -262,9 +283,15 @@ def _ruleset_with(i: int, **fields: Any) -> dict[int, Any]:
     [
         (_ruleset_with(REQUIRE, enforcement="evaluate"), "is not active (enforcement: evaluate)"),
         (_ruleset_with(PROTECT, enforcement="disabled"), "is not active"),
-        (_ruleset_with(REQUIRE, bypass_actors=[{"actor_id": 5, "actor_type": "RepositoryRole",
-                                                "bypass_mode": "always"}]),  # fmt: skip
-         "lets 1 actor(s) bypass it"),
+        (
+            _ruleset_with(
+                REQUIRE,
+                bypass_actors=[
+                    {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+                ],
+            ),  # fmt: skip
+            "lets 1 actor(s) bypass it",
+        ),
         (_ruleset_with(REQUIRE, bypass_actors=None), "malformed"),
         ({PROTECT: RULESETS[PROTECT], REQUIRE: ["not", "a", "ruleset"]}, "malformed"),
         ({PROTECT: RULESETS[PROTECT]}, "HTTP 404"),
