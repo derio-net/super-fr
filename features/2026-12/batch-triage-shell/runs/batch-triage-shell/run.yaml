@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-shell
 workflow: fr-goal@2
 branch: feat/batch-triage-shell
 started: '2026-12-29T22:37:34+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -240,8 +240,8 @@ steps:
           returned: '2026-12-29T23:21:21+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-30T02:01:16+00:00'
+    state: done
+    at: '2026-12-30T02:40:44+00:00'
     members:
     - implement-phase
     - review-phase
@@ -476,7 +476,7 @@ steps:
         evidence:
           visual: triage-folds-remembered:10:896522a9aa1b,triage-overview:17:1cbf31993860
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-30T02:01:16+00:00'
           ticket:
@@ -527,7 +527,7 @@ steps:
             code_tree: 21c1981cf88340a6b1db781ed3d313be9d15a16fe2aaf3c5c5b5efb4961381a5
             changes: []
             predecessor: 31e2e8cac4269d3111f420eaf646092747440254a2d0ee6256dd6589650ecdb6
-            revision: 51c3dabdb7894d693bace44a6303748effa19b971e3a52f665bd3c74fe021844
+            revision: 243a46edccb13816d21c5c6e301eb69ee1cbd42fa28d148a4a5082dccb87e41a
             transitions:
             - predecessor: 856f02afd05f15f0afd5240de52f1b368017a7b8c852f09ec25d1b5040361d57
               event: fix-check
@@ -539,9 +539,27 @@ steps:
                 findings: p2-r1,p2-r2,p2-r3,p2-r4
                 opened: '2026-12-30T02:37:45.642386+00:00'
                 session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
+            - predecessor: 51c3dabdb7894d693bace44a6303748effa19b971e3a52f665bd3c74fe021844
+              event: fix-checked
+              results:
+                round: '1'
+                checker: Phase2Check
+                answers: p2-r1=fixed,p2-r2=fixed,p2-r3=fixed,p2-r4=fixed
+            receipt: 7bf90489e88e2cdda2c3089b971c96f95b5bd08171eac51a5e800ee6095f570d
+            results:
+              journal:plan: b05afe2040d002049cde4156491bbfe6ec93d46ba9ed982b02d74dee663b6ccc
             journaled: 37
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 57bc760c-cfdd-4320-8a4e-7e9c53daaaa1
+          returned: '2026-12-30T02:40:43+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: Phase2Review
+          visual: triage-folds-remembered:10:896522a9aa1b,triage-overview:16:469447a3deeb
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6
+          fix_checks: 1:Phase2Check:aa84b6f9108c..9f2922ca7f87
   journal-check:
     state: pending
   lens-review:

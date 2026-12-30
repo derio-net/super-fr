@@ -297,3 +297,103 @@ Older rows' test ids renamed or removed (old -> new):
 ### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
 
 browser evidence and docs: the browser pass found nothing to fix, and the docs edits are the step itself
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-30T02:40:11+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · The fr-triage SKILL.md is 123 lines, over its 120-line budget, so test_fr_triage_skill_stays_within_its_line_budget fails (phase 2)
+
+Important (in: this phase added the lines)
+
+- **Where:** `plugins/super-fr/skills/fr-triage/SKILL.md:47-54`, `tests/unit/test_triage_skill_docs.py:187`
+- **Problem:** The skill grew from 119 to 123 lines, so `test_fr_triage_skill_stays_within_its_line_budget` fails (`123 <= 120`). The executor's scoped run ended green without catching it.
+- **Fix:** Shorten or re-wrap step 4 "Render" to bring the file to 120 lines or fewer, then rerun the opencode and hermes syncs. Do not raise the budget.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-30T02:40:11+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · fr-triage SKILL.md line 107 and both mirrors still name the "Backlog row" for a blocked cloud session (phase 2)
+
+Minor (in: R17 requires the skill and its mirrors to name Overview)
+
+- **Where:** `plugins/super-fr/skills/fr-triage/SKILL.md:107`, and line 107 of both mirrors
+- **Problem:** The text still says "a blocked cloud session's Backlog row shows the text the cloud gives". That page no longer exists.
+- **Fix:** Write "Overview row" and resync.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-30T02:40:11+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · tabs() has no caller left, its docstring is stale, and the shipped tab script lost its behaviour tests (phase 2)
+
+Minor (in: this phase removed the last caller and the script's tests)
+
+- **Where:** `packages/fr/src/fr/triage/components.py:559` and `:8-12`, `tests/unit/test_triage_board_views.py`, `tests/unit/test_triage_components.py:118`
+- **Problem:**
+  - `tabs()` now has no caller in the package. The plan kept it "for its other users", but there are none.
+  - The module docstring still says the board uses it for waves and the architecture page reuses it.
+  - `TABS_SCRIPT` still ships on every page, and a real authored fragment uses `data-tabs`. The tests for its arrow, Home and End keys, its `hidden` toggling and the visually hidden label were deleted.
+  - The tab loop in `test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name` now finds no tabs, so it checks nothing.
+- **Fix:** Keep the script and CSS for fragments and correct the docstring. Restore the script's coverage, preferably under node on a small `data-tabs` fixture. Delete `tabs()`, or keep it only as that fixture's builder.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-30T02:40:11+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · The kind toolbar is headed "Closing order" and does not say that it filters both wave sections or what its numbers count (phase 2)
+
+Minor (in: this phase moved the toolbar under "Active waves" and widened what it filters)
+
+- **Where:** `packages/fr/src/fr/triage/render.py:1273`
+- **Problem:**
+  - The kind toolbar is headed "Closing order", but nothing there is an order.
+  - Nothing visible says the chips are filters, or that they also hide rows in the closed "Other unfinished waves" further down.
+  - With no active wave, the reader sees "Closing order", four chips and "No active wave".
+  - The numbers count all open issues, not the batches being filtered.
+- **Fix:** Keep the id `closing-order`. Change the heading to something like "Show batches by issue kind (both wave sections)", and say that the numbers are open issues.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-30T02:40:11+00:00 phase=2 state=open review_scope=out -->
+### p2-r5 · finding [open] (reviewer: out of scope) · Overview's links to finished waves name history-wave-panel-<n>, an id the History page does not have (phase 2)
+
+Important (out: the target id was already missing at `c05cee3610`, and R15 covers only cards and unfinished waves)
+
+- **Where:** `packages/fr/src/fr/triage/components.py:794`, `packages/fr/src/fr/triage/history.py:519`
+- **Problem:**
+  - Overview links a finished or cancelled wave to `history.html#history-wave-panel-<n>`. History has no such id: its rows are `wave-detail-<n>`, and they are `hidden`.
+  - On the real state all 4 such links were dead.
+  - `test_triage_board_views.py:895` and `test_triage_components.py:238` pin the dead address. The `wave_href` docstring edited here still calls it a `tabs()` id.
+- **Fix:** Put a stable id on the visible `wave-row`, point `wave_href` at it, and expand that wave when the hash names it. Test that the link's target exists on the rendered History page.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-30T02:40:11+00:00 phase=2 state=open review_scope=out -->
+### p2-r6 · finding [open] (reviewer: out of scope) · At phone width the Next up tags break in the middle and split their borders (phase 2)
+
+Minor (out: the inline `.tag` style on these rows is older than this phase)
+
+- **Where:** `packages/fr/src/fr/triage/render.py`, the `.tag` rule in `CSS`
+- **Problem:** At 390px, Next up tags break in the middle ("tier" / "4", "size" / "L"), with the border split over two lines.
+- **Fix:** Use `.next .tag { display: inline-block; max-width: 100%; }`.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-30T02:40:11+00:00 phase=2 -->
+### review-p2 · review · Phase 2 review: four in-scope findings fixed and checked, two out of scope (phase 2)
+
+Independent review by Phase2Review over spec, code, the commands and its own browser run raised p2-r1 to p2-r6. Phase2Check found p2-r1 to p2-r4 fixed and nothing new. p2-r5 and p2-r6 predate this change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-30T02:40:11+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: The fr-triage SKILL.md is 123 lines, over its 120-line budget, so test_fr_triage_skill_stays_within_its_line_budget fails (phase 2)
+
+step 4 shortened to bring the skill to 120 lines, budget unchanged, mirrors synced (fb262cc128).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-30T02:40:11+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: fr-triage SKILL.md line 107 and both mirrors still name the "Backlog row" for a blocked cloud session (phase 2)
+
+the sentence names Overview in the skill and both mirrors (fb262cc128).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-30T02:40:11+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: tabs() has no caller left, its docstring is stale, and the shipped tab script lost its behaviour tests (phase 2)
+
+tabs() deleted, docstrings corrected, the script's behaviour tested under node on a data-tabs fragment, the vacuous loop requires three tabs (9f2922ca7f).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-30T02:40:11+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: The kind toolbar is headed "Closing order" and does not say that it filters both wave sections or what its numbers count (phase 2)
+
+the heading and its line say what the buttons filter and what the numbers count (20039fb9e9).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-30T02:40:11+00:00 phase=2 state=open resolves=p2-r5 out_of_scope=true -->
+### p2-r5-resolved · finding [out-of-scope] · resolves p2-r5: Overview's links to finished waves name history-wave-panel-<n>, an id the History page does not have (phase 2)
+
+The links to finished waves already named an id History does not have before this change (at c05cee3610 and on main); this change neither made nor touched the target. S3 and S9 own those pages.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-30T02:40:11+00:00 phase=2 state=open resolves=p2-r6 out_of_scope=true -->
+### p2-r6-resolved · finding [out-of-scope] · resolves p2-r6: At phone width the Next up tags break in the middle and split their borders (phase 2)
+
+The inline tag style on these rows is older than this change.
