@@ -329,3 +329,25 @@ def _charted_text(tmp_path: Path, text: str) -> list[str]:
     path = tmp_path / "demo.md"
     path.write_text(text)
     return validate_epic(path)
+
+
+LEGAL = """\
+| L4 | needs | | epic:observe | A whole chart, suggested. | |
+| L5 | needs | S1 | epic:observe | To a whole chart, suggested. | |
+| L6 | needs | | epic:observe#S1 | From the whole chart, suggested. | |
+| L7 | related | | epic:observe#S2 | A child of another chart. | |
+"""
+
+
+def test_every_legal_form_of_a_row_has_no_problems(tmp_path: Path) -> None:
+    assert _charted(tmp_path, ROWS + LEGAL)[1] == []
+
+
+def test_a_chart_in_an_epic_root_names_its_own_slug_by_its_directory(tmp_path: Path) -> None:
+    path = tmp_path / "demo" / "epic.md"
+    path.parent.mkdir()
+    full = charted(VALID, ROWS + "| L4 | related | | epic:demo | Why. | |\n")
+    path.write_text(full)
+    line = _line(full, "| L4 |")
+    problems = validate_epic(path)
+    assert any(p.startswith(f"line {line}:") and "L4 links its own chart" in p for p in problems)
