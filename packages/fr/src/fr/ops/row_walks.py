@@ -153,13 +153,7 @@ class OpRows:
             except RecordRefusedError as exc:
                 hint = ""
                 if NO_FEATURE in str(exc):
-                    hint = (
-                        f"; row(s) {', '.join(i.id for i in mine)} merged with another feature "
-                        "and no fragment of this branch amends them: amend each in this "
-                        "branch's own fragment first (`fr acceptance amend --id <row> --op "
-                        "set-status --status walk-owed --notes '<why>' --why '<why>' --feature "
-                        "<this branch's spec slug>`), then run this again"
-                    )
+                    hint = f"; {_amend_first(self.run, [i.id for i in mine])}"
                 raise RowWalkError(f"the walk cannot be written: {exc}{hint}") from exc
             writes.update(got)
             lines += said
@@ -300,6 +294,7 @@ def resolve(
     an unreadable fragment or one with uncommitted changes."""
     from fr.ops.binding import BindingError, run_of
     from fr.ops.coverage import CoverageError, run_coverage
+    from fr.run.followup import is_debug
 
     named = {rid for lo in selected for rid in lo.op.rows}
     if not named:
@@ -313,6 +308,8 @@ def resolve(
         return None
     owed = {r.id: r for r in found.rows}
     if unknown := sorted(named - set(owed)):
+        if is_debug(run) and set(unknown) <= _merged_unamended(source.root):
+            raise RowWalkError(_amend_first(run, unknown))
         raise RowWalkError(
             f"row(s) {', '.join(unknown)} named in `rows:` are no acceptance row of run "
             f"{run.run} that a person walks before the merge"
@@ -334,6 +331,45 @@ def resolve(
     rows = OpRows(source.root, run, features, owed, namers, evidence)
     rows.check()
     return rows
+
+
+def _amend_first(run: RunState, rids: Sequence[str]) -> str:
+    """The commands that let debug run *run* walk the merged rows *rids* under `repo` (R7, R10):
+    an amendment of each in a fragment of its own, named after the run, which names no spec."""
+    import shlex
+
+    commands = "; ".join(
+        "`fr " + shlex.join([
+            "acceptance", "amend", "--id", rid, "--op", "set-status", "--status", "walk-owed",
+            "--notes", f"owed a walk by run {run.run}",
+            "--why", f"run {run.run} proves it before its merge", "--feature", run.run,
+        ]) + "`"
+        for rid in rids
+    )  # fmt: skip
+    return (
+        f"row(s) {', '.join(rids)} merged on the default branch and no fragment of this branch "
+        f"amends them, so their walk has no place here: amend each first ({commands}), then run "
+        "this again"
+    )
+
+
+def _merged_unamended(root: Path) -> set[str]:
+    """The rows a person walks before the merge that this checkout holds, whoever added them:
+    under `repo`, one of them that is no row of the branch is a merged one it does not amend.
+    None elsewhere, where a run's rows are its own feature's."""
+    from fr.acceptance.fold import effective
+    from fr.acceptance.model import AcceptanceError
+    from fr.artifacts.paths import outside_repo
+    from fr.ops.coverage import owed_rows
+    from fr.verification.rows import SpecVerification
+
+    if outside_repo(root) is not None:
+        return set()
+    try:
+        rows = effective(root).matrix.rows
+    except AcceptanceError as exc:
+        raise RowWalkError(f"the acceptance rows cannot be read: {exc}") from exc
+    return {r.id for r in owed_rows(rows, SpecVerification(root)) if not r.error}
 
 
 def _amending_fragment(root: Path, rid: str) -> str | None:
