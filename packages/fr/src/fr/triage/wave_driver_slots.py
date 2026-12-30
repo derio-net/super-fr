@@ -116,7 +116,7 @@ class SlotsMixin(DriverState):
             previous=previous,
         )
         out = drive_limits.active_workers(batches, stages, landed, reading, now)
-        self._watched = drive_limits.still_watched(batches, stages, landed, reading, now)
+        self._watched = drive_limits.still_watched(batches, stages, reading)
         rehoming = [  # p1-r13: its runner still holds a re-home not yet recorded
             bid
             for bid, items in sessions.items()

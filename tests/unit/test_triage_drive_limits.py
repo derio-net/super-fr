@@ -261,11 +261,32 @@ def test_past_24_hours_a_failed_read_keeps_the_batch_read_until_a_good_read_clea
         workers = active_workers(*args)
         record = drive_limits.Record(
             at=NOW, max_inflight=4, max_workers=4, outstanding={}, workers=workers,
-            watched=tuple(drive_limits.still_watched(*args)),
+            watched=tuple(drive_limits.still_watched(batches, {"a": "merged"}, reading)),
         )  # fmt: skip
         previous = record.previous()
         got.append(workers)
     assert got == [{"a": WORKING}, {}, {}, {"a": WORKING}, {}, {}]
+
+
+def test_a_failed_read_that_spans_the_24_hour_mark_keeps_the_batch_read() -> None:
+    """l-errors-r7: landed 23h58m ago, working; the read fails at 23h59m; read again at
+    24h05m, it counts again."""
+    batches, item = [_worker("a", 1)], ITEM.format("a")
+    landed = {"a": NOW - timedelta(hours=23, minutes=58)}
+    previous: frozenset[str] = frozenset()
+    got = []
+    for later, seen in ((0, Seen(status="working")), (1, "hc timed out"),
+                        (7, Seen(status="working"))):  # fmt: skip
+        now = NOW + timedelta(minutes=later)
+        reading = Reading(sessions={"a": ((item, "fake"),)}, seen={item: seen}, previous=previous)
+        args = (batches, {"a": "merged"}, landed, reading, now)
+        workers = active_workers(*args)
+        previous = drive_limits.Record(
+            at=now, max_inflight=4, max_workers=4, outstanding={}, workers=workers,
+            watched=tuple(drive_limits.still_watched(batches, {"a": "merged"}, reading)),
+        ).previous()  # fmt: skip
+        got.append(workers)
+    assert got == [{"a": WORKING}, {"a": "state unknown: hc timed out"}, {"a": WORKING}]
 
 
 def test_a_cancelled_batch_counts_24_hours_from_its_last_event() -> None:

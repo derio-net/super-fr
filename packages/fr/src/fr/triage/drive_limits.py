@@ -239,24 +239,16 @@ def active_workers(
 
 
 def still_watched(
-    batches: Iterable[Batch],
-    stages: Mapping[str, str],
-    landed: Mapping[str, datetime],
-    reading: Reading,
-    now: datetime,
+    batches: Iterable[Batch], stages: Mapping[str, str], reading: Reading
 ) -> frozenset[str]:
-    """The batches past the 24 hours that the last reading saw working or blocked and this
+    """The batches no longer in flight that the last reading saw working or blocked and this
     read could not clear: a session unread, or one whose runner cannot tell (l-errors-r2).
-    Each holds no slot (R5), but is read again on the next pass, until a good read says it
-    is idle, done or absent."""
+    Read again on the next pass until a good read says it is idle, done or absent, also once
+    the 24 hours run out in between (l-errors-r7); past them it holds no slot meanwhile
+    (R5)."""
     out = set()
     for b in batches:
-        last = _last_at(b, landed)
-        if (
-            b.id not in reading.previous
-            or stages.get(b.id) in IN_FLIGHT
-            or (last is not None and now - min(last, now) < LOOK_BACK)
-        ):
+        if b.id not in reading.previous or stages.get(b.id) in IN_FLIGHT:
             continue
         for item, runner in reading.sessions.get(b.id, ()):
             words = _session_words(reading.seen.get(item))
