@@ -924,7 +924,52 @@ steps:
           findings: premerge-stage1-stale-after-recut,premerge-scenario-repo-part-missing,p3-r1,p3-r10,p3-r11,p3-r12,p3-r13,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r14,p3-r15,p3-r16,p3-r17,p3-r18
           fix_checks: 2:Phase3Checker2:b02115839e06..9ee828d5f7cf;3:Phase3Checker3:9ee828d5f7cf..a366fc83d909;4:Phase3Checker4:a366fc83d909..362322d0cb3b
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-30T22:06:08+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-30T22:06:08+00:00'
+          ticket:
+            id: dff6c57657397664687edba2796b730ddab170390c1c8765d957a7862c445db6
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-premerge-ops-coverage
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-premerge-ops-coverage--premerge-ops-coverage
+              journal:plan: journal:plan:2026-12-batch-premerge-ops-coverage--premerge-ops-coverage
+            effect: command
+            inputs:
+              plan: d385b97f8cdbcbdd70a2882f4f89c0eb5c64b7d3a2d9e60514ba0245a351a27c
+              journal:plan: 1d1381525f0c1808d83fb0ce4875454d562c204d19bdbfb2c99aea355b1cd058
+            product_head: 362322d0cb3b361f1ab75e50e11e1253823ab5b2
+            code_tree: 7f70969b041a79284850151990892328700615d60f456b24eb281a66743d7d9b
+            changes: []
+            predecessor: 38030210204966b2a024f01c3bbbbde78f191f514f399b37078b4fee88274646
+            revision: 8af824746069629a1bd261d8aea5038cd4f1066f6d48e270a656d99b20fa91f5
+            transitions: []
   lens-review:
     state: pending
   deliver:
