@@ -84,6 +84,9 @@ class BoardReads:
     proofs: Mapping[str, StartProof] = field(default_factory=dict)
     # the options the page's printed commands carry, so each reads its state (p2-r15)
     scope_args: tuple[str, ...] = ()
+    # prerequisite id -> what its typed obligations owe as the proofs read them, "" none,
+    # None unread: the page's own snapshot judges by it, as the driver's does (p2-r22)
+    lifecycle: Mapping[str, str | None] = field(default_factory=dict)
 
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
@@ -236,12 +239,13 @@ def read_board(
         return kept.get((repo, number)) or client_of(repo).pr_view(repo, number)
 
     scope = tuple(facts_scope_args(facts) if scope_args is None else scope_args)
+    lives: dict[str, str | None] = dict(told.obligations)
     found = board_proofs(
         judgements.batches, facts, view=view, clone_path=lambda r: clone_of(r).path,
-        client_for=client_of, scope=scope, read=told.obligations,
+        client_for=client_of, scope=scope, read=lives,
     ) if proofs else {}  # fmt: skip
     return BoardReads(approvals, reruns, holds, notes.lines(), operators,
-                      dict(told.refused_builds), found, scope)  # fmt: skip
+                      dict(told.refused_builds), found, scope, lives)  # fmt: skip
 
 
 NO_DIFF_WHY = (

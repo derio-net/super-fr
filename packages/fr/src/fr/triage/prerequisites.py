@@ -85,8 +85,9 @@ anything else is a programming error and is not hidden. The two forge reads (the
 view, its typed obligations) are unread on any failure, caught at those calls (p2-r11)."""
 
 UNREAD_OBLIGATIONS = (
-    "its PR's typed obligations cannot be read, so whether its ops passed is unknown; they are "
-    "read again each time, but a forge that cannot list a PR's comments (GitLab, Gitea) never "
+    "its PR's typed obligations cannot be read, so whether its ops passed is unknown; the next "
+    "pass reads them again, for 10 passes; after that, the next pass that reads this "
+    "repository does; a forge that cannot list a PR's comments (GitLab, Gitea) never "
     "answers, and a waiver does not lift it"
 )
 """Why a merged prerequisite whose typed obligations are unread still waits (p2-r1): the same
@@ -100,11 +101,11 @@ NOT_CHECKED = "its prerequisites' landings were not checked here"
 NOT_PROVEN = "its prerequisites' landings were not proven this pass"
 """A batch with prerequisites the pass read proofs for but holds no answer about: a hold."""
 AGAIN = (
-    "the next pass checks again; after 10 passes in which nothing on the forge or in the "
-    "judgements changed, the next pass that reads this repository does"
+    "the next pass checks again, for 10 passes; after that, the next pass that reads this "
+    "repository does"
 )
 """The driver's and the pages' way on (R6): a hold makes the next pass a planned one, for
-`pacing.QUEUE_TRIES` passes with nothing changed, as the queue's own retry does."""
+`pacing.QUEUE_TRIES` passes counted per hold (p2-r19)."""
 COMMAND_AGAIN = "run the same command again"
 """A command's way on: no pass asks again for it."""
 
@@ -855,12 +856,13 @@ def board_proofs(
     clone_path: Callable[[str], Path | None],
     client_for: Callable[[str], Any],
     scope: Sequence[str] = (),
-    read: Mapping[str, str] | None = None,
+    read: dict[str, str | None] | None = None,
 ) -> dict[str, StartProof]:
     """The pages' proofs (R12): the one gate and proof through the board's own clients and
     clones, with no fetch: `origin/<default>` as the clone last fetched it. Each merged PR is
     viewed once per render, a failure too, and its typed obligations read once, unless *read*
-    holds the driver's answer of this pass (dep id -> why it owes, "" none). A batch one of
+    holds the driver's answer of this pass (dep id -> why it owes, "" none); each one read is
+    added to *read*, which the page's cards then judge by (p2-r22). A batch one of
     whose repositories, a waived prerequisite's apart, has no clone here, or one whose
     `origin/HEAD` names no default branch, gets none: it reads as not checked, never ready.
     Nothing contacts origin or writes the clone (p2-r16)."""
@@ -886,7 +888,10 @@ def board_proofs(
     def name_of(repo: str) -> str | None:  # the default branch the clone knows, never asked
         if repo not in names:
             path = clone_path(repo)
-            names[repo] = None if path is None else known_default(path)
+            try:
+                names[repo] = None if path is None else known_default(path)
+            except READ_ERRORS:  # a clone that cannot be entered: not checked here (p2-r21)
+                names[repo] = None
         return names[repo]
 
     def here(batch: Batch) -> bool:
@@ -909,7 +914,7 @@ def board_proofs(
         return Known(path)
 
     labels = merged_labels(batches, stages, facts)
-    lives: dict[str, str | None] = dict(read or {})
+    lives: dict[str, str | None] = read if read is not None else {}
 
     def obligations(d: str) -> str | None:
         if d not in lives:

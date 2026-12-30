@@ -26,9 +26,11 @@ from fr.triage.batch import (
     batch_repo,
     closeout_state,
     dependency_state,
+    dependency_state_at,
     derive_batch_stage,
     distrust,
     last_dispatch,
+    last_moved,
 )
 from fr.triage.batch_drive import (
     ARCHIVE_PREFIXES,
@@ -744,6 +746,15 @@ def _card(
         column = "waiting"
     stage = derive_batch_stage(batch, facts)
     deps = tuple(Dep(d, dependency_state(batch, d, batches, facts)) for d in batch.after)
+    if gated and snapshot is not None:  # p2-r22: judged as the gate judged it, not by labels
+        by_id = {b.id: b for b in batches}
+        deps = tuple(
+            Dep(d, dependency_state_at(
+                batch, d, snapshot.stages.get(d), labels=snapshot.dep_labels.get(d, ()),
+                lifecycle=snapshot.dep_lifecycle.get(d, ""), moved=last_moved(by_id.get(d)),
+            ))
+            for d in batch.after
+        )  # fmt: skip
     repo = batch_repo(batch, facts)
     dispatch, closeout = last_dispatch(batch), closeout_event(batch)
     status: BoardStatus | None = None

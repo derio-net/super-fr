@@ -257,9 +257,17 @@ class ReadsMixin(DriverState):
             view=self._landing_view(facts), clone=self._proof_clone, local=local,
             scope=tuple(self.scope_args),
         )  # fmt: skip
-        for b in chosen:  # p2-r10: a hold's repo is read on the next pass, as a queue retry is
+        by_id = {b.id: b for b in batches}
+        for b in chosen:  # p2-r10, p2-r19, p2-r20: each hold asked again, counted on its own
             if (p := proofs.get(b.id)) and p.hold and (repo := batch_repo(b, facts)):
-                self._queue_again.add(repo)
+                self._hold_again[f"{b.id}\0{p.hold.kind}\0{p.hold.found}"] = repo
+            for d in b.after:  # a prerequisite's typed obligations the pass could not read
+                if (
+                    d in lifecycle
+                    and lifecycle[d] is None
+                    and (repo := batch_repo(by_id[d], facts))
+                ):
+                    self._hold_again[f"{b.id}\0obligations-unread\0{d}"] = repo
         return proofs
 
     def _proof_clone(self, repo: str) -> Checkout:

@@ -189,6 +189,7 @@ class QueueMixin(DriverState):
                 unread=unread,
                 again=self._queue_again,
                 releasing=releasing,
+                holds=self._hold_again,
             )
 
     def _release_run(self, block: QueueBlock, client: Any, repo: str) -> ReleaseRun | None:

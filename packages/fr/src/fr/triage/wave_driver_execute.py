@@ -254,7 +254,7 @@ class ExecuteMixin(DriverState):
         self._trust = {}  # one label-trust reader per repo per pass (release-app-hardening-2)
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
-        self._patch_ids, self._queue_again = {}, set()
+        self._patch_ids, self._queue_again, self._hold_again = {}, set(), {}
         self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
@@ -822,7 +822,7 @@ class ExecuteMixin(DriverState):
             return self._dispatch_failed(batch, str(exc), exc.__cause__), False, in_flight
         except PrerequisiteHoldError as exc:  # R6: lost since the pass: no claim, launch or slot
             self._unstarted.add(batch.id)
-            self._queue_again.add(repo)  # p2-r10: the next pass asks again
+            self._hold_again[f"{batch.id}\0dispatch\0{exc.reason}"] = repo  # asked again
             return f"held: {exc.reason}", False, in_flight
         after = _find(
             self.ports, load_judgements(self.target / "judgements.yaml").batches, batch.id

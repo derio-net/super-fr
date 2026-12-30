@@ -285,6 +285,7 @@ def drive_snapshot(
         max_inflight=max_inflight,
         merged_at=merged_at,
         dep_labels=merged_labels(batches, stages, facts),
+        dep_lifecycle=dict(reads.lifecycle) if reads is not None else {},  # p2-r22
         gated_merged=gated_lists[0],
         gated_unread=gated_lists[1],
         final_envs=dict(final_envs or {}),
