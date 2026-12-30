@@ -845,6 +845,14 @@ def _dispatch_key(batch: Batch) -> tuple[int, int, int, int, str]:
     return (wave is None, wave or 0, order is None, order or 0, batch.id)
 
 
+def start_order(batches: Iterable[Batch], snap: Snapshot) -> list[Batch]:
+    """*batches* in the order the driver tries to start them: `_dispatch_key`, with a batch
+    whose start failed behind every one that has not, oldest failure first (p1-r12)."""
+    failed = snap.failed_starts
+    return sorted(batches, key=lambda b: (b.id in failed, failed.get(b.id, snap.now),
+                                          _dispatch_key(b)))  # fmt: skip
+
+
 def _probe_action(bid: str, pr: LivePr) -> Action:
     return Action("conflict-probe", bid, f"PR #{pr.number} reads conflicting at {pr.head[:12]}",
                   pr=pr.number, head=pr.head)  # fmt: skip
@@ -1274,10 +1282,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     # belt and braces: a ci-rerun's batch is already in flight or closing, which keeps the pass
     # from done and stalled; counting the re-run too keeps that true if either ever changes
     pending += sum(a.kind == "ci-rerun" for a in actions)
-    # p1-r12: a batch whose start failed goes behind every one that has not, oldest failure first
-    failed = snap.failed_starts
-    for batch in sorted(chosen, key=lambda b: (b.id in failed, failed.get(b.id, snap.now),
-                                               _dispatch_key(b))):  # fmt: skip
+    for batch in start_order(chosen, snap):
         if stages.get(batch.id) != "proposed" or batch.id in held_ids:
             continue
         if batch.id in snap.awaiting:

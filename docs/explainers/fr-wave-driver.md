@@ -770,7 +770,7 @@ escalation after 15 minutes. It never types into a worker's terminal and never a
 form. [Waits and notices](../herdr-control-sessions.md#waits-and-notices) says how fr finds the
 orchestrator, when it types, how to label it and how to set the `alert` command. The worker
 limit reads the same sessions: a worker that waits for your answer still holds its slot, and
-one that is idle or done holds none.
+one that is idle or done holds none, unless it is being moved to a new session.
 
 On herdr-core the question's text never leaves the session. It is not in the record, the log, a
 notice, the pages or the forge. A Claude cloud session is different: when it is blocked, its
@@ -793,8 +793,9 @@ driver has two limits, and a batch starts only when both have room.
   counts every active worker of the scope, in this drive or not, once per batch. A worker is
   active when its runner says it works, or is idle with work in the background; when it waits
   for your answer or is blocked; when it was started or handed work less than 5 minutes ago
-  (a runner may not list a new session yet); and when fr cannot read its state. A state fr
-  cannot read is never a free slot. A worker that is idle or done with nothing in the
+  (a runner may not list a new session yet); while it is being moved to a new session on a
+  newer fr, and a hand-back waits until that is done; and when fr cannot read its state. A state fr
+  cannot read is never a free slot. Any other worker that is idle or done with nothing in the
   background, or gone, holds no slot. A batch that landed or was cancelled is looked at for
   24 hours, and after that only while its worker still works.
 

@@ -196,6 +196,19 @@ def test_with_a_record_whose_worker_went_idle_the_board_starts_it() -> None:
     assert build_board(f, jd, {}, limits=record).card("late").hint == "dispatch next"
 
 
+def test_the_pages_start_batches_in_the_drivers_order_after_a_failed_start() -> None:
+    """p1-r15: p1's start failed, so the driver tries p2 and p3 first; the pages say the same."""
+    from tests.unit.test_triage_kanban import _world
+
+    f, jd = _world([batch(f"p{n}", [n], wave=1) for n in (1, 2, 3)], [issue(n) for n in (1, 2, 3)])
+    record = _record(max_inflight=1, outstanding={}, workers={}, held={},
+                     failed={"p1": datetime(2026, 12, 30, 11, 0, tzinfo=UTC)})  # fmt: skip
+    board = build_board(f, jd, {}, limits=record)
+    assert board.card("p2").hint == "dispatch next"
+    assert board.card("p1").hint == "held by the outstanding and worker limits"
+    assert [r.ref for r in next_up(f, jd, limits=record)] == ["p2", "p3", "p1"]
+
+
 def test_the_page_note_names_both_limits_both_counts_who_is_in_each_and_when() -> None:
     record = _record(at=datetime(2026, 12, 30, 11, 59, tzinfo=UTC))
     (note,) = page_notes(record, None)

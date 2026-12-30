@@ -72,6 +72,7 @@ from fr.triage.batch_drive import (
     drive_pass,
     fact_ledger_unknown,
     fact_ledgers,
+    start_order,
 )
 from fr.triage.batch_drive import _dispatch_key as dispatch_key
 from fr.triage.batch_drive import (
@@ -286,6 +287,7 @@ def drive_snapshot(
         max_workers=limits.max_workers if limits is not None else None,
         workers=dict(limits.workers) if limits is not None else None,
         drive=(None if limits is None else frozenset(limits.named or default_selection(batches))),
+        failed_starts=dict(limits.failed) if limits is not None else {},
         merged_at=merged_at,
         dep_labels=merged_labels(batches, stages, facts),
         gated_merged=gated_lists[0],
@@ -883,7 +885,7 @@ def next_up(facts: Facts, judgements: Judgements, *, limits: Record | None = Non
     # The driver's own reason (batch-worker-capacity R11): its hold, never a second count.
     held = {a.batch: a.detail for a in plan.actions if a.kind == "held"}
     refused = facts.release_refusals()
-    for b in sorted(judgements.batches, key=dispatch_key):
+    for b in start_order(judgements.batches, snap):
         if snap.repos.get(b.id) in refused:
             continue  # the single per-repo Need covers all of its proposed batches
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
