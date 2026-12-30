@@ -280,3 +280,6 @@ The record with fr-start is written before the branch is made.
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 created=2026-12-30T12:44:05+00:00 -->
 ### phase-split-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 · decision · ask: the driver's proof, waiver and holds are an ask of their own; phase 1's worker-side check is reviewable alone
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 created=2026-12-30T12:44:16+00:00 -->
+### tier-2026-12-batch-prerequisite-ancestry--prerequisite-ancestry-p2 · decision · the proof gates every dependent dispatch and must stay exactly-once across restarts
