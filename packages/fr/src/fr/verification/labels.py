@@ -64,6 +64,7 @@ __all__ = [
     "desired_labels",
     "gate_pass_comment",
     "pass_gate",
+    "pr_target",
     "sync_exit_labels",
 ]
 
@@ -112,7 +113,11 @@ def _is_managed(name: str) -> bool:
     return name.startswith(GATE_PREFIX) and not name.endswith(PASSED_SUFFIX)
 
 
-def _target(repo_root: Path, state: RunState, pr: str | None, client: GhClient) -> tuple[str, int]:
+def pr_target(
+    repo_root: Path, state: RunState, pr: str | None, client: GhClient
+) -> tuple[str, int]:
+    """`(repo, number)` of the PR *pr* names (a URL or a number), else of the open PR of the
+    run's branch. `ForgeUndeterminable` with no `origin`, `PrNotFound` with no open PR."""
     from fr._hosts import origin_slug
 
     slug = origin_slug(repo_root)
@@ -130,7 +135,12 @@ def _target(repo_root: Path, state: RunState, pr: str | None, client: GhClient) 
 
 
 def sync_exit_labels(
-    repo_root: Path, state: RunState, pr: str | None, *, client: GhClient | None = None
+    repo_root: Path,
+    state: RunState,
+    pr: str | None,
+    *,
+    client: GhClient | None = None,
+    keep_passed: bool = False,
 ) -> SyncOutcome:
     """Bring the PR's `verification:*` / `gate:*` labels to the run's exit.
 
@@ -141,7 +151,8 @@ def sync_exit_labels(
     be read (the section or matrix is `fr plan self-review`'s to report), which a caller
     that needs the labels treats as a failure. `ForgeUndeterminable` / `PrNotFound` say
     there is no forge or no open PR to label; any other forge failure, or an unreadable
-    remap, raises `LabelSyncError`.
+    remap, raises `LabelSyncError`. With *keep_passed* (`fr ops publish`), a hold whose
+    `-passed` label is on the PR is not added again: that pass still stands.
 
     A schema-2 run's obligations marker (`publish_obligations`) is published whether or not
     labels are on or the forge can label a PR: it is what the readers hold on. Where it
@@ -164,7 +175,7 @@ def sync_exit_labels(
         return SyncOutcome(synced=False, off=off)
     try:
         gh = client if client is not None else client_for(repo_root)
-        repo, number = _target(repo_root, state, pr, gh)
+        repo, number = pr_target(repo_root, state, pr, gh)
     except UnsupportedForgeOperation as e:
         if typed:
             _hold_unpublished(repo_root, state, str(e))
@@ -195,7 +206,9 @@ def sync_exit_labels(
         require_supported(gh, "edit_pr_labels")  # else it would create labels for nothing
         have = {str(n) for n in gh.pr_view(repo, number).get("labels") or []}
         names = {d.name for d in want}
-        add = frozenset(names - have)
+        add = frozenset(
+            n for n in names - have if not (keep_passed and f"{n}{PASSED_SUFFIX}" in have)
+        )
         remove = frozenset(n for n in have if _is_managed(n) and n not in names)
         gh.ensure_labels(repo, want)
         if add or remove:

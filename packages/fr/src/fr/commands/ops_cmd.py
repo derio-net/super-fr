@@ -1049,6 +1049,40 @@ def stub(
     typer.echo(f"fr ops stub: wrote {len(new_ops)} op(s) to {ops_path} and the spec")
 
 
+def _publish_forge(root: Path) -> Any:
+    """The forge client of the checkout at *root*; a seam for tests."""
+    from fr.hostclient import client_for
+
+    return client_for(root)
+
+
+@ops_app.command("publish")
+def publish(
+    run: Annotated[
+        str, typer.Option("--run", help="The delivered run whose changed ops go on its open PR.")
+    ],
+) -> None:
+    """Publish a delivered run's changed ops on its open PR: its gate labels and its marker.
+
+    Run it from the feature's workspace once the changed ops are committed and pushed. It needs
+    no new delivery and no new PR head. It removes gate:ops-pre-passed when that pass no longer
+    covers what the run owes, and never adds a pass. A refusal writes nothing."""
+    from fr.git import repo_root
+    from fr.ops.publish import PublishRefused
+    from fr.ops.publish import publish as publish_ops
+
+    try:
+        root = repo_root(Path.cwd())
+    except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
+        _refuse("not inside a git repository; run it from the feature's workspace", "publish")
+    try:
+        done = publish_ops(root, run, _publish_forge)
+    except PublishRefused as exc:
+        _refuse(exc.why, "publish")
+    for line in done.lines(run):
+        typer.echo(line)
+
+
 # --- the DevOps stage (R15): its own module, registered here ------------------------
 
 from fr.commands.ops_gate_cmd import gate as _gate  # noqa: E402

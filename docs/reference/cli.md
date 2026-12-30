@@ -313,6 +313,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr ops clip`: Put a value on the clipboard.
   - `fr ops scratch`: Run COMMAND, then --cleanup on success, failure, Ctrl-C or SIGTERM.
   - `fr ops stub`: Propose an op stub per ops-post command step of a plan's spec and per acceptance row a person walks before the merge that no op names, or with --run preview a planless fix's checklist.
+  - `fr ops publish`: Publish a delivered run's changed ops on its open PR: its gate labels and its marker.
   - `fr ops gate`: The DevOps stage, in 8 recorded stages.
 - `fr tester`: The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones.
   - `fr tester gate`: Walk the next held tester gate instance of a delivered run, or with --phase pre-merge a planless fix's pre-merge steps.

@@ -277,6 +277,9 @@ def test_obligations_published_for_another_declaration_pass_nothing(stage) -> No
     assert result.failed == 2 and "not the ones published" in result.why, result.why
     # l-errors-r10: both digests, the reviewed one first
     assert f"(digest {digest})" in result.why and f"(digest {'0' * 64})" in result.why
+    # R22: a debug run's route is the review of its declaration, never `fr ops publish`
+    assert "`fr run reshape r --reopen-debug --yes`" in result.why, result.why
+    assert "fr ops publish" not in result.why
     assert not any(c[0] == "labels" for c in forge.calls)
 
 

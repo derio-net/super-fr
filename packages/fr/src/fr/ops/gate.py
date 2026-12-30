@@ -1968,10 +1968,42 @@ def run_binding(gate: Gate, tree: OpsTree) -> tuple[str, str] | None:
             f"run {t.run.run}'s reviewed obligations (digest {owed.digest}) are not the ones "
             f"published on PR #{t.pr} (digest {published.digest}"
             + (", naming other obligations)" if same else ")")
-            + ": review and deliver the changed declaration again; nothing passed",
+            + f": {_binding_fix(gate, tree)}; nothing passed",
             code=2,
         )
     return t.run.run, owed.digest
+
+
+def _binding_fix(gate: Gate, tree: OpsTree) -> str:
+    """What clears a pass refused for obligations that differ from the published ones (spec
+    2026-12-batch-premerge-ops-coverage R22): for a debug run, the review of its changed
+    declaration; when the ops workspace does not hold the PR's head, cutting it again; else
+    publishing the run's ops on the PR. Whether it holds the head unread names both."""
+    from fr.run.followup import is_debug
+
+    t = gate.target
+    if is_debug(t.run):
+        return (
+            "a debug run's changed declaration is reviewed again: run `fr run reshape "
+            f"{t.run.run} --reopen-debug --yes` in the fix's workspace, then review and deliver "
+            "it again"
+        )
+    publish = (
+        f"publish the run's ops on the PR: `fr ops publish --run {t.run.run}` in the feature's "
+        f"workspace, then `fr ops gate {t.rerun}` again"
+    )
+    live = str(gate.view().get("head_oid") or "")
+    try:
+        held = bool(live) and tree.is_ancestor(live)
+    except Exception:  # noqa: BLE001 — unread: both fixes are named, never a guess
+        return (
+            f"if the ops workspace holds PR #{t.pr}'s head, {publish}; else {gate.redo_stage_1()}"
+        )
+    if not held:
+        return (
+            f"the ops workspace does not hold PR #{t.pr}'s head {live[:12]}: {gate.redo_stage_1()}"
+        )
+    return publish
 
 
 def _write_marker(

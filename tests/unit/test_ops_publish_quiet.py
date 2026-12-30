@@ -1,0 +1,157 @@
+"""`fr ops publish` and the refusal that names it (spec 2026-12-batch-premerge-ops-coverage R17,
+R20, R22), under the quiet placement: a real clone, its workspace and `fr` worktree, the gate's
+stages. `tests.unit.ops_unit_support` says what is real; the printed commands are run."""
+
+from __future__ import annotations
+
+import re
+import shlex
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from fr.artifacts.layout import layout_for, repo_rel
+from fr.ops.gate import run
+from fr.verification.lifecycle import parse_owed
+
+from tests.unit.ops_unit_support import (
+    Answers,
+    commit,
+    debug_run,
+    gate_of,
+    invoke,
+    operator,
+    pr_forge,
+    publish,
+)
+from tests.unit.settings_repo import git
+from tests.unit.test_ops_gate import REPO, FakeForge, _labelled
+from tests.unit.test_ops_pre_unit_quiet import _check, _ops, _planned, feature
+
+__all__ = ["feature", "operator"]
+
+URL = f"https://github.com/{REPO}/pull/5"
+
+
+def _delivered(ws: Path, here: Path, fid: str, forge: FakeForge) -> None:
+    """The run's deliver step done, naming PR #5, pushed to `fr`; the PR's marker published."""
+    path = layout_for(ws).path("run", fid)
+    doc = yaml.safe_load(path.read_text())
+    doc["steps"].setdefault("deliver", {})
+    doc["steps"]["deliver"].update(state="done", emitted={"pr": URL})
+    path.write_text(yaml.safe_dump(doc))
+    commit(here, {}, "chore(fr): delivered")
+    git(here, "push", "-q", "origin", "fr")
+    publish(ws, fid, forge)
+
+
+def _seam(monkeypatch: pytest.MonkeyPatch, forge: FakeForge, primary: Path) -> None:
+    """The forge for `fr ops publish`, and an origin a forge slug can be read from, as a
+    hosted one is (the workspaces share the clone's config)."""
+    origin = git(primary, "remote", "get-url", "origin").strip()
+    git(primary, "remote", "set-url", "origin", f"file://localhost{origin}")
+    monkeypatch.setattr("fr.commands.ops_cmd._publish_forge", lambda _root: forge)
+
+
+def _marker(forge: FakeForge) -> Any:
+    (found,) = [o for c in forge.comments if (o := parse_owed(c["body"])) is not None]
+    return found
+
+
+@pytest.mark.scenario  # some 50 s on a loaded laptop: two runs of the unit's stages
+def test_a_planned_pass_refused_for_unpublished_ops_names_the_publish_that_clears_it(
+    tmp_path: Path, feature: tuple[Path, Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R22: the op changed on `fr` after delivery and nobody published it. The ops-pre unit
+    refuses the pass naming `fr ops publish`; run as printed, it lets the unit pass."""
+    primary, ws, here, fid = feature
+    marker = tmp_path / "applied"
+    _planned(ws, here, fid, [_check(marker)])
+    meta = next(here.glob("plans/*/_meta.yaml"))
+    text = re.sub(r"(?m)^spec: .*$", f"spec: {repo_rel('spec', fid)}", meta.read_text())
+    meta.write_text(text + "fr_version: '>=6.0.0rc3,<99.0.0'\n")
+    forge = pr_forge(primary, "feat/x")
+    _delivered(ws, here, fid, forge)
+    old = _marker(forge)
+    changed = {**_check(marker), "summary": "Enable the flag, as corrected"}
+    commit(here, {str(meta.parent.relative_to(here) / "ops.yaml"): _ops([changed])})
+    git(here, "push", "-q", "origin", "fr")
+    gate, said = gate_of(primary, fid, forge, Answers())
+
+    refused = run(gate, "ops-pre")
+
+    assert not refused.ok and refused.failed == 2, (refused, said)
+    (printed,) = re.findall(r"`(fr ops publish --run \S+)` in the feature's workspace", refused.why)
+    assert not _labelled(forge, "gate:ops-pre-passed")
+    _seam(monkeypatch, forge, primary)
+    done = invoke(ws, *shlex.split(printed)[1:])
+    assert done.exit_code == 0, done.output
+    assert _marker(forge).digest != old.digest and f"-> {_marker(forge).digest}" in done.output
+    git(here, "push", "-q", "origin", "fr")  # the records of the refused run, as the unit asks
+    again, said = gate_of(primary, fid, forge, Answers())
+    result = run(again, "ops-pre")
+    assert result.ok, (result, said)
+    assert _labelled(forge, "gate:ops-pre-passed")
+
+
+def test_the_refusal_names_the_cut_again_while_the_workspace_lacks_the_pr_head(
+    tmp_path: Path, feature: tuple[Path, Path, Path, str]
+) -> None:
+    """R22: published obligations that differ from a workspace cut before the PR's head are
+    cleared by cutting it again; once it holds the head, by publishing."""
+    from fr.commands.ops_gate_cmd import OpsWorkspace
+    from fr.ops.gate import _binding_fix
+
+    primary, ws, here, fid = feature
+    _planned(ws, here, fid, [_check(tmp_path / "applied")])
+    forge = pr_forge(primary, "feat/x")
+    later = commit(ws, {"app.txt": "later\n"}, "feat: later")
+    git(ws, "push", "-q", "origin", "feat/x")
+    git(ws, "reset", "-q", "--hard", "HEAD~1")
+    forge.pr["head_oid"] = later
+    gate, _ = gate_of(primary, fid, forge, Answers())
+
+    older = _binding_fix(gate, OpsWorkspace(ws))
+
+    assert f"does not hold PR #5's head {later[:12]}" in older, older
+    assert gate.redo_stage_1() in older and "fr ops publish" not in older
+    git(ws, "reset", "-q", "--hard", later)
+    held = _binding_fix(gate, OpsWorkspace(ws))
+    assert f"`fr ops publish --run {fid}` in the feature's workspace" in held, held
+
+
+def test_a_debug_run_publishes_while_its_declaration_holds_and_names_its_review_once_changed(
+    feature: tuple[Path, Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R20: unchanged, a debug run publishes as a plan does; changed, `fr ops publish` refuses,
+    writes nothing and names `fr run reshape <id> --reopen-debug --yes`, the review route.
+    That command reopens a real fix's review in `test_solo_debug.py`; this run's cursor is
+    written by hand, which the reshape's workflow check does not take."""
+    from fr.run.followup import declaration_path
+
+    primary, ws, here, fid = feature
+    op = {"id": "walk-live", "phase": "pre-merge", "summary": "Walk it", "check": "proof",
+          "rows": ["live"]}  # fmt: skip
+    debug_run(ws, fid, op)
+    forge = pr_forge(primary, "feat/x")
+    _delivered(ws, here, fid, forge)
+    _seam(monkeypatch, forge, primary)
+    published = _marker(forge)
+
+    done = invoke(ws, "ops", "publish", "--run", fid)
+
+    assert done.exit_code == 0, done.output
+    assert _marker(forge) == published and "obligations: unchanged" in done.output
+    path = declaration_path(layout_for(ws), fid)
+    path.write_text(path.read_text().replace("Walk it", "Walk it twice"))
+    commit(here, {}, "chore(fr): the declaration changed")
+    git(here, "push", "-q", "origin", "fr")
+    forge.calls.clear()
+
+    refused = invoke(ws, "ops", "publish", "--run", fid)
+
+    assert refused.exit_code == 2 and "nothing written" in refused.output, refused.output
+    assert not [c for c in forge.calls if c[0] in ("labels", "comment", "edit_comment")]
+    assert f"`fr run reshape {fid} --reopen-debug --yes`" in refused.output, refused.output
+    assert _marker(forge) == published
