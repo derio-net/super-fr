@@ -245,15 +245,15 @@ def _state(charts: Charts, link: Link, issues: IssueStates) -> tuple[str | None,
 
 def held(charts: Charts, slug: str, child: str, issues: IssueStates) -> list[str]:
     """Why a binding row of chart *slug* holds its *child*; `[]` when none does. A row whose
-    From is one well-formed child holds that child alone, whatever its To; a row whose From
+    From is a child of the chart holds that child alone, whatever its To; a row whose From
     names no child may name any, so it holds every child of the chart."""
     reasons: list[str] = []
     once = ReadOnce(issues)
-    for row in charts.charts[slug].epic.relationships:
+    chart = charts.charts[slug]
+    for row in chart.epic.relationships:
         if not row.binding:
             continue
-        one = row.source is not None and ID_RE["S"].match(row.source)
-        if one and row.source != child:
+        if row.source != child and chart.child(row.source) is not None:
             continue
         state, cause = _state(charts, _row_link(slug, row), once)
         if state != "satisfied":

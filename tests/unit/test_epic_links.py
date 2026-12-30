@@ -142,13 +142,14 @@ def test_readiness_holds_only_the_child_the_row_names() -> None:
         ("S2", "epic:observe", ("S2",)),
         ("S2", "observe#S2", ("S2",)),
         ("S2", "#22", ("S2",)),
+        ("S9", "#22", ("S1", "S2")),
     ],
 )
 def test_a_binding_row_with_malformed_ends_holds_the_children_it_may_name(
     source: str, target: str, holds: tuple[str, ...]
 ) -> None:
-    """A well-formed From names the one child held, whatever To holds; any other From may
-    name every child."""
+    """A From that is a child of the chart names the one held, whatever To holds; any other
+    From, an id the chart lacks included, may name every child."""
     rows = f"| L1 | needs | {source} | {target} | Malformed. | D1 |\n"
     charts = fleet(triage=chart(rows))
     for child in ("S1", "S2"):
@@ -158,6 +159,14 @@ def test_a_binding_row_with_malformed_ends_holds_the_children_it_may_name(
             assert reason.startswith(f"L1: {child} needs") and "unknown" not in reason
         else:
             assert reasons == []
+
+
+def test_a_binding_row_from_a_child_the_chart_lacks_holds_every_child() -> None:
+    row = "| L1 | needs | S9 | epic:observe#S2 | A mistyped From. | D1 |\n"
+    charts = fleet(triage=chart(row))
+    for child in ("S1", "S2"):
+        [reason] = held(charts, "triage", child, Counting({"#22": "open"}))
+        assert reason.startswith(f"L1: {child} needs observe#S2")
 
 
 def test_each_chart_sees_its_overview_siblings_parts_dependents_and_related() -> None:
