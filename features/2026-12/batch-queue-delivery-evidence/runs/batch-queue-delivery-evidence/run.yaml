@@ -714,7 +714,7 @@ steps:
           fix_checks: 1:LensFixCheck1:754c80cf6e06..a9b0896e12b9
   deliver:
     state: running
-    at: '2026-12-30T05:03:12+00:00'
+    at: '2026-12-30T05:51:35+00:00'
     units:
       step/deliver:
         attempts:
@@ -772,6 +772,60 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2342
+          harness: omp
+          session: 175cd017-713d-43a6-9db1-e309859d47cf
+          returned: '2026-12-30T05:51:35+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-30T05:51:35+00:00'
+          ticket:
+            id: 1cb42df76ecdfea66790e64ec3e24536e206870d3f56d47b9adb8a0fdaa0c5c5
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-queue-delivery-evidence
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-queue-delivery-evidence
+              plan: plan:2026-12-batch-queue-delivery-evidence--queue-delivery-evidence
+            effect: agent
+            inputs:
+              spec: b5f4c17f0ad7d920dd85156210e8e7abd10a03c6f6c2186d1dcc4fa9937fc618
+              plan: 106cad2512023dcc55a82fa3d3f6e44d46b44b461af2e76d4090b3575efb0c14
+            product_head: 57e174a31aab909cd005ca5953eeb70b72a07f10
+            code_tree: 07badf3a7c0d94e39e953ad827d3e1fc43667740a2f48fd890545822b623d3f0
+            changes: []
+            predecessor: a201e57cf6d63e7492adddb93612ad96f4f31b554d2738ffe5dc7982b42669d5
+            revision: c0f9974af66b54c6db2c82a8edfa5635ed6aac76600a0f78b637d55165459b4a
+            transitions: []
           harness: omp
           session: 175cd017-713d-43a6-9db1-e309859d47cf
 execution:
