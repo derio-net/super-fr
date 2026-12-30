@@ -1,0 +1,148 @@
+schema_version: 15
+run: 2026-12-batch-triage-shell
+step: implement-phase
+item: phase/1
+ticket: 41e1f1a12cf0ead505eb912cbeb35fcfea61b6c417acd5a555d37c2010fff3d1
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1, P1.T5.S2]
+refactor:
+  P1.T5: "The browser pass is evidence: the two defects it showed (Origins' bar named the scope by its target, the History replay's controls sat at the window edge at 2200px) were fixed in place with a test for the first; nothing it added needed cleaning."
+journal:
+  - kind: decision
+    id: p1-shell-bar
+    phase: 1
+    title: The top bar is shell.top_bar over components.nav_html; page_header is gone
+    body: |
+      `shell.top_bar(key, present, scope)` writes the scope and the one-line `<nav class="pages">`
+      block from `components.nav_html`, so `refresh_navs` and `strip_nav` work unchanged on this
+      fr's pages and an older fr's. The goal sentence moved into the masthead, under the title,
+      so `page_header` (nav plus goal) had no caller left and was deleted with `rendered_by`,
+      `FONTS`, `BASE_CSS`, `CHROME_CSS` and `GUTTER_CSS`.
+  - kind: decision
+    id: p1-masthead-form
+    phase: 1
+    title: One masthead and one footer form on every page
+    body: |
+      The masthead is the registry title (h1), the goal, the sources line, the counts as chips,
+      the notes, then the banner (the skew banner's CSS moved into the shell with it). The
+      scope is in the bar, so the Backlog's "{kind} scope" span and the "· scope" suffix of the
+      titles went; Origins' window ("since YYYY-MM-DD") is now the label of its filed count. The
+      footer is `<p>Rendered by <code>{command}</code>.</p>` after the page's own lines (the
+      Backlog's "Stages are derived…", the Batches quota line). The superseded stamp tests of
+      triage-pages-ux R5 in test_triage_pages_split.py were replaced by test_triage_shell.py.
+  - kind: decision
+    id: p1-age-words
+    phase: 1
+    title: Ages read "N s ago", "N min ago", "N h ago", "N days ago"; a ranking "today" or "N days ago"
+    body: |
+      AGE_SCRIPT writes the age in parentheses after each `<time>`; a time one minute or more
+      ahead, or one it cannot parse, gets none. A ranking (a date) counts UTC day boundaries.
+  - kind: decision
+    id: p1-shared-css
+    phase: 1
+    title: What two pages repeated lives in components; the rest is page-own
+    body: |
+      `REPORT_CSS` (sections, chips, tables, charts) serves Origins, Architecture and History;
+      `PILL_CSS` (batch stage pills) Backlog/Issues and History; `WAVE_REPORT_CSS` (queue report
+      and wave time tables) Batches and History. The shell owns `.meta`, `.scroll`, `.fragment`.
+  - kind: decision
+    id: p1-wide-layout
+    phase: 1
+    title: main is a three-column grid; a .wide child spans it and keeps its non-board children at the content width
+    body: |
+      `main` and a `.wide:not(.board)` child use `minmax(--pad,1fr) minmax(0,--max)
+      minmax(--pad,1fr)`, so content caps at 1600px centred, the History replay's board goes
+      edge to edge while its controls stay aligned with the content, and the Batches board
+      (`.board.wide`) takes the window with the side padding. No max-width or margin is set on
+      children, so page rules such as `#replay-legend { margin }` and the 80ch prose cap hold.
+  - kind: discovery
+    id: p1-scope-name
+    phase: 1
+    title: Origins facts record the scope's target, every other page its name
+    body: |
+      `Facts.scope` is `Scope.name` (`owner--repo`), `OriginsFacts.scope` is `Scope.target`
+      (`owner/repo`). The Origins page now derives the name (`origins._scope_name`), so its bar
+      and its `data-scope` (the storage key prefix) match the other pages'.
+  - kind: discovery
+    id: p1-report-identity
+    phase: 1
+    title: A queue report has no start; its identity is its repo and its PRs' keys
+    body: |
+      The spec's table names "the report's repo and start" for History's "Earlier queue
+      reports". `WaveReport` holds `repo`, `prs` and `release`, no start, so each item is the repo
+      followed by the keys of its PRs.
+  - kind: discovery
+    id: p1-unreadable-collect
+    phase: 1
+    title: The Backlog cannot render facts whose collected_at fr cannot read
+    body: |
+      `views.collected` raises for an unreadable `collected_at` before the shell is reached, so
+      the "unreadable-time" state was captured on the Issues page, which renders it as written.
+      A collect always writes an aware time, so the case is a hand-edited facts file only.
+  - kind: discovery
+    id: p1-batches-storage
+    phase: 1
+    title: The Batches page's own storage already keeps only cards, cutoff and scroll
+    body: |
+      Its `save()` records the open `details.card` ids and `scrollY`, and the cutoff has its own
+      key; the Time per wave blocks are now `data-remember` blocks kept by FOLD_SCRIPT, so
+      P1.T4.S3 needed no change to that script.
+  - kind: discovery
+    id: p1-overview-states
+    phase: 1
+    title: The overview-* states are the Backlog page here; show-all-survives-reload waits for phase 2
+    body: |
+      In this phase the page is still `backlog`, already through the shell, so the
+      overview-desktop, -phone, -dark and -dates shots are of it. The "Show all" lists are
+      Overview's (R12, phase 2): FOLD_SCRIPT already keeps any `details[data-remember]` (the node
+      test and the Time per wave blocks show it), and the show-all-survives-reload capture is
+      owed by phase 2, once the lists exist.
+resolves: []
+evidence: {}
+visual:
+  - row: triage-shell-one-frame
+    script: /tmp/triage-shell-evidence/p1/capture.py
+    shots:
+      - {path: /tmp/triage-shell-evidence/p1/shots/overview-desktop.png, shows: [overview-desktop]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/issues-desktop.png, shows: [issues-desktop]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/batches-desktop.png, shows: [batches-desktop]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/history-desktop.png, shows: [history-desktop]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/origins-desktop.png, shows: [origins-desktop]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/architecture-desktop.png, shows: [architecture-desktop]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/overview-phone.png, shows: [overview-phone]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/issues-phone.png, shows: [issues-phone]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/batches-phone.png, shows: [batches-phone]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/history-phone.png, shows: [history-phone]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/origins-phone.png, shows: [origins-phone]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/architecture-phone.png, shows: [architecture-phone, phone-nav-shows-current-link]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/overview-dark.png, shows: [overview-dark]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/batches-wider-than-1600.png, shows: [batches-wider-than-1600]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/scroll-keeps-bar.png, shows: [scroll-keeps-bar]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/issues-filter-sticks-below-bar.png, shows: [issues-filter-sticks-below-bar]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/issues-filter-phone.png, shows: [issues-filter-sticks-below-bar]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/history-links-stick-below-bar.png, shows: [history-links-stick-below-bar]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/anchor-lands-below-bars.png, shows: [anchor-lands-below-bars]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/phone-nav-shows-current-link.png, shows: [phone-nav-shows-current-link]}
+  - row: triage-shell-source-dates
+    script: /tmp/triage-shell-evidence/p1/capture.py
+    shots:
+      - {path: /tmp/triage-shell-evidence/p1/shots/overview-dates.png, shows: [overview-dates]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/issues-dates.png, shows: [issues-dates]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/batches-dates.png, shows: [batches-dates]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/history-dates.png, shows: [history-dates]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/origins-dates.png, shows: [origins-dates]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/architecture-dates.png, shows: [architecture-dates]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/never-ranked.png, shows: [never-ranked, unreadable-time]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/age-counts-up.png, shows: [age-counts-up]}
+  - row: triage-folds-remembered
+    script: /tmp/triage-shell-evidence/p1/capture.py
+    shots:
+      - {path: /tmp/triage-shell-evidence/p1/shots/first-visit-no-mark.png, shows: [first-visit-no-mark]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/close-survives-reload.png, shows: [close-survives-reload]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/open-survives-reload.png, shows: [open-survives-reload]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/changed-mark.png, shows: [changed-mark]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/rerender-marks-closed-section.png, shows: [rerender-marks-closed-section]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/open-clears-mark.png, shows: [open-clears-mark]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/link-opens-without-being-remembered.png, shows: [link-opens-without-being-remembered]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/wave-time-survives-batches-reload.png, shows: [wave-time-survives-batches-reload]}
+      - {path: /tmp/triage-shell-evidence/p1/shots/scripts-off.png, shows: [scripts-off]}
