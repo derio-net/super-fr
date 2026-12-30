@@ -790,3 +790,8 @@ both old command names are tested with `--open` and `--matrix`. Checked by LensC
 ### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: History's "latest snapshot" date is tested with one snapshot, so showing the oldest passes
 
 the fixture has three snapshots with the newest in the middle, plus a no-snapshot case that expects `never`. Checked by LensCheck.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved-2 created=2026-12-30T05:07:37+00:00 phase=2 state=open resolves=p2-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2343 -->
+### p2-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2343] · resolves p2-r5: Overview's links to finished waves name history-wave-panel-<n>, an id the History page does not have (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2343.
