@@ -9,21 +9,27 @@ is cleaned. Throwaway repositories and a fake forge only.
 
 from __future__ import annotations
 
+import html
 import json
 import shlex
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.cli import app
+from fr.commands import triage_cmd, triage_kanban_cmd
 from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
 from fr.triage.approval import DriverVerdicts
 from fr.triage.board_reads import read_board
+from fr.triage.gitseam import Checkout
 from fr.triage.kanban import build_board
-from fr.triage.model import Judgements
+from fr.triage.model import Judgements, Scope
 from fr.triage.prerequisites import NOT_CHECKED
 from fr.triage.views import next_up
+from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_triage_prerequisite_pass import REPO, _world
@@ -321,3 +327,92 @@ def test_a_failed_merged_pr_read_is_asked_once_per_render(tmp_path: Path) -> Non
     reads = _reads(o, client, judgements, facts)
     assert all(reads.proofs[d].hold is not None for d in ("dep", "dep4", "dep5", "dep7"))
     assert calls == [10]
+
+
+# --------------------------------------------------------- the last check (p2-r21 to p2-r23)
+
+
+def test_the_gated_card_waits_for_its_prerequisite_not_the_queue(tmp_path: Path) -> None:
+    """p2-r22: the card of a dependent the gate holds names the dependency as its party, and
+    shows that prerequisite as not yet met, as its hint does."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+    _no_comments(client)
+    card = _card(build_board(facts, judgements, {}, reads=_reads(o, client, judgements, facts)),
+                 "dep")  # fmt: skip
+    assert card.wait.party == "dependency"
+    assert [(d.batch_id, d.state) for d in card.after] == [("pre", "waiting")]
+
+
+def test_a_clone_that_cannot_be_entered_reads_as_not_checked(tmp_path: Path) -> None:
+    """p2-r21: the page cannot read the clone's default branch: the batch is not checked here,
+    and the page is written."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    o.clone.chmod(0)
+    try:
+        reads = _reads(o, _client(landing), judgements, facts)
+    finally:
+        o.clone.chmod(0o755)
+    assert "dep" not in reads.proofs
+
+
+def _state_dir(tmp_path: Path, facts: Any, judgements: Any) -> Path:
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "facts.json").write_text(json.dumps(facts.to_json()), encoding="utf-8")
+    data = judgements.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    (state / "judgements.yaml").write_text(json.dumps({**data, "schema": 21}), "utf-8")
+    return state
+
+
+@pytest.fixture
+def page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Origin, Any]:
+    """A state whose `dep` waits for typed obligations no forge can list, read live through
+    a real clone: every page prints `batch edit dep --no-after` with its own options."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    client = _client(landing)
+    _no_comments(client)
+    monkeypatch.setattr(triage_kanban_cmd, "read_board", read_board)  # conftest reads none
+    monkeypatch.setattr(triage_kanban_cmd, "make_client", lambda url: client)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    return _state_dir(tmp_path, facts, judgements), o, client
+
+
+def _printed(path: Path) -> str:
+    return " ".join(html.unescape(path.read_text(encoding="utf-8")).split())
+
+
+def test_the_batches_page_prints_the_edit_with_its_own_options(page: Any) -> None:
+    state, o, _ = page
+    args = ["--repo", REPO, "--dir", str(state)]
+    out, _ = triage_kanban_cmd.write_board(
+        Scope(kind="repo", target=REPO), state, scope_args=args, checkouts={REPO: o.clone}
+    )
+    assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(out)
+
+
+def test_the_backlog_page_prints_the_edit_with_its_own_options(page: Any) -> None:
+    state, o, _ = page
+    args = ["--repo", REPO, "--dir", str(state)]
+    written = triage_cmd.write_backlog(
+        Scope(kind="repo", target=REPO), state, now=datetime.now(UTC),
+        checkouts={REPO: o.clone}, scope_args=args,
+    )  # fmt: skip
+    assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(written.path)
+
+
+def test_the_backlog_command_prints_the_edit_with_its_own_options(
+    page: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, o, _ = page
+    monkeypatch.chdir(o.clone)  # the clone it runs in is the repo's
+    monkeypatch.setattr(Checkout, "origin_repo", lambda self: REPO)
+    result = CliRunner().invoke(app, ["triage", "backlog", "--repo", REPO, "--dir", str(state)])
+    assert result.exit_code == 0, result.output
+    args = ["--repo", REPO, "--dir", str(state.resolve())]
+    assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(
+        state / "backlog.html"
+    )

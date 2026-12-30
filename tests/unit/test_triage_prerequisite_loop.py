@@ -12,12 +12,16 @@ claims and the members, which is this module's.
 
 from __future__ import annotations
 
+import html
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fr.commands import triage_batch_cmd, triage_kanban_cmd
+from fr.gh import GhError
+from fr.ghclient import UnsupportedForgeOperation
 from fr.isolation.requires import Landing, required
 from fr.triage.board_reads import read_board
 from fr.triage.errors import TriageError
@@ -45,6 +49,7 @@ from tests.unit.test_triage_batch_drive_cmd import runner_fixture as runner_fixt
 from tests.unit.test_triage_batch_drive_cmd import world_fixture as world_fixture
 from tests.unit.test_triage_quota_loop import Meter
 from tests.unit.test_triage_quota_passes import Rig
+from tests.unit.triage_driver_helpers import make_driver
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -304,3 +309,141 @@ def test_a_landing_hold_is_checked_again_on_the_next_pass_with_nothing_changed(
     assert len(rig.collects) == 2, rig.collects
     assert _events(tmp_path, "b2") == ["dispatch"]
     assert required(clone, "feat/batch-b2") == (Landing(landing, "b1"),)
+
+
+def _rig(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch, passes: int,
+    between: Any,
+) -> Rig:  # fmt: skip
+    """A looping drive of *passes* passes; `between(n)` runs after pass n, before its nap."""
+    rig = Rig(monkeypatch, world, Meter())
+    rig.forge.probe_etags = _Etags()
+    rig.stop_after = passes
+    nap = rig.nap
+
+    def acted(seconds: float) -> None:
+        between(len(rig.naps) + 1)
+        nap(seconds)
+
+    monkeypatch.setattr(rig, "nap", acted)
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", acted)
+    return rig
+
+
+def test_the_loop_checks_a_hold_again_for_ten_passes_as_its_text_says(
+    tmp_path: Path, world: World, runner: FakeRunner, clones: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """p2-r19, the checker's loop: the judgements change before passes 2 to 11, b1 lands after
+    pass 11, and passes 12 to 14 are quiet, which is what the hold says: the next pass checks
+    again, for 10 passes; after that, the next pass that reads the repository does."""
+    clone, dev = clones
+    landing = _merged(dev)
+    _world(tmp_path, world, landing)
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]"))  # fmt: skip
+    judgements = tmp_path / "judgements.yaml"
+
+    def between(n: int) -> None:
+        if n <= 10:  # an edit the next pass plans on, whatever the hold
+            judgements.write_text(judgements.read_text() + f"# edit {n}\n")
+        if n == 11:
+            _git(dev, "push", "-q", "origin", "main")  # b1 lands; the forge is unchanged
+
+    rig = _rig(tmp_path, world, monkeypatch, 14, between)
+    code, out = rig.drive(tmp_path)
+    said = " ".join(out.split())
+    assert (
+        "the next pass checks again, for 10 passes; after that, the next pass that reads this "
+        "repository does" in said
+    ), out
+    assert len(rig.collects) == 11, rig.collects  # passes 1 to 11 planned, 12 to 14 quiet
+    assert _events(tmp_path, "b2") == []
+
+
+def test_an_unread_typed_obligation_is_asked_again_on_the_next_pass(
+    tmp_path: Path, world: World, runner: FakeRunner, clones: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """p2-r20: b1's typed obligations cannot be read on pass 1 and can from then on; nothing
+    else changes, and pass 2 reads them again and launches b2."""
+    clone, dev = clones
+    landing = _merged(dev)
+    _git(dev, "push", "-q", "origin", "main")
+    _world(tmp_path, world, landing)
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]"))  # fmt: skip
+    listed = world.list_issue_comments
+    rig = _rig(tmp_path, world, monkeypatch, 2, lambda n: None)
+    failed: list[int] = []
+
+    def first_pass_fails(repo: str, number: int) -> Any:
+        if number == 101 and not rig.naps:  # every read of b1's PR on pass 1
+            failed.append(number)
+            raise GhError("HTTP 502: the forge is down")
+        return listed(repo, number)
+
+    monkeypatch.setattr(world, "list_issue_comments", first_pass_fails)
+    code, out = rig.drive(tmp_path)
+    assert failed and len(rig.collects) == 2, (rig.collects, out)
+    assert _events(tmp_path, "b2") == ["dispatch"]
+
+
+def test_a_hold_found_at_dispatch_is_checked_again_on_the_next_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """p2-r23: the pass proved b2, the dispatch's own proof held it; nothing changes after the
+    claims' own pass, and the next pass is a planned one that launches it."""
+    from fr.triage import batch_dispatch, prerequisites
+
+    _landings_proven(monkeypatch)
+    proven = batch_dispatch.prove
+    lost = prerequisites.Hold("not-landed", "b1", "m on origin/main", "it is not in the clone",
+                              prerequisites.AGAIN)  # fmt: skip
+    asked: list[str] = []
+
+    def once(batch: Any, *args: Any, **kwargs: Any) -> Any:
+        asked.append(batch.id)
+        if len(asked) <= 2:  # pass 1, and pass 2, which its claims' writes plan anyway
+            return prerequisites.StartProof(batch.id, "feat/batch-b2", True, hold=lost)
+        return proven(batch, *args, **kwargs)
+
+    monkeypatch.setattr(batch_dispatch, "prove", once)
+    world.issues.update({1: "closed", 2: "open"})
+    world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]"))  # fmt: skip
+    rig = _rig(tmp_path, world, monkeypatch, 3, lambda n: None)
+    code, out = rig.drive(tmp_path)
+    assert asked == ["b2", "b2", "b2"] and len(rig.collects) == 3, (rig.collects, out)
+    assert _events(tmp_path, "b2") == ["dispatch"]
+
+
+def test_the_drivers_backlog_page_prints_the_edit_with_the_drivers_options(
+    tmp_path: Path, world: World, runner: FakeRunner, clones: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """p2-r23: b1's typed obligations cannot be read; the Backlog page the driver writes
+    prints the way out with the driver's own `--repo` and `--dir`."""
+    clone, dev = clones
+    landing = _merged(dev)
+    _git(dev, "push", "-q", "origin", "main")
+    _world(tmp_path, world, landing)
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]"))  # fmt: skip
+
+    def unreadable(repo: str, number: int) -> Any:
+        raise UnsupportedForgeOperation("list_issue_comments", "gitea")
+
+    monkeypatch.setattr(world, "list_issue_comments", unreadable)
+    monkeypatch.setattr(triage_kanban_cmd, "read_board", read_board)  # the live reads
+    monkeypatch.setattr(triage_kanban_cmd, "make_client", lambda url: world)
+    args = ["--repo", REPO, "--dir", str(tmp_path)]
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): clone}, max_inflight=4, yes=True, scope_args=args,
+    )  # fmt: skip
+    driver._write_pages(False)
+    page = " ".join(html.unescape((tmp_path / "backlog.html").read_text("utf-8")).split())
+    assert f"fr triage batch edit b2 --no-after {shlex.join(args)}" in page
