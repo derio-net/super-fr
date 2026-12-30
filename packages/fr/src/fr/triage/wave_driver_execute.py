@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import replace
 
 from rich.markup import escape
@@ -21,8 +22,8 @@ from fr.placement.forge_guard import StealthForgeWriteError
 from fr.triage import ci_rerun
 from fr.triage.approval import settle_approvals
 from fr.triage.approval_labels import ensure_approval_label, facts_without_label
-from fr.triage.batch import batch_item_id, batch_repo, last_dispatch, pr_open_queue
-from fr.triage.batch_dispatch import TRIAGE_CONFIG_PATH, dispatch_batch
+from fr.triage.batch import batch_repo, pr_open_queue
+from fr.triage.batch_dispatch import TRIAGE_CONFIG_PATH
 from fr.triage.batch_drive import (
     Snapshot,
     Summary,
@@ -64,7 +65,7 @@ from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
 from fr.triage.session_watch import publish_pass, summary_breakdown
 from fr.triage.wave_driver_ports import DriverState
-from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
+from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError
 from fr.triage.wave_driver_reads import _closeout_head
 from fr.triage.wave_driver_snapshot import _chosen, _find
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
@@ -273,12 +274,14 @@ class ExecuteMixin(DriverState):
         self._clone_unread = {}
         self._restart = {}
         self._conflicts = {}
-        self._cap_refused = False
-        self._plan_occupants = frozenset()
+        self._cap_refused = ""
         self._held_now, self._claim_done = {}, SyncResult()
         self.failed_write = False
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
             _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
+        # the workers, read before the plan, in plan mode too (batch-worker-capacity R3)
+        self._pass_workers = None if self.queue_only else self._read_workers(facts, judgements)
+        self._failed_starts(facts, judgements)  # the order a failed start leaves (p1-r12)
         snap = self.snapshot(facts, judgements, self.ports.now(), carried, in_pass=True)
         if self.yes:  # batch-landing-evidence R5: kept before the pass acts
             self._keep_baselines(facts, judgements)
@@ -332,12 +335,11 @@ class ExecuteMixin(DriverState):
         self.held_by = plan.held_by
         self._unfinished = unfinished_waves(snap)
         acted = False
-        # the plan's own count: the executor and the planner read one cap rule (R1, R2)
-        self._plan_occupants = plan.occupants
-        in_flight = len(plan.occupants)
         tried: set[str] = set()  # the repos that keep a refused build: one was tried, or waits
         left: dict[str, str] = {}  # #2181: repo -> what its executor left of a release train
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
+            # the plan's own sets, and a re-home's slot before any start (batch-worker-capacity)
+            self._slots_begin(plan, self._drift(facts, snap) if self.yes else ())
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
                 reported = {(a.kind, a.detail) for a in plan.actions}
@@ -378,13 +380,16 @@ class ExecuteMixin(DriverState):
                 if not self.yes:
                     self.ports.say(action_line(action))
                     continue
-                outcome, did, in_flight = self._act(action, facts, in_flight)
+                action = self._substitute(action, facts)  # a start that did not happen left room
+                outcome, did = self._act(action, facts)
                 acted = acted or did
-                if did and action.kind == "dispatch":
-                    publish_pass(self, snap, plan, facts, carried, after_dispatch=True)
-                if self._cap_refused:  # refused before any write: a warning
-                    action = replace(action, kind="warn")
-                self._cap_refused = False
+                if did and action.kind == "dispatch":  # counted as the summary counts (r5)
+                    counted = plan.in_flight - self._unstarted | self._substituted
+                    publish_pass(self, snap, replace(plan, in_flight=counted), facts, carried,
+                                 after_dispatch=True)  # fmt: skip
+                if self._cap_refused:  # refused before any write: a warning, or a limit's hold
+                    action = replace(action, kind=self._cap_refused)
+                self._cap_refused = ""
                 if (
                     outcome
                     or action.kind not in SAYS_NOTHING_TWICE
@@ -397,15 +402,22 @@ class ExecuteMixin(DriverState):
                 self._after_lines = []
             if self.yes:
                 self._record_released(facts)
-                self._drift(facts, snap)
+                if not self.queue_only:  # `batch merge` has no limits of its own
+                    self._record_limits()
             unread = self._unread_repos(facts, carried)
             for repo in self._told.refused_builds.keys() - tried - unread:
                 del self._told.refused_builds[repo]  # held, or nothing to build: no refusal
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
-            doing = summary_breakdown(self, plan.in_flight - self._unstarted)
-            self.ports.emit("pass", summary_line(summary, doing))
+            doing = summary_breakdown(self, plan.in_flight - self._unstarted | self._substituted)
+            counts = "" if self.queue_only else f"; {self._slot_counts(plan)}"  # p1-r8
+            self.ports.emit("pass", summary_line(summary, doing) + counts)
+        except BaseException:
+            if self.yes and not self.queue_only:  # l-errors-r1: what is known by then
+                with suppress(Exception):  # the abort's own error is the one raised
+                    self._record_limits()
+            raise
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
@@ -430,6 +442,7 @@ class ExecuteMixin(DriverState):
             self.target,
             self.ports.probe_forge(),
             essential=self.pace.essential,
+            wake=self._wake_repos(),  # a held batch whose slot freed (batch-worker-capacity R12)
         )
 
     def _quiet_pass(self, paced: PassPlan) -> tuple[bool, Summary, list[str]]:
@@ -707,71 +720,63 @@ class ExecuteMixin(DriverState):
         # line is not repeated every pass, a new one (the session now blocked) is said
         return (line if did else self._once(f"owed\0{batch.id}\0{owed.head}\0{line}", line)), did
 
-    def _act(self, action: Action, facts: Facts, in_flight: int) -> tuple[str, bool, int]:
-        """Execute *action*; its outcome line, whether it acted, and the in-flight count."""
+    def _act(self, action: Action, facts: Facts) -> tuple[str, bool]:
+        """Execute *action*; its outcome line and whether it acted."""
         if action.kind == "dedupe":  # names no batch: a report, never a forge write (sr-1)
-            return action.detail, False, in_flight
+            return action.detail, False
         if action.kind == "warn" and action.red:  # a failing batch PR: recover it (§C)
             if action.batch in self._held_now:
-                return "", False, in_flight  # another scope holds it (R6)
-            line, did = self._recover(action, facts)
-            return line, did, in_flight
+                return "", False  # another scope holds it (R6)
+            return self._recover(action, facts)
         if action.kind in ("warn", "foreign"):
             if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)
-            return action.detail, False, in_flight
+            return action.detail, False
         if action.kind in ("blocked", "held", "ledger-unread", "closeout-held"):
-            return action.detail, False, in_flight
+            return action.detail, False
         if action.kind == "gate-held":  # gate-blockers-shared R3: a report, once per cause
             where = action.repo or action.batch
             cause = action.key or action.detail  # a stable cause, when the text changes
             key = f"gate-held\0{where}\0{action.pr}\0{action.gate}\0{cause}"
             if key in self.warned:
-                return "", False, in_flight
+                return "", False
             self.warned.add(key)
-            return action.detail, False, in_flight
+            return action.detail, False
         if action.kind in ("claim", "refresh", "release", "settle"):
             if action.kind == "claim" and action.batch in self._held_now:
-                return "", False, in_flight  # one claim was lost: the batch's rest wait (R6)
-            line, did = self._claim_write(action)
-            return line, did, in_flight
+                return "", False  # one claim was lost: the batch's rest wait (R6)
+            return self._claim_write(action)
         if action.batch in self._held_now:  # a claim write found it held: leave it alone (R6)
             if action.kind == "dispatch":
-                self._unstarted.add(action.batch)  # planned in flight: still pending
-            return f"held: {self._held_now[action.batch]}", False, in_flight
+                self._not_started(action.batch)
+            return f"held: {self._held_now[action.batch]}", False
         if not action.batch and action.kind in ("awaiting-live", "gate-pass"):
-            return self.ports.act_loose(self, action, facts, in_flight)  # a PR outside every batch
+            return self.ports.act_loose(self, action, facts)  # a PR outside every batch
         judgements = load_judgements(self.target / "judgements.yaml")
         batch = _find(self.ports, judgements.batches, action.batch)
         repo = batch_repo(batch, facts)
         if repo is None:
-            return action.detail, False, in_flight
+            return action.detail, False
         if action.kind == "ci-rerun":  # batch-driver-resilience R12: the executor is ci_rerun's
             did = ci_rerun.execute(self.client(facts, repo), repo, action, self.ports.say,
                                    self._rerun_memo)  # fmt: skip
-            return ("re-ran" if did else "not re-run; handed back later"), did, in_flight
+            return ("re-ran" if did else "not re-run; handed back later"), did
         if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
-            line, did = self._eject_handback(action, facts, batch, repo)
-            return line, did, in_flight
+            return self._eject_handback(action, facts, batch, repo)
         if action.kind == "conflict-probe":
-            line, did = self._probe_conflict(action, facts, judgements, batch, repo)
-            return line, did, in_flight
+            return self._probe_conflict(action, facts, judgements, batch, repo)
         if action.kind == "close":
-            return self._close_sessions(action), False, in_flight  # never `acted`
+            return self._close_sessions(action), False  # never `acted`
         if action.kind == "awaiting-live":
-            line, did = self._label_awaiting(action, facts)
-            return line, did, in_flight
+            return self._label_awaiting(action, facts)
         if action.kind == "gate-pass":
-            line, did = self._pass_gate(action, facts, repo)
-            return line, did, in_flight
+            return self._pass_gate(action, facts, repo)
         if action.kind == "post-merge":
-            outcome, did = self._post_merge(facts, judgements, batch, repo)
-            return outcome, did, in_flight
+            return self._post_merge(facts, judgements, batch, repo)
         if action.kind == "closeout-fr":  # R8, R9: in process, one write to the placement branch
-            return (*self._close_out_fr(action, facts, judgements, batch, repo), in_flight)
+            return self._close_out_fr(action, facts, judgements, batch, repo)
         if action.kind == "archive-conflict":
-            line, did = self._archive_conflict(action, facts, judgements, batch, repo)
-            return line, did, in_flight
+            return self._archive_conflict(action, facts, judgements, batch, repo)
         if action.kind == "adopt":
             started = closeout_event(batch)
             self._append(
@@ -787,42 +792,8 @@ class ExecuteMixin(DriverState):
                                    archive=_closeout_head(batch) if action.pr else None,
                                    archived=action.archived),
             )  # fmt: skip
-            return action.detail, True, in_flight
-        if in_flight >= self.max_inflight:  # the cap fills within a pass (the queue's merge
-            self._unstarted.add(action.batch)  # lands on a later one, so a slot frees only then)
-            self._cap_refused = True  # the plan ordered it: a disagreement, never a plain hold
-            return (f"planned, but the executor counts {in_flight} in flight against the cap "
-                    f"{self.max_inflight} (plan: {', '.join(sorted(self._plan_occupants))})",
-                    False, in_flight)  # fmt: skip
-        try:
-            # dispatch_batch's own plan: one line per action here
-            with self.ports.capture_console():
-                dispatch_batch(
-                    self.target,
-                    facts,
-                    judgements,
-                    batch,
-                    checkout_path=self.path_of(repo),
-                    yes=True,
-                    group=self.group_of(batch),
-                    read_errors=True,
-                    driver=self.adapter,
-                    load=self.runner,
-                    label_seen=self._label_seen,
-                    ports=self.ports,
-                )
-        except RunnerDispatchError as exc:
-            return self._dispatch_failed(batch, str(exc), exc.__cause__), False, in_flight
-        after = _find(
-            self.ports, load_judgements(self.target / "judgements.yaml").batches, batch.id
-        )
-        event = last_dispatch(after)
-        assert event is not None
-        return (
-            f"dispatched to {event.runner} as {batch_item_id(repo, batch.id)}",
-            True,
-            in_flight + 1,
-        )
+            return action.detail, True
+        return self._start(action, facts, judgements, batch, repo)
 
     def _label_awaiting(self, action: Action, facts: Facts) -> tuple[str, bool]:
         """R13: label an issue a gated row cites `fr:awaiting-live`, through the adapter. A

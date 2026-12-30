@@ -519,8 +519,9 @@ def _listed(pane: str) -> dict[str, Any] | None:
     `_list_agents` guards, copied: importing the runner here is circular."""
     result = _run_herdr(["agent", "list"]).get("result")
     agents = result.get("agents") if isinstance(result, dict) else None
-    listed = [a for a in agents if isinstance(a, dict)] if isinstance(agents, list) else []
-    return next((a for a in listed if a.get("pane_id") == pane), None)
+    if not isinstance(agents, list):
+        raise HerdrError("herdr agent list returned no list of agents")
+    return next((a for a in agents if isinstance(a, dict) and a.get("pane_id") == pane), None)
 
 
 def _esc_failed(outcome: Outcome, exc: Exception) -> Outcome:

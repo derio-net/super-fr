@@ -268,7 +268,7 @@ def _page(rig: Rig, driver: WaveDriver | None = None) -> dict[str, Any]:
     reads = read_board(facts, judgements, lambda repo: rig.world, lambda repo: None,
                        told=(driver or rig.driver)._told)  # fmt: skip
     assert rig.logs == logs
-    snap = drive_snapshot(facts, judgements, max_inflight=4, reads=reads)
+    snap = drive_snapshot(facts, judgements, reads=reads)
     return {**snap.approvals, **snap.operator_approvals.get(REPO, {})}
 
 

@@ -333,7 +333,25 @@ def test_a_dispatched_batch_in_one_repo_uses_the_cap_of_the_other(
     assert code in (0, 3), out
     assert "dispatch bb" not in out
     # Held by the other repo's batch, not merely absent (gh#884).
-    assert "held bb: the in-flight cap (1) is full: ba" in out
+    assert "held bb: the outstanding limit (--max-inflight 1) is full: ba (dispatched" in out
+
+
+def test_a_selected_batch_of_a_repo_this_pass_did_not_read_still_counts(
+    tmp_path: Path, _no_forge: None
+) -> None:
+    """batch-worker-capacity R2: beta's batch sits the pass out, but its slot is not free."""
+    event = (
+        "    events:\n      - {kind: dispatch, at: 2026-10-01T10:00:00Z, runner: fake, "
+        "handle: h, branch: feat/batch-bb}\n"
+    )
+    _group_state(tmp_path, _batch("ba", "alpha#1"), _batch("bb", "beta#2") + event)
+    facts = json.loads((tmp_path / "facts.json").read_text(encoding="utf-8"))
+    facts["skipped"] = [{"repo": BETA, "reason": "HTTP 502"}]
+    (tmp_path / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+    code, out = _drive(tmp_path, *_clones(tmp_path, ALPHA, BETA), "--max-inflight", "1")
+    assert code in (0, 3), out
+    assert "dispatch ba" not in out
+    assert "held ba: the outstanding limit (--max-inflight 1) is full: bb (dispatched" in out
 
 
 def _dispatched(bid: str) -> str:
@@ -361,7 +379,8 @@ def test_a_fifth_batch_is_held_by_four_in_flight_across_two_owners(
     code, out = _drive(tmp_path, *clones)
     assert code in (0, 3), out
     assert "dispatch b5" not in out
-    assert "held b5: the in-flight cap (4) is full: a1, a2, b1, b2" in out
+    outstanding = ", ".join(f"{b} (dispatched, no PR yet)" for b in ("a1", "a2", "b1", "b2"))
+    assert f"held b5: the outstanding limit (--max-inflight 4) is full: {outstanding};" in out
 
     code, out = _drive(tmp_path, *clones, "--max-inflight", "5")
     assert code in (0, 3), out

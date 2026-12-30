@@ -43,6 +43,7 @@ from fr.triage.components import (
     wave_href,
 )
 from fr.triage.debt import digest_for, issue_figures, untrusted_for
+from fr.triage.drive_limits import Record
 from fr.triage.driver_record import DriverView
 from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.fragments import Entry, Resolved, moved_notes, splice
@@ -1017,9 +1018,10 @@ def _needs_section(rows: Sequence[Need]) -> str:
 
 
 def _next_section(
-    facts: Facts, judgements: Judgements, linker: Linker | None = None, now: Moment | None = None
-) -> str:
-    rows = next_up(facts, judgements, now=now)
+    facts: Facts, judgements: Judgements, linker: Linker | None = None, now: Moment | None = None,
+    limits: Record | None = None,
+) -> str:  # fmt: skip
+    rows = next_up(facts, judgements, limits=limits, now=now)
 
     def section(body: str, count: int | None) -> str:
         return fold(
@@ -1515,6 +1517,7 @@ def _sections(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    limits: Record | None = None,
     rendered_at: Moment | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
@@ -1603,7 +1606,9 @@ def _sections(
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
         "needs": lambda: _needs_section(needs()),
-        "next-up": lambda: _next_section(facts, judgements, linker, page_now(facts, rendered_at)),
+        "next-up": lambda: _next_section(
+            facts, judgements, linker, page_now(facts, rendered_at), limits
+        ),
         "waves": lambda: _waves_section(facts, judgements, wave_groups(), linker),
         "other-waves": lambda: _other_waves_section(facts, judgements, wave_groups(), linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
@@ -1675,6 +1680,7 @@ def render_overview(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
+    limits: Record | None = None,
 ) -> str:
     """Overview, the decisions (triage-pages-ux R4, spec 2026-12-batch-triage-shell R11):
     same inputs, same bytes.
@@ -1696,12 +1702,13 @@ def render_overview(
     *gated* is the waiting list's window and vouch reader, read as the driver reads them
     (review t8 leftovers B1, A2), and *reads* the driver's live answers Needs you now judges
     by (`views.needs_you`, triage-board-fixes R1-R3). *waits* are the activity record's open
-    waits for an answer, each a row of Needs you now (wait-alerts R8).
+    waits for an answer, each a row of Needs you now (wait-alerts R8). *limits* is the last
+    driver's record on this host: Next up plans with it (batch-worker-capacity R11).
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
-        reads=reads, waits=waits, rendered_at=rendered_at,
+        reads=reads, waits=waits, limits=limits, rendered_at=rendered_at,
     )  # fmt: skip
     return _page(
         "overview", facts, judgements, sections,

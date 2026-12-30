@@ -154,6 +154,14 @@ def test_operator_waits(installed: Path, tmp_path: Path) -> None:
     _scenario("operator-waits", installed, tmp_path)
 
 
+def test_drive_limits(installed: Path, tmp_path: Path) -> None:
+    """The installed driver's two limits against a stub forge and a stub hc: wave 40's mix,
+    each limit alone, a worker outside the selection, an unread session, a restart after a
+    dispatch, a refused start, a red hand-back and a quiet pass after a worker went idle
+    (spec 2026-12-batch-worker-capacity)."""
+    _scenario("drive-limits", installed, tmp_path)
+
+
 def test_operator_waits_live_is_owed_with_no_hc(tmp_path: Path) -> None:
     """The live walk itself runs on a host with hc and omp, before the merge; here only its
     refusal: with no hc it exits non-zero, says the walk is owed, and passes nothing."""
@@ -420,6 +428,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-visible-live",
         "operator-waits",
         "operator-waits-live",
+        "drive-limits",
         "omp-stamps",
         "omp-extension",
         "omp-install",

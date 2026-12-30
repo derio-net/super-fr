@@ -120,8 +120,8 @@ class SnapshotMixin(DriverState):
         *,
         in_pass: bool = False,
     ) -> Snapshot:
-        """Every batch of the file, with the selection marked: the in-flight cap and
-        the dependencies read them all, the actions only the selection (rg-3).
+        """Every batch of the file, with the selection marked: the worker limit and the
+        dependencies read them all, the actions only the selection (rg-3).
 
         A *carried* repo (a paced pass did not read it, spec 2026-10-12-quota-pacing R10)
         is not unread: its batches count and dispatch as usual. But no live read is made
@@ -138,10 +138,11 @@ class SnapshotMixin(DriverState):
         # A repo collect skipped (org or group scope: its lists or config failed) still
         # resolves its batches, but with no PRs, so a pr-open or merged one would read
         # as dispatched and a proposed one dispatch on default config. Its batches sit
-        # this pass out; the in-flight cap and dependencies still count them (gh#921).
+        # this pass out; both limits and dependencies still count them (gh#921).
         unread = {s.repo: s.reason for s in facts.skipped}
         unread = {**unclone_reasons(repos.values(), self.checkout_paths), **unread}
         chosen = _chosen(self.ports, judgements.batches, self.named)
+        drive = frozenset(b.id for b in chosen)  # the outstanding limit counts these (R2)
         self._unread = {r: why for r, why in unread.items()
                         if any(repos.get(b.id) == r for b in chosen)}  # fmt: skip
         self._left_out = {
@@ -371,6 +372,9 @@ class SnapshotMixin(DriverState):
             repos=repos,
             now=now,
             max_inflight=self.max_inflight,
+            max_workers=self.max_workers,
+            workers=self._pass_workers,
+            failed_starts=self._failed_before,
             merged_at=merged_at,
             dep_labels=merged_labels(judgements.batches, stages, facts),
             dep_lifecycle=lifecycles[0],
@@ -387,6 +391,7 @@ class SnapshotMixin(DriverState):
             close_sessions=closing_sessions,
             sessions=sessions,
             selected=frozenset(ids),
+            drive=drive,
             unfinished_waves=self._unfinished,
             duplicate_groups=len(candidates(facts, judgements)),
             dedupe_command=shlex.join(["fr", "triage", "check", *self.scope_args]),

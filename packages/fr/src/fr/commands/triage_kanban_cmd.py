@@ -50,7 +50,7 @@ from fr.commands.triage_cmd import (
     warn_nav,
 )
 from fr.commands.triage_cmd import fail as _fail
-from fr.triage import activity, dwell, gitseam, pacing_state
+from fr.triage import activity, drive_limits, dwell, gitseam, pacing_state
 from fr.triage.batch import batch_item_id, batch_repo, batch_workflow, last_dispatch
 from fr.triage.batch_drive import (
     DEFAULT_WORKSPACE_PREFIX,
@@ -291,8 +291,8 @@ def seen_of(observation: Any) -> activity.Seen:
 
 def _observe(runner: Any, probes: Sequence[WorkItem]) -> dict[str, activity.Seen | str]:
     """What *runner* says of *probes*, as an `activity.Reader` answers: each observation from
-    a `SessionObserver`, or why it could not read the session, else each status with no reason
-    and no time. Raising is a failed read."""
+    a `SessionObserver` (background work included), or why it could not read the session,
+    else each status with no reason and no time. Raising is a failed read."""
     from fr_dispatch.protocols import SessionObserver
 
     if isinstance(runner, SessionObserver):
@@ -343,8 +343,8 @@ class SessionReads:
     statuses: dict[str, BoardStatus]
     notes: list[str]
     session_notes: dict[str, str]
-    # Item ids whose session is idle with background work (`SessionActivity`, spec
-    # 2026-11-27-board-session-state R3); empty from a runner that cannot say
+    # Item ids whose session is idle with background work (a `SessionObserver`'s
+    # `background`, spec 2026-11-27-board-session-state R3); empty from a runner that cannot say
     background: frozenset[str] = frozenset()
     # Each read session as the activity record keeps it (wait-alerts R8): the pages observe
     # the record with these, in memory
@@ -397,7 +397,6 @@ def read_sessions(
         unavailable = ["fr-dispatch is not installed; session status is unavailable"]
         return SessionReads({}, unavailable, {}, failed=True, failures=unavailable)
     from fr_dispatch.protocols import (
-        SessionActivity,
         SessionInspector,
         SessionNotes,
         SessionObserver,
@@ -464,15 +463,6 @@ def read_sessions(
                 said.update({k: " ".join(str(v).split()) for k, v in noted.items()})
             except Exception as exc:  # noqa: BLE001 - a lost note, never a failed render
                 fail(f"runner `{name}` could not read its blocked sessions' notes: {one_line(exc)}")
-        if (
-            not notes_only
-            and isinstance(runner, SessionActivity)
-            and not isinstance(runner, SessionObserver)
-        ):  # an observer said it with each observation
-            try:
-                background |= set(runner.session_background(probes))
-            except Exception as exc:  # noqa: BLE001 - no background is a lost hint, never a failed render
-                notes.append(f"runner `{name}` could not read background work: {one_line(exc)}")
     return SessionReads(statuses, notes, said, frozenset(background), observed, failed, failures)
 
 
@@ -732,8 +722,11 @@ def write_board(
         failed=sessions.failed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
     notes.extend(record_notes)
+    limits, unusable = drive_limits.load_record(target)  # the last driver's here (R11)
+    notes.extend(drive_limits.page_notes(limits, unusable))
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
+        limits=limits,
         notes=sessions.session_notes,
         ci_none=ci_none,
         scope_args=scope_args,

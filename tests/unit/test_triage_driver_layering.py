@@ -128,6 +128,7 @@ def test_no_driver_module_grows_past_its_cap() -> None:
         ("execute", "ExecuteMixin"),
         ("recovery", "RecoveryMixin"),
         ("queue", "QueueMixin"),
+        ("slots", "SlotsMixin"),
     ],
 )
 def test_each_mixin_lives_in_the_triage_package_and_the_driver_uses_it(
@@ -151,6 +152,7 @@ def test_the_wave_driver_composes_the_mixins_in_order() -> None:
     from fr.triage.wave_driver_reach import ReachMixin
     from fr.triage.wave_driver_reads import ReadsMixin
     from fr.triage.wave_driver_recovery import RecoveryMixin
+    from fr.triage.wave_driver_slots import SlotsMixin
     from fr.triage.wave_driver_snapshot import SnapshotMixin
 
     assert WaveDriver.__bases__ == (
@@ -162,6 +164,7 @@ def test_the_wave_driver_composes_the_mixins_in_order() -> None:
         RecoveryMixin,
         QueueMixin,
         ArchiveConflictMixin,
+        SlotsMixin,
     )
     assert (TRIAGE_DIR / "wave_driver.py") in checked_modules()
     assert (TRIAGE_DIR / "wave_driver_items.py") in checked_modules()

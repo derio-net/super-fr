@@ -49,6 +49,7 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_types import CONFLICTING, Action, LivePr
 from fr.triage.claims import expired, from_issue_claim, held_line, held_map
 from fr.triage.components import stamp_text
+from fr.triage.drive_limits import Record, held_phrase
 from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.handback_rules import conflict_at, held_archive_conflict
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
@@ -147,7 +148,7 @@ _DEAD: frozenset[DependencyState] = frozenset({"unsatisfiable", "unknown"})
 _ACTION_PHRASES: Mapping[str, str] = {
     "dispatch": "dispatch next",
     "warn": "CI failing",
-    "held": "held by the in-flight cap",
+    "held": "held",
     "adopt": "close-out found; the drive records it",
     "foreign": "foreign PR on its branch",
     "close": "finished; session to close",
@@ -509,11 +510,13 @@ def _default_plan(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    limits: Record | None = None,
     now: datetime | None = None,
 ) -> tuple[Snapshot, Pass]:
     """The snapshot and the pass the drive would make on these facts and the driver's live
-    answers (*reads*), selecting what it selects by default, at its default in-flight cap
-    (R6): built once per board, deciding at *now* (`drive_snapshot`)."""
+    answers (*reads*), selecting what it selects by default, with the limits and workers of
+    the last driver on this host (*limits*), else the defaults (R6): built once per board,
+    deciding at *now* (`drive_snapshot`)."""
     snapshot = drive_snapshot(
         facts,
         judgements,
@@ -522,6 +525,7 @@ def _default_plan(
         final_envs=final_envs,
         gated=gated,
         reads=reads,
+        limits=limits,
         now=now,
     )
     chosen = replace(snapshot, selected=default_selection(judgements.batches))
@@ -589,6 +593,8 @@ def action_phrase(action: Action) -> str:
         return "held: its members await a live walk"
     if action.kind == "held" and "requires a merge queue" in action.detail:
         return f"held: {action.detail}"
+    if action.kind == "held" and (by_limit := held_phrase(action.detail)) is not None:
+        return by_limit  # names the limit (batch-worker-capacity R11)
     if action.kind == "warn" and action.detail.startswith(ARCHIVE_WAIT):
         return action.detail  # an archive PR's waiting line, never "CI failing" (R9)
     if action.kind == "warn" and drivers_rerun(action):
@@ -953,6 +959,7 @@ def build_board(
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
+    limits: Record | None = None,
 ) -> Board:
     """One card per batch in eleven columns, sorted by wave (none last) then id (R2).
     *stops* are the driver's recorded merge stops (gh#987); one counts only while the
@@ -963,10 +970,12 @@ def build_board(
     (triage-claims R13), and *now* marks expired ones. *notes* are blocked sessions'
     notes by item id, from a runner that gives them (cloud-triage R15); a blocked card's
     hint carries its note. *background* are the item ids whose session sits idle while
-    background work runs (`SessionActivity`, spec 2026-11-27-board-session-state R3): it
-    changes a card's wait, never its column or hint. *reads* are the driver's live answers
+    background work runs (a `SessionObserver`'s `background`, spec
+    2026-11-27-board-session-state R3): it changes a card's wait, never its column or hint.
+    *reads* are the driver's live answers
     (`drive_snapshot`): the column, the card and the verdict judge the approval, the red PR
-    and the held queue as the driver would (triage-board-fixes R1-R3)."""
+    and the held queue as the driver would (triage-board-fixes R1-R3). *limits* is the last
+    driver's record on this host: the plan counts with it (batch-worker-capacity R11)."""
     if me and now is None:
         raise ValueError("build_board needs `now` (the clock is passed in) when given `me`")
     expiries = _own_expiries(facts, me, now) if me and now else {}
@@ -974,6 +983,7 @@ def build_board(
     snapshot, plan = _default_plan(  # one plan per board (p1-r8)
         facts, judgements, ci_none, scope_args,
         final_envs=final_envs, gated=gated, reads=reads,  # the driver's (p8-r4, t8-b1, R4)
+        limits=limits,
         now=page_now(facts, now),  # a collect time it cannot read is shown as written (R5)
     )  # fmt: skip
     actions, awaiting = _first_actions(plan), _awaiting(snapshot, plan)

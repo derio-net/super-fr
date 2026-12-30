@@ -430,16 +430,16 @@ def test_retired_release_blocks_the_whole_repo_on_the_board(ci: dict[str, str]) 
 
 def test_next_up_is_the_order_a_drive_plan_prints() -> None:
     f, jd = _free_batches()
-    plan = drive_pass(drive_snapshot(f, jd, max_inflight=3))
+    plan = drive_pass(drive_snapshot(f, jd, limits=_limits(3)))
     printed = [a.batch for a in plan.actions if a.kind == "dispatch"]
-    rows = next_up(f, jd, max_inflight=3)
+    rows = next_up(f, jd, limits=_limits(3))
     assert [r.ref for r in rows if r.kind == "batch" and not r.waiting] == printed
     assert printed == ["w1-third", "w1-second", "w1-first"]
 
 
 def test_next_up_carries_tier_size_dependencies_and_the_reason() -> None:
     f, jd = _free_batches()
-    rows = {r.ref: r for r in next_up(f, jd, max_inflight=3)}
+    rows = {r.ref: r for r in next_up(f, jd, limits=_limits(3))}
     first = rows["w1-first"]
     assert (first.tier, first.size, first.deps) == (2, "S", ())
     assert first.wave == "1" and "wave" not in first.reason
@@ -447,9 +447,20 @@ def test_next_up_carries_tier_size_dependencies_and_the_reason() -> None:
     assert late.waiting and late.deps == ("w1-first",)
     assert "w1-first" in late.reason
     free = rows["w2-free"]
-    assert free.waiting and "in-flight cap" in free.reason
-    # the driver's own count (batch-driver-truth R1): the three it starts fill the cap
-    assert "(3 of 3 in flight)" in free.reason
+    # the plan's own words (batch-worker-capacity R11): the three it starts fill the limit
+    assert free.waiting and free.reason.startswith(
+        "the outstanding limit (--max-inflight 3) is full: w1-first (just started)"
+    )
+
+
+def _limits(n: int) -> Any:
+    """The record of a driver that ran with `--max-inflight n` and read no worker active."""
+    from datetime import UTC, datetime
+
+    from fr.triage.drive_limits import Record
+
+    return Record(at=datetime(2026, 12, 30, tzinfo=UTC), max_inflight=n, max_workers=n,
+                  outstanding={}, workers={})  # fmt: skip
 
 
 def test_next_up_page_rows_follow_that_order_and_features_follow_in_rank_order() -> None:

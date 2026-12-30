@@ -255,14 +255,76 @@ def test_overview_writes_overview_html_and_exits_0(
     result = _render_cmd(tmp_path)
 
     assert result.exit_code == 0, result.output
+    from fr.triage.drive_limits import page_notes
+
     stamp = re.compile(r'<span class="source">rendered <time [^<]*</time><span class="age">')
     never = '<span class="source">rendered never'
     pages = ("overview", "issues")
+    # no driver ran here: Overview says so, and its Next up plans at the defaults
+    notes = {"overview": page_notes(None, None), "issues": []}
     for name, render_page in (("overview", render_overview), ("issues", render_issues)):
         written = (tmp_path / f"{name}.html").read_text(encoding="utf-8")
         assert stamp.search(written), "the command passes the render time in (R5)"
-        unstamped = render_page(facts, judgements, present=pages).replace(never, "<stamp>")
+        unstamped = render_page(facts, judgements, present=pages, notes=notes[name])
+        unstamped = unstamped.replace(never, "<stamp>")
         assert stamp.sub("<stamp>", written).replace("<stamp></span>", "<stamp>") == unstamped
+
+
+def test_overview_and_the_batches_page_name_the_last_drivers_limits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """batch-worker-capacity R11 (p1-r10): both pages read `drive-limits.json`."""
+    from datetime import UTC, datetime
+
+    from fr.triage.drive_limits import Record, save_record
+
+    monkeypatch.setattr(triage_kanban_cmd, "local_ci_none", lambda facts: (frozenset(), []))
+    launch = {"runner": "fake", "harness": "claude", "model": "claude-opus-5-5"}
+    batch = {"id": "b1", "title": "b1", "ids": ["super-fr#529"], "wave": 1, "launch": launch}
+    _state_with(tmp_path, judgements_edit=lambda d: d.update(schema=3, batches=[batch]))
+    at = datetime(2026, 12, 30, 11, 0, tzinfo=UTC)
+    save_record(tmp_path, Record(at=at, max_inflight=5, max_workers=2, outstanding={},
+                                 workers={"x1": "working", "x2": "working"}))  # fmt: skip
+    assert _render_cmd(tmp_path).exit_code == 0
+    board = CliRunner().invoke(
+        app, ["triage", "batches", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
+    )
+    assert board.exit_code == 0, board.output
+    for name in ("overview.html", "batches.html"):
+        assert "--max-inflight 5, --max-workers 2" in (tmp_path / name).read_text(), name
+    # l-tests-r4: the pages plan with the record's limits and workers, not the defaults
+    assert "held by the worker limit" in (tmp_path / "batches.html").read_text()
+    assert (
+        "the worker limit (--max-workers 2) is full: x1 (working), x2 (working)"
+        in (tmp_path / "overview.html").read_text()
+    )
+
+
+def test_the_pages_count_only_the_records_named_batches_as_outstanding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r6: a driver named b1 alone; b0, in flight outside the names, holds no
+    outstanding slot on the pages, so b1 is not held by the outstanding limit."""
+    from datetime import UTC, datetime
+
+    from fr.triage.drive_limits import Record, save_record
+
+    monkeypatch.setattr(triage_kanban_cmd, "local_ci_none", lambda facts: (frozenset(), []))
+    launch = {"runner": "fake", "harness": "claude", "model": "claude-opus-5-5"}
+    dispatch = {"kind": "dispatch", "at": "2026-09-18T10:00:00Z", "runner": "fake",
+                "handle": "h", "branch": "feat/batch-b0"}  # fmt: skip
+    b0 = {"id": "b0", "title": "b0", "ids": ["super-fr#333"], "wave": 1, "launch": launch,
+          "events": [dispatch]}  # fmt: skip
+    b1 = {"id": "b1", "title": "b1", "ids": ["super-fr#529"], "wave": 1, "launch": launch}
+    _state_with(tmp_path, judgements_edit=lambda d: d.update(schema=3, batches=[b0, b1]))
+    at = datetime(2026, 12, 30, 11, 0, tzinfo=UTC)
+    save_record(tmp_path, Record(at=at, max_inflight=1, max_workers=4, named=("b1",),
+                                 outstanding={}, workers={}))  # fmt: skip
+    board = CliRunner().invoke(
+        app, ["triage", "batches", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
+    )
+    assert board.exit_code == 0, board.output
+    assert "held by the outstanding limit" not in (tmp_path / "batches.html").read_text()
 
 
 def test_render_open_hands_the_file_uri_to_webbrowser_once(

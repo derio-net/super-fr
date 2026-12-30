@@ -216,7 +216,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage batch dispatch`: Hand a batch to a runner as one fr-goal or fr-debugging run, and mark its issues taken.
     - `fr triage batch adopt`: Put a running session under the wave driver as an existing batch; launches nothing.
     - `fr triage batch merge`: Merge pr-open batch PRs through the wave merge queue, in the foreground.
-    - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id).
+    - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id) while both limits have room: --max-inflight counts this drive's batches dispatched and not landed, --max-workers every active worker of the scope.
   - `fr triage architecture`: The architecture page: measured sections plus authored fragments.
     - `fr triage architecture render`: Write the Architecture page: the summary, subsystem cards and size table, with the authored fragments `architecture/manifest.yaml` places among them.
   - `fr triage scope`: This triage scope's identity and config.

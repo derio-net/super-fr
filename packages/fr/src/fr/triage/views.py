@@ -69,9 +69,11 @@ from fr.triage.batch_drive import (
     checks_verdict,
     closeout_event,
     closeout_item_id,
+    default_selection,
     drive_pass,
     fact_ledger_unknown,
     fact_ledgers,
+    start_order,
 )
 from fr.triage.batch_drive import _dispatch_key as dispatch_key
 from fr.triage.batch_drive import (
@@ -79,6 +81,7 @@ from fr.triage.batch_drive import (
 )
 from fr.triage.batch_drive_types import Action, LivePr, RerunVerdict
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
+from fr.triage.drive_limits import Record
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.epics import EpicRelationships
 from fr.triage.errors import TriageError
@@ -206,7 +209,7 @@ def drive_snapshot(
     facts: Facts,
     judgements: Judgements,
     *,
-    max_inflight: int = DEFAULT_MAX_INFLIGHT,
+    limits: Record | None = None,
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
     sessions: Mapping[str, str] | None = None,
@@ -229,8 +232,11 @@ def drive_snapshot(
     so. *reads* are the driver's live answers the caller read (`board_reads.read_board`):
     a first label counts only where its adder may approve (in a repo with an `approvers:` list
     every label does, a recorded approval's and an operator entry's too), a red PR carries
-    its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3). *now* is
-    the moment it decides at; None is the collect time (`collected`), as the driver uses."""
+    its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3). *limits* is
+    the last driver's record on this host (`drive_limits.Record`): the plan takes its limits,
+    its workers and its selection; with none, the defaults and no workers read
+    (batch-worker-capacity R11). *now* is the moment it decides at; None is the collect time
+    (`collected`), as the driver uses."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -293,7 +299,11 @@ def drive_snapshot(
         scope_args=tuple(facts_scope_args(facts) if scope_args is None else scope_args),
         scope_id=driven_by,
         now=collected(facts) if now is None else now,
-        max_inflight=max_inflight,
+        max_inflight=limits.max_inflight if limits is not None else DEFAULT_MAX_INFLIGHT,
+        max_workers=limits.max_workers if limits is not None else None,
+        workers=dict(limits.workers) if limits is not None else None,
+        drive=(None if limits is None else frozenset(limits.named or default_selection(batches))),
+        failed_starts=dict(limits.failed) if limits is not None else {},
         merged_at=merged_at,
         dep_labels=merged_labels(batches, stages, facts),
         gated_merged=gated_lists[0],
@@ -857,13 +867,13 @@ def next_up(
     facts: Facts,
     judgements: Judgements,
     *,
-    max_inflight: int = DEFAULT_MAX_INFLIGHT,
+    limits: Record | None = None,
     now: datetime | None = None,
 ) -> list[NextRow]:
     """What would start next, in the driver's order: the batches its plan dispatches,
-    then the proposed batches it would hold (and why), then the ranked features that
-    still have open issues."""
-    snap = drive_snapshot(facts, judgements, max_inflight=max_inflight, now=now)
+    then the proposed batches it would hold (and why, in the plan's own words), then the
+    ranked features that still have open issues. *limits* and *now* as `drive_snapshot`'s."""
+    snap = drive_snapshot(facts, judgements, limits=limits, now=now)
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     issues = judgements.issues
@@ -896,11 +906,10 @@ def next_up(
         for a in plan.actions
         if a.kind == "blocked" or (a.kind == "held" and a.detail == AWAITING_LIVE_HOLD)
     }
-    # The driver's own count (batch-driver-truth R1): its occupants, R36 included, plus what
-    # this pass starts, never a second tally of the in-flight stages.
-    in_flight = len(plan.occupants) + len(started)
+    # The driver's own reason (batch-worker-capacity R11): its hold, never a second count.
+    held = {a.batch: a.detail for a in plan.actions if a.kind == "held"}
     refused = facts.release_refusals()
-    for b in sorted(judgements.batches, key=dispatch_key):
+    for b in start_order(judgements.batches, snap):
         if snap.repos.get(b.id) in refused:
             continue  # the single per-repo Need covers all of its proposed batches
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
@@ -915,7 +924,7 @@ def next_up(
             ]
             reason = f"waits for {', '.join(unmerged)} to merge" + "".join(f" ({w})" for w in owed)
         else:
-            reason = f"the in-flight cap holds it ({in_flight} of {max_inflight} in flight)"
+            reason = held.get(b.id, "not started this pass")
         rows.append(row(b, reason, True))
 
     relationships = EpicRelationships(facts) if judgements.features else None

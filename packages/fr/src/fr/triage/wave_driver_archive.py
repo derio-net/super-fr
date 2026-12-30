@@ -154,7 +154,7 @@ class ArchiveConflictMixin(DriverState):
             repo=repo, parent=None, inputs=(), payload={"group": self.group_of(batch)},
             tracking=None,
         )  # fmt: skip
-        status, failure = self._offer(name, target, brief)
+        status, failure = self._offer(name, target, brief, batch)
         if status == "failed":
             return f"hand-back to {target.id} failed, retried later: {failure}", False
         if takes_message(status):
