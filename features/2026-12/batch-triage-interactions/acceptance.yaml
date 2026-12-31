@@ -103,6 +103,11 @@ rows:
       - link-opens-issue-in-closed-section
       - batches-reload-keeps-issue-and-scroll
       - browser-back-closes
+      - close-after-following-an-anchor
+      - inspect-address-under-filter-keeps-filters
+      - revealed-card-not-remembered
+      - history-link-opens-wave-row
+      - no-filter-address-wins
       - next-adds-no-history-step
       - back-after-a-filter-change-keeps-the-filter
       - link-to-filtered-out-batch

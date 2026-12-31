@@ -17,8 +17,8 @@ What the code does today, read on `d0e055296d` and on a live scope with 909 issu
   one pushes the rows below it down. A key on another page is a link to GitHub, so reading an
   issue there leaves the report.
 - `Linker` (`components.py`) writes most issue links. Others are written by hand: Origins
-  (`_issue_row`), Architecture (`_issue_ref`), Batches (`_member`, `_held_item`), and Possible
-  duplicates and the duplicates block on Issues.
+  (`_issue_row`), Architecture (`_issue_ref`), Batches (`_member`, `_held_item`), and on Issues
+  Possible duplicates, the duplicates block, Parked and Closed but in progress.
 - Three scripts read the address on their own (`TABS_SCRIPT`, `FOLD_SCRIPT`,
   `STAGE_FILTER_SCRIPT`), and the Batches script tests it before it restores the scroll position.
   The shell's script runs after the page's.
@@ -36,19 +36,19 @@ What the code does today, read on `d0e055296d` and on a live scope with 909 issu
 | R2 | A plain click on an issue opens it in the inspector: on an Issues row, and on an issue key on any page. A click with a modifier key or the middle button on a key follows its link to the forge, as today. An open pull request's row on Issues opens in the inspector too; any other pull request reference stays a link. A row's number is a link to the forge, so the two ways work there as well. |
 | R3 | Opening, changing and closing the inspected issue keeps the reader's place: the item that was used stays at the same height in the window, no section opens or closes, and no filter or sort changes. The item being inspected is marked in the list, not by colour alone. |
 | R4 | For an issue the inspector shows its key and title, a link to the forge, its stage, and what the page's sources hold of: kind, severity, size, theme, tier, whether it was verified, dates filed and closed, the ranking's detail and note, its patterns and duplicates, labels, parent issue, pull requests with their state, and the batches it belongs to with each batch's wave and stage. A batch's stage is worded as the batch's, never as the issue's progress. An unranked issue shows the excerpt the Issues page shows. It says which source it was read from and that source's time. A value the sources do not hold is left out, never guessed. A withheld title or body stays withheld. For an open pull request it shows what its row shows: title, forge link, CI, merge state, delivery verdict and note, implementation anchor, and the source and its time. |
-| R5 | On Origins the issue comes from the defect facts: key, title, state, dates, labels where held, closing pull requests, and its classification with source, severity, reason and evidence. Elsewhere it comes from the forge facts and the ranking. Every page but Issues links to the same issue on Issues when that page is there. |
+| R5 | On Origins the issue comes from the defect facts: key, title, state, dates, labels where held, closing pull requests, and its classification with source, severity, reason and evidence. Elsewhere it comes from the forge facts and the ranking. Every page but Issues links to the same issue on Issues, when that page is there and the forge facts hold the issue. Issues can open every issue of the forge facts. |
 | R6 | The inspector's width is set by dragging its edge or with the arrow keys on that edge, between 320px and 70% of the window. One control gives it the full width and back. The width is remembered per scope, for all pages. |
 | R7 | Below 900px the inspector covers the whole window and has a Back control at its top. While it is open the page behind it can be neither scrolled nor reached with Tab. Back returns to the same place in the list. |
-| R8 | The page's address names the inspected issue: `<page>.html#inspect=<key>`, with the key's `#` written `%23`. Opening that address opens the inspector and brings the issue's item into view, opening the sections around it for that visit. The browser's Back closes an inspector that a click or a key opened, and Forward opens it again; neither moves the page or changes a filter. Moving to another issue adds no step to the history. The Back control, the close control and `Esc` do the same as the browser's Back, or, when the page was opened at that address, just close. An address naming an issue the page does not hold opens the inspector with a message and, where there is one, a link to Issues. |
+| R8 | The page's address names the inspected issue: `<page>.html#inspect=<key>`, with the key's `#` written `%23`. Opening that address opens the inspector and brings the issue's item into view, opening the sections around it for that visit. The browser's Back closes an inspector that a click or a key opened, and Forward opens it again; neither moves the page or changes a filter. Moving to another issue adds no step to the history. The Back control, the close control and `Esc` always close it: by going back when the current step is the one that opened it, else in place. An address naming an issue the page does not hold opens the inspector with a message and, where there is one, a link to Issues. |
 | R9 | A reload, the Batches page's own included, keeps the inspected issue, the scroll position of the page and the open cards. A card opened only to show an inspected issue is not remembered as opened by the reader. If the issue is no longer on the page, the inspector says so. |
 | R10 | Keys: `j` and `k` move to the next and previous issue the page shows, `Enter` opens the one in focus, `Esc` closes, `/` goes to the search field, `?` lists the keys. While the inspector is open `j` and `k` show the next issue in it. They skip what a filter or a closed section hides. The inspector has Previous and Next controls that do the same, and says which of how many it shows. |
 | R11 | The keys do nothing while a text field or a menu has the focus or a modifier key is held. `Esc` closes an open menu or key list before the inspector. The key list has a control that turns the letter and symbol keys off, remembered in the browser for all pages; `Enter` and `Esc` keep working. Each page has a visible button that opens the key list. |
 | R12 | Every control works with the keyboard alone and shows its focus. On a wide window the focus stays in the list when an issue opens, and `Enter` on the item already shown moves it into the inspector; on a narrow one it moves in at once. Closing puts it back on the item. A screen reader is told which issue is shown. |
 | R13 | Issues, Overview and Origins filter with one shared bar, one line high on a wide window: a search field, "Add filter", a chip for each filter in use, "Views", the sort where there is one, and how many items are shown of how many. A chip opens to change its values and has a control that removes it. "Clear" removes all filters and the search. On a phone the chips may take a second line, and nothing makes the page scroll sideways. |
 | R14 | Values within one filter mean any of them, and different filters all have to match. An item that has no value for a filter does not match it, except by the value "not set", which size, severity and theme offer. A filter lists only values the page holds, each with a readable name. When nothing matches, the page says so. |
-| R15 | The filters are: on Issues stage, tier, size, severity, theme and verified for issues, CI and merge conflicts for pull requests; on Overview issue kind and batch stage, both over the batches of Active waves, Other unfinished waves and All batches, with the planned merge order following the cards; on Origins state and category. The bar counts each issue, pull request or batch once, however often the page shows it. Issues keeps its four sort orders. The four older filters are removed. |
+| R15 | The filters are: on Issues stage, tier, size, severity, theme and verified for issues, CI and merge conflicts for pull requests; on Overview issue kind and batch stage, both over the batches of Active waves, Other unfinished waves and All batches, with the planned merge order following the cards; on Origins state and category. The bar counts each issue, pull request or batch once, however often the page shows it. Issues keeps its four sort orders. The four older filters are removed; the number of open issues of each kind stays readable in Active waves. |
 | R16 | A view is a page's filters, search and sort. The reader can save the current one under a name, apply, replace and delete it. Views are kept in the browser, per scope and page. Issues has built-in views In flight, Untouched, Verified, XS and S, Done, Red CI and Conflicts, which select what today's chips select and cannot be deleted. Applying a view replaces all filters, the search and the sort. |
-| R17 | The page's address carries the current filters, search and sort once the reader changes them, next to the inspected issue, so a copied address shows the same list on another machine with the same page. A filter or value the page does not have, in an address, a saved view or what is remembered, is left out and the bar says so. |
+| R17 | The page's address carries the current filters, search and sort once the reader changes them, next to the inspected issue, so a copied address shows the same list on another machine with the same page, also when no filter is in use. A filter or value the page does not have, in an address, a saved view or what is remembered, is left out and the bar says so. |
 | R18 | The filters and sort last used on a page come back on the next visit, per scope and page; the search does not. An address that carries filters wins for that visit and does not replace what is remembered until the reader changes something. |
 | R19 | Existing links keep working: every anchor to a section, wave, batch, card, origin or subsystem still shows its target. When a filter or the search hides the target, all filters and the search are cleared before it is shown, the bar says so, and what is remembered does not change. Following such a link keeps an open inspector and the address's filters. An inspected issue whose items a filter hides opens in the inspector, and the filters stay. |
 | R20 | With scripts off every page is complete as today: Issues rows expand in place, keys are links to the forge, and no control that does nothing shows. With browser storage unavailable the inspector, keys and filters work, nothing is remembered, and saving a view says why it cannot. |
@@ -81,14 +81,17 @@ the same for `_pr_row`, and `origin_record`, in `origins.py`, for Origins.
 also gives `Linker` its set of inspectable keys: issues only, never a pull request. `key_link`
 and `prose` add `data-inspect="<key>"` to the links they write for those keys, and the links written by hand
 (Background) go through the Linker, with their own text where they show a title. `prose` matches
-by the reference's own `owner/repo`, so two repositories with the same number never mix. An open
+by the reference's own `owner/repo`, so two repositories of different names with the same number never
+mix. An open
 pull request row on Issues carries its marker on the row, not on a link.
 
 `page_shell` takes `records` and reads the markers from the body it is given, as `strip_nav` reads
-the nav block. After `main` it embeds one `<template data-record="<key>">` for each marked key
-that has no row holding its record, in order of first use. A template is inert, so with scripts
-off it shows nothing. A record's own links are marked too but add no template: where the page has
-neither a row nor a template for a key, the script lets the link go to the forge.
+the nav block. After `main` it embeds one `<template data-record="<key>">` for each marked key,
+in order of first use. Issues passes the keys itself: every issue of the facts that has no row, so
+parked issues, duplicates and links inside a row's text open too. A template is inert, so with
+scripts off it shows nothing. The links inside a template are marked but add no template: where the
+page has neither a row nor a template for a key, the script lets the link go to the forge.
+Origins learns which issues Issues can open from the forge facts, when they are there.
 
 `render_board` takes the Linker and the records from `write_board`, which holds the facts and the
 judgements. `strip_nav`, which prepares the published copy, becomes `published_copy`: it also
@@ -96,7 +99,7 @@ removes the templates and the markers.
 
 A record is at least today's 1.4 KB, so on the live scope Overview, Batches and History (up to 611
 issues) and Origins (753) grow by about 1 MB each, Architecture (the 233 open issues) by about
-0.4 MB and Issues by little. The delivery measures it.
+0.4 MB and Issues by less than 0.5 MB (its closed issues with no row). The delivery measures it.
 
 ### The address (`ADDRESS_SCRIPT` in `fr/triage/inspector.py`, new)
 
@@ -107,7 +110,8 @@ the page's own, and is the one reader and writer of the part of the address afte
     #[anchor][&]name=value&name=value      e.g. #inspect=super-fr%232311&stage=pr-ready,in-progress
 
 A first part with no `=` is an anchor. Names and values are percent-encoded; a list is
-comma-separated.
+comma-separated. Once the reader changed the filters and none is left, the address says
+`filter=none`, so it does not read as one that says nothing about filters.
 
 It marks every history entry it has seen in `history.state`, the first one on load, and so tells
 three cases apart:
@@ -118,11 +122,13 @@ three cases apart:
   event in place of `hashchange` and their own click handlers.
 - **Back and Forward** (a marked entry). Only the inspected issue is taken from it; the current
   filters are written into it. No anchor is announced and the page does not scroll.
-- **A change fr makes.** Opening pushes an entry; moving to another issue, closing without a
-  pushed entry, and every filter change replace the current one. The anchor is dropped, as the
+- **A change fr makes.** Opening pushes an entry and marks it as the one that opened; moving to
+  another issue and every filter change replace the current one and keep that mark. Closing goes
+  back from an entry with that mark, and replaces any other (an anchor followed meanwhile, a page
+  opened at the address). The anchor is dropped, as the
   reader has moved on.
 
-On load it announces an anchor once, after the page's scripts ran, so the bar has cleared the
+On load, but not on a reload, it announces an anchor once, after the page's scripts ran, so the bar has cleared the
 filters that hide the target before the fold script scrolls to it. Only the hash ever changes, which
 browsers allow for a file opened from disk.
 
@@ -136,8 +142,10 @@ by comparing attribute values, not by building a selector.
 widens, and scrolls by the difference after it. The drag does the same while it runs. If the item
 is hidden by then, the first item in view takes its part.
 
-*Reload.* The Batches script restores its scroll position unless the address holds an anchor. The
-inspector brings an item into view only when the navigation is not a reload. Cards it opens for
+*Reload.* On a reload the Batches script always restores its scroll position; on another visit an
+anchor or an inspected issue in the address wins over it. The inspector brings an item into view
+only when the navigation is not a reload. It opens the `details` around the item and, on History,
+the wave's row through its button. Cards it opens for
 that carry a mark that the Batches script's `save` skips until the reader uses the card.
 
 *Items.* `j` and `k` walk the elements that open an issue, in page order, that are rendered and
@@ -164,10 +172,11 @@ values are written as text, and stored entries are checked like the address.
 | Overview | wave table row, batch card | the batch's stage, and the kinds of its issues |
 | Origins | row of "Every issue" | state, category |
 
-On Issues the bar comes with the `backlog` section, as today. On Overview it stands before the
-first of the three sections it acts on that the page shows, outside every fold, so a closed
-section never hides it. On Origins it stands above the groups. The kind toolbar
-`#closing-order`, which nothing links to, and the stage fieldset are removed.
+The bar stands before the first section it acts on that the page shows, outside every fold, so a
+closed section never hides it: on Issues `backlog`, `awaiting-live` and `prs`, on Overview `waves`,
+`other-waves` and `batches`, on Origins "Every issue". A page that shows none of them has no bar.
+The kind toolbar `#closing-order`, which nothing links to, and the stage fieldset are removed; the
+toolbar's counts of open issues by kind become a line of text in Active waves.
 
 The remembered entries are `fr-triage:<scope>:<page>:filters` and `:views`,
 `fr-triage:<scope>:inspector` (width) and `fr-triage:keys`. The old `fr-triage:view` is not read:
@@ -233,7 +242,8 @@ pull request and a published copy. It checks the files: which keys are marked, o
 marked key, the record's text, the bar and its values, the kept anchors, nothing from the network,
 and equal bytes from a second render. The scripts are unit-tested under node (the three address cases, Back after a filter change,
 Back to an anchor, a link to a filtered-out target, order of items, any-of and all-of, views,
-stored values the page lacks, storage that throws, reload). A real browser drives the pages of a
+stored values the page lacks, storage that throws, a reload with an anchor, closing after a followed
+anchor, `filter=none`, an inspected issue under a filter, a revealed card that is not saved). A real browser drives the pages of a
 realistic scope at 1440px and 390px wide, light and dark, with a mouse, with the keyboard alone and
 with scripts off, for the rows' `visual` states; its evidence is redacted.
 
