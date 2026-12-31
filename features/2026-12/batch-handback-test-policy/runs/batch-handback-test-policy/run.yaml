@@ -615,9 +615,13 @@ steps:
             code_tree: e059597c534b39bedcc02ff00da200c269af9b9916b98db8a8b6b48e010bf21a
             changes: []
             predecessor: 8a4bbe578b8faa49778e1da87c3c2a1b2da2a2f855673dbf5c2f9ba1b8ae11c4
-            revision: a3a712534b5b8aa8ac9d8b8e0bbb004cb124ccd3221da809e3f9f87319cae3b1
-            transitions: []
+            revision: b81bdf44cd83c4f24036c475c6a5c10f6e2f2aef40b6541dc9987eb6beaf12b0
+            transitions:
+            - predecessor: a3a712534b5b8aa8ac9d8b8e0bbb004cb124ccd3221da809e3f9f87319cae3b1
+              event: claim
+              results: {}
             journaled: 19
+          agent: LensDocs
           harness: omp
           session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
   deliver:
