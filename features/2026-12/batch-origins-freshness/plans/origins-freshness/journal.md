@@ -798,3 +798,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2386.
 ### l-simplicity-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2387] · resolves l-simplicity-r14: A subsystem named `other` in lowercase gets the same HTML id as the Other card
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2387.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved-2 created=2026-12-31T11:09:25+00:00 state=open resolves=l-docs-accuracy-r7 tracked_by=derio-net/super-fr#2385 -->
+### l-docs-accuracy-r7-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r7: fr-triage guide says the Origins page ends with causes, but the conclusion is third and Every issue is last
+
+One issue covers the eight documentation findings.
