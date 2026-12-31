@@ -182,7 +182,13 @@ var frAddress = (function () {
       if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "history" }); }
       return;
     }
-    cur = next.pairs.length ? next : { anchor: next.anchor, pairs: cur.pairs };
+    // An address that names only an issue keeps the other names in force (the filters); one
+    // that names anything else replaces them.
+    var only = next.pairs.length && next.pairs.every(function (p) { return p[0] === "inspect"; });
+    cur = !next.pairs.length ? { anchor: next.anchor, pairs: cur.pairs }
+      : only ? { anchor: next.anchor, pairs: next.pairs.concat(cur.pairs.filter(
+        function (p) { return p[0] !== "inspect"; })) }
+      : next;
     put({ fr: 1 }, false);
     // Its own state, when it carries one, wins: the filter bar takes it too.
     if (next.pairs.length || first(cur.pairs, "inspect") !== was) {
@@ -408,7 +414,17 @@ INSPECT_SCRIPT = """
     });
     return found;
   }
-  function barHeight() { return top ? top.getBoundingClientRect().height : 0; }
+  // The bottom of what sticks at the top of the window: the top bar, and the filter bar while
+  // it is stuck below it. Measured each time, so a bar that grew or wrapped counts.
+  function barHeight() {
+    var edge = top ? top.getBoundingClientRect().height : 0;
+    var f = document.querySelector("div.fbar");
+    if (f && !f.hidden) {
+      var r = f.getBoundingClientRect();
+      if (r.top <= edge + 1 && r.top + r.height > edge) { edge = r.top + r.height; }
+    }
+    return edge;
+  }
   function inView() {
     var list = items(), edgeTop = barHeight();
     for (var i = 0; i < list.length; i += 1) {
@@ -440,16 +456,21 @@ INSPECT_SCRIPT = """
   // `settle` corrects against it, so a run of changes does not add up rounding errors.
   function anchor(item) {
     var n = inWindow(item) ? item : inView();
-    return n ? { n: n, top: n.getBoundingClientRect().top } : null;
+    return n ? { n: n, top: n.getBoundingClientRect().top, edge: barHeight() } : null;
   }
+  // A sticky bar that grew meanwhile (the filter bar wrapping beside the docked inspector)
+  // keeps the item below it rather than at a height it now covers.
   function settle(a) {
     if (!a) { return; }
-    var moved = a.n.getBoundingClientRect().top - a.top;
+    var now = a.n.getBoundingClientRect().top;
+    var moved = now - (a.top >= a.edge ? Math.max(a.top, barHeight()) : a.top);
     if (moved) { window.scrollBy(0, moved); }
   }
   function place(item, change) {
     var a = anchor(item);
     change();
+    // The filter bar lays itself out for its new width before the item is put back.
+    document.dispatchEvent(new CustomEvent("fr:layout"));
     settle(a);
   }
   function setWidth(w) {

@@ -20,6 +20,9 @@ R13-R19, R21).
   is remembered; one the page makes to show an anchor's target is not (R19). After each
   change it dispatches `fr:filtered` on `document`, which the page's own small script and the
   inspector's position text follow. Views (`:views`) are kept per scope and page (R16).
+- **Its height.** The bar sets `--local` (its height and a note's) at once whenever what it
+  shows changes, so an anchor scrolled to next lands below it; a size change from outside
+  (the window, the inspector docking, which says so with `fr:layout`) lays it out again.
 
 Nothing from the facts, the ranking, the address or the browser's storage reaches the script
 or is read as markup: names and values are attributes and text of the bar, read with
@@ -56,8 +59,10 @@ class View:
 
 
 def value_id(text: str) -> str:
-    """A free text value (a theme) as a value id: lower case, runs of space as one `-`."""
-    return "-".join(text.lower().split())
+    """A free text value (a theme) as a value id: lower case, runs of space as one `-`, never
+    the id `NOT_SET` keeps for an item with no value."""
+    vid = "-".join(text.lower().split())
+    return vid if vid != NOT_SET[0] else f"named-{vid}"
 
 
 def _esc(s: str) -> str:
@@ -86,6 +91,15 @@ def held(body: str) -> dict[str, set[str]]:
     return out
 
 
+def _unique(values: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    """*values* with one entry per id, its first name: two themes that differ only in case or
+    spacing are one value."""
+    out: dict[str, str] = {}
+    for v, name in values:
+        out.setdefault(v, name)
+    return list(out.items())
+
+
 def filter_bar(
     dims: Sequence[Dimension],
     *,
@@ -105,7 +119,7 @@ def filter_bar(
         + "".join(
             f'<li data-value="{_esc(v)}"{" data-held" if v in on_page.get(d.id, ()) else ""}>'
             f"{_esc(name)}</li>"
-            for v, name in d.values
+            for v, name in _unique(d.values)
         )
         + "</ul></li>"
         for d in dims
@@ -124,14 +138,16 @@ def filter_bar(
     )
     return (
         f'<div class="fbar" role="search" aria-label="Filter the {_esc(noun)}" '
-        f'data-noun="{_esc(noun)}" hidden>'
+        f'data-noun="{_esc(noun)}" hidden><div class="fbar-in">'
         f'<input type="search" class="fbar-q" placeholder="Search" '
         f'aria-label="Search the {_esc(noun)}">'
         '<button type="button" class="fbar-add" aria-haspopup="menu" aria-expanded="false">'
         'Add filter</button><span class="fbar-chips"></span>'
         '<button type="button" class="fbar-views" aria-haspopup="menu" aria-expanded="false">'
         f'Views</button>{sort_html}<button type="button" class="fbar-clear">Clear</button>'
-        '<span class="fbar-count" role="status"></span>'
+        '<span class="fbar-more" hidden></span>'
+        '<span class="fbar-count" role="status"></span></div>'
+        '<span class="fbar-w" aria-hidden="true"></span>'
         '<p class="fbar-note" role="status" hidden></p>'
         f'<ul class="fbar-dims" hidden>{dim_html}</ul>'
         f'<ul class="fbar-builtin" hidden>{view_html}</ul></div>'
@@ -166,17 +182,21 @@ def place(body: Sequence[str], seen: Sequence[str], bar: str) -> list[str]:
 
 
 FILTER_CSS = """
-.fbar { position: sticky; top: var(--bar); z-index: 3; display: flex; flex-wrap: wrap;
-  gap: 6px 8px; align-items: center; margin: 12px 0 0; padding: 8px 0;
-  background: var(--ground); border-bottom: 1px solid var(--line); min-width: 0; }
-.fbar > * { flex: 0 0 auto; }
+.fbar { position: sticky; top: var(--bar); z-index: 3; container: fbar / inline-size;
+  margin: 12px 0 0; background: var(--ground); border-bottom: 1px solid var(--line); }
+.fbar-in { display: flex; flex-wrap: nowrap; gap: 0 8px; align-items: center; padding: 5px 0;
+  min-width: 0; }
+.fbar-in > * { flex: 0 0 auto; margin: 3px 0; }
+.fbar-w { position: absolute; left: 0; right: 0; top: 0; height: 0; visibility: hidden;
+  pointer-events: none; }
 .fbar input, .fbar button, .fbar select { font: inherit; font-size: .85rem; color: var(--ink);
   background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
   padding: 4px 10px; min-width: 0; }
 .fbar button { cursor: pointer; }
 .fbar input.fbar-q { flex: 0 1 220px; width: 220px; min-width: 110px; }
-.fbar-chips { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; overflow-x: auto;
-  scrollbar-width: none; }
+.fbar button.fbar-views { margin-left: auto; }
+.fbar-chips { display: flex; gap: 6px; }
+.fbar-chips:empty { display: none; }
 .fbar-chips::-webkit-scrollbar { display: none; }
 .fbar-chip { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--accent);
   border-radius: 999px; overflow: hidden; background: var(--surface); }
@@ -184,12 +204,19 @@ FILTER_CSS = """
   padding: 3px 8px; white-space: nowrap; max-width: 280px; overflow: hidden;
   text-overflow: ellipsis; }
 .fbar .fbar-chip .fbar-chip-x { border-left: 1px solid var(--line); color: var(--muted); }
+.fbar-more { font-size: .8rem; color: var(--muted); white-space: nowrap; }
 .fbar-count { font: .82rem var(--mono); color: var(--muted); white-space: nowrap; }
 .fbar-count b { color: var(--ink); font-weight: 500; }
-main .fbar-note { flex: 1 0 100%; max-width: none; margin: 0; font-size: .85rem;
-  color: var(--sev-2); overflow-wrap: anywhere; }
+.fbar[data-two] .fbar-in { flex-wrap: wrap; }
+.fbar[data-two] .fbar-in::after { content: ""; order: 5; flex: 0 0 100%; height: 0; }
+.fbar[data-two] .fbar-chips { order: 10; flex: 1 1 0; min-width: 0; overflow-x: auto;
+  scrollbar-width: none; }
+main .fbar-note { position: absolute; left: 0; right: 0; top: 100%; max-width: none;
+  margin: 0; padding: 4px 0 6px; background: var(--ground); border-bottom: 1px solid var(--line);
+  font-size: .85rem; color: var(--sev-2); overflow-wrap: anywhere; }
 .fbar :focus-visible, .fbar-menu :focus-visible { outline: 2px solid var(--accent);
   outline-offset: 1px; }
+.fbar .fbar-chip button:focus-visible { outline-offset: -3px; }
 .fbar-menu { position: fixed; z-index: 25; min-width: 200px; max-width: 360px;
   overflow-y: auto; padding: 6px; background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: .88rem; }
@@ -213,17 +240,23 @@ main .fbar-note { flex: 1 0 100%; max-width: none; margin: 0; font-size: .85rem;
   background: var(--ground); border: 1px solid var(--line); border-radius: 4px;
   padding: 3px 6px; }
 .fbar-menu .fbar-save button { width: auto; border: 1px solid var(--line); }
-@media (max-width: 720px) {
-  .fbar { flex-wrap: wrap; }
-  .fbar input.fbar-q { flex: 1 1 140px; width: auto; }
-  .fbar-chips { order: 10; flex: 1 0 100%; flex-wrap: wrap; overflow: visible; }
-  .fbar-chips:empty { display: none; }
-  .fbar-note { order: 11; }
+@container fbar (max-width: 639px) {
+  .fbar-in { flex-wrap: wrap; }
+  .fbar-in::after { content: ""; order: 5; flex: 0 0 100%; height: 0; }
+  .fbar input.fbar-q { flex: 1 1 0; width: auto; min-width: 70px; }
+  .fbar button.fbar-views { margin-left: 0; }
+  .fbar-count { order: 6; }
+  .fbar-noun { display: none; }
+  .fbar select.fbar-sort { order: 7; max-width: 10rem; }
+  .fbar-chips { order: 10; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 """
-"""The bar's and its menus' styles (R13): one line on a wide window, where the chips take the
-room left and scroll within it; the chips on their own line below 720px, where nothing scrolls
-sideways. A note takes a line of its own."""
+"""The bar's and its menus' styles (R13), laid out by the bar's own width, never more than two
+lines. Wide, one line while the chips fit (`FILTER_SCRIPT` measures), else the controls on
+the first and the chips on the second, scrolling sideways, the number of filters beside
+Clear saying there are more. Narrow (a phone, or beside the docked inspector), the search,
+Add filter, Views and Clear on the first line, the count, the sort and the chips on the
+second. A note hangs below the bar and counts in its height."""
 
 # The four sort orders of Issues (R15) read the rows' `data-order`, `data-cxrank`,
 # `data-filed` and `data-num` in each `[data-f-sort]` list; a page without a sort has none.
@@ -256,6 +289,8 @@ FILTER_SCRIPT = """
   var sorter = bar.querySelector("select.fbar-sort");
   var clear = bar.querySelector("button.fbar-clear");
   var count = bar.querySelector("span.fbar-count"), note = bar.querySelector("p.fbar-note");
+  var inner = bar.querySelector("div.fbar-in"), more = bar.querySelector("span.fbar-more");
+  var gauge = bar.querySelector("span.fbar-w");
 
   // The filters, as the bar lists them: each value's name, and whether the page holds it.
   var dims = [], byId = Object.create(null);
@@ -318,7 +353,7 @@ FILTER_SCRIPT = """
       var keep = [];
       (Array.isArray(f[name]) ? f[name] : [f[name]]).forEach(function (v) {
         if (typeof v === "string" && v in d.names) { keep.push(v); }
-        else { dropped.push(d.name + " " + String(v)); }
+        else { dropped.push(d.name + " " + (typeof v === "string" ? v : "(not a text)")); }
       });
       if (keep.length) { out.f[name] = inOrder(d, keep); }
     });
@@ -353,6 +388,7 @@ FILTER_SCRIPT = """
   function say(text) {
     note.textContent = text;
     note.hidden = !text;
+    height();
   }
   function take(raw, from) {
     var c = check(raw);
@@ -409,7 +445,8 @@ FILTER_SCRIPT = """
     count.textContent = "";
     if (total && !seen) { count.appendChild(document.createTextNode("Nothing matches: ")); }
     count.appendChild(el("b", "", String(seen)));
-    count.appendChild(document.createTextNode(" of " + total + " " + NOUN));
+    count.appendChild(document.createTextNode(" of " + total));
+    count.appendChild(el("span", "fbar-noun", " " + NOUN));
     chips();
     document.dispatchEvent(new CustomEvent("fr:filtered", {
       detail: { shown: seen, total: total } }));
@@ -422,7 +459,7 @@ FILTER_SCRIPT = """
       out[d.id] = d.id in st.f && st.f[d.id].length ? st.f[d.id] : null;
     });
     out.q = st.q ? [st.q] : null;
-    if (sorter) { out.sort = [st.sort]; }
+    out.sort = sorter ? [st.sort] : null;
     out.filter = active().length ? null : ["none"];
     stray.forEach(function (n) { out[n] = null; });
     stray = [];
@@ -450,7 +487,7 @@ FILTER_SCRIPT = """
 
   // The chips: one per filter in use, in the bar's order, each opening its values and with a
   // control that removes it.
-  var chipOf = Object.create(null);
+  var chipOf = Object.create(null), changed = null;
   function chips() {
     dims.forEach(function (d, i) {
       var c = chipOf[d.id];
@@ -470,6 +507,7 @@ FILTER_SCRIPT = """
           toggle(c.edit, function (m) { valueMenu(m, d); }, dropEmpty);
         });
         c.x.addEventListener("click", function () {
+          closeMenu(false);
           delete st.f[d.id];
           say("");
           commit();
@@ -485,13 +523,37 @@ FILTER_SCRIPT = """
         chipOf[d.id] = c;
       }
       var vals = st.f[d.id];
-      c.edit.textContent = d.name + ": " + (vals.length
+      var text = d.name + ": " + (vals.length
         ? vals.map(function (v) { return d.names[v]; }).join(", ") : "choose");
+      if (c.edit.textContent !== text) { c.edit.textContent = text; changed = c.n; }
     });
+    fit();
+    if (changed) { into(changed); changed = null; }
   }
-  // The bar is the page's sticky bar: `--local` follows its height, so an anchor lands below it.
+  // The bar is the page's sticky bar: `--local` is its height and its note's, set at once
+  // whenever they change, so an anchor scrolled to next lands below it.
   function height() {
-    root.style.setProperty("--local", Math.ceil(bar.getBoundingClientRect().height) + "px");
+    var h = bar.getBoundingClientRect().height;
+    if (!note.hidden) { h += note.getBoundingClientRect().height; }
+    root.style.setProperty("--local", Math.ceil(h) + "px");
+  }
+  // One line while everything fits, else the chips on a second line of their own, scrolling
+  // sideways, with the number of filters in use beside Clear when some are out of sight.
+  function fit() {
+    bar.removeAttribute("data-two");
+    if (inner.scrollWidth > inner.clientWidth + 1) { bar.setAttribute("data-two", ""); }
+    var n = active().length, hid = chipBox.scrollWidth > chipBox.clientWidth + 1;
+    more.textContent = hid ? n + (n === 1 ? " filter" : " filters") : "";
+    more.hidden = !hid;
+    if (opener) { position(); }
+    height();
+  }
+  // A chip just added or changed scrolls into the chip line's view, not the page.
+  function into(n) {
+    var b = chipBox.getBoundingClientRect(), r = n.getBoundingClientRect();
+    if (r.left + r.width > b.left + b.width) {
+      chipBox.scrollLeft += r.left + r.width - (b.left + b.width);
+    } else if (r.left < b.left) { chipBox.scrollLeft -= b.left - r.left; }
   }
 
   // One menu at a time, placed in the window beside its opener, never cut by the bar.
@@ -499,9 +561,14 @@ FILTER_SCRIPT = """
   menu.setAttribute("role", "menu");
   menu.hidden = true;
   body.appendChild(menu);
-  var opener = null, closing = null;
+  var opener = null, closing = null, shutting = false;
+  // The one way a menu closes (`Esc`, an outside press, its chip removed, the page scrolled
+  // or resized, the focus gone elsewhere). The focus goes back to the opener when asked or
+  // when it was in the menu, to Add filter when the opener went with an empty filter.
   function closeMenu(refocus) {
     if (menu.hidden) { return; }
+    var inside = menu.contains(document.activeElement);
+    shutting = true;
     menu.hidden = true;
     while (menu.firstChild) { menu.removeChild(menu.firstChild); }
     if (opener) { opener.setAttribute("aria-expanded", "false"); }
@@ -509,19 +576,11 @@ FILTER_SCRIPT = """
     opener = null;
     closing = null;
     if (then) { then(); }
-    if (refocus && back) { back.focus(); }
+    shutting = false;
+    if (refocus || inside) { (back && bar.contains(back) ? back : add).focus(); }
   }
-  function toggle(from, fill, then) {
-    var was = opener;
-    closeMenu(false);
-    if (was === from) { return; }
-    opener = from;
-    closing = then || null;
-    menu.setAttribute("aria-label", from.textContent);
-    fill(menu);
-    from.setAttribute("aria-expanded", "true");
-    menu.hidden = false;
-    var r = from.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
+  function position() {
+    var r = opener.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
     var bottom = r.top + r.height, below = h - bottom - 12, above = r.top - 12;
     menu.style.maxWidth = Math.min(360, w - 16) + "px";
     if (below < 200 && above > below) {
@@ -535,6 +594,18 @@ FILTER_SCRIPT = """
     }
     var mw = menu.getBoundingClientRect().width || 0;
     menu.style.left = Math.max(8, Math.min(r.left || 0, w - mw - 8)) + "px";
+  }
+  function toggle(from, fill, then) {
+    var was = opener;
+    closeMenu(false);
+    if (was === from) { return; }
+    opener = from;
+    closing = then || null;
+    menu.setAttribute("aria-label", from.textContent);
+    fill(menu);
+    from.setAttribute("aria-expanded", "true");
+    menu.hidden = false;
+    position();
     var first = menu.querySelector("button");
     if (first) { first.focus(); }
   }
@@ -620,7 +691,7 @@ FILTER_SCRIPT = """
     var list = saved();
     if (!store) { m.appendChild(el("p", "", "This browser does not let the page keep views.")); }
     else if (!list.length) { m.appendChild(el("p", "", "No saved views.")); }
-    list.forEach(function (v, i) {
+    list.forEach(function (v) {
       var row = el("div", "fbar-saved");
       var use = button("", v.name, "menuitem");
       use.addEventListener("click", function () {
@@ -629,17 +700,20 @@ FILTER_SCRIPT = """
       });
       var swap = button("", "Replace", "menuitem");
       swap.setAttribute("aria-label", "Replace the view " + v.name + " with the current one");
+      // Replace and Delete read the views again, so one saved meanwhile elsewhere stays.
       swap.addEventListener("click", function () {
-        list[i] = current(v.name);
+        var all = saved(), at = -1;
+        all.forEach(function (x, j) { if (x.name === v.name) { at = j; } });
+        if (at >= 0) { all[at] = current(v.name); } else { all.push(current(v.name)); }
         closeMenu(true);
-        keepViews(list, "Replaced the view " + v.name + ".");
+        keepViews(all, "Replaced the view " + v.name + ".");
       });
       var del = button("", "Delete", "menuitem");
       del.setAttribute("aria-label", "Delete the view " + v.name);
       del.addEventListener("click", function () {
-        list.splice(i, 1);
         closeMenu(true);
-        keepViews(list, "Deleted the view " + v.name + ".");
+        keepViews(saved().filter(function (x) { return x.name !== v.name; }),
+          "Deleted the view " + v.name + ".");
       });
       row.appendChild(use);
       row.appendChild(swap);
@@ -701,7 +775,16 @@ FILTER_SCRIPT = """
     }
     closeMenu(false);
   });
-  window.addEventListener("resize", function () { closeMenu(false); });
+  // Tabbing out of the menu closes it, the focus going on where the reader sent it.
+  menu.addEventListener("focusout", function (e) {
+    var to = e.relatedTarget;
+    if (shutting || !to || menu.contains(to) || (opener && opener.contains(to))) { return; }
+    closeMenu(false);
+  });
+  window.addEventListener("scroll", function () { closeMenu(false); });
+  window.addEventListener("resize", function () { closeMenu(false); fit(); });
+  // The inspector docking or leaving changes the bar's width at once.
+  document.addEventListener("fr:layout", fit);
 
   q.addEventListener("input", function () {
     st.q = q.value || "";
@@ -731,9 +814,21 @@ FILTER_SCRIPT = """
     }
     return false;
   }
+  // A search still to be written is the reader's: written with the anchor kept, or dropped
+  // with the filters the link clears.
   document.addEventListener("fr:anchor", function (e) {
+    var pending = typing;
+    clearTimeout(typing);
+    typing = 0;
+    closeMenu(false);
     var t = document.getElementById(e.detail.id);
-    if (!t || !hides(t)) { return; }
+    if (!t || !hides(t)) {
+      if (pending) {
+        A.write(changes(), "replace", true);
+        keep("filters", remembered());
+      }
+      return;
+    }
     st = { f: Object.create(null), q: "", sort: st.sort };
     q.value = "";
     apply();
@@ -746,6 +841,8 @@ FILTER_SCRIPT = """
     if (e.detail.how !== "link") { return; }
     var raw = fromAddress();
     if (raw) {
+      clearTimeout(typing);
+      typing = 0;
       take(raw, "the address");
       apply();
     }
@@ -764,7 +861,12 @@ FILTER_SCRIPT = """
   if (sorter) { sorter.value = st.sort; }
   bar.hidden = false;
   apply();
-  new ResizeObserver(height).observe(bar);
+  // A width change from outside lays the bar out again; its own changes already did.
+  var wide = -1;
+  new ResizeObserver(function () {
+    var w = gauge.getBoundingClientRect().width;
+    if (w !== wide) { wide = w; fit(); }
+  }).observe(gauge);
 })();
 """
 """The filter bar's one script (R13-R19), the same on the three pages, after `ADDRESS_SCRIPT`

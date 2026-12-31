@@ -17,7 +17,8 @@ element that is hidden, and, as in Chrome, `checkVisibility()` is also false ins
 `details` (but for its summary). As in Chrome, a history write made while the page is left
 (`hide()`, `pagehide`) is lost, `history.scrollRestoration` belongs to the current entry and
 an entry added after it takes it over, and a step into an `auto` entry restores the position
-the page was left at there. A `ResizeObserver` measures what it observes once, when it starts.
+the page was left at there. A `ResizeObserver` measures what it observes once, after layout
+as in a browser: at the next `settle()`, never while the script that observes runs.
 
 `fromHtml(html)` reads markup the renderers write (no script or style in it) into `El`s: tags,
 quoted and bare attributes, the five entities `html.escape` writes, text, and a `template`'s
@@ -310,8 +311,11 @@ function openPage(body, script, opts) {
     document: document, window: window, location: location, localStorage: opts.storage,
     history: history, CustomEvent: CustomEvent, setTimeout: setTimeout,
     clearTimeout: clearTimeout,
-    // As in a browser, an observed element is measured once when observing starts.
-    ResizeObserver: class { constructor(f) { this.f = f; } observe() { this.f(); } },
+    // As in a browser, an observed element is measured once, after layout: not at once.
+    ResizeObserver: class {
+      constructor(f) { this.f = f; }
+      observe() { setTimeout(() => this.f()); }
+    },
     performance: { getEntriesByType: () => [{ type: navigation }] },
   };
   vm.runInNewContext(script, page.context);

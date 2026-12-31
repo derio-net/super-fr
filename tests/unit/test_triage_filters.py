@@ -16,6 +16,7 @@ from fr.triage.filters import (
     filter_bar,
     held,
     item_attrs,
+    value_id,
 )
 from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
 from fr.triage.origins import GROUP_COUNT_SCRIPT
@@ -563,3 +564,174 @@ def test_no_page_text_reaches_the_script(text: str) -> None:
         noun=text,
     )
     assert text not in bar and text not in FILTER_SCRIPT
+
+
+@needs_node
+def test_the_bar_sets_its_height_at_once_on_load_and_when_a_note_shows() -> None:
+    _node("""
+const p = load();
+const local = () => p.document.documentElement.style.props["--local"];
+same(local(), "20px", "on load, before the observer's turn, so the first scroll lands below");
+p.add("Stage", ["backlog"]);
+p.go("#row-3");
+same(local(), "40px", "the note the cleared filters bring counts before the scroll");
+""")
+
+
+@needs_node
+def test_a_menu_closes_with_its_chip_on_scroll_and_on_tab_and_the_focus_is_never_lost() -> None:
+    _node("""
+const p = load();
+const add = p.bar.querySelector("button.fbar-add");
+p.add("Stage", ["backlog"]);
+p.edit("Stage");
+assert.ok(!p.menu().hidden);
+p.remove("Stage");
+assert.ok(p.menu().hidden, "removing the chip closes its menu");
+p.click(add);
+p.pick("Stage");
+p.esc();
+same(p.chips(), [], "a filter left with no value goes");
+assert.strictEqual(p.document.activeElement, add, "and the focus goes to Add filter");
+p.add("Stage", ["backlog"]);
+p.edit("Stage");
+p.pick("backlog");
+p.esc();
+same(p.chips(), [], "unticking the last value and Esc: the same");
+assert.strictEqual(p.document.activeElement, add);
+p.views();
+p.scroll(235);
+assert.ok(p.menu().hidden, "a page scroll closes the menu");
+p.views();
+p.menu().fire("focusout", { relatedTarget: p.document.body.querySelector("#elsewhere") });
+assert.ok(p.menu().hidden, "the focus leaving the menu closes it");
+""")
+
+
+@needs_node
+def test_a_typed_address_naming_only_an_issue_keeps_the_filters_one_naming_a_filter_wins() -> None:
+    _node(
+        """
+const p = load({ after: [] });
+p.add("Stage", ["backlog"]);
+p.go("#inspect=o%2Fr%231");
+assert.strictEqual(p.location.hash, "#inspect=o%2Fr%231&stage=backlog&sort=priority");
+same(p.chips(), ["Stage: backlog"]);
+p.go("#inspect=o%2Fr%231&stage=merged");
+same(p.chips(), ["Stage: merged"], "an address naming a filter replaces them");
+""",
+        script=ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
+def test_j_with_nothing_open_skips_an_item_under_the_stuck_filter_bar() -> None:
+    _node(
+        """
+// In priority order: row-2, row-3, row-1.
+const at = { "row-2": 5, "row-3": 30 };
+const p = load({ after: [], shift: (doc, el) => {
+  const r = el.closest ? el.closest("details.row") : null;
+  return r ? (at[r.id] || 600) : 0;
+} });
+p.key(p.document.body, "j");
+const f = p.document.activeElement;
+assert.strictEqual(f && f.parentElement.id, "row-3",
+  "the item 5px down sits under the 20px bar: the first in view is the next");
+""",
+        script=ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
+def test_a_search_still_to_be_written_never_outlives_a_link_or_an_address() -> None:
+    _node("""
+const p = load();
+const q = p.bar.querySelector("input.fbar-q");
+q.value = "beta";
+q.fire("input", { target: q });
+p.go("#row-3");
+p.settle();
+assert.strictEqual(p.location.hash, "#row-3&sort=priority&filter=none", "the anchor stays");
+same(p.kept(), null, "what is remembered does not change");
+q.value = "gamma";
+q.fire("input", { target: q });
+p.go("#row-3");
+p.settle();
+assert.strictEqual(p.location.hash, "#row-3&sort=priority&filter=none&q=gamma",
+  "a target that shows keeps the search, written with the anchor");
+""")
+
+
+@needs_node
+def test_replace_and_delete_keep_a_view_saved_meanwhile_in_another_tab() -> None:
+    _node("""
+const storage = memory();
+const KEY = "fr-triage:o/r:issues:views";
+const p = load({ storage: storage });
+p.save("one");
+p.views();
+const other = JSON.parse(storage.data[KEY]);
+other.push({ name: "two", f: {}, q: "", sort: "priority" });
+storage.data[KEY] = JSON.stringify(other);
+p.pick("Replace");
+same(JSON.parse(storage.data[KEY]).map((v) => v.name), ["one", "two"]);
+p.views();
+storage.data[KEY] = JSON.stringify(JSON.parse(storage.data[KEY]).concat(
+  [{ name: "three", f: {}, q: "", sort: "priority" }]));
+p.pick("Delete");
+same(JSON.parse(storage.data[KEY]).map((v) => v.name), ["two", "three"]);
+""")
+
+
+@needs_node
+def test_a_stored_value_that_is_not_text_is_named_and_the_bar_still_shows() -> None:
+    _node("""
+const storage = memory({ "fr-triage:o/r:issues:filters":
+  JSON.stringify({ f: { stage: [{ toString: 1, valueOf: 1 }, "merged"] } }) });
+const p = load({ storage: storage });
+assert.ok(!p.bar.hidden, "the bar shows");
+same(p.chips(), ["Stage: merged"]);
+assert.ok(p.note().indexOf("Stage (not a text)") >= 0, p.note());
+""")
+
+
+@needs_node
+def test_a_page_without_a_sort_takes_sort_out_of_the_address() -> None:
+    _node(
+        """
+const p = load({ html: NOSORT, hash: "#sort=cheap&stage=merged" });
+assert.ok(p.note().indexOf("sort cheap") >= 0);
+p.clear();
+assert.strictEqual(p.location.hash, "#filter=none", "the sort the page lacks is gone");
+""".replace("NOSORT", json.dumps(filter_bar(DIMS, body=LISTS, noun="items") + LISTS))
+    )
+
+
+def test_values_that_share_an_id_are_listed_once_and_not_set_stays_reserved() -> None:
+    themes = ("Merge queue", "merge-queue", "not set")
+    dim = Dimension("theme", "Theme", (*((value_id(t), t) for t in themes), NOT_SET))
+    bar = filter_bar(
+        (dim,), body=f"<div {item_attrs('k', 'k', {'theme': ['merge-queue']})}></div>", noun="x"
+    )
+    ids = re.findall(r'data-value="([^"]+)"', bar)
+    assert ids == ["merge-queue", "named-not-set", "not-set"]
+    assert ">Merge queue</li>" in bar
+
+
+@needs_node
+def test_chips_that_do_not_fit_take_a_second_line_and_say_how_many_are_in_use() -> None:
+    _node("""
+const p = load();
+const inner = p.bar.querySelector("div.fbar-in"), box = p.bar.querySelector("span.fbar-chips");
+const more = p.bar.querySelector("span.fbar-more");
+Object.assign(inner, { scrollWidth: 900, clientWidth: 600 });
+Object.assign(box, { scrollWidth: 400, clientWidth: 200 });
+p.add("Stage", ["backlog"]);
+assert.ok(p.bar.hasAttribute("data-two"), "the chips do not fit one line");
+assert.ok(!more.hidden && more.textContent === "1 filter", more.textContent);
+Object.assign(inner, { scrollWidth: 500 });
+Object.assign(box, { scrollWidth: 200 });
+p.remove("Stage");
+assert.ok(!p.bar.hasAttribute("data-two") && more.hidden, "back on one line");
+""")
