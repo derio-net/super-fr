@@ -600,8 +600,12 @@ steps:
             code_tree: 2cda3836cb9f7092ec4ee08f9561a5a0ef73c57b1ba3c4a03fd8a43bff3bdb42
             changes: []
             predecessor: 50beb1244f08bc5fa2d7a509c89e010e52ce40de792735ddcb583b24be20be06
-            revision: decc59dedcd9a7d97d94fae49e782079364ec6b7ee3cb0c23f1aee628d3f9787
-            transitions: []
+            revision: 5c83753f6b97751c37a429f8e79bc0c5175a1538f0000770f234e4cca693d097
+            transitions:
+            - predecessor: decc59dedcd9a7d97d94fae49e782079364ec6b7ee3cb0c23f1aee628d3f9787
+              event: claim
+              results: {}
+          agent: FiltersPhase2
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
