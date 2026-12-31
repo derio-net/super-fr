@@ -610,6 +610,42 @@ def test_a_failed_protection_read_refuses_the_ci_keys(
         declared_gates(root, "main")
 
 
+def test_the_suite_policy_of_an_unprotected_configuration_branch_is_none(tmp_path: Path) -> None:
+    """Spec 2026-12-batch-handback-test-policy R5: an unprotected fr-config's `tests: ci` is
+    ignored, so a hand-back brief stays as it is today."""
+    from fr.run.ci_evidence import suite_policy
+
+    assert suite_policy(_quiet_with_config(tmp_path, {".fr/ci.yaml": CI_ALL})) is None
+
+
+def test_the_suite_policy_of_a_protected_configuration_branch_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.run.ci_evidence import SuitePolicy, suite_policy
+
+    root = _quiet_with_config(tmp_path, {".fr/ci.yaml": CI_ALL})
+    monkeypatch.setattr(protection, "_origin_slug", lambda r: SLUG)
+    monkeypatch.setattr(protection, "_default_client", lambda space: _Rules())
+    assert suite_policy(root) == SuitePolicy("ci", "pytest --since origin/main")
+
+
+def test_a_failed_protection_read_refuses_the_suite_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import gh as _gh
+    from fr.run.ci_evidence import CiEvidenceRefused, suite_policy
+
+    class _Broken:
+        def branch_rules(self, repo: str, branch: str) -> Any:
+            raise _gh.GhError("gh: Server Error (HTTP 502)", stderr="x")
+
+    root = _quiet_with_config(tmp_path, {".fr/ci.yaml": CI_ALL})
+    monkeypatch.setattr(protection, "_origin_slug", lambda r: SLUG)
+    monkeypatch.setattr(protection, "_default_client", lambda space: _Broken())
+    with pytest.raises(CiEvidenceRefused, match="HTTP 502"):
+        suite_policy(root)
+
+
 def test_a_ci_yaml_without_guarded_keys_asks_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

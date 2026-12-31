@@ -137,7 +137,7 @@ def _brief_inputs(mp: pytest.MonkeyPatch, tmp: Path) -> None:
     )
     _patch(mp, "fr.run.ci_evidence.declared_tests_mode", lambda _root: "ci")
     _patch(mp, "fr.run.ci_evidence.declared_fast_tier", lambda _root: "pytest {base} -q")
-    _patch(mp, "fr.git.remote_default_ref", lambda _root: "origin/main")
+    _patch(mp, "fr.run.ci_evidence.remote_default_ref", lambda _root: "origin/main")
 
 
 def _tests_refused(mp: pytest.MonkeyPatch, _tmp: Path) -> None:
@@ -154,7 +154,7 @@ def _no_base(reason: object) -> Callable[[pytest.MonkeyPatch, Path], None]:
     def setup(mp: pytest.MonkeyPatch, _tmp: Path) -> None:
         _patch(mp, "fr.run.ci_evidence.declared_tests_mode", lambda _root: "ci")
         _patch(mp, "fr.run.ci_evidence.declared_fast_tier", lambda _root: "run {base}")
-        _patch(mp, "fr.git.remote_default_ref", lambda _root: reason)
+        _patch(mp, "fr.run.ci_evidence.remote_default_ref", lambda _root: reason)
 
     return setup
 
@@ -162,7 +162,7 @@ def _no_base(reason: object) -> Callable[[pytest.MonkeyPatch, Path], None]:
 def _fast_tier_ok(mp: pytest.MonkeyPatch, _tmp: Path) -> None:
     _patch(mp, "fr.run.ci_evidence.declared_tests_mode", lambda _root: "ci")
     _patch(mp, "fr.run.ci_evidence.declared_fast_tier", lambda _root: "run  {base}   -q")
-    _patch(mp, "fr.git.remote_default_ref", lambda _root: "origin/main")
+    _patch(mp, "fr.run.ci_evidence.remote_default_ref", lambda _root: "origin/main")
 
 
 def _lens_error(mp: pytest.MonkeyPatch, _tmp: Path) -> None:

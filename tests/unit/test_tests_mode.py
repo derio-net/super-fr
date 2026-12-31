@@ -281,3 +281,62 @@ def test_a_corrupt_ci_yaml_object_is_refused_not_read_as_absent(tmp_path: Path) 
     (root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
     with pytest.raises(CiEvidenceRefused, match="could not read"):
         declared_tests_mode(root)
+
+
+# --- suite_policy: the one reader (spec 2026-12-batch-handback-test-policy R1, R6) -----------
+
+
+def test_suite_policy_is_none_without_tests_ci(tmp_path: Path) -> None:
+    from fr.run.ci_evidence import suite_policy
+
+    assert suite_policy(_with_ci_yaml(tmp_path / "a", "gate_checks: [ci-ok]\n")) is None
+    assert suite_policy(_with_ci_yaml(tmp_path / "b", None)) is None
+
+
+def test_suite_policy_without_a_fast_tier_has_the_mode_alone(tmp_path: Path) -> None:
+    from fr.run.ci_evidence import SuitePolicy, suite_policy
+
+    root = _with_ci_yaml(tmp_path, "gate_checks: [ci-ok]\ntests: ci\n")
+    _git(root, "remote", "remove", "origin")  # no tier: no base is needed
+    assert suite_policy(root) == SuitePolicy("ci", None)
+
+
+def test_suite_policy_fills_the_base_and_joins_the_command_to_one_line(tmp_path: Path) -> None:
+    from fr.run.ci_evidence import SuitePolicy, suite_policy
+
+    tier = "fast_tier: |\n  uv run pytest --fr-scope {base}\n    -n 2  -q --no-cov\n"
+    root = _with_ci_yaml(tmp_path, "gate_checks: [ci-ok]\ntests: ci\n" + tier)
+    assert suite_policy(root) == SuitePolicy("ci", FAST_TIER)
+
+
+@pytest.mark.parametrize(
+    "body", ["gate_checks: [ci-ok]\ntests: nope\n", "tests: ci\n", "- tests\n- ci\n"]
+)
+def test_suite_policy_refuses_a_policy_it_cannot_read(tmp_path: Path, body: str) -> None:
+    from fr.run.ci_evidence import FastTierBaseError, suite_policy
+
+    with pytest.raises(CiEvidenceRefused) as refused:
+        suite_policy(_with_ci_yaml(tmp_path, body))
+    assert not isinstance(refused.value, FastTierBaseError)
+
+
+@pytest.mark.parametrize("break_it", ["two-remotes", "no-remote"])
+def test_suite_policy_refuses_a_base_git_cannot_name(tmp_path: Path, break_it: str) -> None:
+    """The cases of `test_a_fast_tier_with_no_base_refuses_the_brief`: never a blank base,
+    and git's reason is kept for the brief that prints it."""
+    from fr.run.ci_evidence import FastTierBaseError, suite_policy
+
+    root = _with_ci_yaml(tmp_path, "gate_checks: [ci-ok]\ntests: ci\n" + FAST_TIER_DECL)
+    if break_it == "two-remotes":
+        _git(root, "remote", "rename", "origin", "first")
+        _git(root, "remote", "add", "upstream", str(tmp_path / "origin.git"))
+    else:
+        _git(root, "remote", "remove", "origin")
+    with pytest.raises(FastTierBaseError) as refused:
+        suite_policy(root)
+    assert isinstance(refused.value, CiEvidenceRefused)
+    assert refused.value.reason
+    assert "{base}" in str(refused.value) and refused.value.reason in str(refused.value)
+    if break_it == "two-remotes":
+        assert "remote" in refused.value.reason
+        assert refused.value.reason != "no remote default ref"

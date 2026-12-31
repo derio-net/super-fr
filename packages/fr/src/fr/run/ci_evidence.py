@@ -26,6 +26,7 @@ from __future__ import annotations
 import sys
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -34,7 +35,7 @@ import yaml
 
 from fr.checkstate import is_superseded
 from fr.config.space import ConfigSpace, config_space, rel
-from fr.git import GitUnavailableError, git_answer
+from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref
 from fr.run.witness import FULL_ID, Witness, parse_witness
 
 if TYPE_CHECKING:
@@ -490,6 +491,48 @@ def declared_fast_tier(repo_root: Path) -> str | None:
             "is a phase's last act only under the declared CI default"
         )
     return value
+
+
+@dataclass(frozen=True)
+class SuitePolicy:
+    """A repo's declared suite evidence (`tests: ci`), and its fast tier as one command line
+    with `{base}` filled in, or None when it names none."""
+
+    mode: Literal["ci"]
+    fast_tier: str | None
+
+
+class FastTierBaseError(CiEvidenceRefused):
+    """A declared `fast_tier` needs `{base}`, the default ref, and git cannot name it:
+    *reason* is git's (never a blank base, l-errors-r1)."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(
+            f".fr/ci.yaml's fast_tier needs {{{FAST_TIER_PLACEHOLDER}}}, the run's default "
+            f"ref, and git cannot name it: {reason}"
+        )
+
+
+def suite_policy(repo_root: Path) -> SuitePolicy | None:
+    """The repo's test policy, the one reader of `tests` and `fast_tier` (spec
+    2026-12-batch-handback-test-policy R1): None when `.fr/ci.yaml` does not declare
+    `tests: ci` (or declares it on an unprotected configuration branch, `_at_tip`), else
+    the mode and the fast tier with `{base}` made the default ref and its whitespace joined
+    to one line. A policy fr refuses raises `CiEvidenceRefused`, never read as "not
+    declared", and a tier whose base git cannot name raises `FastTierBaseError`."""
+    mode = declared_tests_mode(repo_root)
+    if mode is None:
+        return None
+    template = declared_fast_tier(repo_root)
+    if template is None:
+        return SuitePolicy(mode, None)
+    base = remote_default_ref(repo_root)
+    if not isinstance(base, str) or not base:
+        raise FastTierBaseError(
+            base.reason if isinstance(base, GitRefusal) else "no remote default ref"
+        )
+    return SuitePolicy(mode, " ".join(template.format(base=base).split()))
 
 
 def declared_gates(repo_root: Path, base: str | None) -> list[str] | None:
