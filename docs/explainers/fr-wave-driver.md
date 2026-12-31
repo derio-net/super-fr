@@ -1070,7 +1070,10 @@ why it did not.
 The driver keeps the other pages current too. After the Batches page, each pass that
 collected re-renders Overview, the Issues page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
-exists. Each page states when it was rendered. A pass that only plans (no `--yes`), one that
+exists. Each page states when it was rendered. Rendering Origins neither collects nor
+classifies, so its render date is always recent; the page also dates its defect facts, its
+classification and the scope's forge facts, and its Coverage section names the commands that
+refresh it, with the driver's own scope options. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
 page, except the Batches and Overview pages that a quiet pass on your machine writes after a wait
 or its notice changed (above). A page that cannot be written gives one warning for each distinct

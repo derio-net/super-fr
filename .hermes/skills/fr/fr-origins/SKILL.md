@@ -19,23 +19,25 @@ Everything lives in the scope's triage state directory, the same one `fr triage`
 | File | Written by | Holds |
 |---|---|---|
 | `origins-facts.json` | `fr triage origins collect --since DATE` | the issues created since the date: labels, state and reason, closing PRs, hours to close |
-| `origins.yaml` | **you** | one classification per issue, plus the `causes:` the conclusion links to batches |
-| `origins.html` | `fr triage origins render` | the page, built from both (and `judgements.yaml`, only to resolve batch ids) |
+| `origins.yaml` | **you** | one classification per issue, `classified_at`, plus the `causes:` the conclusion links to batches |
+| `facts.json` | `fr triage collect` | the scope's open and judged issues; Origins reads it only to list the issues not collected yet |
+| `origins.html` | `fr triage origins render` | the page, built from these (and `judgements.yaml`, only to resolve batch ids) |
 
 Never write the facts yourself. The state is outside every repo and is never committed.
 
 ## The loop (a re-run of it is the sync)
 
 1. **Collect.** `fr triage origins collect --repo OWNER/REPO --since YYYY-MM-DD`. A window wider than one page of issues or PRs is refused (exit 2), naming a `--since` it does cover and the limit flag (`--issue-limit`, `--pr-limit`) to raise instead: narrow the window and report the narrower one, or raise the limit to keep it. A warning that the repo list hit its limit means repos may be missing; say so in your report.
-2. **Check.** `fr triage origins check --repo OWNER/REPO` lists **unclassified** issues (your work queue), classifications for issues **not in the facts** (a typo, or a window that moved; never pruned for you; fix the key or leave it), and **duplicate target outside the window** (a `duplicate_of` naming an issue the facts do not hold: widen `--since`, or confirm the key). It exits 0 whatever it lists, and 2 when its facts are missing or a state file is unreadable.
-3. **Classify the unclassified**, from the issue body and the code, as below.
-4. **Render.** `fr triage origins render --repo OWNER/REPO` writes `origins.html`. A figure the data cannot support shows as an em dash, never a zero; do not paper over one.
+2. **Check.** `fr triage origins check --repo OWNER/REPO` prints the **classification** date (`never` with no `classified_at`) and lists **unclassified** issues (your work queue), classifications for issues **not in the facts** (a typo, or a window that moved; never pruned for you; fix the key or leave it), **duplicate target outside the window** (a `duplicate_of` naming an issue the facts do not hold: widen `--since`, or confirm the key), and **not collected yet**: issues in `facts.json` filed on or after `--since` that `origins-facts.json` does not hold. Collect again to take them in. When `facts.json` is missing, unreadable, for another scope or collected before the defect facts, that count is a dash with the reason. `facts.json` holds open and judged issues only, so there can be more. It exits 0 whatever it lists, and 2 when its facts are missing or a state file is unreadable.
+3. **Classify the unclassified**, from the issue body and the code, as below. Each time you classify, set `classified_at:` to today's date. fr never writes it or guesses it.
+4. **Render.** `fr triage origins render --repo OWNER/REPO` writes `origins.html`. Rendering only redraws the page: it neither collects nor classifies. The page dates the defect facts, the classification, the forge facts and the render apart, and its Coverage section gives classified, unclassified and not collected yet as three figures, lists the last two, and names the three commands that refresh it. A figure the data cannot support shows as an em dash, never a zero; do not paper over one.
 5. **Conclude.** Fill `causes:` and link each to the batch that addresses it (`fr triage batch list` names them; a batch id that does not exist is shown as unresolved, so fix it rather than leave it).
 
 ## origins.yaml
 
 ```yaml
-schema: 2
+schema: 3                       # 1 and 2 still load; classified_at is accepted on each
+classified_at: 2026-12-31       # the date you last classified; set it every time
 issues:
   widgets#12:                   # <repo-name>#<n>, lowercase
     category: leftover          # latent | regression | new-feature | leftover | gap | duplicate

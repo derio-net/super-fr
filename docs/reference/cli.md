@@ -242,7 +242,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage issue show`: Print an issue, its labels, author and intake verdict; outside text is withheld.
   - `fr triage origins`: Defect origins: collect issues filed since a date, classify them, render the page.
     - `fr triage origins collect`: Read the issues created since a date and write origins-facts.json.
-    - `fr triage origins check`: List issues with no classification, and classifications for issues not in the facts.
+    - `fr triage origins check`: List issues with no classification, classifications for issues not in the facts, the classification's date and the issues filed in the window that are not collected yet.
     - `fr triage origins render`: Write the Origins page from origins-facts.json, origins.yaml and (for links) judgements.yaml, with the fragments `origins/manifest.yaml` places among the sections.
   - `fr triage queue`: Put a PR in the wave merge queue, take it out, or list each PR's state.
     - `fr triage queue add`: Put an open PR of this repo into the wave merge queue as an operator entry.

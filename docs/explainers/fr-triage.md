@@ -644,8 +644,22 @@ fr triage origins render  --repo example-org/example-repo
 ```
 
 `collect` writes `origins-facts.json`; you write `origins.yaml`, one classification per
-issue; `render` builds `origins.html`. Collect refuses a window wider than one page, and
-names a `--since` that the page does cover. It also keeps the pull requests merged since
+issue, and set its `classified_at:` to the date each time you classify; `render` builds
+`origins.html`. Rendering only redraws the page: it neither collects nor classifies, so the
+page dates its sources apart: `defect facts` (when collect ran), `classification`
+(`classified_at`, or `never`), `forge facts` (when the scope's `facts.json` was collected:
+`never` with no file, `unreadable` or `for another scope` with no date) and `rendered`. Its
+first section, Coverage, gives three figures: issues classified (count and share),
+unclassified, and not collected yet. The last two are also in the masthead. Not collected
+yet are the issues in `facts.json` filed on or after `--since` that the defect facts do not
+hold. They count in no category, share or chart. `facts.json` holds open and judged issues
+only, so there can be more. When it is missing, unreadable, for another scope or collected
+before the defect facts, the figure is a dash with the reason, never 0. Coverage lists the
+unclassified issues and the ones not collected yet, ten each and the rest behind "Show all",
+and gives the collect, check and render commands for the page's scope. `check` prints the
+classification date and the issues not collected yet too.
+
+Collect refuses a window wider than one page, and names a `--since` that the page does cover. It also keeps the pull requests merged since
 that date, so the page can show each one's title and merge date. Collect keeps a title only
 when the author is trusted. For any other author the page shows "title withheld". The "Every issue" section
 has a filter for open, closed or all issues and one fold for each category below, each with
