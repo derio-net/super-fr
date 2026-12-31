@@ -19,7 +19,7 @@ import typer.main
 from fr.cli import app
 from typer.testing import CliRunner
 
-from tests.cli_tree import pinned, seen
+from tests.cli_tree import Entry, pinned
 
 # How fr.cli registered its root entries before (name, module, attribute, help given there),
 # in that order: the reference each lazily read entry is compared with.
@@ -169,9 +169,20 @@ def test_each_entry_reads_as_the_command_it_was(
         assert list(now.commands) == list(before.commands)
 
 
-def test_the_tree_is_every_command_it_was() -> None:
-    root = typer.main.get_command(app)
-    found = seen(root)
+def test_the_tree_is_every_command_it_was(tmp_path: Path) -> None:
+    """In a fresh interpreter, as an fr process sees it: a test that imported one triage
+    module before `fr.commands.triage` registers that group's commands in another order."""
+    out = tmp_path / "tree.json"
+    walk = (
+        "import json, sys, typer.main\n"
+        "from fr.cli import app\n"
+        "from tests.cli_tree import seen\n"
+        "found = [[e.path, e.kind, e.hidden] for e in seen(typer.main.get_command(app))]\n"
+        "open(sys.argv[1], 'w').write(json.dumps(found))\n"
+    )
+    root_dir = Path(__file__).resolve().parents[2]
+    subprocess.run([sys.executable, "-c", walk, str(out)], check=True, cwd=root_dir)
+    found = [Entry(path, kind, hidden) for path, kind, hidden in json.loads(out.read_text())]
     assert found == pinned()
     assert {"run dod", "run ready", "triage batch queue-retry"} <= {e.path for e in found}
 
