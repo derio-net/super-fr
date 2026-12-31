@@ -1,0 +1,54 @@
+schema_version: 16
+run: 2026-12-batch-compute-admission
+step: implement-phase
+item: phase/1
+ticket: 27022b4202b86a5a770926c46f130927198d7e84279e5158a6b2729715c16747
+outcome: done
+ticks: [P1.T1.S1]
+refactor: {}
+journal:
+  - kind: discovery
+    id: p1-macos-openat-race
+    phase: 1
+    title: "macOS answers a concurrent openat(O_CREAT) of one name with ENOENT, which failed the session ledger's own race test"
+    body: |
+      The smoke `tests/unit/test_capacity_ledger.py` failed 4 runs in 5 here
+      (`test_four_processes_race_for_one_slot_and_one_wins`): a process got
+      `FileNotFoundError: 'capacity.lock'` from `open_lock_file`. A throwaway
+      reproduction outside the repo showed it is the kernel (macOS 27.2): four spawned
+      processes opening the same new name with `os.open(name, O_RDWR|O_CREAT, dir_fd=…)`
+      fail with ENOENT in 12-18 of 20 rounds, with every flag combination; the same open by
+      path fails 0 of 20. The directory is held open, so the name the other process made is
+      there on the next try. `fr.file_lock.open_lock_file` now tries the create up to 5
+      times; a directory that is really gone still fails every try. Committed apart
+      (`fix(capacity): retry a lock file another process creates at the same moment`).
+  - kind: discovery
+    id: p1-flock-survives-exec
+    phase: 1
+    title: "An inherited flock survives execvpe and is dropped only with its last holder, also after SIGKILL of the first"
+    body: |
+      Throwaway check on this macOS host: a child took `flock(LOCK_EX)` on a CLOEXEC
+      descriptor, made it inheritable and `execvpe`d `/bin/sh -c "sleep 3 & exec sleep 60"`.
+      The lock read held after the exec; still held after the launcher was SIGKILLed while
+      the backgrounded `sleep 3` lived; free once that last holder ended.
+  - kind: discovery
+    id: p1-ps-env-reader
+    phase: 1
+    title: "`ps -Eww -axo pid=,command=` shows the environment of a Python child that closed its files and called setsid, never that of /bin/sleep"
+    body: |
+      A venv Python child that ran `os.closerange(3, 1024); os.setsid()` shows
+      `FR_COMPUTE_HOLD=…` in `ps -E`; `/bin/sleep` started with the same environment shows
+      none (macOS hides the environment of its own programs). The `ps` started without the
+      FR_COMPUTE_* variables does not find itself. The lines of four such processes, started
+      with a minimal environment, are captured once as `tests/fixtures/compute/ps-darwin.txt`
+      (the venv path replaced by `/opt/fr/venv/bin/python`): a chain of two ids, an id one
+      digit longer, a `/bin/sleep` and a Python without an id.
+  - kind: discovery
+    id: p1-uv-run-passes-fd
+    phase: 1
+    title: "`uv run <program>` passes an inheritable descriptor on (uv 0.10.11)"
+    body: |
+      A flocked descriptor made inheritable and passed to `uv run --no-project python -c …`
+      and `uv run --no-project /bin/sh -c …` is open, the same inode, in the program uv runs.
+resolves: []
+evidence: {}
