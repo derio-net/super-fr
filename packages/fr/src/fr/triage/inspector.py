@@ -660,9 +660,7 @@ INSPECT_SCRIPT = """
   list.hidden = true;
   var opener = null;
   function off() { return read(KEYS_KEY) === "off"; }
-  function search() {
-    return document.querySelector('input[type="search"]') || document.querySelector("#q");
-  }
+  function search() { return document.querySelector('input[type="search"]'); }
   var KEYS = [
     { keys: ["j"], shown: "j", what: "Next issue", letter: true, run: function () { step(1); } },
     { keys: ["k"], shown: "k", what: "Previous issue", letter: true,
