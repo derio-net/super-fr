@@ -325,3 +325,36 @@ def test_a_hold_at_the_drivers_dispatch_prints_the_drivers_options(
     (line, did), runner = _cross(tmp_path, monkeypatch, landed=False)
     assert not did and runner.dispatched == [], line
     assert "fr triage batch waive dep --after pre --reason '<why>' --org example-org`" in line
+
+
+def test_a_cloud_dependents_start_is_never_read_so_a_stale_local_branch_holds_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r7, R3: `dep` runs on `claude-cloud`; the driver's clone has a local
+    `feat/batch-dep` cut before the landing, which is no start of the cloud session's. The
+    pass proves the landing on origin's default branch alone and plans the dispatch, and the
+    driver launches it."""
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_triage_batch_dispatch import FakeRunner
+
+    o = origin(tmp_path)
+    before = git(o.clone, "rev-parse", "HEAD")
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    git(o.clone, "branch", "feat/batch-dep", before)  # stale, and not the session's start
+    forge = FakeGhClient()
+    forge.add_pr(REPO, 1, state="MERGED", merge_commit=landing, head_ref="feat/batch-pre")
+    forge.add_issue(REPO, 2)
+    runner = FakeRunner()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
+    driver = _driver(tmp_path, monkeypatch, forge, {REPO: o.clone})
+    world_ = facts((REPO, 1, "pre"), open_=(2,))
+    launch = {"runner": "claude-cloud", "harness": "claude", "model": "claude-opus-5-5"}
+    batches = [merged("pre", 1), batch("dep", 2, after=["pre"], wave=1, launch=launch)]
+    data = _judgements(*batches).model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    (tmp_path / "state" / "judgements.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    assert _pass(driver, world_, batches)["dep"][0] == "dispatch"
+    driver._label_seen, driver._unstarted, driver._planned = set(), set(), {"dep"}  # a pass's
+    monkeypatch.setattr(driver, "_slot_hold", lambda judgements: None)  # both limits have room
+    line, did = driver._act(Action("dispatch", "dep", ""), world_)
+    assert did and [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-dep"], line
