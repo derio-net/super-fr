@@ -4,8 +4,12 @@ step: implement-phase
 item: phase/1
 ticket: 27022b4202b86a5a770926c46f130927198d7e84279e5158a6b2729715c16747
 outcome: done
-ticks: [P1.T1.S1]
-refactor: {}
+ticks: [P1.T1.S1, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2]
+refactor:
+  P1.T2: "The move itself was the refactor: `store.py` holds the lock, strict read and atomic write once, and `ledger.py` lost its copies in the same commit; nothing was left to clean."
+  P1.T3: "`compute.py` was written over one walk from the start (decide and the shown queue share `_walk`), and `compute_config.py` reuses `fr.yamlio`'s strict loader; no duplication was left."
+  P1.T4: "`parallel.py` is one table of tools and one prefix walk (`command_word`) that `asked` and `fitted` share; nothing to merge."
+  P1.T5: "The shared judging of a lock file went into `fr.file_lock` (`_open_in`, `_judged`) in the green step, so `alive.py` copies none of it."
 journal:
   - kind: discovery
     id: p1-macos-openat-race
