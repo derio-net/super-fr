@@ -37,9 +37,15 @@ rows:
     - spec:2026-12-batch-omp-command-visibility#R2
     - spec:2026-12-batch-omp-command-visibility#R3
     - spec:2026-12-batch-omp-command-visibility#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:packages/fr-omp-extension/test/shell-prefix.test.ts
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_omp_command_visibility
+    status: ci
+    notes: 'Bun tests in CI; scenario points 3 and 4: a script, a nested shell, a service,
+      a subagent and a PTY call carry the pin, a different fr is refused, and the pin
+      is back after an unset, a syntax error and under a project .env'
     verify: candidate
     scenario: tests/scenarios/omp-command-visibility.sh
     issues:
