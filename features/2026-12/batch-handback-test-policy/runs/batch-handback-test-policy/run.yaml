@@ -3,7 +3,7 @@ run: 2026-12-batch-handback-test-policy
 workflow: fr-goal-light@2
 branch: feat/batch-handback-test-policy
 started: '2026-12-31T16:29:22+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-31T16:43:43+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-31T16:45:27+00:00'
+    state: done
+    at: '2026-12-31T16:51:24+00:00'
+    emitted:
+      plan: plans/handback-tests
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 86422e9bbe5471ef0731d1a0fb0c1fd063f3e2bdaaed9cb38eca9b009d4d7563
+            receipt: 7bb0f1e2f3ddb97e395a32ab982b4fc61b1088e645d28319ed8292a5c80a4ef3
+            results:
+              spec: 86422e9bbe5471ef0731d1a0fb0c1fd063f3e2bdaaed9cb38eca9b009d4d7563
           harness: omp
           session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+          returned: '2026-12-31T16:51:24+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
