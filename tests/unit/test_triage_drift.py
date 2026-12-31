@@ -33,9 +33,11 @@ from typer.testing import CliRunner
 from tests.unit.fake_view import FakeView
 from tests.unit.github_rest_support import FixtureGh
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
+    NOW,
     REPO,
     DriveCheckout,
     World,
+    _dispatch_event,
     _state,
     checkout_fixture,
     world_fixture,
@@ -52,6 +54,8 @@ from tests.unit.test_triage_driver_pass import (  # noqa: F401 - fixtures
     remote,
     visibility,
 )
+from tests.unit.test_triage_prerequisite_loop import _git, _merged
+from tests.unit.test_triage_prerequisite_loop import clones as clones  # a real clone
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -454,6 +458,42 @@ def test_a_pending_rehome_takes_no_hand_back_and_holds_its_slot_until_recorded(
     third = _pass(state, outbox, *args, "--statuses", str(statuses))
     messages = [(r["item"], r["session"]) for r in _requests(outbox, "message")]
     assert messages == [(ITEM, "s-b3-new")], third.output
+
+
+def test_a_rehome_of_a_dependent_enters_by_its_landings_and_waits_until_they_land(
+    tmp_path: Path, world: World, drive: list[Any], clones: tuple[Path, Path]
+) -> None:
+    """2026-12-batch-prerequisite-ancestry R7, R14: a re-homed session starts in a new clone
+    that holds no record, so its brief enters with `--requires` and the landing, as the
+    dispatch's did; while the landing is not on origin nothing is asked, said once, and the
+    pass after it lands asks the re-home."""
+    _clone, dev = clones
+    landing = _merged(dev)
+    ws, state = _workspace(tmp_path, "ws")
+    world.issues[2] = "closed"
+    _drifting(world, state, cursors={3: "5.17.1"})
+    world.pr(102, "feat/batch-b2", [2], state="MERGED", merged_at=NOW.isoformat(),
+             merge_commit=landing)  # fmt: skip
+    path = state / "judgements.yaml"
+    text = path.read_text(encoding="utf-8").replace(
+        'ids: ["super-fr#3"]\n    wave: 1\n', 'ids: ["super-fr#3"]\n    wave: 1\n    after: [b2]\n'
+    )
+    path.write_text(text + _batch("b2", 2, events=_dispatch_event("b2")), encoding="utf-8")
+    outbox, args = tmp_path / "outbox.json", ("--workspace", str(ws), "--state-repo", REPO)
+
+    first = _pass(state, outbox, *args)
+    flat = " ".join(first.output.split())
+    assert "rehome b3: not asked yet" in flat and "(not-landed)" in flat, first.output
+    assert _requests(outbox, "rehome") == []
+
+    _git(dev, "push", "-q", "origin", "main")  # b2 lands
+    drive[0] = drive[0] + timedelta(minutes=10)
+    second = _pass(state, outbox, *args)
+    (rehome,) = _requests(outbox, "rehome")
+    brief = rehome["prompt"]
+    enter = f"`fr isolation up --branch feat/batch-b3 --requires {landing}`"
+    assert enter in brief, second.output
+    assert brief.index(enter) < brief.index("Check out `feat/batch-b3`")
 
 
 def test_the_rehomed_drivers_command_keeps_both_limits() -> None:

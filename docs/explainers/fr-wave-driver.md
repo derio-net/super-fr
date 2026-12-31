@@ -119,8 +119,10 @@ hold nor the merge queue's own retries use them up. The batch starts once the la
 more from you. A failed read of a merged pull request is asked once per pass and once per page
 render, however many batches wait on it. A later move of the default
 branch holds nothing. fr never changes a branch or workspace that exists, and the driver does not
-replace, restart or start afresh a session whose branch lacks a landing recorded for it. `batch
-adopt` of a batch with prerequisites needs the same proof. `batch dispatch` of a batch that is
+replace, restart or start afresh a session whose branch lacks a landing recorded for it. A cloud
+session re-homed onto a new fr major starts in a new clone that holds no record, so its brief
+names the landings and enters with `--requires`; while they are not proven the re-home waits and
+the driver says why. `batch adopt` of a batch with prerequisites needs the same proof. `batch dispatch` of a batch that is
 already dispatched is refused as before, with no proof asked. A driver stopped at any point launches
 the batch once when it starts again. The Batches and Overview pages show the hold; where they could
 not read the clones, where a clone cannot be read, or where a clone's `origin/HEAD` names no

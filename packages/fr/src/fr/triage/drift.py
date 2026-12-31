@@ -215,14 +215,16 @@ def _entry_major(entry: Mapping[str, Any]) -> int | None:
     return major(str(entry.get("release") or ""))
 
 
-def resume_brief(run: str, branch: str, release: str) -> str:
-    """The fresh session's brief: continue *run* on *branch* from its cursor and journal."""
+def resume_brief(run: str, branch: str, release: str, entry: Sequence[str] = ()) -> str:
+    """The fresh session's brief: continue *run* on *branch* from its cursor and journal,
+    entering by *entry* first when it has any (the landings its start must hold, R7, R14)."""
     from fr.triage.batch_dispatch import NO_APPROVAL_LINE
 
     return (
         f"Continue run {run} on branch `{branch}`: its session was re-homed onto fr "
         f"{release}, whose major differs from the fr the run started with.\n"
-        f"Check out `{branch}`, run `fr pickup --run {run}` and follow the brief it prints, "
+        + "".join(f"{line}\n" for line in entry)
+        + f"Check out `{branch}`, run `fr pickup --run {run}` and follow the brief it prints, "
         f"in order. Do not start a new run.\n\n{NO_APPROVAL_LINE}"
     )
 
