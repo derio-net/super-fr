@@ -1,0 +1,4 @@
+reviewed: 2026-12-31
+pages:
+  docs/reference/install.md: "The shared core gains the pin as environment variables and starts fr's own children without FR_HARNESS_FR; the OpenCode plugin still pins each shell through its env object, so what the installer delivers to OpenCode is unchanged."
+  docs/reference/workflow-shapes.md: "omp_store.py changes only its docstring about which omp commands carry the pin prefix; workflow shapes and the run cursor are unchanged."
