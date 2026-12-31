@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:184ca47339a056ae2f609e581d972c826da944170d13e99bd8d1c2332e48473a body:8acf96f22fb20df9a89565c050667167888f2de61c616509ada3d71f2dafa4dc
+// fr-opencode-plugin sha256:b67605e6d58074e407974d4c0405069505b48f1551812952ccb7037a14659123 body:f7de60f4777eb7171cdf45c050ac22fc2ec5c33bf09b22d0678000b4363d5506
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute7, join as join12 } from "path";
@@ -1321,9 +1321,9 @@ function judge(cmd, queue) {
       wrapped = true;
     else if (word === "uv" && words[i + 1] === "run")
       [wrapped, i] = [true, i + 1];
-    else if (word === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec")
+    else if (word === "fr" && (words[i + 1] === "isolation" && words[i + 2] === "exec" || words[i + 1] === "hosts" && words[i + 2] === "run"))
       [wrapped, alone, i] = [true, true, i + 2];
-    else if (wrapped && /^(-[Iu]|--project|--repo|--branch)$/.test(w))
+    else if (wrapped && /^(-[Iu]|--project|--repo|--branch|--cpus|--wait)$/.test(w))
       i += 1;
     else if (!wrapped || !/^(-|[0-9.]+[smh]?$)/.test(w))
       break;

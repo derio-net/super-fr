@@ -204,3 +204,21 @@ def test_output_that_is_not_utf8_is_an_unread_sample() -> None:
         )
 
     assert isinstance(read_container(run), Unread)
+
+
+def test_a_sample_never_reads_frs_own_stdin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """p1-r27: ps, sysctl and docker info start with their stdin closed to fr's."""
+    import subprocess
+
+    from fr.capacity import host
+
+    seen: list[object] = []
+    real = subprocess.run
+
+    def run(*args: object, **kw: object) -> object:
+        seen.append(kw.get("stdin"))
+        return real(*args, **kw)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(host.subprocess, "run", run)
+    run_bounded([sys.executable, "-c", "pass"], 5)
+    assert seen == [subprocess.DEVNULL]

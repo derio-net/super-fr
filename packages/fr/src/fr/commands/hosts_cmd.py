@@ -5,7 +5,7 @@ itself and each model's probe, hands them to `fr.stations.check` and prints the 
 rule lives here. `hosts` is in `fr.artifacts.trigger.READ_ONLY_COMMANDS`; `check` is
 read-only, its probe writes only the model cache. Exit 0 when no binding is refused, 1 when
 one is, 2 when a file is malformed or cannot be read safely. `capacity` and `release` are
-`fr.commands.hosts_capacity_cmd`'s.
+`fr.commands.hosts_capacity_cmd`'s, `run` is `fr.commands.hosts_run_cmd`'s.
 
 This module is `fr`'s fourth sanctioned soft point into `fr_dispatch`: imported inside a
 function, behind `importlib.util.find_spec("fr_dispatch")`. Without it every runner is "not
@@ -24,6 +24,7 @@ import yaml
 
 from fr.commands.common import resolve_repo_root
 from fr.commands.hosts_capacity_cmd import capacity_cmd, release_cmd
+from fr.commands.hosts_run_cmd import run_cmd
 from fr.config.space import rel
 from fr.forge_body import escape_hidden
 from fr.stations.check import NO_SPACE
@@ -35,11 +36,14 @@ if TYPE_CHECKING:
     from fr.stations.check import ModelAnswer, Report, RunnerLookup
 
 hosts_app = typer.Typer(
-    help="This host: who staffs a repo's stations, and its count of agent sessions.",
+    help="This host: who staffs a repo's stations, its count of agent sessions, and the CPUs "
+    "its commands share.",
     no_args_is_help=True,
 )
 hosts_app.command("capacity")(capacity_cmd)
 hosts_app.command("release")(release_cmd)
+# its options end at the first word of the command: everything after it is the command's
+hosts_app.command("run", context_settings={"allow_interspersed_args": False})(run_cmd)
 
 _NO_DISPATCH = (
     "is not installed: fr_dispatch is not, so no runner is (uv tool install --with fr-dispatch fr)"

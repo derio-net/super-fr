@@ -8,20 +8,27 @@ operator's own is fingerprinted by the walk itself.
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import subprocess
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import click
 import pytest
 import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.capacity.host_compute import host_compute
+from fr.capacity.ledger import ledger_dir
 from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state
 from typer.testing import CliRunner
 
 from tests.unit.acceptance_helpers import write_matrix_fragments
+from tests.unit.compute_helpers import held
+from tests.unit.shipped_env import defaults_root
 
 runner = CliRunner()
 RUN = "w1"
@@ -425,3 +432,248 @@ def test_p2_r7_a_default_the_repo_cannot_run_says_so_instead_of_naming_no_strate
     assert "does not apply" in result.output and ".fr/candidate-install" in result.output
     assert "strategy: none" in result.output
     assert "names no strategy" not in result.output
+
+
+# --- the walk's CPUs (spec 2026-12-batch-compute-admission R13) ---------------------
+
+SHOW = 'echo "$1 cpus=$FR_COMPUTE_CPUS jobs=$CARGO_BUILD_JOBS hold=$FR_COMPUTE_HOLD"\n'
+SEEN = 'cp "$FR_HOST_CACHE_DIR/compute.json" "$FR_HOST_CACHE_DIR/../seen-$1.json"\n'
+SHOWING = INSTALL.replace("echo fakefr\n", f"set -- install\n{SHOW}{SEEN}echo fakefr\n")
+
+
+def _budget(home: Path, budget: int) -> None:
+    path = home / ".config" / "fr" / "compute.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"schema_version: 1\nbudget: {budget}\n")
+
+
+def _holds(path: Path) -> list[dict]:
+    return json.loads(path.read_text())["holds"]
+
+
+def _ledger() -> Path:
+    return ledger_dir() / "compute.json"
+
+
+@pytest.mark.parametrize(("budget", "granted"), [(8, 2), (1, 1)])
+def test_the_walk_holds_its_cpus_from_the_install_to_the_last_scenario(
+    tmp_path: Path, _home: Path, budget: int, granted: int
+) -> None:
+    _budget(_home, budget)
+    root = _repo(tmp_path, install=SHOWING, rows={"ok": f"set -- row\n{SHOW}{SEEN}"})
+
+    result = _walk(root)
+
+    assert result.exit_code == 0, result.output
+    (during,) = _holds(tmp_path / "seen-install.json")
+    assert _holds(tmp_path / "seen-row.json") == [during]  # one hold all the way
+    assert (during["asked"], during["granted"], during["jobs"]) == (2, granted, 1)
+    text = _logs(_home)[0].read_text()
+    for step in ("install", "row"):
+        assert f"{step} cpus={granted} jobs={granted} hold={during['id']}\n" in text
+    assert host_compute().settle().holds == ()
+    assert list((ledger_dir() / "compute").iterdir()) == []
+    assert f"granted {granted} of {budget} CPUs" in result.stderr
+    # the log is what it was: its header has no key and no step of the reservation
+    assert set(_header(_logs(_home)[0])) == {
+        *("fr-walk", "run", "strategy", "code_tree", "harness", "model", "steps"),
+        *("manifest_source", "manifest_sha256"),
+    }
+
+
+def test_a_walk_inside_a_hold_takes_from_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    _budget(_home, 4)
+    cap, outer = held(2)
+    for name, value in outer.env.items():
+        monkeypatch.setenv(name, value)
+    root = _repo(tmp_path, install=SHOWING, rows={"ok": "true"})
+
+    assert _walk(root).exit_code == 0
+
+    inner = next(h for h in _holds(tmp_path / "seen-install.json") if h["id"] != outer.hold.id)
+    assert (inner["parent"], inner["granted"]) == (outer.hold.id, 2)
+    assert [h.id for h in cap.settle().holds] == [outer.hold.id]
+    cap.end(outer)
+
+
+def test_a_failed_install_and_a_refusal_midway_free_the_walks_cpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    root = _repo(tmp_path, install="#!/bin/sh\nexit 4\n")
+    assert _walk(root).exit_code == 1
+    assert host_compute().settle().holds == ()
+
+    from fr.verification import walk
+
+    def broken(*_a: object, **_kw: object) -> object:
+        raise walk.WalkError("midway")
+
+    monkeypatch.setattr(walk, "_run", broken)
+    assert _walk(root).exit_code == 2
+    assert host_compute().settle().holds == ()
+
+
+def test_a_walk_that_gets_no_cpus_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    _budget(_home, 1)
+    root = _repo(tmp_path, install=SHOWING)
+    cap, outer = held(1)
+    monkeypatch.setenv("FR_COMPUTE_WAIT", "0")
+
+    result = _walk(root)
+
+    assert result.exit_code == 2
+    assert "waited 0 s" in result.output  # the reason depends on the host's memory
+    cap.end(outer)
+    _ledger().write_text("no ledger")
+    broken = _walk(root)
+    assert broken.exit_code == 2 and "compute.json" in broken.output
+    assert not (tmp_path / "seen-install.json").exists() and _logs(_home) == []
+
+
+def _while_it_waits(monkeypatch: pytest.MonkeyPatch, change: Callable[[], None]) -> None:
+    """Hold every CPU until the walk waits for one; then make *change* and free them."""
+    cap, outer = held(1)
+    real, pending = time.sleep, [change]
+
+    def sleep(seconds: float) -> None:
+        if pending and json.loads(_ledger().read_text())["waiters"]:
+            pending.pop()()
+            cap.end(outer)
+        real(min(seconds, 0.01))
+
+    monkeypatch.setattr(time, "sleep", sleep)
+
+
+def _edit(root: Path) -> None:
+    (root / "scenarios/ok.sh").write_text("#!/bin/sh\necho edited\n")
+
+
+def _edit_and_commit(root: Path) -> None:
+    _edit(root)
+    _git(root, "commit", "-qam", "edited", "--no-verify")
+
+
+def _delete_and_ignore(root: Path) -> None:
+    """The scenario is gone, and git calls the checkout clean."""
+    _git(root, "update-index", "--assume-unchanged", "scenarios/ok.sh")
+    (root / "scenarios/ok.sh").unlink()
+
+
+def _walk_one_row_less(root: Path) -> None:
+    """The spec is no code, so the code tree stays the same."""
+    with (root / SPEC).open("a") as spec:
+        spec.write("- bad: none — covered\n")
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        (_edit, "could not confirm, after it waited for its CPUs, what it read before"),
+        (_edit_and_commit, "the code changed while the walk waited"),
+        (_walk_one_row_less, "the strategy or the rows changed while the walk waited"),
+        (_delete_and_ignore, "does not exist"),
+    ],
+)
+def test_a_change_during_the_wait_stops_the_walk_before_anything_ran(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _home: Path,
+    change: Callable[[Path], None],
+    why: str,
+) -> None:
+    """Review p2-r1: the log would vouch for HEAD while other code was installed and run."""
+    _budget(_home, 1)
+    root = _repo(tmp_path, install=SHOWING)
+    _while_it_waits(monkeypatch, lambda: change(root))
+
+    result = _walk(root)
+
+    said = " ".join(result.output.split())
+    assert result.exit_code == 2 and why in said and "nothing ran" in said, said
+    assert not (tmp_path / "seen-install.json").exists() and _logs(_home) == []
+    assert host_compute().settle().holds == ()
+
+
+CANDIDATE = """\
+verification: candidate
+schema: 1
+description: the shipped one's keys
+when: pre-merge
+driver: agent
+install: .fr/candidate-install {prefix} {worktree}
+scenario: "{scenario}"
+source: worktree
+"""
+
+
+def test_a_manifest_that_changed_during_the_wait_stops_the_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    """l-tests-r7: the log names the manifest by its hash, so a comment counts too."""
+    _budget(_home, 1)
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    (shipped / "candidate.yaml").write_text(CANDIDATE)
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "verifications")))
+    root = _repo(tmp_path, install=SHOWING)
+
+    def comment() -> None:
+        with (shipped / "candidate.yaml").open("a") as manifest:
+            manifest.write("# another file now\n")
+
+    _while_it_waits(monkeypatch, comment)
+
+    result = _walk(root)
+
+    said = " ".join(result.output.split())
+    assert result.exit_code == 2, said
+    assert (
+        "the strategy or the rows changed while the walk waited" in said and "nothing ran" in said
+    )
+    assert not (tmp_path / "seen-install.json").exists() and _logs(_home) == []
+
+
+def test_a_walk_that_passed_ends_well_when_its_cpus_cannot_be_freed(
+    tmp_path: Path, _home: Path
+) -> None:
+    _budget(_home, 1)
+    root = _repo(tmp_path, rows={"ok": 'echo "no ledger" > "$FR_HOST_CACHE_DIR/compute.json"'})
+
+    result = _walk(root)
+
+    assert result.exit_code == 0, result.output
+    assert len(_logs(_home)) == 1
+
+
+def test_an_edit_undone_during_the_wait_does_not_stop_the_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    _budget(_home, 1)
+    root = _repo(tmp_path)
+
+    def edit_and_undo() -> None:
+        _edit(root)
+        _git(root, "checkout", "--", "scenarios/ok.sh")
+
+    _while_it_waits(monkeypatch, edit_and_undo)
+
+    assert _walk(root, "--row", "ok").exit_code == 0
+    assert "fine" in _logs(_home)[0].read_text()
+
+
+def test_a_walk_that_cannot_run_is_refused_without_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    _budget(_home, 1)
+    cap, outer = held(1)
+    root = _repo(tmp_path, install=None)
+
+    result = _walk(root)
+
+    assert result.exit_code == 2 and ".fr/candidate-install" in result.output
+    assert "waiting" not in result.output
+    cap.end(outer)

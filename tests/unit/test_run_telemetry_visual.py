@@ -242,6 +242,26 @@ def test_a_command_executing_the_script_matches(tmp_path: Path, command: str) ->
 @pytest.mark.parametrize(
     "command",
     [
+        "fr hosts run -- node shots.cjs",
+        "fr hosts run node shots.cjs",
+        "uv run fr hosts run --cpus 2 -- 'node shots.cjs'",
+        "fr hosts run --cpus=2 --wait 5 --container -- ./shots.cjs",
+        "fr hosts run --cpus 2-4 -- timeout 60 node shots.cjs",
+        "fr isolation exec -- fr hosts run -- node shots.cjs",
+        "uv run fr hosts run -- uv run fr isolation exec --branch b -- 'node shots.cjs'",
+    ],
+)
+def test_a_command_behind_fr_hosts_run_is_read_as_executed(tmp_path: Path, command: str) -> None:
+    """2026-12-batch-compute-admission R16: `fr hosts run [options] --` is stepped over as
+    `fr isolation exec --` is, alone and inside it."""
+    t = _transcript(tmp_path, _call(AFTER, name="Bash", tool_input={"command": command}))
+
+    assert shell_named_since(t, "shots.cjs", SINCE) == parse_timestamp(AFTER)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "uv run --with pyyaml python shots.cjs",
         "uv run -w pyyaml python shots.cjs",
         "uv run --with=pyyaml python shots.cjs",
