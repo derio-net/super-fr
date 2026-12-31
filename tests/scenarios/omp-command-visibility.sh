@@ -10,7 +10,7 @@
 #   1. `git status --short` runs with no card, as written;
 #   2. another command raises a card whose title and input are the command as written;
 #   3. a stand-in fr sees the pin and FR_HARNESS=omp, called directly, through a script, through
-#      a nested shell and in a service; the candidate's fr, reached with a pin naming another
+#      a nested shell, in a service, in a subagent and in a PTY call; the candidate's fr, reached with a pin naming another
 #      fr, is refused;
 #   4. after `unset FR_HARNESS_FR`, after a syntax error and with a project .env that names the
 #      variable, the next command is as written and has the pin;
@@ -39,12 +39,12 @@ walker="$here/omp_acp_walk.py"
 
 world="$(mktemp -d)"
 world="$(cd "$world" && pwd -P)"
-# What the walk started: anything that names this world, and omp's daemon, which only its open
-# files tell apart from the operator's (its command line names no directory).
-walk_pids() {
-  pgrep -f "$world"
+# omp's daemon for this HOME: its command line names no directory, so only its open files tell it
+# apart from the operator's.
+daemon_pids() {
   command -v lsof >/dev/null 2>&1 && lsof -t "$world/home/.omp/run/daemon/daemon.lock" "$world/home/.omp/run/daemon/daemon.db" 2>/dev/null
 }
+walk_pids() { pgrep -f "$world"; daemon_pids; }
 cleanup() {
   for pid in $(walk_pids); do kill -9 "$pid" 2>/dev/null; done
   rm -rf "$world"
@@ -56,7 +56,6 @@ for name in $(compgen -e); do
   case "$name" in PI_* | OMP* | FR_* | XDG_* | VIRTUAL_ENV) unset "$name" ;; esac
 done
 real_home="$HOME"
-export OMP_DAEMON_IDLE_GRACE_MS=200 # its daemon ends with the last session
 export HOME="$world/home" FR_SENTINEL_DIR="$world/sentinels"
 mkdir -p "$HOME" "$FR_SENTINEL_DIR" "$world/bin"
 # omp's plugin install may reach bun's cache: the operator's, read-only, rather than a download.
@@ -116,6 +115,8 @@ walk "$proj" "[
  {\"command\": \"fr probe\"},
  {\"command\": \"${PIN}fr probe\"},
  {\"command\": \"reject x\"},
+ {\"tool\": \"task\", \"context\": \"c\", \"tasks\": [{\"solutionSpace\": \"none\", \"task\": \"walk-child: fr probe > $world/child.out\"}]},
+ {\"command\": \"for i in 1 2 3 4 5 6 7 8 9 10; do [ -s $world/child.out ] && break; sleep 1; done\"},
  {\"tool\": \"read\", \"path\": \"skill://fr-goal\"},
  {\"command\": \"echo hi > out.txt\"}
 ]" main
@@ -134,6 +135,10 @@ for i in 1 2 3; do expect_grep "$seen" "$(step $i output)" "3: step $i's fr sees
 for i in 4 5; do expect_grep "refusing" "$(step $i output)" "3: step $i's candidate fr is refused under a pin naming another fr"; done
 for _ in $(seq 1 50); do [ -s "$world/service.out" ] && break; sleep 0.1; done
 expect_grep "$seen" "$(cat "$world/service.out")" "3: a service's fr sees the pin"
+expect_grep "$seen" "$(cat "$world/child.out" 2>/dev/null)" "3: a subagent's fr sees the pin"
+grep -rhF "fr probe > $world/child.out" "$HOME/.omp/agent/sessions" --include='*.jsonl' | grep -F '"type":"toolCall"' | grep -F '"name":"bash"' >"$world/child.calls"
+[ -s "$world/child.calls" ] || fail "3: no session file holds the subagent's bash call"
+refuse_grep "export FR_HARNESS" "$(cat "$world/child.calls")" "3: a subagent's command reaches omp as written"
 # 4. Whatever a command did to the shell, the next one is as written and has the pin.
 for i in 9 11; do
   expect_eq "$(step $i ran)" "fr probe" "4: step $i is as written"
@@ -143,7 +148,7 @@ done
 expect_eq "$(step 12 ran)" "fr probe" "8: a copied pin does not reach omp"
 expect_eq "$(step 13 ran)" "reject x" "8: reject reaches omp as written"
 # 9. An armed pipeline still blocks a base-clone write, with fr's reason.
-expect_grep "fr pipeline active" "$(step 15 output)" "9: the base-clone write is blocked with fr's reason"
+expect_grep "fr pipeline active" "$(step 17 output)" "9: the base-clone write is blocked with fr's reason"
 [ ! -e "$proj/out.txt" ] || fail "9: the blocked write ran"
 
 # 10. The candidate reads this walk's session file, each command as written.
@@ -155,7 +160,7 @@ from fr.run.telemetry import orchestrator_ran_since
 seen = []
 orchestrator_ran_since(environ, lambda command: seen.append(command) or False, "2000-01-01T00:00:00+00:00")
 print("\n".join(seen))')" || fail "10: the candidate could not read the session file"
-[ "$(grep -cx 'fr probe' <<<"$read_back")" -ge 3 ] || fail "10: the candidate reads every fr probe as written: $read_back"
+[ "$(grep -cx 'fr probe' <<<"$read_back")" -eq 4 ] || fail "10: the candidate reads every fr probe as written: $read_back"
 refuse_grep "^export FR_HARNESS" "$read_back" "10: the candidate reads no command with the pin"
 
 # --- 4 and 5: a project .env that names the variable, and the operator's own prefix -----------
@@ -170,9 +175,16 @@ expect_grep "^own=yes$" "$(step 0 output)" "5: the operator's own prefix ran"
 
 # --- 6. the operator's `!` commands in the terminal -------------------------------------------
 mkdir -p "$proj/sub"
-python3 "$walker" tui "$proj" '!cd sub' "!{ pwd; fr probe; } > $world/user.out" || fail "6: the terminal walk did not finish"
+printf '%s\n' "[
+ {\"command\": \"env() { return 1; }\"},
+ {\"command\": \"fr probe > $world/pty.out\", \"pty\": true}
+]" >"$world/tui.json"
+python3 "$walker" tui "$proj" "$world/tui.json" '!cd sub' "!{ pwd; fr probe; } > $world/user.out" 'walk' || fail "6: the terminal walk did not finish"
 expect_eq "$(cat "$world/user.out" 2>/dev/null)" "$proj/sub
 seen pin=$ID harness=omp" "6: !cd moved the session, and the next ! command is pinned"
+# omp gives a PTY call no prefix, only a copy of the kept shell's environment. The function above
+# breaks that copy, so the pin has to be in the command.
+expect_grep "$seen" "$(cat "$world/pty.out" 2>/dev/null)" "3: a PTY call's fr sees the pin"
 
 # --- 7. an fr that gives no identity ----------------------------------------------------------
 touch "$world/no-identity"
@@ -180,8 +192,10 @@ walk "$proj" '[{"command": "fr probe"}]' no-identity
 expect_eq "$(step 0 ran)" "fr probe" "7: with no identity the command is as written"
 expect_grep "^seen pin=unset harness=omp$" "$(step 0 output)" "7: and the shell has FR_HARNESS=omp"
 
-# Nothing this scenario started is still running (omp's daemon ends itself, see above).
-for _ in $(seq 1 100); do [ -z "$(walk_pids)" ] && break; sleep 0.1; done
+# Nothing this scenario started is still running, once its own omp daemon is told to end (a killed
+# terminal session can hold it).
+for pid in $(daemon_pids); do kill "$pid" 2>/dev/null; done
+for _ in $(seq 1 50); do [ -z "$(walk_pids)" ] && break; sleep 0.1; done
 [ -z "$(walk_pids)" ] || fail "a process of the walk is still running: $(ps -o pid,command -p "$(walk_pids | paste -sd, -)")"
 
 echo "ok: omp-command-visibility"

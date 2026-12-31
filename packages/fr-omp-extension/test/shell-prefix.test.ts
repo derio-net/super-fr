@@ -82,7 +82,47 @@ describe("once omp's shell config holds the pin", () => {
   });
 });
 
+describe("a subagent", () => {
+  // omp gives each subagent its own instance of the extension, on the main agent's shell config,
+  // which it does not build again for the subagent's session_start (measured).
+  test("its own instance leaves commands as written", async () => {
+    const host = load();
+    await start(host);
+    const child: FakeHost = { ...fakeHost() };
+    child.api.pi = host.api.pi;
+    createExtension({ identify: async () => ID })(child.api);
+    const sub = at(repos.base, "sid-sub", SUB);
+    expect(await sent(child, "ls", sub)).toBe(`${PIN}ls`); // before its session_start
+    await start(child, sub);
+    expect(await sent(child, "ls", sub)).toBe("ls");
+  });
+});
+
+describe("the other fields of a call", () => {
+  const input = { i: "Serving", command: "", name: "svc", ready: { port: 1 }, timeout: 7 };
+  for (const [name, shell, command, expected] of [
+    ["a copied pin is taken off", "omp", `${PIN}serve`, "serve"],
+    ["the command carries the pin", "absent", "serve", `${PIN}serve`],
+  ] as const) {
+    test(`stay when ${name}`, async () => {
+      const host = load(shell);
+      await start(host);
+      const answer = await host.answer("tool_call", { toolName: "bash", toolCallId: "t1", input: { ...input, command } }, at());
+      expect(answer).toEqual({ input: { ...input, command: expected } });
+    });
+  }
+});
+
 describe("the command carries the pin itself", () => {
+  test("in a PTY call, which omp runs without its prefix", async () => {
+    const host = load();
+    await start(host);
+    const call = (pty: boolean) =>
+      host.answer("tool_call", { toolName: "bash", toolCallId: "t1", input: { command: "top", pty } }, at());
+    expect(await call(true)).toEqual({ input: { command: `${PIN}top`, pty: true } });
+    expect(await call(false)).toBeUndefined();
+  });
+
   for (const shell of ["absent", "throws", "ignores"] as const) {
     test(`on an omp whose shell config ${shell === "ignores" ? "ignores the prefix" : `is ${shell}`}`, async () => {
       const host = load(shell);
@@ -134,6 +174,14 @@ describe("the operator's `!` commands", () => {
     await user(host, "cd sub");
     expect(await sent(host, "ls")).toBe("ls");
     expect(omp(host)).toBe(`${PREFIX} nice`);
+  });
+
+  test("a lone cd that omp never runs (another extension answered it) does not keep the pin off", async () => {
+    const host = load();
+    await start(host);
+    await user(host, "cd sub");
+    await Bun.sleep(1100);
+    expect(omp(host)).toBe(PREFIX);
   });
 
   test("any other command keeps the pin", async () => {

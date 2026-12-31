@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:c598fba9534bde4c22240266eed5a4d4dd16c0156c9cc16e14cb3685b1903b5e body:ace5f61fe922fd28967a1cc415996f599aba084cc7d62fee8e6e79f1a8586f39
+// fr-omp-extension sha256:fb3938dc70241384377949b795d14f3aa4e90e3b729b586d9ed90e850e83aebf body:06e1a5c40099b6a63c349894d2bcccf1446134f085c8f98511089711e89174e1
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -2192,6 +2192,7 @@ function astEditScope(base, target, resolve8, left = () => Infinity) {
 var PREFIX_ENV = "PI_SHELL_PREFIX";
 var LEGACY_PREFIX_ENV = "CLAUDE_CODE_SHELL_PREFIX";
 var LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
+var LIFT_MS = 1000;
 
 class ShellPrefix {
   #config;
@@ -2233,6 +2234,7 @@ class ShellPrefix {
         }
       });
       this.#lifted = config;
+      setTimeout(() => this.#restore(), LIFT_MS).unref?.();
     } catch {}
   }
   #restore() {
@@ -2600,7 +2602,7 @@ function createExtension(options = {}) {
             return asWritten;
           if (typeof event.toolCallId === "string")
             shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
-          if (shellPrefix.holds())
+          if (input.pty !== true && shellPrefix.holds())
             return asWritten;
           const pinned = await bounded(identity(), left(), undefined);
           return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };

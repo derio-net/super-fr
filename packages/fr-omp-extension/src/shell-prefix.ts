@@ -21,6 +21,9 @@ export type ShellConfig = { prefix?: unknown };
  * plain, escaped or quoted words. Nothing the shell would run or expand, as in omp's own rule. */
 const LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
 
+/** How long a lone `!cd` that omp has not read yet keeps the pin off. omp reads it at once. */
+const LIFT_MS = 1000;
+
 export class ShellPrefix {
   #config: () => ShellConfig | undefined;
   #own: string | undefined; // the operator's own prefix
@@ -55,8 +58,8 @@ export class ShellPrefix {
   /** Before an operator's `!` command: under a login shell that is not bash, omp runs a prefixed
    * command in a shell of its own, so a lone `!cd` would no longer move the session. It starts no
    * `fr`, so it runs without the pin. omp reads the prefix once per command: that one read
-   * answers the operator's own prefix, and every later one the pin again, so no other command
-   * can run without it. */
+   * answers the operator's own prefix, and every later one the pin again. Should omp not read it
+   * (another extension answered the command itself), the pin is back after LIFT_MS. */
   beforeUserCommand(command: string): void {
     if (!this.holds() || !LONE_CD.test(command)) return;
     try {
@@ -71,6 +74,7 @@ export class ShellPrefix {
         },
       });
       this.#lifted = config;
+      setTimeout(() => this.#restore(), LIFT_MS).unref?.();
     } catch {
       // the `!cd` runs pinned
     }

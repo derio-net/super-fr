@@ -2,7 +2,7 @@
 
     python3 omp_acp_walk.py walk <project> <steps.json> <out.json>
     python3 omp_acp_walk.py get <out.json> <step> <field>
-    python3 omp_acp_walk.py tui <project> <line>...
+    python3 omp_acp_walk.py tui <project> <steps.json> <line>...
 
 `walk` starts a mock OpenAI-compatible model on 127.0.0.1, writes omp's model and approval
 config into $HOME (which must be a throwaway HOME, never the operator's), and runs the real
@@ -32,6 +32,7 @@ import os
 import pty
 import pwd
 import queue
+import re
 import select
 import shutil
 import signal
@@ -75,8 +76,9 @@ def _model(steps: list[dict]) -> http.server.ThreadingHTTPServer:
             body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
             tools = {(t.get("function") or {}).get("name") for t in body.get("tools") or []}
             done = sum(1 for m in body.get("messages", []) if m.get("role") == "tool")
-            if "bash" in tools and done < len(steps):
-                step = dict(steps[done])
+            todo = _child_steps(body) or steps
+            if "bash" in tools and done < len(todo):
+                step = dict(todo[done])
                 name = step.pop("tool", "bash")
                 step.pop("deny", None)
                 call = {"index": 0, "id": f"step_{done}", "type": "function"}
@@ -96,6 +98,16 @@ def _model(steps: list[dict]) -> http.server.ThreadingHTTPServer:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+def _child_steps(body: dict) -> list[dict]:
+    """The one step of a subagent, whose task is `walk-child: <command>`; none for the walk's own
+    session, whose prompt is `walk`."""
+    for message in body.get("messages", []):
+        if message.get("role") == "user" and "walk" in (text := json.dumps(message)):
+            found = re.search(r"walk-child: ([^\\\"]+)", text)
+            return [{"command": found.group(1).strip()}] if found else []
+    return []
 
 
 def _configure(home: Path, port: int) -> None:
@@ -251,13 +263,14 @@ def walk(project: Path, steps: list[dict], out: Path) -> int:
     return code
 
 
-def tui(project: Path, typed: list[str]) -> int:
-    """Type `typed` into the terminal omp, one line at a time. The caller reads what they wrote."""
+def tui(project: Path, steps: list[dict], typed: list[str]) -> int:
+    """Type `typed` into the terminal omp, one line at a time. The caller reads what they wrote.
+    A line that is no `!` command prompts the model, which answers with `steps`."""
     home = Path(os.environ["HOME"]).resolve()
     if home == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
         print("omp_acp_walk: HOME is the operator's home; refusing to touch it", file=sys.stderr)
         return 2
-    model = _model([])
+    model = _model(steps)
     _configure(home, model.server_address[1])
     main_fd, omp_fd = pty.openpty()
     fcntl.ioctl(omp_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
@@ -320,8 +333,8 @@ def get(out: Path, step: str, field: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) >= 3 and argv[0] == "tui":
-        return tui(Path(argv[1]), argv[2:])
+    if len(argv) >= 4 and argv[0] == "tui":
+        return tui(Path(argv[1]), json.loads(Path(argv[2]).read_text()), argv[3:])
     if len(argv) == 4 and argv[0] == "walk":
         return walk(Path(argv[1]).resolve(), json.loads(Path(argv[2]).read_text()), Path(argv[3]))
     if len(argv) == 4 and argv[0] == "get":

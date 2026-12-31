@@ -538,7 +538,9 @@ export function createExtension(options: ExtensionOptions = {}) {
           if (isOmpOwnCommand(written)) return asWritten;
           if (typeof event.toolCallId === "string") shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
           // super-fr-parity: fr-binary-pin.sh
-          if (shellPrefix.holds()) return asWritten; // omp adds the pin when it runs the command
+          // omp adds the pin when it runs the command, but not to a `pty: true` call in its terminal:
+          // that one only gets a copy of the kept shell's environment, which can fail (measured).
+          if (input.pty !== true && shellPrefix.holds()) return asWritten;
           const pinned = await bounded(identity(), left(), undefined);
           return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
         }

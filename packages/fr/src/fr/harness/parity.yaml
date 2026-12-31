@@ -129,14 +129,16 @@ surfaces:
           fr-omp-extension puts `export FR_HARNESS_FR='<fr --identity>' FR_HARNESS=omp;`
           into omp's PI_SHELL_PREFIX at session_start (super-fr#2390): omp adds it to each
           `bash` and `!` command when it runs it, below approval, so an approval card and
-          `bash.patterns` have the command as written. Where omp's shell config does not
-          hold it, the extension writes the pin into the command (core pin.ts, R8). A lone
-          `!cd` runs without it (it starts no fr, and omp would not move the session). Not
-          pinned: an `eval` cell's own process (its `sh()` commands are) and MCP server
-          children. A command that is, whole, omp's
-          own `resolve`, `reject` or `propose` is never rewritten: omp finalizes a staged
-          preview only on exactly that command, and it starts no fr (#2041). Live, on omp
-          19.9.1: tests/scenarios/omp-command-visibility.sh.
+          `bash.patterns` have the command as written. The extension writes the pin into a
+          model's command itself (core pin.ts, R8) where omp's shell config does not hold
+          it, and in a `pty: true` call, which omp runs without the prefix. A lone `!cd`
+          runs without it (it starts no fr, and omp would not move the session). Not
+          pinned: `!` commands and an `eval` cell's `sh()` commands where omp's config does
+          not hold the pin; an `eval` cell's own process; MCP server children. With no
+          `fr --identity` answer the prefix is FR_HARNESS=omp alone. A command that is,
+          whole, omp's own `resolve`, `reject` or `propose` is never rewritten: omp
+          finalizes a staged preview only on exactly that command, and it starts no fr
+          (#2041). Live, on omp 19.9.1: tests/scenarios/omp-command-visibility.sh.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -306,8 +308,9 @@ surfaces:
           fr-omp-extension arms the sentinel on both measured skill-load shapes (omp-h6):
           a `read` of `skill://<name>` (`tool_call`) and a slash-command prompt on
           `before_agent_start`; a subagent arms its root session. It arms when the load
-          starts, not when it completes; not yet observed in a live omp pipeline
-          (omp-live-gates).
+          starts, not when it completes. A real omp 19.9.1 with a mock model has shown the
+          `read` shape (tests/scenarios/omp-command-visibility.sh); a full live pipeline
+          has not (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
