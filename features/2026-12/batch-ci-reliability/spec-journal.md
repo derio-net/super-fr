@@ -351,3 +351,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-ci-reliability--ci-reliability-p3 created=2026-12-31T08:04:30+00:00 -->
 ### phase-split-2026-12-batch-ci-reliability--ci-reliability-p3 · decision · ask: phase 3 serves the issue's third ask, timeouts in queue recovery
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-ci-reliability--ci-reliability-p2 created=2026-12-31T08:04:41+00:00 -->
+### tier-2026-12-batch-ci-reliability--ci-reliability-p2 · decision · It changes the root command group and shared readers every fr command goes through, with no visible change allowed
