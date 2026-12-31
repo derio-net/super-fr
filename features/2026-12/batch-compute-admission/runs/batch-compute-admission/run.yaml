@@ -3,7 +3,7 @@ run: 2026-12-batch-compute-admission
 workflow: fr-goal@2
 branch: feat/batch-compute-admission
 started: '2026-12-31T05:52:40+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -625,8 +625,11 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8
           fix_checks: 1:FixCheckFive:5b24ec26310c..b46873d32e32;2:FixCheckSix:b46873d32e32..0fc708b47337
   journal-check:
-    state: running
-    at: '2026-12-31T13:51:31+00:00'
+    state: done
+    at: '2026-12-31T13:51:48+00:00'
+    exit: 0
+    stdout: |
+      2 out-of-scope finding(s): p1-r21, p1-r31
     units:
       step/journal-check:
         attempts:
@@ -671,6 +674,10 @@ steps:
             predecessor: 346c785a117aef0de3edc046589c4269e06a32462ac0170dd6fe1c754eacb1f8
             revision: f13b16f91ceb17775e84367fb28339878478d255df529ee968347e0f85a0f906
             transitions: []
+            receipt: a0bc10c3433d62cae6a919cfe7cf6e485ccf6d44fa639436ba68977f389b139e
+            results: {}
+          returned: '2026-12-31T13:51:48+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
