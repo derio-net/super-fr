@@ -182,15 +182,21 @@ def _warning(
         f"looks at: {_named(batches, waves)}. {'Its card shows' if one else 'Their cards show'} "
         "unknown."
     ]
+    both = bool(keep and watched)  # name each group only when they differ
+
+    def lead(group: list[str], one: str, many: str) -> str:
+        word = one if len(group) == 1 else many
+        return f"{_named(group, waves)}: {word.lower()}" if both else word.capitalize()
+
     if keep:
         parts.append(
-            f"{_named(keep, waves)}: {'it keeps' if len(keep) == 1 else 'each keeps'} a worker "
-            "slot while in flight, and for 24 hours after it lands, is cancelled or last moves."
+            f"{lead(keep, 'it keeps', 'each keeps')} a worker slot while in flight, and for 24 "
+            "hours after it lands, is cancelled or last moves."
         )
     if watched:
         parts.append(
-            f"{_named(watched, waves)}: last seen working or blocked, past its 24 hours; it holds "
-            "no worker slot now, and the next pass reads it again."
+            f"{lead(watched, 'it was', 'each was')} last seen working or blocked, past its 24 "
+            "hours: it holds no worker slot now, and the next pass reads it again."
         )
     where = f"runner {_runners(runners)}" if runners else "the runner"
     parts.append(
