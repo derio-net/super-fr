@@ -91,6 +91,18 @@ The batch engine serves only repos on the quiet and stealth placements, where th
 from the protected configuration branch, so the branch that the driver's clone has checked out
 never decides it.
 
+**The scenario.** It is written first, before any code of this change, and is seen to fail on the
+brief's text. Its world:
+
+- The forge serves the rules of `fr-config` as protected and leaves commit checks to the base fake
+  of `merge-train-label-gate`, whose `red` list makes a head red. The fake of
+  `queue-delivery-evidence` answers every commit as green, so only its `fr-config` rules are reused.
+- `ci.yaml` on `fr-config` names `gate_checks` with the check that the `red` list fails, because
+  `tests: ci` is refused without valid gate checks.
+- Each phase has its own budget: a new dispatch event (or a new batch) and a new head, because a
+  dispatch allows two hand-backs of each kind and a head gets one. So a missing message in the
+  unread phase comes from the policy and not from a spent budget.
+
 ## Design shape
 
 ```text
@@ -126,17 +138,7 @@ strategy: candidate
 gate: reviewer
 
 The scenario runs the installed driver against a fake forge, a fake session and disposable
-repositories, and reads the text that the session receives. It is written first, before any code of
-this change, and is seen to fail on the brief's text. Its world:
-
-- The forge serves the rules of `fr-config` as protected and leaves commit checks to the base fake
-  of `merge-train-label-gate`, whose `red` list makes a head red. The fake of
-  `queue-delivery-evidence` answers every commit as green, so only its `fr-config` rules are reused.
-- `ci.yaml` on `fr-config` names `gate_checks` with the check that the `red` list fails, because
-  `tests: ci` is refused without valid gate checks.
-- Each phase has its own budget: a new dispatch event (or a new batch) and a new head, because a
-  dispatch allows two hand-backs of each kind and a head gets one. So a missing message in the
-  unread phase comes from the policy and not from a spent budget.
+repositories, and reads the text that the session receives. The Design describes its world.
 
 ## Test Plan
 
