@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from fr.settings.remote import RepoPolicy
     from fr.triage.activity import Item, Seen
     from fr.triage.approval import ApprovalVerdict, DriverVerdicts, EventWriter, PatchIdOf
+    from fr.triage.architecture import Measurement
     from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
@@ -216,7 +217,7 @@ class DriverState(Protocol):
     leased: bool
     board_failures: set[str]
     page_failures: dict[str, set[str]]
-    _measured: dict[str, Any] | None = None
+    _measured: Measurement | None = None
     _clone_probed: bool = False
     _pages_clone: Checkout | None = None
     _memory_read: bool = False

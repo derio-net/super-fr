@@ -77,7 +77,8 @@ from fr.yamlio import StrictLoader
 state_app = typer.Typer(
     name="state",
     help="Copy a scope's durable state (judgements, origins, manifests, fragments, "
-    "snapshots) to a repo directory and back, or push and fetch its state ref.",
+    "snapshots, definition record) to a repo directory and back, or push and fetch its "
+    "state ref.",
     no_args_is_help=True,
 )
 triage_app.add_typer(state_app)

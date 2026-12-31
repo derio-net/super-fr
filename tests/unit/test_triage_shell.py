@@ -136,6 +136,8 @@ def six(
     both facts files' collect time and *snapshots* the ones History reads."""
     from fr.triage.architecture import GENERATED as A
     from fr.triage.architecture import render_architecture
+    from fr.triage.definitions import Entry as Recorded
+    from fr.triage.definitions import Record, canonical
     from fr.triage.history import GENERATED as H
     from fr.triage.history import render_history
     from fr.triage.kanban import build_board
@@ -163,7 +165,11 @@ def six(
             rendered_at=at, forge=f, scope_args=["--repo", "Example-Org/Widgets"],
         ),
         "architecture": render_architecture(
-            f, jd, subsystems=_subsystems(), measured={},
+            f, jd, subsystems=_subsystems(), measurement=None,
+            record=Record((Recorded(
+                "20261229T200000000000Z.json", datetime(2026, 12, 29, 20, tzinfo=UTC),
+                canonical(_subsystems().subsystems), None,
+            ),)),
             resolved=Resolved(order=[Entry(g) for g in A]), present=present, rendered_at=at,
         ),
         "history": render_history(
@@ -272,7 +278,7 @@ SOURCES = {
     "issues": ["forge facts", "ranking", "rendered"],
     "batches": ["forge facts", "rendered"],
     "origins": ["defect facts", "classification", "forge facts", "rendered"],
-    "architecture": ["forge facts", "rendered"],
+    "architecture": ["forge facts", "code measured", "definitions", "rendered"],
     "history": ["forge facts", "latest snapshot", "rendered"],
 }
 
@@ -295,6 +301,11 @@ def test_each_page_names_its_sources_in_order_with_exact_utc_times(key: str) -> 
             'classification <time datetime="2026-12-20">2026-12-20</time>',
         ]
         assert shown[2].startswith('forge facts <time datetime="')
+    if key == "architecture":
+        assert shown[1:3] == [
+            "code measured never",
+            'definitions <time datetime="2026-12-29T20:00:00Z">2026-12-29 20:00 UTC</time>',
+        ]
     if key == "history":
         assert shown[1] == (
             'latest snapshot <time datetime="2026-12-29T21:05:00Z">2026-12-29 21:05 UTC</time>'

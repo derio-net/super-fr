@@ -64,6 +64,7 @@ REF_FILES: tuple[str, ...] = (
     "architecture/",
     "history/",
     "snapshots/",
+    "definitions/",
     "authored-src/",
     "merge-stops.json",
     "lease.yaml",
@@ -78,10 +79,22 @@ REF_FILES: tuple[str, ...] = (
 """THE list of what the state ref carries: a name ending in `/` is a directory, taken
 whole (every regular file under it, never through a symlink)."""
 
-OBSERVED_FILES: tuple[str, ...] = ("dwell.json",)
+OBSERVED_FILES: tuple[str, ...] = ("dwell.json", "definitions/")
 """`REF_FILES` entries that are observation, not authored state (spec
-2026-11-27-board-session-state R5): `fetch_state` never counts one as a clash, so a moved
-ref's copy overwrites the local one. Every other entry keeps the clash check."""
+2026-11-27-board-session-state R5; the definition record, 2026-12-batch-origins-freshness
+R17): `fetch_state` never counts one, or a file under a directory entry, as a clash, so a
+moved ref's copy overwrites the local one and a local file the ref lacks goes. Every other
+entry keeps the clash check."""
+
+
+def observed(rel: str) -> bool:
+    """Whether *rel* (POSIX, relative) is an `OBSERVED_FILES` entry or lies under one."""
+    parts = PurePosixPath(rel).parts
+    return any(
+        (len(parts) > 1 and parts[0] == entry[:-1]) if entry.endswith("/") else rel == entry
+        for entry in OBSERVED_FILES
+    )
+
 
 REF_PREFIX = "refs/heads/fr-triage/"
 LEGACY_REF_PREFIX = "refs/fr/triage/"
@@ -351,7 +364,7 @@ def fetch_state(
             for rel in mine.keys() | theirs.keys()
             if mine.get(rel) != theirs.get(rel)
             and mine.get(rel) != was.get(rel)
-            and rel not in OBSERVED_FILES
+            and not observed(rel)
         )
         if clashes and not discard_local:
             raise StateRefConflict(

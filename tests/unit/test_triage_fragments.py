@@ -326,7 +326,7 @@ def test_a_fold_group_renders_one_closed_fold_holding_both_fragments_in_order(
         "- fold: G",
         "- fold: G\n    entries: []",
         "- fold: ''\n    entries: [a.html]",
-        "- fold: G\n    entries: [{fragment: a.html}]",
+        "- fold: G\n    entries: [{fragment: a.html, title: A}]",
         "- fold: G\n    entries: [summary]",
         "- fold: G\n    entries: [../a.html]",
     ],

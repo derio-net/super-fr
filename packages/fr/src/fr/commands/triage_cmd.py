@@ -29,7 +29,7 @@ from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, NamedTuple, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple, NoReturn
 from urllib.parse import urlparse
 
 import typer
@@ -122,6 +122,9 @@ from fr.triage.snapshot import (
     take_snapshot,
 )
 from fr.triage.state_ref import NEW_REPO, Ask, decide_state_repo
+
+if TYPE_CHECKING:
+    from fr.triage.architecture import Measurement
 
 console = Console()
 err_console = Console(stderr=True)
@@ -1412,7 +1415,7 @@ class PageWritten(NamedTuple):
     path: Path
     detail: str
     snapshot: Snapshot | None = None
-    measured: dict[str, Any] | None = None
+    measured: Measurement | None = None
 
 
 def _page_manifest(

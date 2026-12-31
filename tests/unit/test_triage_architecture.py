@@ -19,6 +19,8 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,9 +31,10 @@ from fr.triage.architecture import (
     GENERATED,
     MOVED,
     Measure,
+    Measured,
     Subsystems,
     load_subsystems,
-    measure_subsystems,
+    measure,
     render_architecture,
 )
 from fr.triage.errors import TriageError
@@ -90,13 +93,20 @@ def _subsystems() -> Subsystems:
     return Subsystems.model_validate(SUBSYSTEMS)
 
 
+AT = datetime(2026, 12, 31, 8, 41, tzinfo=UTC)
+
+
+def _measured(checkout: Checkout, subsystems: Subsystems) -> Mapping[str, Measured]:
+    return measure(checkout, subsystems, now_ref="HEAD", at=AT).subsystems
+
+
 # ------------------------------------------------------------------- measurements
 
 
 def test_line_counts_per_subsystem_at_then_and_now_name_their_commits(
     checkout: Checkout,
 ) -> None:
-    measured = measure_subsystems(checkout, _subsystems(), now_ref="HEAD")
+    measured = _measured(checkout, _subsystems())
     then_sha = _git(checkout.path, "rev-parse", "--short", "then")
     now_sha = _git(checkout.path, "rev-parse", "--short", "HEAD")
     assert then_sha != now_sha
@@ -110,7 +120,7 @@ def test_an_unresolvable_then_ref_is_missing_never_zero(checkout: Checkout) -> N
     subs = Subsystems.model_validate(
         {"subsystems": [{"name": "core", "path": ["core/**"], "then_ref": "no-such-ref"}]}
     )
-    measured = measure_subsystems(checkout, subs, now_ref="HEAD")
+    measured = _measured(checkout, subs)
     assert measured["core"].then is None
     assert measured["core"].now is not None and measured["core"].now.lines == 12
 
@@ -119,7 +129,7 @@ def test_a_glob_that_matches_nothing_is_missing_never_zero(checkout: Checkout) -
     subs = Subsystems.model_validate(
         {"subsystems": [{"name": "ghost", "path": ["nope/**"], "then_ref": "then"}]}
     )
-    measured = measure_subsystems(checkout, subs, now_ref="HEAD")
+    measured = _measured(checkout, subs)
     assert measured["ghost"].then is None and measured["ghost"].now is None
 
 
@@ -159,7 +169,7 @@ def _src(checkout: Checkout) -> Measure | None:
     subs = Subsystems.model_validate(
         {"subsystems": [{"name": "src", "path": ["src/**"], "then_ref": "HEAD"}]}
     )
-    return measure_subsystems(checkout, subs, now_ref="HEAD")["src"].now
+    return _measured(checkout, subs)["src"].now
 
 
 def test_binaries_symlinks_and_submodules_are_not_counted(edgy: Checkout) -> None:
@@ -173,7 +183,7 @@ def test_a_non_ascii_path_is_counted_not_quoted_away(edgy: Checkout) -> None:
     subs = Subsystems.model_validate(
         {"subsystems": [{"name": "cafe", "path": ["src/caf*"], "then_ref": "HEAD"}]}
     )
-    now = measure_subsystems(edgy, subs, now_ref="HEAD")["cafe"].now
+    now = _measured(edgy, subs)["cafe"].now
     assert now is not None and (now.files, now.lines) == (1, 2)
 
 
@@ -197,10 +207,10 @@ def test_measurement_spawns_a_constant_number_of_processes(
 def test_the_binary_decode_failure_is_a_dash_never_a_crash(
     edgy: Checkout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def boom(self: Checkout, ref: str) -> Any:
+    def boom(self: Checkout, commit: str) -> Any:
         raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
 
-    monkeypatch.setattr(Checkout, "text_line_counts", boom)
+    monkeypatch.setattr(Checkout, "line_counts_at", boom)
     assert _src(edgy) is None
 
 
@@ -212,8 +222,9 @@ def _page(
     fragments: list[tuple[str, str]] | None = None,
     sections: list[str] | None = None,
     notes: list[str] | None = None,
-    measured: Any = None,
+    measurement: Any = None,
     subsystems: Subsystems | None = None,
+    record: Any = None,
     entries: list[Entry] | None = None,
 ) -> str:
     f, jd = busy()
@@ -236,7 +247,8 @@ def _page(
         f,
         jd,
         subsystems=subsystems or _subsystems(),
-        measured=measured or {},
+        measurement=measurement,
+        record=record,
         resolved=Resolved(order=order, fragments=dict(fragments or [])),
         notes=notes or [],
     )
@@ -301,8 +313,9 @@ def test_a_fragment_between_generated_sections_renders_there() -> None:
 def test_the_summary_shows_lines_then_and_now_summed_over_the_measured(
     checkout: Checkout,
 ) -> None:
-    measured = measure_subsystems(checkout, _subsystems(), now_ref="HEAD")
-    page = _page(measured=measured)
+    m = measure(checkout, _subsystems(), now_ref="HEAD", at=AT)
+    measured = m.subsystems
+    page = _page(measurement=m)
     strip = page[_pos(page, 'id="summary"') : _pos(page, 'id="subsystems"')]
     then = sum(m.then.lines for m in measured.values() if m.then)
     now = sum(m.now.lines for m in measured.values() if m.now)
@@ -311,7 +324,7 @@ def test_the_summary_shows_lines_then_and_now_summed_over_the_measured(
 
 
 def test_unmeasured_lines_are_dashes_in_the_summary() -> None:
-    page = _page(measured={})
+    page = _page(measurement=None)
     strip = page[_pos(page, 'id="summary"') : _pos(page, 'id="subsystems"')]
     assert f'data-figure="lines then"><b>{DASH}</b>' in strip
     assert f'data-figure="lines now"><b>{DASH}</b>' in strip
@@ -348,7 +361,8 @@ def test_where_it_hurts_lists_the_three_subsystems_with_most_open_defects() -> N
         f,
         jd2,
         subsystems=subs,
-        measured={},
+        measurement=None,
+        record=None,
         resolved=Resolved(order=[Entry("summary"), Entry("subsystems")]),
     )
     hurts = re.findall(r'<li><a href="#subsystem-([a-z-]+)">', page)
@@ -360,14 +374,15 @@ def test_where_it_hurts_lists_the_three_subsystems_with_most_open_defects() -> N
 def test_subsystem_cards_place_open_issues_and_the_rest_under_other(
     checkout: Checkout,
 ) -> None:
-    measured = measure_subsystems(checkout, _subsystems(), now_ref="HEAD")
-    page = _page(measured=measured)
+    m = measure(checkout, _subsystems(), now_ref="HEAD", at=AT)
+    measured = m.subsystems
+    page = _page(measurement=m)
     cards = page[_pos(page, 'id="subsystems"') : _pos(page, 'id="size-table"')]
     core = re.search(
         r'<article class="subsystem"[^>]*data-subsystem="core".*?</article>', cards, re.S
     )
     other = re.search(
-        r'<article class="subsystem"[^>]*data-subsystem="Other".*?</article>', cards, re.S
+        r'<article class="subsystem other"[^>]*data-subsystem="Other".*?</article>', cards, re.S
     )
     assert core and other
     # busy() open issues: 3,4,5,6,7,8,9,10,11,12,13 (1 and 2 are closed). Themes follow the
@@ -390,7 +405,7 @@ def test_every_open_issue_lands_somewhere_never_dropped() -> None:
 
 
 def test_the_size_table_shows_dashes_for_what_was_not_measured() -> None:
-    page = _page(measured={})
+    page = _page(measurement=None)
     table = page[_pos(page, 'id="size-table"') :]
     assert DASH in table
     assert "<td>0</td>" not in table
@@ -398,8 +413,7 @@ def test_the_size_table_shows_dashes_for_what_was_not_measured() -> None:
 
 
 def test_the_size_table_and_bars_carry_the_measured_numbers(checkout: Checkout) -> None:
-    measured = measure_subsystems(checkout, _subsystems(), now_ref="HEAD")
-    page = _page(measured=measured)
+    page = _page(measurement=measure(checkout, _subsystems(), now_ref="HEAD", at=AT))
     table = page[_pos(page, 'id="size-table"') :]
     row = re.search(r'<tr data-subsystem="core">.*?</tr>', table, re.S)
     assert row
@@ -418,7 +432,10 @@ def test_fragments_are_inlined_in_manifest_order_each_in_its_own_wrapper() -> No
     z, a = _pos(page, "ZETA"), _pos(page, "<circle/>")
     assert z < a  # manifest order, not alphabetical
     assert re.search(
-        r'<section class="fragment" data-fragment="zeta.html"><div class="scroll"><p>ZETA</p>', page
+        r'<section class="fragment" data-fragment="zeta.html">'
+        r'<p class="meta authored" data-undated>Authorship date not recorded</p>'
+        r'<div class="scroll"><p>ZETA</p>',
+        page,
     )
 
 
@@ -488,8 +505,9 @@ def test_render_writes_only_under_the_state_directory(tmp_path: Path, checkout: 
     assert 'data-subsystem="core"' in page
     assert _git(checkout.path, "status", "--porcelain") == before  # the checkout is untouched
     assert sorted(p.name for p in state.iterdir()) == [
-        "architecture.html", "facts.json", "judgements.yaml", "subsystems.yaml",
+        "architecture.html", "definitions", "facts.json", "judgements.yaml", "subsystems.yaml",
     ]  # fmt: skip
+    assert len(list((state / "definitions").iterdir())) == 1  # the record's first entry
 
 
 def test_render_refuses_a_malformed_fragment_and_writes_nothing(
@@ -636,7 +654,12 @@ def test_a_subsystem_card_links_an_issue_only_through_an_https_url() -> None:
     f = facts([issue(1, url="javascript:alert(1)"), issue(2)])
     jd = judgements({"widgets#1": j(), "widgets#2": j()})
     page = render_architecture(
-        f, jd, subsystems=Subsystems(), measured={}, resolved=Resolved(order=[Entry("subsystems")])
+        f,
+        jd,
+        subsystems=Subsystems(),
+        measurement=None,
+        record=None,
+        resolved=Resolved(order=[Entry("subsystems")]),
     )
     assert "javascript:" not in page
     item = re.search(r'<li data-issue="widgets#1">(.*?)</li>', page)

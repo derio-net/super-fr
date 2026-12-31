@@ -5,9 +5,12 @@ A page's `<state>/<page>/manifest.yaml` lists, in order, the generated sections 
 has and the fragment files beside it; `resolve_manifest` reads it and `splice` renders it,
 a fragment exactly at its manifest position, between generated sections if that is where it
 is listed. An entry is a string, a mapping `{fragment: <file>, title: <text>,
-collapsed: true}` that renders the fragment as a closed section, or a fold group
-`{fold: <title>, entries: [<file>, ...]}` that renders its fragments, in order, in one closed
-fold (triage-pages-ux R9). A group holds files only, and every page accepts one.
+collapsed: true, authored: YYYY-MM-DD}` that renders the fragment as a closed section, or a
+fold group `{fold: <title>, entries: [<file>, ...]}` that renders its fragments, in order, in
+one closed fold (triage-pages-ux R9). A group member is a file name or
+`{fragment: <file>, authored: YYYY-MM-DD}`, and every page accepts a group. `authored:` is the
+date its author gives a fragment (2026-12-batch-origins-freshness R16): the page shows it
+above the fragment, and fr never infers it from a file time.
 
 This module knows no page: each page passes its own generated section names (and the names
 that moved to another page) in.
@@ -28,6 +31,7 @@ import html
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -114,7 +118,8 @@ def validate_fragment(name: str, text: str) -> None:
 @dataclass(frozen=True)
 class Entry:
     """One manifest entry: a generated-section name or a fragment file name; *title* and
-    *collapsed* belong to mapping entries only, *group* to a fold group."""
+    *collapsed* belong to mapping entries only, *authored* to a fragment (a mapping entry or a
+    group member), *group* to a fold group."""
 
     name: str
     title: str | None = None
@@ -122,6 +127,7 @@ class Entry:
     group: tuple[Entry, ...] = ()
     """The fragment entries of a fold group, in order; empty for any other entry. The group's
     own *name* is `fold:<title>` and its *title* the heading."""
+    authored: date | None = None
 
 
 @dataclass(frozen=True)
@@ -139,9 +145,42 @@ class Resolved:
     renamed: dict[str, str] = field(default_factory=dict)
 
 
-_MAPPING_KEYS = frozenset({"fragment", "title", "collapsed"})
+_MAPPING_KEYS = frozenset({"fragment", "title", "collapsed", "authored"})
+_MEMBER_KEYS = frozenset({"fragment", "authored"})
 _GROUP_KEYS = frozenset({"fold", "entries"})
 FOLD_PREFIX = "fold:"
+_DAY = re.compile(r"\d{4}-\d\d-\d\d")
+
+
+def _authored(path: Path, name: str, raw: object) -> date | None:
+    """An entry's `authored:` value: a `YYYY-MM-DD` date (YAML reads one unquoted as a date,
+    quoted as text), or None when absent; anything else is refused by name."""
+    if raw is None:
+        return None
+    if isinstance(raw, date) and not isinstance(raw, datetime):
+        return raw
+    if isinstance(raw, str) and _DAY.fullmatch(raw):
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            pass
+    raise TriageError(f"{path}: `authored:` of {name} must be a date, YYYY-MM-DD")
+
+
+def _dated(path: Path, raw: dict[object, object], allowed: frozenset[str], where: str) -> Entry:
+    """A `{fragment: <file>, …}` mapping, as a manifest entry or a group member: its keys are
+    checked against *allowed*, its file name and its `authored:` date read (R16). *where*
+    names it in a refusal."""
+    unknown = sorted(str(k) for k in raw if k not in allowed)
+    if unknown:
+        raise TriageError(
+            f"{path}: unknown key {', '.join(unknown)} in {where} "
+            f"(allowed: {', '.join(sorted(allowed))})"
+        )
+    name = raw.get("fragment")
+    if not isinstance(name, str) or not name:
+        raise TriageError(f"{path}: {where} needs a `fragment:` file name")
+    return Entry(name, authored=_authored(path, name, raw.get("authored")))
 
 
 def _group(path: Path, raw: dict[object, object]) -> Entry:
@@ -158,9 +197,17 @@ def _group(path: Path, raw: dict[object, object]) -> Entry:
         raise TriageError(f"{path}: the fold group {title!r} needs an `entries:` list of files")
     members = []
     for item in items:
-        if not isinstance(item, str) or not item:
-            raise TriageError(f"{path}: the fold group {title!r} lists fragment file names only")
-        members.append(Entry(item))
+        if isinstance(item, dict):
+            members.append(
+                _dated(path, item, _MEMBER_KEYS, f"a member of the fold group {title!r}")
+            )
+        elif isinstance(item, str) and item:
+            members.append(Entry(item))
+        else:
+            raise TriageError(
+                f"{path}: the fold group {title!r} lists fragment file names or "
+                "`{fragment: <file>, authored: <date>}` only"
+            )
     return Entry(f"{FOLD_PREFIX}{title}", title, True, tuple(members))
 
 
@@ -170,20 +217,13 @@ def _entry(path: Path, raw: object) -> Entry:
     if isinstance(raw, dict) and "fold" in raw:
         return _group(path, raw)
     if isinstance(raw, dict):
-        unknown = sorted(str(k) for k in raw if k not in _MAPPING_KEYS)
-        if unknown:
-            raise TriageError(
-                f"{path}: unknown key {', '.join(unknown)} in a manifest entry "
-                f"(allowed: {', '.join(sorted(_MAPPING_KEYS))})"
-            )
-        name, title, fold = raw.get("fragment"), raw.get("title"), raw.get("collapsed", False)
-        if not isinstance(name, str) or not name:
-            raise TriageError(f"{path}: a mapping entry needs a `fragment:` file name")
+        dated = _dated(path, raw, _MAPPING_KEYS, "a manifest entry")
+        name, title, fold = dated.name, raw.get("title"), raw.get("collapsed", False)
         if title is not None and not isinstance(title, str):
             raise TriageError(f"{path}: `title:` of {name} must be text")
         if not isinstance(fold, bool):
             raise TriageError(f"{path}: `collapsed:` of {name} must be true or false")
-        return Entry(name, title, fold)
+        return Entry(name, title, fold, authored=dated.authored)
     raise TriageError(
         f"{path}: `sections:` must be a list of section names, file names or "
         "`{fragment: <file>}` mappings"
@@ -215,7 +255,8 @@ def resolve_manifest(
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         entries = raw["sections"] if isinstance(raw, dict) else None
-    except (yaml.YAMLError, KeyError, OSError, UnicodeDecodeError) as exc:
+    except (yaml.YAMLError, KeyError, OSError, UnicodeDecodeError, ValueError) as exc:
+        # ValueError: YAML reads an unquoted `2026-13-40` as a date, and refuses it
         raise TriageError(f"{path}: not a valid manifest (a `sections:` list): {exc}") from exc
     if not isinstance(entries, list):
         raise TriageError(f"{path}: `sections:` must be a list of section names or file names")
@@ -324,10 +365,18 @@ def appended_notes(resolved: Resolved) -> list[str]:
     ]
 
 
-def _fragment(entry: Entry, text: str) -> str:
+def _fragment(entry: Entry, text: str, undated: str | None) -> str:
+    """A fragment in its wrapper, its authored date (or *undated*, when given) above it."""
+    if entry.authored is not None:
+        day = entry.authored.isoformat()
+        dated = f'<p class="meta authored">Authored <time datetime="{day}">{day}</time></p>'
+    elif undated is not None:
+        dated = f'<p class="meta authored" data-undated>{html.escape(undated)}</p>'
+    else:
+        dated = ""
     return (
         f'<section class="fragment" data-fragment="{html.escape(entry.name, quote=True)}">'
-        f'<div class="scroll">{text}</div></section>'
+        f'{dated}<div class="scroll">{text}</div></section>'
     )
 
 
@@ -343,11 +392,17 @@ def _anchor(name: str, used_ids: set[str]) -> str:
     return anchor
 
 
-def splice(resolved: Resolved, generated: Mapping[str, Callable[[], str]]) -> list[str]:
+def splice(
+    resolved: Resolved,
+    generated: Mapping[str, Callable[[], str]],
+    *,
+    undated: str | None = None,
+) -> list[str]:
     """Walk `order` once: a generated entry becomes its builder's HTML, a fragment entry its
     wrapped file (in a closed fold, when the entry asks), a fold group one closed fold of its
     fragments in order. An entry with no builder and no file (a missing fragment) renders
-    nothing."""
+    nothing. Each fragment shows its `authored:` date above it; one without shows *undated*,
+    or nothing when that is None (R16)."""
     out: list[str] = []
     used_ids: set[str] = set()
     for entry in resolved.order:
@@ -355,7 +410,7 @@ def splice(resolved: Resolved, generated: Mapping[str, Callable[[], str]]) -> li
             out.append(generated[entry.name]())
         elif entry.group:
             parts = [
-                _fragment(m, resolved.fragments[m.name])
+                _fragment(m, resolved.fragments[m.name], undated)
                 for m in entry.group
                 if m.name in resolved.fragments
             ]
@@ -370,7 +425,7 @@ def splice(resolved: Resolved, generated: Mapping[str, Callable[[], str]]) -> li
                     )
                 )
         elif entry.name in resolved.fragments:
-            section = _fragment(entry, resolved.fragments[entry.name])
+            section = _fragment(entry, resolved.fragments[entry.name], undated)
             if entry.collapsed:
                 section = fold(
                     _anchor(entry.name, used_ids),

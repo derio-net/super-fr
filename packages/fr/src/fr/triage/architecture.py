@@ -1,19 +1,26 @@
 """The architecture page, `fr triage architecture render` (spec 2026-10-05-triage-pages-goal,
-R6, §E; wave-driver R11, R16).
+R6, §E; wave-driver R11, R16; 2026-12-batch-origins-freshness R8-R16).
 
 The page answers "What is the system, and where does it hurt?": a **summary** (source
-lines then and now, and the three subsystems with the most open defects), the
-**subsystem cards**, the **size table**, then the authored fragments the manifest places
+lines then and now, the share of lines a subsystem covers, and the three subsystems with
+the most open defects), the **subsystem cards** with **Other** (the open issues no subsystem
+takes, by theme, and the files no subsystem matches, by directory), the **size table**, the
+**definition changes**, then the authored fragments the manifest places
 (`fr.triage.fragments`, shared by all four pages). It reads, from the scope's state
-directory: `facts.json`, `judgements.yaml`, `subsystems.yaml` (optional),
-`architecture/manifest.yaml` (optional) and the fragments it names.
+directory: `facts.json`, `judgements.yaml`, `subsystems.yaml` (optional), the definition
+record (`fr.triage.definitions`), `architecture/manifest.yaml` (optional) and the fragments
+it names.
 
 Everything measured comes from a read: line counts from `git ls-tree` and `git grep` at
-two refs (through `fr.triage.gitseam`, the one module that starts processes), each
+each commit (through `fr.triage.gitseam`, the one module that starts processes), each
 measurement naming its commit. A figure that was not measured is an em dash, never a zero.
 Lines are counted as `git grep -c ''` counts them (every `\\n`-terminated line, plus a
 last unterminated one) over regular text files the subsystem's globs match; binary files,
 symlinks and submodules are not counted.
+
+A `Measurement` is taken under one set of definitions and is never shown under another:
+the command measures again, or shows dashes. Every Definition-changes figure is the stored
+entry's, never a new measurement.
 
 The waves, the operator actions, filings per day, where the issues came from and the
 snapshot timeline are not here: `MOVED` names the page that owns each now.
@@ -21,8 +28,8 @@ snapshot timeline are not here: `MOVED` names the page that owns each now.
 
 from __future__ import annotations
 
-import fnmatch
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -31,20 +38,28 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from fr.triage.components import REPORT_CSS
+from fr.triage.components import REPORT_CSS, show_all, when
+from fr.triage.definitions import Definitions, Moved, Record, canonical, change, matched, unmatched
+from fr.triage.definitions import Entry as RecordEntry
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Resolved, splice
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Issue, Judgements
-from fr.triage.render import _safe_url, esc, plural
+from fr.triage.render import _safe_url, esc, plural, share
 from fr.triage.shell import Source, page_shell
 
 DASH = "—"
 OTHER = "Other"
 SUBSYSTEMS_FILE = "subsystems.yaml"
+UNDATED = "Authorship date not recorded"
+NOT_JUDGED = "not judged"
+NO_THEME = "no theme"
+ROOT_DIR = "(repo root)"
+DIR_DEPTH = 5  # a file deeper than this is counted under its fifth-level directory
+DIRS_SHOWN = 10
 
 # The generated sections, in the default order; fragments interleave where the manifest says.
-GENERATED = ("summary", "subsystems", "size-table")
+GENERATED = ("summary", "subsystems", "size-table", "definition-changes")
 
 # Sections an older manifest may still name that another page owns now (R6).
 MOVED = {
@@ -75,14 +90,22 @@ class Subsystems(_Strict):
 
 
 def load_subsystems(path: Path) -> Subsystems:
-    """`subsystems.yaml`; absent is no subsystems, a bad one is refused with *path*."""
+    """`subsystems.yaml`; absent is no subsystems, a bad one is refused with *path*: so are
+    two subsystems with one name and one named `Other`."""
     if not path.exists():
         return Subsystems()
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        return Subsystems.model_validate(raw)
+        loaded = Subsystems.model_validate(raw)
     except (yaml.YAMLError, ValidationError, OSError, UnicodeDecodeError) as exc:
         raise TriageError(f"{path}: not a valid subsystems.yaml: {exc}") from exc
+    names = Counter(s.name for s in loaded.subsystems)
+    twice = sorted(n for n, k in names.items() if k > 1)
+    if twice:
+        raise TriageError(f"{path}: two subsystems are named {', '.join(twice)}")
+    if OTHER in names:
+        raise TriageError(f"{path}: no subsystem may be named {OTHER}; the page uses it")
+    return loaded
 
 
 @dataclass(frozen=True)
@@ -103,37 +126,123 @@ class Measured:
     now: Measure | None
 
 
-def _matches(name: str, globs: Sequence[str]) -> bool:
-    return any(fnmatch.fnmatchcase(name, g) for g in globs)
+@dataclass(frozen=True)
+class Folder:
+    """The files no subsystem matches in one directory (at most `DIR_DEPTH` levels)."""
+
+    path: str
+    files: int
+    lines: int
 
 
-def _measure(checkout: Checkout, ref: str, globs: Sequence[str]) -> Measure | None:
+@dataclass(frozen=True)
+class Residual:
+    """Other's files: *then* only when every subsystem has one `then_ref`; *folders* at
+    the now commit, most lines first."""
+
+    then: Measure | None
+    now: Measure | None
+    folders: tuple[Folder, ...]
+
+
+@dataclass(frozen=True)
+class Measurement:
+    """One measurement of the code, taken at *taken_at* under *definitions* (canonical):
+    each subsystem's two figures, the residual, every text file at the now commit (*total*)
+    and that commit's line counts (*counts*), from which a definition change's effect is
+    worked out without another git process."""
+
+    taken_at: datetime
+    definitions: Definitions
+    subsystems: Mapping[str, Measured]
+    residual: Residual
+    total: Measure | None
+    counts: Mapping[str, int]
+
+
+Tree = tuple[str, Mapping[str, int]] | None
+"""A ref's commit and its line counts; None when git could not give them exactly."""
+
+
+def _tree(checkout: Checkout, ref: str) -> Tree:
     commit = checkout.short_rev(ref)
     if commit is None:
         return None
     try:
-        counts = checkout.text_line_counts(ref)
+        return commit, checkout.line_counts_at(commit)
     except GitError, UnicodeError:
         return None  # a figure git could not give us exactly is a dash, never a guess
-    matched = [n for n in counts if _matches(n, globs)]
-    if not matched:
-        return None  # nothing measured at that ref: a dash, not a zero
-    return Measure(
-        ref=ref, commit=commit, files=len(matched), lines=sum(counts[n] for n in matched)
+
+
+def _sized(ref: str, tree: Tree, names: Sequence[str]) -> Measure | None:
+    if tree is None:
+        return None
+    commit, counts = tree
+    return Measure(ref=ref, commit=commit, files=len(names), lines=sum(counts[n] for n in names))
+
+
+def _held(ref: str, tree: Tree, globs: Sequence[str]) -> Measure | None:
+    """What *globs* match in *tree*; None when nothing matched (a dash, not a zero)."""
+    names = [] if tree is None else matched(tree[1], globs)
+    return _sized(ref, tree, names) if names else None
+
+
+def _rest(ref: str, tree: Tree, globs: Sequence[Sequence[str]]) -> Measure | None:
+    """What no glob list of *globs* matches in *tree*: zero is a figure here."""
+    return None if tree is None else _sized(ref, tree, unmatched(tree[1], globs))
+
+
+def _folder(path: str) -> str:
+    parts = path.split("/")[:-1]
+    return "/".join(parts[:DIR_DEPTH]) if parts else ROOT_DIR
+
+
+def _folders(tree: Tree, globs: Sequence[Sequence[str]]) -> tuple[Folder, ...]:
+    if tree is None:
+        return ()
+    counts = tree[1]
+    files: Counter[str] = Counter()
+    lines: Counter[str] = Counter()
+    for name in unmatched(counts, globs):
+        files[_folder(name)] += 1
+        lines[_folder(name)] += counts[name]
+    return tuple(
+        Folder(path, files[path], lines[path])
+        for path in sorted(files, key=lambda p: (-lines[p], p))
     )
 
 
-def measure_subsystems(
-    checkout: Checkout, subsystems: Subsystems, *, now_ref: str
-) -> dict[str, Measured]:
-    """Per subsystem: its lines at its own `then_ref` and at *now_ref*."""
-    return {
-        s.name: Measured(
-            then=_measure(checkout, s.then_ref, s.path),
-            now=_measure(checkout, now_ref, s.path),
-        )
-        for s in subsystems.subsystems
+def measure(
+    checkout: Checkout, subsystems: Subsystems, *, now_ref: str, at: datetime
+) -> Measurement:
+    """Each subsystem at its own `then_ref` and at *now_ref*, the residual and the totals:
+    each ref is resolved once and each commit counted once."""
+    subs = subsystems.subsystems
+    trees = {
+        ref: _tree(checkout, ref) for ref in dict.fromkeys([*(s.then_ref for s in subs), now_ref])
     }
+    globs = [s.path for s in subs]
+    then_refs = {s.then_ref for s in subs}
+    shared = next(iter(then_refs)) if len(then_refs) == 1 else None
+    now = trees[now_ref]
+    return Measurement(
+        taken_at=at,
+        definitions=canonical(subs),
+        subsystems={
+            s.name: Measured(
+                then=_held(s.then_ref, trees[s.then_ref], s.path),
+                now=_held(now_ref, now, s.path),
+            )
+            for s in subs
+        },
+        residual=Residual(
+            then=None if shared is None else _rest(shared, trees[shared], globs),
+            now=_rest(now_ref, now, globs),
+            folders=_folders(now, globs),
+        ),
+        total=_rest(now_ref, now, ()),
+        counts={} if now is None else now[1],
+    )
 
 
 # ------------------------------------------------------------------------- page
@@ -154,12 +263,30 @@ article.subsystem { background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 10px 14px; min-width: 0; overflow-wrap: anywhere; }
 article.subsystem h3 { margin: 0 0 4px; }
 article.subsystem ul { margin: 6px 0 0; padding-left: 18px; font-size: .85rem; }
+article.subsystem.other { grid-column: 1 / -1; }
+.other-parts { display: grid; gap: 4px 28px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.other-parts h4 { margin: 8px 0 4px; font-size: .9rem; }
+details.theme { border-top: 1px solid var(--line); }
+details.theme > summary { cursor: pointer; padding: 5px 0; font-size: .9rem; }
+details.theme > summary .count { font: 500 .8rem var(--mono); color: var(--muted);
+  margin-left: 6px; }
+article.subsystem ul.cards { list-style: none; padding: 0; }
+article.subsystem ul.cards li { display: flex; justify-content: space-between; gap: 12px;
+  padding: 4px 0; border-bottom: 1px solid var(--line); }
+article.subsystem ul.cards li .v { font-family: var(--mono); white-space: nowrap; }
+details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
+  padding: 4px 0; }
 .bar-row { display: grid; grid-template-columns: 7.5em 1fr 4em; gap: 8px; align-items: center;
   font-size: .8rem; margin: 3px 0; }
 .bar-row .track { background: var(--ground); border-radius: 3px; height: 10px; }
 .bar-row .fill { background: var(--accent); height: 10px; border-radius: 3px; }
 .bar-row .fill.then { background: var(--sev-4); }
 .bar-row .v { font-family: var(--mono); text-align: right; }
+article.change { background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 14px; margin: 10px 0; overflow-wrap: anywhere; }
+article.change h3 { margin: 0 0 4px; font: 500 .95rem var(--mono); }
+article.change ul { margin: 4px 0 8px; padding-left: 18px; font-size: .88rem; }
 """
 )
 
@@ -172,10 +299,15 @@ def _num(n: int | None) -> str:
     return DASH if n is None else str(int(n))
 
 
+def _theme_of(subsystems: Subsystems) -> dict[str, str]:
+    """Theme -> the subsystem it places issues in: the first that lists it."""
+    return {t: s.name for s in reversed(subsystems.subsystems) for t in s.themes}
+
+
 def _place(facts: Facts, judgements: Judgements, subsystems: Subsystems) -> dict[str, list[Issue]]:
     """Open issues by subsystem name; an issue whose theme maps to none (or that is not
     judged) is under `Other`. Never dropped."""
-    by_theme = {t: s.name for s in reversed(subsystems.subsystems) for t in s.themes}
+    by_theme = _theme_of(subsystems)
     placed: dict[str, list[Issue]] = {s.name: [] for s in subsystems.subsystems}
     placed[OTHER] = []
     for issue in facts.issues:
@@ -207,36 +339,107 @@ def _issue_ref(issue: Issue) -> str:
     return f'<a href="{url}">{esc(issue.key)}</a>' if url else esc(issue.key)
 
 
+def _items(issues: Sequence[Issue]) -> str:
+    return "".join(
+        f'<li data-issue="{esc(i.key)}">{_issue_ref(i)} {esc(i.title)}</li>' for i in issues
+    )
+
+
+def _by_theme(issues: Sequence[Issue], judgements: Judgements) -> list[tuple[str, list[Issue]]]:
+    """Other's issues by judgement theme, `not judged` and `no theme` apart: most issues
+    first, ties by name."""
+    groups: dict[str, list[Issue]] = {}
+    for issue in issues:
+        judged = judgements.issues.get(issue.key)
+        label = NOT_JUDGED if judged is None else (judged.theme or NO_THEME)
+        groups.setdefault(label, []).append(issue)
+    return sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+
+
+def _other_issues(issues: Sequence[Issue], judgements: Judgements) -> str:
+    if not issues:
+        return '<p class="quiet">No open issue is under Other.</p>'
+    used: set[str] = set()
+    groups = []
+    for label, members in _by_theme(issues, judgements):
+        base = f"other-theme-{_slug(label) or 'theme'}"
+        anchor, n = base, 2
+        while anchor in used:
+            anchor, n = f"{base}-{n}", n + 1
+        used.add(anchor)
+        groups.append(
+            f'<details class="theme" id="{esc(anchor)}" data-theme="{esc(label)}" '
+            f'data-remember><summary>{esc(label)}<span class="count">{len(members)}</span>'
+            f"</summary><ul>{_items(members)}</ul></details>"
+        )
+    return f'<p class="src">{plural(len(issues), "open issue")}, by theme</p>{"".join(groups)}'
+
+
+def _other_files(measurement: Measurement | None) -> str:
+    rest = measurement.residual.now if measurement else None
+    if measurement is None or rest is None:
+        return '<p class="quiet" data-other-files="not-measured">files not measured</p>'
+    if not rest.files:
+        return (
+            f'<p class="quiet">Every text file at <code>{esc(rest.commit)}</code> is in a '
+            "subsystem.</p>"
+        )
+    rows = [
+        f'<li data-dir="{esc(f.path)}"><code>{esc(f.path)}</code>'
+        f'<span class="v">{plural(f.files, "file")} · {plural(f.lines, "line")}</span></li>'
+        for f in measurement.residual.folders
+    ]
+    return (
+        f'<p class="src">{plural(rest.files, "file")}, {plural(rest.lines, "line")} at '
+        f"<code>{esc(rest.ref)}@{esc(rest.commit)}</code>, by directory (at most "
+        f"{DIR_DEPTH} levels), most lines first</p>"
+        f"{show_all(rows, DIRS_SHOWN, 'other-dirs-all')}"
+    )
+
+
+def _other_card(
+    issues: Sequence[Issue], judgements: Judgements, measurement: Measurement | None
+) -> str:
+    """Other across the grid's width: its open issues by theme and the files no subsystem
+    matches by directory. Left out only when there is no Other issue and a measurement
+    found no unmatched file."""
+    rest = measurement.residual.now if measurement else None
+    if not issues and rest is not None and not rest.files:
+        return ""
+    return (
+        f'<article class="subsystem other" id="subsystem-other" data-subsystem="{OTHER}">'
+        f'<h3>{OTHER}</h3><div class="other-parts">'
+        f'<div class="other-issues"><h4>Open issues no subsystem takes</h4>'
+        f"{_other_issues(issues, judgements)}</div>"
+        f'<div class="other-files"><h4>Files no subsystem matches</h4>'
+        f"{_other_files(measurement)}</div></div></article>"
+    )
+
+
 def _subsystems(
     facts: Facts,
     judgements: Judgements,
     subsystems: Subsystems,
-    measured: Mapping[str, Measured],
+    measurement: Measurement | None,
 ) -> str:
     placed = _place(facts, judgements, subsystems)
+    measured = measurement.subsystems if measurement else {}
     lines = [m.lines for ms in measured.values() for m in (ms.then, ms.now) if m is not None]
     scale = max(lines, default=0)
     cards = []
-    for name in [*(s.name for s in subsystems.subsystems), OTHER]:
-        issues = placed[name]
-        if name == OTHER and not issues:
-            continue
-        sub = next((s for s in subsystems.subsystems if s.name == name), None)
-        ms = measured.get(name)
-        body = ""
-        if sub is not None:
-            body += f'<p class="src">{esc(", ".join(sub.path))}</p>'
-            body += _bar("then", ms.then if ms else None, scale)
-            body += _bar("now", ms.now if ms else None, scale)
-        items = "".join(
-            f'<li data-issue="{esc(i.key)}">{_issue_ref(i)} {esc(i.title)}</li>' for i in issues
-        )
+    for sub in subsystems.subsystems:
+        issues = placed[sub.name]
+        ms = measured.get(sub.name)
+        body = f'<p class="src">{esc(", ".join(sub.path))}</p>'
+        body += _bar("then", ms.then if ms else None, scale)
+        body += _bar("now", ms.now if ms else None, scale)
         cards.append(
-            f'<article class="subsystem" id="subsystem-{esc(_slug(name))}" '
-            f'data-subsystem="{esc(name)}"><h3>{esc(name)}</h3>'
+            f'<article class="subsystem" id="subsystem-{esc(_slug(sub.name))}" '
+            f'data-subsystem="{esc(sub.name)}"><h3>{esc(sub.name)}</h3>'
             f'{body}<p class="src">{plural(len(issues), "open issue")}</p>'
-            f"<ul>{items}</ul></article>"
+            f"<ul>{_items(issues)}</ul></article>"
         )
+    cards.append(_other_card(placed[OTHER], judgements, measurement))
     lede = (
         ""
         if subsystems.subsystems
@@ -256,21 +459,26 @@ def _commits(ms: Measured | None) -> str:
     return f"{then} → {now}"
 
 
-def _size_table(subsystems: Subsystems, measured: Mapping[str, Measured]) -> str:
-    rows = []
-    for s in subsystems.subsystems:
-        ms = measured.get(s.name)
-        then = ms.then if ms else None
-        now = ms.now if ms else None
-        rows.append(
-            f'<tr data-subsystem="{esc(s.name)}"><td>{esc(s.name)}</td>'
-            f'<td class="n">{_num(then.files if then else None)}</td>'
-            f'<td class="n">{_num(now.files if now else None)}</td>'
-            f'<td class="n">{_num(then.lines if then else None)}</td>'
-            f'<td class="n">{_num(now.lines if now else None)}</td>'
-            f'<td class="n">{_delta(then.lines if then else None, now.lines if now else None)}</td>'
-            f"<td><code>{esc(_commits(ms))}</code></td></tr>"
-        )
+def _row(name: str, ms: Measured | None) -> str:
+    then = ms.then if ms else None
+    now = ms.now if ms else None
+    return (
+        f'<tr data-subsystem="{esc(name)}"><td>{esc(name)}</td>'
+        f'<td class="n">{_num(then.files if then else None)}</td>'
+        f'<td class="n">{_num(now.files if now else None)}</td>'
+        f'<td class="n">{_num(then.lines if then else None)}</td>'
+        f'<td class="n">{_num(now.lines if now else None)}</td>'
+        f'<td class="n">{_delta(then.lines if then else None, now.lines if now else None)}</td>'
+        f"<td><code>{esc(_commits(ms))}</code></td></tr>"
+    )
+
+
+def _size_table(subsystems: Subsystems, measurement: Measurement | None) -> str:
+    measured = measurement.subsystems if measurement else {}
+    rows = [_row(s.name, measured.get(s.name)) for s in subsystems.subsystems]
+    if subsystems.subsystems:
+        residual = measurement.residual if measurement else None
+        rows.append(_row(OTHER, Measured(residual.then, residual.now) if residual else None))
     cols = ("Subsystem", "Files then", "Files now", "Lines then", "Lines now", "Change", "Commits")
     head = "".join(
         f'<th class="n">{c}</th>' if 0 < i < 6 else f"<th>{c}</th>" for i, c in enumerate(cols)
@@ -281,7 +489,12 @@ def _size_table(subsystems: Subsystems, measured: Mapping[str, Measured]) -> str
         "matched by the subsystem's globs; binary files, symlinks and submodules are not "
         "counted; a moved file moves its lines between subsystems. Counted with "
         "<code>git ls-tree</code> and <code>git grep</code> at the commits named; "
-        f"{DASH} is a figure that could not be measured.</p>"
+        f"{DASH} is a figure that could not be measured. Other is the files no subsystem "
+        "matches; its then figures are measured only when every subsystem has the same "
+        "then_ref.</p>"
+        '<p class="src" data-growth>Change compares two commits under one set of definitions, '
+        "today's, so a redefinition is never growth: what a redefinition moved is under "
+        '<a href="#definition-changes">Definition changes</a>.</p>'
         f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
         "</div></section>"
     )
@@ -305,17 +518,29 @@ def _hurts(placed: Mapping[str, Sequence[Issue]], judgements: Judgements) -> lis
     return [k for n, _, k in ranked if n][:3]
 
 
+def _coverage(measurement: Measurement | None) -> str:
+    """The share of text lines at the now commit that a subsystem's globs match."""
+    if measurement is None:
+        return DASH
+    total, rest = measurement.total, measurement.residual.now
+    if total is None or rest is None:
+        return DASH
+    return share(total.lines - rest.lines, total.lines)
+
+
 def _summary(
     facts: Facts,
     judgements: Judgements,
     subsystems: Subsystems,
-    measured: Mapping[str, Measured],
+    measurement: Measurement | None,
 ) -> str:
-    then = [m.then.lines for m in measured.values() if m.then is not None]
-    now = [m.now.lines for m in measured.values() if m.now is not None]
+    measured = measurement.subsystems.values() if measurement else ()
+    then = [m.then.lines for m in measured if m.then is not None]
+    now = [m.now.lines for m in measured if m.now is not None]
     figures = [
         ("lines then", _num(sum(then) if then else None), "git, at each subsystem's then_ref"),
         ("lines now", _num(sum(now) if now else None), "git, at the now ref"),
+        ("in a subsystem", _coverage(measurement), "of the text lines at the now ref"),
     ]
     cells = "".join(
         f'<div class="figure" data-figure="{esc(name)}"><b>{esc(value)}</b>'
@@ -340,12 +565,111 @@ def _summary(
     )
 
 
+# ------------------------------------------------------------ definition changes
+
+
+def definitions_source(record: Record | None, current: Definitions) -> datetime | str:
+    """The `definitions` source (R14): when the current definitions were recorded."""
+    if record is None:
+        return "none"
+    if record.unreadable:
+        return "unreadable"
+    latest = record.latest
+    if latest is None or latest.definitions != current:
+        return "not recorded yet"
+    return latest.recorded_at
+
+
+def _what(previous: Definitions, entry: RecordEntry) -> str:
+    diff = change(previous, entry.definitions)
+    items = [f"<li>added <b>{esc(n)}</b></li>" for n in diff.added]
+    items += [f"<li>removed <b>{esc(n)}</b></li>" for n in diff.removed]
+    items += [f"<li><b>{esc(n)}</b>: {esc('; '.join(what))}</li>" for n, what in diff.changed]
+    return f'<ul class="what">{"".join(items)}</ul>'
+
+
+def _moved(row: Moved) -> int:
+    """The lines a redefinition alone moved into (+) or out of (−) *row*; a side that does
+    not define it holds none."""
+    return (row.after.lines if row.after else 0) - (row.before.lines if row.before else 0)
+
+
+def _effect(entry: RecordEntry) -> str:
+    eff = entry.effect
+    if eff is None:
+        return '<p class="quiet">This entry holds no measured effect.</p>'
+    rows = "".join(
+        f'<tr data-name="{esc(r.name)}"><td>{esc(r.name)}</td>'
+        f'<td class="n">{_num(r.before.files if r.before else None)}</td>'
+        f'<td class="n">{_num(r.after.files if r.after else None)}</td>'
+        f'<td class="n">{_num(r.before.lines if r.before else None)}</td>'
+        f'<td class="n">{_num(r.after.lines if r.after else None)}</td>'
+        f'<td class="n">{_moved(r):+d}</td></tr>'
+        for r in eff.rows
+    )
+    cols = ("Subsystem", "Files before", "Files after", "Lines before", "Lines after", "Change")
+    head = "".join(f'<th class="n">{c}</th>' if i else f"<th>{c}</th>" for i, c in enumerate(cols))
+    return (
+        f'<p class="src">At <code>{esc(eff.ref)}@{esc(eff.commit)}</code>, under the previous '
+        f"and the new definitions: what redefinition alone moved ({DASH}: not defined on that "
+        "side).</p>"
+        f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody>'
+        "</table></div>"
+    )
+
+
+def _definition_changes(record: Record | None, current: Definitions) -> str:
+    head = '<section id="definition-changes"><h2>Definition changes</h2>'
+    if record is None:
+        return (
+            f'{head}<p class="lede">No subsystems.yaml, so no definitions are recorded.</p>'
+            "</section>"
+        )
+    parts = [
+        f'<p class="lede" data-unreadable="{esc(name)}">definitions/{esc(name)} cannot be read '
+        f"({esc(why)}). Nothing is recorded until it is mended or removed.</p>"
+        for name, why in record.unreadable
+    ]
+    entries = record.entries
+    if not entries:
+        parts.append(
+            '<p class="lede">No definitions are recorded yet: the first render that can write '
+            "the record starts it.</p>"
+        )
+        return head + "".join(parts) + "</section>"
+    parts.append(
+        f'<p class="lede">Changes are recorded since {esc(when(entries[0].recorded_at))}; '
+        "earlier changes are not known. Each entry was measured once, when it was recorded, "
+        "and is never measured again.</p>"
+    )
+    if not record.unreadable and entries[-1].definitions != current:
+        parts.append(
+            '<p class="lede" data-pending>The definitions changed since the last record; the '
+            "effect is not measured yet. The next render that can measure the now commit "
+            "records it.</p>"
+        )
+    later = [
+        f'<article class="change" data-entry="{esc(e.name)}"><h3>'
+        f'<time datetime="{e.recorded_at.strftime("%Y-%m-%dT%H:%M:%SZ")}">'
+        f"{esc(when(e.recorded_at))}</time></h3>"
+        f"{_what(entries[i].definitions, e)}{_effect(e)}</article>"
+        for i, e in reversed(list(enumerate(entries[1:])))
+    ]
+    if not later:
+        parts.append(
+            '<p class="quiet">No change since then: '
+            f"{plural(len(entries[0].definitions), 'subsystem')} as first recorded.</p>"
+        )
+    return head + "".join(parts) + "".join(later) + "</section>"
+
+
 def render_architecture(
     facts: Facts,
     judgements: Judgements,
     *,
     subsystems: Subsystems,
-    measured: Mapping[str, Measured],
+    measurement: Measurement | None,
+    record: Record | None,
     resolved: Resolved,
     notes: Sequence[str] = (),
     present: Sequence[str] = ("architecture",),
@@ -353,19 +677,27 @@ def render_architecture(
 ) -> str:
     """The page: same inputs, same bytes. The generated sections and the authored fragments
     in the order *resolved* (the manifest) gives, a fragment exactly where it is listed;
-    *rendered_at* is the moment the masthead states (triage-pages-ux R5)."""
+    *rendered_at* is the moment the masthead states (triage-pages-ux R5). *measurement* is
+    None when nothing was measured; *record* is None when there is no subsystems.yaml."""
+    current = canonical(subsystems.subsystems)
     generated = {
-        "summary": lambda: _summary(facts, judgements, subsystems, measured),
-        "subsystems": lambda: _subsystems(facts, judgements, subsystems, measured),
-        "size-table": lambda: _size_table(subsystems, measured),
+        "summary": lambda: _summary(facts, judgements, subsystems, measurement),
+        "subsystems": lambda: _subsystems(facts, judgements, subsystems, measurement),
+        "size-table": lambda: _size_table(subsystems, measurement),
+        "definition-changes": lambda: _definition_changes(record, current),
     }
     return page_shell(
         "architecture",
         scope=facts.scope,
         present=present,
-        sources=[Source("forge facts", facts.collected_at), Source("rendered", rendered_at)],
+        sources=[
+            Source("forge facts", facts.collected_at),
+            Source("code measured", measurement.taken_at if measurement else None),
+            Source("definitions", definitions_source(record, current)),
+            Source("rendered", rendered_at),
+        ],
         command="fr triage architecture render",
-        body="\n".join(splice(resolved, generated)),
+        body="\n".join(splice(resolved, generated, undated=UNDATED)),
         notes=notes,
         css=CSS,
     )

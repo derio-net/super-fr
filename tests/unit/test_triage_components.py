@@ -76,7 +76,12 @@ def _every_page() -> dict[str, str]:
         "issues": render_issues(f, jd, rendered_at=AT),
         "history": render_history(f, jd, snapshots=[], resolved=resolved),
         "architecture": render_architecture(
-            f, jd, subsystems=Subsystems(), measured={}, resolved=Resolved(order=[])
+            f,
+            jd,
+            subsystems=Subsystems(),
+            measurement=None,
+            record=None,
+            resolved=Resolved(order=[]),
         ),
         "origins": render_origins(
             OriginsFacts(scope=f.scope, since="2026-01-01", collected_at=f.collected_at, issues=[]),
@@ -133,7 +138,9 @@ def _architecture_with_tabs() -> str:
     validate_fragment("pipeline.html", TAB_FRAGMENT)
     f, jd = busy()
     resolved = Resolved(order=[Entry("pipeline.html")], fragments={"pipeline.html": TAB_FRAGMENT})
-    return render_architecture(f, jd, subsystems=Subsystems(), measured={}, resolved=resolved)
+    return render_architecture(
+        f, jd, subsystems=Subsystems(), measurement=None, record=None, resolved=resolved
+    )
 
 
 def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None:

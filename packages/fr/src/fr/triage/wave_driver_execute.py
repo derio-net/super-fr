@@ -654,14 +654,16 @@ class ExecuteMixin(DriverState):
             )
 
         def write_architecture() -> None:
-            remeasure = self._measured is None or finished
+            # Without a clone nothing is measured, and no directory is read (R15); a kept
+            # measurement taken under other definitions is measured again by the writer.
             written = self.ports.write_architecture(
                 self.scope,
                 self.target,
                 now=now,
                 warn=warn("architecture"),
                 checkout=clone,
-                measured={} if clone is None else (None if remeasure else self._measured),
+                measurement=None if clone is None or finished else self._measured,
+                measure_code=clone is not None,
             )
             if clone is not None:
                 self._measured = written.measured

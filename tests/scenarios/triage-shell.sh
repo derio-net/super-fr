@@ -90,7 +90,8 @@ sources() {
 want_sources() {
   case "$1" in
     overview | issues) echo "forge facts,ranking,rendered" ;;
-    batches | architecture) echo "forge facts,rendered" ;;
+    batches) echo "forge facts,rendered" ;;
+    architecture) echo "forge facts,code measured never,definitions none,rendered" ;;
     origins) echo "defect facts,classification never,forge facts,rendered" ;;
     history) echo "forge facts,latest snapshot,rendered" ;;
   esac

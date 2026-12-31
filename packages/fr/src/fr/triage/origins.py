@@ -63,7 +63,7 @@ from fr.triage.model import (
     issue_key,
     normalize_key,
 )
-from fr.triage.render import esc, issue_title, noun, plural
+from fr.triage.render import esc, issue_title, noun, plural, share
 from fr.triage.shell import Source as PageSource
 from fr.triage.shell import page_shell
 from fr.triage.timestamps import parse_aware
@@ -1089,13 +1089,6 @@ def _coverage_row(key: str, url: str, title: str, created: str | None) -> str:
     )
 
 
-def _share(n: int, total: int) -> str:
-    """*n* of *total* in percent, where only all is 100% and only none is 0%."""
-    if 0 < n < total and (pct := round(100 * n / total)) in (0, 100):
-        return "<1%" if pct == 0 else ">99%"
-    return _pct(n, total)
-
-
 def forge_command(scope_args: Sequence[str]) -> str:
     """The command that reads the scope's forge facts again, quoted for a shell: the remedy
     when the issues not collected yet cannot be known."""
@@ -1123,7 +1116,7 @@ def _coverage(
     figure = DASH if later.count is None else str(later.count)
     chips = (
         f'<span class="chip">classified <b data-coverage="classified">{total - loose}</b> of '
-        f'{total} (<span data-coverage="share">{esc(_share(total - loose, total))}</span>)</span>'
+        f'{total} (<span data-coverage="share">{esc(share(total - loose, total))}</span>)</span>'
         f'<span class="chip">unclassified <b data-coverage="unclassified">{loose}</b></span>'
         f'<span class="chip">not collected yet <b data-coverage="not-collected">{figure}</b>'
         "</span>"

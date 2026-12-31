@@ -438,6 +438,17 @@ def plural(n: int, word: str) -> str:
     return f"{n} {noun(n, word)}"
 
 
+def share(n: int, total: int) -> str:
+    """*n* of *total* in percent, where only all is 100% and only none is 0%; a dash when
+    there is no total."""
+    if not total:
+        return DASH
+    pct = round(100 * n / total)
+    if 0 < n < total and pct in (0, 100):
+        return "<1%" if pct == 0 else ">99%"
+    return f"{pct}%"
+
+
 def esc(s: str) -> str:
     return html.escape(s, quote=True)
 

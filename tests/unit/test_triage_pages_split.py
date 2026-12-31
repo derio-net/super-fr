@@ -117,7 +117,7 @@ def _architecture(at: datetime) -> str:
 
     f, jd = busy()
     return render_architecture(
-        f, jd, subsystems=_subsystems(), measured={},
+        f, jd, subsystems=_subsystems(), measurement=None, record=None,
         resolved=Resolved(order=[Entry(g) for g in GENERATED]), rendered_at=at,
     )  # fmt: skip
 
