@@ -80,8 +80,10 @@ rows:
     origin:
     - spec:2026-12-batch-omp-command-visibility#R10
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: ci
+    notes: docs/omp.md (Pin, When the pin still shows, What stays unpinned) and the
+      fr-binary-pin note in parity.yaml; fr docs check in CI (docs-check), docs-accuracy
+      lens before the merge
     verify: none
     issues:
     - derio-net/super-fr#2390
