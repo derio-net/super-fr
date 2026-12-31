@@ -5,7 +5,7 @@ ticket: 680078ca4dd2bd74fe5bc2995f3954fde9345c453bf0561c6ba369f5925154d7
 outcome: done
 journal:
 - kind: finding
-  id: d-r1
+  id: first-review-1
   review_scope: in
   title: 'History entries: browser Back does not close the inspector, undoes filter changes and moves
     the reader''s place'
@@ -44,7 +44,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r2
+  id: first-review-2
   review_scope: in
   title: An anchor and the state cannot share the address, so R19 conflicts with R8, R9 and R17, and the
     fold and tab scripts are not changed
@@ -79,7 +79,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r3
+  id: first-review-3
   review_scope: in
   title: The shell's script runs after the page's script, so `frAddress` and the inspector listener do
     not exist yet when FILTER_SCRIPT and the Batches script need them
@@ -107,7 +107,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r4
+  id: first-review-4
   review_scope: in
   title: 'inspector.py as drawn creates an import cycle: shell → inspector → render → shell'
   body: 'check: codebase
@@ -135,7 +135,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r5
+  id: first-review-5
   review_scope: in
   title: Batches and Possible duplicates write issue links without the Linker, and render_board has no
     inputs for records
@@ -169,7 +169,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r6
+  id: first-review-6
   review_scope: in
   title: R15 adds tier, severity, theme and an Origins category filter beyond the operator's "today's
     filters"
@@ -193,7 +193,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r7
+  id: first-review-7
   review_scope: in
   title: Which item carries which filter value is unstated, so the "no value does not match" rule would
     hide whole sections
@@ -226,7 +226,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r8
+  id: first-review-8
   review_scope: in
   title: R21 leaves out browser storage as untrusted input; saved views and remembered filters need the
     address's rules
@@ -254,7 +254,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r9
+  id: first-review-9
   review_scope: in
   title: The manifest name `filter-bar` does not exist
   body: 'check: codebase
@@ -276,7 +276,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r10
+  id: first-review-10
   review_scope: in
   title: The placement of the Overview bar and the "link target" reason for `#closing-order` disagree
     with the code
@@ -305,7 +305,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r11
+  id: first-review-11
   review_scope: in
   title: The size claim is wrong for Origins and Architecture, and too low for records
   body: 'check: codebase
@@ -330,7 +330,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r12
+  id: first-review-12
   review_scope: in
   title: The example and the shape use `pr-open` as an issue stage
   body: 'check: consistency
@@ -351,7 +351,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r13
+  id: first-review-13
   review_scope: in
   title: The Linker's "keys that can be inspected" and how page_shell learns the marked keys are undefined
   body: 'check: consistency
@@ -381,7 +381,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r14
+  id: first-review-14
   review_scope: in
   title: What a pull request record shows is undefined, and features are an input the requirements never
     show
@@ -406,7 +406,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r15
+  id: first-review-15
   review_scope: in
   title: 'Acceptance rows: R13''s phone layout sits under a row not linked to R13, and some claims have
     no interaction'
@@ -431,7 +431,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r16
+  id: first-review-16
   review_scope: in
   title: The spec cites D5 for keeping private observations out, but that rule is in the epic's Brief
   body: 'check: decisions
@@ -451,7 +451,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r17
+  id: first-review-17
   review_scope: in
   title: On Batches, the cards opened to show an inspected issue would be remembered, despite "for that
     visit"
@@ -473,7 +473,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r18
+  id: first-review-18
   review_scope: in
   title: The Design and its shape leave out the docs, the new scenario and the changes to the fold and
     tab scripts
@@ -485,7 +485,7 @@ journal:
 
     evidence: R23 (skill, mirrors, docs page); plugins/super-fr/skills/fr-triage/SKILL.md, .opencode/skills/fr-triage/SKILL.md,
     .hermes/skills/fr/fr-triage/SKILL.md, docs/explainers/fr-triage.md (all exist); Verification (new
-    tests/scenarios/triage-interactions.sh); d-r2 (components.py FOLD_SCRIPT and TABS_SCRIPT)
+    tests/scenarios/triage-interactions.sh); first-review-2 (components.py FOLD_SCRIPT and TABS_SCRIPT)
 
     scope: the shape is meant to be the whole change
 
@@ -493,7 +493,7 @@ journal:
 
     '
 - kind: finding
-  id: d-r19
+  id: first-review-19
   review_scope: out
   title: The judgement key drops the owner, so `#inspect=<key>` collides for repos with the same name
     under different owners
@@ -516,7 +516,8 @@ journal:
 - kind: review
   id: spec-review-1
   title: 'independent spec review: 19 findings'
-  body: 'raised: d-r1 … d-r18 in scope (1 high, 7 medium, 10 low), d-r19 out of scope
+  body: 'raised: first-review-1 … first-review-18 in scope (1 high, 7 medium, 10 low), first-review-19
+    out of scope
 
     verified:
 
@@ -839,7 +840,7 @@ journal:
   id: s11
   review_scope: out
   title: The inspect key still drops the owner, so the spec's "never mix" claim fails for repos with the
-    same name under different owners (same as d-r19)
+    same name under different owners (same as first-review-19)
   body: 'check: codebase
 
     target: spec
@@ -850,7 +851,7 @@ journal:
     model.issue_key → `<repo-name>#<n>`; spec Design ("`prose` matches by the reference''s own `owner/repo`,
     so two repositories with the same number never mix")
 
-    scope: the key grammar predates this change; same as d-r19
+    scope: the key grammar predates this change; same as first-review-19
 
     `alice/fr#5` and `bob/fr#5` share one marker, one template and one address. Fix separately: use a
     key that carries the owner, or refuse such scopes. Meanwhile, qualify the claim to "repositories with
@@ -860,8 +861,9 @@ journal:
 - kind: review
   id: spec-review-2
   title: 'independent spec review: 11 findings'
-  body: 'raised: s1-s10 in scope (3 medium, 7 low), s11 out of scope (same as d-r19). Prior findings d-r1
-    to d-r18 are fixed in the text; d-r19 remains and is out of scope.
+  body: 'raised: s1-s10 in scope (3 medium, 7 low), s11 out of scope (same as first-review-19). Prior
+    findings first-review-1 to first-review-18 are fixed in the text; first-review-19 remains and is out
+    of scope.
 
     verified:
 
@@ -901,7 +903,7 @@ journal:
     architecture.py:204 `_issue_ref`; history.py:495 Linker and :503 `wave_table`
 
     - import direction: render.py:54 imports shell; batch.py imports neither render nor shell; a renderer-free
-    inspector.py plus a records.py holding the helpers creates no cycle (d-r4)
+    inspector.py plus a records.py holding the helpers creates no cycle (first-review-4)
 
     - plugins/super-fr/skills/fr-triage/SKILL.md, .opencode/skills/fr-triage/SKILL.md, .hermes/skills/fr/fr-triage/SKILL.md,
     docs/explainers/fr-triage.md exist; tests/scenarios/ holds triage-shell.sh (triage-interactions.sh
@@ -918,62 +920,62 @@ journal:
   lens: tests
   title: History, anchor and reload rules can only be caught by script tests and a browser
 resolves:
-- id: d-r1
+- id: first-review-1
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r2
+- id: first-review-2
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r3
+- id: first-review-3
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r4
+- id: first-review-4
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r5
+- id: first-review-5
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r6
+- id: first-review-6
   state: refuted
   body: The option the operator picked in question 3 names these filters (decision filter-list-as-offered);
     the second reviewer confirmed it against the session.
-- id: d-r7
+- id: first-review-7
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r8
+- id: first-review-8
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r9
+- id: first-review-9
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r10
+- id: first-review-10
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r11
+- id: first-review-11
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r12
+- id: first-review-12
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r13
+- id: first-review-13
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r14
+- id: first-review-14
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r15
+- id: first-review-15
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r16
+- id: first-review-16
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r17
+- id: first-review-17
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r18
+- id: first-review-18
   state: fixed
   body: Spec corrected; the second reviewer read it as fixed.
-- id: d-r19
+- id: first-review-19
   state: out-of-scope
   body: The key grammar <repo-name>#<n> predates this change and every page and file of the scope uses
     it.
