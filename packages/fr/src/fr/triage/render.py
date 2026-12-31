@@ -424,7 +424,7 @@ def _row(
         "data-done": "1" if stage in DONE else "0",
         "data-inspect": issue.key,
     }
-    values = {
+    values: dict[str, list[str]] = {
         "stage": [stage],
         "tier": [str(judgement.tier) if judgement else "unranked"],
         "size": [cx if cx != "-" else NOT_SET[0]],
