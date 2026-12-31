@@ -30,9 +30,10 @@ def _batch(sep: str = "\n") -> Batch:
 def _briefs(sep: str = "\n") -> dict[str, str]:
     b = _batch(sep)
     return {
-        "red": red_brief(b, pr_url="https://x/pull/1", head="abc", checks=["lint"]),
+        "red": red_brief(b, tests=None, pr_url="https://x/pull/1", head="abc", checks=["lint"]),
         "conflict": conflict_brief(
             b,
+            tests=None,
             pr=1,
             head="abc",
             paths=("a.py",),

@@ -99,9 +99,10 @@ def _driver_briefs() -> dict[str, str]:
         "batch": render_brief(
             b, judgements, facts, repo=repo, closing_refs=["Closes #1"], reserved_version=None
         ),
-        "red": red_brief(b, pr_url="https://x/pull/1", head="abc", checks=["lint"]),
+        "red": red_brief(b, tests=None, pr_url="https://x/pull/1", head="abc", checks=["lint"]),
         "conflict": conflict_brief(
             b,
+            tests=None,
             pr=1,
             head="abc",
             paths=("a.py",),
@@ -112,6 +113,7 @@ def _driver_briefs() -> dict[str, str]:
         "archive": archive_conflict_brief(b, pr=2, head="abc", branch="c/a", base="origin/main"),
         "carry": carry_brief(
             b,
+            tests=None,
             pr=1,
             head="abc",
             reset="def",

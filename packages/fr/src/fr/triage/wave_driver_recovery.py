@@ -166,7 +166,7 @@ class RecoveryMixin(DriverState):
                 "runner's driver", False  # fmt: skip
         last = last_dispatch(batch)
         brief = conflict_brief(
-            batch, pr=action.pr, head=action.head, paths=tuple(paths),
+            batch, tests=None, pr=action.pr, head=action.head, paths=tuple(paths),
             branch=last.branch if last else batch_branch(batch), base=main,
             mirrors=facts.config_for(repo).mirrors,
         )  # fmt: skip
@@ -289,7 +289,7 @@ class RecoveryMixin(DriverState):
     ) -> tuple[str, bool]:
         pr = batch_pr(batch, facts)
         brief = red_brief(
-            batch, pr_url=pr.url if pr else f"PR #{action.pr}", head=action.head,
+            batch, tests=None, pr_url=pr.url if pr else f"PR #{action.pr}", head=action.head,
             checks=action.checks,
         )  # fmt: skip
         try:
@@ -370,7 +370,7 @@ class RecoveryMixin(DriverState):
         if ctx is None:  # R13
             return f"{stopped}; held: default branch unknown", False
         brief = brief or conflict_brief(
-            batch, pr=action.pr, head=exc.head, paths=exc.paths, branch=branch,
+            batch, tests=None, pr=action.pr, head=exc.head, paths=exc.paths, branch=branch,
             base=ctx.main, mirrors=facts.config_for(repo).mirrors, onto=exc.onto,
             onto_ref=exc.onto_ref,
         )  # fmt: skip
