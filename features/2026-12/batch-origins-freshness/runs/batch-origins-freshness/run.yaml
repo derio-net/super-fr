@@ -245,7 +245,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2026-12-31T08:51:37+00:00'
+    at: '2026-12-31T09:02:56+00:00'
     members:
     - implement-phase
     - review-phase
@@ -420,6 +420,58 @@ steps:
           visual: origins-separate-dates:2:9db9e643b69c,origins-coverage:6:85cbb5392799,origins-refresh-path:2:237088493d98
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7
           fix_checks: 1:CheckOneA:ea8c4c74292b..a030bfe60e31;2:CheckOneB:a030bfe60e31..ea28375f2905
+      phase/2/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-31T09:02:56+00:00'
+          ticket:
+            id: 2482ec72a48df4491e4a1673fbd3d8d6d1a2450156c57444b826c17e14ed5111
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-origins-freshness
+            station: developer
+            terms:
+              step: implement-phase
+              kind: agent
+              agent: super-fr:fr-phase-executor
+              tier: standard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:plan
+              - plan:ticks
+              evidence:
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-origins-freshness
+              plan: plan:2026-12-batch-origins-freshness--origins-freshness
+            effect: agent
+            inputs:
+              spec: de55a3616b70015a23c33084973eee857951028458fe44b6bee5897ce77fc723
+              plan: 7a3e8d6082d9ca641dd195086dc12cbb060e15b05e0aa5a1b3226018eae9c86e
+            product_head: ea28375f29053a668fa3ba0608fc84229bdbb602
+            code_tree: 29d2fff91b9c88bc6b56bb1e0e31201b1454cca20694ef77f38ebb3a8c0704b4
+            changes: []
+            predecessor: 099bcc7207b97d9ebdab02e2fe5b9d24f74f62fb4ea78569024a3371769f0d65
+            revision: eef226a7867a24378bd9db30bb71f366f079461ded542b9729802ccd2fb2283d
+            transitions: []
+          agent_type: super-fr:fr-phase-executor
+          harness: omp
+          tier: standard
+          bound: anthropic/claude-opus-5-5
+          session: 2f151700-4407-4619-88d4-610bfc7b267d
   journal-check:
     state: pending
   lens-review:
