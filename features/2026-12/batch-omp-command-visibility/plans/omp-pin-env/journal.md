@@ -393,3 +393,8 @@ Fixed in 5c7b60827e, confirmed by LensFixChecker.
 ### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/omp.md says two gaps wait for a live walk, but other lines and the parity notes name more
 
 The text was there before this change, and the other gaps it leaves out are not about the pin.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved-2 created=2026-12-31T21:56:35+00:00 state=open resolves=l-docs-accuracy-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2399 -->
+### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2399] · resolves l-docs-accuracy-r6: docs/omp.md says two gaps wait for a live walk, but other lines and the parity notes name more
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2399.
