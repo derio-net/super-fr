@@ -213,8 +213,9 @@ waits, when the reason changes and at least once a minute. A new command also wa
 15% of the memory is available and another command holds CPUs.
 
 When your tool stops a call after some time, the wait counts toward that time. Run the command in
-the background, or give the call more time. When a waiting command was cut off, start the same
+the background, or give the call more time. When a waiting command was killed, start the same
 command again from the same directory within 10 minutes: it gets its old place in the queue back.
+A command that you stop with Ctrl-C, or whose wait ran out, gives its place up.
 
 | Exit code | Meaning |
 |-----------|---------|
@@ -239,9 +240,13 @@ host, not in the container: an fr in a container does not see the host's count.
 ### What reserves by itself
 
 - `fr verification walk` takes 2 CPUs, or 1 when no more is free. Start it as it is, without
-  `fr hosts run`.
-- In the super-fr repo, a `pytest` run with workers reserves for itself, except in CI. It exits 75
-  when the wait ran out.
+  `fr hosts run`. It waits like any other command, so give its call the longest time your tool
+  allows. When the wait runs out it exits 2, and nothing ran. When the code or the rows to walk
+  changed while it waited, it stops too: start it again.
+- In the super-fr repo, a `pytest` run with `-n` reserves for itself, except in CI. A run that
+  starts its workers with `--tx` and without `-n` does not. It exits 75 when the wait ran out.
+  `FR_PYTEST_WORKERS` sets how many workers `-n auto` asks for. Behind `fr hosts run` it changes
+  nothing, because fr has already put a number in place of `auto`: use `--cpus` there.
 
 fr tells every agent to start a parallel suite or a build with `fr hosts run --`. It never changes
 a command of your repo. To make the fast tests of your repo reserve, write it into `fast_tier` in
@@ -279,9 +284,11 @@ behind, such as an ssh master or a build daemon, and that process keeps the CPUs
 `fr hosts capacity` names the processes it can see. You can also look for the id yourself:
 
 ```bash
-ps -Eww -axo pid=,command= | grep cpu-b0e1536c65ea6480    # macOS
-grep -l cpu-b0e1536c65ea6480 /proc/[0-9]*/environ         # Linux
+ps -Eww -axo pid=,command= | grep '[c]pu-b0e1536c65ea6480'    # macOS
+grep -ls cpu-b0e1536c65ea6480 /proc/[0-9]*/environ            # Linux
 ```
+
+The brackets keep `grep` from finding itself.
 
 End the process when you do not need it. fr never ends one, and `fr hosts release` refuses while
 one runs.
