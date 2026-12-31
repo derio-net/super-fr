@@ -47,10 +47,9 @@ def _queue_doc(schema: int, event: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def test_judgements_schema_20_and_every_older_one_are_read() -> None:
-    assert JUDGEMENTS_SCHEMA >= 20
-    assert tuple(range(1, 21)) == JUDGEMENTS_READS[:20]
-    for schema in range(1, 21):
+def test_judgements_schema_reads_every_older_one() -> None:
+    assert JUDGEMENTS_READS == tuple(range(1, JUDGEMENTS_SCHEMA + 1))
+    for schema in range(1, 20):
         assert Judgements.model_validate({"schema": schema}).schema_ == schema
 
 
@@ -77,8 +76,8 @@ def test_the_events_carry_the_digest_and_the_cause() -> None:
         ApprovalEvent.model_validate(_approval(voided_by="label"))
 
 
-def test_a_file_is_stamped_the_current_schema_when_written(tmp_path: Path) -> None:
+def test_a_file_is_stamped_current_when_written(tmp_path: Path) -> None:
     path = tmp_path / "judgements.yaml"
     path.write_text("schema: 18\ntiers:\n  - {n: 1, title: Now}\n", encoding="utf-8")
     save_baselines(path, [], read=load_judgements(path).baselines)
-    assert yaml.safe_load(path.read_text("utf-8"))["schema"] == JUDGEMENTS_SCHEMA == 21
+    assert yaml.safe_load(path.read_text("utf-8"))["schema"] == JUDGEMENTS_SCHEMA

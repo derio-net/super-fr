@@ -227,7 +227,8 @@ def test_a_batch_after_a_refs_merged_batch_is_not_blocked() -> None:
 
     kinds = [(a.kind, a.batch) for a in drive_pass(drive_snapshot(f, jd)).actions]
 
-    assert ("dispatch", "c-after") in kinds
+    # held only because this offline view reads no landing (2026-12-batch-prerequisite-ancestry)
+    assert ("held", "c-after") in kinds
     assert not [k for k in kinds if k[0] == "blocked"]
 
 

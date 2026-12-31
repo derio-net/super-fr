@@ -23,6 +23,7 @@ from fr.plan_review.checks import (
     _ops_floor_issues,
     _ops_gap_issues,
     _ops_print_only_issues,
+    _premerge_coverage_issues,
     _probe_pointer_issues,
     _skeleton_issues,
     _test_plan_heading_issues,
@@ -197,6 +198,7 @@ def self_review(plan: Plan) -> list[ReviewIssue]:
     # silently ignoring its ops.
     issues.extend(_ops_floor_issues(plan))
     issues.extend(_ops_gap_issues(plan))
+    issues.extend(_premerge_coverage_issues(plan))
     issues.extend(_gated_row_coverage_issues(plan))
     issues.extend(_test_plan_instance_issues(plan))
     issues.extend(_ops_env_issues(plan))

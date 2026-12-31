@@ -99,7 +99,7 @@ class World:
         git(self.seed, "push", "-q", "origin", "main")
         git(self.root, "clone", "-q", str(self.origin), str(self.clone))
         self.state.mkdir()
-        doc = {"schema": 21, "tiers": [{"n": 1, "title": "Now"}],
+        doc = {"schema": 22, "tiers": [{"n": 1, "title": "Now"}],
                "issues": {f"demo#{n}": {"tier": 1} for n in PRS},
                "batches": [{"id": f"b{n}", "title": f"b{n}", "ids": [f"demo#{n}"],
                             "events": [{"kind": "dispatch", "at": "2026-12-31T09:00:00Z",

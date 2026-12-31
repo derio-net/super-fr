@@ -12,7 +12,7 @@ terminal attached (`probe.run_interactive`) and so needs one.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -23,7 +23,7 @@ from fr.ops.evidence import recorded_close
 from fr.ops.identity import IdentityError, IdentityResolver
 from fr.ops.lint import print_only
 from fr.ops.load import LoadedOp
-from fr.ops.mask import last_line, sanitise_reason
+from fr.ops.mask import last_line, sanitise_reason, strip_control
 from fr.ops.model import UndoNone
 from fr.ops.probe import DEFAULT_TIMEOUT, NOT_FOUND, TIMED_OUT, run_interactive, run_probe_full
 
@@ -88,13 +88,14 @@ class TtyPrompt:
 
     def _line(self, question: str) -> str:
         """Ask on the tty and read one line back, unbuffered at the descriptor (a text
-        "r+" stream on a tty read nothing back after its own write)."""
+        "r+" stream on a tty read nothing back after its own write). A question quotes the
+        PR, so no control character of it reaches the terminal."""
         try:
             fd = os.open(self.tty, os.O_RDWR | os.O_NOCTTY)
         except OSError:
             return ""
         try:
-            os.write(fd, question.encode())
+            os.write(fd, strip_control(question).encode())
             got = bytearray()
             while not got.endswith(b"\n"):
                 chunk = os.read(fd, 1)
@@ -118,6 +119,10 @@ class Record(Protocol):
         identity: str | None = None,
         reason: str | None = None,
         attested_by: str | None = None,
+        head: str | None = None,
+        text: str | None = None,
+        harness: str | None = None,
+        model: str | None = None,
     ) -> object: ...
 
 
@@ -192,6 +197,8 @@ def undo_text(lo: LoadedOp) -> str:
 def confirmation_text(lo: LoadedOp) -> str:
     """What the prompt shows: the op, and for a mutating one its side effects and undo."""
     text = f"apply {lo.op.id} — {lo.op.summary}"
+    if lo.op.rows:
+        text += f"\n  walks the acceptance rows: {', '.join(lo.op.rows)}"
     if lo.op.mutating:
         effects = "; ".join(lo.op.side_effects) or "(none declared)"
         text += f"\n  MUTATING. side effects: {effects}\n  undo: {undo_text(lo)}"
@@ -253,12 +260,18 @@ def apply_ops(
     yes_mutating: bool = False,
     known: set[str] | None = None,
     outside: Sequence[LoadedOp] = (),
+    settle: Callable[[LoadedOp], list[str]] | None = None,
+    again: bool = False,
 ) -> ApplyResult:
     """Apply `ops` in dependency order, stopping at the first failure. Raises
     `OrderError` (cycle / unknown need) before anything runs, `ApplyRefused` when a
     confirmation or terminal is missing — before the first apply, for every op still
     to run. `outside` are ops the selection needs but does not include: each must
-    already be DONE or N/A."""
+    already be DONE or N/A. *settle*: for an op already closed by its record, the walks of
+    the rows it names that its closure still owes, written with no apply run (spec
+    2026-12-batch-premerge-ops-coverage R13); the lines it returns say so. *again*: an op its
+    check closes is recorded again, as a new entry (the DevOps stage, whose earlier record of
+    it the PR head or the artifact pin carries, R14)."""
     ordered = order(list(ops), known=known)
     result = ApplyResult()
 
@@ -310,13 +323,18 @@ def apply_ops(
         op = lo.op
         row = row_of(lo)
         if row.state in ("DONE", "N/A"):
-            if recorded_close(lo, journal.latest(op.id, runbook=lo.runbook)) is None:
+            if again and row.how == "checked":
+                keep(op=op.id, result="done", phase=op.phase, reason=FOUND_DONE)
+                step(op.id, "skipped", f"{op.id}: {row.label} — checked again; recorded it")
+            elif recorded_close(lo, journal.latest(op.id, runbook=lo.runbook)) is None:
                 # R7: record the closure observed, once; a rerun then writes nothing.
                 if row.state == "DONE":
                     keep(op=op.id, result="done", phase=op.phase, reason=FOUND_DONE)
                 else:
                     keep(op=op.id, result="na", phase=op.phase)
                 step(op.id, "skipped", f"{op.id}: {row.label} — already done; recorded it")
+            elif settle is not None and settle(lo):
+                step(op.id, "skipped", f"{op.id}: {row.label} — already done; its rows walked")
             else:
                 step(op.id, "skipped", f"{op.id}: {row.label} — {ALREADY_DONE}")
             continue

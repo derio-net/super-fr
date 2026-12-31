@@ -484,8 +484,8 @@ def run_walk(
     if manifest.source == "prerelease":
         raise WalkError(
             f"strategy {manifest.verification!r} installs from a pre-release, which `walk` "
-            "does not run: cut the rc with `fr verification prerelease --branch <b>` and "
-            "run the route the PR body's `## Pre-merge verification owed` prints for the row"
+            "does not run: the row is walked by its op (`fr ops stub` proposes it with the "
+            "route) through `fr ops gate --run <id> --gate ops-pre`"
         )
     scenarios: dict[str, Path] = {}
     for row in rows:

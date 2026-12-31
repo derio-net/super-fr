@@ -95,8 +95,8 @@ quiet and stealth?" below).
 
 | Stage | What happens |
 |---|---|
-| 1 | Refuses an ops gap. Brings up the ops workspace `chore/ops-<slug>` on the ops profile. Asks you to trust the op set if it changed. Then runs pre-merge status and applies each open op after its own confirmation |
-| 2 | Passes `gate:ops-pre`: writes its marker comment and adds the label `gate:ops-pre-passed` to the PR, only with no open pre-merge op, green required checks and the head stage 1 verified. If the label is already there but an account without write permission added it, the stage removes it and adds it again itself. It merges nothing. Run alone (`--gate ops-pre`), the unit ends here. Otherwise the run stops until the forge reads the PR as merged |
+| 1 | Refuses an ops gap. Brings up the ops workspace `chore/ops-<slug>` on the ops profile. When that branch is left from an earlier cut and the open PR's head moved, brings it to the head first: by a merge when the PR only gained commits, by a replay of the branch's own commits when the PR was rewritten. When it cannot, it stops and prints the commands to run by hand. Asks you to trust the op set if it changed. Then runs pre-merge status and applies each open op after its own confirmation |
+| 2 | Passes `gate:ops-pre`: writes its marker comment and adds the label `gate:ops-pre-passed` to the PR, only with no open pre-merge op, a walk that counts for every row those ops name, green required checks and the head stage 1 verified. If the label is already there but an account without write permission added it, the stage removes it and adds it again itself. It merges nothing. Run alone (`--gate ops-pre`), the unit ends here. Otherwise the run stops until the forge reads the PR as merged |
 | 3 | Verifies the merge, rebases the ops branch onto the default branch, and runs every op's `ready:` probe |
 | 4 | Post-merge status and apply, for the ops of the instance being walked. An op whose check already passes is still recorded, so stage 6 can count it. It says nothing to the merge queue |
 | 5 | Probes each Test Plan step of the instance that points at an op, asks you about the rest, and records the outcomes. Then asks you about each ops-post row of the instance that is not walked |
@@ -145,8 +145,8 @@ branch and pushes it. It merges the exact commit it compared, which the question
 a push to the default branch while you read the question changes nothing. A merge that conflicts is undone, and the stage names the files and the
 commands to merge by hand.
 
-The stage-3 rebase is the one rewrite of the ops branch, and it happens before the first
-push. Stage 3 refuses once a push is on record, unless that push is the branch's head and already holds the merged PR head; stage 3 then finishes without a rebase. Every later update is a merge: fr merges and
+The stage-3 rebase is the one rewrite of the ops branch after the merge, and it happens before
+the first push. Stage 3 refuses once a push is on record, unless that push is the branch's head and already holds the merged PR head; stage 3 then finishes without a rebase. Every later update is a merge: fr merges and
 never rebases here, because the ops branch is already pushed. A merge only adds
 a commit on top, so the next push still matches the sha fr last pushed. A rebase would rewrite
 the commits that hold your evidence.
@@ -254,6 +254,29 @@ You do not have to work these commands out. When only you can close an op, the s
 the ops that do not wait for it. Then it stops and prints what to do and the exact command
 for each open op. Run that command, then run the stage again.
 
+## What about a row a person walks before the merge?
+
+A row on `client-live` or `prerelease` is walked by a person before the merge, so a
+pre-merge op names it in `rows:` (or a written reason leaves it out). Closing that op is the
+walk (the last one, when several ops name the row): the op's record and the row's walk go in one
+commit. `ops-pre` passes only once every such row has a walk that counts. Under quiet and
+stealth, neither the PR head nor the artifact pin may have carried it. Under `repo`, `fr ops`
+must have made the walk and the op's record on the ops branch in this clone. So there, a walk
+you record by hand does not count, and a proof made on another machine, or before this release,
+is asked for again. A proof or an
+attestation of such an op is bound to the PR head it was made on and to the op's text. After
+a change to the product code, or to the op, the stage says why the record does not count and
+prints the command that records it again. A clean merge of the default branch keeps the proof, and so does
+a commit that only changes fr's own files.
+
+An op corrected after `deliver` reaches the open PR with `fr ops publish --run <id>`, run in
+the feature's workspace once the change is committed and pushed. It replaces the obligations
+marker, holds the PR with `gate:ops-pre`, and takes off a `gate:ops-pre-passed` that no longer
+covers the run. If it stops half-way, it says how the PR reads and you run it again. Under quiet,
+the next `--gate ops-pre` asks you to trust the op again and runs it. Under `repo` the change
+moved the PR head, so first cut the ops workspace again with the command the stage prints. Under
+stealth `fr ops publish` refuses, and nothing is published. The [fr ops guide](../ops.md) has the whole loop.
+
 ## What happens to the Test Plan steps?
 
 At stage 5, the stage probes each step that points at an op. A pass goes on record as
@@ -272,8 +295,9 @@ about each ops-post row that is still not walked, unless a walk the stage wrote 
 That includes a row whose step you answered `na`. Answer `ran <evidence>` to record your
 walk, or `owed <why>` to set the row to `walk-owed`. Inside the stage, a walk or a row status
 that the PR head carries never counts, for the same reason that the head's step outcomes do
-not count: the PR controls the head, so its records prove nothing. A row is walked only when
-each harness it owes has a latest passing walk that the head does not carry.
+not count: the PR controls the head, so its records prove nothing. The same holds for an earlier
+head of the PR that the stage knew. A row is walked only when
+each harness it owes has a latest passing walk that none of those heads carries.
 
 fr records an `owed` answer, but it does not close the step. So stage 6 refuses, and
 prints the `fr closeout outcome` command to record the outcome once you have walked it.
@@ -316,9 +340,9 @@ first migrate stale files. It exits 0 when every item is discharged, 1 when one 
 read the run, for example a plan the run recorded that is no longer there.
 
 Inside the stage, the pull request's own records prove nothing here either. A walk, an
-outcome, a resolved `owed` entry or a ticked manual phase that the PR head carries does not
-discharge an item. Under `repo`, tick the phase or resolve the entry on the ops branch
-instead. Under quiet and stealth only what was recorded on the artifact branch after the
+outcome, a resolved `owed` entry or a ticked manual phase that the PR head, or an earlier head
+the stage knew, carries does not discharge an item. Under `repo`, tick the phase or resolve the
+entry on the ops branch instead. Under quiet and stealth only what was recorded on the artifact branch after the
 artifact pin counts (below).
 
 ## What changes under quiet and stealth?
@@ -383,7 +407,9 @@ Two checks follow the ops to their new home. Before stages 4 to 7, the stage com
 run's ops and Test Plan, as it last saw them, with the artifact branch's latest tip. If you
 confirm a change, fr moves the artifact checkout forward to exactly the commit it compared
 and records it; the pin stays where it is. If another fr command already moved the checkout
-further, fr compares what it now holds, asks again when more changed, and records that.
+further, fr compares what it now holds, asks again when more changed, and records that. Stage 2
+does the same for the plan's pre-merge ops only, and a change you confirm there sends the unit
+back to stage 1.
 The checkout is shared, so other fr commands can also move it between two refreshes; what
 guards that is the trust check, which asks again whenever the plan or the ops config that
 would run has changed. And the trust you grant covers the plan directory's files and the

@@ -155,8 +155,10 @@ QUEUE_EVIDENCE_SCHEMA: Final[int] = 29
 _PR_GROUPS: Final = frozenset({"prs", "batch_prs", "judged_prs", "gated_prs", "passed_prs"})
 """The `Facts` lists of collected PRs (an issue's own `prs` beside them)."""
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
-# 21 adds the queue's `queue_timeout` event, a confirmed CI timeout's retry or hold
+# 22 adds the queue's `queue_timeout` event, a confirmed CI timeout's retry or hold
 # (2026-12-batch-ci-reliability R11-R13, R19).
+# 21 adds a batch's `waivers`: each a prerequisite of its `after` the operator let it start
+# without, at the stage it was waived at (2026-12-batch-prerequisite-ancestry R9).
 # 20 adds an approval's `fragment`, the digest of the PR's change fragment on `fr` when it was
 # recorded, and `voided_by: fragment` on a void the change fragment caused, both on a batch's
 # `approval` and the queue's (2026-12-batch-release-fragment-pin R6, R7).
@@ -183,7 +185,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[21] = 21
+JUDGEMENTS_SCHEMA: Literal[22] = 22
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -2043,7 +2045,7 @@ class QueueTimeoutEvent(_Strict):
     *base*; *runs* each with its attempt and its timed-out jobs. *held* False is one retry,
     written before the forge is asked to re-run those runs' failed jobs; True is the
     infrastructure hold, until the operator's `fr triage queue retry` or (for an entry) a new
-    head. `fr.triage.wave_queue.replay` folds both. Needs judgements schema 21. Written by the
+    head. `fr.triage.wave_queue.replay` folds both. Needs judgements schema 22. Written by the
     engine only."""
 
     kind: Literal["queue_timeout"]
@@ -2243,8 +2245,8 @@ a release's block and retry (R53) and an asked release's refusal (review p10-r1)
 `refused` (R35d), a slot's `release` and retest (R35a, R53), a train end's `release_fault` and a
 landing with no entry (R52)."""
 
-SCHEMA_21_EVENTS: frozenset[str] = frozenset({"queue_timeout"})
-"""The event kinds only a schema 21 `judgements.yaml` may carry (2026-12-batch-ci-reliability
+SCHEMA_22_EVENTS: frozenset[str] = frozenset({"queue_timeout"})
+"""The event kinds only a schema 22 `judgements.yaml` may carry (2026-12-batch-ci-reliability
 R11): a confirmed CI timeout's retry or hold."""
 
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
@@ -2277,7 +2279,7 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (15, SCHEMA_15_EVENTS),
     (16, SCHEMA_16_EVENTS),
     (17, SCHEMA_17_EVENTS),
-    (21, SCHEMA_21_EVENTS),
+    (22, SCHEMA_22_EVENTS),
 )
 
 
@@ -2304,6 +2306,30 @@ BatchEvent = Annotated[
 ]
 
 
+WaivableStage = Literal["merged", "partial", "obsolete", "cancelled", "abandoned", "left-scope"]
+"""The finished stages a prerequisite may be waived at (2026-12-batch-prerequisite-ancestry R9):
+`fr.triage.batch.CLOSED_OUT`."""
+
+
+class Waiver(_Strict):
+    """The operator let a batch start without *prerequisite*'s landing (spec
+    2026-12-batch-prerequisite-ancestry R9). It counts only while the prerequisite stays at
+    *stage*; it never lifts an `ops-post` hold. Not an event: a batch with no events reads as
+    never dispatched. Needs judgements schema 21. Written by `fr triage batch waive` only."""
+
+    prerequisite: str
+    stage: WaivableStage
+    reason: str = Field(min_length=1)
+    at: AwareDatetime
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_is_said(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("a waiver needs a reason")
+        return v
+
+
 class Batch(_Strict):
     """A group of judged issues delivered as one run (spec §3.A).
 
@@ -2320,11 +2346,12 @@ class Batch(_Strict):
     rationale: str = ""
     order: int | None = None
     wave: int | None = None
-    after: list[str] = []  # ids of batches it waits for, `batch.meets_dependency` (schema 3)
+    after: list[str] = []  # ids of batches it waits for, `batch.dependency_state_at` (schema 3)
     bump: Bump = "patch"
     skill: BatchSkill = "goal"
     launch: Launch = Launch()
     events: list[BatchEvent] = []
+    waivers: list[Waiver] = []  # prerequisites it may start without (schema 21)
 
     @field_validator("id", mode="before")
     @classmethod
@@ -2366,6 +2393,15 @@ class Batch(_Strict):
     def _events_are_time_ordered(cls, v: list[BatchEvent]) -> list[Any]:
         return _time_ordered(v, "batch")
 
+    @field_validator("waivers")
+    @classmethod
+    def _one_waiver_per_prerequisite(cls, v: list[Waiver]) -> list[Waiver]:
+        named = [w.prerequisite for w in v]
+        twice = sorted({p for p in named if named.count(p) > 1})
+        if twice:
+            raise ValueError(f"a batch waives {', '.join(twice)} more than once")
+        return v
+
     @property
     def repo_name(self) -> str:
         """The `<repo-name>` part every member key shares."""
@@ -2401,9 +2437,9 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] = (
-        Field(1, alias="schema")
-    )
+    schema_: Literal[
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
+    ] = Field(1, alias="schema")
     ranked_at: date | None = None
     tiers: list[Tier] = []
     issues: dict[str, Judgement] = {}
@@ -2570,6 +2606,10 @@ class Judgements(_Strict):
             e.fragment is not None or e.voided_by is not None for e in approvals
         ):
             raise ValueError("an approval's `fragment` and `voided_by` need schema 20")
+        if self.schema_ < 21 and any(b.waivers for b in self.batches):
+            raise ValueError(
+                f"a batch's `waivers` need schema 21; this file is stamped schema {self.schema_}"
+            )
         if self.schema_ < 14 and any(
             isinstance(e, ConflictEvent) and (e.onto is not None or e.reissue)
             for b in self.batches

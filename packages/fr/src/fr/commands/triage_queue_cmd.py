@@ -349,7 +349,7 @@ def queue_list_command(
     scope = _scope(repo, org)
     _, facts, judgements = _load_state(scope, dir_override, workspace, read_only=True)
     ci_none, unread_ci = local_ci_none(facts)
-    reads = board_reads(facts, judgements, ci_none)
+    reads = board_reads(facts, judgements, ci_none, proofs=False)  # it shows no proof
     for note in (*unread_ci, *reads.notes):
         err_console.print(f"note: {note}", markup=False, soft_wrap=True)
     unread = "fr triage queue list does not read it; the Batches page does, in this repo's clone"

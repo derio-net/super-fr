@@ -336,6 +336,7 @@ def test_conflict_payload_uses_primary_checkout(
     tmp_path, world, checkout, runner, train, monkeypatch
 ):
     primary = tmp_path / "primary"
+    subprocess.run(["git", "init", "-q", str(primary)], check=True)  # its branch record is read
     monkeypatch.setattr(checkout, "main_worktree", lambda: primary)
     _one_conflicted(world, tmp_path)
     train.script[101] = _conflict_error()
@@ -695,6 +696,8 @@ def checkout_fixture(
 ) -> DriveCheckout:
     fake = DriveCheckout(tmp_path / "clone", world)
     fake.path.mkdir()
+    # a repository: the driver reads a batch branch's record of landings in it (R14)
+    subprocess.run(["git", "init", "-q", str(fake.path)], check=True)
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     _recording_queue(monkeypatch, world)
     return fake
@@ -1866,10 +1869,29 @@ def test_the_worker_limit_counts_workers_outside_the_selection(
     ]
 
 
+def _landings_proven(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every landing proven, as `fr.triage.prerequisites.prove` answers over real clones
+    (`test_triage_prerequisite_*`): these tests are about the stage rule alone."""
+    from fr.triage import batch_dispatch, prerequisites
+    from fr.triage.batch import batch_branch
+    from fr.triage.model import Batch
+
+    def proven(batch: Batch, _b: Any, _f: Any, reads: Any, **_: Any) -> prerequisites.StartProof:
+        return prerequisites.StartProof(batch.id, batch_branch(batch), reads.local)
+
+    monkeypatch.setattr(prerequisites, "prove", proven)
+    monkeypatch.setattr(batch_dispatch, "prove", proven)
+
+
 def test_a_merged_dependency_outside_the_selection_is_not_blocking(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """rg-3: `drive b2` where b1 (unselected) is merged dispatches b2."""
+    _landings_proven(monkeypatch)
     world.issues.update({1: "closed", 2: "open"})
     world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
@@ -1880,11 +1902,49 @@ def test_a_merged_dependency_outside_the_selection_is_not_blocking(
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b2"]
 
 
+def test_a_proof_lost_at_dispatch_holds_the_batch_and_the_pass_goes_on(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-12-batch-prerequisite-ancestry R6, p2b-r3: the pass proved b2, the dispatch's own
+    proof does not: b2 is held with the reason, nothing is claimed or launched for it, and b3,
+    with no prerequisite, still starts in the same pass."""
+    from fr.triage import batch_dispatch, prerequisites
+
+    _landings_proven(monkeypatch)
+    lost = prerequisites.Hold("not-landed", "b1", "m on origin/main", "it is not in the clone",
+                              prerequisites.AGAIN)  # fmt: skip
+    monkeypatch.setattr(
+        batch_dispatch, "prove",
+        lambda batch, *_, **__: prerequisites.StartProof(batch.id, "feat/batch-b2", True,
+                                                         hold=lost),
+    )  # fmt: skip
+    world.issues.update({1: "closed", 2: "open", 3: "open"})
+    world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]"), _batch("b3", 3))  # fmt: skip
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code != 2, out
+    flat = " ".join(out.split())
+    assert "held: prerequisite b1 is not proven (not-landed)" in flat, out
+    assert "in flight 1 (1 unknown), merged 1, pending 1," in flat, out  # b2 is not in flight
+    assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b3"]
+    assert _events(tmp_path, "b2") == []
+
+
 def test_a_waved_batch_on_an_unwaved_merged_batch_is_not_blocked(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """rg-3: the default selection (batches with a wave) still resolves its
     dependencies over every batch."""
+    _landings_proven(monkeypatch)
     world.issues.update({1: "closed", 2: "open"})
     world.pr(101, "feat/batch-b0", [1], state="MERGED", merged_at=NOW.isoformat())
     _state(tmp_path, world, _unwaved("b0", 1, events=_dispatch_event("b0")),
@@ -2257,7 +2317,8 @@ def test_once_with_only_blocked_work_left_exits_3(
     _blocked_state(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 3, out
-    assert _lines(out, "blocked") == ["blocked b1: waits on b0 is cancelled"]
+    [line] = _lines(out, "blocked")  # R12: it names the way out, a waiver or an edit
+    assert line.startswith("blocked b1: waits on b0 is cancelled; waive it with ")
 
 
 def test_the_loop_ends_with_exit_3_naming_the_blocked_batches(

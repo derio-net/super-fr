@@ -99,6 +99,7 @@ def run_owed(repo_root: Path, state: RunState, gates: Iterable[str]) -> Owed | N
     `ValueError` when the source cannot be read: never an empty obligation."""
     import json
 
+    from fr.ops.model import digest_fields
     from fr.ops.source import run_source
     from fr.run.followup import is_debug, obligations
     from fr.run.model import workflow_schema
@@ -113,7 +114,7 @@ def run_owed(repo_root: Path, state: RunState, gates: Iterable[str]) -> Owed | N
     else:
         has_ops = any(g == "ops-pre" or g.startswith(POST_MERGE_OPS_GATE) for g in names)
         source = run_source(repo_root, state.run) if has_ops else None
-        ops = [lo.op.model_dump(mode="json") for lo in source.load().ops] if source else []
+        ops = [digest_fields(lo.op) for lo in source.load().ops] if source else []
         # json.dumps' default separators, not `digest`'s compact ones: published digests
         # already name these bytes.
         digest = content_digest(json.dumps({"gates": names, "ops": ops}, sort_keys=True))

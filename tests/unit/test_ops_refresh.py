@@ -95,3 +95,26 @@ def test_ops_that_do_not_load_on_either_side_are_refused(tmp_path: Path, side: s
     with pytest.raises(StageFailed) as exc:
         drift(ws, tip, PLAN, SPEC)
     assert exc.value.code == 2 and "cannot be read" in exc.value.why
+
+
+# ------------------------------------- the ops-pre unit compares its own ops alone (R21)
+
+
+def test_a_pre_merge_drift_reads_the_pre_merge_ops_and_no_test_plan(tmp_path: Path) -> None:
+    """spec 2026-12-batch-premerge-ops-coverage R21: an added, removed or changed pre-merge op
+    is drift for the ops-pre unit; a post-merge op and the Test Plan are not."""
+    ws = _side(tmp_path / "ws")
+    pre_changed = OPS.replace("create the thing", "create it again").replace(
+        "after merge", "after the merge"
+    )
+    tip = _side(tmp_path / "tip", ops=pre_changed, spec=SPEC_TEXT.replace("walk", "run"))
+    assert drift(ws, tip, PLAN, SPEC, phase="pre-merge") == Drift((), (), ("pre",), False)
+    post_only = OPS.replace("after merge", "after the merge")
+    tip2 = _side(tmp_path / "tip2", ops=post_only)
+    assert not drift(ws, tip2, PLAN, SPEC, phase="pre-merge").differs
+    added = OPS + "  - {id: new, summary: n, phase: pre-merge, check: proof}\n"
+    tip3 = _side(tmp_path / "tip3", ops=added)
+    assert drift(ws, tip3, PLAN, SPEC, phase="pre-merge") == Drift(("new",), (), (), False)
+    no_pre = "\n".join(line for line in OPS.splitlines() if "id: pre" not in line) + "\n"
+    tip4 = _side(tmp_path / "tip4", ops=no_pre)
+    assert drift(ws, tip4, PLAN, SPEC, phase="pre-merge") == Drift((), ("pre",), (), False)

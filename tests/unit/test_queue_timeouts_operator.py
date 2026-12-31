@@ -111,7 +111,7 @@ def test_queue_list_prints_the_hold(monkeypatch: Any, tmp_path: Path) -> None:
     path = tmp_path / "judgements.yaml"
     doc = yaml.safe_load(path.read_text("utf-8"))
     hold = timeout("a", 7, 3, head="h" * 40, held=True)
-    doc |= {"schema": 21, "queues": [{"repo": REPO, "scope": cmd._sid(), "base": "m0" * 20,
+    doc |= {"schema": 22, "queues": [{"repo": REPO, "scope": cmd._sid(), "base": "m0" * 20,
                                       "events": [hold]}]}  # fmt: skip
     path.write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
     (tmp_path / "facts.json").write_text(json.dumps({**cmd._facts(linked).to_json(), "config": {
@@ -135,7 +135,7 @@ def _state(tmp_path: Path, *records: list[dict[str, Any]]) -> Path:
 
     sid = scope_id(_scope(REPO, None))
     doc: dict[str, Any] = {
-        "schema": 21, "tiers": [{"n": 1, "title": "Now"}], "issues": {},
+        "schema": 22, "tiers": [{"n": 1, "title": "Now"}], "issues": {},
         "queues": [{"repo": repo, "scope": sid, "base": "m0" * 20, "events": events}
                    for repo, events in zip((REPO, "derio-net/other"), records, strict=False)],
     }  # fmt: skip

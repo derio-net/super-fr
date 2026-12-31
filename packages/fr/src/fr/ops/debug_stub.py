@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from fr.artifacts.clean_layout import unlinked
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import Layout, layout_for
 from fr.journal.model import JournalParseError, effective_finding_states, parse_journal, superseded
 from fr.record.model import RecordError, load_record
 from fr.run.followup import DEBUG, is_debug
@@ -67,5 +67,28 @@ def checklist(root: Path, run: str) -> list[str]:
             "tester alternative and expected result?"
             for e in fixes
         ),
+        *_uncovered_rows(root, at, state.run),
         "Preview only. Put followup in the debug record; nothing written.",
+    ]
+
+
+def _uncovered_rows(root: Path, at: Layout, run: str) -> list[str]:
+    """Spec 2026-12-batch-premerge-ops-coverage R7, R9: each row of the run's feature a
+    person walks before the merge that its declaration (when written) does not cover, with the
+    op that would walk it and the reason that would leave it out."""
+    from fr.ops.coverage import uncovered_feature_rows
+    from fr.ops.stub import walk_op_id
+    from fr.run.followup import declaration_path, parse_followup
+
+    path = declaration_path(at, run)
+    declaration = parse_followup(path.read_text()) if path.is_file() else None
+    return [
+        f"row {r.id} ({r.strategy}): its strategy does not resolve ({r.error}); correct its "
+        "`verify:` or the strategy manifest"
+        if r.error is not None
+        else f"row {r.id} ({r.strategy}): a person walks it before the merge. Name it in a "
+        f"pre-merge op's `rows:` (`{walk_op_id(r.id)}`, its commands, a real `check:`), or "
+        f"leave it out with `rows_without_op: {{{r.id}: <reason>}}` beside the fix's other "
+        "steps (a fix with no other step says `none: <reason>` instead)"
+        for r in uncovered_feature_rows(root, declaration)
     ]

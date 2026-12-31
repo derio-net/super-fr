@@ -59,6 +59,16 @@ followup:
     - {id: rollout, phase: post-merge, env: prod, action: Inspect replicas, expect: Ready}
 ```
 
+A row the fix adds or amends that a person walks before the merge (`client-live`,
+`prerelease`) needs an op that names it, `rows: [<row-id>]`, or a reason in
+`rows_without_op: {<row-id>: <reason>}` beside an op or a tester step (declare
+`schema_version: 2` for either). When the fix has no other step, `none: <reason>` leaves out
+every such row. The `debug` resolve refuses the declaration without one, and so does `deliver`;
+`fr ops stub --run <id>` lists those rows. Closing the op (the last one, when several name the
+row) records the row's walk. A
+delivered fix's unchanged ops go on its PR again with `fr ops publish --run <id>`, which
+refuses a changed declaration and names `fr run reshape <id> --reopen-debug --yes`.
+
 The reviewer checks the fix and declaration together. While that review is
 open, a fix of a finding it returned goes to `fr run fix-check`
 ([see below](#how-does-it-deliver-the-fix)), not to a new review. When the

@@ -10,6 +10,7 @@ command-layer effect it takes is read through `self.ports`
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -129,6 +130,7 @@ class WaveDriver(
         self._release_tries: dict[str, int] = {}  # repo -> passes in a row its release waited
         self._gates_unread: set[str] = set()  # their merged gated PRs were not read
         self._queue_again: set[str] = set()  # repos whose queue this pass has work to try again
+        self._hold_again: dict[str, str] = {}  # this pass's prerequisite holds -> their repos
         self._ci_unread: dict[str, str] = {}  # per pass: repo -> why `_ci` could not be read
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules
@@ -217,12 +219,16 @@ class WaveDriver(
         # (repo, PR) -> its merged head, merge commit, head branch and head repository: none
         # changes after the merge
         self._merged_prs: dict[tuple[str, int], tuple[str, str, str, str]] = {}
+        # (repo, PR) -> a prerequisite's merged answer, its landing (2026-12-batch-prerequisite-
+        # ancestry R1): read once per process, never kept while it names no merge commit
+        self._landings: dict[tuple[str, int], Mapping[str, Any]] = {}
         self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
         self._patch_ids: dict[str, PatchIdOf] = {}  # per pass: each repo's patch-id reader
         # (repo, entry key) -> the last verdict on its approval, kept for a repo a pass does not
         # read (`_tell`), and the build each queue is refused: what the pages show
         self._told = DriverVerdicts()
+        self._told.landings = self._landings  # its pages view no merged PR the pass viewed
         self._approved_now: set[tuple[str, str]] = set()  # per snapshot: `_preapprove`'s batches
         # per pass: a repo's failed fetch, re-raised by every later read (R19)
         self._fetch_failed: dict[str, GitError] = {}

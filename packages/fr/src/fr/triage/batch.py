@@ -14,6 +14,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from itertools import permutations
 from pathlib import Path
 from typing import Literal
@@ -45,6 +46,7 @@ from fr.triage.model import (
     QueueRemoveEvent,
     ReplacementEvent,
     TriageConfig,
+    Waiver,
     batch_marker,
     claim_trusted,
     parse_judgements,
@@ -447,10 +449,28 @@ def check_open_membership(batches: Sequence[Batch], facts: Facts) -> None:
 DependencyState = Literal["satisfied", "waiting", "unsatisfiable", "unknown"]
 
 UNSATISFIABLE: frozenset[BatchStage] = frozenset(
-    {"cancelled", "abandoned", "partial", "left-scope"}
+    {"cancelled", "abandoned", "partial", "left-scope", "obsolete"}
 )
-"""A dependency that can never become `merged`: withdrawn, closed unmerged, or merged
-with members still open (wave-driver §A). The dependent is blocked, never dispatched."""
+"""A dependency that can never become `merged`: withdrawn, closed unmerged, merged with
+members still open (wave-driver §A), or obsolete, which has no landing (spec
+2026-12-batch-prerequisite-ancestry R10). The dependent is blocked, never dispatched, until the
+prerequisite is waived (`Batch.waivers`) or removed from its `after`."""
+
+LANDED_STAGES: frozenset[BatchStage] = frozenset({"merged", "partial"})
+"""The stages whose PR merged, so whose `ops-post` gate an `after` on them waits for."""
+
+
+@dataclass(frozen=True)
+class Unread:
+    """A landed batch's typed obligations that could not be read (spec
+    2026-12-batch-workflow-solo §D): never met. *cause* is the failure, cleaned."""
+
+    cause: str
+
+
+Obligations = str | Unread
+"""What a landed batch's typed obligations still owe an `after` on it: "" none, the reason
+they owe, or `Unread`."""
 
 
 def check_dependencies(batches: Sequence[Batch]) -> None:
@@ -482,22 +502,25 @@ def check_dependencies(batches: Sequence[Batch]) -> None:
 
 
 def dependency_why(
-    stage: str | None, labels: Iterable[object] | None = (), lifecycle: str | None = ""
+    stage: str | None, labels: Iterable[object] | None = (), lifecycle: Obligations = ""
 ) -> str:
-    """Why a `merged` batch whose PR carries *labels* does not yet satisfy an `after` on it
-    (gates-and-queue R29e): an `ops-post` instance still held, or labels that cannot be read
-    (None), which is never met. "" when nothing holds it; *stage* other than `merged` is not
-    judged here."""
+    """Why a `merged` or `partial` batch whose PR carries *labels* does not yet satisfy an
+    `after` on it (gates-and-queue R29e): an `ops-post` instance still held, or labels that
+    cannot be read (None), which is never met. "" when nothing holds it; another *stage* is
+    not judged here. A waiver never lifts it (2026-12-batch-prerequisite-ancestry R9)."""
     from fr.gates import POST_MERGE_OPS_GATE, gate_of
     from fr.labels import gate_label, held_gates, malformed_holds
 
-    if stage != "merged":
+    if stage not in LANDED_STAGES:
         return ""
     if labels is None:
         return "its PR's labels cannot be read, so whether its ops-post gate passed is unknown"
     # spec 2026-12-batch-workflow-solo §D: typed obligations a removed label cannot erase
-    if lifecycle is None:
-        return "its PR's typed obligations cannot be read, so whether its ops passed is unknown"
+    if isinstance(lifecycle, Unread):
+        return (
+            f"its PR's typed obligations cannot be read ({lifecycle.cause}), so whether its ops "
+            "passed is unknown"
+        )
     if lifecycle:
         return lifecycle
     names = [str(n) for n in labels]
@@ -509,40 +532,77 @@ def dependency_why(
     return f"its post-merge ops are owed: {shown} not passed"
 
 
-def meets_dependency(
-    stage: str | None, *, labels: Iterable[object] | None = (), lifecycle: str | None = ""
-) -> bool:
-    """Whether a batch at *stage*, whose PR carries *labels*, satisfies an `after` on it:
-    `obsolete` (it has no work left, so nothing is left to wait for;
-    2026-11-22-triage-hardening R8), or `merged` with every `ops-post` instance passed
-    (gates-and-queue R29e): labels that cannot be read (None) are not met. The default, no
-    label, is a PR with no gate. *lifecycle* is why the PR's typed obligations still owe an
-    `ops-post` pass (`fr.verification.lifecycle.ops_dependency_why`; None: unread, not met),
-    whatever its labels say, at every environment, final or not."""
-    if stage == "obsolete":
-        return True
-    return stage == "merged" and not dependency_why(stage, labels, lifecycle)
+def last_moved(dep: Batch | None) -> datetime | None:
+    """When *dep* last changed hands: its last dispatch or cancel, None when it never did."""
+    events = lifecycle_events(dep) if dep is not None else []
+    return events[-1].at if events else None
 
 
-def dependency_state(dep_id: str, batches: Sequence[Batch], facts: Facts) -> DependencyState:
-    """What waiting on batch *dep_id* means now: stage `obsolete`, or `merged` with its
-    `ops-post` gate passed, satisfies it (`dependency_why` says why one does not)."""
+def waiver_of(
+    batch: Batch, dep_id: str, stage: str | None, moved: datetime | None = None
+) -> Waiver | None:
+    """*batch*'s waiver of prerequisite *dep_id* when it counts (2026-12-batch-prerequisite-
+    ancestry R9): given at *stage*, the stage the prerequisite is at now, and not before the
+    prerequisite last moved (*moved*, `last_moved`), so a stage left and reached again by a new
+    dispatch or cancel is not waived. An obsolete batch has no event: reopened and closed again
+    it is obsolete again, and its waiver still counts."""
+    return next(
+        (w for w in batch.waivers if w.prerequisite == dep_id and w.stage == stage
+         and (moved is None or w.at >= moved)),
+        None,
+    )  # fmt: skip
+
+
+def dependency_state_at(
+    batch: Batch,
+    dep_id: str,
+    stage: str | None,
+    *,
+    labels: Iterable[object] | None = (),
+    lifecycle: Obligations = "",
+    moved: datetime | None = None,
+) -> DependencyState:
+    """The one rule for an `after` of *batch* on *dep_id*, at *stage* (None: no such batch),
+    which last moved at *moved* (`last_moved`, for its waiver).
+
+    `merged` satisfies it once no `ops-post` instance is held (gates-and-queue R29e;
+    `dependency_why`: *labels* None is unread, *lifecycle* the typed obligations' reason, or
+    `Unread`), whether or not it is waived. Every other finished stage can never be met, unless
+    *batch* waives it at that stage; a waived `partial` still waits for its `ops-post` gate.
+    `obsolete` has no landing (R10), but meets a batch dispatched before this rule (R15).
+    Whether the landing is in the start is `fr.triage.prerequisites`'s question, not this."""
+    if stage is None:
+        return "unknown"
+    waived = waiver_of(batch, dep_id, stage, moved) is not None
+    if stage in LANDED_STAGES and (stage == "merged" or waived):
+        return "waiting" if dependency_why(stage, labels, lifecycle) else "satisfied"
+    if stage in UNSATISFIABLE:
+        if waived or (stage == "obsolete" and last_dispatch(batch) is not None):
+            return "satisfied"
+        return "unsatisfiable"
+    return "waiting"
+
+
+def dependency_state(
+    batch: Batch, dep_id: str, batches: Sequence[Batch], facts: Facts
+) -> DependencyState:
+    """`dependency_state_at`, with the prerequisite's stage and labels read from *facts*."""
     dep = next((b for b in batches if b.id == dep_id), None)
     if dep is None:
         return "unknown"
     stage = derive_batch_stage(dep, facts)
-    if meets_dependency(stage, labels=dependency_labels(dep, facts)):
-        return "satisfied"
-    return "unsatisfiable" if stage in UNSATISFIABLE else "waiting"
+    labels = dependency_labels(dep, facts) if stage in LANDED_STAGES else ()
+    return dependency_state_at(batch, dep_id, stage, labels=labels, moved=last_moved(dep))
 
 
 def merged_labels(
     batches: Iterable[Batch], stages: Mapping[str, str], facts: Facts
 ) -> dict[str, tuple[str, ...] | None]:
-    """`Snapshot.dep_labels`: each merged batch's PR labels, None where they were not read."""
+    """`Snapshot.dep_labels`: each merged or partial batch's PR labels, None where they were
+    not read."""
     out: dict[str, tuple[str, ...] | None] = {}
     for b in batches:
-        if stages.get(b.id) == "merged":
+        if stages.get(b.id) in LANDED_STAGES:
             labels = dependency_labels(b, facts)
             out[b.id] = None if labels is None else tuple(labels)
     return out
@@ -588,6 +648,18 @@ def closeout_state(batch: Batch) -> CloseoutState:
     if any(getattr(e, "archived", None) is not None for e in batch.events):
         return "archived"
     return "started"
+
+
+def wave_columns(batch: Batch, batches: list[Batch], facts: Facts | None) -> str:
+    """The `batch list` wave, dependency and close-out columns (wave-driver §A)."""
+    deps = ",".join(
+        f"{d}({dependency_state(batch, d, batches, facts)})" if facts is not None else d
+        for d in batch.after
+    )
+    closeout = closeout_state(batch)
+    wave = "-" if batch.wave is None else str(batch.wave)
+    after = f"  after {deps}" if deps else ""
+    return f"  wave {wave}{after}  close-out {closeout}{left_scope_note(batch, facts)}"
 
 
 # ------------------------------------------------------------------ writer

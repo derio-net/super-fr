@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 
 from tests.unit.clean_product import CleanProduct, clean_quiet
+from tests.unit.ops_row_support import PLAN_REL, commit, journal, planned, prompt, trust
+from tests.unit.ops_row_support import cli as fr_cli
 from tests.unit.test_solo_debug import _delivering
 
-__all__ = ["clean_quiet"]
+__all__ = ["clean_quiet", "planned", "prompt"]
 
 OPS = {
     "schema_version": 1,
@@ -262,6 +264,24 @@ def test_run_and_plan_are_one_source_each(fix) -> None:
     assert unknown.exit_code == 2 and "nope" in unknown.output
     runbook = cli("ops", "status", "--run", "r", "--runbook")
     assert runbook.exit_code == 2 and "named plan" in runbook.output
+
+
+def test_a_run_and_a_plan_that_is_not_its_own_are_refused(planned: Path) -> None:
+    """l-tests-r8: neither source is taken over the other, so nothing is recorded on either."""
+    import shutil
+
+    from fr.cli import app
+
+    other = f"{PLAN_REL}-other"
+    shutil.copytree(planned / PLAN_REL, planned / other)
+    commit(planned, "another plan")
+    trust(planned)
+    args = ["ops", "prove", "walk-live", "--run", "r1", "--note", "x", "--plan"]
+    refused = fr_cli.invoke(app, [*args, other])
+    assert refused.exit_code == 2, refused.output
+    assert f"--run r1 and --plan {other} name two sources" in refused.output
+    assert "op walk-live" not in journal(planned)
+    assert fr_cli.invoke(app, [*args, PLAN_REL]).exit_code == 0  # its own plan is one source
 
 
 def test_after_merge_debug_records_have_their_own_part() -> None:

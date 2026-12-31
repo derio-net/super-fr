@@ -201,6 +201,7 @@ def test_the_drivers_restart_spares_a_release_refused_repos_old_sessions(
         ),
         _try_runner=lambda name: runner,
         _report_once=lambda key, line: pytest.fail(line),
+        _kept_sessions=lambda snap: [],  # no branch here has a record of landings (R15)
     )
     facts = SimpleNamespace(release_refusals=lambda: {REPO: "retired queue.release: workflow"})
     WaveDriver._restart_sessions(driver, facts, snap)  # type: ignore[arg-type]

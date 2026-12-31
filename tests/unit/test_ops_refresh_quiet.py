@@ -666,3 +666,176 @@ def test_what_a_commit_holds_never_stops_the_move(moved: tuple, case: str) -> No
     names = {p.name for p in tree.path.iterdir()}
     assert (tree.path / "lnk" / "a").is_file() if case == "link" else "Low.txt" in names
     assert (tree.path / "real" / "a").read_text() == "a\n"
+
+
+# ---------------- the ops-pre unit's refresh (spec 2026-12-batch-premerge-ops-coverage R21)
+
+
+def _changed_pre_op(seed: Path) -> str:
+    sha = _commit(
+        seed,
+        {f"{FEATURE}/plans/p/ops.yaml": OPS.replace("create the thing", "create it again")},
+    )
+    _push(seed)
+    return sha
+
+
+def test_a_pre_merge_op_changed_after_stage_1_asks_reopens_and_goes_back_to_stage_1(
+    quiet: tuple,  # type: ignore[type-arg]
+) -> None:
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    tip = _changed_pre_op(seed)
+    with pytest.raises(Restart, match="back to stage 1"):
+        refresh_pre(gate, tree)
+    (asked,) = gate.prompt.asked  # type: ignore[attr-defined]
+    assert "changed: pre" in asked
+    assert gate.state.reopened()[0] == frozenset({"pre"})
+    assert 1 not in gate.state.stages() and gate.state.artifact_seen() == tip
+    assert gate.state.artifact_pin() == pin
+
+
+def test_the_stages_unpushed_records_are_sent_with_the_update(quiet: tuple) -> None:  # type: ignore[type-arg]
+    """Stage 1 and `fr ops prove` commit their records and leave them unpushed, so an op changed
+    elsewhere finds the checkout and origin apart: the records are replayed over the change."""
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    git(checkout, "config", "user.name", "t")
+    git(checkout, "config", "user.email", "t@example.invalid")
+    record = f"{FEATURE}/plans/p/journal.md"
+    _commit(checkout, {record: "# p\n"}, "chore(ops): p op-pre-1")
+    tip = _changed_pre_op(seed)
+    with pytest.raises(Restart, match="back to stage 1"):
+        refresh_pre(gate, tree)
+    head = git(checkout, "rev-parse", "HEAD").strip()
+    assert (checkout / record).exists() and head == gate.state.artifact_seen()
+    assert git(checkout, "rev-parse", "HEAD~1").strip() == tip
+    assert git(seed, "ls-remote", "origin", "refs/heads/fr").split()[0] == head
+    assert len(gate.prompt.asked) == 1  # type: ignore[attr-defined]
+
+
+def test_a_post_merge_op_that_moved_is_no_drift_for_the_ops_pre_unit(quiet: tuple) -> None:  # type: ignore[type-arg]
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    _changed_op(seed)  # `post` only
+    refresh_pre(gate, tree)
+    assert gate.prompt.asked == [] and 1 in gate.state.stages()  # type: ignore[attr-defined]
+
+
+def test_declining_the_ops_pre_refresh_stops_it(quiet: tuple) -> None:  # type: ignore[type-arg]
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.state.mark(1, head="a" * 40)
+    _changed_pre_op(seed)
+    gate.prompt = FakePrompt(confirms=[False])
+    with pytest.raises(StageFailed, match="declined"):
+        refresh_pre(gate, tree)
+    assert 1 in gate.state.stages() and gate.state.reopened()[0] == frozenset()
+
+
+def test_nothing_changed_says_nothing_to_the_ops_pre_unit(quiet: tuple) -> None:  # type: ignore[type-arg]
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    said: list[str] = []
+    gate.say = said.append
+    refresh_pre(gate, tree)
+    assert said == [] and gate.prompt.asked == []  # type: ignore[attr-defined]
+
+
+def test_under_repo_the_ops_pre_refresh_compares_nothing(ops_root: Path) -> None:  # noqa: F811
+    from fr.ops.refresh import refresh_pre
+
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    refresh_pre(gate, tree)
+    assert host.calls == [] and gate.prompt.asked == []  # type: ignore[attr-defined]
+
+
+def test_a_planless_runs_ops_pre_refresh_reads_no_plan(quiet: tuple) -> None:  # type: ignore[type-arg]
+    """p2-r1: a debug run's ops are its pinned declaration; the artifact branch moving says
+    nothing to its ops-pre unit."""
+    from fr.ops.refresh import refresh_pre
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.target = dataclasses.replace(gate.target, plan_rel=None, debug_journal="bug")
+    gate.state.mark(1, head="a" * 40)
+    _changed_pre_op(seed)
+    refresh_pre(gate, tree)
+    assert gate.prompt.asked == [] and 1 in gate.state.stages()  # type: ignore[attr-defined]
+
+
+def test_the_ops_pre_unit_goes_back_to_stage_1_and_passes(
+    quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """p2-r14: through `run(gate, "ops-pre")`: the artifact branch moved a pre-merge op after
+    stage 1, the unit asks, reopens it, runs stage 1 again and passes; a second move after
+    the op was closed again asks again and does not hold the new record as before it."""
+    from fr.ops.gate import run
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.host.live.update(pre="DONE", mut="DONE")  # type: ignore[attr-defined]
+    # stage 1's ops and its evidence commit are `test_ops_gate`'s; here it closes them and
+    # records itself as `finish` does
+    monkeypatch.setattr(gate_mod, "apply_phase", lambda g, phase: None)
+    monkeypatch.setattr(
+        gate, "finish", lambda t, n, body, head=None, done=True: gate.state.mark(n, head=head)
+    )
+    gate.state.mark(1, head="a" * 40)
+    _changed_pre_op(seed)
+    gate.prompt = FakePrompt()  # every question confirmed
+    first = run(gate, "ops-pre")
+    assert any("changed: pre" in q for q in gate.prompt.asked), gate.prompt.asked  # type: ignore[attr-defined]
+    assert 1 in first.ran, first
+    assert gate.state.reopened()[0] == frozenset()  # stage 1 closed it again
+    sha = _commit(
+        seed,
+        {f"{FEATURE}/plans/p/ops.yaml": OPS.replace("create the thing", "create it a third time")},
+    )
+    _push(seed)
+    gate.prompt = FakePrompt()
+    second = run(gate, "ops-pre")
+    assert gate.state.artifact_seen() == sha and 1 in second.ran, second
+
+
+def test_the_ops_pre_unit_stops_after_its_restart_limit(
+    quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """p2-r14 with real drift: each time the operator confirms an update, another push changes
+    the pre-merge op again, so every pass restarts until the limit stops it."""
+    from fr.ops.gate import run
+
+    gate, tree, seed, checkout, pin = quiet
+    gate.host.live.update(pre="DONE", mut="DONE")  # type: ignore[attr-defined]
+    monkeypatch.setattr(gate_mod, "apply_phase", lambda g, phase: None)
+    monkeypatch.setattr(
+        gate, "finish", lambda t, n, body, head=None, done=True: gate.state.mark(n, head=head)
+    )
+    gate.state.mark(1, head="a" * 40)
+    pushed = [0]
+
+    class Moving(FakePrompt):
+        def confirm(self, text: str) -> bool:
+            self.asked.append(text)
+            if "changed: pre" in text:  # another feature moves it while this is read
+                pushed[0] += 1
+                _commit(seed, {f"{FEATURE}/plans/p/ops.yaml": OPS.replace(
+                    "create the thing", f"create it {pushed[0]} times")})  # fmt: skip
+                _push(seed)
+            return True
+
+    _changed_pre_op(seed)
+    gate.prompt = Moving()
+    result = run(gate, "ops-pre")
+    assert result.failed == 2 and "again" in result.why, result
+    assert pushed[0] == gate_mod.MAX_RESTARTS + 1

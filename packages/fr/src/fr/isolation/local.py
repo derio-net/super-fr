@@ -22,6 +22,7 @@ from fr.artifacts.layout import layout_over
 from fr.artifacts.paths import KIND_DIRS
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.isolation import preserve as _preserve
+from fr.isolation import requires
 from fr.isolation.acts_for import artifact_checkout_path, mount_args, mount_source
 from fr.isolation.branchrefs import (
     RemoteView,
@@ -30,6 +31,7 @@ from fr.isolation.branchrefs import (
     _short,
     _why,
     classify_branch,
+    cold_start_base,
     confirm_checkout,
     current_default,
     fetch_placement,
@@ -1258,8 +1260,14 @@ class LocalWorktreeDevcontainerTarget:
         self, worktree: Path, branch: str, base: str | None = None, no_fetch: bool = False
     ) -> str | None:
         """Provision `worktree` on `branch`; the commit a NEW branch was cut
-        from, or None when the branch or worktree already existed (gh#768)."""
+        from, or None when the branch or worktree already existed (gh#768).
+        Every start is checked against the landings recorded for `branch` first."""
+        landings = requires.required(self.repo_root, branch, run=self.run)
         if worktree.exists():
+            if landings:
+                head = requires.head_of(worktree, run=self.run)
+                where = f"its workspace {worktree}"
+                self._require(branch, landings, head, where, "workspace", checkout=worktree)
             self._ensure_validator_wrapper_in_worktree(worktree)
             return None  # already provisioned — up() is idempotent on the worktree
         # Classify <B> against origin/<B> (#438, spec §3.E). The probe runs
@@ -1279,13 +1287,21 @@ class LocalWorktreeDevcontainerTarget:
         # stderr, always: `--print-path` and `fr run start` own stdout (§3.C).
         for line in decision.lines:
             print(line, file=sys.stderr)
-        track = False
+        track = new_branch = False
         start_sha: str | None = None
+        # The driver's start, read only for a branch with a record (p1-r7)
+        fr_start = requires.fr_start(self.repo_root, branch, run=self.run) if landings else None
         if decision.action == "local":
             checkout = branch
             argv = ["git", "worktree", "add", str(worktree), branch]
+            self._require(branch, landings, local_sha or branch, f"local branch {branch}", "local")
+            # The driver's new branch, still at its recorded start (spec R7): a new one
+            new_branch = fr_start is not None and local_sha == fr_start
+            start_sha = local_sha if new_branch else None
         elif decision.action == "remote":
             checkout = f"origin/{branch}"
+            if landings:
+                self._require(branch, landings, self._rev(checkout) or checkout, checkout, "remote")
             # --no-track + explicit upstream config: git's --track refuses a
             # remote-tracking ref no fetch refspec maps (a --single-branch or
             # narrow-refspec clone — exactly where pods and CI live).
@@ -1295,11 +1311,24 @@ class LocalWorktreeDevcontainerTarget:
             # Genuine cold-start: a brand-new branch. Default to freshly-fetched
             # origin/<default> instead of the base repo's current HEAD (#322).
             # An unknown probe already failed to reach origin: no second fetch.
-            start_point, log_line = self._cold_start_base(
-                branch, base, no_fetch, origin_reachable=remote.state != "unknown"
+            cold = cold_start_base(
+                branch,
+                base,
+                no_fetch,
+                origin_reachable=remote.state != "unknown",
+                has_origin=self._has_origin_remote,
+                fetch=self._fetch_origin,
+                default_branch=self._resolve_default_branch,
+                ref_exists=self._ref_exists,
             )
+            if landings and cold.fallback is not None:
+                raise requires.local_head_refusal(
+                    self.repo_root, branch, landings, cold.fallback, self.run
+                )
+            start_point, log_line = cold.start_point, cold.line
             checkout = start_point or "HEAD"
             sha = start_sha = self._rev(checkout)
+            self._require(branch, landings, sha or checkout, checkout, "new", base=base)
             print(f"{log_line} ({_short(sha)})" if sha else log_line, file=sys.stderr)
             argv = ["git", "worktree", "add", str(worktree), "-b", branch]
             if start_point is not None:
@@ -1313,6 +1342,10 @@ class LocalWorktreeDevcontainerTarget:
                 raise IsolationError(f"git worktree add failed: {result.stderr}{advice}")
         if track:
             self._set_upstream(branch)
+        # Its first worktree makes the branch its own: a later down and up restores (p1-r6)
+        why = requires.forget_start(self.repo_root, branch, run=self.run) if fr_start else None
+        if why is not None:
+            print(f"WARNING: could not drop branch.{branch}.fr-start ({why})", file=sys.stderr)
         # #575 (spec §3.D.4): only a worktree this call CREATED gets the
         # branch's preserved records back — a reuse returned above. A restore
         # problem never fails the `up`: the worktree is already correct.
@@ -1324,7 +1357,7 @@ class LocalWorktreeDevcontainerTarget:
                 branch,
                 worktree,
                 self.run,
-                new_branch=decision.action not in ("local", "remote"),
+                new_branch=new_branch or decision.action not in ("local", "remote"),
             )
         except Exception as e:
             print(
@@ -1333,6 +1366,19 @@ class LocalWorktreeDevcontainerTarget:
                 file=sys.stderr,
             )
         return start_sha
+
+    def _require(
+        self,
+        branch: str,
+        landings: tuple[requires.Landing, ...],
+        commit: str,
+        where: str,
+        kind: requires.StartKind,
+        **kw: Any,
+    ) -> None:
+        """`requires.check` on this lifecycle's clone and runner."""
+        root, run = self.repo_root, self.run
+        requires.check(root, branch, commit, where, landings, kind=kind, run=run, **kw)
 
     def _set_upstream(self, branch: str) -> None:
         """branch.<B>.{remote,merge} — what --track would have written. A
@@ -1500,52 +1546,7 @@ class LocalWorktreeDevcontainerTarget:
         """Retire the marker on `down` (idempotent — absent is fine)."""
         (worktree / ".fr-isolation").unlink(missing_ok=True)
 
-    # ----- cold-start base resolution (#322) -----
-
-    def _cold_start_base(
-        self, branch: str, base: str | None, no_fetch: bool, origin_reachable: bool = True
-    ) -> tuple[str | None, str]:
-        """Resolve the start-point for a NEW branch per the spec matrix.
-
-        Returns (start_point, log_line). start_point is the ref to append after
-        `-b <branch>`, or None meaning "append nothing" — git then defaults to
-        the current HEAD (byte-identical to the legacy behaviour). The log_line
-        is printed by the caller, to stderr (every line `up` prints does).
-        """
-        # Operator named an explicit start-point — use it verbatim, no fetch, no
-        # default-branch resolution. `--base HEAD` is the documented opt-in to the
-        # old "fork from current checkout" behaviour (stacking / current-branch).
-        if base is not None:
-            if base == "HEAD":
-                return None, f"isolation: basing new branch {branch} on HEAD (--base)"
-            return base, f"isolation: basing new branch {branch} on {base} (--base)"
-
-        if no_fetch:
-            default = self._resolve_default_branch()
-            ref = f"origin/{default}"
-            if self._ref_exists(ref):
-                return ref, f"isolation: basing new branch {branch} on {ref} (local, --no-fetch)"
-            return None, (
-                f"WARNING: --no-fetch but no local {ref} tracking ref — "
-                f"basing {branch} on local HEAD"
-            )
-
-        if not self._has_origin_remote():
-            return None, f"WARNING: no origin remote — basing {branch} on local HEAD"
-
-        if not origin_reachable:
-            # The <B> probe just failed to reach origin; a second, full fetch
-            # would only repeat that wait (#438 review).
-            return None, f"WARNING: origin unreachable — basing {branch} on local HEAD"
-
-        if not self._fetch_origin():
-            return None, f"WARNING: git fetch origin failed — basing {branch} on local HEAD"
-
-        default = self._resolve_default_branch()
-        ref = f"origin/{default}"
-        if self._ref_exists(ref):
-            return ref, f"isolation: basing new branch {branch} on {ref} (fetched)"
-        return None, f"WARNING: {ref} not found after fetch — basing {branch} on local HEAD"
+    # ----- cold-start base resolution (#322): the decision is branchrefs.cold_start_base -----
 
     def _has_origin_remote(self) -> bool:
         result = self.run(["git", "remote"], cwd=self.repo_root)

@@ -254,6 +254,39 @@ class FakeTree:
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
 
+    def show_bytes(self, ref: str, path: str) -> bytes | None:
+        text = self.show(ref, path)
+        return None if text is None else text.encode()
+
+    def here(self, shas: Sequence[str]) -> bool:
+        return True
+
+    def made_on(self, branch: str) -> Any:
+        """Everything but what the PR head carries was made here: `test_ops_forged_records`
+        has the records nobody made."""
+        from fr.acceptance.walks import fragment_walks
+        from fr.journal.model import parse_journal
+        from fr.ops.own_records import entry_digest, walk_digest
+
+        carried = {entry_digest(e) for path, text in self.head_files.items()
+                   if path.endswith(".md") and "/journals/" in path
+                   for e in parse_journal(text)}  # fmt: skip
+        fragments = [(p, t) for p, t in self.head_files.items() if "/acceptance/" in p]
+        carried |= {walk_digest(rid, w) for rid, walks in fragment_walks(fragments).items()
+                    for w in walks}  # fmt: skip
+
+        class Made:
+            def __contains__(self, digest: object) -> bool:
+                return digest not in carried
+
+        return Made()
+
+    def follows(self, head: str, earlier: Sequence[str]) -> bool:
+        return True  # `test_ops_moved_head` rewrites a PR's branch, with real git
+
+    def holds(self, head: str, earlier: Sequence[str]) -> bool:
+        return self.head_sha == head
+
     def in_default(self, sha: str, default: str) -> bool:
         return sha in self.default_contains
 
@@ -364,6 +397,9 @@ class FakeHost:
     def clean_succession(self, verified: str, head: str) -> bool:
         self.calls.append((["clean-succession", verified, head], False))
         return head in self.successors.get(verified, ())
+
+    def proof_covers(self, proved: str, head: str, at: Path) -> bool:
+        return head in self.successors.get(proved, ())
 
     def fetch(self, ref: str, *, strict: bool = False) -> None:
         self.calls.append((["fetch", ref], False))
@@ -534,9 +570,9 @@ class FakeForge:
         """No `.fr/settings.yaml`: `forge.comments` is on (only-operator-approves R7)."""
         raise FileNotFoundError(f"HTTP 404: Not Found: {repo}:{path}")
 
-    def passed_at(self, head: str) -> None:
+    def passed_at(self, head: str, run: str | None = None, digest: str | None = None) -> None:
         """The pre-merge unit's pass as stage 2 leaves it: the label added by fr's login and
-        the marker naming *head*."""
+        the marker naming *head*, bound to a schema-2 *run* and its obligations *digest*."""
         from fr.triage.approval import release_marker
 
         self.pr["labels"] = [*self.pr["labels"], "gate:ops-pre-passed"]
@@ -545,7 +581,7 @@ class FakeForge:
                                "created_at": "2026-11-28T00:00:00Z"})  # fmt: skip
         self.comments.append({"association": "OWNER", "author": "operator",
                               "id": len(self.comments) + 1,
-                              "body": release_marker(head, "ab12cd")})  # fmt: skip
+                              "body": release_marker(head, "ab12cd", run, digest)})  # fmt: skip
 
     def land(self) -> None:
         """What the merge queue does between two runs of the stage."""
@@ -602,7 +638,7 @@ def _gate(
     target = GateTarget(run=_state(), repo=REPO, pr=5, plan_rel=PLAN, profile="ops",
                         primary=PRIMARY)  # fmt: skip
     if up:  # a workspace stage 1 cut from the verified head (p4-r5)
-        _host(ops_root).set_cut(HEAD)
+        _host(ops_root).set_cut(_host(ops_root).head() or HEAD)
     gate = Gate(target, host, forge, prompt, said.append, _host(ops_root), auto_remote())
     return gate, host, tree, forge, prompt, said
 
@@ -1256,8 +1292,9 @@ def test_the_merge_and_the_rebase_carry_the_recorded_head(ops_root: Path) -> Non
 
 
 def test_a_reused_workspace_not_cut_from_the_live_head_is_refused(ops_root: Path) -> None:
-    """p4-r5: a workspace cut from any other commit (a descendant included) is refused."""
+    """p4-r5: a workspace cut from any other commit, which does not hold the head, is refused."""
     gate, host, tree, forge, *_ = _gate(ops_root, up=True)
+    tree.head_sha = "b" * 40
     _host(ops_root).set_cut("b" * 40)
     result = run(gate)
     assert result.failed == 1 and "fr isolation down" in result.why
@@ -1267,6 +1304,7 @@ def test_a_reused_workspace_not_cut_from_the_live_head_is_refused(ops_root: Path
 
 def test_a_reused_workspace_with_no_recorded_cut_is_refused(ops_root: Path) -> None:
     gate, host, tree, forge, *_ = _gate(ops_root, up=True)
+    tree.head_sha = "b" * 40
     path = ops_root.parent / "gate-state" / "run-1.json"
     path.unlink()
     result = run(gate)
@@ -1889,6 +1927,17 @@ def test_the_host_state_keeps_reopened_ops_and_the_entries_before_them(ops_root:
     assert state.reopened() == (frozenset({"post", "new"}), frozenset({"e1", "e2"}))
     state.clear_reopened()
     assert state.reopened() == (frozenset(), frozenset())
+
+
+def test_the_heads_asked_for_are_kept_until_a_cut_is_recorded(ops_root: Path) -> None:
+    state = _host(ops_root)
+    state.set_cut(HEAD)
+    assert state.asked() == []  # a file written before the key
+    for sha in (TIP, "b" * 40, TIP):
+        state.add_asked(sha)
+    assert state.asked() == [TIP, "b" * 40] and state.cut() == HEAD
+    state.set_cut(TIP)
+    assert state.asked() == [] and state.cut() == TIP
 
 
 def test_forget_drops_the_stages_from_n_and_keeps_the_rest(ops_root: Path) -> None:
@@ -2780,7 +2829,7 @@ def test_l_security_r3_a_head_carried_op_closure_holds_stage_6(ops_root: Path) -
     with pytest.raises(gate_mod.StageFailed) as failed:
         gate_mod.stage_6(gate)
 
-    assert "op pre [pre-merge]: closed only by evidence the PR head carries" in failed.value.why
+    assert "op pre [pre-merge]: closed only by evidence that does not count" in failed.value.why
     assert not _gate_passes(tree)
 
 

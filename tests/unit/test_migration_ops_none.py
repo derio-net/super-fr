@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fr.artifacts import MIGRATIONS, run_migrations
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
+from fr.artifacts.registry import PRE_FRAMEWORK_VERSION, artifact_kind
 
 V1 = (
     "schema_version: 1\n"
@@ -29,16 +29,18 @@ def _repo(tmp_path: Path, text: str) -> Path:
 
 
 def test_the_ops_chain_starts_with_the_hop_to_two() -> None:
-    # 2 -> 3 is the tester-gate-walker hop (`tests/unit/test_migration_ops_env.py`).
+    # 2 -> 3 is the tester-gate-walker hop (`tests/unit/test_migration_ops_env.py`), 3 -> 4 the
+    # rows hop (`tests/unit/test_migration_ops_rows.py`).
     chain = MIGRATIONS.chain("ops", PRE_FRAMEWORK_VERSION)
-    assert [s.to_version for s in chain] == [2, 3]
+    assert chain[0].to_version == 2
 
 
 def test_a_v1_ops_yaml_migrates_stamp_only(tmp_path: Path) -> None:
     path = _repo(tmp_path, V1)
     report = run_migrations(path.parents[4], dry_run=False)
     assert report.ok, report.failed
-    assert path.read_text() == V1.replace("schema_version: 1", "schema_version: 3", 1)
+    current = artifact_kind("ops").current_version
+    assert path.read_text() == V1.replace("schema_version: 1", f"schema_version: {current}", 1)
 
 
 def test_a_v1_file_carrying_none_is_refused_byte_identical(tmp_path: Path) -> None:

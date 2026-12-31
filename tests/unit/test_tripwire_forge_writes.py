@@ -114,6 +114,8 @@ GATED: dict[str, str] = {
         "ledger_block(primary, comments): forge.comments off refuses with the marker to post",
     "fr/src/fr/ops/gate.py::add_queue_label":
         "ledger_block(primary, labels): forge.labels off refuses with the label to add by hand",
+    "fr/src/fr/ops/publish.py::_write":
+        "only caller publish: _checked_run's ledger_block(labels) refuses before anything is read",
     "fr/src/fr/triage/claim_writes.py::_add_label":
         "reached only from claim/refresh, after _gate (quiet_block: labels, comments)",
     "fr/src/fr/triage/claim_writes.py::_remove_label":
@@ -128,8 +130,8 @@ GATED: dict[str, str] = {
     # -- the PR gate ledger (forge.labels / forge.comments only) ---------------------------
     "fr/src/fr/verification/labels.py::sync_exit_labels": "ledger_block(labels)",
     "fr/src/fr/verification/labels.py::publish_obligations":
-        "only caller sync_exit_labels (ledger_block labels); ledger_block(comments) refuses "
-        "while something is owed or an earlier marker must be replaced "
+        "callers sync_exit_labels and ops publish (ledger_block labels); ledger_block(comments) "
+        "refuses while something is owed or an earlier marker must be replaced "
         "(spec 2026-12-batch-workflow-solo §D)",
     "fr/src/fr/verification/labels.py::pass_gate":
         "callers: gate_cmd._forge_policy (ledger_block labels refuses, comments decides "

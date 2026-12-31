@@ -238,6 +238,7 @@ def _stub_repo(tmp_path: Path, monkeypatch, *, ops: str | None = None, spec: boo
     monkeypatch.setattr(
         "fr.verification.exit.exit_for_spec", lambda *a, **k: SimpleNamespace(gates={"ops-post"})
     )
+    monkeypatch.setattr("fr.ops.coverage.plan_shape_default", lambda plan: None)  # no shape
     monkeypatch.chdir(root)
     return root
 

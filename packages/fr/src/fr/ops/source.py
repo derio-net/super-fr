@@ -73,17 +73,17 @@ class OpsSource:
     def check(self) -> None:
         """Raise `SourceError` unless the declaration on disk, and the text this source holds,
         are the one the run pinned."""
-        from fr.run.ticket_inputs import content_digest
+        from fr.run.followup import followup_digest
 
         if self.carrier is None:
             return
-        if self.declaration is None or content_digest(self.declaration) != self.digest:
+        if self.declaration is None or followup_digest(self.declaration) != self.digest:
             raise SourceError(f"{self.key}: the declaration held is not the pinned one")
         try:
             text = self.carrier.read_text()
         except OSError as exc:
             raise SourceError(f"{self.key}: the declaration cannot be read: {exc}") from exc
-        if content_digest(text) != self.digest:
+        if followup_digest(text) != self.digest:
             raise SourceError(
                 f"run {self.run.run if self.run else '?'}: the followup changed since the run "
                 "pinned it; review it again (fr run reshape --reopen-debug), nothing ran"
@@ -97,12 +97,15 @@ class OpsSource:
         """The artifact files a trust tree adds beside HEAD (R16): the plan directory under
         quiet and stealth, the declaration of a run source wherever it is kept."""
         from fr.ops import trust
+        from fr.run.followup import pinned_text
 
         if self.plan_dir is not None:
             return trust.artifact_tree(self.root, self.plan_dir)
         assert self.carrier is not None and self.declaration is not None
         self.check()
-        out = {f"{trust.ARTIFACT_PREFIX}followup": trust._blob(self.declaration.encode())}
+        # As pinned: the followup's stamp-only hop asks for no new grant.
+        pinned = pinned_text(self.declaration).encode()
+        out = {f"{trust.ARTIFACT_PREFIX}followup": trust._blob(pinned)}
         if trust._placement(self.root) is not None:
             config = trust._ops_config(self.root)
             if config is not None:

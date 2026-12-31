@@ -54,6 +54,10 @@ class GitError(TriageError):
         self.output = message if output is None else output
 
 
+class HandMergeError(GitError):
+    """A replay would drop what a merge commit changes itself; the message prints the way out."""
+
+
 class NotAClone(GitError):  # noqa: N818 - reads as the state it names
     """The directory is in no git clone: git said "not a git repository", the one toplevel
     failure that is no refusal (a clone git cannot read is a plain `GitError`)."""
@@ -975,6 +979,11 @@ class Checkout:
         """A local branch *branch* exists."""
         return git_ok(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], self.path)
 
+    def make_branch(self, branch: str, commit: str) -> None:
+        """Make local *branch* at *commit*, tracking nothing; a branch of that name that
+        appeared meanwhile makes it fail, never move (2026-12-batch-prerequisite-ancestry R2)."""
+        git(["branch", "--no-track", branch, commit], self.path)
+
     def worktree_of(self, branch: str) -> Path | None:
         """The worktree *branch* is checked out in (`git worktree list`), or None."""
         out = git(["worktree", "list", "--porcelain"], self.path)
@@ -1179,6 +1188,39 @@ class Checkout:
             else:
                 return False
         return True
+
+    def proof_covers(self, proved: str, head: str) -> bool:
+        """Whether an open PR's *head* still is the build that was proven at *proved* (spec
+        2026-12-batch-premerge-ops-coverage R15), judged along the first-parent chain from
+        *head* back to *proved*: every merge is a clean one of the default branch
+        (`clean_succession`), and between two merges the code tree (`fr.run.code_tree`, fr's own
+        files left out) ends as it began, so commits of fr's files and a change with its revert
+        count for nothing. Equal code trees across a merge say too little: the merge may have
+        dropped the default branch's side. False when the chain does not reach *proved*. Raises
+        `GitError` or `GitUnavailableError` when git cannot tell."""
+        from fr.run.code_tree import code_tree
+
+        chain = git(
+            ["rev-list", "--first-parent", "--parents", "--topo-order", "--reverse",
+             "--end-of-options", f"{proved}..{head}"],
+            self.path,
+        ).splitlines()  # fmt: skip
+        if not chain:
+            found = ["rev-parse", "--verify", "--end-of-options", f"{head}^{{commit}}"]
+            return git(found, self.path).strip() == proved
+        if chain[0].split()[1:2] != [proved]:
+            return False
+        start = proved  # where the stretch without a merge begins
+        for line in chain:
+            commit, *parents = line.split()
+            if len(parents) < 2:
+                continue
+            if code_tree(self.path, start) != code_tree(self.path, parents[0]):
+                return False
+            if not self.clean_succession(parents[0], commit, base=self.default_ref):
+                return False
+            start = commit
+        return code_tree(self.path, start) == code_tree(self.path, head)
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         """Whether the review of the code *tree* at *reviewed* covers *head*: the code is
@@ -1816,11 +1858,7 @@ class Worktree:
             return git(["rev-parse", "--verify", "--end-of-options", spec], self.path).strip()
 
         base, cut = commit(new_base), commit(upstream)
-        bound = git(
-            ["-c", "user.name=fr", "-c", "user.email=fr@example.invalid", "commit-tree",
-             "-p", cut, "-p", base, "-m", "fr: the bound of a replay", f"{base}^{{tree}}"],
-            self.path,
-        ).strip()  # fmt: skip
+        bound = self.replay_bound(base, [cut])
         self._refuse_hand_merges(bound, base)
         argv = ["rebase", "--reapply-cherry-picks", "--no-rebase-merges", f"--onto={base}",
                 "--end-of-options", bound]  # fmt: skip
@@ -1828,6 +1866,17 @@ class Worktree:
             return
         git_ok(["rebase", "--abort"], self.path)
         raise GitError(f"`git rebase --onto {new_base} {upstream}` failed in {self.path}")
+
+    def replay_bound(self, new_base: str, upstreams: Sequence[str]) -> str:
+        """A commit whose history is that of *new_base* and of every one of *upstreams*, with
+        *new_base*'s files: the one bound `git rebase` takes for a replay onto *new_base* of
+        what none of them holds."""
+        parents = [a for sha in (*upstreams, new_base) for a in ("-p", sha)]
+        return git(
+            ["-c", "user.name=fr", "-c", "user.email=fr@example.invalid", "commit-tree",
+             *parents, "-m", "fr: the bound of a replay", f"{new_base}^{{tree}}"],
+            self.path,
+        ).strip()  # fmt: skip
 
     def _refuse_hand_merges(self, bound: str, base: str) -> None:
         """Refuse a merge commit in `bound..HEAD` whose files differ from what git merges by
@@ -1857,7 +1906,7 @@ class Worktree:
                     what += f" and {len(own) - 5} more"
                 what += " beyond what the merge itself brings in"
             at = f"git -C {shlex.quote(str(self.path))}"
-            raise GitError(
+            raise HandMergeError(
                 f"merge commit {merge[:12]} {what}, and the replay drops merge commits, so its "
                 "own changes would be lost. Make the branch's evidence one ordinary commit "
                 "(commit any other change first; resolve and commit a conflict in the merge "
