@@ -40,6 +40,13 @@ cat > "$world/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
   "api repos/example-org/widgets/actions/caches?key=suite-timings-v1-&ref=refs/heads/main&per_page=1") ;;
+  "api repos/example-org/widgets/actions/caches?key=suite-timings-v1-"*"&ref=refs/heads/main&per_page=100")
+    # the listing after a save: every entry whose key starts with the one asked for
+    key="${2#*key=}"; key="${key%%&*}"
+    found="$(find "$PLAYED_CACHE" -name "*-$key*" -type f | sed 's|.*/[0-9][0-9][0-9][0-9]-||')"
+    printf '{"total_count":%s,"actions_caches":[%s]}\n' "$(grep -c . <<< "$found" || true)" \
+      "$(grep . <<< "$found" | sed 's/.*/{"ref":"refs\/heads\/main","key":"&"}/' | paste -sd, -)"
+    exit 0 ;;
   *) echo "stub gh: unexpected call: $*" >&2; exit 2 ;;
 esac
 if [ "${GH_FAILS:-}" = 1 ]; then
@@ -87,13 +94,15 @@ RUN_ID_EXPR='${{ env.TIMINGS_RUN }}'
 run_step() { local cmd; cmd="$(step "$1" "$2" run)"; bash -e -c "$cmd"; }
 # A fresh runner: a checkout with none of the files an earlier job left.
 fresh_runner() {
-  rm -rf shards collected sealed timings incoming plan shard-durations.json cache-listing.json
+  rm -rf shards collected sealed timings incoming plan shard-durations.json cache-listing.json \
+    saved-listing.json
 }
 
 # The cache: an entry per key, in the order saved. Restore takes the newest whose key starts
 # with the step's restore-keys and sets MATCHED to its key; a save never overwrites a key.
 # With CACHE_FAULT=1 the restore fails as the pinned action swallows it: it logs the error,
-# restores nothing, matches no key and ends in success.
+# restores nothing, matches no key and ends in success. With SAVE_FAILS=1 the save does too:
+# nothing is saved, and the step ends in success.
 cache_restore() {
   local path prefix entry
   MATCHED=""
@@ -111,6 +120,7 @@ cache_save() {
   path="$(step "$1" "$2" with.path)"
   # shellcheck disable=SC2016  # the expression ci.yml holds, literally
   [ "$(step "$1" "$2" with.key)" = '${{ steps.accept.outputs.key }}' ] || fail "$1 saves under another key"
+  [ "${SAVE_FAILS:-}" = 1 ] && return 0
   find "$cache" -name "*-$key" | grep -q . && return 0
   n="$(find "$cache" -type f | wc -l | tr -d ' ')"
   cp "$path" "$cache/$(printf '%04d' "$n")-$key"
@@ -193,6 +203,14 @@ store_timings() {
   STORE_KEY="$(sed -n 's/^key=//p' "$out")"
   expect_if "$SAVE_IF" store-timings 'Store them for the next plans'
   if [ -n "$STORE_KEY" ]; then cache_save store-timings 'Store them for the next plans' "$STORE_KEY"; fi
+  local said="Say whether they were stored"
+  expect_if "$SAVE_IF" store-timings "$said"
+  SAID_OUT=""
+  if [ -n "$STORE_KEY" ]; then
+    SAID_OUT="$(PATH="$world/bin:$PATH" PLAYED_CACHE="$cache" GH_TOKEN=scenario \
+      REPO=example-org/widgets KEY="$STORE_KEY" run_step store-timings "$said" 2>&1)" \
+      || fail "the stored step exited non-zero: $SAID_OUT"
+  fi
 }
 
 # plan: a later run's plan job; PLAN_OUT is its log, plan/ its one artifact.
@@ -225,11 +243,13 @@ PY
 # The landing runs no test: store-timings is a download, a restore, accept and a save.
 refuse_grep 'pytest' "$(step store-timings --runs)" "the landing runs a test"
 store_timings "$QUEUE" "$SHA"
-expect_grep "^::notice .*stored run $QUEUE attempt 1, commit $SHA, 30 tests; no stored timings" \
+expect_grep "^::notice .*accepted run $QUEUE attempt 1, commit $SHA, 30 tests, to be stored as suite-timings-v1-$QUEUE-1; no stored timings" \
   "$STORE_OUT" "the landing stored the queue run's timings"
 [ "$STORE_KEY" = "suite-timings-v1-$QUEUE-1" ] || fail "the cache key is $STORE_KEY"
 [ "$LISTED" = yes ] || fail "nothing matched, yet main's caches were not listed: $LISTED"  # it listed none
 [ "$(cache_entries | wc -l | tr -d ' ')" = 1 ] || fail "one cache entry: $(cache_entries)"
+expect_grep "^::notice .*stored suite-timings-v1-$QUEUE-1 in main's caches" "$SAID_OUT" \
+  "stored is said only once main's caches list the key"
 
 plan
 expect_grep "^::notice .*source stored timings .*run $QUEUE attempt 1, commit $SHA, age [0-9]+ min, 30 tests" \
@@ -358,9 +378,17 @@ CACHE_FAULT=1 GH_FAILS=1 store_timings "$MAINRUN" "$LSHA"
 expect_grep "^::warning .*not stored: the restore matched nothing and main's caches could not be listed" \
   "$STORE_OUT" "a failed listing stores nothing"
 unchanged "a failed listing"
+# A save the pinned action swallowed: accepted, yet not stored, and the step after it says so.
+SAVE_FAILS=1 store_timings "$MAINRUN" "$LSHA"
+[ "$STORE_KEY" = "suite-timings-v1-$MAINRUN-1" ] || fail "accept gave no key: $STORE_OUT"
+expect_grep "^::notice .*accepted run $MAINRUN attempt 1, .*to be stored as" "$STORE_OUT" \
+  "accept says accepted, not stored"
+expect_grep "^::warning .*not stored: suite-timings-v1-$MAINRUN-1 is not among main's caches after the save" \
+  "$SAID_OUT" "a swallowed save failure is named"
+unchanged "a swallowed save failure"
 store_timings "$MAINRUN" "$LSHA"
 [ "$LISTED" = no ] || fail "the listing ran after a restore that matched a key"
-expect_grep "^::notice .*stored run $MAINRUN attempt 1, .*replaced the stored timings of run $QUEUE" \
+expect_grep "^::notice .*accepted run $MAINRUN attempt 1, .*replaced the stored timings of run $QUEUE" \
   "$STORE_OUT" "a full run on main replaces the stored timings"
 [ "$STORE_KEY" = "suite-timings-v1-$MAINRUN-1" ] || fail "main's key is $STORE_KEY"
 plan

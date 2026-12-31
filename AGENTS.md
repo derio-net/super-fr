@@ -955,7 +955,9 @@ One job, `store-timings`, stores a sealed file in main's cache (key
 `suite-timings-v1-<run>-<attempt>`) when it is valid, from the run it must come from, and
 newer than the stored one, which must be known: a restore that matched nothing stores only
 once main's cache listing confirms none is there, since the cache action reports a fault
-as a miss. On a landing on `main` it stores the trusted queue run's file; on a full
+as a miss. `accept` says "accepted, to be stored"; the save swallows its own failure, so a
+last step lists the key in main's caches and says "stored" or warns "not stored". On a
+landing on `main` it stores the trusted queue run's file; on a full
 push to `main`, that run's own. Its steps continue on error, and `ci-ok` passes a failed or
 cancelled `store-timings` in those two lanes, naming it, so storing never turns a run red.
 `plan` takes the newest valid stored file, else the committed

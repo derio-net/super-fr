@@ -406,7 +406,7 @@ jobs:
         id: accept
         if: steps.restore.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 2
         env:
           MATCHED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
         run: >-
@@ -422,6 +422,20 @@ jobs:
         with:
           path: timings/suite-timings.json
           key: ${{ steps.accept.outputs.key }}
+      # The pinned save logs its own failure and ends in success: only main's caches, listed
+      # after it, say whether the timings were stored (scripts/shard_timings.py `stored`).
+      - name: Say whether they were stored
+        if: steps.accept.outputs.key != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEY: ${{ steps.accept.outputs.key }}
+        run: >-
+          gh api "repos/$REPO/actions/caches?key=$KEY&ref=refs/heads/main&per_page=100"
+          > saved-listing.json.tmp && mv saved-listing.json.tmp saved-listing.json;
+          python3 scripts/shard_timings.py stored --key "$KEY" --listing saved-listing.json
 
   # Combines the shards' coverage data and holds the --cov-fail-under=75
   # gate that a single unsharded `test` job used to hold via addopts.

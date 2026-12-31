@@ -13,7 +13,11 @@ Python.
                                        $GITHUB_OUTPUT; on no a warning, exit 0, no file.
                                        The stored timings must be known: a matched key's
                                        file restored, or with no key a cache listing
-                                       (`gh api .../actions/caches`) that lists none
+                                       (`gh api .../actions/caches`) that lists none.
+                                       It says "accepted, to be stored": the save is after it
+  stored --key <key> --listing <f>     after the save, whose errors the pinned action
+                                       swallows: a notice that main's caches list <key>, or
+                                       a warning that it is not stored; exit 0 (`after_save`)
   choose --stored <f> --committed <f> -o <out>
                                        the plan's `{test: seconds}` file: the stored
                                        timings when valid, else the committed file; one
@@ -226,9 +230,31 @@ def accept(
     else:
         before = f"replaced stored timings that were invalid: {old_why}"
     return doc, (
-        f"stored run {doc['run']} attempt {doc['attempt']}, commit {doc['sha']},"
-        f" {doc['tests']} tests; {before}"
+        f"accepted run {doc['run']} attempt {doc['attempt']}, commit {doc['sha']},"
+        f" {doc['tests']} tests, to be stored as {cache_key(doc)}; {before}"
     )
+
+
+def cache_key(doc: dict[str, Any]) -> str:
+    """The key a sealed file *doc* (validated) is saved under in main's caches."""
+    return f"{KEY_PREFIX}{doc['run']}-{doc['attempt']}"
+
+
+def after_save(key: str, listing: str | None) -> tuple[str, str]:
+    """(workflow command, line) for what main's caches show after the save of *key*: the
+    pinned save logs its own failure and ends in success, so only this listing can say
+    "stored". *listing*: the answer to a listing under *key* (None when the call failed).
+    The listing's own text is never printed."""
+    data, _ = _parsed(listing) if listing is not None else (None, None)
+    entries = data.get("actions_caches") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return "warning", (
+            "not stored, as far as is known: main's caches could not be listed after the save,"
+            f" so whether {key} was saved is unknown"
+        )
+    if any(isinstance(e, dict) and e.get("key") == key for e in entries):
+        return "notice", f"stored {key} in main's caches"
+    return "warning", f"not stored: {key} is not among main's caches after the save"
 
 
 def _age(seconds: float) -> str:
@@ -333,6 +359,9 @@ def main(
     a.add_argument("--run", required=True)
     a.add_argument("--sha", required=True)
     a.add_argument("-o", "--output", required=True)
+    d = sub.add_parser("stored")
+    d.add_argument("--key", required=True)
+    d.add_argument("--listing", required=True)
     c = sub.add_parser("choose")
     c.add_argument("--stored", required=True)
     c.add_argument("--committed", required=True)
@@ -357,8 +386,12 @@ def main(
             print(_command("warning", message))
             return 0
         _write_json(Path(args.output), doc)
-        _append(environ.get("GITHUB_OUTPUT"), f"key={KEY_PREFIX}{doc['run']}-{doc['attempt']}")
+        _append(environ.get("GITHUB_OUTPUT"), f"key={cache_key(doc)}")
         print(_command("notice", message))
+        return 0
+    if args.cmd == "stored":
+        command, line = after_save(args.key, _read(Path(args.listing)))
+        print(_command(command, line))
         return 0
     committed_path = Path(args.committed)
     committed = json.loads(committed_path.read_text(encoding="utf-8"))

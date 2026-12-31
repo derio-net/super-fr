@@ -134,6 +134,60 @@ def test_accept_stores_when_nothing_is_stored() -> None:
     assert "no stored timings" in message
 
 
+def test_accept_says_accepted_to_be_stored_not_stored() -> None:
+    """l-errors-r4: the save comes after `accept`, and the pinned action swallows its errors;
+    only the listing after it can say "stored"."""
+    _, message = _accept(_text(_sealed(attempt=2)), None)
+    assert message.startswith(
+        f"accepted run {RUN} attempt 2, commit {SHA}, {_sealed()['tests']} tests,"
+        f" to be stored as suite-timings-v1-{RUN}-2; "
+    ), message
+    assert "stored run" not in message
+
+
+SAVED_KEY = f"suite-timings-v1-{RUN}-1"
+
+
+def _listed(*keys: str) -> str:
+    return json.dumps(
+        {
+            "total_count": len(keys),
+            "actions_caches": [{"ref": "refs/heads/main", "key": k} for k in keys],
+        }  # fmt: skip
+    )
+
+
+@pytest.mark.parametrize(
+    ("listing", "command", "says"),
+    [
+        (_listed(SAVED_KEY), "notice", f"stored {SAVED_KEY} in main's caches"),
+        (_listed(f"{SAVED_KEY}0"), "warning",
+         f"not stored: {SAVED_KEY} is not among main's caches after the save"),
+        (_listed(), "warning",
+         f"not stored: {SAVED_KEY} is not among main's caches after the save"),
+        (LISTING_ERROR, "warning",
+         f"not stored, as far as is known: main's caches could not be listed after the save,"
+         f" so whether {SAVED_KEY} was saved is unknown"),
+        (None, "warning",
+         f"not stored, as far as is known: main's caches could not be listed after the save,"
+         f" so whether {SAVED_KEY} was saved is unknown"),
+    ],
+    ids=["listed", "another key", "none", "error body", "no listing"],
+)  # fmt: skip
+def test_stored_says_what_the_listing_after_the_save_shows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], listing: str | None, command: str,
+    says: str,
+) -> None:  # fmt: skip
+    lst = tmp_path / "saved-listing.json"
+    if listing is not None:
+        lst.write_text(listing)
+    rc = shard_timings.main(["stored", "--key", SAVED_KEY, "--listing", str(lst)], env={})
+    assert rc == 0
+    (line,) = capsys.readouterr().out.splitlines()
+    assert line.startswith(f"::{command} "), line
+    assert line.endswith(says), line
+
+
 def test_accept_replaces_invalid_stored_timings() -> None:
     doc, message = _accept(_text(_sealed()), "{not json")
     assert doc == _sealed()

@@ -232,7 +232,7 @@ def test_store_timings_accepts_and_saves_only_while_the_stored_timings_are_known
         "key": f"{KEY_PREFIX}none",
         "restore-keys": KEY_PREFIX,
     }
-    listing = _running("store-timings", "actions/caches")
+    listing = _running("store-timings", "key=suite-timings-v1-&")
     steps = JOBS["store-timings"]["steps"]
     assert steps.index(restore) < steps.index(listing) < steps.index(accept)
     assert listing["if"] == "steps.restore.outputs.cache-matched-key == ''"
@@ -258,12 +258,35 @@ def test_store_timings_accepts_and_saves_only_while_the_stored_timings_are_known
 
 def test_every_step_of_store_timings_that_can_fail_continues() -> None:
     """R3: failing to store timings never turns a landing red. A step's own time limit
-    is a failure `continue-on-error` covers; the job's would cancel it."""
+    is a failure `continue-on-error` covers; the job's would cancel it, so the steps'
+    limits together stay below the job's."""
     job = JOBS["store-timings"]
     for step in job["steps"]:
         assert step["continue-on-error"] is True, step
         assert step["timeout-minutes"] <= 3, step
-    assert job["timeout-minutes"] > 3 * len(job["steps"])
+    assert job["timeout-minutes"] > sum(step["timeout-minutes"] for step in job["steps"])
+
+
+def test_store_timings_says_stored_only_after_the_save_shows_in_mains_caches() -> None:
+    """l-errors-r4: the pinned save swallows its errors, so a step after it lists the key in
+    main's caches and says "stored" or warns "not stored"; values through env, the parsing in
+    the tested script."""
+    _, _, save = _store_steps()
+    said = _running("store-timings", "shard_timings.py stored")
+    steps = JOBS["store-timings"]["steps"]
+    assert steps.index(save) + 1 == steps.index(said) == len(steps) - 1
+    assert said["if"] == "steps.accept.outputs.key != ''"
+    assert said["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "REPO": "${{ github.repository }}",
+        "KEY": "${{ steps.accept.outputs.key }}",
+    }
+    assert "${{" not in said["run"]
+    assert " ".join(said["run"].split()) == (
+        'gh api "repos/$REPO/actions/caches?key=$KEY&ref=refs/heads/main&per_page=100"'
+        " > saved-listing.json.tmp && mv saved-listing.json.tmp saved-listing.json;"
+        ' python3 scripts/shard_timings.py stored --key "$KEY" --listing saved-listing.json'
+    )
 
 
 def test_the_stored_file_is_one_path_wherever_it_is_cached() -> None:
