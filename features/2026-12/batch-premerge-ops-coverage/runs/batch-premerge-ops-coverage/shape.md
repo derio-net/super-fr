@@ -4,6 +4,7 @@
 +   row_walks.py        # the walk of a row its ops close, and the fragment it goes to
 +   binding.py          # the PR head and op text a proof is made on
 +   publish.py          # fr ops publish: checks, then marker and labels, a stale pass withdrawn
++   own_records.py, earlier_heads.py  # under repo: only what fr ops wrote in this clone counts, never what a PR head carried
     model.py, load.py   # Op.rows and the file's rows_without_op
     stub.py, debug_stub.py  # walk-<row-id> stubs
     prose.py, lint.py   # a person's commands before the merge; a script that only prints
