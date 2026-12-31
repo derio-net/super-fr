@@ -177,7 +177,54 @@ steps:
           reviewer: SpecReviewS2b
           findings: first-review-1,first-review-2,first-review-3,first-review-4,first-review-5,first-review-6,first-review-7,first-review-8,first-review-9,first-review-10,first-review-11,first-review-12,first-review-13,first-review-14,first-review-15,first-review-16,first-review-17,first-review-18,first-review-19,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
-    state: pending
+    state: running
+    at: '2026-12-31T07:49:56+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-31T07:49:56+00:00'
+          ticket:
+            id: 6b088c4e070c6cc60c82ab1fe58b4ce8fada8b6f48820da6a87aceeba91ab08d
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-interactions
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-interactions
+            effect: agent
+            inputs:
+              spec: 95b355304e04c29d8d168b50bbaea769c0ea20d66413acd58dd4771e40dcc837
+            product_head: 8cffc28bd63694875050e6e9e2db1afcb97071c0
+            code_tree: 4a9e48d2cebe8db79f0ef7ab27e140f732a8a825c7150a14f8da5adb7f60d08c
+            changes: []
+            predecessor: d0cc3209b03f4bbf77dd1ee96ce2a0fa53610d56ff97d2011da46aba05eb3df5
+            revision: e4d4c2da420d90423b0a49d5f88a30eaa8bf33c96fe111ac32a1d0aefe32e859
+            transitions: []
+          harness: omp
+          session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
   plan-review:
     state: pending
   implement:
