@@ -56,6 +56,7 @@ def _state(root: Path) -> Path:
         "architecture/hurts.html": "<p>hurts</p>\n",
         "history/manifest.yaml": "sections: []\n",
         "snapshots/2026-10-01T00-00-00Z.json": "{}\n",
+        "definitions/20261231T084100000000Z.json": '{"schema": 1}\n',
         "authored-src/build.py": "print('x')\n",
         "authored-src/__pycache__/build.cpython-313.pyc": "bytes\n",
         "merge/feat/x/a.txt": "scratch\n",
@@ -80,6 +81,7 @@ DURABLE = sorted(
         "architecture/hurts.html",
         "history/manifest.yaml",
         "snapshots/2026-10-01T00-00-00Z.json",
+        "definitions/20261231T084100000000Z.json",
         "authored-src/build.py",
     ]
 )
@@ -107,6 +109,7 @@ def test_the_durable_set_is_the_specs() -> None:
         "architecture",
         "history",
         "snapshots",
+        "definitions",
         "authored-src",
     )
 

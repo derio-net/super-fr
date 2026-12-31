@@ -136,6 +136,8 @@ def six(
     both facts files' collect time and *snapshots* the ones History reads."""
     from fr.triage.architecture import GENERATED as A
     from fr.triage.architecture import render_architecture
+    from fr.triage.definitions import Entry as Recorded
+    from fr.triage.definitions import Record, canonical
     from fr.triage.history import GENERATED as H
     from fr.triage.history import render_history
     from fr.triage.kanban import build_board
@@ -159,10 +161,15 @@ def six(
             refresh=0, notes=[], present=present,
         ),
         "origins": render_origins(
-            origins, Origins(), present=present, scope=f.scope, rendered_at=at
+            origins, Origins(classified_at=date(2026, 12, 20)), present=present, scope=f.scope,
+            rendered_at=at, forge=f, scope_args=["--repo", "Example-Org/Widgets"],
         ),
         "architecture": render_architecture(
-            f, jd, subsystems=_subsystems(), measured={},
+            f, jd, subsystems=_subsystems(), measurement=None,
+            record=Record((Recorded(
+                recorded_at=datetime(2026, 12, 29, 20, tzinfo=UTC),
+                definitions=canonical(_subsystems().subsystems),
+            ),)),
             resolved=Resolved(order=[Entry(g) for g in A]), present=present, rendered_at=at,
         ),
         "history": render_history(
@@ -217,7 +224,7 @@ def test_origins_names_its_scope_as_every_other_page_does(
 
     assert scope.name == name
     write_facts(tmp_path / "origins-facts.json", _origins_facts(scope.target))
-    page = write_origins(scope, tmp_path, now=AT).path.read_text(encoding="utf-8")
+    page = write_origins(scope, tmp_path, now=AT, scope_args=[]).path.read_text(encoding="utf-8")
     assert f'<span class="scope">{name}</span>' in _bar(page)
     assert f'<body data-scope="{name}" data-page="origins"' in page
 
@@ -270,8 +277,8 @@ SOURCES = {
     "overview": ["forge facts", "ranking", "rendered"],
     "issues": ["forge facts", "ranking", "rendered"],
     "batches": ["forge facts", "rendered"],
-    "origins": ["defect facts", "rendered"],
-    "architecture": ["forge facts", "rendered"],
+    "origins": ["defect facts", "classification", "forge facts", "rendered"],
+    "architecture": ["forge facts", "code measured", "definitions", "rendered"],
     "history": ["forge facts", "latest snapshot", "rendered"],
 }
 
@@ -289,9 +296,16 @@ def test_each_page_names_its_sources_in_order_with_exact_utc_times(key: str) -> 
     rendered = shown[-1]
     assert rendered == 'rendered <time datetime="2026-12-29T22:37:00Z">2026-12-29 22:37 UTC</time>'
     if key == "origins":
-        assert shown[0] == (
-            'defect facts <time datetime="2026-12-29T22:00:00Z">2026-12-29 22:00 UTC</time>'
-        )
+        assert shown[:2] == [
+            'defect facts <time datetime="2026-12-29T22:00:00Z">2026-12-29 22:00 UTC</time>',
+            'classification <time datetime="2026-12-20">2026-12-20</time>',
+        ]
+        assert shown[2].startswith('forge facts <time datetime="')
+    if key == "architecture":
+        assert shown[1:3] == [
+            "code measured never",
+            'definitions <time datetime="2026-12-29T20:00:00Z">2026-12-29 20:00 UTC</time>',
+        ]
     if key == "history":
         assert shown[1] == (
             'latest snapshot <time datetime="2026-12-29T21:05:00Z">2026-12-29 21:05 UTC</time>'
@@ -425,8 +439,9 @@ def test_every_page_renders_a_collect_time_it_cannot_read_as_written(key: str) -
     """R5: a time fr cannot read is shown as written. The decision views take the render
     time for "now" (review p1-r5)."""
     page = six(collected="2026-10-02 around noon")[key]
-    name = "defect facts" if key == "origins" else "forge facts"
-    assert f'<span class="source">{name} 2026-10-02 around noon</span>' in page
+    assert '<span class="source">forge facts 2026-10-02 around noon</span>' in page
+    if key == "origins":
+        assert '<span class="source">defect facts 2026-10-02 around noon</span>' in page
 
 
 def test_the_driver_still_refuses_a_collect_time_it_cannot_read() -> None:
@@ -453,6 +468,11 @@ def test_masthead_notes_share_the_prose_cap() -> None:
     """Review p1-r3: a note is prose, held to the same line length as a paragraph."""
     capped = re.search(r"(?m)^([^{\n]*\bmain p\b[^{]*)\{[^}]*max-width: (\d+)ch", SHELL_CSS)
     assert capped is not None and "header.mast .notes li" in capped[1]
+
+
+def test_every_page_styles_the_show_all_control() -> None:
+    for key, page in six().items():
+        assert "details.show-all > summary {" in page, key
 
 
 def test_no_page_sizes_a_section_heading_apart_from_the_shell() -> None:

@@ -238,7 +238,7 @@ def page_shell(
     sources: Sequence[Source],
     command: str,
     body: str,
-    counts: Sequence[tuple[str, int]] = (),
+    counts: Sequence[tuple[str, int | None]] = (),
     notes: Sequence[str] = (),
     banner: str = "",
     css: str = "",
@@ -250,17 +250,20 @@ def page_shell(
 
     *scope* heads the top bar, beside the links to the *present* pages. The masthead holds
     the page's title and goal (from the registry), the *sources* line, *counts* (label,
-    figure), *notes* and *banner*. *command* is named in the footer, after *footer*. *body*,
-    *banner*, *footer*, *css* and *script* are the caller's HTML, CSS and script and must be
-    safe; every other text is escaped here. *attrs* are the page's own `body` attributes,
-    after `data-scope` and `data-page`."""
+    figure; None is a dash, never 0), *notes* and *banner*. *command* is named in the footer,
+    after *footer*. *body*, *banner*, *footer*, *css* and *script* are the caller's HTML, CSS
+    and script and must be safe; every other text is escaped here. *attrs* are the page's own
+    `body` attributes, after `data-scope` and `data-page`."""
     entry = page(key)
     body_attrs = {"data-scope": scope, "data-page": key, **(attrs or {})}
     attr_html = "".join(f' {name}="{_esc(value)}"' for name, value in body_attrs.items())
     dates = " · ".join(source_html(s) for s in sources)
     count_html = (
         '<div class="counts">'
-        + "".join(f'<span class="count"><b>{n}</b> {_esc(label)}</span>' for label, n in counts)
+        + "".join(
+            f'<span class="count"><b>{"—" if n is None else n}</b> {_esc(label)}</span>'
+            for label, n in counts
+        )
         + "</div>"
         if counts
         else ""

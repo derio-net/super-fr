@@ -1189,17 +1189,28 @@ why it did not.
 The driver keeps the other pages current too. After the Batches page, each pass that
 collected re-renders Overview, the Issues page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
-exists. Each page states when it was rendered. A pass that only plans (no `--yes`), one that
+exists. Each page states when it was rendered. Rendering Origins neither collects nor
+classifies, so its render date is always recent; the page also dates its defect facts, its
+classification and the scope's forge facts, and its Coverage section names the commands that
+refresh it, with the driver's own scope options. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
 page, except the Batches and Overview pages that a quiet pass on your machine writes after a wait
 or its notice changed (above). A page that cannot be written gives one warning for each distinct
 cause, and the pass goes on.
 
 Architecture counts lines with git, so the driver measures only on the first pass of a
-process that writes pages (a restart, or each wake of the cloud driver) and on a pass in
-which a wave finished. Within a process, every other pass reuses that measurement. When the
-scope's repo has no usable clone, Architecture renders with no measurement and the driver
-says so once. It never shows a remembered one.
+process that writes pages (a restart, or each wake of the cloud driver), on a pass in
+which a wave finished, and on a pass after `subsystems.yaml` changed or after a measurement
+that failed. Within a process, every
+other pass reuses that measurement, and the page keeps the time it was taken (`code
+measured`). When the scope's repo has no usable clone, Architecture renders with no
+measurement and the driver says so once. It never shows a remembered one, and it never
+measures the directory it runs in. Any pass that renders Architecture may add an entry to the
+definition record, `definitions/`, which travels in the state ref: when two hosts record one
+change, a fetch keeps the branch's copy, warns of each local entry it replaced, and the next
+render records what is still missing as one change. A
+push by an fr from before this record leaves it out of the branch, so upgrade every host of a
+shared scope together.
 
 The driver also stores a snapshot, the record that Overview's "Since last report" and the
 History replay read. It stores one on the first page-writing pass of a scope that has no

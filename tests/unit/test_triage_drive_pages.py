@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 import yaml
 from fr.commands import triage_architecture_cmd, triage_batch_cmd, triage_cmd
-from fr.triage.architecture import Measured
+from fr.triage.architecture import Measure, Measured, Measurement, Residual, Subsystems
+from fr.triage.definitions import canonical
 from fr.triage.origins import OriginsFacts, write_facts
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
@@ -84,14 +85,26 @@ class Loop:
         return _drive(self.state, "--yes", "--interval", "5")
 
 
-def _spy_measure(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+def _measurement(subsystems: Subsystems, at: Any, then: Measure | None = None) -> Measurement:
+    """A measurement under *subsystems*' definitions, every subsystem's then being *then*."""
+    return Measurement(
+        taken_at=at,
+        definitions=canonical(subsystems.subsystems),
+        subsystems={s.name: Measured(then=then, now=None) for s in subsystems.subsystems},
+        residual=Residual(then=None, now=None, folders=()),
+        total=Measure(ref="HEAD", commit="abc1234", files=0, lines=0),
+        counts={},
+    )
+
+
+def _spy_measure(monkeypatch: pytest.MonkeyPatch, then: Measure | None = None) -> list[int]:
     calls: list[int] = []
 
-    def measure(checkout: Any, subsystems: Any, *, now_ref: str) -> dict[str, Measured]:
+    def measure(checkout: Any, subsystems: Subsystems, *, now_ref: str, at: Any) -> Measurement:
         calls.append(1)
-        return {"src": Measured(then=None, now=None)}
+        return _measurement(subsystems, at, then)
 
-    monkeypatch.setattr(triage_architecture_cmd, "measure_subsystems", measure)
+    monkeypatch.setattr(triage_architecture_cmd, "measure", measure)
     return calls
 
 
@@ -118,6 +131,31 @@ def test_origins_and_architecture_wait_for_their_inputs(
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
     assert _written(tmp_path) == {"batches", *PAGES, "origins", "architecture"}
+
+
+def test_the_origins_refresh_commands_carry_the_drivers_own_scope_arguments(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+) -> None:  # fmt: skip
+    """2026-12-batch-origins-freshness R6: the driver passes its scope arguments, as it does
+    to the Batches page, so the commands read the state it drives."""
+    import html
+    import re
+    import shlex
+
+    _proposed(world, tmp_path, 1)
+    _origins(tmp_path)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code == 0, out
+    page = (tmp_path / "origins.html").read_text(encoding="utf-8")
+    commands = [
+        shlex.split(html.unescape(c)) for c in re.findall(r'<code class="cmd">(.*?)</code>', page)
+    ]
+    own = ["--repo", REPO, "--dir", str(tmp_path.resolve())]
+    assert commands == [
+        ["fr", "triage", "origins", "collect", *own, "--since", "2026-09-01"],
+        ["fr", "triage", "origins", "check", *own],
+        ["fr", "triage", "origins", "render", *own],
+    ]
 
 
 def test_plan_mode_writes_no_page(
@@ -431,17 +469,11 @@ def test_an_old_file_that_still_carries_a_measurement_loads_without_it(tmp_path:
     assert load_memory(tmp_path) == PagesMemory(frozenset({"1"}), False)
 
 
+FIGURE = Measure("HEAD", "abc1234", 7, 4242)
+
+
 def _real_measure(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    from fr.triage.architecture import Measure
-
-    calls: list[int] = []
-
-    def measure(checkout: Any, subsystems: Any, *, now_ref: str) -> dict[str, Measured]:
-        calls.append(1)
-        return {"src": Measured(then=Measure("HEAD", "abc1234", 7, 4242), now=None)}
-
-    monkeypatch.setattr(triage_architecture_cmd, "measure_subsystems", measure)
-    return calls
+    return _spy_measure(monkeypatch, FIGURE)
 
 
 def test_a_planted_measurement_in_an_old_memory_never_reaches_the_page(
@@ -478,6 +510,26 @@ def test_the_pages_of_later_passes_render_the_measurement_without_taking_it_agai
     assert seen == [True, True] and len(calls) == 1
 
 
+def test_changed_definitions_are_measured_again_on_the_next_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """R15: the kept measurement was taken under the old definitions, so it is never shown
+    under the new ones; the next pass measures again."""
+    _running(world, tmp_path, 1)
+    _subsystems(tmp_path)
+    calls = _real_measure(monkeypatch)
+    loop = Loop(monkeypatch, tmp_path, 3)
+
+    def redefine() -> None:
+        changed = {"subsystems": [{**SUBSYSTEMS["subsystems"][0], "path": ["src/**", "lib/**"]}]}
+        (tmp_path / "subsystems.yaml").write_text(yaml.safe_dump(changed), encoding="utf-8")
+
+    loop.between[1] = redefine
+    loop.run()
+    assert len(calls) == 2  # pass 1 measures, pass 2 again (new definitions), pass 3 reuses
+
+
 def test_a_scope_with_no_usable_clone_renders_dashes_and_never_measures(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
@@ -487,10 +539,32 @@ def test_a_scope_with_no_usable_clone_renders_dashes_and_never_measures(
     calls = _real_measure(monkeypatch)
     monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda p, r: "not a clone")
     driver = _driver(tmp_path)
-    driver._measured = {"src": Measured(then=None, now=None)}  # a remembered one is never shown
+    kept = Subsystems.model_validate(SUBSYSTEMS)
+    driver._measured = _measurement(kept, NOW, FIGURE)  # a remembered one is never shown
     driver._write_pages(False)
     page = (tmp_path / "architecture.html").read_text(encoding="utf-8")
     assert "4242" not in page and "\u2014" in page and calls == []
+    assert "code measured never" in page
+
+
+def test_changed_definitions_without_a_clone_show_dashes(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    _running(world, tmp_path, 1)
+    _subsystems(tmp_path)
+    calls = _real_measure(monkeypatch)
+    monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda p, r: "not a clone")
+    driver = _driver(tmp_path)
+    driver._write_pages(False)  # the record's first entry needs no measurement
+    assert len(list((tmp_path / "definitions").iterdir())) == 1
+    changed = {"subsystems": [{**SUBSYSTEMS["subsystems"][0], "path": ["lib/**"]}]}
+    (tmp_path / "subsystems.yaml").write_text(yaml.safe_dump(changed), encoding="utf-8")
+    driver._write_pages(False)
+    page = (tmp_path / "architecture.html").read_text(encoding="utf-8")
+    assert "4242" not in page and "code measured never" in page and calls == []
+    assert "the effect is not measured yet" in page and "definitions not recorded yet" in page
+    assert len(list((tmp_path / "definitions").iterdir())) == 1  # nothing recorded
 
 
 def test_a_malformed_memory_means_the_first_pass_decisions_again(

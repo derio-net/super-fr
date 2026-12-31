@@ -78,10 +78,13 @@ def test_fr_origins_skill_documents_introduced_in() -> None:
     )
 
 
-def test_fr_origins_skill_documents_schema_2() -> None:
-    """fr-origins SKILL.md names schema 2."""
+def test_fr_origins_skill_documents_the_current_schema_and_classified_at() -> None:
+    """fr-origins SKILL.md names the schema fr reads newest and the date the skill sets."""
+    from fr.triage.origins import CLASSIFICATION_SCHEMA
+
     text = ORIGINS_SKILL.read_text()
-    assert "schema: 2" in text or "schema 2" in text, "SKILL.md must document schema 2"
+    assert f"schema: {CLASSIFICATION_SCHEMA}" in text, "SKILL.md must document the schema"
+    assert "classified_at:" in text, "SKILL.md must say to set classified_at"
 
 
 def test_fr_origins_skill_documents_origins_manifest() -> None:
