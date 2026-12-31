@@ -245,7 +245,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2026-12-31T09:02:56+00:00'
+    at: '2026-12-31T09:44:26+00:00'
     members:
     - implement-phase
     - review-phase
@@ -484,6 +484,63 @@ steps:
           outcome: done
         evidence:
           visual: architecture-residual:12:cbf0d2b6f3a2,architecture-definition-changes:12:d957e01b60d5,architecture-source-dates:8:328aa897ba21,triage-authored-dates:4:c1c3f528f240
+      phase/2/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-31T09:44:26+00:00'
+          ticket:
+            id: f89f82091d30db03b7b608198f2313ed6adf81886ac7aad3640a540257c964ab
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-origins-freshness
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-origins-freshness
+              plan: plan:2026-12-batch-origins-freshness--origins-freshness
+              journal:plan: journal:plan:2026-12-batch-origins-freshness--origins-freshness
+            effect: agent
+            inputs:
+              spec: de55a3616b70015a23c33084973eee857951028458fe44b6bee5897ce77fc723
+              plan: 9c60b0270805ea19a73999dd4d6187231ba83c4c7368c15e768aaabbd951635c
+              journal:plan: 6516d03431f92a71f45caf4595ef1715eee926ed9c69d211cf6ea7948f72a1d5
+            product_head: 39ad32f0a2b43e260aeae9e5f88fd97ea6d61a43
+            code_tree: a4463b2225427200c32a3992c585faaa3711af643682b0ac72b792918b363a72
+            changes: []
+            predecessor: 12c51df45e9572b10631ec8e08629d6e1626b8e6146fc81795a4ee787358464b
+            revision: 7c1232d78bd32e136f79c1aaaaa8455e627918f0f029cb82618666b229668809
+            transitions: []
+            journaled: 29
+          harness: omp
+          session: 2f151700-4407-4619-88d4-610bfc7b267d
   journal-check:
     state: pending
   lens-review:
