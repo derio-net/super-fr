@@ -221,3 +221,4 @@ Nothing to walk: every requirement is proven by CI and the candidate walk before
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-12-batch-compute-admission--batch-compute-admission | `derio-net/super-fr` | `2026-12-batch-compute-admission--batch-compute-admission` | — |

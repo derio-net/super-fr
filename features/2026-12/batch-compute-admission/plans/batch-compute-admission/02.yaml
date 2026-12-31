@@ -1,0 +1,76 @@
+schema_version: 2
+phase:
+  number: 2
+  title: fr's own runs take from the budget, and the pages say how (R13-R15, R17)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - host-compute-own-runs
+  tier: standard
+  files:
+  - packages/fr/src/fr/verification/walk.py
+  - packages/fr/src/fr/commands/verification_cmd.py
+  - packages/fr/src/fr/harness/long_commands.py
+  - packages/fr/src/fr/capacity/**
+  - tests/conftest.py
+  - tests/unit/test_verification_walk.py
+  - tests/unit/test_auto_workers.py
+  - tests/unit/test_suite_compute.py
+  - tests/unit/test_long_command_rule.py
+  - plugins/super-fr/skills/**
+  - .opencode/**
+  - .hermes/**
+  - docs/**
+  - .docs-reviews/**
+  - AGENTS.md
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: The walk and this repo's suite reserve for themselves (R13, R14)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_verification_walk.py: a walk holds 2 CPUs (1 when the budget is 1) from before the install until the last scenario ended, every step's environment carries the hold and the grant, a walk inside a hold takes from it, the hold ends when a step fails, a wait that runs out and a ledger that cannot be used are a WalkError before anything ran, and the log and its header are as before. tests/unit/test_suite_compute.py: a real `pytest -n 4` and `-n auto` of a small tree that loads this repo's conftest hook, `CI` removed and a scratch ledger with budget 2, start as many workers as granted, run every test, and leave no reservation; under `fr hosts run -- pytest -n N` the total is counted once; a pytest one of its tests starts gets 1; with `CI=true`, without `-n`, with `-n 0`, `--collect-only` and `-n auto --pdb` nothing is reserved; `--maxprocesses` caps what is asked; a wait that runs out exits 75; a broken ledger stops the run with its reason. FAIL.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: verification/walk.py claims through the shared builder; tests/conftest.py gets the `tryfirst` hook that returns None, `auto_workers` and FR_PYTEST_WORKERS keep their meaning as what is asked for, and the header line says asked and granted. The fast tier's own lines and its deadline are unchanged: the deadline starts after the wait. Green. Commit.
+- number: 2
+  title: What agents and operators read (R15, R17)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: tests/unit/test_long_command_rule.py: every harness's rule and the neutral one say to start a parallel suite or a build with `fr hosts run --`, that the wait counts toward the call's limit, and to leave `fr verification walk` bare. FAIL. Then GREEN: one shared text in harness/long_commands.py; fr-goal's `deliver` section names the command beside the full local suite in one clause; both mirror syncs. Commit.
+  - id: P2.T2.S2
+    text: |-
+      docs/host-capacity.md: a section on CPUs with everything R17 lists, the example of the spec with real output, and the opt-in line for a repo's `fast_tier`; its front matter covers what it describes. AGENTS.md: the `fr/capacity` paragraph and the `-n auto` paragraph. Every other page `uv run fr docs check --base origin/main` names is edited, or stamped when it still holds. The feature's `change.yaml` (bump minor). Simple English, no em dashes, no claim the code does not keep. `uv run fr docs check --base origin/main` is clean. Set the row host-compute-own-runs. Commit.
+  - id: P2.T2.S3
+    text: |-
+      REFACTOR and checks: `uv run ruff format`, `uv run ruff check`, `uv run mypy packages/fr/src`, both sync scripts with --check, `scripts/sync-readme.py --check`; then remove what the two phases say twice. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

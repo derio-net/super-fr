@@ -1,0 +1,200 @@
+schema_version: 2
+phase:
+  number: 1
+  title: One CPU budget per host and the command that takes from it (R1-R12, R16)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - host-compute-one-budget
+  - host-compute-fits-command
+  - host-compute-queue
+  - host-compute-ends-with-its-processes
+  - host-compute-shown
+  - host-compute-guards
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/capacity/**
+  - packages/fr/src/fr/commands/hosts_cmd.py
+  - packages/fr/src/fr/commands/hosts_run_cmd.py
+  - packages/fr/src/fr/commands/hosts_capacity_cmd.py
+  - packages/fr/src/fr/placement/modes.py
+  - packages/fr/src/fr/artifacts/trigger.py
+  - packages/fr/src/fr/run/telemetry.py
+  - plugins/super-fr/hooks/**
+  - packages/fr-harness-core/**
+  - packages/fr-opencode-plugin/**
+  - tests/conftest.py
+  - tests/fixtures/approval-commands.json
+  - tests/unit/test_capacity_*.py
+  - tests/unit/test_compute_*.py
+  - tests/unit/test_hosts_*.py
+  - tests/unit/test_hooks_approval_guard.py
+  - tests/unit/test_run_telemetry*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/host-compute.sh
+  - tests/scenarios/fixtures/host-compute.py
+  - README.md
+  - docs/reference/cli.md
+  estimate_lines: 3400
+tasks:
+- number: 1
+  title: Smoke and the facts the design rests on
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Smoke: `uv run pytest -q --no-cov tests/unit/test_capacity_ledger.py tests/unit/test_hosts_capacity_cmd.py` is green in this workspace. Then prove with throwaway commands, outside the repo, what the design assumes on this macOS host, and journal each as a discovery: an inherited flock survives `os.execvpe` and is released only when the last process with the descriptor ends, also after the first is killed with SIGKILL; `ps -Eww -axo pid=,command=` shows a variable a Python child inherited although it closed inherited files and started a new session; it does not show one for `/bin/sleep`; `uv run <program>` passes an inheritable descriptor on. Captured output becomes the fixture for the macOS reader.
+- number: 2
+  title: One store under the host lock (R1)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_capacity_ledger.py stays as it is and must stay green. Add tests/unit/test_compute_store.py: a compute file that is not JSON, lacks a key fr writes, has an unknown field or `version: 2` raises CapacityError naming the file, and its bytes are unchanged; an absent file is an empty ledger; the file is 0600. Import from fr.capacity.store and fr.capacity.model. FAIL.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: capacity/store.py: the verified lock with its waits and its messages, the strict read and the atomic write, taken out of ledger.py over a file name and a model. FileHostCapacity uses it and keeps every message and rule. model.py gains Hold, ComputeWaiter, LeftWaiter, ComputeLedger (version 1, frozen, closed). Ids are `cpu-` plus 16 hex digits. Commit.
+- number: 3
+  title: Budget, share and the pure rule (R2, R5, R6, R7, R8, R10)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_compute_config.py and tests/unit/test_compute_rule.py, pure, the clock and the memory reading passed in. Config: no file gives 12 CPUs -> 9 and 5, 8 -> 6 and 3, 2 -> 1 and 1, unknown -> 1 and 1, each with its source; budget and per_command override; 0, true, "4", 2.5, per_command above budget, an unknown or repeated key, a list and bad YAML each raise CapacityError naming the file and the key; XDG_CONFIG_HOME is honoured. Rule, budget 9 and share 5: asked 8 gets 5, then 4 gets 4, a third waits with cause `budget`; at least half after the cut to the share; a fixed count is whole or waits; least above the share, above the outer grant or above the container runtime is refused with the limit and its key; the older waiter goes first although a younger one would fit; a waiter only the container runtime holds back blocks no other; a process that is gone blocks nobody and the same caller within 10 minutes gets its `since` back, once, after 11 minutes not; low memory waits only while another host hold exists; a nested request takes from its outer grant, waits there when nothing is free, never makes the host's total grow and is not asked about memory; outer jobs J leave grant - J + 1; an `own` claim of the same tool may take the whole grant, a second live one may not. Property test over random sequences of asks and ends: the host total never exceeds the budget, no grant's children exceed it, and when every holder ends each waiter is granted in the end. FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: capacity/compute_config.py and capacity/compute.py. `decide_compute` and the shown queue share one walk. A wait carries its cause (budget, container, memory, outer, earlier) and a sentence. Green. Commit.
+- number: 4
+  title: What a command line asks for, and the line that fits (R4)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_compute_parallel.py, a table of (argv, env, granted) -> (asked, lowerable, argv, env): pytest `-n 8`, `-n8`, `-n=8` as pytest takes it, `--numprocesses 8`, `--numprocesses=8`, `-n auto`, `-n logical`, no `-n`, `-n 0`; make and gmake `-j8`, `-j 8`, `--jobs=8`, bare `-j`, none, MAKEFLAGS=-j8, a MAKEFLAGS with a jobserver left alone; ninja with and without a count, the count put in when absent; cargo with and without, nothing read after its `--`; each behind `uv run`, `uv run --with x`, `python -m`, `env A=b`, `A=b env`, `nice -n 5`, `fr isolation exec --`, `uv run fr isolation exec --branch b --`; `{cpus}`; a count under the grant stays. Left alone: `grep pytest -n 4 file`, `cp make -j8`, `sh -c "pytest -n 8"`. The variables: FR_COMPUTE_CPUS, PYTEST_XDIST_AUTO_NUM_WORKERS, CARGO_BUILD_JOBS, UV_CONCURRENT_BUILDS, GOMAXPROCS, a lower value of the caller kept, a value that is no number replaced. FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: capacity/parallel.py. One table of tools (flag names, what an absent count means) and one of prefixes. Green. Commit.
+- number: 5
+  title: Is anything of a reservation left (R9, R10)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: tests/unit/test_compute_alive.py. With injected readers: lock held -> running; lock free and no carrier in two readings -> ended; a carrier in the first or only in the second -> running with its pid; a reader that fails, times out or prints nothing -> unknown with the reason; a missing lock file, a link or another user's file -> unknown, and nothing is created; an unreadable single process is passed over; a container hold with a free lock that never reported its return -> unknown; a nested hold left -> running. The Linux reader over a fake /proc tree, the macOS one over the captured `ps` text, an id inside a chain matches, a longer id does not. With real processes, on whichever system the test runs: a child that closed inherited files and started a new session keeps its hold after the launcher was killed with SIGKILL, and frees it when it ends. The reader's own process carries no id. FAIL.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: capacity/alive.py. The checker's open never creates (the rules of `open_lock_file` without O_CREAT; put the shared judging into fr.file_lock instead of copying it). Green. Commit.
+- number: 6
+  title: The port and its file adapter (R1, R5, R6, R8, R9, R10, R12)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      RED: tests/unit/test_compute_host.py over a scratch directory. Real processes released together race for the last CPU: one gets it, the rest wait, the file never shows more than the budget. A claim creates its lock file, holds it, writes itself; granted, it returns the CPUs, the inheritable descriptor and the variables with the chain of ids. Waiting: the reason goes to the given reporter when it changes and each minute; the time out, 0 and FR_COMPUTE_WAIT; an interrupted wait leaves the queue; intervals grow from 3 to 10 seconds with a random part, sleep injected; a busy ledger lock during a round is no error, a lock that cannot be used is. One lock per round when no hold may have ended, counted. The process reading happens outside the lock. A hold that changed between reading and freeing is kept. Lock files of ended holds and left waiters are removed, a live one's never. release: refuses running, refuses one with nested holds, frees unknown. capacity.json keeps its bytes, and a session reservation works while CPUs are held and waited for. FAIL.
+  - id: P1.T6.S2
+    text: |-
+      GREEN: capacity/host_compute.py: HostCompute (Protocol: claim, settle, look, release) and FileHostCompute. Export one builder for the three callers. tests/conftest.py: the autouse fixture that sandboxes FR_HOST_CACHE_DIR also removes FR_COMPUTE_HOLD, FR_COMPUTE_CPUS, FR_COMPUTE_WAIT and the tool variables. Green. Commit.
+  - id: P1.T6.S3
+    text: |-
+      REFACTOR: tests/unit/test_capacity_layering.py covers the new modules; remove what session and CPU ledgers say twice. Green. Commit.
+- number: 7
+  title: fr hosts run, capacity and release (R3, R10, R11, R12)
+  steps:
+  - id: P1.T7.S1
+    text: |-
+      RED: tests/unit/test_hosts_run_cmd.py with real child processes: the command has the pid that ran fr, stdin and stdout pass through, its exit status, a signal death and working directory are its own, SIGPIPE and SIGXFSZ are at their defaults in it; stderr names asked, granted and what was lowered; not found is 127, not executable 126; no command, a bad `--cpus` (0, 5-2, x) and a refused request exit 2, a wait that ran out 75, none of them having run anything; `--container` passes SIGTERM on, exits with the child's status and 128+N, and is freed on return. tests/unit/test_hosts_capacity_cmd.py: the text and `--json` of R11 with a running, an unknown, a nested and a container holder and a waiter per cause; every earlier key and line unchanged; `release cpu-...` with and without --yes on running, unknown, nested, ended and absent ids. FAIL.
+  - id: P1.T7.S2
+    text: |-
+      GREEN: commands/hosts_run_cmd.py (its options end at `--`, everything after is the command), registered in hosts_cmd.py; the compute part of capacity and release, in a module of its own if hosts_capacity_cmd.py would pass about 450 lines. placement/modes.py and artifacts/trigger.py say why the command leaves the repo alone. Generated tables: scripts/sync-readme.py. Any pinned command list a failing test names. Green. Commit.
+- number: 8
+  title: No way around the guards (R16)
+  steps:
+  - id: P1.T8.S1
+    text: |-
+      RED: tests/fixtures/approval-commands.json gains, for `fr hosts run`, every shape it holds for `fr isolation exec`, with `--cpus 2`, `--cpus=2`, `--wait 5`, `--container` before the `--`, behind `uv run`, and one inside the other; the shell and the TypeScript test both fail on it. tests of `_program` in the telemetry tests: a capture script behind `fr hosts run --` and behind both wrappers is read as executed. FAIL.
+  - id: P1.T8.S2
+    text: |-
+      GREEN: hooks/lib/fr-approval-command.sh, packages/fr-harness-core/src/approval.ts, run/telemetry.py. Look at the merged-PR push guard and the Hermes guards for the same prefix rule and cover them if they have one. Rebuild the committed bundle with `scripts/build-ts.sh omp`. `bun test` in packages/fr-harness-core, packages/fr-omp-extension and packages/fr-opencode-plugin, and the shell guard tests. Green. Commit.
+- number: 9
+  title: The scenario with real processes
+  steps:
+  - id: P1.T9.S1
+    text: |-
+      RED: tests/scenarios/host-compute.sh with fixtures/host-compute.py, registered in tests/integration/test_scenarios.py, HOME, XDG_CONFIG_HOME and FR_HOST_CACHE_DIR scratch and the inherited variables unset, budget 9 and share 5. It proves what the spec's Verification says for its five rows, in this order: 8 + 4 + make -j4 from two repos and two worktrees, sampling at once what is granted and how many workers run; `-n auto`; the race for the last CPU; the queue, a killed waiter back in its place, an impossible request, a wait that runs out; nested commands, a pytest inside make; the ends (well, badly, SIGINT, SIGKILL with workers living on, one with its files closed), a fresh fr reading the same state, a deleted lock file and its release; a container stub ended by a signal; low memory through a stub sysctl on macOS; the status text and JSON; a session reservation beside it with capacity.json compared byte for byte. It waits on conditions with a bound, never on a fixed sleep, and leaves no process.
+  - id: P1.T9.S2
+    text: |-
+      GREEN: run the scenario against this checkout three times in a row; each passes in under a minute and leaves no process and no file outside its scratch directory. Set the five rows and the guards row to their test levels and status `ci`. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T8.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T8.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T9.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T9.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
