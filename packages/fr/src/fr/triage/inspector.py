@@ -80,9 +80,10 @@ var frAddress = (function () {
   if (!marked(entry)) {
     try { history.replaceState({ fr: 1 }, "", location.href); } catch (e) { /* none */ }
   }
-  // A step through the history moves nothing (R8): the browser restores no position. The
-  // entry keeps the position it shows, written while the page is alive: shortly after a
-  // scroll, when a link is activated and when fr writes the address.
+  // A step through the history moves nothing (R8): the browser restores no position (a
+  // setting each later entry of the page takes over). The entry keeps the position it shows,
+  // written while the page is alive: shortly after a scroll, when a link is activated and
+  // when fr writes the address.
   history.scrollRestoration = "manual";
   var timer = 0;
   function remember() {
