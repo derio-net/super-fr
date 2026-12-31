@@ -41048,6 +41048,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T15:11:03.561628Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -59662,6 +59669,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T15:11:19.472089Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -63480,6 +63494,26 @@ batches:
     head: 0082105ce3e243c9e1ac2d7d11aa661cea19ad3c
     patch_id: 6199e4034588c4fe6013db389934f624efa0dfc7
     fragment: 5fdf354459114d3d3a422ee2ce0622e92b179e44e8002ceed6e57e3bb161a94f
+  - kind: handback_owed
+    at: '2026-12-31T15:09:59.096473Z'
+    pr: 2384
+    head: 0082105ce3e243c9e1ac2d7d11aa661cea19ad3c
+    reason: conflict
+    detail: 'eject archived-worker-slots: it conflicts in packages/fr/src/fr/triage/shell.py'
+    paths:
+    - packages/fr/src/fr/triage/shell.py
+    base: e7ad1a1129f1ae0be9999a6f36d4c07746f614c4
+    slots:
+    - 1
+    decision: handback
+  - kind: conflict
+    at: '2026-12-31T15:10:29.041519Z'
+    head: 0082105ce3e243c9e1ac2d7d11aa661cea19ad3c
+    paths:
+    - packages/fr/src/fr/triage/shell.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-archived-worker-slots
+    onto: e7ad1a1129f1ae0be9999a6f36d4c07746f614c4
 features:
 - rank: 1
   title: "Triage experience"
@@ -69073,6 +69107,13 @@ queues:
     paths:
     - packages/fr/src/fr/triage/shell.py
     onto: e7ad1a1129f1ae0be9999a6f36d4c07746f614c4
+  - kind: queue_eject
+    at: '2026-12-31T15:10:09.751037Z'
+    entry:
+      batch: archived-worker-slots
+    reason: conflict
+    detail: 'eject archived-worker-slots: it conflicts in packages/fr/src/fr/triage/shell.py'
+    head: 0082105ce3e243c9e1ac2d7d11aa661cea19ad3c
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'

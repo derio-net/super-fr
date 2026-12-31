@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "stops": {
+    "archived-worker-slots": {
+      "head": "0082105ce3e243c9e1ac2d7d11aa661cea19ad3c",
+      "reason": "PR #2384 (batch archived-worker-slots): it conflicts in packages/fr/src/fr/triage/shell.py",
+      "at": "2026-12-31T15:10:28+00:00"
+    },
     "tester-gate-auto-pass": {
       "head": "f296e85200e647ac8883484022485ae3c8a6931b",
       "reason": "PR #1771 (batch tester-gate-auto-pass): it conflicts in docs/explainers/fr-exit-gates.md",
