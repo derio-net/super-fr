@@ -80,7 +80,13 @@ def test_a_wrong_value_raises_naming_the_file_and_the_key(
 
 @pytest.mark.parametrize(
     ("text", "said"),
-    [("budget: 4\n", "schema_version"), ("schema_version: 2\n", "newer"), (b"\xff", "UTF-8")],
+    [
+        ("budget: 4\n", "schema_version"),
+        ("schema_version: 2\n", "newer"),
+        (b"\xff", "UTF-8"),
+        ("schema_version: 1\n3: 4\n", "key `3` is not text; quote it"),
+        ("schema_version: 1\nbudget: 4\nbudget: 5\n", "line 3: repeated key `budget`"),
+    ],
 )
 def test_a_file_fr_cannot_read(tmp_path: Path, text: str | bytes, said: str) -> None:
     path = tmp_path / "compute.yaml"

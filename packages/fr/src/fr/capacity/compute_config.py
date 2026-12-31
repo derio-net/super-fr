@@ -3,8 +3,8 @@
 
 Without the file or a key, the budget is three quarters of the host's CPUs, rounded down, at
 least 1, and one command gets half the budget, rounded up. The file is apart from `hosts.yaml`,
-which an fr from before this feature would refuse with a key it does not know. A file fr cannot
-use is an error that grants nothing.
+which an fr from before this feature would refuse with a key it does not know; both have one
+strict reader. A file fr cannot use is an error that grants nothing.
 """
 
 from __future__ import annotations
@@ -15,14 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from fr.capacity.model import CapacityError
-from fr.yamlio import StrictLoader, load_foreign
+from fr.stations.model import parse_versioned
 
 SCHEMA_VERSION = 1
-KEYS = ("schema_version", "budget", "per_command")
 
 CpuCount = Callable[[], int | None]
 Positive = Annotated[StrictInt, Field(ge=1)]
@@ -82,11 +80,6 @@ def read_budget(path: Path | None = None, cpus: CpuCount = os.cpu_count) -> Budg
     return Budget(budget, share, budget_source, share_source, path)
 
 
-class _Loader(StrictLoader):
-    def duplicate_key(self, node: object, key_node: object, key: object) -> None:  # type: ignore[override]
-        raise yaml.YAMLError(f"`{key}` is repeated")
-
-
 def _load(path: Path) -> _File | None:
     try:
         data = path.read_bytes()
@@ -95,32 +88,6 @@ def _load(path: Path) -> _File | None:
     except OSError as exc:
         raise CapacityError(f"{path}: cannot be read: {exc}") from exc
     try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise CapacityError(f"{path}: not UTF-8 text ({exc.reason})") from exc
-    try:
-        doc = load_foreign(text, _Loader)
-    except yaml.YAMLError as exc:
-        raise CapacityError(f"{path}: not valid YAML: {' '.join(str(exc).split())}") from exc
-    if not isinstance(doc, dict):
-        raise CapacityError(f"{path}: must be a mapping with `schema_version: {SCHEMA_VERSION}`")
-    version = doc.get("schema_version")
-    if version is None:
-        raise CapacityError(f"{path}: `schema_version`: missing (this fr reads {SCHEMA_VERSION})")
-    if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION:
-        raise CapacityError(
-            f"{path}: `schema_version`: {version} is newer than this fr reads "
-            f"({SCHEMA_VERSION}); upgrade fr"
-        )
-    if version != SCHEMA_VERSION or isinstance(version, bool):
-        raise CapacityError(f"{path}: `schema_version`: must be {SCHEMA_VERSION}, got {version!r}")
-    try:
-        return _File.model_validate(doc)
-    except ValidationError as exc:
-        first = exc.errors()[0]
-        key = ".".join(str(p) for p in first["loc"])
-        if first["type"] == "extra_forbidden":
-            why = f"not a key fr reads ({', '.join(KEYS)})"
-        else:
-            why = f"must be a whole number of at least 1, got {first['input']!r}"
-        raise CapacityError(f"{path}: `{key}`: {why}") from None
+        return parse_versioned(_File, data, str(path), SCHEMA_VERSION, CapacityError)
+    except ValueError as exc:  # a number too long to print
+        raise CapacityError(f"{path}: {exc}") from exc
