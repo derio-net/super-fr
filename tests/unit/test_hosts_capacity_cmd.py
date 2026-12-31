@@ -456,7 +456,7 @@ def cpus(world: World, monkeypatch: pytest.MonkeyPatch) -> Any:
 def _every_kind(cpus: Cpus) -> None:
     cpus.hold(RUNNING, 5)
     cpus.hold(UNKNOWN, 2, lock="missing")
-    cpus.hold(NESTED, 1, parent=RUNNING)
+    cpus.hold(NESTED, 2, parent=RUNNING)  # with RUNNING's 5 jobs, its 1 more fills the grant
     cpus.hold(BOXED, 2, container=True, command="docker")
     cpus.wait(W_BOX, 2, 9, container=True)
     cpus.wait(W_BUDGET, 4, 8, lowerable=False)

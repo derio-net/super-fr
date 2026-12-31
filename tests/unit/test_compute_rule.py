@@ -13,9 +13,10 @@ from fr.capacity.compute import (
     compute_queue,
     decide_compute,
     leave,
+    parent_of,
 )
 from fr.capacity.compute_config import Budget
-from fr.capacity.model import ComputeAsk, ComputeLedger, Unread
+from fr.capacity.model import ComputeAsk, ComputeLedger, Hold, Unread
 
 T0 = datetime(2026, 12, 31, 9, 0, tzinfo=UTC)
 CONFIG = Path("/cfg/fr/compute.yaml")
@@ -59,11 +60,15 @@ class Host:
         self.limits = limits or _limits()
         self.memory = memory
         self.now = T0
+        self.asked_at: dict[str, datetime] = {}
+        self.chains: dict[str, tuple[str, ...]] = {}
 
     def ask(self, ask: ComputeAsk):  # noqa: ANN201
         admission, self.ledger = decide_compute(
             self.ledger, ask, self.limits, self.memory, self.now
         )
+        if admission.hold is not None:
+            self.chains[ask.id] = ask.chain
         return admission
 
     def end(self, hold_id: str) -> None:
@@ -288,65 +293,177 @@ def test_an_own_claim_of_another_tool_counts_the_outer_jobs() -> None:
 # -- what holds always: a property over random sequences --------------------------------------
 
 
-def _check(ledger: ComputeLedger, budget: int) -> None:
-    top = [h for h in ledger.holds if h.parent is None]
-    assert sum(h.granted for h in top) <= budget
-    by_id = {h.id: h for h in ledger.holds}
+def _outermost(host: Host) -> list[Hold]:
+    """The holds no live hold of their whole chain runs around."""
+    live = {h.id for h in host.ledger.holds}
+    return [h for h in host.ledger.holds if not live & set(host.chains.get(h.id, ()))]
+
+
+def _check(host: Host, budget: int) -> None:
+    """All live CPUs, counted at the outermost live hold, never pass the budget, and the
+    commands inside one grant never hold more than it together."""
+    ledger = host.ledger
+    assert sum(h.granted for h in _outermost(host)) <= budget
     for parent in ledger.holds:
         children = [h for h in ledger.holds if h.parent == parent.id]
         assert sum(c.granted for c in children) <= parent.granted
-    for h in ledger.holds:
-        assert h.parent is None or h.parent in by_id
 
 
-@pytest.mark.parametrize("seed", range(40))
+def _check_order(host: Host, granted: ComputeAsk) -> None:
+    """No later waiter passes an earlier one of its kind in its pool: one that needs no
+    container may pass one that only the runtime holds back, nothing else may."""
+    me = next(h for h in host.ledger.holds if h.id == granted.id)
+    queue = {
+        w.id: (cause, why) for w, cause, why in compute_queue(host.ledger, host.limits, host.memory)
+    }
+    for older in host.ledger.waiters:
+        cause, why = queue[older.id]
+        mine = parent_of(older, host.ledger.holds)
+        if (mine is not None and mine.id == me.parent or (mine is None and me.parent is None)) and (
+            older.container or not granted.container
+        ):
+            if not granted.container and (cause == "container" or "container runtime" in why):
+                continue
+            if cause is None or why.startswith("needs "):  # granted too, or never grantable
+                continue
+            since = granted_since(host, granted)
+            assert older.since >= since, f"{granted.id} passed {older.id} ({cause}: {why})"
+
+
+def granted_since(host: Host, ask: ComputeAsk) -> datetime:
+    return host.asked_at.get(ask.id, host.now)
+
+
+def _check_siblings(host: Host) -> None:
+    """R8: the k commands running inside a grant with J jobs of its own may hold the grant
+    less J plus k together: a nested waiter of 1 waits for its outer grant only when that is
+    used up."""
+    taken: set[str | None] = set()  # pools where an earlier waiter takes CPUs on its next ask
+    for waiter, cause, _ in compute_queue(host.ledger, host.limits, host.memory):
+        parent = parent_of(waiter, host.ledger.holds)
+        pool = None if parent is None else parent.id
+        if cause is None:
+            taken.add(pool)
+        if cause != "outer" or parent is None or waiter.least or not waiter.lowerable:
+            continue
+        if pool in taken:
+            continue
+        children = [h for h in host.ledger.holds if h.parent == parent.id]
+        if any(c.own for c in children):
+            continue
+        room = min(parent.granted, parent.granted - parent.jobs + len(children) + 1)
+        assert sum(c.granted for c in children) >= room, (waiter.id, parent, children)
+
+
+@pytest.mark.parametrize("seed", range(60))
 def test_random_asks_and_ends_never_exceed_a_budget_and_every_waiter_is_granted_in_the_end(
     seed: int,
 ) -> None:
     rnd = random.Random(seed)
-    host = Host(_limits(budget=rnd.randint(1, 12), share=1))
-    host.limits = _limits(
-        budget=host.limits.budget.budget,
-        share=rnd.randint(1, host.limits.budget.budget),
-        container=rnd.choice([NO_RUNTIME, 3]),
+    budget = rnd.randint(1, 12)
+    host = Host(
+        _limits(
+            budget=budget,
+            share=rnd.randint(1, budget),
+            container=rnd.choice([NO_RUNTIME, 3, 4]),
+        )
     )
     waiting: list[ComputeAsk] = []
-    for _ in range(60):
+
+    def ask(one: ComputeAsk) -> None:
+        host.asked_at.setdefault(one.id, host.now)
+        got = host.ask(one)
+        if got.state == "granted":
+            _check_order(host, one)
+        if got.state == "wait" and one not in waiting:
+            waiting.append(one)
+        elif got.state != "wait" and one in waiting:
+            waiting.remove(one)
+
+    for _ in range(80):
         host.tick(seconds=rnd.randint(1, 30))
         roll = rnd.random()
         holds = host.ledger.holds
         if roll < 0.45:
-            parent = rnd.choice(holds) if holds and rnd.random() < 0.4 else None
-            chain = (parent.id,) if parent else ()
-            fixed = rnd.random() < 0.3
-            ask = _ask(
-                rnd.randint(1, 10),
-                lowerable=not fixed,
-                chain=chain,
-                outer_cpus=parent.granted if parent else None,
-                container=rnd.random() < 0.2,
-                own=rnd.random() < 0.2,
-                workers=rnd.choice([1, None, 4]),
-                key=f"k{rnd.randint(0, 5)}",
+            parent = rnd.choice(holds) if holds and rnd.random() < 0.5 else None
+            ask(
+                _ask(
+                    rnd.randint(1, 10),
+                    lowerable=rnd.random() >= 0.3,
+                    chain=(*host.chains.get(parent.id, ()), parent.id) if parent else (),
+                    outer_cpus=parent.granted if parent else None,
+                    container=rnd.random() < 0.3,
+                    own=rnd.random() < 0.2,
+                    workers=rnd.choice([1, None, 4]),
+                    tool=rnd.choice(["pytest", "make"]),
+                    key=f"k{rnd.randint(0, 5)}",
+                )
             )
-            if host.ask(ask).state == "wait":
-                waiting.append(ask)
         elif roll < 0.75 and waiting:
-            ask = rnd.choice(waiting)
-            if host.ask(ask).state != "wait":
-                waiting.remove(ask)
+            ask(rnd.choice(waiting))
         elif holds:
-            leaf = [h for h in holds if not any(c.parent == h.id for c in holds)]
-            host.end(rnd.choice(leaf).id)
-        _check(host.ledger, host.limits.budget.budget)
-    # every holder ends: each waiter is granted in the end, asking in turn
+            host.end(rnd.choice(holds).id)  # an outer one may leave before what runs inside it
+        _check(host, budget)
+        _check_siblings(host)
     for _ in range(len(waiting) * 4 + 4):
         for hold in list(host.ledger.holds):
-            if not any(c.parent == hold.id for c in host.ledger.holds):
-                host.end(hold.id)
-        for ask in list(waiting):
-            got = host.ask(ask)
-            if got.state != "wait":
-                waiting.remove(ask)
-            _check(host.ledger, host.limits.budget.budget)
+            host.end(hold.id)
+        for one in list(waiting):
+            ask(one)
+            _check(host, budget)
     assert waiting == []
+
+
+def test_a_hold_whose_outer_hold_left_counts_against_the_budget() -> None:
+    host = Host()
+    outer = host.ask(_ask(5, lowerable=False, workers=1)).hold
+    assert outer is not None
+    inner = host.ask(_ask(5, lowerable=False, chain=(outer.id,))).hold
+    assert inner is not None
+    host.end(outer.id)  # its command returned while the inner one runs
+    got = host.ask(_ask(5, lowerable=False))
+    assert got.state == "wait" and "4 of 9 CPUs are free" in got.reason
+
+
+def test_a_younger_container_command_does_not_pass_an_older_one() -> None:
+    host = Host(_limits(container=4))
+    host.ask(_ask(2, lowerable=False, container=True))
+    old = host.ask(_ask(4, lowerable=False, container=True))
+    assert old.cause == "container"
+    host.tick(seconds=5)
+    young = host.ask(_ask(2, lowerable=False, container=True))
+    assert young.state == "wait" and young.cause == "earlier"
+    host.tick(seconds=5)
+    assert host.ask(_ask(2, lowerable=False)).state == "granted"  # one with no container may
+
+
+def test_commands_inside_one_make_run_side_by_side() -> None:
+    host = Host()
+    make = host.ask(_ask(4, tool="make", command="make", workers=None)).hold
+    assert make is not None and make.jobs == 4
+    inner = [host.ask(_ask(1, lowerable=False, chain=(make.id,))) for _ in range(4)]
+    assert [i.state for i in inner] == ["granted"] * 4
+    fifth = host.ask(_ask(1, lowerable=False, chain=(make.id,)))
+    assert fifth.state == "wait" and fifth.cause == "outer"
+    big = host.ask(_ask(8, chain=(make.id,)))
+    assert big.state == "wait"
+
+
+def test_one_inner_command_still_gets_the_grant_less_the_other_jobs() -> None:
+    host = Host()
+    make = host.ask(_ask(4, tool="make", command="make", workers=None)).hold
+    assert make is not None
+    got = host.ask(_ask(8, chain=(make.id,)))
+    assert got.hold is not None and got.hold.granted == 1
+
+
+def test_a_nested_container_command_counts_against_the_runtime() -> None:
+    host = Host(_limits(container=2))
+    plain = host.ask(_ask(4, lowerable=False, workers=1)).hold
+    assert plain is not None
+    got = host.ask(_ask(4, lowerable=False, container=True, chain=(plain.id,)))
+    assert got.state == "refused" and "docker info" in got.reason
+    boxed = host.ask(_ask(2, lowerable=False, container=True, workers=1)).hold
+    assert boxed is not None
+    inside = host.ask(_ask(2, lowerable=False, container=True, chain=(boxed.id,)))
+    assert inside.state == "granted", "inside a container command its runtime is counted once"

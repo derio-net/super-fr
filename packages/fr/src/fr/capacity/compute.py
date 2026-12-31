@@ -62,6 +62,7 @@ class _Pool:
 
     used: int
     own_taken: bool
+    running: int = 0
     blocker: ComputeWaiter | None = None
     granted: int = 0
 
@@ -87,24 +88,75 @@ def _own(ask: ComputeAsk, parent: Hold, own_taken: bool) -> bool:
 
 
 def _allowance(parent: Hold, own_taken: bool, ask: ComputeAsk) -> int:
-    """What the commands inside *parent* may hold together, as *ask* sees it: its grant less
-    the parent's own workers but the one each inner command runs in, all of it once one claim
-    took those workers as its own."""
+    """The most ONE command inside *parent* gets, as *ask* sees it: its grant less the parent's
+    own workers but the one the inner command runs in; all of it once one claim took those
+    workers as its own."""
     if own_taken or _own(ask, parent, own_taken):
         return parent.granted
     return parent.granted - (parent.jobs - 1)
 
 
-def _bound(ask: ComputeAsk, parent: Hold | None, own_taken: bool, limits: ComputeLimits) -> _Bound:
+def _room(parent: Hold, own_taken: bool, ask: ComputeAsk, running: int) -> int:
+    """What the commands inside *parent* may hold together once *ask* runs beside the
+    *running* ones: each of the k occupies one of its J workers, so the grant less J plus k,
+    never more than the grant (R8)."""
+    if own_taken or _own(ask, parent, own_taken):
+        return parent.granted
+    return min(parent.granted, parent.granted - parent.jobs + running + 1)
+
+
+def on_budget(holds: Sequence[Hold]) -> list[Hold]:
+    """The holds that count against the host's budget: those with no outer hold in the file,
+    also one whose outer hold has left while it runs."""
+    ids = {h.id for h in holds}
+    return [h for h in holds if h.parent is None or h.parent not in ids]
+
+
+def _in_box(parent: Hold | None, holds: Sequence[Hold]) -> bool:
+    """Whether *parent* or one of its outer holds is a container command, whose runtime CPUs
+    were counted when it was granted."""
+    by_id = {h.id: h for h in holds}
+    while parent is not None:
+        if parent.container:
+            return True
+        parent = by_id.get(parent.parent) if parent.parent else None
+    return False
+
+
+def _box_used(holds: Sequence[Hold]) -> int:
+    """The container runtime's CPUs held: each container hold not inside another one."""
+    by_id = {h.id: h for h in holds}
+    return sum(
+        h.granted
+        for h in holds
+        if h.container and not _in_box(by_id.get(h.parent) if h.parent else None, holds)
+    )
+
+
+def _bound(
+    ask: ComputeAsk, parent: Hold | None, own_taken: bool, limits: ComputeLimits, boxed: bool
+) -> _Bound:
     """The most *ask* can ever get where it asks, and the limit that sets it."""
+    budget = limits.budget
+    bounds = []
     if parent is not None:
         cpus = _allowance(parent, own_taken, ask)
         jobs = "" if cpus == parent.granted else f" less its {parent.jobs - 1} other jobs"
-        return _Bound(
-            cpus, f"the grant of the outer command {describe(parent)}, {parent.granted} CPUs{jobs}"
+        bounds.append(
+            _Bound(
+                cpus,
+                f"the grant of the outer command {describe(parent)}, {parent.granted} CPUs{jobs}",
+            )
         )
-    budget = limits.budget
-    bounds = [
+    if boxed and isinstance(limits.container, int):
+        bounds.append(
+            _Bound(
+                limits.container, f"the container runtime's {limits.container} CPUs (docker info)"
+            )
+        )
+    if parent is not None:
+        return min(bounds, key=lambda b: b.cpus)
+    bounds += [
         _Bound(
             budget.per_command,
             f"the most one command gets, {budget.per_command} "
@@ -116,12 +168,6 @@ def _bound(ask: ComputeAsk, parent: Hold | None, own_taken: bool, limits: Comput
             _Bound(
                 ask.outer_cpus,
                 f"the grant of the command it runs in, {ask.outer_cpus} (FR_COMPUTE_CPUS)",
-            )
-        )
-    if ask.container and isinstance(limits.container, int):
-        bounds.append(
-            _Bound(
-                limits.container, f"the container runtime's {limits.container} CPUs (docker info)"
             )
         )
     return min(bounds, key=lambda b: b.cpus)
@@ -152,11 +198,14 @@ def _walk(
     limits: ComputeLimits,
     memory: float | Unread,
 ) -> list[tuple[ComputeWaiter, Verdict]]:
-    """Give each waiter, oldest first, what its pool has free once that is at least its least."""
-    top = [h for h in holds if h.parent is None]
+    """Give each waiter, oldest first, what its pool has free once that is at least its least.
+    A waiter blocks every later one of its pool, except that one held back only by the
+    container runtime blocks only later container commands."""
+    top = on_budget(holds)
     pools: dict[str | None, _Pool] = {None: _Pool(sum(h.granted for h in top), False)}
     box = limits.container if isinstance(limits.container, int) else None
-    box_free = 0 if box is None else box - sum(h.granted for h in top if h.container)
+    box_free = 0 if box is None else box - _box_used(holds)
+    box_blocker: ComputeWaiter | None = None
     low = None if isinstance(memory, Unread) or memory >= MEMORY_FLOOR else memory
     out: list[tuple[ComputeWaiter, Verdict]] = []
     for waiter in sorted(waiters, key=lambda w: w.since):
@@ -164,15 +213,17 @@ def _walk(
         key = None if parent is None else parent.id
         if key not in pools and parent is not None:
             children = _children(holds, parent)
-            pools[key] = _Pool(sum(c.granted for c in children), any(c.own for c in children))
+            pools[key] = _Pool(
+                sum(c.granted for c in children), any(c.own for c in children), len(children)
+            )
         pool = pools[key]
-        bound = _bound(waiter, parent, pool.own_taken, limits)
+        boxed = waiter.container and box is not None and not _in_box(parent, holds)
+        bound = _bound(waiter, parent, pool.own_taken, limits, boxed)
         least, most = _range(waiter, bound, parent is not None)
         if parent is None:
             free = limits.budget.budget - pool.used
         else:
-            free = _allowance(parent, pool.own_taken, waiter) - pool.used
-        boxed = parent is None and waiter.container and box is not None
+            free = _room(parent, pool.own_taken, waiter, pool.running) - pool.used
         if least > bound.cpus:
             verdict = _wait("budget", f"needs {least} CPUs, above {bound.limit}")
         elif parent is None and low is not None and (top or pool.granted):
@@ -186,7 +237,14 @@ def _walk(
             verdict = _wait(
                 "earlier", f"waits behind {describe(pool.blocker)}, which has waited longer"
             )
+        elif boxed and box_blocker is not None:
+            verdict = _wait(
+                "earlier",
+                f"waits behind {describe(box_blocker)}, which has waited longer for the "
+                "container runtime",
+            )
         elif boxed and box_free < least:
+            box_blocker = waiter
             verdict = _wait(
                 "container",
                 f"{max(box_free, 0)} of the container runtime's {box} CPUs are free, "
@@ -209,6 +267,7 @@ def _walk(
             got = min(most, free, box_free) if boxed else min(most, free)
             pool.used += got
             pool.granted += 1
+            pool.running += 1
             pool.own_taken = pool.own_taken or (
                 parent is not None and _own(waiter, parent, pool.own_taken)
             )
@@ -282,7 +341,8 @@ def decide_compute(
         ), ledger
     parent = parent_of(ask, ledger.holds)
     own_taken = parent is not None and any(c.own for c in _children(ledger.holds, parent))
-    bound = _bound(ask, parent, own_taken, limits)
+    boxed = ask.container and not _in_box(parent, ledger.holds)
+    bound = _bound(ask, parent, own_taken, limits, boxed)
     least, _ = _range(ask, bound, parent is not None)
     if least > bound.cpus:
         reason = f"it needs at least {least} CPUs, above {bound.limit}: it would never be granted"
