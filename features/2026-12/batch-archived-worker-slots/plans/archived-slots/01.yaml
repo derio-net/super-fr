@@ -1,0 +1,151 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Archived close-outs are final and hold no slot, and the pages say what needs
+    action
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - archived-closeout-final
+  - archived-batch-frees-slot
+  - batches-notes-say-what-to-do
+  - archived-slots-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/batch_drive.py
+  - packages/fr/src/fr/triage/drive_limits.py
+  - packages/fr/src/fr/triage/page_notes.py
+  - packages/fr/src/fr/triage/session_watch.py
+  - packages/fr/src/fr/triage/shell.py
+  - packages/fr/src/fr/triage/components.py
+  - packages/fr/src/fr/triage/kanban_render.py
+  - packages/fr/src/fr/triage/render.py
+  - packages/fr/src/fr/commands/triage_kanban_cmd.py
+  - packages/fr/src/fr/commands/triage_cmd.py
+  - packages/fr/src/fr/commands/triage_drive_cmd.py
+  - docs/explainers/fr-wave-driver.md
+  - .docs-reviews/*.yaml
+  - AGENTS.md
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - tests/integration/test_scenarios.py
+  - tests/unit/test_*.py
+  estimate_lines: 1000
+tasks:
+- number: 1
+  title: An archived close-out is final (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red: in tests/unit/test_triage_batch_drive_cmd.py a merged batch whose latest `closeout` event has `archived: 0` and names a collected close-out whose marker is closed and not merged, with the archive on the default branch. Two passes, each a WaveDriver built fresh on the state on disk (a restart), adopt nothing and append no event. The same batch with that event not archived is adopted exactly once, and the pass after it adopts nothing. The same with no archive on the default branch is still owed a close-out. In tests/unit/test_triage_batch_drive.py the pure pass over such a snapshot plans no `adopt` and no close-out.
+  - id: P1.T1.S2
+    text: |-
+      Green: `closeout_of` in packages/fr/src/fr/triage/batch_drive.py returns an event whose `archived` is set before it reads the marker. Say so in its docstring. batch_drive.py is a budgeted module (tests/unit/test_tripwire_module_budget.py): keep it within its budget.
+- number: 2
+  title: Archive and claim records are no sign of a worker (R3-R6)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: in tests/unit/test_triage_drive_limits.py `candidates` and `active_workers` over an archived batch dispatched weeks ago with hundreds of `closeout` events `archived: 0` up to a minute ago and `claims_released` events: not looked at, no slot, with its runner unread and with its runner elsewhere. Each protected case of R5 beside it keeps its slot: in flight and unread; landed, cancelled or close-out started under 24 hours ago and unread; working; blocked; just dispatched; just handed work; dispatched again after its archive; seen working by the previous reading past the 24 hours. In tests/unit/test_triage_driver_cap.py through WaveDriver: two such archived batches on a runner that raises, beside working sessions on another, over two passes and a driver built fresh: the old runner is not asked, the new batch starts in the free slot, and the record, `drive status` and both pages carry the same counts.
+  - id: P1.T2.S2
+    text: |-
+      Green: `_last_at` in packages/fr/src/fr/triage/drive_limits.py leaves out `closeout` events with `archived` set and `claims_released` events, for both callers.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: one predicate with one docstring says which events are records and not activity; no caller repeats it.
+- number: 3
+  title: The notes as warnings and information (R7-R12)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: tests/unit/test_triage_page_notes.py over the pure module. A live unread session: one warning with each batch, its wave, the cost and what to do, no advice to switch runner or to dispatch again, and the cause once in details. Only batches no longer looked at: one line of information that says no action is needed, with batches and cause in details. Both at once: one of each, and no batch in two warnings. The same cause on many batches is given once; two causes, twice. A batch in the driver's record as `state unknown` and still looked at joins the warning, also when the page read it; an archived one from an older record does not. The limits with room, one full and both full: information, "no action needed". No record: information. An unusable record: a warning. HTML in a cause or a batch id is escaped. Order: warnings first.
+  - id: P1.T3.S2
+    text: |-
+      Green: write packages/fr/src/fr/triage/page_notes.py (`Note`, `Unread`, `session_notes`, `limits_notes`, `notes_html`); no import of a command module, fr_dispatch or typer. Move `drive_limits.page_notes` there.
+  - id: P1.T3.S3
+    text: |-
+      Red, then green: `read_sessions` returns `SessionReads.unread` and no sentences for a runner that could not be loaded, refused, raised, gave a cause or cannot report a status; `write_board` and `write_overview` build the same notes from it with `drive_limits.candidates` and the record; `page_record`'s fallback note is information and appears only when a session that is still looked at was not read. Update the existing assertions on the old sentences in tests/unit/test_triage_kanban_cmd.py, test_session_activity.py, test_triage_page_writers.py, test_triage_kanban_render.py, test_claude_cloud_status.py, test_triage_drive_limits_record.py and test_triage_render.py.
+  - id: P1.T3.S4
+    text: |-
+      Red, then green: `page_shell` renders `Note` and `str` (a `str` is a warning with no details); a warning starts with the word "Warning" and is not told by colour alone; information uses the muted ink; details open and close by keyboard, stay open over the board's own reload, and wrap a long cause at phone width. Keep the change in shell.py small: branch feat/batch-triage-interactions (super-fr#2311) edits the same file, so read `git diff origin/main...origin/feat/batch-triage-interactions -- packages/fr/src/fr/triage/shell.py packages/fr/src/fr/triage/kanban_render.py packages/fr/src/fr/triage/components.py` first and stay off its lines where possible.
+  - id: P1.T3.S5
+    text: |-
+      Red, then green: `record_lines` groups the batches of one `state unknown` cause into one entry for `fr triage drive status`; the driver's `held` lines and `full_line` keep their form.
+  - id: P1.T3.S6
+    text: |-
+      Capture and open screenshots of each `visual` state and interaction of the row batches-notes-say-what-to-do, from pages that the real `fr triage batches` and `fr triage overview` write on a disposable scope: desktop and phone width, light and dark.
+- number: 4
+  title: The installed scenario and the page (R6, R13)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Write tests/scenarios/archived-worker-slots.sh with its world in tests/scenarios/fixtures/, after the pattern of drive-limits.sh: the installed `fr triage batch drive` with a stub forge, a stub hc and an old `herdr` runner whose reads fail, in scratch directories only. Two archived batches with repeated records and closed, unmerged collected markers, beside working hc sessions. It walks: a first pass, a second one and a driver started again, with no `adopt` line, no new event in judgements.yaml and no read of `herdr`; a new batch that starts in the freed slot at a worker limit the old count would have filled; the same counts in the pass line, `drive status` and batches.html; an unread session in flight that keeps its slot and gives a warning; the archived ones that give only the line of information. Add its test to tests/integration/test_scenarios.py.
+  - id: P1.T4.S2
+    text: |-
+      Update docs/explainers/fr-wave-driver.md (which events count for the 24 hours; what a warning and a line of information on the pages mean), and the AGENTS.md paragraph on fr/triage where it names what changed. Run `uv run fr docs check --base origin/main`: edit each page it names, or stamp one that is still true in .docs-reviews/feat-batch-archived-worker-slots.yaml.
+  - id: P1.T4.S3
+    text: |-
+      Refactor and quality gate: ruff check, ruff format, mypy as AGENTS.md gives them, then the fast tier from the brief.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S6:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

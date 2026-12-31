@@ -141,3 +141,9 @@ flight that keeps its slot and gives a warning, and the archived ones that give 
 ## Test Plan
 
 Nothing to walk: the candidate scenario and the screenshots cover every row before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-archived-worker-slots--archived-slots | `derio-net/super-fr` | `2026-12-batch-archived-worker-slots--archived-slots` | — |
