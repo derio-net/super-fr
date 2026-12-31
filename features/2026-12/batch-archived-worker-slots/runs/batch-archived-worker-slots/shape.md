@@ -21,7 +21,7 @@
 ```text
 a session cannot be read
   the driver still looks at the batch?   (in flight | 24 h from a real event | last seen working)
-    yes  -> Warning, first on the page: who could not read which batch, its cost, what to do
+    yes  -> Warning, before the routine notes: who could not read which batch, its cost, what to do
     no, or its landing is archived and past the 24 h
          -> information: no worker slot, no action needed
   each error once on the page, in details that stay open over a reload
