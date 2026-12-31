@@ -21,9 +21,24 @@ rows:
     - spec:2026-12-batch-handback-test-policy#R4
     - spec:2026-12-batch-handback-test-policy#R5
     - spec:2026-12-batch-handback-test-policy#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_recovery_tests.py#test_with_no_policy_each_brief_is_todays_text
+      - super-fr:tests/unit/test_recovery_tests.py#test_with_a_tier_the_covering_tests_come_first_then_the_tier_once_and_whole
+      - super-fr:tests/unit/test_recovery_tests.py#test_a_ci_brief_says_ci_is_the_evidence_and_the_checks_are_advisory
+      - super-fr:tests/unit/test_recovery_tests.py#test_without_a_tier_the_brief_asks_for_the_covering_tests_and_nothing_broader
+      - super-fr:tests/unit/test_recovery_tests.py#test_a_ci_brief_names_the_newer_run_before_the_local_log
+      - super-fr:tests/unit/test_recovery_tests.py#test_nothing_but_the_checks_and_the_shared_sentence_changes
+      - super-fr:tests/unit/test_handback_test_policy_drive.py#test_each_hand_back_carries_the_policy_of_its_repo
+      - super-fr:tests/unit/test_handback_test_policy_drive.py#test_each_repo_of_one_driver_hands_back_with_its_own_policy
+      - super-fr:tests/unit/test_tests_mode.py#test_suite_policy_fills_the_base_and_joins_the_command_to_one_line
+      - super-fr:tests/unit/test_config_protection_executors.py#test_the_suite_policy_of_an_unprotected_configuration_branch_is_none
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_handback_test_policy
+    status: ci
+    notes: 'built in phase 1; the candidate scenario passes on the installed build (phases
+      A-C: tests: ci with and without a fast tier, and no policy) and the briefs of
+      every hand-back path in unit tests; CI runs both'
     verify: candidate
     scenario: tests/scenarios/handback-test-policy.sh
   - id: handback-test-policy-unread
