@@ -105,13 +105,13 @@ _PY_VALUED = frozenset({"-X", "-W", "-Q"})
 @dataclass(frozen=True)
 class Word:
     """The command word: its index, the name a tool is looked up by (a module for `-m`), the
-    program that was run, whether it was found behind `fr hosts run`, and the `NAME=value`
-    words before it, by name, with their index."""
+    program that was run, where the command behind the first `fr hosts run` starts (0: it is
+    behind none), and the `NAME=value` words before it, by name, with their index."""
 
     index: int
     name: str
     program: str
-    wrapped: bool = False
+    wrapped: int = 0
     assigned: Mapping[str, int] = field(default_factory=dict)
 
 
@@ -161,7 +161,7 @@ def _hosts_run(argv: Sequence[str], i: int) -> int:
 
 def command_word(argv: Sequence[str]) -> Word | None:
     """The command word behind the prefixes, or None when there is none fr can name."""
-    i, wrapped, assigned = 0, False, {}
+    i, wrapped, assigned = 0, 0, {}
     while i < len(argv):
         word, base = argv[i], os.path.basename(argv[i])
         if _ASSIGNMENT.match(word):
@@ -197,7 +197,8 @@ def command_word(argv: Sequence[str]) -> Word | None:
                 return None
             i = after
         elif base == "fr" and argv[i + 1 : i + 3] == ["hosts", "run"]:
-            i, wrapped = _hosts_run(argv, i + 3), True
+            i = _hosts_run(argv, i + 3)
+            wrapped = wrapped or i
         elif _PYTHON.fullmatch(base):
             j = i + 1
             while j < len(argv) and argv[j].startswith("-") and argv[j] != "-":
@@ -359,7 +360,7 @@ def asked(argv: Sequence[str], env: Mapping[str, str], cpus: int | None) -> Aske
     tool = _BY_PROGRAM.get(word.name) if word is not None else None
     placeholder = any(CPUS_WORD in a for a in argv)
     # behind `fr hosts run`, the workers are the inner command's own: it reserves for them
-    wrapped = word is not None and word.wrapped
+    wrapped = word is not None and word.wrapped > 0
     own = 1 if wrapped or not placeholder else None
     if tool is None or word is None:
         return Asked(1, placeholder, own, None, _command(argv, None))
@@ -416,10 +417,14 @@ def fitted(
     argv: Sequence[str], env: Mapping[str, str], cpus: int
 ) -> tuple[list[str], dict[str, str], list[str]]:
     """*argv* and its `MAKEFLAGS` with every count above *cpus* lowered to it, and the phrases."""
-    line, out, lowered = list(argv), dict(env), []
+    line, out = list(argv), dict(env)
+    lowered: list[str] = []
     word = command_word(argv)
     if word is not None and word.wrapped:  # an inner `fr hosts run` fits its own command
-        return line, out, lowered
+        own = [a.replace(CPUS_WORD, str(cpus)) for a in line[: word.wrapped]]
+        if own != line[: word.wrapped]:
+            lowered.append(f"{CPUS_WORD} -> {cpus}")
+        return own + line[word.wrapped :], out, lowered
     tool = _BY_PROGRAM.get(word.name) if word is not None else None
     counts = _counts(argv, word, tool) if tool is not None and word is not None else None
     for count in counts or ():
