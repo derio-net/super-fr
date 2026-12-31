@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-triage-interactions
 base: d0e055296d3035193dd517f9fcc17c623bccee14
+heads:
+- 8cffc28bd63694875050e6e9e2db1afcb97071c0
