@@ -249,8 +249,8 @@ steps:
           reviewer: SpecPlanReviewB
           findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,s8,s9,s10,s11,s12
   plan-review:
-    state: failed
-    at: '2026-12-31T18:03:26+00:00'
+    state: running
+    at: '2026-12-31T18:04:12+00:00'
     exit: 1
     stdout: "[error] spec ## Verification: \ndocs/fr/specs/2026-12-batch-handback-test-policy.md\
       \ line 132: malformed row line\n'- The forge serves the rules of `fr-config`\
@@ -312,6 +312,47 @@ steps:
             reason: command exited 1
           returned: '2026-12-31T18:03:26+00:00'
           outcome: failed
+        - dispatched: '2026-12-31T18:04:12+00:00'
+          ticket:
+            id: 98280cd47599d8767e86d7216bfdfb7116e4f04cdd678192efb4b114290af085
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-handback-test-policy
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-handback-test-policy
+              plan: plan:2026-12-batch-handback-test-policy--handback-tests
+            effect: command
+            inputs:
+              spec: b47c92c316bdc57d2292d49d426c8c3fa240f4fa858762b8f6a54edb3c706da9
+              plan: 78d1ee926a0b695cdca4c57dc1b6429fbc4d65f42891bb271f66ca0e1c12a693
+            product_head: 8e00e6fa93d1fa161093fa11dc04a683a892fc20
+            code_tree: 5af07b498032e7a572e4379c022f34577a55e012f852ffe20ce1fb41ceaf7a99
+            changes: []
+            predecessor: 309897fe6e728e98ed15aba2b02ea063a9be92ae8b6c9eaad253353756b51071
+            revision: d8d5c639fc63d939997287c918848fb93b046effe60a8e770c774066416deedd
+            transitions: []
   implement:
     state: pending
     members:
