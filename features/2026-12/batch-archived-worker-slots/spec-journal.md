@@ -135,3 +135,10 @@ R9 says batches out of flight for over 24 hours.
 ### s16-resolved · finding [fixed] · resolves s16: Scenario world: no merged PRs for the archived batches in the stub forge, no herdr stub, and the walk order is not set
 
 The Verification section lists the forge, fr branch and herdr fixtures the scenario adds, and the order.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-31T14:24:03+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the candidate scenario and the screenshots cover every row before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
