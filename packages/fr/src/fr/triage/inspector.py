@@ -708,14 +708,18 @@ INSPECT_SCRIPT = """
     if (!has(k)) { return; }
     e.preventDefault();
     var inPanel = panel.contains(n);
-    var item = inPanel ? firstOf(k, true) || now.item : itemOf(n);
-    if (k === now.key && !inPanel) {
+    var item = inPanel ? used(k) || now.item : itemOf(n);
+    // The item shown, activated again: Enter moves into the inspector. Another occurrence of
+    // the same issue becomes the item used.
+    if (k === now.key && item === now.item && !inPanel) {
       if (e.detail === 0) { into(); }
       return;
     }
     show(k, item, true);
     if (covered() || inPanel) { into(); }
   });
+  // A section opened or closed changes the list: the position follows.
+  document.addEventListener("toggle", function () { if (now.key) { where(); } }, true);
   back.addEventListener("click", function () { close("user"); });
   shut.addEventListener("click", function () { close("user"); });
   prev.addEventListener("click", function () { step(-1); });

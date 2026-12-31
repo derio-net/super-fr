@@ -304,6 +304,34 @@ assert.ok(focused === second, "and the focus goes back to it");
 
 
 @needs_node
+def test_opening_the_issue_shown_from_another_occurrence_moves_to_it() -> None:
+    _node("""
+const p = load({ extra: [link("k3", 1250)] });
+p.click(p.links("k3")[0]);
+assert.strictEqual(p.pos(), "3 of 5");
+p.click(p.links("k3")[1]);
+assert.strictEqual(p.pos(), "5 of 5", "the occurrence the reader chose");
+assert.strictEqual(p.entries().length, 2, "no step for it in the history");
+p.key(p.document.body, "Escape");
+p.settle();
+p.click(p.links("k3")[1]);
+assert.ok(p.open() && p.pos() === "5 of 5", "the item last shown opens again once closed");
+""")
+
+
+@needs_node
+def test_the_position_follows_a_section_that_opens_or_closes() -> None:
+    _node("""
+const p = load();
+p.click(p.links("k3")[0]);
+assert.strictEqual(p.pos(), "3 of 4");
+p.get("fold").open = true;
+p.document.dispatchEvent({ type: "toggle" });
+assert.strictEqual(p.pos(), "4 of 5", "k9 in the opened section is now before it");
+""")
+
+
+@needs_node
 def test_back_reopens_each_issue_from_the_item_last_used_for_it() -> None:
     _node("""
 const p = load({ extra: [link("k3", 1250), link("k4", 1300)] });
