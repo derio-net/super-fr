@@ -63,8 +63,9 @@ from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
 
-_VARIES = re.compile(r"(?<!HTTP )\b[\w:.-]*\d[\w:.-]*")
-"""A word with a digit in it, but for an HTTP status: a request id, a time, a countdown."""
+_VARIES = re.compile(r"(?<!HTTP )(?<!returned error: )\b[\w:.-]*\d[\w:.-]*")
+"""A word with a digit in it, but for an HTTP status as `gh` (`HTTP 403`) and git (`The
+requested URL returned error: 403`) write it: a request id, a time, a countdown."""
 
 
 def _read_cause(exc: BaseException) -> str:

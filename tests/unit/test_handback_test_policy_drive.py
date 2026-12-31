@@ -353,6 +353,8 @@ def test_each_kind_of_failed_read_has_its_own_key() -> None:
     others = ["HTTP 403: resource not accessible", "HTTP 502: bad gateway", "HTTP 404: bad gateway",
               "origin is not the repository whose rules are read"]  # fmt: skip
     assert len({key(limited), *map(key, others)}) == 5
+    git = "unable to access 'https://example.com/r.git/': The requested URL returned error: "
+    assert key(f"{git}403") != key(f"{git}503")  # l-errors-r7: git's own words for a status
     # a refused value is fr's own words about the file: every change of it is another cause
     assert _read_cause(CiEvidenceRefused("tests: 'a1'")) != _read_cause(
         CiEvidenceRefused("tests: 'b2'")
