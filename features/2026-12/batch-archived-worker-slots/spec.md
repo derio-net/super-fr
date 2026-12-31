@@ -118,6 +118,19 @@ that the page already has.
 `fr triage drive status` prints `record_lines`; it groups the batches of one `state unknown` cause.
 The driver's `held` lines keep their form.
 
+### The scenario's world
+
+The fixtures of `drive-limits.sh` do not hold the world that the Verification section describes. The
+scenario needs, added so that the scenarios that share a fixture keep theirs:
+
+- in the stub forge, a merged PR for each archived batch (in the list, by number with its merge commit,
+  and its files), else both read as in flight;
+- on the disposable `fr` branch, a feature of each batch's branch whose `after-merge/merged.yaml` says
+  that it was closed out;
+- a `herdr` stub that fails, first on `PATH`, so no real `herdr` is ever started;
+- an order: the passes with only archived batches on `herdr` first, since the driver's warning about a
+  runner names no batch; then the unread session in flight.
+
 ### Not in this change
 
 Removing the old records; the other notes' wording; the runners' own refusal texts; the quiet
@@ -165,17 +178,6 @@ every pass of the same world. It walks two passes and a driver started again: no
 no warning or worker count of a pass that names `herdr` for them, the free slots used for a new batch,
 the same counts in `drive status` and on the Batches page, an unread session in flight that keeps its
 slot and gives a warning, and the archived ones that give none.
-
-The fixtures of `drive-limits.sh` do not hold this world. The scenario needs, added so that the
-scenarios that share a fixture keep theirs:
-
-- in the stub forge, a merged PR for each archived batch (in the list, by number with its merge commit,
-  and its files), else both read as in flight;
-- on the disposable `fr` branch, a feature of each batch's branch whose `after-merge/merged.yaml` says
-  that it was closed out;
-- a `herdr` stub that fails, first on `PATH`, so no real `herdr` is ever started;
-- an order: the passes with only archived batches on `herdr` first, since the driver's warning about a
-  runner names no batch; then the unread session in flight.
 
 ## Test Plan
 
