@@ -161,11 +161,10 @@ def _git(
     --quiet` that names nothing (exit 1, git silent) is empty stdout, the one failure that
     means "no such commit"; any other is still raised (l-errors-r12). *env*: what git is told
     besides."""
-    from fr import git_cache
     from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv, git_env
 
-    def ask() -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run(
+    try:
+        done = subprocess.run(
             git_argv(repo, *args),
             cwd=repo,
             capture_output=True,
@@ -173,10 +172,6 @@ def _git(
             env=git_env(_GIT_ENV, env),
             input=stdin,
         )
-
-    try:
-        # a read-only question asked again in one command: once, while nothing it read changed
-        done = ask() if env else git_cache.answer(Path(repo), tuple(args), ask, "view", stdin)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ViewUnreachable(f"cannot run `git {' '.join(args[:2])}` in {repo}: {e}") from e
     if done.returncode != 0:

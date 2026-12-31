@@ -11,7 +11,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -387,12 +386,9 @@ def test_a_refusal_is_not_cached(tmp_path: Path, git_starts: GitStarts) -> None:
     _git(work, "remote", "rename", "origin", "first")
     with git_cache.scope():
         assert isinstance(remote_name(work), GitRefusal)
+        first = git_starts.count
         assert isinstance(remote_name(work), GitRefusal)
-        # the git questions under it are answered once (`git_cache.answer`, #2354); the
-        # refusal itself is never stored, and is made again from them each time
-        cache = git_cache.active()
-        assert cache is not None
-        assert not [k for k in cache if "remote_name" in k], cache
+        assert git_starts.count > first
 
 
 def test_git_unavailable_is_not_cached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -660,8 +656,7 @@ def test_an_include_added_while_locating_is_not_stored(
 
     def locate_then_include(root: Path):  # type: ignore[no-untyped-def]
         found = real(root)
-        # the locate of the answer `remote_name` stores, not one of the git questions under it
-        if not fired["done"] and sys._getframe(1).f_code.co_name == "_through_cache":
+        if not fired["done"]:
             fired["done"] = True
             with (work / ".git" / "config").open("a") as f:
                 f.write("[include]\n\tpath = inc.gitconfig\n")
