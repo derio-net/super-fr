@@ -461,8 +461,12 @@ steps:
             code_tree: 69f04cd32ba177c870ea389168f9f8da9f0683cca002960488fa8d06821e4583
             changes: []
             predecessor: 554478ee123bca2162edbc5c07231ac3c19f5855668adceaf24cb2fea76c5964
-            revision: 2db476159ef34472801b3a419a82a67290ad2316bce256cd8902716f4bab8087
-            transitions: []
+            revision: 3fdb259cb165c50b21fcac45c8c94ed2b57b314c5c0966a2daca793a260dbf6e
+            transitions:
+            - predecessor: 2db476159ef34472801b3a419a82a67290ad2316bce256cd8902716f4bab8087
+              event: claim
+              results: {}
+          agent: Phase2Scenarios
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
