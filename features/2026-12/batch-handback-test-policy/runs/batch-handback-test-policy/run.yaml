@@ -249,8 +249,19 @@ steps:
           reviewer: SpecPlanReviewB
           findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,s8,s9,s10,s11,s12
   plan-review:
-    state: running
-    at: '2026-12-31T18:01:36+00:00'
+    state: failed
+    at: '2026-12-31T18:03:26+00:00'
+    exit: 1
+    stdout: "[error] spec ## Verification: \ndocs/fr/specs/2026-12-batch-handback-test-policy.md\
+      \ line 132: malformed row line\n'- The forge serves the rules of `fr-config`\
+      \ as protected and leaves commit \nchecks to the base fake' (expected `- <row-id>:\
+      \ <strategy|none> — <reason>`)\n[warn] pre-merge rows not checked: cannot read\
+      \ the rows of \ndocs/fr/specs/2026-12-batch-handback-test-policy.md: line 132:\
+      \ malformed row \nline '- The forge serves the rules of `fr-config` as protected\
+      \ and leaves commit\nchecks to the base fake' (expected `- <row-id>: <strategy|none>\
+      \ — <reason>`)\n[warn] plan label 'plan:2026-12-batch-handback-test-policy--handback-tests'\
+      \ is \n55 chars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -295,6 +306,12 @@ steps:
             predecessor: 3ed5b2408c5db2e49025a7b4fc0b4d7ec0e83f09302917bbddb35c09355ee800
             revision: 47faadc881394f2273356ee3059651cee02171109476020d4424b7f280ae1755
             transitions: []
+            receipt: 8535690216811b28a8255410d561aece98b2581b604f2760242d4f2d18cb68ab
+            results: {}
+            refusal: failed
+            reason: command exited 1
+          returned: '2026-12-31T18:03:26+00:00'
+          outcome: failed
   implement:
     state: pending
     members:
