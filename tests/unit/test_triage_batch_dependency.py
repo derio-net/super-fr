@@ -4,19 +4,29 @@ alone, and not met while the dependency's labels cannot be read."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
-from fr.triage.batch import meets_dependency
+from fr.triage.batch import dependency_state_at
+from fr.triage.model import Batch
+
+B = Batch.model_validate({"id": "b", "title": "b", "ids": ["r#1"], "after": ["a"]})
+
+
+def meets(stage: str, **kw: Any) -> bool:
+    """Whether B's `after` on `a`, at *stage*, is met (`dependency_state_at`)."""
+    return dependency_state_at(B, "a", stage, **kw) == "satisfied"
 
 
 def test_a_merged_dependency_with_no_ops_post_is_met_at_the_merge() -> None:
-    assert meets_dependency("merged", labels=())
-    assert meets_dependency("merged", labels=("gate:tester",))
-    assert meets_dependency("merged")  # no labels given: as before
+    assert meets("merged", labels=())
+    assert meets("merged", labels=("gate:tester",))
+    assert meets("merged")  # no labels given: as before
 
 
 def test_a_held_ops_post_instance_keeps_the_dependency_unmet() -> None:
-    assert not meets_dependency("merged", labels=("gate:ops-post",))
-    assert not meets_dependency(
+    assert not meets("merged", labels=("gate:ops-post",))
+    assert not meets(
         "merged", labels=("gate:ops-post@prod", "gate:ops-post", "gate:ops-post-passed")
     )
 
@@ -24,25 +34,26 @@ def test_a_held_ops_post_instance_keeps_the_dependency_unmet() -> None:
 def test_every_instance_passed_meets_it() -> None:
     held = ("gate:ops-post", "gate:ops-post@prod")
     passed = ("gate:ops-post-passed", "gate:ops-post@prod-passed")
-    assert meets_dependency("merged", labels=(*held, *passed))
+    assert meets("merged", labels=(*held, *passed))
 
 
 def test_an_old_devops_hold_is_an_ops_post_hold() -> None:
-    assert not meets_dependency("merged", labels=("gate:devops",))
-    assert meets_dependency("merged", labels=("gate:devops", "gate:devops-passed"))
+    assert not meets("merged", labels=("gate:devops",))
+    assert meets("merged", labels=("gate:devops", "gate:devops-passed"))
 
 
 def test_a_malformed_ops_post_hold_keeps_it_unmet() -> None:
-    assert not meets_dependency("merged", labels=("gate:ops-post@Prod",))
+    assert not meets("merged", labels=("gate:ops-post@Prod",))
 
 
 def test_unread_labels_are_not_met() -> None:
-    assert not meets_dependency("merged", labels=None)
+    assert not meets("merged", labels=None)
 
 
 def test_an_unmerged_dependency_is_not_met_whatever_its_labels() -> None:
-    assert not meets_dependency("pr-open", labels=())
-    assert meets_dependency("obsolete", labels=None)  # no work left: nothing to wait for
+    assert not meets("pr-open", labels=())
+    # 2026-12-batch-prerequisite-ancestry R10: obsolete has no landing, so it no longer meets it
+    assert dependency_state_at(B, "a", "obsolete", labels=None) == "unsatisfiable"
 
 
 def test_dependency_state_says_why_it_waits() -> None:
@@ -51,6 +62,7 @@ def test_dependency_state_says_why_it_waits() -> None:
     assert "gate:ops-post@prod" in dependency_why("merged", ("gate:ops-post@prod",))
     assert "cannot be read" in dependency_why("merged", None)
     assert dependency_why("merged", ()) == ""
+    assert "gate:ops-post" in dependency_why("partial", ("gate:ops-post",))  # a waived partial
 
 
 def test_a_merged_pr_never_read_is_told_by_the_gated_prs_read(
@@ -107,7 +119,7 @@ def test_a_gated_read_at_its_limit_leaves_a_merged_dependency_unknown(
         gated_prs=[], passed_prs=[], passed_cut={}, gated_unread=[], warnings=[cut]
     )
     assert batch_mod.dependency_labels(None, facts) is None  # type: ignore[arg-type]
-    assert not batch_mod.meets_dependency("merged", labels=None)
+    assert not meets("merged", labels=None)
     other = SimpleNamespace(gated_prs=[], passed_prs=[], passed_cut={}, gated_unread=[], warnings=[
         Truncation(source="gated-prs", target="o/other", limit=200)])  # fmt: skip
     assert batch_mod.dependency_labels(None, other) == []  # type: ignore[arg-type]

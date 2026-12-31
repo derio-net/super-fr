@@ -15,7 +15,7 @@ from fr.triage.batch import dependency_state
 from fr.triage.batch_drive import fact_ledger_unknown, fact_ledgers
 from fr.triage.collect import ClientForge
 from fr.triage.gated_merged import GatedInputs, gated_reads
-from fr.triage.model import Facts, Judgements, Scope, load_facts
+from fr.triage.model import Batch, Facts, Judgements, Scope, load_facts
 from typer.testing import CliRunner
 
 from tests.unit.gate_pass_table import ROWS, marker
@@ -24,6 +24,8 @@ from tests.unit.triage_board_fixtures import COLLECTED, dispatch, issue, j, judg
 from tests.unit.triage_board_fixtures import batch as mk_batch
 from tests.unit.triage_fixtures import FakeForge
 
+WAITER = Batch.model_validate({"id": "waiter", "title": "w", "ids": ["widgets#99"]})
+"""The batch whose `after` is asked about: it waives nothing (dependency_state's dependent)."""
 REPO = "example-org/widgets"
 SCOPE = Scope(kind="repo", target=REPO)
 CLOSEOUT = {"kind": "closeout", "at": "2026-10-01T13:00:00Z", "runner": "fake", "handle": "c"}
@@ -161,7 +163,7 @@ def test_a_second_full_collect_judges_only_the_passes_that_changed_or_were_not_r
     forge.down = set()  # only the pass that was not read is read again
     facts = _collect(monkeypatch, forge, tmp_path)
     assert forge.judged() == {CLOSED_BATCH}
-    assert dependency_state("c", _judgements().batches, facts) == "satisfied"
+    assert dependency_state(WAITER, "c", _judgements().batches, facts) == "satisfied"
 
     _collect(monkeypatch, forge, tmp_path)
     assert forge.judged() == set()  # nothing changed: no event, comment or permission read
@@ -183,7 +185,7 @@ def test_a_pass_that_did_not_count_is_judged_again_while_the_pr_stays_as_it_is(
     forge = CountingForge(passed={CLOSED_BATCH})
     facts = _collect(monkeypatch, forge, tmp_path)
     assert _merged(facts, LOOSE) == [["gate:tester"]]
-    assert dependency_state("a", _judgements().batches, facts) == "waiting"
+    assert dependency_state(WAITER, "a", _judgements().batches, facts) == "waiting"
     forge.judged()
     triage_cmd.collect_into(SCOPE, tmp_path, only=[])
     assert forge.judged() == set()
@@ -192,7 +194,7 @@ def test_a_pass_that_did_not_count_is_judged_again_while_the_pr_stays_as_it_is(
     facts = _collect(monkeypatch, forge, tmp_path)
     assert forge.judged() == {OPEN_BATCH, LOOSE}
     assert _merged(facts, LOOSE) == [["gate:tester", "gate:tester-passed"]]
-    assert dependency_state("a", _judgements().batches, facts) == "satisfied"
+    assert dependency_state(WAITER, "a", _judgements().batches, facts) == "satisfied"
     assert fact_ledger_unknown(_judgements().batches, facts, {"a": "merged"}) == set()
 
 
@@ -229,7 +231,7 @@ def _nothing_passed(facts: Facts) -> None:
     stages = {"a": "merged", "c": "merged"}
     assert fact_ledgers(jd.batches, facts, stages) == {}
     assert fact_ledger_unknown(jd.batches, facts, stages) == {"a"}
-    assert [dependency_state(b, jd.batches, facts) for b in "ac"] == ["waiting", "waiting"]
+    assert [dependency_state(WAITER, b, jd.batches, facts) for b in "ac"] == ["waiting", "waiting"]
     found, unread = gated_reads(facts, jd.batches, since={REPO: None})
     assert found == {} and "not read" in unread[REPO]
     assert [p.labels for p in unlisted_gated_prs(jd.batches, facts, {})] == [LABELS[LOOSE]]
@@ -252,7 +254,7 @@ def test_facts_of_the_schema_before_show_no_pass_until_the_next_collect(
     facts = _collect(monkeypatch, forge, tmp_path)
     assert forge.judged() == set(LABELS)
     jd = _judgements()
-    told = [dependency_state(b, jd.batches, facts) for b in "ac"]
+    told = [dependency_state(WAITER, b, jd.batches, facts) for b in "ac"]
     assert told == ["waiting" if swapped else "satisfied"] * 2
     assert fact_ledger_unknown(jd.batches, facts, {"a": "merged", "c": "merged"}) == set()
     found, unread = gated_reads(facts, jd.batches, since={REPO: None})
@@ -288,7 +290,7 @@ def test_a_closed_out_batch_another_one_waits_for_is_judged_past_a_cut_list(
     facts = _collect(monkeypatch, forge, tmp_path, "--pr-limit", "1")
     assert REPO in facts.passed_cut
     assert CLOSED_BATCH not in {p.number for p in facts.passed_prs}
-    assert dependency_state("c", _judgements().batches, facts) == "satisfied"
+    assert dependency_state(WAITER, "c", _judgements().batches, facts) == "satisfied"
     forge.judged()
     _collect(monkeypatch, forge, tmp_path, "--pr-limit", "1")
     assert forge.judged() == set()

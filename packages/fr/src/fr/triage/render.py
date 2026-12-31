@@ -1019,9 +1019,9 @@ def _needs_section(rows: Sequence[Need]) -> str:
 
 def _next_section(
     facts: Facts, judgements: Judgements, linker: Linker | None = None, now: Moment | None = None,
-    limits: Record | None = None,
+    limits: Record | None = None, reads: BoardReads | None = None,
 ) -> str:  # fmt: skip
-    rows = next_up(facts, judgements, limits=limits, now=now)
+    rows = next_up(facts, judgements, limits=limits, now=now, reads=reads)
 
     def section(body: str, count: int | None) -> str:
         return fold(
@@ -1607,7 +1607,7 @@ def _sections(
         "since": lambda: _since_table(since),
         "needs": lambda: _needs_section(needs()),
         "next-up": lambda: _next_section(
-            facts, judgements, linker, page_now(facts, rendered_at), limits
+            facts, judgements, linker, page_now(facts, rendered_at), limits, reads
         ),
         "waves": lambda: _waves_section(facts, judgements, wave_groups(), linker),
         "other-waves": lambda: _other_waves_section(facts, judgements, wave_groups(), linker),

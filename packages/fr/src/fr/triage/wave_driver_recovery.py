@@ -21,16 +21,19 @@ from fr.triage.batch import (
     batch_repo,
     batch_workflow,
     last_dispatch,
+    recorded_branch,
 )
 from fr.triage.batch_dispatch import LIVE_STAGES, conflict_brief, red_brief
 from fr.triage.batch_drive import Snapshot
 from fr.triage.batch_drive_types import Action
 from fr.triage.batch_merge import MergeConflictError, trial_conflicts
+from fr.triage.checkouts import cwd_origin
 from fr.triage.code_identity import IdentityUnread, changed
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
 from fr.triage.drive_limits import REHOMING
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
+from fr.triage.fresh_sessions import handles_of
 from fr.triage.gitseam import GitError
 from fr.triage.handback_rules import (
     ConflictDecision,
@@ -50,6 +53,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     load_judgements,
 )
+from fr.triage.prerequisites import READ_ERRORS, clean_text, continuing
 from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
@@ -410,7 +414,10 @@ class RecoveryMixin(DriverState):
         branch: str,
     ) -> tuple[str, bool]:
         """Start `<repo>/run/conflict-<id>-<n>` through the batch's runner, the way a
-        close-out is started; a live one (a pass killed before its event) is recorded."""
+        close-out is started; a live one (a pass killed before its event) is recorded. Never
+        on a branch whose start lacks a landing its record names (prerequisite-ancestry R14)."""
+        if why := self._continuing(repo, branch):
+            return f"{stopped}; no fresh session: {why}", False
         item = self.ports.work_item(
             id=conflict_item_id(repo, batch.id, fresh_conflicts(batch, since_dispatch=False) + 1),
             unit="run",
@@ -435,6 +442,40 @@ class RecoveryMixin(DriverState):
         if live:
             return f"{stopped}; recorded the live {item.id}", True
         return f"{stopped}; handed back to a fresh session {item.id}", True
+
+    def _continuing(self, repo: str, branch: str) -> str | None:
+        """`prerequisites.continuing` in *repo*'s clone: why a session of *branch* is not
+        restarted or started afresh (R14); a clone that cannot be read is a reason too, for that
+        session alone. With no `--checkout` for *repo* and a working directory that is in no clone,
+        or in another repository's, this driver dispatched nothing there with a record: None
+        (R15); a working-directory clone git cannot read is a reason, in git's words."""
+        path = self.path_of(repo)
+        if path is None:
+            try:  # no clone, or no `origin` remote: another repository's (l-errors-r8)
+                origin = cwd_origin(self.ports.make_checkout)
+            except READ_ERRORS as exc:
+                return f"the working directory's clone cannot be read: {clean_text(str(exc))}"
+            if (origin or "").lower() != repo.lower():
+                return None
+        try:
+            root = self.ports.make_checkout(path).main_worktree()
+        except READ_ERRORS as exc:
+            return f"{repo}'s clone cannot be read: {clean_text(str(exc))}"
+        return continuing(root, branch)
+
+    def _kept_sessions(self, snap: Snapshot) -> list[str]:
+        """The handles the idle restart leaves out (R14): an in-flight batch's whose branch
+        lacks a landing its record names, each said once."""
+        kept: list[str] = []
+        for b in snap.batches:
+            repo = snap.repos.get(b.id)
+            if repo is None or snap.stages.get(b.id) not in LIVE_STAGES:
+                continue
+            if why := self._continuing(repo, recorded_branch(b)):
+                line = f"restart: the session of {b.id} is left out: {why}"
+                self._report_once(f"restart-requires\0{b.id}\0{why}", line)
+                kept.extend(handles_of(b))
+        return kept
 
     def _read_session(self, name: str, target: Any, batch: Batch) -> str | None:
         """The one read every hand-back makes of its session (red, conflict probe, queue eject

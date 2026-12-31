@@ -26,9 +26,11 @@ from fr.triage.batch import (
     batch_repo,
     closeout_state,
     dependency_state,
+    dependency_state_at,
     derive_batch_stage,
     distrust,
     last_dispatch,
+    last_moved,
 )
 from fr.triage.batch_drive import (
     ARCHIVE_PREFIXES,
@@ -66,6 +68,7 @@ from fr.triage.model import (
     QueueRecord,
     RedHandbackEvent,
 )
+from fr.triage.prerequisites import landing_hold, pass_gate
 from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
 from fr.triage.views import (
@@ -475,7 +478,9 @@ def column_of(
     if stage == "left-scope":
         return "done"
     if not batch.events:
-        waiting = any(dependency_state(d, batches, facts) != "satisfied" for d in batch.after)
+        waiting = any(
+            dependency_state(batch, d, batches, facts) != "satisfied" for d in batch.after
+        )
         return "waiting" if waiting else "proposed"
     if (lane := lane_of(batch, facts, stop, approval, driver_reruns)) is not None:
         return lane.lane
@@ -593,6 +598,8 @@ def action_phrase(action: Action) -> str:
         return "held: its members await a live walk"
     if action.kind == "held" and "requires a merge queue" in action.detail:
         return f"held: {action.detail}"
+    if action.kind == "held" and landing_hold(action.detail):  # prerequisite-ancestry R12
+        return f"held: {action.detail}"
     if action.kind == "held" and (by_limit := held_phrase(action.detail)) is not None:
         return by_limit  # names the limit (batch-worker-capacity R11)
     if action.kind == "warn" and action.detail.startswith(ARCHIVE_WAIT):
@@ -627,7 +634,9 @@ def fallback_hint(
     if column == "proposed":
         return HINT_QUEUED if selected else HINT_NOT_DRIVEN
     if column == "waiting":
-        pending = [d for d in batch.after if dependency_state(d, batches, facts) != "satisfied"]
+        pending = [
+            d for d in batch.after if dependency_state(batch, d, batches, facts) != "satisfied"
+        ]
         return "waits on " + ", ".join(pending)
     if column == "running":
         return HINT_RUNNING
@@ -739,8 +748,24 @@ def _card(
     reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
     lane = lane_of(batch, facts, stop, approval, reruns)
     column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
+    # prerequisite-ancestry p2-r8: a gate that waits (typed obligations), with or without a
+    # proof; a card its labels put in waiting gives the gate's reason too (l-docs-accuracy-r4)
+    asks = snapshot is not None and column in ("proposed", "waiting")
+    gate = pass_gate(batch, snapshot) if asks and snapshot is not None else None
+    gated = gate[1] if gate is not None and gate[0] == "waiting" else ""  # `next_up`'s (p2-r24)
+    if gated:
+        column = "waiting"
     stage = derive_batch_stage(batch, facts)
-    deps = tuple(Dep(d, dependency_state(d, batches, facts)) for d in batch.after)
+    deps = tuple(Dep(d, dependency_state(batch, d, batches, facts)) for d in batch.after)
+    if gated and snapshot is not None:  # p2-r22: judged as the gate judged it, not by labels
+        by_id = {b.id: b for b in batches}
+        deps = tuple(
+            Dep(d, dependency_state_at(
+                batch, d, snapshot.stages.get(d), labels=snapshot.dep_labels.get(d, ()),
+                lifecycle=snapshot.dep_lifecycle.get(d, ""), moved=last_moved(by_id.get(d)),
+            ))
+            for d in batch.after
+        )  # fmt: skip
     repo = batch_repo(batch, facts)
     dispatch, closeout = last_dispatch(batch), closeout_event(batch)
     status: BoardStatus | None = None
@@ -816,6 +841,8 @@ def _card(
         hint = ""  # the verdict leads the card and says it (batch-merge-readiness R7)
     elif config is not None and config.hold and _queue_held((verdicts or {}).get(batch.id)):
         hint = ""  # approved, and stopped by more than the hold: the verdict says it
+    elif gated:
+        hint = gated
     else:
         hint = fallback_hint(batch, column, facts, batches, selected=batch.id in selected)
     pr = batch_pr(batch, facts)

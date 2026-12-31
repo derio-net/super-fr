@@ -9,6 +9,7 @@ worktrees, and `rename_branch` a fake acting on that clone (the real one is
 
 from __future__ import annotations
 
+import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -200,6 +201,8 @@ def runner(monkeypatch: pytest.MonkeyPatch) -> AdoptRunner:
 @pytest.fixture
 def checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gh: FakeGhClient) -> AdoptCheckout:
     fake = AdoptCheckout(tmp_path / "clone", gh.remote_branches)
+    # a repository: dispatch and adopt read the branch's record of landings (p2-r12)
+    subprocess.run(["git", "init", "-q", str(fake.path)], check=True)
     gh.remote_branches.add((REPO, OLD))
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     return fake
@@ -823,3 +826,158 @@ def test_a_session_already_on_the_batch_branch_is_adopted_under_quiet(
     monkeypatch.setattr(placement_gate, "read_placement", lambda root: "quiet")
     code, out = _adopt(tmp_path, *_args(branch=NEW))
     assert "cannot rename" not in out, out
+
+
+# ------------------------------------- prerequisites (2026-12-batch-prerequisite-ancestry R14)
+
+
+def _proof(hold: Any = None) -> Any:
+    from fr.isolation.requires import Landing
+    from fr.triage.prerequisites import StartProof
+
+    sha = "a" * 40
+    return StartProof("lifecycle", NEW, True, landings=(Landing(sha, "pre"),), default=sha,
+                      hold=hold)  # fmt: skip
+
+
+def test_a_batch_whose_prerequisites_are_not_proven_is_not_adopted(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2b-r3: the proof is read before the first write; a hold refuses with its reason."""
+    from fr.triage.prerequisites import COMMAND_AGAIN, Hold
+
+    hold = Hold("not-landed", "pre", "m on origin/main", "it is not in the clone", COMMAND_AGAIN)
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: _proof(hold))
+    _refused(*world, *_args("--yes"),
+             match="cannot be adopted: prerequisite pre is not proven (not-landed)")  # fmt: skip
+
+
+def test_the_landings_are_recorded_after_the_rename_and_again_on_a_rerun(
+    world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2b-r3: on the batch's branch the record follows the rename and precedes the publish;
+    a stop at the publish leaves it, and the re-run records again and finishes."""
+    tmp_path, gh, runner, checkout, rename = world
+    recorded: list[tuple[bool, list[str]]] = []
+
+    def ensure(proof: Any, clone: Any, again: str) -> Any:
+        recorded.append(((OLD, NEW, False) in rename.calls, list(checkout.published)))
+        return proof
+
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: _proof())
+    monkeypatch.setattr(batch_adopt, "ensure_start", ensure)
+    _fail_at(world, "publish", monkeypatch)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 1, out
+    assert recorded == [(True, [])]
+    _heal(world)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 0, out
+    assert recorded == [(True, []), (True, [])] and checkout.published == [NEW]
+
+
+def test_a_waived_landing_alone_still_runs_the_record_step(
+    world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r2: every prerequisite waived, one landing still in the record: the step that takes
+    it out runs."""
+    from fr.isolation.requires import Landing
+    from fr.triage.prerequisites import StartProof
+
+    tmp_path, gh, runner, checkout, rename = world
+    calls: list[Any] = []
+    proof = StartProof("lifecycle", NEW, True, waived=("pre",), dropped=(Landing("a" * 40, "pre"),))
+    monkeypatch.setattr(batch_adopt, "adopt_proof", lambda *a, **k: proof)
+    monkeypatch.setattr(batch_adopt, "ensure_start", lambda p, c, again: calls.append(p) or p)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 0, out
+    assert calls == [proof]
+
+
+def test_a_refused_adoption_prints_its_way_out_with_the_scope(world: Any) -> None:
+    """p2-r23: a prerequisite that can never be met refuses the adoption with the waive and the
+    edit that recover it, each with the options of the state it read, so it runs as printed."""
+    tmp_path = world[0]
+    path = tmp_path / "judgements.yaml"
+    text = (
+        path.read_text()
+        .replace(
+            '    ids: ["super-fr#577", "super-fr#575"]\n',
+            '    ids: ["super-fr#577", "super-fr#575"]\n    after: [gone]\n',
+            1,
+        )
+        .replace("schema: 2\n", "schema: 21\n", 1)
+    )
+    text += (
+        '  - id: gone\n    title: Gone\n    ids: ["super-fr#420"]\n    events:\n'
+        "      - {kind: dispatch, at: '2026-09-25T10:00:00Z', runner: fake, handle: h,"
+        " branch: feat/batch-gone}\n"
+        "      - {kind: cancel, at: '2026-09-25T11:00:00Z', reason: dropped}\n"
+    )
+    path.write_text(text)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    flat = " ".join(out.split())
+    assert code == 2, out
+    assert (
+        f"fr triage batch waive lifecycle --after gone --reason '<why>' --repo {REPO} --dir" in flat
+    )
+
+
+def test_a_session_whose_own_worktree_lacks_the_landing_is_not_adopted(
+    tmp_path: Path, gh: FakeGhClient, runner: AdoptRunner, rename: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-tests-r5, R14: over a real clone and the real proof, the session's worktree (on its
+    own branch) was cut before the prerequisite's landing, which origin's default branch holds:
+    the adoption is refused by that worktree's HEAD, and nothing is written."""
+    from fr.triage.gitseam import Checkout
+
+    from tests.unit.test_triage_batch_dispatch import JUDGEMENTS, _issue
+    from tests.unit.test_triage_prerequisites import git, origin
+
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@t")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    o = origin(tmp_path)
+    before = git(o.clone, "rev-parse", "HEAD")
+    _, landing = o.land("feat/batch-pre")
+    worktree = tmp_path / "wt"
+    git(o.clone, "worktree", "add", "-q", "-b", OLD, str(worktree), before)  # stale
+    real = Checkout(o.clone)
+
+    class Clone(AdoptCheckout):  # the fake's branches and forge, git's own reads
+        def fetch(self) -> None:
+            real.fetch()
+
+        def default_branch(self) -> str:
+            return real.default_branch()
+
+        def rev_parse(self, ref: str) -> str:
+            return real.rev_parse(ref)
+
+    clone = Clone(o.clone, gh.remote_branches)
+    clone.worktrees = {OLD: worktree}
+    rename.checkout = clone
+    monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: clone)
+    gh.add_pr(REPO, 95, state="MERGED", merge_commit=landing, head_ref="feat/batch-pre",
+              base_ref="main")  # fmt: skip
+    merged = PullRequest(repo=REPO, number=95, title="pre", state="MERGED", is_draft=False,
+                         url=f"https://github.com/{REPO}/pull/95", head_ref="feat/batch-pre",
+                         author="operator", cross_repo=False, created_at="2026-09-25T09:00:00Z",
+                         merged_at="2026-09-25T09:30:00Z")  # fmt: skip
+    facts = _facts(issues=[_issue(577), _issue(575), _issue(420, state="closed", prs=[merged])])
+    judgements = (
+        JUDGEMENTS.replace("schema: 2\n", "schema: 21\n", 1).replace(
+            '    ids: ["super-fr#577", "super-fr#575"]\n',
+            '    ids: ["super-fr#577", "super-fr#575"]\n    after: [pre]\n',
+            1,
+        )
+        + '  - id: pre\n    title: Pre\n    ids: ["super-fr#420"]\n    events:\n'
+        "      - {kind: dispatch, at: '2026-09-25T08:00:00Z', runner: fake, handle: h,"
+        " branch: feat/batch-pre}\n"
+    )
+    _state(tmp_path, facts, judgements)
+    _refused(tmp_path, gh, runner, clone, rename, *_args("--yes"),
+             match="cannot be adopted: prerequisite pre is not proven (stale-start)")  # fmt: skip
+    assert git(o.clone, "config", "--local", "--list").count("fr-requires") == 0
