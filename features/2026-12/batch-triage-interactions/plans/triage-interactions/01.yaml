@@ -34,16 +34,16 @@ tasks:
       Green: records.py with the helpers moved out of render.py and every importer moved to it (no re-export); `Records`; the Linker's inspectable keys; `page_shell(records=)`; `render_board` taking the Linker and the records from `write_board`; `strip_nav` becomes `published_copy`; the row number as a link to the forge.
   - id: P1.T1.S3
     text: |-
-      Refactor: one function builds an issue's text for a row and for the inspector, and no renderer writes an issue link by hand.
+      Refactor: one function builds an issue's text for a row and for the inspector, and no renderer writes an issue link of its own.
 - number: 2
   title: One owner of the address (R8, R9, R19)
   steps:
   - id: P1.T2.S1
     text: |-
-      Red: tests/unit/test_triage_address_script.py under node, with a history stub that pushes, replaces, goes back and forward. Reading and writing anchor and pairs with percent-encoding; an unmarked entry is a followed link: it is marked, gets the current state, and announces `fr:anchor` once; Back and Forward take only the inspected issue, keep the filters, announce no anchor and move nothing; Back to an anchor entry reveals nothing; a second click on the anchor already shown announces it again; on load the anchor is announced after the page's scripts ran, and on a reload not at all; closing goes back only from the entry the open pushed, else replaces it.
+      Red: tests/unit/test_triage_address_script.py under node, with a history stub that pushes, replaces, goes back and forward. Reading and writing anchor and pairs with percent-encoding; an unmarked entry is a followed link: it is marked, gets the current state, and announces `fr:anchor` once; Back and Forward take only the inspected issue, keep the filters, announce no anchor and move nothing; Back to an anchor entry reveals nothing; a second activation of the anchor already shown announces it again; on load the anchor is announced after the page's scripts ran, and on a reload not at all; closing goes back only from the entry the open pushed, else replaces it.
   - id: P1.T2.S2
     text: |-
-      Green: `ADDRESS_SCRIPT` in inspector.py as the first script of every page; `TABS_SCRIPT`, `FOLD_SCRIPT`, `STAGE_FILTER_SCRIPT` and the Batches script use it, without their own hash readers and click handlers. The fold and tab tests keep what they check.
+      Green: `ADDRESS_SCRIPT` in inspector.py as the first script of every page; `TABS_SCRIPT`, `FOLD_SCRIPT`, `STAGE_FILTER_SCRIPT` and the Batches script use it, without their own hash readers and event handlers. The fold and tab tests keep what they check.
   - id: P1.T2.S3
     text: |-
       Refactor: a search for `location.hash` and `hashchange` in the page scripts finds `ADDRESS_SCRIPT` only.
@@ -52,7 +52,7 @@ tasks:
   steps:
   - id: P1.T3.S1
     text: |-
-      Red: tests/unit/test_triage_inspect_script.py under node. A plain click on a marked link and on a row opens; a modified or middle click, and a marked link with no record, are left to the browser; the used item keeps its height on open, change, close and drag; opening from a list pushes one entry and next replaces it; close goes back when the page pushed an entry and replaces when it did not; an unknown key shows the message and the link to Issues; a reload reveals nothing; a card opened by a reveal is not saved by the Batches script; a reveal opens a wave's row on History; a Batches reload restores the scroll also with an anchor; the width is kept per scope and clamped; a storage that throws changes nothing.
+      Red: tests/unit/test_triage_inspect_script.py under node. A plain activation of a marked link and on a row opens; one with a modifier key or the middle button, and a marked link with no record, are left to the browser; the used item keeps its height on open, change, close and drag; opening from a list pushes one entry and next replaces it; close goes back when the page pushed an entry and replaces when it did not; an unknown key shows the message and the link to Issues; a reload reveals nothing; a card opened by a reveal is not saved by the Batches script; a reveal opens a wave's row on History; a Batches reload restores the scroll also with an anchor; the width is kept per scope and clamped; a storage that throws changes nothing.
   - id: P1.T3.S2
     text: |-
       Green: `INSPECT_SCRIPT` and `INSPECT_CSS` in the shell: docked from 900px, full window below it with Back and the page behind inert, the separator by drag and by arrow keys, full width and back, the mark on the inspected item.
