@@ -229,7 +229,7 @@ def test_with_no_session_read_the_page_shows_the_record_with_its_age(
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", broken)
     backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
     assert f"{ROW.split(';')[0]}, last seen 11:55 UTC" in backlog
-    assert "they show the driver's record, last read 5m ago" in backlog
+    assert "it shows the driver's record, last read 5m ago" in backlog
 
 
 @pytest.mark.parametrize("recorded", [False, True])
@@ -247,8 +247,8 @@ def test_the_backlog_says_why_no_session_could_be_read(
 
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Down({}))
     backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
-    assert "failed to report sessions: hc is not on PATH" in backlog
-    assert ("they show the driver's record, last read 5m ago" in backlog) is recorded
+    assert "failed to report sessions; it said: “hc is not on PATH”" in backlog
+    assert ("it shows the driver's record, last read 5m ago" in backlog) is recorded
 
 
 @pytest.mark.parametrize(

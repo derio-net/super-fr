@@ -21,7 +21,7 @@ from datetime import datetime
 
 from fr.triage import drive_limits
 from fr.triage.activity import Item, Seen
-from fr.triage.batch import batch_item_id, batch_pr, batch_repo, derive_batch_stage, last_dispatch
+from fr.triage.batch import batch_item_id, batch_repo, derive_batch_stage, last_dispatch
 from fr.triage.batch_dispatch import dispatch_batch
 from fr.triage.batch_drive import IN_FLIGHT, Pass
 from fr.triage.batch_drive_types import Action
@@ -42,16 +42,6 @@ _LOST = (
     "until a pass writes it again, a worker it saw past 24 hours is not read, a failed start "
     "is tried in the usual order, and a held batch does not wake a quiet pass"
 )
-
-
-def _landings(batches: Iterable[Batch], facts: Facts) -> dict[str, datetime]:
-    """When each batch's PR merged, where the facts say."""
-    out = {}
-    for b in batches:
-        pr = batch_pr(b, facts)
-        if pr is not None and (at := parse_aware(pr.merged_at)) is not None:
-            out[b.id] = at
-    return out
 
 
 class SlotsMixin(DriverState):
@@ -79,7 +69,7 @@ class SlotsMixin(DriverState):
         now = self.ports.now()
         batches = judgements.batches
         stages = {b.id: derive_batch_stage(b, facts) for b in batches}
-        landed = _landings(batches, facts)
+        landed = drive_limits.landings(batches, facts)
         record = self._limits_record()
         previous = record.previous() if record is not None else frozenset[str]()
         sessions: dict[str, tuple[tuple[str, str], ...]] = {}

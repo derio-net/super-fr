@@ -56,7 +56,8 @@ def test_one_document_bar_masthead_body_footer_in_that_order() -> None:
     head = page[mast:body]
     assert "<h1>History</h1>" in head and '<p class="goal">How did we get here?</p>' in head
     assert '<p class="sources">' in head and '<span class="count"><b>3</b> open</span>' in head
-    assert "<li>a note</li>" in head and '<div class="skew">banner</div>' in head
+    assert '<li class="warn"><b>Warning:</b> a note</li>' in head
+    assert '<div class="skew">banner</div>' in head
     assert "Rendered by <code>fr triage history render</code>" in page[footer:]
     assert re.search(r'<body data-scope="owner/repo" data-page="history">', page)
 
@@ -469,6 +470,32 @@ def test_no_page_sizes_a_section_heading_apart_from_the_shell() -> None:
                 continue
             for tag in set(re.findall(r"\bh[23]\b", selector)):
                 assert size[1] == shell[tag], selector
+
+
+def test_a_note_is_a_warning_or_information_and_a_text_is_a_warning() -> None:
+    """super-fr#2383 R7, R12: a warning is marked in words and in colour, information in the
+    muted ink; a page's own text notes stay warnings, with no details."""
+    from fr.triage.page_notes import Note
+
+    info = Note("limits", "info", "Limits: fine. No action is needed.", ("a long cause",))
+    head = _page(notes=["a note", info])
+    assert '<li class="warn"><b>Warning:</b> a note</li>' in head
+    assert '<li class="info">Limits: fine. No action is needed.<details id="note-limits"' in head
+    assert "var(--sev-2)" in _rule(SHELL_CSS, "header.mast .notes .warn")
+    assert "var(--muted)" in _rule(SHELL_CSS, "header.mast .notes .info")
+
+
+def test_a_notes_details_open_by_keyboard_and_wrap_a_long_cause() -> None:
+    """The details are a native `details`, so its summary opens and closes by keyboard and the
+    shell's script remembers it by its id over a reload; a long cause wraps at phone width."""
+    from fr.triage.components import FOLD_SCRIPT
+    from fr.triage.page_notes import Note
+
+    head = _page(notes=[Note("unread-sessions", "warning", "x", ("y" * 300,))])
+    assert '<details id="note-unread-sessions" data-remember><summary>Details</summary>' in head
+    assert FOLD_SCRIPT in head and 'hasAttribute("data-remember")' in FOLD_SCRIPT
+    assert "overflow-wrap: anywhere" in _rule(SHELL_CSS, "header.mast .notes li")
+    assert "cursor: pointer" in _rule(SHELL_CSS, "header.mast .notes summary")
 
 
 def test_the_current_bar_link_has_the_weight_of_the_others() -> None:

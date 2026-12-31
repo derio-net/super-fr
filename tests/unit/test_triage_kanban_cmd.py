@@ -19,11 +19,12 @@ import pytest
 import yaml
 from fr.cli import app
 from fr.commands import triage_kanban_cmd
-from fr.commands.triage_kanban_cmd import read_sessions, scope_args, session_statuses, write_board
+from fr.commands.triage_kanban_cmd import read_sessions, scope_args, write_board
 from fr.triage import scope_config
 from fr.triage.drive_lock import LOCK_GRACE
 from fr.triage.errors import ForgeError
 from fr.triage.model import Scope, load_facts, load_judgements
+from fr.triage.page_notes import Unread
 from fr.triage.scope_config import ScopeConfig, publish_board
 from fr.triage.wave_driver import WaveDriver
 from fr_dispatch.protocols import SessionObservation
@@ -118,7 +119,7 @@ def test_scope_args_name_the_workspace_when_no_dir_is_given(
     assert scope_args("o/r", None, Path("/d"), ws) == ["--repo", "o/r", "--dir", "/d"]
 
 
-# ------------------------------------------------------------- session_statuses
+# ------------------------------------------------------------- read_sessions
 
 
 def test_a_runners_statuses_reach_the_result_by_item_id(
@@ -127,8 +128,9 @@ def test_a_runners_statuses_reach_the_result_by_item_id(
     _setup(tmp_path, _dispatch_event("b1"))
     runner = _Inspector({f"{REPO}/run/batch-b1": "blocked"})
     _use(monkeypatch, runner)
-    statuses, notes = session_statuses(*reversed(_loaded(tmp_path)))
-    assert statuses == {f"{REPO}/run/batch-b1": "blocked"} and notes == []
+    reads = read_sessions(*reversed(_loaded(tmp_path)))
+    assert reads.statuses == {f"{REPO}/run/batch-b1": "blocked"}
+    assert (reads.unread, reads.notes) == ((), ())
 
 
 def test_probe_items_carry_the_wave_group(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,7 +138,7 @@ def test_probe_items_carry_the_wave_group(tmp_path: Path, monkeypatch: pytest.Mo
     runner = _Inspector()
     _use(monkeypatch, runner)
     facts, judgements = _loaded(tmp_path)
-    session_statuses(judgements, facts, prefix="mine")
+    read_sessions(judgements, facts, prefix="mine")
     (item,) = runner.asked
     assert item.payload["group"] == "mine-wave-2" and item.unit == "run"
 
@@ -146,7 +148,7 @@ def test_a_hand_closeout_is_never_probed(tmp_path: Path, monkeypatch: pytest.Mon
     runner = _Inspector()
     _use(monkeypatch, runner)
     facts, judgements = _loaded(tmp_path)
-    session_statuses(judgements, facts)
+    read_sessions(judgements, facts)
     assert [i.id for i in runner.asked] == [f"{REPO}/run/batch-b1"]
 
 
@@ -157,7 +159,7 @@ def test_a_runner_closeout_is_probed_with_its_own_item(
     runner = _Inspector()
     _use(monkeypatch, runner)
     facts, judgements = _loaded(tmp_path)
-    session_statuses(judgements, facts)
+    read_sessions(judgements, facts)
     assert [i.id for i in runner.asked] == [f"{REPO}/run/batch-b1", f"{REPO}/run/closeout-b1"]
 
 
@@ -171,31 +173,34 @@ def test_a_batch_never_dispatched_is_not_probed_and_loads_no_runner(
 
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", never)
     facts, judgements = _loaded(tmp_path)
-    assert session_statuses(judgements, facts) == ({}, [])
+    reads = read_sessions(judgements, facts)
+    assert (reads.statuses, reads.unread, reads.notes) == ({}, (), ())
 
 
 @pytest.mark.parametrize(
-    ("runner", "needle"),
+    ("runner", "cause", "said"),
     [
-        (_Inspector(refusal="not inside herdr"), "not inside herdr"),
-        (_NoInspect(), "cannot report"),
-        (_Raises(), "boom"),
+        (_Inspector(refusal="not inside herdr"), "refused to report sessions", "not inside herdr"),
+        (_NoInspect(), "cannot report session status", None),
+        (_Raises(), "failed to report sessions", "herdr tab list failed: boom"),
     ],
 )
-def test_a_failing_runner_is_unknown_with_one_note_and_nothing_printed(
+def test_a_failing_runner_is_one_unread_with_its_batches_and_nothing_printed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     runner: Any,
-    needle: str,
+    cause: str,
+    said: str | None,
 ) -> None:
+    """super-fr#2383: what could not be read is data, not a sentence: the runner, its cause in
+    fr's words, the runner's own text on one line, and the batch it is about, once."""
     _setup(tmp_path, _dispatch_event("b1"), CLOSEOUT)
     _use(monkeypatch, runner)
     facts, judgements = _loaded(tmp_path)
-    statuses, notes = session_statuses(judgements, facts)
-    assert statuses == {}
-    assert len(notes) == 1 and needle in notes[0] and "`fake`" in notes[0]
-    assert "\n" not in notes[0]
+    reads = read_sessions(judgements, facts)
+    assert reads.statuses == {} and reads.notes == ()
+    assert reads.unread == (Unread("fake", cause, ("b1",), said),)
     captured = capsys.readouterr()
     assert "error:" not in captured.out + captured.err
 
@@ -221,10 +226,28 @@ def test_one_unread_session_and_a_failed_notes_read_keep_the_statuses_read(
     reads = read_sessions(judgements, facts)
     assert reads.statuses == {f"{REPO}/run/batch-b1": "working"}
     assert set(reads.observed) == {f"{REPO}/run/batch-b1"}
-    assert reads.failed, "the page says how old the driver's record is"
-    unread, notes = reads.notes
-    assert "could not read 1 of 2 sessions: no answer in time" in unread
+    assert reads.unread == (Unread("fake", "could not read the session", ("b1",),
+                                   "no answer in time"),)  # fmt: skip
+    (notes,) = reads.notes
     assert "the notes broke" in notes and "show unknown" not in notes
+
+
+def test_one_collected_closeout_item_is_asked_once_and_names_each_of_its_batches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """super-fr#2383: `_probes` keeps the batches of each item, so an unread collected
+    close-out names every batch it closed out."""
+    world = World()
+    world.issues.update({1: "closed", 2: "closed"})
+    event = (f"      - {{kind: closeout, at: {DISPATCHED}, runner: fake, handle: c, "
+             "archive: chore/closeout-2026-10-01-1}\n")  # fmt: skip
+    _state(tmp_path, world, *(_batch(b, n, events=event) for n, b in ((1, "b1"), (2, "b2"))))
+    runner = _Raises()
+    _use(monkeypatch, runner)
+    facts, judgements = _loaded(tmp_path)
+    reads = read_sessions(judgements, facts)
+    (unread,) = reads.unread
+    assert unread.batches == ("b1", "b2")
 
 
 def test_an_unloadable_runner_is_one_note_and_no_error(
@@ -232,9 +255,10 @@ def test_an_unloadable_runner_is_one_note_and_no_error(
 ) -> None:
     _setup(tmp_path, _dispatch_event("b1").replace("runner: fake", "runner: no-such-runner"))
     facts, judgements = _loaded(tmp_path)
-    statuses, notes = session_statuses(judgements, facts)
-    assert statuses == {}
-    assert len(notes) == 1 and "no-such-runner" in notes[0] and "could not be loaded" in notes[0]
+    reads = read_sessions(judgements, facts)
+    assert reads.statuses == {}
+    ((runner, cause, batches),) = [(u.runner, u.cause, u.batches) for u in reads.unread]
+    assert (runner, cause, batches) == ("no-such-runner", "could not be loaded", ("b1",))
     captured = capsys.readouterr()
     assert "error:" not in captured.out + captured.err
 
@@ -245,8 +269,7 @@ def test_an_unknown_status_value_reads_unknown(
     _setup(tmp_path, _dispatch_event("b1"))
     _use(monkeypatch, _Inspector({f"{REPO}/run/batch-b1": "sleeping"}))
     facts, judgements = _loaded(tmp_path)
-    statuses, _ = session_statuses(judgements, facts)
-    assert statuses == {f"{REPO}/run/batch-b1": "unknown"}
+    assert read_sessions(judgements, facts).statuses == {f"{REPO}/run/batch-b1": "unknown"}
 
 
 def test_a_missing_fr_dispatch_is_a_note_not_a_failure(
@@ -255,8 +278,111 @@ def test_a_missing_fr_dispatch_is_a_note_not_a_failure(
     _setup(tmp_path, _dispatch_event("b1"))
     monkeypatch.setattr(triage_kanban_cmd.importlib.util, "find_spec", lambda name: None)
     facts, judgements = _loaded(tmp_path)
-    statuses, notes = session_statuses(judgements, facts)
-    assert statuses == {} and len(notes) == 1 and "fr-dispatch" in notes[0]
+    reads = read_sessions(judgements, facts)
+    assert reads.statuses == {}
+    assert reads.unread == (Unread("fake", "could not be loaded", ("b1",),
+                                   "fr-dispatch is not installed"),)  # fmt: skip
+
+
+# ------------------------------------------------------------- the pages' notes (#2383)
+
+HERDR_SAYS = "herdr's server is not running: start herdr, or switch to the hc runner"
+
+
+class _Refuses(_Inspector):
+    def __init__(self) -> None:
+        super().__init__(refusal=HERDR_SAYS)
+
+
+def _mixed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, live: bool) -> None:
+    """a1, archived weeks ago on `herdr`, which refuses every read; and, when *live*, b2 in
+    flight on `fake`, which raises."""
+    from tests.unit.test_triage_batch_drive_cmd import NOW
+
+    world = World()
+    world.issues.update({1: "closed", 2: "open"})
+    world.pr(101, "feat/batch-a1", [1], state="MERGED",
+             merged_at=(NOW - timedelta(days=20)).isoformat())  # fmt: skip
+    old = ("      - {kind: dispatch, at: 2026-09-10T10:00:00Z, runner: herdr, handle: h, "
+           "branch: feat/batch-a1}\n"
+           "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: herdr, handle: h2, "
+           "archive: chore/closeout-2026-09-12-1, archived: 0}\n")  # fmt: skip
+    batches = [_batch("a1", 1, wave=20, events=old)]
+    if live:
+        batches.append(_batch("b2", 2, wave=40, events=_dispatch_event("b2")))
+    _state(tmp_path, world, *batches)
+    runners = {"herdr": _Refuses(), "fake": _Raises()}
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: runners[name])
+
+
+def _notes(page: str) -> list[tuple[str, str]]:
+    """Each masthead note as (its class, its text with the details)."""
+    import html as html_mod
+
+    block = re.search(r'<ul class="notes">(.*)</ul>\s*</header>', page, re.S)
+    assert block is not None
+    items = re.findall(r'<li class="(warn|info)">(.*?)(?=<li class="(?:warn|info)">|$)',
+                       block[1], re.S)  # fmt: skip
+    return [(kind, html_mod.unescape(re.sub(r"<[^>]+>", " ", body))) for kind, body in items]
+
+
+def _both_pages(tmp_path: Path) -> dict[str, str]:
+    from fr.commands.triage_cmd import write_overview
+
+    from tests.unit.test_triage_batch_drive_cmd import NOW
+
+    board, _ = write_board(SCOPE, tmp_path, scope_args=[], now=NOW, writer=False)
+    overview = write_overview(SCOPE, tmp_path, now=NOW, warn=lambda m: None, ci_none=())
+    return {"batches": board.read_text("utf-8"), "overview": overview.path.read_text("utf-8")}
+
+
+def test_both_pages_warn_of_a_live_unread_session_and_inform_of_a_finished_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R6-R10: the same notes on both pages: one warning naming b2 with its wave, one line of
+    information for the archived a1, herdr's own words once, quoted as its own."""
+    _mixed(tmp_path, monkeypatch, live=True)
+    for name, page in _both_pages(tmp_path).items():
+        notes = _notes(page)
+        (warning,) = [t for k, t in notes if k == "warn" and "session" in t]
+        assert "b2 (wave 40)" in warning and "a1" not in warning, name
+        assert "worker slot" in warning and "What to do" in warning, name
+        (told,) = [t for k, t in notes if k == "info" and "`herdr`" in t]
+        assert "No action is needed" in told and "a1 (wave 20)" in told, name
+        assert page.count("start herdr") == 1, name
+        assert [k for k, _ in notes] == sorted(k for k, _ in notes)[::-1], "warnings first"
+
+
+def test_only_finished_batches_on_an_unread_runner_give_no_warning_and_no_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R9, R11: the driver no longer looks at a1, so its unread runner is information only,
+    and the page does not say it shows the driver's record."""
+    from fr.triage import activity
+
+    from tests.unit.test_triage_batch_drive_cmd import NOW
+
+    _mixed(tmp_path, monkeypatch, live=False)
+    activity.save(tmp_path, activity.Record(read_at=NOW - timedelta(minutes=5)))
+    for name, page in _both_pages(tmp_path).items():
+        notes = _notes(page)
+        assert not [t for k, t in notes if k == "warn" and "session" in t], name
+        assert "driver's record" not in " ".join(t for _, t in notes), name
+        assert any(k == "info" and "`herdr`" in t for k, t in notes), name
+
+
+def test_a_live_unread_session_shows_the_drivers_record_as_information(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import activity
+
+    from tests.unit.test_triage_batch_drive_cmd import NOW
+
+    _mixed(tmp_path, monkeypatch, live=True)
+    activity.save(tmp_path, activity.Record(read_at=NOW - timedelta(minutes=5)))
+    for name, page in _both_pages(tmp_path).items():
+        (fallback,) = [(k, t) for k, t in _notes(page) if "driver's record" in t]
+        assert fallback[0] == "info" and "5m ago" in fallback[1], name
 
 
 # ------------------------------------------------------------------ the command

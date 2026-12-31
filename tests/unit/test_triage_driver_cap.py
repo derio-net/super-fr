@@ -1003,6 +1003,13 @@ def test_archived_batches_on_an_unread_runner_free_their_slots_across_passes_and
     status = CliRunner().invoke(app, ["triage", "drive", "status", "--repo", REPO,
                                       "--dir", str(tmp_path)]).output  # fmt: skip
     assert "  workers 3 of 3: " in status and "a1" not in status.split("workers", 1)[1], status
+    from tests.unit.test_triage_kanban_cmd import _both_pages, _notes
+
+    for name, page in _both_pages(tmp_path).items():  # the board's own read of herdr stays
+        notes = _notes(page)
+        assert any(k == "info" and "workers 3 of 3" in t for k, t in notes), name
+        assert not [t for k, t in notes if k == "warn" and ("a1" in t or "a2" in t)], name
+        assert any(k == "info" and "`herdr`" in t and "a1 (wave 1)" in t for k, t in notes), name
 
 
 def test_the_loop_command_carries_the_worker_limit() -> None:

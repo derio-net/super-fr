@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from fr.artifacts.view import ArtifactView
     from fr.triage.batch import BatchStage
     from fr.triage.model import Batch, Facts, Judgements
+    from fr.triage.page_notes import Note
     from fr.triage.wave_driver_ports import DriverState
 
 INTERVAL_S = 15.0
@@ -326,20 +327,22 @@ def page_record(
     *,
     prefix: str,
     now: datetime,
-    failed: bool,
+    missed: bool,
     **reads: Any,
-) -> tuple[activity.Record, list[str]]:
+) -> tuple[activity.Record, list[Note | str]]:
     """The record as a page shows it (R8, R19): `activity.json` observed in memory with the
     page's own facts (`offline_flights`, *reads* the page's inputs to the board's snapshot)
-    and its own session reads, never saved. A batch the record lacks has no known ages. When a
-    session read was tried here and *failed*, a page note says how old the driver's record is:
-    its facts stand, each with when it was last seen. A page reads no run's step, so the forge
-    side of a batch on record keeps the time of the driver's read: a step is as old here as in
-    `drive status`."""
+    and its own session reads, never saved. A batch the record lacks has no known ages. When
+    the page *missed* a session the driver still looks at, a line of information says how old
+    the driver's record is (`page_notes.fallback_note`, super-fr#2383 R11): its facts stand,
+    each with when it was last seen. A page reads no run's step, so the forge side of a batch
+    on record keeps the time of the driver's read: a step is as old here as in `drive
+    status`."""
+    from fr.triage.page_notes import fallback_note
     from fr.triage.views import page_now
 
     record, note = activity.load(target)
-    notes = [note] if note is not None else []
+    notes: list[Note | str] = [note] if note is not None else []
     published, _ = offline_flights(
         facts, judgements, prefix=prefix, now=now, as_of=page_now(facts, now), **reads
     )
@@ -352,11 +355,8 @@ def page_record(
     )
     published = replace(published, flights=flights)
     seen, _ = activity.observe(record, published, observed, now, unknown_ages=True)
-    if failed and record.read_at is not None:
-        notes.append(
-            "some sessions could not be read here: they show the driver's record, last read "
-            f"{activity.age(record.read_at, now)} ago"
-        )
+    if missed and record.read_at is not None:
+        notes.append(fallback_note(activity.age(record.read_at, now)))
     return seen, notes
 
 

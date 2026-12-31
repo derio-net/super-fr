@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 from fr.artifacts.atomic import write_text_atomic
+from fr.triage.batch import batch_pr
 from fr.triage.batch_drive import DEFAULT_MAX_INFLIGHT, IN_FLIGHT, Snapshot
 from fr.triage.model import (
     ArchiveConflictEvent,
@@ -33,9 +34,11 @@ from fr.triage.model import (
     CloseoutEvent,
     ConflictEvent,
     DispatchEvent,
+    Facts,
     RedHandbackEvent,
     ReplacementEvent,
 )
+from fr.triage.timestamps import parse_aware
 
 if TYPE_CHECKING:  # the pages read this module, and `activity` reads the pages' board
     from fr.triage.activity import Seen
@@ -146,6 +149,17 @@ def is_record(event: BatchEvent) -> bool:
     )
 
 
+def landings(batches: Iterable[Batch], facts: Facts) -> dict[str, datetime]:
+    """When each batch's PR merged, where the facts say: the landing its 24 hours count from.
+    The driver and both pages read it here."""
+    out = {}
+    for b in batches:
+        pr = batch_pr(b, facts)
+        if pr is not None and (at := parse_aware(pr.merged_at)) is not None:
+            out[b.id] = at
+    return out
+
+
 def _last_at(batch: Batch, landed: Mapping[str, datetime]) -> datetime | None:
     """When the batch's worker last showed a sign: its landing or its latest event that is no
     record (`is_record`). The 24 hours are measured from it."""
@@ -155,6 +169,33 @@ def _last_at(batch: Batch, landed: Mapping[str, datetime]) -> datetime | None:
     return max(times, default=None)
 
 
+Look = Literal["in flight", "recent", "watched"]
+"""Why the driver reads a batch's workers: it is in flight; it landed, was cancelled or had
+an event that is no record in the last 24 hours; or the last reading saw it working or
+blocked (or could not clear it), past those 24 hours."""
+
+
+def looked_at(
+    batches: Iterable[Batch],
+    stages: Mapping[str, str],
+    landed: Mapping[str, datetime],
+    previous: Collection[str],
+    now: datetime,
+) -> dict[str, Look]:
+    """Batch id -> why its workers are read, for each batch the driver looks at: the one rule
+    the driver's reading and the pages' notes share."""
+    out: dict[str, Look] = {}
+    for b in batches:
+        last = _last_at(b, landed)
+        if stages.get(b.id) in IN_FLIGHT:
+            out[b.id] = "in flight"
+        elif last is not None and now - min(last, now) < LOOK_BACK:
+            out[b.id] = "recent"
+        elif b.id in previous:
+            out[b.id] = "watched"
+    return out
+
+
 def candidates(
     batches: Iterable[Batch],
     stages: Mapping[str, str],
@@ -162,19 +203,10 @@ def candidates(
     previous: Collection[str],
     now: datetime,
 ) -> list[Batch]:
-    """The batches whose workers are read: in flight; landed, cancelled or with an event that
-    is no record (`is_record`) in the last 24 hours; or seen working or blocked by the last
-    reading."""
-    out = []
-    for b in batches:
-        last = _last_at(b, landed)
-        if (
-            stages.get(b.id) in IN_FLIGHT
-            or (last is not None and now - min(last, now) < LOOK_BACK)
-            or b.id in previous
-        ):
-            out.append(b)
-    return out
+    """The batches whose workers are read (`looked_at`), in their order."""
+    batches = list(batches)
+    looks = looked_at(batches, stages, landed, previous, now)
+    return [b for b in batches if b.id in looks]
 
 
 _HANDED = (ConflictEvent, ArchiveConflictEvent)
@@ -286,6 +318,15 @@ def _rank(words: str) -> int:
 
 def _names(members: Mapping[str, str]) -> str:
     return ", ".join(f"{b} ({why})" for b, why in sorted(members.items()))
+
+
+def _grouped(members: Mapping[str, str]) -> str:
+    """`_names`, with the batches of one `state unknown` cause in one entry, so a cause many
+    batches share is said once (super-fr#2383 R10): `a1, a2 (state unknown: …), d1 (working)`."""
+    by_why: dict[str, list[str]] = {}
+    for b, why in sorted(members.items()):
+        by_why.setdefault(why if why.startswith(UNKNOWN) else f"\0{b}", []).append(b)
+    return ", ".join(f"{', '.join(batches)} ({members[batches[0]]})" for batches in by_why.values())
 
 
 def full_line(name: LimitName, limit: int, members: Mapping[str, str]) -> str:
@@ -408,14 +449,9 @@ def record_lines(record: Record | None, unusable: str | None = None) -> list[str
         f"  outstanding {len(record.outstanding)} of {record.max_inflight}"
         + (f": {_names(record.outstanding)}" if record.outstanding else ""),
         f"  workers {len(record.workers)} of {record.max_workers}"
-        + (f": {_names(record.workers)}" if record.workers else ""),
+        + (f": {_grouped(record.workers)}" if record.workers else ""),
     ]
     if record.held:
         held = ", ".join(f"{b} ({' and '.join(n)} limit)" for b, n in sorted(record.held.items()))
         lines.append(f"  held: {held}")
     return lines
-
-
-def page_notes(record: Record | None, unusable: str | None) -> list[str]:
-    """`record_lines` as one page note."""
-    return ["; ".join(x.strip() for x in record_lines(record, unusable))]
