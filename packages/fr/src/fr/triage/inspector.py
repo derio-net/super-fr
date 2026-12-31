@@ -965,7 +965,9 @@ a.inspected::before, details.inspected > summary::before { content: "\\25B8\\00a
   .inspector { top: 0; left: 0; width: 100%; z-index: 30; border-left: 0; box-shadow: none; }
   .insp-back { display: inline-block; }
   .insp-edge, .insp-full { display: none; }
-  html.inspect-cover, html.inspect-cover body { overflow: hidden; }
+  html.inspect-cover { overflow: hidden; }
 }
 """
-"""The inspector's styles (R1, R3, R6, R7), part of the shell's CSS."""
+"""The inspector's styles (R1, R3, R6, R7), part of the shell's CSS. The covered page stops
+scrolling at `html` alone: a `body` that scrolled of its own would take the sticky bars with it,
+and the place keeping measures them."""

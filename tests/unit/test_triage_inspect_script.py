@@ -810,3 +810,75 @@ def test_the_inspected_title_has_one_weight_whether_cloned_from_a_row_or_a_templ
     weight (500) where a template's heading has the heading's (600)."""
     rule = re.search(r"\.record \.record-title \.title \{([^}]*)\}", INSPECT_CSS)
     assert rule and "font-weight: inherit" in rule.group(1)
+
+
+# ---------------------------------------------------------------- a sticky filter bar (R3)
+
+
+def _body_scrolls_while_covered() -> bool:
+    """Whether the styles make `body` a scroll container behind the covering inspector: what
+    sticks then sticks to `body`, which does not scroll, and leaves the window's top."""
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", INSPECT_CSS)
+    return any(
+        re.search(r"overflow(-y)?:\s*(hidden|auto|scroll)", held)
+        and any(s.split()[-1].split(".")[0] == "body" for s in selectors.split(","))
+        for selectors, held in rules
+    )
+
+
+# The top bar is 20px high; the filter bar sticks below it, 40px high, `p.grown` more while
+# the inspector is docked.
+STICKY = """
+const BODY_SCROLLS = %s;
+function sticky(opts) {
+  const f = new El("div", { class: "fbar" });
+  let grown = 0;
+  f.getBoundingClientRect = () => {
+    const on = f.page.document.body.classList;
+    const left = BODY_SCROLLS && on.contains("inspect-cover");
+    return { top: left ? -900 : 20, height: 40 + (on.contains("inspecting") ? grown : 0) };
+  };
+  const p = load(Object.assign({ extra: [f] }, opts));
+  p.grow = (by) => { grown = by; };
+  return p;
+}
+"""
+
+
+@needs_node
+def test_a_close_leaves_an_item_under_the_stuck_filter_bar_where_it_is() -> None:
+    _node(
+        STICKY % json.dumps(_body_scrolls_while_covered())
+        + """
+for (const width of [600, 1440]) {
+  const p = sticky({ width: width, hash: "#inspect=k3", navigation: "reload",
+    state: { fr: 1, y: 970 }, shift: () => 0 });
+  assert.ok(p.open());
+  assert.strictEqual(p.window.scrollY, 970, "the reload restored the position");
+  assert.strictEqual(p.top(p.links("k3")[0]), 30, "the item is under the bar, which ends at 60");
+  p.key(p.document.body, "Escape");
+  assert.ok(!p.open());
+  assert.strictEqual(p.top(p.links("k3")[0]), 30, "closing moved nothing, at " + width);
+}
+"""
+    )
+
+
+@needs_node
+def test_a_filter_bar_that_grows_beside_the_docked_inspector_lifts_a_visible_item_just_enough() -> (
+    None
+):
+    _node(
+        STICKY % json.dumps(_body_scrolls_while_covered())
+        + """
+for (const [top, want] of [[62, 95], [95, 95], [300, 300], [50, 50]]) {
+  const p = sticky();
+  p.grow(35);
+  p.window.scrollY = 1000 - top;
+  const k3 = p.links("k3")[0];
+  assert.strictEqual(p.top(k3), top);
+  p.click(k3);
+  assert.strictEqual(p.top(k3), want, "the bar grew from 60 to 95 over an item at " + top);
+}
+"""
+    )
