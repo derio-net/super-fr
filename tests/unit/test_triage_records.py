@@ -4,7 +4,7 @@ the records, the Linker's markers and the templates. Every input is an in-memory
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -460,7 +460,7 @@ def test_the_published_batches_copy_holds_no_template_and_no_marker() -> None:
     assert re.search(r'<li><a href="[^"]+/issues/3" rel="noopener noreferrer">issue 3</a>', copy)
 
 
-def _origins() -> str:
+def _origins(classified_at: date | None = date(2026, 12, 30)) -> str:
     facts_ = OriginsFacts(
         scope="example-org/widgets", since="2026-09-01", collected_at="2026-12-29T22:00:00Z",
         issues=[
@@ -475,7 +475,7 @@ def _origins() -> str:
                         created_at="2026-09-02T08:00:00Z", state="open"),
         ],
     )  # fmt: skip
-    origins = Origins(issues={"widgets#1": Origin(
+    origins = Origins(classified_at=classified_at, issues={"widgets#1": Origin(
         category="regression", source="pipeline", pr="example-org/widgets#8", severity="high",
         reason="it broke", evidence="the log",
     )})  # fmt: skip
@@ -502,11 +502,28 @@ def test_an_origins_record_holds_the_classification_and_links_issues_only_when_h
         "regression", "pipeline", "high",
     )  # fmt: skip
     assert "pull/9" in (_dd(r, "Closed by") or "") and "it broke" in r and "the log" in r
-    assert "Labels: bug" in r and "Read from the defect facts of 2026-12-29 22:00 UTC." in r
+    assert "Labels: bug" in r
     assert 'href="issues.html#inspect=widgets%231"' in r
     assert "Open on the Issues page" not in two[1], "Issues cannot open what its facts lack"
     assert re.search(r'<td><a href="[^"]+/issues/1" rel="noopener noreferrer" '
                      r'data-inspect="widgets#1">widgets#1</a></td>', page)  # fmt: skip
+
+
+def test_an_origins_record_names_the_classification_and_its_date_where_it_holds_one() -> None:
+    """The defect facts hold no classification: `origins.yaml` does, and is dated apart."""
+
+    def line(page: str, key: str) -> str:
+        found = re.search(rf'<template data-record="{key}">.*?<p class="record-src">(.*?)</p>',
+                          page, re.S)  # fmt: skip
+        assert found
+        return found[1]
+
+    facts_line = "Read from the defect facts of 2026-12-29 22:00 UTC"
+    page = _origins()
+    assert line(page, "widgets#1") == f"{facts_line} and the classification of 2026-12-30."
+    assert line(page, "widgets#2") == f"{facts_line}.", "unclassified"
+    undated = _origins(classified_at=None)
+    assert line(undated, "widgets#1") == f"{facts_line} and the classification, undated."
 
 
 def test_an_issue_only_the_forge_facts_hold_opens_on_origins_from_them() -> None:
@@ -545,8 +562,9 @@ def test_an_origins_record_leaves_out_a_related_pull_request_the_sources_do_not_
                        created_at="2026-09-02T08:00:00Z")  # fmt: skip
     origin = Origin(category="latent", source="hand", severity="low", reason="r")
     r = origin_record(
-        held, origin, {}, Linker({}, {}), collected_at="2026-12-29T22:00:00Z", issues_link=False
-    )
+        held, origin, {}, Linker({}, {}), collected_at="2026-12-29T22:00:00Z",
+        classified_at=None, issues_link=False,
+    )  # fmt: skip
     assert _dd(r, "Related PR") is None and _dd(r, "Severity") == "low"
 
 

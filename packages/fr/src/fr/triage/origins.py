@@ -974,12 +974,14 @@ def origin_record(
     linker: Linker,
     *,
     collected_at: str,
+    classified_at: date | None,
     issues_link: bool,
 ) -> str:
     """Issue *i* as Origins shows it in the inspector (spec 2026-12-batch-triage-interactions
-    R5): key, title, state, dates, labels, closing pull requests, and its classification *o*
-    with source, severity, reason and evidence, read from the defect facts of *collected_at*.
-    *issues_link* adds the link to the same issue on Issues."""
+    R5): key, title, state, dates, labels and closing pull requests, read from the defect
+    facts of *collected_at*, and its classification *o* with source, severity, reason and
+    evidence, whose source `origins.yaml` dates *classified_at*. *issues_link* adds the link
+    to the same issue on Issues."""
     rows = [("State", esc(_closed_text(i))), ("Filed", esc(i.created_at[:10]))]
     if i.closed_at:
         rows.append(("Closed", esc(i.closed_at[:10])))
@@ -994,17 +996,18 @@ def origin_record(
         rows.append(("Category", "unclassified"))
     if i.closing_prs:
         rows.append(("Closed by", ", ".join(_closing_link(p, linker) for p in i.closing_prs)))
+    sources = [("defect facts", collected_at)]
     body = []
     if i.labels:
         body.append(f"<p>Labels: {', '.join(esc(label) for label in i.labels)}</p>")
     if o is not None:
+        sources.append(("classification", str(classified_at or "")))
         body.append(f'<p class="reason">{esc(o.reason)}</p>')
         if o.evidence:
             body.append(f'<p class="evidence"><small>{esc(o.evidence)}</small></p>')
     return record(
-        i.key, i.title, i.url, rows=rows, parts=body, sources=[("defect facts", collected_at)],
-        issues_link=issues_link,
-    )  # fmt: skip
+        i.key, i.title, i.url, rows=rows, parts=body, sources=sources, issues_link=issues_link
+    )
 
 
 def origin_records(
@@ -1032,6 +1035,7 @@ def origin_records(
     def build(i: OriginIssue) -> Callable[[bool], str]:
         return lambda _in_row: origin_record(
             i, origins.issues.get(i.key), held, linker, collected_at=facts.collected_at,
+            classified_at=origins.classified_at,
             issues_link=link_issues and normalize_key(i.key) in known,
         )  # fmt: skip
 

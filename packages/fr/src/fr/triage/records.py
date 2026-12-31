@@ -133,8 +133,12 @@ def source_id(sources: Sequence[tuple[str, str]]) -> str:
 
 
 def source_line(sources: Sequence[tuple[str, str]]) -> str:
-    """The line naming which *sources* (name, time) a record was read from (R4)."""
-    read = " and ".join(f"the {esc(name)} of {esc(stamp_text(at))}" for name, at in sources)
+    """The line naming which *sources* (name, time) a record was read from (R4); one with an
+    empty time says it is undated."""
+    read = " and ".join(
+        f"the {esc(name)}" + (f" of {esc(stamp_text(at))}" if at else ", undated")
+        for name, at in sources
+    )
     return f'<p class="record-src">Read from {read}.</p>'
 
 
@@ -368,7 +372,7 @@ def parents_of(facts: Facts) -> dict[str, str]:
 
 
 def duplicates_of(facts: Facts, judgements: Judgements) -> dict[str, list[str]]:
-    """The judged duplicates each original's record lists, both open or closed, by the
+    """The judged duplicates each original's record lists, open or closed, by the
     original's key: a duplicate or an original the facts do not hold is left out."""
     held = {i.key for i in facts.issues}
     out: dict[str, list[str]] = {}
