@@ -115,9 +115,13 @@ rows:
     origin:
     - spec:2026-12-batch-compute-admission#R13
     - spec:2026-12-batch-compute-admission#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_suite_compute.py
+      - super-fr:tests/unit/test_verification_walk.py
+    status: ci
+    notes: real inner pytest runs with this repo's hook against a scratch ledger, one
+      with CI=true that reserves nothing; the walk's claim in its own tests
     verify: none
   - id: host-compute-guards
     capability: Local tests and builds share one CPU budget per host
@@ -125,7 +129,12 @@ rows:
       run as it is without it
     origin:
     - spec:2026-12-batch-compute-admission#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hooks_approval_guard.py
+      - super-fr:tests/unit/test_run_telemetry_visual.py
+      - super-fr:packages/fr-harness-core/test/approval.test.ts
+    status: ci
+    notes: both matchers read tests/fixtures/approval-commands.json; the program reader
+      has its own cases
     verify: none
