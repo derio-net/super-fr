@@ -857,7 +857,6 @@ journal:
     different names".
 
     '
-  same_as: d-r19
 - kind: review
   id: spec-review-2
   title: 'independent spec review: 11 findings'
