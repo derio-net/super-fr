@@ -786,3 +786,25 @@ Phase 3 carries:
 - spec/2026-12-batch-triage-interactions/first-review-19
 
 phase file digest: sha256:7aa7f014d0d44302f8d655772d191adb1300419aa7ae072b5f6da1a60919f13c
+
+<!-- fr:journal kind=discovery scope=plan id=p3-one-name-scope-refused created=2026-12-31T22:55:09+00:00 phase=3 -->
+### p3-one-name-scope-refused · discovery · A scope of two repos sharing a name cannot be formed, so an inspector key names one issue (phase 3)
+
+`_group_scope` (commands/triage_cmd.py) refuses `--repo one/same,two/same` with exit 2
+for every command that takes a scope (`_scope` -> `_scope_of`), since wave-driver §H, and
+every page reads facts through `Facts.matches(scope)` (`load_scope_facts`, `read_forge`),
+so no page holds `one/same#5` and `two/same#5` together. `Facts` validation itself does not
+refuse such repos; only a hand-written facts.json naming another scope's `scope` could
+carry them. A page's Linker holds only the scope's issues and PRs (`invert` drops
+references outside the scope; origins' closing PRs are same-repo), so `prose` finds no
+href for `other-org/widgets#5` and marks nothing. The RED test passes from the start: it
+is the proof. A mutation dropping the refusal makes all six parametrised commands write
+their pages, so the test catches it. Headless check (chromium headless shell): the
+same-named group is refused and writes no page; a group of two owners with `widgets#5`
+and `gears#5` opens the right issue on Issues and Batches on a click and on an address,
+after a reload too, and `other-org/widgets#5` in a detail stays plain text.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-31T22:55:09+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+first-review-19 is refuted, so no product code changed: the commit adds two tests and half a sentence of docs, nothing to clean

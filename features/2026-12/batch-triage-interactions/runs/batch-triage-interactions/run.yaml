@@ -742,7 +742,7 @@ steps:
           findings: p1-r23,p2-resize-open-moves-item,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r16,p2-r17,p2-r18
           fix_checks: 1:CheckPhase2:0c4587508588..766270cb6f35;2:CheckPhase2b:766270cb6f35..3e7557b8e2db;3:CheckPhase2c:3e7557b8e2db..692c1c47992a
       phase/3/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T21:55:10+00:00'
           ticket:
@@ -842,12 +842,20 @@ steps:
             - predecessor: a2ec27e4ff3abfbf116edc805e50ee0f4af7a93721b9d29e33e638a077a91bc8
               event: claim
               results: {}
+            receipt: 5ba89a82d52ad7362d950fcab31e91ecf7e04043c321bbb5b0cb98edfa334a13
+            results:
+              plan: d7dc5a422668269d322624d0fa2dbedfdcd59c9c2f7f33e0ddc2c10d464a816f
           agent: LeftoverPhase3
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+          returned: '2026-12-31T22:55:13+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
