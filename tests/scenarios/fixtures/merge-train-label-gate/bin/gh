@@ -35,6 +35,12 @@ beside `approved-fr`; with it the PR's own comments and label writes are served 
 The PR's `body` replaces its `Closes` line (queue-delivery-evidence.sh, whose fake serves
 the checks and rules itself and everything else from here).
 
+The PR's `conflicting` serves it as GitHub serves a PR whose head conflicts with its base
+(`mergeable: false`, `mergeable_state: dirty`, the documented values) for
+handback-test-policy.sh, whose bare remote holds a batch branch that really conflicts. Its
+`created_at` is written over the captured one: that scenario dispatches the batch again, and a
+PR opened before a dispatch belongs to an earlier one.
+
 Two more for gate-pass-comment.sh: `merged_listed` lists the merged PR among the closed ones
 (`fr release status` reads merged PRs), and `settings` is served as `.fr/settings.yaml`
 in place of the captured 404.
@@ -89,7 +95,9 @@ def pull(world: dict) -> dict:
     p["draft"] = pr["draft"]
     p["body"] = pr.get("body", "Closes #1074")
     p["labels"] = [label(n) for n in pr["labels"]]
-    p["mergeable"], p["mergeable_state"] = True, "clean"
+    p["created_at"] = pr.get("created_at", p["created_at"])
+    conflicting = pr.get("conflicting", False)
+    p["mergeable"], p["mergeable_state"] = (False, "dirty") if conflicting else (True, "clean")
     if pr["merged"]:
         p["state"], p["merged"] = "closed", True
         p["merged_at"] = p["closed_at"] = "2026-10-11T12:00:00Z"

@@ -1056,6 +1056,14 @@ def test_merge_train_red_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("merge-train-red-recovery", installed, tmp_path)
 
 
+def test_handback_test_policy(installed: Path, tmp_path: Path) -> None:
+    """Rows handback-test-policy-brief and -unread (spec 2026-12-batch-handback-test-policy
+    R1-R7): the installed driver's conflict and red-CI briefs under `tests: ci` with and
+    without a fast tier and without `tests: ci`, and a policy it cannot read held over two
+    passes of one driver, then handed back once it reads again. The forge and herdr are fakes."""
+    _scenario("handback-test-policy", installed, tmp_path)
+
+
 def test_merge_train_queue(installed: Path, tmp_path: Path) -> None:
     _scenario("merge-train-queue", installed, tmp_path)
 
