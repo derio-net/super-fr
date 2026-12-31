@@ -49,7 +49,6 @@ from fr.triage.collect import (
 )
 from fr.triage.components import (
     REPORT_CSS,
-    SHOW_ALL_CSS,
     Linker,
     fold,
     page,
@@ -702,7 +701,6 @@ def leaderboard(
 
 CSS = (
     REPORT_CSS
-    + SHOW_ALL_CSS
     + """
 .lede { font-size: .9rem; }
 table { min-width: 760px; }

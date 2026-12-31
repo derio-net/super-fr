@@ -258,9 +258,14 @@ TABS_CSS = """
   border: 0; }
 """
 
-PAGE_CSS = TABS_CSS + FOLD_CSS
+SHOW_ALL_CSS = """
+details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
+  padding: 4px 0; }
+"""
+
+PAGE_CSS = TABS_CSS + FOLD_CSS + SHOW_ALL_CSS
 """What every page's CSS includes after its own: the tab and fold styles (R17), so a
-fragment's tab set or fold works on any page."""
+fragment's tab set or fold works on any page, and `show_all`'s control."""
 
 # Roving focus per the ARIA tabs pattern: arrows move and select, Home/End jump.
 # Panels are toggled with the `hidden` attribute; with this script absent none is hidden.
@@ -728,13 +733,6 @@ def unique_id(base: str, used: set[str]) -> str:
         name, n = f"{base}-{n}", n + 1
     used.add(name)
     return name
-
-
-SHOW_ALL_CSS = """
-details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
-  padding: 4px 0; }
-"""
-"""The control `show_all` writes, for the pages that use it."""
 
 
 def show_all(rows: Sequence[str], shown: int, id_: str) -> str:

@@ -470,6 +470,11 @@ def test_masthead_notes_share_the_prose_cap() -> None:
     assert capped is not None and "header.mast .notes li" in capped[1]
 
 
+def test_every_page_styles_the_show_all_control() -> None:
+    for key, page in six().items():
+        assert "details.show-all > summary {" in page, key
+
+
 def test_no_page_sizes_a_section_heading_apart_from_the_shell() -> None:
     """Review p1-r6, R4: h2 and h3 take the shell's sizes on every page; a board column's
     title is the only heading sized on its own."""

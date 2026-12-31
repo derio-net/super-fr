@@ -39,7 +39,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from fr.triage.components import REPORT_CSS, SHOW_ALL_CSS, show_all, unique_id, when
+from fr.triage.components import REPORT_CSS, show_all, unique_id, when
 from fr.triage.definitions import (
     OTHER,
     Definitions,
@@ -266,7 +266,6 @@ def measure(
 
 CSS = (
     REPORT_CSS
-    + SHOW_ALL_CSS
     + """
 .figures { display: flex; flex-wrap: wrap; gap: 10px; }
 .figure { flex: 1 1 150px; background: var(--surface); border: 1px solid var(--line);
