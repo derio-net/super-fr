@@ -59,6 +59,17 @@ class NotAClone(GitError):  # noqa: N818 - reads as the state it names
     failure that is no refusal (a clone git cannot read is a plain `GitError`)."""
 
 
+def origin_or_none(checkout: Checkout) -> str | None:
+    """*checkout*'s `origin` repository; None when it has no `origin` remote (git's own words,
+    untranslated), which is no clone of any repository. Any other failure raises."""
+    try:
+        return checkout.origin_repo()
+    except GitError as exc:
+        if "no such remote" in str(exc).lower():
+            return None
+        raise
+
+
 GIT_TIMEOUT_SECONDS = 300.0
 """The longest one `git` call may take (gh#921): a fetch or push that stalls on a
 degraded forge raises like a failed one, so the wave driver skips that pass and

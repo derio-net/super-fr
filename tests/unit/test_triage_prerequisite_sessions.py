@@ -267,6 +267,22 @@ def test_a_working_directory_that_is_no_clone_continues(
     assert RecoveryMixin._continuing(_here(monkeypatch, plain), REPO, "feat/x") is None
 
 
+def test_a_working_directory_clone_with_no_origin_is_no_clone_here(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r8: a git repository with no `origin` remote is another repository's clone:
+    the session continues, and the proof has no clone, so its hold names `--checkout`."""
+    from fr.triage.prerequisites import NoCloneError
+    from fr.triage.wave_driver_reads import ReadsMixin
+
+    bare = tmp_path / "remoteless"
+    subprocess.run(["git", "init", "-q", str(bare)], check=True)
+    assert RecoveryMixin._continuing(_here(monkeypatch, bare), REPO, "feat/x") is None
+    with pytest.raises(NoCloneError) as raised:
+        ReadsMixin._proof_clone(_here(monkeypatch, bare), REPO)
+    assert "--checkout" in str(raised.value)
+
+
 def test_a_proofs_clone_git_cannot_read_holds_with_gits_words(
     unreadable: Origin, monkeypatch: pytest.MonkeyPatch
 ) -> None:

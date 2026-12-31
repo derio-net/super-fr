@@ -33,7 +33,7 @@ from fr.triage.drive_limits import REHOMING
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import handles_of
-from fr.triage.gitseam import GitError, NotAClone
+from fr.triage.gitseam import GitError, NotAClone, origin_or_none
 from fr.triage.handback_rules import (
     ConflictDecision,
     conflict_decision,
@@ -452,7 +452,7 @@ class RecoveryMixin(DriverState):
         if path is None:
             try:
                 here = self.ports.make_checkout(None)
-                origin = here.origin_repo()
+                origin = origin_or_none(here)  # no `origin` remote: another repository's
             except NotAClone:
                 return None
             except READ_ERRORS as exc:
