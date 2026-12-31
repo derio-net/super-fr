@@ -16,21 +16,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fr.commands import triage_batch_cmd
 from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
 from fr.isolation.requires import Landing, record
-from fr.triage import prerequisites, wave_driver_slots
+from fr.triage import prerequisites
 from fr.triage.batch_drive import drive_pass
 from fr.triage.batch_drive_types import Action
 from fr.triage.gitseam import Checkout
 from fr.triage.model import Batch, Facts, Issue, Judgements, PullRequest
 from fr.triage.prerequisites import (
-    PrerequisiteHoldError,
     adopt_proof,
-    command_reads,
     dependency_gate,
-    prove,
 )
 from fr.triage.views import drive_snapshot
 
@@ -282,42 +280,48 @@ def test_a_failed_merged_pr_read_is_asked_once_per_pass(
     assert forge.calls == [(REPO, 1), (REPO, 1)]
 
 
-def test_the_driver_proves_a_cross_repository_dependent_in_its_own_clones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """p2-r13: the dispatch the driver makes reads the other repository's landing in the
-    driver's clone of it, so it can launch there (a command reads only its own clone)."""
+def _cross(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool) -> tuple[Any, Any]:
+    """`dep` (demo) after `pre` (other), the driver given both clones: its real dispatch, the
+    runner it launches through, and the landing (None: the forge names no PR of `pre`)."""
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_triage_batch_dispatch import FakeRunner
+
     o, other = origin(tmp_path), origin(tmp_path, "other")
     _, landing = other.land("feat/batch-pre")
-    forge = Forge()
-    forge.merged(OTHER, 1, landing)
+    forge = FakeGhClient()
+    if landed:
+        forge.add_pr(OTHER, 1, state="MERGED", merge_commit=landing, head_ref="feat/batch-pre")
+    for repo, n in ((OTHER, 1), (REPO, 2)):
+        forge.add_issue(repo, n)
+    runner = FakeRunner()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
     driver = _driver(tmp_path, monkeypatch, forge, {REPO: o.clone, OTHER: other.clone})
     world_ = facts((OTHER, 1, "pre"), open_=(2,))
-    batches = [merged("pre", 1, repo="other"), batch("dep", 2, after=["pre"], wave=1)]
-    data = {**_judgements(*batches).model_dump(mode="json", by_alias=True, exclude_defaults=True),
-            "schema": 21}  # fmt: skip
-    (tmp_path / "state" / "judgements.yaml").write_text(json.dumps(data))
-    proofs: list[Any] = []
-
-    def dispatching(target: Path, facts_: Facts, judgements: Any, dep: Batch, **kw: Any) -> None:
-        reads = command_reads(
-            dep,
-            judgements.batches,
-            facts_,
-            checkout=Checkout(o.clone),
-            repo=REPO,
-            client_for=lambda r: forge,
-            local=True,
-            scope=(),
-            view=kw.get("views"),
-            clone=kw.get("clones"),
-        )  # fmt: skip: the reads `dispatch_batch` assembles from what the driver gives it
-        proofs.append(prove(dep, judgements.batches, facts_, reads))
-        raise PrerequisiteHoldError(dep.id, "stopped before the claims")
-
-    monkeypatch.setattr(wave_driver_slots, "dispatch_batch", dispatching)
+    launch = {"runner": "fake", "harness": "claude", "model": "claude-opus-5-5"}
+    batches = [merged("pre", 1, repo="other"), batch("dep", 2, after=["pre"], wave=1,
+                                                     launch=launch)]  # fmt: skip
+    data = _judgements(*batches).model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    (tmp_path / "state" / "judgements.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
     driver._label_seen, driver._unstarted, driver._planned = set(), set(), {"dep"}  # a pass's
     monkeypatch.setattr(driver, "_slot_hold", lambda judgements: None)  # both limits have room
-    driver._act(Action("dispatch", "dep", ""), world_)
-    [proof] = proofs
-    assert proof.reason is None and proof.elsewhere == ((OTHER, Landing(landing, "pre")),)
+    return driver._act(Action("dispatch", "dep", ""), world_), runner
+
+
+def test_the_drivers_dispatch_proves_a_cross_repository_dependent_in_its_own_clones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r13, l-tests-r6: the real dispatch reads the other repository's landing in the
+    driver's clone of it, and its own start in its own, and launches."""
+    (line, did), runner = _cross(tmp_path, monkeypatch, landed=True)
+    assert did and line.startswith("dispatched to fake as "), line
+    assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-dep"]
+
+
+def test_a_hold_at_the_drivers_dispatch_prints_the_drivers_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r6: a hold the dispatch finds carries the driver's own scope in the commands
+    it prints, not the facts' with `--dir`."""
+    (line, did), runner = _cross(tmp_path, monkeypatch, landed=False)
+    assert not did and runner.dispatched == [], line
+    assert "fr triage batch waive dep --after pre --reason '<why>' --org example-org`" in line
