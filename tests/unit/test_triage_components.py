@@ -29,7 +29,7 @@ from fr.triage.history import render_history
 from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts
-from fr.triage.origins import Origins, OriginsFacts, render_origins
+from fr.triage.origins import ForgeGap, Origins, OriginsFacts, render_origins
 from fr.triage.render import inline, render_issues, render_overview
 
 from tests.unit.node_dom import DOM, needs_node, run_node
@@ -82,6 +82,8 @@ def _every_page() -> dict[str, str]:
             OriginsFacts(scope=f.scope, since="2026-01-01", collected_at=f.collected_at, issues=[]),
             Origins(),
             scope=f.scope,
+            forge=ForgeGap("missing"),
+            scope_args=["--repo", "x/y"],
         ),
     }
 

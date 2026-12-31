@@ -363,7 +363,14 @@ def test_a_file_with_no_prs_renders_every_leaderboard_pr_as_not_collected(
 
 
 def test_a_pr_on_a_forge_the_inputs_do_not_know_stays_text() -> None:
-    from fr.triage.origins import Origin, OriginIssue, Origins, OriginsFacts, render_origins
+    from fr.triage.origins import (
+        ForgeGap,
+        Origin,
+        OriginIssue,
+        Origins,
+        OriginsFacts,
+        render_origins,
+    )
 
     issue = OriginIssue(
         key="proj#1", repo="grp/proj", number=1, title="t", url="https://git.example.test/grp/proj/-/issues/1",
@@ -385,6 +392,8 @@ def test_a_pr_on_a_forge_the_inputs_do_not_know_stays_text() -> None:
         ),
         origins,
         scope="grp--proj",
+        forge=ForgeGap("missing"),
+        scope_args=["--repo", "grp/proj"],
     )
     row = _pr_row(page, "grp/proj#5")
     assert "grp/proj#5" in row and 'href="https://github.com/' not in row
@@ -396,6 +405,7 @@ def test_the_ended_cell_links_each_closing_pr_and_keeps_an_unsafe_one_as_text(
 ) -> None:
     from fr.triage.origins import (
         ClosingPr,
+        ForgeGap,
         OriginIssue,
         Origins,
         OriginsFacts,
@@ -418,7 +428,10 @@ def test_the_ended_cell_links_each_closing_pr_and_keeps_an_unsafe_one_as_text(
         facts = OriginsFacts(
             scope="a/b", since="2026-09-01", collected_at="2026-09-02T00:00:00Z", issues=[issue]
         )
-        return _row(render_origins(facts, Origins(), scope="a--b"), "b#1")
+        page = render_origins(
+            facts, Origins(), scope="a--b", forge=ForgeGap("missing"), scope_args=["--repo", "a/b"]
+        )
+        return _row(page, "b#1")
 
     unsafe = row_for("javascript:alert(1)", "http://example.test/a/b/issues/1")
     assert "by #5" in unsafe and "javascript:" not in unsafe
@@ -430,6 +443,7 @@ def test_the_ended_cell_links_each_closing_pr_and_keeps_an_unsafe_one_as_text(
 
 def test_a_non_https_pr_url_is_never_an_href() -> None:
     from fr.triage.origins import (
+        ForgeGap,
         MergedPr,
         Origin,
         OriginIssue,
@@ -454,7 +468,10 @@ def test_a_non_https_pr_url_is_never_an_href() -> None:
         prs=[MergedPr(repo="a/b", number=5, title="<img src=x onerror=1>",
                       url="javascript:alert(1)", merged_at="2026-09-02T00:00:00Z")],
     )  # fmt: skip
-    row = _pr_row(render_origins(facts, origins, scope="a--b"), "a/b#5")
+    page = render_origins(
+        facts, origins, scope="a--b", forge=ForgeGap("missing"), scope_args=["--repo", "a/b"]
+    )
+    row = _pr_row(page, "a/b#5")
     assert "javascript:" not in row and "<img" not in row
     assert "&lt;img src=x onerror=1&gt;" in row  # the title is shown, as text
 
@@ -572,7 +589,7 @@ def test_render_ends_in_a_conclusion_linking_each_cause_to_its_batch(
 ) -> None:
     page = _page(monkeypatch, tmp_path)
     sections = re.findall(r'<section[^>]*id="([a-z-]+)"', page)
-    assert sections[1] == "conclusion"  # R7: right after where the issues came from
+    assert sections[2] == "conclusion"  # R7: right after where the issues came from
     concl = _section(page, "conclusion")
     assert "Feature work lands half-done" in concl
     assert "Require a follow-up checklist before merge" in concl
@@ -589,6 +606,7 @@ def test_sections_follow_r7_and_the_issue_table_is_a_closed_fold(
     page = _page(monkeypatch, tmp_path)
     ids = re.findall(r'<section[^>]*id="([a-z-]+)"', page)
     assert ids == [
+        "coverage",
         "origin-counts",
         "conclusion",
         "filings-per-day",
@@ -1025,7 +1043,7 @@ def _write_classification(d: Path, body: str, *, schema: int = 2) -> None:
     (d / "origins.yaml").write_text(f"schema: {schema}\n" + body, encoding="utf-8")
 
 
-def test_facts_are_schema_2_and_origins_yaml_loads_1_and_2(
+def test_facts_are_schema_2_and_origins_yaml_loads_1_to_3(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from fr.triage.origins import (
@@ -1037,17 +1055,17 @@ def test_facts_are_schema_2_and_origins_yaml_loads_1_and_2(
 
     facts = _collect(monkeypatch, tmp_path)
     assert facts["schema"] == FACTS_SCHEMA == 2
-    assert CLASSIFICATION_SCHEMA == 2
+    assert CLASSIFICATION_SCHEMA == 3
     assert load_origins_facts(tmp_path / "origins-facts.json").scope
-    for schema in (1, 2):
+    for schema in (1, 2, 3):
         (tmp_path / "origins.yaml").write_text(
             classification_yaml().replace("schema: 1", f"schema: {schema}"), encoding="utf-8"
         )
         assert len(load_origins(tmp_path / "origins.yaml").issues) == 15
     (tmp_path / "origins.yaml").write_text(
-        classification_yaml().replace("schema: 1", "schema: 3"), encoding="utf-8"
+        classification_yaml().replace("schema: 1", "schema: 4"), encoding="utf-8"
     )
-    with pytest.raises(Exception, match="schema"):
+    with pytest.raises(Exception, match="`schema: 1`, `schema: 2` or `schema: 3`"):
         load_origins(tmp_path / "origins.yaml")
 
 

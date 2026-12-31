@@ -649,7 +649,9 @@ class ExecuteMixin(DriverState):
             self._baselined = wrote_overview = True
 
         def write_origins() -> None:
-            self.ports.write_origins(self.scope, self.target, now=now, warn=warn("origins"))
+            self.ports.write_origins(
+                self.scope, self.target, now=now, scope_args=self.scope_args, warn=warn("origins")
+            )
 
         def write_architecture() -> None:
             remeasure = self._measured is None or finished

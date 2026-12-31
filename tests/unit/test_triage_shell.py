@@ -159,7 +159,8 @@ def six(
             refresh=0, notes=[], present=present,
         ),
         "origins": render_origins(
-            origins, Origins(), present=present, scope=f.scope, rendered_at=at
+            origins, Origins(classified_at=date(2026, 12, 20)), present=present, scope=f.scope,
+            rendered_at=at, forge=f, scope_args=["--repo", "Example-Org/Widgets"],
         ),
         "architecture": render_architecture(
             f, jd, subsystems=_subsystems(), measured={},
@@ -217,7 +218,7 @@ def test_origins_names_its_scope_as_every_other_page_does(
 
     assert scope.name == name
     write_facts(tmp_path / "origins-facts.json", _origins_facts(scope.target))
-    page = write_origins(scope, tmp_path, now=AT).path.read_text(encoding="utf-8")
+    page = write_origins(scope, tmp_path, now=AT, scope_args=[]).path.read_text(encoding="utf-8")
     assert f'<span class="scope">{name}</span>' in _bar(page)
     assert f'<body data-scope="{name}" data-page="origins"' in page
 
@@ -270,7 +271,7 @@ SOURCES = {
     "overview": ["forge facts", "ranking", "rendered"],
     "issues": ["forge facts", "ranking", "rendered"],
     "batches": ["forge facts", "rendered"],
-    "origins": ["defect facts", "rendered"],
+    "origins": ["defect facts", "classification", "forge facts", "rendered"],
     "architecture": ["forge facts", "rendered"],
     "history": ["forge facts", "latest snapshot", "rendered"],
 }
@@ -289,9 +290,11 @@ def test_each_page_names_its_sources_in_order_with_exact_utc_times(key: str) -> 
     rendered = shown[-1]
     assert rendered == 'rendered <time datetime="2026-12-29T22:37:00Z">2026-12-29 22:37 UTC</time>'
     if key == "origins":
-        assert shown[0] == (
-            'defect facts <time datetime="2026-12-29T22:00:00Z">2026-12-29 22:00 UTC</time>'
-        )
+        assert shown[:2] == [
+            'defect facts <time datetime="2026-12-29T22:00:00Z">2026-12-29 22:00 UTC</time>',
+            'classification <time datetime="2026-12-20">2026-12-20</time>',
+        ]
+        assert shown[2].startswith('forge facts <time datetime="')
     if key == "history":
         assert shown[1] == (
             'latest snapshot <time datetime="2026-12-29T21:05:00Z">2026-12-29 21:05 UTC</time>'
@@ -425,8 +428,9 @@ def test_every_page_renders_a_collect_time_it_cannot_read_as_written(key: str) -
     """R5: a time fr cannot read is shown as written. The decision views take the render
     time for "now" (review p1-r5)."""
     page = six(collected="2026-10-02 around noon")[key]
-    name = "defect facts" if key == "origins" else "forge facts"
-    assert f'<span class="source">{name} 2026-10-02 around noon</span>' in page
+    assert '<span class="source">forge facts 2026-10-02 around noon</span>' in page
+    if key == "origins":
+        assert '<span class="source">defect facts 2026-10-02 around noon</span>' in page
 
 
 def test_the_driver_still_refuses_a_collect_time_it_cannot_read() -> None:

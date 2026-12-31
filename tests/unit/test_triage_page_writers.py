@@ -127,7 +127,10 @@ def test_write_origins_matches_the_command(tmp_path: Path) -> None:
     state = _state(tmp_path)
     _origins_files(state)
     cmd = _copy(state, "cmd")
-    out = triage_origins_cmd.write_origins(_scope(), state, now=AT, warn=lambda m: None).path
+    args = ["--repo", REPO, "--dir", str(cmd.resolve())]  # the command's own, as it gives them
+    out = triage_origins_cmd.write_origins(
+        _scope(), state, now=AT, scope_args=args, warn=lambda m: None
+    ).path
     _command(cmd, "origins", "render")
     assert RENDERED_AT in out.read_text(encoding="utf-8")
     assert _normal(out.read_text("utf-8")) == _normal((cmd / "origins.html").read_text("utf-8"))

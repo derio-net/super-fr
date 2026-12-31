@@ -12,7 +12,15 @@ from typing import Any
 import pytest
 from fr.triage.fragments import Entry, Resolved
 from fr.triage.history import GENERATED, render_history
-from fr.triage.origins import CATEGORIES, Origin, OriginIssue, Origins, OriginsFacts, render_origins
+from fr.triage.origins import (
+    CATEGORIES,
+    ForgeGap,
+    Origin,
+    OriginIssue,
+    Origins,
+    OriginsFacts,
+    render_origins,
+)
 from fr.triage.render import _needs_section, render_issues, render_overview
 from fr.triage.snapshot import SnapshotDiff, Transition
 from fr.triage.views import Need
@@ -128,7 +136,7 @@ def _origins(category: str, number: int = 1, title: str = "t") -> str:
             issues=[held],
         ),
         Origins(issues={} if category == "unclassified" else {key: Origin.model_validate(judged)}),
-        scope="example-org--widgets",
+        scope="example-org--widgets", forge=ForgeGap("missing"), scope_args=["--repo", "x/y"],
     )  # fmt: skip
 
 

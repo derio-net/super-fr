@@ -120,6 +120,31 @@ def test_origins_and_architecture_wait_for_their_inputs(
     assert _written(tmp_path) == {"batches", *PAGES, "origins", "architecture"}
 
 
+def test_the_origins_refresh_commands_carry_the_drivers_own_scope_arguments(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+) -> None:  # fmt: skip
+    """2026-12-batch-origins-freshness R6: the driver passes its scope arguments, as it does
+    to the Batches page, so the commands read the state it drives."""
+    import html
+    import re
+    import shlex
+
+    _proposed(world, tmp_path, 1)
+    _origins(tmp_path)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code == 0, out
+    page = (tmp_path / "origins.html").read_text(encoding="utf-8")
+    commands = [
+        shlex.split(html.unescape(c)) for c in re.findall(r'<code class="cmd">(.*?)</code>', page)
+    ]
+    own = ["--repo", REPO, "--dir", str(tmp_path.resolve())]
+    assert commands == [
+        ["fr", "triage", "origins", "collect", *own, "--since", "2026-09-01"],
+        ["fr", "triage", "origins", "check", *own],
+        ["fr", "triage", "origins", "render", *own],
+    ]
+
+
 def test_plan_mode_writes_no_page(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
