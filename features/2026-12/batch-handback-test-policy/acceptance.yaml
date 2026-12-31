@@ -48,8 +48,20 @@ rows:
       request back on a later pass once the policy can be read.
     origin:
     - spec:2026-12-batch-handback-test-policy#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_handback_test_policy_drive.py#test_an_unread_policy_holds_a_probe_or_red_hand_back_says_why_once_and_retries
+      - super-fr:tests/unit/test_handback_test_policy_drive.py#test_an_unread_policy_holds_an_ejections_hand_back_which_stays_owed
+      - super-fr:tests/unit/test_handback_test_policy_drive.py#test_an_unread_policy_holds_a_reissue_or_carry_quietly_once_and_retries
+      - super-fr:tests/unit/test_handback_test_policy_drive.py#test_an_unread_policy_starts_no_fresh_conflict_session
+      - super-fr:tests/unit/test_handback_test_policy_drive.py#test_each_repo_of_one_driver_hands_back_with_its_own_policy
+      - super-fr:tests/unit/test_tests_mode.py#test_suite_policy_refuses_a_base_git_cannot_name
+      - super-fr:tests/unit/test_config_protection_executors.py#test_a_failed_protection_read_refuses_the_suite_policy
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_handback_test_policy
+    status: ci
+    notes: built in phase 1; the candidate scenario's phases D and E pass on the installed
+      build (an unreadable policy over two passes of one driver, then readable again)
+      and each path of the spec's hold table in unit tests; CI runs both
     verify: candidate
     scenario: tests/scenarios/handback-test-policy.sh
