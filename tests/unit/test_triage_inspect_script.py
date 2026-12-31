@@ -1,0 +1,390 @@
+"""The inspector and its keys (spec 2026-12-batch-triage-interactions R1-R3, R6-R12):
+`INSPECT_SCRIPT` after `ADDRESS_SCRIPT`, under node, on a stub page with a layout in which the
+page's items move down 120px while the docked inspector narrows it."""
+
+from __future__ import annotations
+
+import json
+
+from fr.triage.history import SCRIPT as HISTORY_SCRIPT
+from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
+from fr.triage.kanban_render import SCRIPT as BATCHES_SCRIPT
+
+from tests.unit.node_dom import DOM, needs_node, run_node
+
+# A page: the top bar, then rows k1 and k2 (each with its number link), links to k2, k3 and
+# k5 (one twice in a row), a closed fold holding k9, a hidden link to k8, a link with no
+# record (n#1), and the templates of k2, k3, k5, k8 and k9.
+HARNESS = """
+const SCRIPT = %s;
+function record(k) {
+  return new El("div", { class: "detail record" }, [
+    Object.assign(new El("h2", { class: "record-title" }), { textContent: "title " + k }),
+    new El("a", { href: "https://forge/o/r/issues/2", "data-inspect": "k2" }),
+  ]);
+}
+function row(k, y) {
+  const num = new El("a", { class: "num", href: "https://forge/" + k, "data-inspect": k });
+  const r = new El("details", { class: "row", "data-inspect": k },
+    [new El("summary", {}, [num]), record(k)]);
+  r.y = y; num.y = y; r.firstElementChild.y = y;
+  return r;
+}
+function link(k, y, attrs) {
+  const a = new El("a", Object.assign({ href: "https://forge/" + k, "data-inspect": k }, attrs));
+  a.y = y;
+  return a;
+}
+function memory(seed) {
+  const data = Object.assign({}, seed || {});
+  return { data: data, getItem: (k) => (k in data ? data[k] : null),
+           setItem: (k, v) => { data[k] = String(v); } };
+}
+function broken() {
+  return { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); } };
+}
+function load(opts) {
+  opts = opts || {};
+  const nav = new El("nav", { class: "pages" }, [new El("a", { href: "issues.html" })]);
+  const bar = new El("div", { class: "topbar" }, [new El("div", { class: "topbar-in" }, [nav])]);
+  const fold = new El("details", { id: "fold", class: "fold" },
+    [new El("summary", {}), link("k9", 900)]);
+  const search = new El("input", { type: "search" });
+  const main = new El("main", {}, [search, row("k1", 100), row("k2", 200), link("k2", 300),
+    link("k2", 310), fold, link("k8", 950, { hidden: "" }), link("k3", 1000),
+    link("n#1", 1100), link("k5", 1200)].concat(opts.extra || []));
+  const tpls = ["k2", "k3", "k5", "k8", "k9", "k4"].map((k) =>
+    new El("template", { "data-record": k }, [record(k)]));
+  const where = { "data-scope": opts.scope || "o/r", "data-page": opts.page || "overview" };
+  const body = new El("body", where, [bar, main].concat(tpls));
+  const p = openPage(body, SCRIPT, Object.assign({
+    storage: memory(), shift: (d) => (d.body.classList.contains("inspecting") ? 120 : 0),
+  }, opts));
+  p.window.scrollY = 50;
+  p.panel = () => body.querySelector("aside.inspector");
+  p.open = () => !p.panel().hidden;
+  p.shows = () => {
+    const t = p.panel().querySelector(".record-title");
+    return t ? t.textContent : null;
+  };
+  p.top = (el) => el.getBoundingClientRect().top;
+  const keyed = (k) => (n) => n.getAttribute("data-inspect") === k;
+  p.links = (k) => main.querySelectorAll("a[data-inspect]").filter(keyed(k));
+  p.row = (k) => main.querySelectorAll("details.row").find(keyed(k));
+  p.edge = () => body.querySelector("div.insp-edge");
+  p.button = (cls) => body.querySelector("button." + cls);
+  p.search = search;
+  p.main = main;
+  return p;
+}
+"""
+
+
+def _node(scenario: str, script: str = ADDRESS_SCRIPT + INSPECT_SCRIPT) -> None:
+    run_node(DOM + HARNESS % json.dumps(script) + scenario)
+
+
+# ---------------------------------------------------------------- the panel (R1-R3, R6-R9)
+
+
+@needs_node
+def test_a_plain_activation_opens_and_a_modified_one_or_one_with_no_record_is_the_browsers() -> (
+    None
+):
+    _node("""
+const p = load();
+assert.ok(!p.open(), "nothing is shown until an issue is chosen");
+for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true },
+                    { button: 1 }]) {
+  assert.ok(!p.click(p.links("k3")[0], init).defaultPrevented && !p.open(), JSON.stringify(init));
+}
+assert.ok(!p.click(p.links("n#1")[0]).defaultPrevented && !p.open(), "no record: the forge");
+let e = p.click(p.links("k3")[0]);
+assert.ok(e.defaultPrevented && p.open());
+assert.strictEqual(p.shows(), "title k3");
+assert.strictEqual(p.location.hash, "#inspect=k3");
+const summary = p.row("k1").firstElementChild;
+e = p.click(summary);
+assert.ok(e.defaultPrevented && !p.row("k1").open, "a row opens in the inspector, not in place");
+assert.strictEqual(p.shows(), "title k1");
+assert.ok(p.row("k1").classList.contains("inspected"));
+assert.strictEqual(p.row("k1").getAttribute("aria-current"), "true");
+assert.ok(!p.links("k3")[0].classList.contains("inspected"), "the mark moved with it");
+""")
+
+
+@needs_node
+def test_the_used_item_keeps_its_height_on_open_change_close_and_drag() -> None:
+    _node("""
+const p = load();
+const k3 = p.links("k3")[0], k5 = p.links("k5")[0];
+const was = p.top(k3);
+p.click(k3);
+assert.strictEqual(p.top(k3), was, "open: the page narrowed under it, the item did not move");
+assert.strictEqual(p.window.scrollY, 170);
+const k5was = p.top(k5);
+p.click(k5);
+assert.strictEqual(p.top(k5), k5was, "change");
+p.edge().fire("pointerdown", { pointerId: 1, preventDefault() {} });
+p.edge().fire("pointermove", { clientX: 1000 });
+p.edge().fire("pointerup", {});
+assert.strictEqual(p.top(k5), k5was, "drag");
+p.button("insp-close").click();
+assert.strictEqual(p.top(k5), k5was, "close");
+assert.strictEqual(p.window.scrollY, 50);
+""")
+
+
+@needs_node
+def test_opening_pushes_one_entry_next_replaces_it_and_closing_goes_back() -> None:
+    _node("""
+let p = load();
+p.click(p.links("k3")[0]);
+p.click(p.links("k5")[0]);
+p.button("insp-next").click();
+assert.strictEqual(p.entries().length, 2, "one step for the open, none for the moves");
+p.button("insp-close").click();
+p.settle();
+assert.deepStrictEqual([p.at(), p.location.hash, p.open()], [0, "", false]);
+p = load({ hash: "#inspect=k3" });
+assert.ok(p.open() && p.shows() === "title k3", "an address opens it");
+p.key(p.document.body, "Escape");
+p.settle();
+assert.deepStrictEqual([p.entries(), p.open()], [[""], false], "closed in place");
+p = load();
+p.click(p.links("k3")[0]);
+p.back();
+assert.ok(!p.open(), "the browser's Back closes");
+p.forward();
+assert.ok(p.open() && p.shows() === "title k3", "and Forward opens it again");
+""")
+
+
+@needs_node
+def test_an_unknown_key_says_so_and_links_to_issues() -> None:
+    _node("""
+const p = load({ hash: "#inspect=gone%231" });
+assert.ok(p.open());
+const note = p.panel().querySelector("p.insp-missing");
+assert.ok(note && note.children[0].textContent === "gone#1");
+const to = p.panel().querySelectorAll("a")
+  .find((a) => a.textContent === "Look for it on the Issues page");
+assert.strictEqual(to.getAttribute("href"), "issues.html#inspect=gone%231");
+const q = load({ hash: "#inspect=gone%231", page: "issues" });
+assert.ok(!q.panel().querySelectorAll("a").some((a) => a.textContent.includes("Issues page")));
+const live = p.panel().querySelector("p.insp-live");
+assert.strictEqual(live.textContent, "Showing gone#1, not on this page");
+""")
+
+
+@needs_node
+def test_an_address_reveals_its_issue_in_a_closed_section_but_a_reload_does_not() -> None:
+    _node("""
+let p = load({ hash: "#inspect=k9" });
+assert.ok(p.get("fold").open && p.links("k9")[0].scrolled && p.shows() === "title k9");
+p = load({ hash: "#inspect=k9", navigation: "reload" });
+assert.ok(!p.get("fold").open && !p.links("k9")[0].scrolled, "a reload keeps the page as it was");
+assert.strictEqual(p.shows(), "title k9", "and the issue");
+""")
+
+
+@needs_node
+def test_a_reveal_opens_a_wave_row_on_history_through_its_button() -> None:
+    _node(
+        """
+const detail = new El("tr", { class: "wave-detail", id: "wave-detail-3", hidden: "" },
+  [new El("td", {}, [link("k4", 1300)])]);
+const toggle = new El("button", { class: "wave-toggle", "aria-controls": "wave-detail-3",
+  "aria-expanded": "false" });
+const p = load({ hash: "#inspect=k4", extra: [toggle, new El("table", {}, [detail])] });
+assert.ok(!detail.hidden && toggle.getAttribute("aria-expanded") === "true");
+assert.strictEqual(p.shows(), "title k4");
+""",
+        ADDRESS_SCRIPT + HISTORY_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
+def test_a_card_opened_by_a_reveal_is_not_remembered_until_the_reader_uses_it() -> None:
+    _node(
+        """
+const store = memory();
+const card = new El("details", { class: "card", id: "card-a" },
+  [new El("summary", {}), link("k4", 1300)]);
+const p = load({ hash: "#inspect=k4", extra: [card], storage: store });
+assert.ok(card.open && card.hasAttribute("data-revealed"));
+p.document.dispatchEvent({ type: "toggle" });
+assert.deepStrictEqual(JSON.parse(store.data["fr-board:/page.html"]).open, []);
+p.click(card.firstElementChild);
+card.open = true;
+p.document.dispatchEvent({ type: "toggle" });
+assert.deepStrictEqual(JSON.parse(store.data["fr-board:/page.html"]).open, ["card-a"]);
+""",
+        ADDRESS_SCRIPT + BATCHES_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
+def test_the_width_is_kept_per_scope_clamped_and_set_by_the_keys() -> None:
+    _node("""
+const store = memory({ "fr-triage:o/r:inspector": "2000" });
+let p = load({ storage: store });
+const edge = p.edge();
+assert.strictEqual(edge.getAttribute("aria-valuenow"), "1008", "at most 70% of 1440px");
+p.click(p.links("k3")[0]);
+p.key(edge, "ArrowRight");
+assert.strictEqual(store.data["fr-triage:o/r:inspector"], "992");
+p.key(edge, "End");
+assert.strictEqual(edge.getAttribute("aria-valuenow"), "1008");
+p.key(edge, "Home");
+assert.strictEqual(store.data["fr-triage:o/r:inspector"], "320", "at least 320px");
+p.key(edge, "ArrowLeft", { shiftKey: true });
+assert.strictEqual(p.document.documentElement.style.props["--insp-w"], "384px");
+p = load({ storage: store, page: "history" });
+assert.strictEqual(p.edge().getAttribute("aria-valuenow"), "384", "the width on another page");
+p = load({ storage: store, scope: "o/other" });
+assert.strictEqual(p.edge().getAttribute("aria-valuenow"), "480", "another scope's own");
+""")
+
+
+@needs_node
+def test_a_storage_that_throws_changes_nothing() -> None:
+    _node("""
+const p = load({ storage: broken() });
+p.click(p.links("k3")[0]);
+p.key(p.edge(), "ArrowLeft");
+p.key(p.document.body, "j");
+assert.strictEqual(p.shows(), "title k5");
+p.key(p.document.body, "Escape");
+assert.ok(!p.open());
+""")
+
+
+@needs_node
+def test_full_width_and_back_and_the_phone_view() -> None:
+    _node("""
+let p = load();
+p.click(p.links("k3")[0]);
+p.button("insp-full").click();
+assert.ok(p.document.body.classList.contains("inspect-full"));
+assert.strictEqual(p.button("insp-full").getAttribute("aria-pressed"), "true");
+p.button("insp-full").click();
+assert.ok(!p.document.body.classList.contains("inspect-full"));
+p = load({ width: 390 });
+const k3 = p.links("k3")[0];
+k3.focus();
+const at = p.window.scrollY;
+p.click(k3);
+assert.ok(p.document.body.classList.contains("inspect-cover"));
+assert.ok(p.main.hasAttribute("inert"), "the page behind can be neither reached nor scrolled");
+assert.ok(p.document.documentElement.classList.contains("inspect-cover"));
+assert.strictEqual(focused, p.panel().querySelector("div.insp-body"), "focus moves in at once");
+p.button("insp-back").click();
+assert.ok(!p.open() && !p.main.hasAttribute("inert"));
+assert.deepStrictEqual([p.window.scrollY, focused], [at, k3], "Back returns to the same place");
+""")
+
+
+# ----------------------------------------------------------------- the keys (R10-R12)
+
+
+@needs_node
+def test_j_and_k_walk_the_visible_issues_one_stop_per_run_of_a_key() -> None:
+    _node("""
+const p = load();
+const seen = () => (focused.tagName === "SUMMARY" ? focused.parentElement : focused)
+  .getAttribute("data-inspect");
+const order = [];
+for (let i = 0; i < 6; i += 1) { p.key(p.document.body, "j"); order.push(seen()); }
+assert.deepStrictEqual(order, ["k1", "k2", "k3", "k5", "k5", "k5"],
+  "the number link is its row's stop, the folded k9 and hidden k8 are skipped, n#1 has no record");
+p.key(p.document.body, "k");
+assert.strictEqual(seen(), "k3");
+assert.ok(!p.open(), "j and k move the focus while nothing is open");
+""")
+
+
+@needs_node
+def test_with_the_inspector_open_j_k_previous_next_and_the_position_agree() -> None:
+    _node("""
+const p = load();
+p.click(p.row("k1").firstElementChild);
+const pos = () => p.panel().querySelector("span.insp-pos").textContent;
+assert.strictEqual(pos(), "1 of 4");
+assert.ok(p.button("insp-prev").disabled);
+p.key(p.document.body, "j");
+assert.deepStrictEqual([p.shows(), pos()], ["title k2", "2 of 4"]);
+p.button("insp-next").click();
+assert.deepStrictEqual([p.shows(), pos()], ["title k3", "3 of 4"]);
+p.button("insp-prev").click();
+p.key(p.document.body, "k");
+assert.deepStrictEqual([p.shows(), pos()], ["title k1", "1 of 4"]);
+assert.strictEqual(p.entries().length, 2, "moving adds no step to the history");
+assert.strictEqual(p.panel().querySelector("p.insp-live").textContent, "Showing k1: title k1");
+""")
+
+
+@needs_node
+def test_the_keys_do_nothing_in_a_field_in_a_menu_or_with_a_modifier() -> None:
+    _node("""
+const menu = new El("div", { role: "menu" }, [new El("button", { id: "item" })]);
+const p = load({ extra: [menu] });
+p.click(p.links("k3")[0]);
+for (const [target, init] of [[p.search, {}], [p.get("item"), {}],
+                              [p.document.body, { ctrlKey: true }],
+                              [p.document.body, { metaKey: true }],
+                              [p.document.body, { altKey: true }]]) {
+  const e = p.key(target, "j", init);
+  assert.ok(!e.defaultPrevented && p.shows() === "title k3", JSON.stringify(init));
+}
+assert.ok(!p.key(p.search, "Escape").defaultPrevented && p.open(), "Esc in a field is the field's");
+assert.ok(p.key(p.document.body, "/").defaultPrevented);
+assert.strictEqual(focused, p.search, "/ goes to the search field");
+""")
+
+
+@needs_node
+def test_escape_closes_the_key_list_before_the_inspector_and_the_switch_turns_letters_off() -> None:
+    _node("""
+const store = memory();
+let p = load({ storage: store });
+const button = p.document.body.querySelector("div.topbar-in button.keys-btn");
+assert.ok(button, "a visible button opens the key list");
+p.click(p.links("k3")[0]);
+p.key(p.document.body, "?");
+const list = p.document.body.querySelector("div.keylist");
+assert.ok(!list.hidden && button.getAttribute("aria-expanded") === "true");
+assert.deepStrictEqual(list.querySelectorAll("kbd").map((k) => k.textContent),
+  ["j", "k", "Enter", "Esc", "/", "?"], "the list is the handler's table");
+p.key(p.document.body, "Escape");
+assert.ok(list.hidden && p.open(), "Esc closes the key list first");
+p.key(p.document.body, "Escape");
+assert.ok(!p.open(), "then the inspector");
+button.click();
+const box = list.querySelector("input");
+box.checked = false;
+box.fire("change", {});
+assert.strictEqual(store.data["fr-triage:keys"], "off");
+p = load({ storage: store, page: "issues" });
+p.click(p.links("k3")[0]);
+assert.ok(!p.key(p.document.body, "j").defaultPrevented && p.shows() === "title k3",
+  "off on every page");
+assert.ok(!p.key(p.document.body, "?").defaultPrevented);
+p.key(p.document.body, "Escape");
+assert.ok(!p.open(), "Esc still works");
+""")
+
+
+@needs_node
+def test_focus_stays_in_the_list_enter_on_the_item_shown_moves_in_and_close_returns_it() -> None:
+    _node("""
+const p = load();
+const summary = p.row("k2").firstElementChild;
+summary.focus();
+p.click(summary, { detail: 0 });  // Enter on a summary is a click with no detail
+assert.ok(p.open() && focused === summary, "on a wide window the focus stays in the list");
+p.click(summary, { detail: 0 });
+assert.strictEqual(focused, p.panel().querySelector("div.insp-body"), "Enter again moves in");
+p.key(focused, "Escape");
+assert.strictEqual(focused, summary, "closing puts it back on the item");
+""")
