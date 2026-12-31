@@ -3,7 +3,7 @@ run: 2026-12-batch-origins-freshness
 workflow: fr-goal@2
 branch: feat/batch-origins-freshness
 started: '2026-12-30T22:09:24+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -189,8 +189,12 @@ steps:
           returned: '2026-12-31T08:04:51+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-31T08:05:03+00:00'
+    state: done
+    at: '2026-12-31T08:07:16+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-origins-freshness--origins-freshness'\
+      \ is \n55 chars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -235,6 +239,10 @@ steps:
             predecessor: 60a7cf175fa2080106b7f4b7dee439a12ff17bcfdf06ad23cfec000fc0a26d57
             revision: ca5fede56856fec4ecde0e88526a151526bc5b65632a0d9eaa39b35f250ad519
             transitions: []
+            receipt: 59e935fc570fb0b15504b56c999a7786849b530c7fd43688e408280440f35d7a
+            results: {}
+          returned: '2026-12-31T08:07:16+00:00'
+          outcome: done
   implement:
     state: pending
     members:
