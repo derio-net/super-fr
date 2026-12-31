@@ -634,3 +634,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-triage-interactions--triage-interactions-p2 created=2026-12-31T07:55:10+00:00 -->
+### phase-split-2026-12-batch-triage-interactions--triage-interactions-p2 · decision · review-size: the inspector with the address code and the filter bar with saved views are each a large script with browser evidence of their own
