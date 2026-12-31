@@ -599,7 +599,52 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r10,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17
           fix_checks: 3:FixCheckerOne:c4e014cbbad2..a974087e3528;4:FixCheckerTwo:a974087e3528..feec81e55eef
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T21:17:58+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T21:17:58+00:00'
+          ticket:
+            id: 65a60eb3eccfabb1b051e7d33dd98ff7cd5c1801d02cfe9ca41c19b61aa101ce
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-omp-command-visibility
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-omp-command-visibility--omp-pin-env
+              journal:plan: journal:plan:2026-12-batch-omp-command-visibility--omp-pin-env
+            effect: command
+            inputs:
+              plan: 5c12e416fb6ededd4c5bd75d2a6c86723e8257d334c93415f36edad395b30123
+              journal:plan: d7ac0d3617661b5baba7314ba8e813e4327618c047999581eaf9ed30b24a91f8
+            product_head: feec81e55eefc1efd6525222515926b4d3a2ad28
+            code_tree: 66bf1dfb1ec995ec20ca1c353d3b9aa244779a293938c30d9ecf752ccef7fe09
+            changes: []
+            predecessor: 4749e95ac236a4c4a2f85f030af1eccab245fe84af1c80b24459a4792e76a4b6
+            revision: 058c47f9d7987aa0fae8c8092e24236b5c69463e5fbf2ba55a0f732d9ac0659a
+            transitions: []
   lens-review:
     state: pending
   deliver:
