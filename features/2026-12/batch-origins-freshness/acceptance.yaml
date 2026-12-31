@@ -14,9 +14,19 @@ rows:
     origin:
     - spec:2026-12-batch-origins-freshness#R1
     - spec:2026-12-batch-origins-freshness#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_classified_at_loads_on_every_schema_and_defaults_to_none
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_a_classified_at_that_is_no_date_is_refused_with_the_file_name
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_the_source_line_dates_defects_classification_forge_and_render_in_order
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_no_classified_at_and_no_facts_json_say_never
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_an_unreadable_or_other_scope_facts_json_is_plain_text_with_no_time
+      - super-fr:tests/unit/test_triage_shell.py#test_each_page_names_its_sources_in_order_with_exact_utc_times
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_origins_freshness
+    status: ci
+    notes: 'super-fr#2320: Origins dates the defect facts, the classification (classified_at,
+      else never) and the forge facts apart from the render'
     verify: candidate
     visual:
       states:
@@ -35,9 +45,25 @@ rows:
     - spec:2026-12-batch-origins-freshness#R4
     - spec:2026-12-batch-origins-freshness#R5
     - spec:2026-12-batch-origins-freshness#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_three_figures_that_differ_and_the_masthead_shows_the_last_two
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_the_window_rule_and_the_rows_of_the_new_issues
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_the_new_issues_enter_no_other_section_or_count
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_eleven_rows_show_ten_and_keep_one_behind_show_all
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_nothing_unclassified_says_so
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_no_answer_is_a_dash_with_its_reason_never_zero
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_forge_facts_collected_before_the_defect_facts_still_list_what_they_hold
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_coverage_is_first_by_default_and_appended_with_the_note_when_a_manifest_omits_it
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_check_prints_the_classification_date_and_the_issues_not_collected_yet
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_check_prints_the_reason_and_still_exits_0
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_read_forge_turns_every_failure_into_a_reason
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_origins_freshness
+    status: ci
+    notes: 'super-fr#2320: Coverage gives classified, unclassified and not collected
+      yet apart, lists the last two, and is a dash with its reason when facts.json gives
+      no answer; check prints the same'
     verify: candidate
     visual:
       states:
@@ -56,9 +82,17 @@ rows:
       its scope, and says that rendering alone does neither
     origin:
     - spec:2026-12-batch-origins-freshness#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_the_three_commands_are_the_ones_the_cli_takes_for_the_scope
+      - super-fr:tests/unit/test_triage_origins_coverage.py#test_the_page_says_rendering_neither_collects_nor_classifies_and_calls_no_date_old
+      - super-fr:tests/unit/test_triage_drive_pages.py#test_the_origins_refresh_commands_carry_the_drivers_own_scope_arguments
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_origins_freshness
+    status: ci
+    notes: 'super-fr#2320: Coverage gives the collect, check and render commands for
+      the scope, from the command and the driver, and says rendering neither collects
+      nor classifies'
     verify: candidate
     visual:
       states:
@@ -74,9 +108,23 @@ rows:
     - spec:2026-12-batch-origins-freshness#R8
     - spec:2026-12-batch-origins-freshness#R9
     - spec:2026-12-batch-origins-freshness#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_the_measurement_holds_each_subsystem_the_residual_and_the_totals
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_two_then_refs_leave_others_then_a_dash
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_other_issues_group_by_theme_most_first_ties_by_name_none_dropped
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_the_other_card_spans_the_grid_and_says_files_not_measured_without_a_measurement
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_unmatched_files_group_by_directory_with_coverage_and_the_other_row
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_eleven_directories_show_ten_and_keep_one_behind_show_all
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_only_a_measurement_that_found_nothing_with_no_other_issue_leaves_the_card_out
+      - super-fr:tests/unit/test_triage_architecture.py#test_subsystem_cards_place_open_issues_and_the_rest_under_other
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_architecture_coverage
+    status: ci
+    notes: 'super-fr#2321: Other breaks its open issues down by theme (not judged and
+      no theme apart) and the files no subsystem matches down by directory; the summary
+      gives the share of lines a subsystem covers and the size table an Other row; files
+      not measured is a dash, never 0% or 100%'
     verify: candidate
     visual:
       states:
@@ -100,9 +148,37 @@ rows:
     - spec:2026-12-batch-origins-freshness#R13
     - spec:2026-12-batch-origins-freshness#R15
     - spec:2026-12-batch-origins-freshness#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_the_first_render_writes_one_entry_with_the_definitions_alone
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_reordered_commented_or_reformatted_definitions_write_nothing
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_an_order_that_moves_a_shared_theme_writes_one
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_a_glob_change_records_what_it_moved_at_the_named_commit
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_more_commits_leave_an_entry_and_its_figures_as_recorded
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_an_unmeasurable_change_writes_nothing_until_a_render_can_measure_it
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_an_unreadable_entry_is_named_nothing_is_written_and_the_page_renders
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_a_taken_number_is_not_replaced
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_a_duplicate_name_or_other_is_refused_by_file_name
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_no_subsystems_yaml_writes_no_record
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_definition_changes_is_after_the_size_table_newest_first_and_appended_when_unnamed
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_the_effect_rows_are_read_back_as_written
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_a_second_measurement_of_head_after_a_commit_counts_the_new_commit
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_each_ref_is_resolved_once
+      - super-fr:tests/unit/test_triage_page_writers.py#test_a_measurement_under_other_definitions_is_taken_again
+      - super-fr:tests/unit/test_triage_page_writers.py#test_write_architecture_told_to_measure_nothing_reads_no_directory
+      - super-fr:tests/unit/test_triage_drive_pages.py#test_changed_definitions_are_measured_again_on_the_next_pass
+      - super-fr:tests/unit/test_triage_drive_pages.py#test_changed_definitions_without_a_clone_show_dashes
+      - super-fr:tests/unit/test_triage_drive_pages.py#test_a_scope_with_no_usable_clone_renders_dashes_and_never_measures
+      - super-fr:tests/unit/test_triage_state_ref.py#test_a_fetch_over_a_different_local_definition_entry_keeps_the_branchs_copy
+      - super-fr:tests/unit/test_triage_state_ref.py#test_push_writes_exactly_the_ref_files_that_exist
+      - super-fr:tests/unit/test_triage_state_sync.py#test_export_copies_the_durable_state_and_nothing_else
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_architecture_coverage
+    status: ci
+    notes: 'super-fr#2321: definitions/ records each change of subsystems.yaml with
+      what redefinition alone moved at one commit, never rewrites an entry, records
+      nothing it cannot measure (and the page says so), and travels in the state ref,
+      where the branch''s copy wins'
     verify: candidate
     visual:
       states:
@@ -118,9 +194,21 @@ rows:
       and its render apart
     origin:
     - spec:2026-12-batch-origins-freshness#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_shell.py#test_each_page_names_its_sources_in_order_with_exact_utc_times
+      - super-fr:tests/unit/test_triage_page_writers.py#test_write_architecture_returns_its_measurement_and_reuses_one_without_git
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_the_first_render_writes_one_entry_with_the_definitions_alone
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_an_unmeasurable_change_writes_nothing_until_a_render_can_measure_it
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_an_unreadable_entry_is_named_nothing_is_written_and_the_page_renders
+      - super-fr:tests/unit/test_triage_architecture_coverage.py#test_no_subsystems_yaml_writes_no_record
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_architecture_coverage
+      - super-fr:tests/integration/test_scenarios.py#test_triage_shell
+    status: ci
+    notes: 'super-fr#2321: Architecture dates its forge facts, its code measurement
+      (kept when reused), its definitions (not recorded yet, unreadable or none) and
+      its render'
     verify: candidate
     visual:
       states:
@@ -134,9 +222,20 @@ rows:
       a missing date is named
     origin:
     - spec:2026-12-batch-origins-freshness#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_authored.py#test_a_dated_entry_and_a_dated_group_member_show_the_date_on_every_page
+      - super-fr:tests/unit/test_triage_authored.py#test_a_manifest_without_the_key_renders_the_fragment_as_before
+      - super-fr:tests/unit/test_triage_authored.py#test_the_same_manifest_with_and_without_a_mapping_renders_the_same_bytes
+      - super-fr:tests/unit/test_triage_authored.py#test_a_bad_date_or_key_is_refused_by_name
+      - super-fr:tests/unit/test_triage_authored.py#test_the_entry_and_the_member_read_the_same_date
+      - super-fr:tests/unit/test_triage_architecture.py#test_fragments_are_inlined_in_manifest_order_each_in_its_own_wrapper
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_architecture_coverage
+    status: ci
+    notes: 'super-fr#2321: a manifest entry or fold member takes authored: YYYY-MM-DD
+      and every page shows it above the fragment; Architecture names a missing one;
+      a bad date or key is refused by name'
     verify: candidate
     visual:
       states:
@@ -152,7 +251,14 @@ rows:
       sections and the definition record
     origin:
     - spec:2026-12-batch-origins-freshness#R18
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_opencode_skills_sync.py#test_mirror_has_no_drift
+      - super-fr:tests/unit/test_tripwire_hermes_skills_sync.py#test_mirror_has_no_drift
+      - super-fr:tests/unit/test_tripwire_readme_sync.py#test_the_repo_is_in_sync
+    status: ci
+    notes: 'super-fr#2320, super-fr#2321: the fr-origins, fr-audit and fr-triage skills
+      with their mirrors, the triage, wave-driver and audit guides, the CLI reference
+      and AGENTS.md describe the new dates, Coverage, Other, the definition record and
+      authored dates; fr docs check is clean'
     verify: none

@@ -354,3 +354,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-origins-freshness--origins-freshness-p2 created=2026-12-31T07:55:19+00:00 -->
 ### phase-split-2026-12-batch-origins-freshness--origins-freshness-p2 · decision · ask: super-fr#2321 is its own issue, and each is verified on its own
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-31T12:44:59+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
