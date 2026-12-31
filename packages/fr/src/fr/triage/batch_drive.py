@@ -865,9 +865,8 @@ def _member_reports(
 ) -> tuple[list[Action], list[str], list[str]]:
     """A repo's pr-open batches before the queue takes them (R22), by `batch_readiness` over
     the queue's own snapshot (R4): failing is a red `warn` wherever it sits; unapproved is
-    *awaiting* (an unapproved draft is no member); approved but not delivered (readiness R2),
-    gated (fr-ops R14) or `queue-unproven` is *awaiting* and `held` (`readiness.held_why`).
-    Only what the queue admits is ready."""
+    *awaiting* (an unapproved draft is no member); approved but held (`readiness.held_why`) is
+    *awaiting* and `held`. Only what the queue admits is ready."""
     from fr.triage.readiness import batch_readiness, delivered, gated, held_why
 
     qs = queue_snapshot(snap, repo)
