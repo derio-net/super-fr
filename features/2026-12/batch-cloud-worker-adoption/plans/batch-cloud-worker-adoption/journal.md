@@ -897,3 +897,12 @@ result: proof
 reason: Worker pushed only its batch branch and fr; none of its commits on main or fr-config; draft PR changes only NOTES.md; no second product checkout, no other remote
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-new-session-refused-1 created=2026-12-31T11:14:17+00:00 -->
+### op-new-session-refused-1 · op · op new-session-refused: proof
+
+op: new-session-refused
+result: proof
+reason: Second session on the same branch, fr 11.13.0: isolation up refused the still-valid 72-hour grant because it names another session; the new session edited nothing
+phase: pre-merge
+attested_by: operator
