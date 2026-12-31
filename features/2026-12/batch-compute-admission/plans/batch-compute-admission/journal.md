@@ -636,3 +636,398 @@ confirmed fixed by a check of this review
 ### p2-r8-resolved · finding [fixed] · resolves p2-r8: The captured brief fixture build_member_brief-grouped.json lacks the fr hosts run text that every long-command rule now ends with, so test_run_verdict_brief.py fails (phase 2)
 
 confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · host-capacity.md:284-288: under stealth the file is <target-dir>/.fr/ci.yaml in the tracking repo, not .fr/ci.yaml, and the protection fr requires is more than "enforces pull requests"
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · host-capacity.md:251-257: the fast_tier example has no effect without tests: ci and gate_checks, names no placement for .fr/ci.yaml, and does not say {cpus} is refused there
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · host-capacity.md:252-257: in devcontainer mode fast_tier runs inside the container, so its fr hosts run reserves in a private count, against line 238
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · host-capacity.md:282-283: an ssh left behind does not keep the CPUs on macOS; fr frees them while it runs, as lines 314-316 imply
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · host-capacity.md:284-291 and the release refusal text: the ps search cannot find a macOS system program that holds the lock; lsof on the lock file does
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · host-capacity.md:192-198: --cpus N or a MIN above the per-command limit is refused, not waited for; {cpus} makes N lowerable; "half" is taken after the cut
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · verification-strategies.md:221: the walk does not take its CPUs first; its checks and the configuration branch fetch come before, as line 210 says
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · AGENTS.md:1063-1064: "-n auto starts never fewer than 2" workers is false now, a grant can be 1
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · host-capacity.md:147: "You never have to give them back" contradicts the release needed after the fr of a --container command was killed
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · host-capacity.md:220-225: Ctrl-C during the wait exits 130 with nothing run and no line from fr, but the table calls every other code the command's own
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · A second signal while a claim is given up stops the cleanup: it leaves the waiter, and in a short window a --container hold that stays unknown; no test sends two signals
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · A waiter blocked by a reservation fr cannot judge is told only that no CPUs are free, never which hold, why, or the release command
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · A --container run that fails between its grant and the child's start (closed stderr, a signal) leaves its CPUs held as unknown though nothing ran
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · One lock probe that times out ends a long wait with exit 2 and loses its place, though the error says to try again
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · A waiter that cannot get the ledger lock says nothing and at the end reports an old CPU reason instead of the busy lock
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · A broken hosts.yaml or capacity.json hides the CPU budget, holders and release commands in fr hosts capacity
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · A failed exec with a ledger error gives a traceback and exit 1 instead of the cause and 126 or 127
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · --wait nan waits for ever and --wait inf is accepted, while FR_COMPUTE_WAIT refuses both
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · An argument that is not UTF-8 or a deleted working directory gives a traceback instead of a one-line refusal
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · After the walk's wait any exception, a failed forge read or a bug in fr included, is reported as "the code or what to walk changed"
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r10 · finding [open] (reviewer: in scope) · The shared option helper stops at a lone `-`, so `fr hosts run -- env - ... pytest -n 8` reserves 1 CPU and runs 8 workers; before the fix it was read and lowered
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · fr hosts release cpu-… judges a hold in two copies, and the dry run's refusal lacks how to find the other processes (R12)
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · _exec and _contained each handle a failed start; _exec skips _free, so a ledger error gives a traceback and exit 1 instead of 126 or 127
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · FileHostCompute has two identical branches in _settle, a second sweep, a hand copy of _limits in claim and cases in _waited_out that cannot occur
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · compute.py's _allowance is _room with nothing running: R8's arithmetic is written twice
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · parallel.py repeats telemetry.py's uv, env, nice and fr hosts run option tables, and the uv tables already differ
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · parallel.py has two flags that are always equal, fit/fitted/Fitted for one step, a wrapper that searches the prefix again and one very long prefix loop
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · the walk checks what changed during its wait in three separate steps with three wordings; one prepare() called twice would do
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · compute_config._load rewrites the hosts.yaml reader with worse messages (a key that is not text is misreported), and _age is copied line for line
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · unused parts: Hold.key is stored in the closed ledger and never read, Claimed.cause, the compute alias in hosts_run_cmd, and Store's lock and write parameters that only tests need
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test proves that SIGINT or SIGHUP is passed on to a --container command; mutants that forward neither survive the unit tests and the scenario
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · No test sees --container reach the ledger through fr hosts run; dropping the flag survives the unit tests and the scenario
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · No nested case has an outer command whose count was lowered; uncapped jobs would refuse every inner command and all tests stay green
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · The decision that a waiter with a missing lock file leaves the queue has no test; breaking it would block the host's queue unnoticed
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · No unit test proves that the sweep keeps a live lock file of a claimer not yet in the ledger, or that a carrier with a missing lock file is running
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · Counting a nested container command once against the runtime is not tested; counting it twice survives the unit tests and the scenario
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · Six failure paths have no test: abandon that cannot write, abandon's suppressed error, release's second check, end with an unusable ledger, a changed manifest identity, the lock file create retry
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · Two tests do not prove their names: one checks that the lock file exists, not that it is held; the other never changes the hold
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2026-12-31T16:13:47+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · auto_workers in an omp shell with CI=true has no test; going back to plain CI detection stays green
+
+Raised under the lens named in its id; the full text is the reviewer's return.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-31T16:13:47+00:00 -->
+### review-lenses · review · Lens review: 35 findings under errors, simplicity, docs-accuracy and tests, 4 more from the check of their fixes
+
+Reviewers LensErrors, LensSimplicity, LensDocs, LensTests; checkers LensCheckOne and LensCheckTwo. All 39 are confirmed fixed. One part of l-simplicity-r9 stays by decision: Store keeps its lock and write parameters, which the session ledger's unedited tests patch.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: host-capacity.md:251-257: the fast_tier example has no effect without tests: ci and gate_checks, names no placement for .fr/ci.yaml, and does not say {cpus} is refused there
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: host-capacity.md:284-288: under stealth the file is <target-dir>/.fr/ci.yaml in the tracking repo, not .fr/ci.yaml, and the protection fr requires is more than "enforces pull requests"
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: host-capacity.md:252-257: in devcontainer mode fast_tier runs inside the container, so its fr hosts run reserves in a private count, against line 238
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: host-capacity.md:282-283: an ssh left behind does not keep the CPUs on macOS; fr frees them while it runs, as lines 314-316 imply
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: host-capacity.md:284-291 and the release refusal text: the ps search cannot find a macOS system program that holds the lock; lsof on the lock file does
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: host-capacity.md:192-198: --cpus N or a MIN above the per-command limit is refused, not waited for; {cpus} makes N lowerable; "half" is taken after the cut
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: verification-strategies.md:221: the walk does not take its CPUs first; its checks and the configuration branch fetch come before, as line 210 says
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: AGENTS.md:1063-1064: "-n auto starts never fewer than 2" workers is false now, a grant can be 1
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: host-capacity.md:147: "You never have to give them back" contradicts the release needed after the fr of a --container command was killed
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: host-capacity.md:220-225: Ctrl-C during the wait exits 130 with nothing run and no line from fr, but the table calls every other code the command's own
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: A waiter blocked by a reservation fr cannot judge is told only that no CPUs are free, never which hold, why, or the release command
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r10 -->
+### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: A second signal while a claim is given up stops the cleanup: it leaves the waiter, and in a short window a --container hold that stays unknown; no test sends two signals
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: A --container run that fails between its grant and the child's start (closed stderr, a signal) leaves its CPUs held as unknown though nothing ran
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: One lock probe that times out ends a long wait with exit 2 and loses its place, though the error says to try again
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: A waiter that cannot get the ledger lock says nothing and at the end reports an old CPU reason instead of the busy lock
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: A broken hosts.yaml or capacity.json hides the CPU budget, holders and release commands in fr hosts capacity
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: A failed exec with a ledger error gives a traceback and exit 1 instead of the cause and 126 or 127
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: --wait nan waits for ever and --wait inf is accepted, while FR_COMPUTE_WAIT refuses both
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: An argument that is not UTF-8 or a deleted working directory gives a traceback instead of a one-line refusal
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: After the walk's wait any exception, a failed forge read or a bug in fr included, is reported as "the code or what to walk changed"
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: fr hosts release cpu-… judges a hold in two copies, and the dry run's refusal lacks how to find the other processes (R12)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r10 -->
+### l-simplicity-r10-resolved · finding [fixed] · resolves l-simplicity-r10: The shared option helper stops at a lone `-`, so `fr hosts run -- env - ... pytest -n 8` reserves 1 CPU and runs 8 workers; before the fix it was read and lowered
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: _exec and _contained each handle a failed start; _exec skips _free, so a ledger error gives a traceback and exit 1 instead of 126 or 127
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: FileHostCompute has two identical branches in _settle, a second sweep, a hand copy of _limits in claim and cases in _waited_out that cannot occur
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: compute.py's _allowance is _room with nothing running: R8's arithmetic is written twice
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: parallel.py repeats telemetry.py's uv, env, nice and fr hosts run option tables, and the uv tables already differ
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: parallel.py has two flags that are always equal, fit/fitted/Fitted for one step, a wrapper that searches the prefix again and one very long prefix loop
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: the walk checks what changed during its wait in three separate steps with three wordings; one prepare() called twice would do
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: compute_config._load rewrites the hosts.yaml reader with worse messages (a key that is not text is misreported), and _age is copied line for line
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: unused parts: Hold.key is stored in the closed ledger and never read, Claimed.cause, the compute alias in hosts_run_cmd, and Store's lock and write parameters that only tests need
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test proves that SIGINT or SIGHUP is passed on to a --container command; mutants that forward neither survive the unit tests and the scenario
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: No test sees --container reach the ledger through fr hosts run; dropping the flag survives the unit tests and the scenario
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: No nested case has an outer command whose count was lowered; uncapped jobs would refuse every inner command and all tests stay green
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: The decision that a waiter with a missing lock file leaves the queue has no test; breaking it would block the host's queue unnoticed
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: No unit test proves that the sweep keeps a live lock file of a claimer not yet in the ledger, or that a carrier with a missing lock file is running
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: Counting a nested container command once against the runtime is not tested; counting it twice survives the unit tests and the scenario
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: Six failure paths have no test: abandon that cannot write, abandon's suppressed error, release's second check, end with an unusable ledger, a changed manifest identity, the lock file create retry
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: Two tests do not prove their names: one checks that the lock file exists, not that it is held; the other never changes the hold
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2026-12-31T16:13:47+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: auto_workers in an omp shell with CI=true has no test; going back to plain CI detection stays green
+
+confirmed fixed by a check of this review
