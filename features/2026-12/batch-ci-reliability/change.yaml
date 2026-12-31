@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: CI splits its shards by the timings of the last green queue run that landed, fr starts and checks a conversion faster, and the merge queue re-runs a confirmed job timeout twice on the same commit, then sets the PR aside on an infrastructure hold that fr triage queue retry lifts, never handing it back as red
