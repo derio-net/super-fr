@@ -45,6 +45,10 @@ exclusive one only on one open for writing. No link is followed and no FIFO is w
 _UNSAFE_ERRNOS = frozenset({errno.ELOOP, errno.ENXIO, errno.EISDIR, errno.EOPNOTSUPP})
 """What an open of a link, a FIFO, a directory or a socket (macOS) at the path can fail with."""
 _NO_FILE = "a link, a FIFO, a socket or a directory"
+_CREATE_TRIES = 5
+"""macOS answers `openat(O_CREAT)` with ENOENT when another process creates the same name in
+the same directory at that moment, the directory still there: the next try opens what the
+other made. A directory that is really gone fails every try."""
 
 
 def _refuse_file(path: Path, why: str) -> FileLockUnsafe:
@@ -107,8 +111,38 @@ def open_lock_file(path: Path) -> int:
     other failure of the open is the `OSError`. The caller closes the descriptor."""
     dir_fd = _open_dir(path.parent)
     try:
+        fd = _open_in(dir_fd, path, os.O_CREAT)
+    finally:
+        os.close(dir_fd)
+    return _judged(fd, path)
+
+
+def open_existing_lock_file(path: Path) -> int:
+    """`open_lock_file` without creating anything: a missing file is the `FileNotFoundError`,
+    a missing directory too, and a directory that is not this user's own is `FileLockUnsafe`
+    unchanged. The checker of another process's lock opens it so, since a lock it created
+    would read as free."""
+    try:
+        dir_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except NotADirectoryError as exc:
+        raise FileLockUnsafe(f"the lock directory {path.parent} is not a directory") from exc
+    try:
+        if os.fstat(dir_fd).st_uid != os.geteuid():
+            raise FileLockUnsafe(f"the lock directory {path.parent} is another user's")
+        fd = _open_in(dir_fd, path, 0)
+    finally:
+        os.close(dir_fd)
+    return _judged(fd, path, fix_mode=False)
+
+
+def _open_in(dir_fd: int, path: Path, create: int) -> int:
+    """*path*'s name opened in *dir_fd* by the lock file's flags, plus *create*."""
+    for attempt in range(_CREATE_TRIES):
         try:
-            fd = os.open(path.name, _OPEN_FLAGS | os.O_CREAT, 0o600, dir_fd=dir_fd)
+            return os.open(path.name, _OPEN_FLAGS | create, 0o600, dir_fd=dir_fd)
+        except FileNotFoundError:
+            if not create or attempt == _CREATE_TRIES - 1:
+                raise
         except OSError as exc:
             if exc.errno in _UNSAFE_ERRNOS:
                 raise _refuse_file(path, _NO_FILE) from exc
@@ -116,8 +150,12 @@ def open_lock_file(path: Path) -> int:
                 # another user's private file fails the open before it can be judged
                 raise _refuse_file(path, "a file this user cannot open") from exc
             raise
-    finally:
-        os.close(dir_fd)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _judged(fd: int, path: Path, *, fix_mode: bool = True) -> int:
+    """*fd* when it is this user's own regular file with one link, made 0600 when *fix_mode*;
+    closed and `FileLockUnsafe` otherwise."""
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
@@ -126,7 +164,7 @@ def open_lock_file(path: Path) -> int:
             raise _refuse_file(path, "another user's file")
         if st.st_nlink != 1:
             raise _refuse_file(path, f"a file with {st.st_nlink} hard links")
-        if stat.S_IMODE(st.st_mode) != 0o600:
+        if fix_mode and stat.S_IMODE(st.st_mode) != 0o600:
             os.fchmod(fd, 0o600)
     except BaseException:
         os.close(fd)
