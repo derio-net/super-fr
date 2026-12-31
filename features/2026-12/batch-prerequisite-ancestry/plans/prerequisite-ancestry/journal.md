@@ -366,3 +366,287 @@ Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); ke
 ### p2b-r9 · finding [open] (reviewer: in scope) · Adopt with a prerequisite in another repository is always refused with "the next pass checks again", which is untrue for adopt, replace and hand dispatch (phase 2)
 
 Returned by ReviewerP2b to a review that was abandoned (ticket 05a4ba013564); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · The Batches card shows "queued" for a dependent whose proof the stage and ops-post gate holds (typed obligations owed or unread), naming no prerequisite or way out (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · The printed `batch edit` way out is refused for a cancelled or abandoned dependent, which on GitLab and Gitea leaves it no way to be dispatched or adopted again (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · A landing hold is not asked again on a quiet pass, so a failed read or a followed local recovery can wait 15 minutes or more although the text says the next pass checks again (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · A forge answer that is not JSON raises ValueError past READ_ERRORS, ends the whole pass and stops unrelated batches, and makes read_board raise (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · Removing a prerequisite with `batch edit` leaves its landing in the branch's record, so a stale branch is launched into a worker refusal (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · Driver wiring is untested: mutants of the partial ops-post read, the cross-repository clones, the taken-branch hold, the page handovers, the unstarted count and queue list's proofs survive (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · Hand dispatch of an already dispatched batch prints a stale-start hold with merge steps instead of saying it was already started (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · The recovery commands on the pages carry no --dir or --workspace, so pasted elsewhere they read another state or none (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r16 · finding [open] (reviewer: in scope) · With origin/HEAD unset, read_board runs `git remote set-head` (contacting origin and writing the clone) and continuing runs ls-remote, against the plan and the docs (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r17 · finding [open] (reviewer: in scope) · A failed merged-PR read is not kept, so it is repeated once per dependent in each render and pass (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r18 · finding [open] (reviewer: in scope) · fr-triage.md:72 still shows `schema: 20` for a new file, and the model.py:2236 comment names the removed meets_dependency (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r19 · finding [open] (reviewer: in scope) · The 10-pass retry limit restarts only when the queue's records change and is shared by every hold and the queue of a repo, so passes with forge or judgement changes use it up and a later landing waits for the next pass that reads the repo, against the printed text (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r20 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r20 · finding [open] (reviewer: in scope) · A failed read of a merged prerequisite's typed obligations gives a gate wait, not a hold, so the next pass stays quiet and does not ask again although the text says they are read again each time (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r21 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r21 · finding [open] (reviewer: in scope) · board_proofs reads the clone's default branch outside any guard, so a clone it cannot enter makes read_board raise PermissionError where it gave a hold before (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r22 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r22 · finding [open] (reviewer: in scope) · The card of a gated dependent in Waiting says it waits for the queue and shows the prerequisite as satisfied, against its own hint (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r23 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r23 · finding [open] (reviewer: in scope) · The page scope arguments' wiring (driver backlog, write_board, write_backlog, backlog command) and the recheck after a hold found at dispatch are untested: all five mutants survive 642 tests (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r24 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r24 · finding [open] (reviewer: in scope) · The page snapshot's new dep_lifecycle makes pass_gate answer waiting for a dependent the page has no proof of (no readable clone or no origin/HEAD), so its Batches card says "queued" in Proposed with the prerequisite satisfied, where it said its landings were not checked here (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r25 created=2026-12-31T00:11:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r25 · finding [open] (reviewer: in scope) · _proofs records an unread-obligations retry for every chosen batch whatever its stage, so one already dispatched forces up to 10 planned passes that can start nothing (11 collects in 14 passes against 4 before) (phase 2)
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-31T00:11:35+00:00 phase=2 -->
+### p2-review · review · Independent whole review of phase 2: 45 in-scope findings over two issues of the review, all fixed and checked (phase 2)
+
+First issue: ReviewerP2a and ReviewerP2b (p2a-r1 to r9, p2b-r1 to r11), one fix check by CheckerP2 (p2-r1 to r7); abandoned because a test repair in the fix belonged to no named finding. Second issue: ReviewerP2c reviewed the whole phase at 7e262bfbca, confirmed those 27 fixed and raised p2-r8 to r18. Fix checks: CheckerP2d (p2-r19 to r23), CheckerP2e (p2-r24, r25), CheckerP2f (none). The last round is beyond the limit; see the spec journal's review-limit-p2-answered-by-delegate for who allowed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r1-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r1 -->
+### p2a-r1-resolved · finding [fixed] · resolves p2a-r1: A prerequisite in a repository with no clone raises typer.Exit out of the proof and stops the whole driver (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r2-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r2 -->
+### p2a-r2-resolved · finding [fixed] · resolves p2a-r2: `batch dispatch` by hand launches past a held ops-post gate (waived or not) and past an unwaived partial prerequisite (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r3-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r3 -->
+### p2a-r3-resolved · finding [fixed] · resolves p2a-r3: An unreadable workspace raises PermissionError out of `prove` and aborts every pass instead of holding one batch (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r4-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r4 -->
+### p2a-r4-resolved · finding [fixed] · resolves p2a-r4: Following the printed recovery for a stale origin-only branch leads to the "already on origin" refusal, which stops the driver (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r5-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r5 -->
+### p2a-r5-resolved · finding [fixed] · resolves p2a-r5: Every stale-start hold runs its own `git ls-remote` (up to 60 s), per batch, on each pass and each board render (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r6-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r6 -->
+### p2a-r6-resolved · finding [fixed] · resolves p2a-r6: One live batch in an uncloned repository makes the idle restart skip every session (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r7-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r7 -->
+### p2a-r7-resolved · finding [fixed] · resolves p2a-r7: A hand dispatch can never prove a cross-repository prerequisite, and its recovery names a next pass that does not exist (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r8-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r8 -->
+### p2a-r8-resolved · finding [fixed] · resolves p2a-r8: After origin changes its default branch the hold uses the cached old name and prints advice that is wrong or never clears (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2a-r9-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2a-r9 -->
+### p2a-r9-resolved · finding [fixed] · resolves p2a-r9: A waiver does not cover a landing already in the branch's record, so the batch launches into a worker refusal (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r1-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r1 -->
+### p2b-r1-resolved · finding [fixed] · resolves p2b-r1: `batch adopt` and hand `batch dispatch` never ask the stage and gate rule: a prerequisite owing ops-post, or an unwaived partial one, is accepted and launched (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r2-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r2 -->
+### p2b-r2-resolved · finding [fixed] · resolves p2b-r2: Forge and git text in a hold is printed uncleaned by `batch dispatch`, `batch adopt` and the driver: a token and control characters reach the terminal (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r3-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r3 -->
+### p2b-r3-resolved · finding [fixed] · resolves p2b-r3: R14 and lost-proof wiring is untested: removing adopt's proof, the restart exclusion or the executor's hold catch leaves the tests I ran green (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r4-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r4 -->
+### p2b-r4-resolved · finding [fixed] · resolves p2b-r4: The scenario never runs `batch drive`, the real stop after the launch (event not written) or the chain's second start; a loop test with a real proof is feasible and missing (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r5-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r5 -->
+### p2b-r5-resolved · finding [fixed] · resolves p2b-r5: Pages and `queue list` read one merged PR once per dependent per render, and run a `git ls-remote` per stale start, on every driver pass too (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r6-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r6 -->
+### p2b-r6-resolved · finding [fixed] · resolves p2b-r6: A waived left-scope prerequisite makes `board_proofs` skip the batch, so the pages say "not checked here" for a batch the driver would start (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r7-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r7 -->
+### p2b-r7-resolved · finding [fixed] · resolves p2b-r7: `batch edit` keeps the waiver of a removed prerequisite, and it counts again when the prerequisite is added back or returns to the same stage (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r8-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r8 -->
+### p2b-r8-resolved · finding [fixed] · resolves p2b-r8: The printed `fr triage batch waive` and `edit` recovery commands carry no scope arguments and exit 2 as printed (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r9-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r9 -->
+### p2b-r9-resolved · finding [fixed] · resolves p2b-r9: Adopt with a prerequisite in another repository is always refused with "the next pass checks again", which is untrue for adopt, replace and hand dispatch (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r10-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r10 -->
+### p2b-r10-resolved · finding [fixed] · resolves p2b-r10: The replay ends a waived dependent's waiting span at the prerequisite's end, not at the waiver (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2b-r11-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2b-r11 -->
+### p2b-r11-resolved · finding [fixed] · resolves p2b-r11: The `--after` help still says obsolete meets it, and AGENTS.md:377 and herdr-control-sessions.md:550 still say writers stamp schema 20 (phase 2)
+
+Fixed by 490a12bfc3..e62a32bf0a; confirmed by CheckerP2 and by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: On GitLab and Gitea the new typed-obligations read raises UnsupportedForgeOperation, which READ_ERRORS does not hold: read_board (the pages) and batch adopt crash where the board gave a proof before (phase 2)
+
+Fixed by ea56c0e492..7e262bfbca; confirmed by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: batch adopt skips its record step when every prerequisite is waived, so a waived landing stays in the branch's record and isolation up, restart and replace still refuse (phase 2)
+
+Fixed by ea56c0e492..7e262bfbca; confirmed by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: batch waive stamps the plain clock while a waiver older than the prerequisite's last event no longer counts: with clock skew it prints "waived" and the batch stays blocked (phase 2)
+
+Fixed by ea56c0e492..7e262bfbca; confirmed by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: The gate reason (StartProof.gate) carries PR label text uncleaned, so batch dispatch, batch adopt and the driver's hold line can print control characters from a malformed gate label (phase 2)
+
+Fixed by ea56c0e492..7e262bfbca; confirmed by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: The driver's pages read every merged prerequisite's PR comments again on each render, although the pass has just read the same typed obligations (phase 2)
+
+Fixed by ea56c0e492..7e262bfbca; confirmed by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: The default-branch adopt test claims the record is written before the workspace is entered, but reversing the two steps leaves the tests green (phase 2)
+
+Fixed by ea56c0e492..7e262bfbca; confirmed by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Phase 2's git init in the drive checkout fixture broke test_triage_default_checkout.py, whose clone into that directory failed at fd0054b66; already fixed at e62a32bf0 in tests/unit/test_triage_default_checkout.py (phase 2)
+
+Fixed by e62a32bf0a; confirmed by ReviewerP2c's prior-findings.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: The Batches card shows "queued" for a dependent whose proof the stage and ops-post gate holds (typed obligations owed or unread), naming no prerequisite or way out (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: The printed `batch edit` way out is refused for a cancelled or abandoned dependent, which on GitLab and Gitea leaves it no way to be dispatched or adopted again (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: A landing hold is not asked again on a quiet pass, so a failed read or a followed local recovery can wait 15 minutes or more although the text says the next pass checks again (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: A forge answer that is not JSON raises ValueError past READ_ERRORS, ends the whole pass and stops unrelated batches, and makes read_board raise (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: Removing a prerequisite with `batch edit` leaves its landing in the branch's record, so a stale branch is launched into a worker refusal (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: Driver wiring is untested: mutants of the partial ops-post read, the cross-repository clones, the taken-branch hold, the page handovers, the unstarted count and queue list's proofs survive (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: Hand dispatch of an already dispatched batch prints a stale-start hold with merge steps instead of saying it was already started (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: The recovery commands on the pages carry no --dir or --workspace, so pasted elsewhere they read another state or none (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r16 -->
+### p2-r16-resolved · finding [fixed] · resolves p2-r16: With origin/HEAD unset, read_board runs `git remote set-head` (contacting origin and writing the clone) and continuing runs ls-remote, against the plan and the docs (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r17 -->
+### p2-r17-resolved · finding [fixed] · resolves p2-r17: A failed merged-PR read is not kept, so it is repeated once per dependent in each render and pass (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r18 -->
+### p2-r18-resolved · finding [fixed] · resolves p2-r18: fr-triage.md:72 still shows `schema: 20` for a new file, and the model.py:2236 comment names the removed meets_dependency (phase 2)
+
+Fixed by 3b9ba7bf03..14734ef675; confirmed by CheckerP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r19 -->
+### p2-r19-resolved · finding [fixed] · resolves p2-r19: The 10-pass retry limit restarts only when the queue's records change and is shared by every hold and the queue of a repo, so passes with forge or judgement changes use it up and a later landing waits for the next pass that reads the repo, against the printed text (phase 2)
+
+Fixed by 47f7e569ef..da7d3b7652; confirmed by CheckerP2e.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r20-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r20 -->
+### p2-r20-resolved · finding [fixed] · resolves p2-r20: A failed read of a merged prerequisite's typed obligations gives a gate wait, not a hold, so the next pass stays quiet and does not ask again although the text says they are read again each time (phase 2)
+
+Fixed by 47f7e569ef..da7d3b7652; confirmed by CheckerP2e.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r21-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r21 -->
+### p2-r21-resolved · finding [fixed] · resolves p2-r21: board_proofs reads the clone's default branch outside any guard, so a clone it cannot enter makes read_board raise PermissionError where it gave a hold before (phase 2)
+
+Fixed by 47f7e569ef..da7d3b7652; confirmed by CheckerP2e.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r22-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r22 -->
+### p2-r22-resolved · finding [fixed] · resolves p2-r22: The card of a gated dependent in Waiting says it waits for the queue and shows the prerequisite as satisfied, against its own hint (phase 2)
+
+Fixed by 47f7e569ef..da7d3b7652; confirmed by CheckerP2e.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r23-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r23 -->
+### p2-r23-resolved · finding [fixed] · resolves p2-r23: The page scope arguments' wiring (driver backlog, write_board, write_backlog, backlog command) and the recheck after a hold found at dispatch are untested: all five mutants survive 642 tests (phase 2)
+
+Fixed by 47f7e569ef..da7d3b7652; confirmed by CheckerP2e.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r24-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r24 -->
+### p2-r24-resolved · finding [fixed] · resolves p2-r24: The page snapshot's new dep_lifecycle makes pass_gate answer waiting for a dependent the page has no proof of (no readable clone or no origin/HEAD), so its Batches card says "queued" in Proposed with the prerequisite satisfied, where it said its landings were not checked here (phase 2)
+
+Fixed by 91ea0f2118..9657748fea; confirmed by CheckerP2f.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r25-resolved created=2026-12-31T00:11:35+00:00 phase=2 state=fixed resolves=p2-r25 -->
+### p2-r25-resolved · finding [fixed] · resolves p2-r25: _proofs records an unread-obligations retry for every chosen batch whatever its stage, so one already dispatched forces up to 10 planned passes that can start nothing (11 collects in 14 passes against 4 before) (phase 2)
+
+Fixed by 91ea0f2118..9657748fea; confirmed by CheckerP2f.
