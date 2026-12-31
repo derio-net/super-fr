@@ -87,6 +87,45 @@ CASES: list[tuple[str, dict[str, str], int, int, bool, str, str | None]] = [
     ("sh -c 'pytest -n 8'", {}, 3, 1, False, "sh -c 'pytest -n 8'", None),
     ("python script.py -n 8", {}, 3, 1, False, "python script.py -n 8", None),
     ("pytest -n many", {}, 3, 1, True, "pytest -n many", None),
+    # p1-r8: a count in its own word after --jobs, -j {cpus}, MAKEFLAGS "-j N"
+    ("make --jobs 2 all", {}, 5, 2, True, "make --jobs 2 all", None),
+    ("make --jobs 8 all", {}, 5, 8, True, "make --jobs 5 all", None),
+    ("make -j {cpus} all", {}, 2, CPUS, True, "make -j 2 all", None),
+    ("make --jobs={cpus} all", {}, 2, CPUS, True, "make --jobs=2 all", None),
+    ("make all", {"MAKEFLAGS": "-j 2"}, 5, 2, True, "make all", "-j 2"),
+    ("make all", {"MAKEFLAGS": "-k -j 8"}, 5, 8, True, "make all", "-k -j5"),
+    # p1-r10: clustered short flags, ninja's 0, MAKEFLAGS on the line, uv's own options
+    ("make -kj8 all", {}, 4, 8, True, "make -kj4 all", None),
+    ("make -sj", {}, 4, CPUS, True, "make -sj4", None),
+    ("gmake -ksj 8", {}, 4, 8, True, "gmake -ksj 4", None),
+    ("pytest -xn8", {}, 5, 8, True, "pytest -xn5", None),
+    ("pytest -xn 8", {}, 5, 8, True, "pytest -xn 5", None),
+    ("pytest -xnauto", {}, 5, CPUS, True, "pytest -xn5", None),
+    ("ninja -j0", {}, 4, CPUS, True, "ninja -j4", None),
+    ("ninja -vj8", {}, 4, 8, True, "ninja -vj4", None),
+    ("cargo build -vj8", {}, 4, 8, True, "cargo build -vj4", None),
+    ("env MAKEFLAGS=-j8 make", {}, 4, 8, True, "env MAKEFLAGS=-j4 make", None),
+    ("MAKEFLAGS=-j8 make all", {"MAKEFLAGS": "-j2"}, 4, 8, True, "MAKEFLAGS=-j4 make all", "-j2"),
+    ("uv -q run pytest -n 8", {}, 5, 8, True, "uv -q run pytest -n 5", None),
+    ("uv --directory x run pytest -n 8", {}, 5, 8, True, "uv --directory x run pytest -n 5", None),
+    ("uv run -w x pytest -n 8", {}, 5, 8, True, "uv run -w x pytest -n 5", None),
+    ("uv run -i https://i pytest -n 8", {}, 5, 8, True, "uv run -i https://i pytest -n 5", None),
+    ("uv run --no-extra x pytest -n 8", {}, 5, 8, True, "uv run --no-extra x pytest -n 5", None),
+    (
+        "uv run --upgrade-group g pytest -n 8",
+        {},
+        5,
+        8,
+        True,
+        "uv run --upgrade-group g pytest -n 5",
+        None,
+    ),
+    # a spelling fr cannot read for sure is left as it is
+    ("make -Cj8", {}, 4, 1, True, "make -Cj8", None),
+    ("pytest -kn8", {}, 3, 1, True, "pytest -kn8", None),
+    ("make -kjx", {}, 3, 1, True, "make -kjx", None),
+    # p1-r11: pytest refuses workers under --pdb: auto stays, one CPU is asked
+    ("pytest --pdb -n auto", {}, 5, 1, True, "pytest --pdb -n auto", None),
 ]
 
 
@@ -121,6 +160,10 @@ def test_a_line_asks_and_is_fitted(
         ("python -m pytest -n 3", "python (pytest)", "pytest", 3),
         ("mytool {cpus}", "mytool", None, None),
         ("./build.sh --secret=hunter2", "build.sh", None, 1),
+        # p1-r7: wrapped again, the inner command's workers are its own, not the outer's
+        ("fr hosts run -- pytest -n 4", "fr (pytest)", "pytest", 1),
+        ("fr hosts run --cpus 4 -- fr hosts run -- pytest -n 4", "fr (pytest)", "pytest", 1),
+        ("fr isolation exec -- make -j4", "fr (make)", "make", 4),
     ],
 )
 def test_the_command_is_its_program_and_tool_never_its_arguments(
