@@ -386,8 +386,9 @@ def test_a_hold_that_changed_between_reading_and_freeing_is_kept(root: Path) -> 
     inner_fd: list[int] = []
 
     def processes() -> Processes:
-        if not inner_fd:  # a command inside it asks while its processes are read
-            inner = _compute(root, time=t).claim(
+        if not inner_fd:  # a command inside it, which sees it run, asks while it is read
+            seen: Callable[[], Processes] = lambda: {4242: (a.grant.hold.id,)}  # noqa: E731
+            inner = _compute(root, time=t, processes=seen).claim(
                 _ask(1, chain=(a.grant.hold.id,)), wait=0, report=_said([])
             )
             assert inner.grant is not None

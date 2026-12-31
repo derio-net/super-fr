@@ -8,9 +8,13 @@ the command and every child that keeps it hold the lock until the last of them i
     claim(ask)
       repeat until granted, refused or waited out:
         ledger lock:  drop waiters whose lock is free; decide; write
-                      done, unless a hold's lock is free too:
+                      unless a hold's lock is free: then, before deciding,
         no lock:      read the processes, twice
         ledger lock:  free the holds with no process and no nested hold; decide; write
+
+A hold whose lock is free is judged before anything is decided, so a command is never given
+less because of one that ended. A hold that keeps a free lock (its workers live on, or its
+command ran in a container) has every round read the processes again.
 
 A waiter asks again after 3 seconds, less often the longer it waits, up to every 10, each time
 with a random part. After the first round a busy ledger lock is no error: the waiter tries again
@@ -303,14 +307,15 @@ class FileHostCompute:
         said, said_at, rounds = "", start, 0
         try:
             while True:
+                first = fd is None
                 try:
-                    with self._store.locked(wait=fd is None):
+                    with self._store.locked(wait=first):
                         if fd is None:
                             fd = self._open(ask.id)
                         admission, maybe_ended = self._round(ask, limits)
-                    if maybe_ended and admission.state == "wait":
+                    if admission is None:
                         readings = self._readings()
-                        with self._store.locked(wait=False):
+                        with self._store.locked(wait=first):
                             admission = self._after_readings(ask, limits, maybe_ended, readings)
                 except LockBusy:
                     admission = None
@@ -353,17 +358,18 @@ class FileHostCompute:
 
     def _round(
         self, ask: ComputeAsk, limits: ComputeLimits
-    ) -> tuple[ComputeAdmission, dict[str, Hold]]:
-        """One decision under the lock, and the holds whose lock is free, which may have ended."""
-        now = self._clock()
+    ) -> tuple[ComputeAdmission | None, dict[str, Hold]]:
+        """One decision under the lock; none, with the holds whose lock is free, when one of
+        them may have ended: those are judged first, on processes read with the lock free."""
         current = self._store.read()
+        maybe_ended = {
+            h.id: h for h in current.holds if lock_state(self._lock_of(h.id)) == "free"
+        }
+        if maybe_ended:
+            return None, maybe_ended
+        now = self._clock()
         before = self._drop_gone(current, now, keep=ask.id)
         admission, ledger = decide_compute(before, ask, limits, self._memory(), now)
-        maybe_ended = (
-            {h.id: h for h in before.holds if lock_state(self._lock_of(h.id)) == "free"}
-            if admission.state == "wait"
-            else {}
-        )
         self._write_if(ledger, current)
         return admission, maybe_ended
 

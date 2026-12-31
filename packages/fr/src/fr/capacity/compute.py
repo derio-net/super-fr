@@ -320,8 +320,8 @@ def decide_compute(
         own=parent is not None and _own(ask, parent, own_taken),
         granted_at=now,
     )
-    where = f"of {describe(parent)}'s {parent.granted}" if parent else f"of {limits.budget.budget}"
-    reason = f"granted {verdict} CPUs {where} (asked {ask.asked}, least {least})"
+    where = f"the {parent.granted} of {describe(parent)}" if parent else limits.budget.budget
+    reason = f"asked {ask.asked}, least {least}: granted {verdict} of {where} CPUs"
     return ComputeAdmission("granted", reason, notes, hold), ledger.model_copy(
         update={
             "holds": (*ledger.holds, hold),
