@@ -610,8 +610,12 @@ steps:
             code_tree: b004d21d153e8f520ca751d1987491125fb39284bd323a9bd551b2f34d89ac48
             changes: []
             predecessor: 2e73b9d29f76f00cf063d70e1e6883ec0bf99d30daa562f164928955d315da18
-            revision: 46f9040fd322af5f8c10840f7b8818399b90d3bdf9e622567e400efd6e37540d
-            transitions: []
+            revision: fac9dd341b964fa0951a50c9118fe736269735fdd21d653f76629d6a7696cf32
+            transitions:
+            - predecessor: 46f9040fd322af5f8c10840f7b8818399b90d3bdf9e622567e400efd6e37540d
+              event: claim
+              results: {}
+          agent: Phase3Timeouts
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
