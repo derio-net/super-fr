@@ -249,8 +249,8 @@ steps:
           reviewer: SpecPlanReview2
           findings: s12,s13,s14,s15,s16
   plan-review:
-    state: running
-    at: '2026-12-31T10:06:32+00:00'
+    state: failed
+    at: '2026-12-31T10:06:44+00:00'
     exit: 2
     stdout: ''
     units:
@@ -344,6 +344,12 @@ steps:
             predecessor: 9df0274cd4b68d3da3ec97a43ae95334c3f322995602fef55b90a9dcb47a2345
             revision: 62df976c29d920f042e3b839210a6976bc95ebfbc64e1ca6c9a00681f6e89522
             transitions: []
+            receipt: 12d729ccd1b3cd92013e5ac1a67cf85dc6e2c0e1ae940d4766b090e1d0e19e03
+            results: {}
+            refusal: failed
+            reason: command exited 2
+          returned: '2026-12-31T10:06:44+00:00'
+          outcome: failed
   implement:
     state: pending
     members:
