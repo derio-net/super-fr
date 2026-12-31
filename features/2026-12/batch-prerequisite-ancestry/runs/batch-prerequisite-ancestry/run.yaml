@@ -746,7 +746,52 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2a-r1,p2a-r2,p2a-r3,p2a-r4,p2a-r5,p2a-r6,p2a-r7,p2a-r8,p2a-r9,p2b-r1,p2b-r10,p2b-r11,p2b-r2,p2b-r3,p2b-r4,p2b-r5,p2b-r6,p2b-r7,p2b-r8,p2b-r9,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r16,p2-r17,p2-r18,p2-r19,p2-r20,p2-r21,p2-r22,p2-r23,p2-r24,p2-r25
           fix_checks: 2:CheckerP2d:7e262bfbca53..14734ef6752f;3:CheckerP2e:14734ef6752f..da7d3b765219;4:CheckerP2f:da7d3b765219..9657748fea0b
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T00:12:26+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T00:12:26+00:00'
+          ticket:
+            id: 92c452fb886ece080bd5785d1b0bb0e4324737465c9da00940f6f06492844005
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-prerequisite-ancestry
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-prerequisite-ancestry--prerequisite-ancestry
+              journal:plan: journal:plan:2026-12-batch-prerequisite-ancestry--prerequisite-ancestry
+            effect: command
+            inputs:
+              plan: 86c012bb04971b49d653699b552bb21ac037bc1130367952344e1f38e37c6446
+              journal:plan: b09eaf18dcbb772f89eb11683d947423c047d4fe92e9f49a8fe9dc2e912e10a1
+            product_head: 9657748fea0baed490931b81a19c96644d54c88d
+            code_tree: 7a3d5b949d4486946bac6799f7f6e1a28ae8ef7b2a794d79c965c151aeef9309
+            changes: []
+            predecessor: 5253f6cd22f9a1ce677dec5e55cad63f3c2bff42748af1da8113f1549d9895c0
+            revision: e598afac9725af6ba994ebc9894c67181a710e31f5a2ac0f9336cffc6f0b41fc
+            transitions: []
   lens-review:
     state: pending
   deliver:
