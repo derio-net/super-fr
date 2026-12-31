@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2026-12-batch-archived-worker-slots
+captures:
+- host: h-e489f067
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-31T09:36:31+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: f4780180-bb01-4c83-8742-c65d283022ae
+    unavailable: reader failed

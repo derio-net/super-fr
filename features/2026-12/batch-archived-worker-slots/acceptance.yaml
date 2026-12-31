@@ -1,0 +1,78 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-archived-worker-slots
+repo: derio-net/super-fr
+rows:
+  - id: archived-closeout-final
+    capability: wave driver close-out
+    acceptance: A batch recorded as archived is never adopted or closed out again, over
+      several passes and after a driver restart, also when the pull request its close-out
+      names was closed without merging. A close-out not yet archived whose pull request
+      was closed that way is still owed.
+    origin:
+    - spec:2026-12-batch-archived-worker-slots#R1
+    - spec:2026-12-batch-archived-worker-slots#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/archived-worker-slots.sh
+  - id: archived-batch-frees-slot
+    capability: wave driver limits
+    acceptance: Archived batches whose old runner cannot be read hold no worker slot,
+      also when their history already holds repeated records, so a new batch starts
+      in that slot without anyone editing the state. An unread session that is in flight
+      or recent keeps its slot. Dispatch, drive status, Batches and Overview show the
+      same counts.
+    origin:
+    - spec:2026-12-batch-archived-worker-slots#R3
+    - spec:2026-12-batch-archived-worker-slots#R4
+    - spec:2026-12-batch-archived-worker-slots#R5
+    - spec:2026-12-batch-archived-worker-slots#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/archived-worker-slots.sh
+  - id: archived-slots-docs
+    capability: wave driver limits
+    acceptance: The wave driver page says which events count for the 24 hours a finished
+      batch is looked at, and what a warning and an information line on the triage pages
+      mean.
+    origin:
+    - spec:2026-12-batch-archived-worker-slots#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: batches-notes-say-what-to-do
+    capability: triage board
+    acceptance: Batches and Overview mark a warning only for something to act on. A
+      session in flight that cannot be read gives a warning that names its batches and
+      waves, the cost and what to do. The limits, and a runner that only finished batches
+      used, are neutral lines that say no action is needed. Each cause is given once,
+      in details the reader opens.
+    origin:
+    - spec:2026-12-batch-archived-worker-slots#R7
+    - spec:2026-12-batch-archived-worker-slots#R8
+    - spec:2026-12-batch-archived-worker-slots#R9
+    - spec:2026-12-batch-archived-worker-slots#R10
+    - spec:2026-12-batch-archived-worker-slots#R11
+    - spec:2026-12-batch-archived-worker-slots#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    visual:
+      states:
+      - limits with free room, as information
+      - worker limit full, as information
+      - runner unread with only finished batches
+      - live session unread, as a warning with its batches and waves
+      - warning and information together
+      - phone width with a long cause opened
+      interactions:
+      - open a note's details and close them again
+      - details stay open over the page's own reload
+    scenario: tests/scenarios/archived-worker-slots.sh

@@ -3,11 +3,14 @@ run: 2026-12-batch-archived-worker-slots
 workflow: fr-goal-light@2
 branch: feat/batch-archived-worker-slots
 started: '2026-12-31T09:10:35+00:00'
-cursor: brainstorm
+cursor: plan
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-31T09:11:49+00:00'
+    state: done
+    at: '2026-12-31T09:36:29+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 4c40541d8bf6bc2fa6c0d978ef8fecae3dc3de99d8d1f4e77e81d19d4ad1e80d
             revision: bf9acc448364eb5b0702cedd1d5180515721e95ce1aa570d5f2431bc24cf22cf
             transitions: []
+            receipt: 9f879828e6e8d7f835c95c641a365a98fdaddc428d9649d6840aa9822f86d810
+            results: {}
           harness: omp
           session: f4780180-bb01-4c83-8742-c65d283022ae
+          returned: '2026-12-31T09:36:29+00:00'
+          outcome: done
   plan:
     state: pending
   spec-plan-review:
