@@ -6,236 +6,6 @@ ticket: 7d2fe3c5de9ead179e19c5cc3ad9b548ac7507ae72826a15c84b096274c93e6e
 outcome: done
 journal:
 - kind: finding
-  id: p1-r1
-  title: Reload and Back from another page lose the scroll position on every page but Batches; the pagehide
-    state write does not survive
-  body: '**p1-r1 · high · :85-91, :133 · in (regression, breaks R9)**
-
-    - **Problem:** a reload, or coming back from the forge, loses the scroll position on every page but
-    Batches.
-
-    - **Sequence:** scroll Origins to y=6290 and reload; it lands at 0. Following a link to an http page
-    and pressing Back also gives 0. Overview, Issues, Architecture and History do the same. The pre-change
-    pages restore the exact position in all 12 cases.
-
-    - **Cause:** `scrollRestoration = "manual"` turns the browser''s restore off. The replacement writes
-    `y` with `replaceState` in `pagehide`. That write runs, but after the reload `history.state` is `{fr:1}`
-    with no `y`. Batches survives only through its own localStorage copy.
-
-    - **Why tests pass:** the node stub keeps the `pagehide` write, so `test_the_browser_restores_no_position_and_a_reload_restores_the_one_left`
-    is green while the feature is broken.
-
-    - **Fix:** save `y` while the page is alive (debounced on scroll), or keep `auto` and use `manual`
-    only around fr''s own step back. Make the stub drop `pagehide` writes and correct the module docstring.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r2
-  title: Back from another page is treated as a reload, so an anchor or inspected issue in a closed section
-    is not shown again
-  body: '**p1-r2 · medium · :76, :134, :641 · in (regression, breaks R8/R19)**
-
-    - **Problem:** Back from another page is treated as a reload, so an anchor or inspected issue inside
-    a closed section is not shown again.
-
-    - **Sequence:** open `overview.html#batch-<x>` for a card in a closed fold, follow a link to the forge,
-    press Back. The fold and card are closed and y is 0. Before the change the card was open at the same
-    height.
-
-    - **Same for issues:** with `issues.html#inspect=<key>` in a closed tier, the inspector returns but
-    says "not in the list".
-
-    - **Spec:** it exempts only a reload.
-
-    - **Fix:** keep `back_forward` apart from `reload`; open the sections around the target on it, then
-    restore the saved position.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r3
-  title: j/k and Previous/Next loop where a key repeats in the list, and the position text is wrong there
-  body: '**p1-r3 · high · :371-377, :443-444 · in (R10)**
-
-    - **Problem:** with the inspector open, `j`, `k`, Previous and Next find the current place by the
-    first item with that key. A list that repeats a key loops.
-
-    - **Measured:** Issues with sections open returns to its start after 3 presses (1488 stops, 888 distinct
-    issues). Overview loops between stops 6 and 8 of 66. Batches with all cards open loops from stop 110.
-    Everything after the loop is unreachable, and the "N of M" text is wrong for a later occurrence.
-
-    - **Fix:** take the position from `now.item`, and use the key only when that item is gone. Add a node
-    test with a key repeated non-adjacently (a, b, a, c); the current fixture has none.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r4
-  title: Closing focuses and holds the first occurrence of the key instead of the item that was used
-  body: '**p1-r4 · medium · :403 · in (R3, R12)**
-
-    - **Problem:** closing uses `firstOf(now.key, true)` before `now.item`, so focus goes to the first
-    occurrence of the key, not the one used.
-
-    - **Measured on Overview:** opening a later occurrence with Enter and pressing `Esc` put the focus
-    983px above the window, and the used item moved from 467 to 235px. On Origins the used item moved
-    64px on close.
-
-    - **Fix:** prefer `now.item` while it is shown.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r5
-  title: The used item drifts during a drag because each step's rounding error adds up
-  body: '**p1-r5 · medium · :304-311, :604-606 · in (R3, "the drag does the same")**
-
-    - **Problem:** the item drifts while the edge is dragged. Each pointer move measures again and corrects
-    by a rounded scroll, so the error adds up.
-
-    - **Measured:** on Issues the item went 356 → 289 → 214 → 139px over three 300-step drags. On Overview
-    it went 363 → 292px.
-
-    - **Fix:** record the item and its height once at `pointerdown`, and correct every step against that.
-    Do the same for a run of arrow keys.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r6
-  title: Esc, j, k and ? do nothing while the width separator has focus
-  body: '**p1-r6 · medium · :556 · in (R8, R11)**
-
-    - **Problem:** all page keys are dead while the width separator has focus. After setting the width
-    with the arrow keys, `Esc`, `j` and `?` do nothing. R8 says `Esc` always closes, and a separator is
-    neither a text field nor a menu.
-
-    - **Fix:** drop the `t === edge` exclusion. The edge''s own handler already calls `preventDefault`
-    on the keys it uses.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r7
-  title: On a phone a same-page link inside the inspector scrolls the covered page and its target stays
-    hidden
-  body: '**p1-r7 · medium · `ADDRESS_SCRIPT`/`INSPECT_SCRIPT`, no handling of `fr:anchor` in the covering
-    view · in (R7, R19)**
-
-    - **Problem:** on a phone, a same-page link inside the inspector looks dead. On Overview at 390px,
-    tapping a record''s batch link scrolls the hidden page from 2506 to 44014 while the inspector still
-    covers the target. The reader also loses their place for Back.
-
-    - **Also affected, by reading:** Origins'' "duplicate of" links, and any such link in full width on
-    a wide window.
-
-    - **Fix:** when an anchor is announced while the inspector covers the page, close it or leave full
-    width. R19 says the inspector stays open, so record that choice for the covering view.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r8
-  title: In full width Tab and / move the focus to controls hidden behind the panel
-  body: '**p1-r8 · medium · :595-601, :664 · in (R12)**
-
-    - **Problem:** in full width the page is covered but still focusable. After the top bar, each of the
-    next 14 Tab stops I recorded was hidden behind the panel. `/` focuses the covered search field, so
-    typing goes where nobody sees it.
-
-    - **Fix:** make `main` inert in full width, and have `/` leave full width first.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r9
-  title: Enter on Next or Previous moves the focus off the button, so it works only once
-  body: '**p1-r9 · low · :463 · in (R12)**
-
-    - **Problem:** Enter on Next works once, then focus jumps from the button to the record body, and
-    a second Enter does nothing. Previous uses the same code.
-
-    - **Fix:** keep focus on the button when it started the step, unless it became disabled.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r10
-  title: A temporary window resize shrinks the inspector width for the rest of the visit
-  body: '**p1-r10 · low · :632-635 · in (R6)**
-
-    - **Problem:** a temporary window resize loses the width. 1008px became 665 at a 950px window and
-    stayed 665 back at 1440, while storage still held 1008.
-
-    - **Fix:** keep the wanted width apart from the clamped one.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r11
-  title: A closed original's record leaves out the duplicates the ranking holds
-  body: '**p1-r11 · low · `records.py`:385 · in (R4)**
-
-    - **Problem:** an original''s duplicates are listed only while the original is open. That rule came
-    from the old row. The inspector now shows closed originals too and omits what the ranking holds: 5
-    of the 6 judged duplicates in the live copy have a closed original.
-
-    - **Fix:** list them for a closed original in the record.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r12
-  title: An inspected link looks the same with and without keyboard focus
-  body: '**p1-r12 · low · :700 · in (R12)**
-
-    - **Problem:** the mark on an inspected link hides its focus. `.inspected` sets the same 2px outline
-    whether or not the link has focus; the computed styles are identical. Rows are fine, because the focus
-    ring is on the summary.
-
-    - **Fix:** give `a.inspected:focus-visible` a distinct ring.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r13
-  title: The live region sits in the hidden panel, so the first issue opened may not be announced
-  body: '**p1-r13 · low · :238-243, `announce` · in (R12)**
-
-    - **Problem [INFERENCE, no screen reader run]:** the first issue opened may not be announced. The
-    live region sits inside the panel, which is `hidden` until the same task that sets its text, and screen
-    readers often miss that.
-
-    - **Fix:** append the live region to `body`, outside the panel.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r14
-  title: Issues grows 0.89 MB against the spec's 0.5 MB, mostly from headings, values and source lines
-    repeated in rows
-  body: '**p1-r14 · low · `records.py`:123-157 · in (cost against the spec''s estimate)**
-
-    - **Problem:** Issues grew 0.89 MB where the spec says under 0.5 MB.
-
-    - **Where it goes, over 886 rows:** hidden headings 255 KB, value lists 225 KB, source lines 92 KB.
-    The 28 templates take only 34 KB.
-
-    - **Fix:** do not write the heading and source line into rows; let the script build them from the
-    summary and one page-level source. Otherwise correct the spec''s figure.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r15
-  title: An Origins record shows a dash for a related PR the sources do not hold
-  body: '**p1-r15 · low · `origins.py`:854 · in (R4)**
-
-    - **Problem:** an Origins record shows "Related PR —" when there is none. R4 says a value the sources
-    do not hold is left out.
-
-    - **Fix:** add the row only when there is a related PR.'
-  review_scope: in
-  phase: 1
-- kind: finding
-  id: p1-r16
-  title: Narrowing the window below 900px with an issue open drops the focus to the body
-  body: '**p1-r16 · low · :632-635 · in (R12)**
-
-    - **Problem:** narrowing the window below 900px with an issue open drops the focus to `body`, because
-    the list becomes inert and nothing moves the focus in.
-
-    - **Fix:** call `into()` when the layout switches to the covering view.'
-  review_scope: in
-  phase: 1
-- kind: finding
   id: p1-r17
   title: After stepping with j/k or Next/Previous while the panel covers the page, closing or leaving
     full width leaves the used, focused item far outside the window
@@ -420,6 +190,13 @@ journal:
   body: 'Settles R9 for a reload and for a step back from another page. Following an anchor where the
     inspector covers the page gives way to the target: a phone closes the inspector and Back brings it
     back, full width goes back to its width (R19). The spec is corrected to say both.'
+- kind: discovery
+  id: p1-seen-at-head
+  phase: 1
+  title: Two small things the reviewer saw on the final code
+  body: 'The inspector title is lighter (weight 500) for an issue with a row, because it wraps the summary
+    title: phase 2 fixes it. A reload within about 150ms of the last scroll loses the position, because
+    the position is saved by a 150ms timer: a known limit.'
 - kind: review
   id: p1-review
   phase: 1
@@ -428,54 +205,6 @@ journal:
     fresh agents confirmed them and raised p1-r17 to p1-r23. p1-r23 (Origins lists with no id) is filed
     against phase 2, which reworks Origins.'
 resolves:
-- id: p1-r1
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r2
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r3
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r4
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r5
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r6
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r7
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r8
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r9
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r10
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r11
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r12
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r13
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r14
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r15
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
-- id: p1-r16
-  state: fixed
-  body: Fixed with a test that failed before; CheckPhase1 confirmed it.
 - id: p1-r17
   state: fixed
   body: Fixed with a test that failed before; CheckPhase1b confirmed it.
@@ -501,136 +230,136 @@ visual:
 - row: triage-inspect-issue
   script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/capture.cjs
   shots:
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/issues-open.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/issues-open.png
     shows:
     - issues-open
     - open-keeps-item-height
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/overview-open.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/overview-open.png
     shows:
     - overview-open
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/batches-open.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/batches-open.png
     shows:
     - batches-open
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/origins-open.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/origins-open.png
     shows:
     - origins-open
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/architecture-open.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/architecture-open.png
     shows:
     - architecture-open
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/history-open.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/history-open.png
     shows:
     - history-open
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/pull-request-open.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/pull-request-open.png
     shows:
     - pull-request-open
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/issues-open-dark.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/issues-open-dark.png
     shows:
     - issues-open-dark
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/full-width.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/full-width.png
     shows:
     - full-width
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/change-keeps-place.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/change-keeps-place.png
     shows:
     - change-keeps-place
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/close-keeps-item-height.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/close-keeps-item-height.png
     shows:
     - close-keeps-item-height
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/drag-width.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/drag-width.png
     shows:
     - drag-width
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/width-by-keyboard.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/width-by-keyboard.png
     shows:
     - width-by-keyboard
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/width-remembered-on-another-page.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/width-remembered-on-another-page.png
     shows:
     - width-remembered-on-another-page
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/modifier-click-goes-to-forge.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/modifier-click-goes-to-forge.png
     shows:
     - modifier-click-goes-to-forge
 - row: triage-inspect-content
   script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/capture.cjs
   shots:
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/ranked-issue.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/ranked-issue.png
     shows:
     - ranked-issue
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/unranked-issue.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/unranked-issue.png
     shows:
     - unranked-issue
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/withheld-title.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/withheld-title.png
     shows:
     - withheld-title
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/duplicate.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/duplicate.png
     shows:
     - duplicate
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/issue-in-batch.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/issue-in-batch.png
     shows:
     - issue-in-batch
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/origins-issue.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/origins-issue.png
     shows:
     - origins-issue
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/long-detail.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/long-detail.png
     shows:
     - long-detail
 - row: triage-inspect-phone
   script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/capture.cjs
   shots:
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/issue-phone.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/issue-phone.png
     shows:
     - issue-phone
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/issue-phone-dark.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/issue-phone-dark.png
     shows:
     - issue-phone-dark
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/long-title-phone.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/long-title-phone.png
     shows:
     - long-title-phone
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/back-control-returns.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/back-control-returns.png
     shows:
     - back-control-returns
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/browser-back-returns.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/browser-back-returns.png
     shows:
     - browser-back-returns
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/page-behind-does-not-scroll.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/page-behind-does-not-scroll.png
     shows:
     - page-behind-does-not-scroll
 - row: triage-inspect-keys
   script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/capture.cjs
   shots:
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/key-list.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/key-list.png
     shows:
     - key-list
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/focus-visible.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/focus-visible.png
     shows:
     - focus-visible
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/next-and-previous.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/next-and-previous.png
     shows:
     - next-and-previous
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/keys-quiet-in-search-field.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/keys-quiet-in-search-field.png
     shows:
     - keys-quiet-in-search-field
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/escape-closes-menu-first.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/escape-closes-menu-first.png
     shows:
     - escape-closes-menu-first
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/enter-moves-into-inspector.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/enter-moves-into-inspector.png
     shows:
     - enter-moves-into-inspector
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/close-returns-focus.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/close-returns-focus.png
     shows:
     - close-returns-focus
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/keys-switched-off.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/keys-switched-off.png
     shows:
     - keys-switched-off
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/issue-announced.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/issue-announced.png
     shows:
     - issue-announced
 - row: triage-interactions-offline
   script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/capture.cjs
   shots:
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/issues-scripts-off.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/issues-scripts-off.png
     shows:
     - issues-scripts-off
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/overview-scripts-off.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/overview-scripts-off.png
     shows:
     - overview-scripts-off
-  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots/published-copy.png
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/review-p1/shots-head/published-copy.png
     shows:
     - published-copy
