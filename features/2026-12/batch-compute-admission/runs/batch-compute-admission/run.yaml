@@ -363,7 +363,7 @@ steps:
             code_tree: 381ffebff1d0290b874bdab6bde5985b34ee0b4fb7f4ad814877a1cec7c6a53c
             changes: []
             predecessor: 2510d6729659cee0843d665d85cd13dbe4a21689285d1043b100f00d24793924
-            revision: 9fa25dd09998251c672213628e41ce3a2fe45fe88f1f1ad31ba6e132d16567d0
+            revision: 8d4811299d4f73cc1a47d9b8bac038a6db6a210ad66cf1d882d94b06cbcf5ee5
             transitions:
             - predecessor: 6fe99edfae9a039af18489d0eaa891368b0310cbe66d0eb03164069cc872ad43
               event: claim
@@ -377,6 +377,23 @@ steps:
                 tree: a06f184e553adad31d88081183d1823d22ed7a8f76511121faf44458e605d988
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20
                 opened: '2026-12-31T10:01:32.104138+00:00'
+                session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
+            - predecessor: 9fa25dd09998251c672213628e41ce3a2fe45fe88f1f1ad31ba6e132d16567d0
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckOne
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=fixed,p1-r6=fixed,p1-r7=fixed,p1-r8=fixed,p1-r9=fixed,p1-r10=fixed,p1-r11=fixed,p1-r12=fixed,p1-r13=fixed,p1-r14=fixed,p1-r15=fixed,p1-r16=fixed,p1-r17=fixed,p1-r18=fixed,p1-r19=fixed,p1-r20=fixed
+                raised: p1-r22:in,p1-r23:in,p1-r24:in,p1-r25:in,p1-r26:in,p1-r27:in
+            - predecessor: 9fa25dd09998251c672213628e41ce3a2fe45fe88f1f1ad31ba6e132d16567d0
+              event: fix-check
+              results:
+                round: '2'
+                from: c6c58510d87a08aa88955b95bd50c238bcbd38a6
+                to: 0e7148ca7ef5d370eb591b9667078676df70f331
+                tree: 32ec00d928a751a011aa5c5661ae81ea48fa21cbb3d46e8f4def0e1ebd94f6a7
+                findings: p1-r22,p1-r23,p1-r24,p1-r25,p1-r26,p1-r27
+                opened: '2026-12-31T10:19:12.529152+00:00'
                 session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
             journaled: 21
           agent: PhaseOneReview
