@@ -57,6 +57,8 @@ CASES: list[tuple[str, dict[str, str], int, int, bool, str, str | None]] = [
     ("python3.12 -X dev -m pytest -n 8", {}, 5, 8, True, "python3.12 -X dev -m pytest -n 5", None),
     ("env A=b pytest -n 8", {}, 5, 8, True, "env A=b pytest -n 5", None),
     ("env -u X A=b make -j8", {}, 4, 8, True, "env -u X A=b make -j4", None),
+    ("env - A=b pytest -n 8", {}, 5, 8, True, "env - A=b pytest -n 5", None),
+    ("env -i A=b pytest -n 8", {}, 5, 8, True, "env -i A=b pytest -n 5", None),
     ("A=b env pytest -n 8", {}, 5, 8, True, "A=b env pytest -n 5", None),
     ("nice -n 5 make -j8", {}, 4, 8, True, "nice -n 5 make -j4", None),
     ("nice -5 ninja", {}, 4, CPUS, True, "nice -5 ninja -j4", None),

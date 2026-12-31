@@ -148,6 +148,7 @@ def command_word(argv: Sequence[str]) -> Word | None:
             i += 1
         elif base == "env":
             after = skip_options(argv, i + 1, ENV_VALUED)
+            after += argv[after : after + 1] == ["-"]  # `env -` is `env -i`
             if any(a.startswith(("-S", "--split-string")) for a in argv[i + 1 : after]):
                 return None  # its command is inside that one word
             i = after

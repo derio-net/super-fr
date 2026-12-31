@@ -132,10 +132,10 @@ def _foreground() -> bool:
 
 class _Signals:
     """What SIGINT, SIGTERM and SIGHUP do to fr while it is there (one that fr was started to
-    ignore stays ignored: nohup, a background job). Before the command starts they raise, so
-    that the claim is given up; while a `--container` command starts they are kept, and once it
-    runs they are passed on to it. A Ctrl-C from the terminal fr is in the foreground of reaches
-    the command without fr."""
+    ignore stays ignored: nohup, a background job). Before the command starts the first of them
+    raises, so that the claim is given up, and a later one does not cut that short; while a
+    `--container` command starts they are kept, and once it runs they are passed on to it. A
+    Ctrl-C from the terminal fr is in the foreground of reaches the command without fr."""
 
     def __init__(self) -> None:
         self.child: subprocess.Popen[bytes] | None = None
@@ -157,6 +157,7 @@ class _Signals:
 
     def _on(self, number: int, _frame: object) -> None:
         if self.child is None and not self.keep:
+            self.keep = True
             raise KeyboardInterrupt if number == signal.SIGINT else Killed(number)
         if number == signal.SIGINT and _foreground():  # asked now: `fg` may have moved it
             return

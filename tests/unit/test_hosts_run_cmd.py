@@ -268,10 +268,10 @@ def test_fr_compute_wait_bounds_the_wait(env: dict[str, str]) -> None:
         os.close(fd)
 
 
-def _waiting(env: dict[str, str]) -> subprocess.Popen[str]:
-    """An `fr hosts run` that waits behind the 5 CPUs of a keeper."""
+def _waiting(env: dict[str, str], fr: list[str] | None = None) -> subprocess.Popen[str]:
+    """An `fr hosts run`, started as *fr*, that waits behind the 5 CPUs of a keeper."""
     proc = subprocess.Popen(
-        _fr("--cpus", "5", "--", "touch", "ran"),
+        [*(fr or _fr()), "--cpus", "5", "--", "touch", "ran"],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -296,6 +296,47 @@ def test_ctrl_c_while_it_waits_says_that_nothing_ran_and_exits_130(
     assert proc.returncode == 130 and "nothing ran" in err and "Traceback" not in err, err
     assert not (tmp_path / "ran").exists()
     assert _ledger()["waiters"] == [] and _ledger()["left"] == []
+
+
+_DURING = """
+from fr.capacity.host_compute import FileHostCompute
+real_{name} = FileHostCompute.{name}
+
+def {name}(*args, **kw):
+    os.kill(os.getpid(), {number})
+    return real_{name}(*args, **kw)
+
+FileHostCompute.{name} = {name}
+"""
+
+
+@pytest.mark.parametrize("second", [signal.SIGINT, signal.SIGTERM])
+def test_a_second_signal_does_not_cut_short_the_way_out_of_the_queue(
+    env: dict[str, str], tmp_path: Path, second: int
+) -> None:
+    """l-errors-r10: it left the waiter and its lock file."""
+    _, fd = _keeper(5)
+    code = _PATCHED.format(patch=_DURING.format(name="_abandon", number=int(second)))
+    proc = _waiting(env, [PY, "-c", code])
+    try:
+        proc.send_signal(signal.SIGINT)
+        _, err = proc.communicate(timeout=60)
+    finally:
+        os.close(fd)
+    assert proc.returncode == 130 and "Traceback" not in err, err
+    assert not (tmp_path / "ran").exists()
+    assert _ledger()["waiters"] == [] and _ledger()["left"] == []
+
+
+@pytest.mark.parametrize("first", ["os.kill(os.getpid(), signal.SIGINT)", "raise OSError('x')"])
+def test_a_signal_while_the_grant_is_given_back_leaves_no_reservation(
+    env: dict[str, str], tmp_path: Path, first: str
+) -> None:
+    during = _DURING.format(name="returned", number=int(signal.SIGTERM))
+    patch = _AFTER_THE_GRANT.format(act=first) + during
+    done = _run_patched(env, patch, "--container", "--", "touch", "ran")
+    assert done.returncode in (2, 130) and "Traceback" not in done.stderr, done.stderr
+    assert _holds() == [] and not (tmp_path / "ran").exists()
 
 
 def test_a_waiter_that_is_ended_dies_of_the_signal_and_keeps_its_place(

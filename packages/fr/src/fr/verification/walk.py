@@ -423,8 +423,11 @@ def _same_after_wait(before: _Prepared, prepare: Callable[[], _Prepared]) -> Non
     changed = "changed while the walk waited for its CPUs, and nothing ran"
     try:
         now = prepare()
-    except Exception as exc:  # whatever cannot be read or walked any more
-        raise WalkError(f"the code or what to walk {changed}: {exc}") from exc
+    except WalkError as exc:
+        raise WalkError(
+            "the walk could not confirm, after it waited for its CPUs, what it read before, "
+            f"and nothing ran: {exc}"
+        ) from exc
     if now.plan.code_tree != before.plan.code_tree:
         raise WalkError(f"the code {changed}: HEAD has another code tree; walk again")
     if now != before:

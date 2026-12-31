@@ -572,7 +572,7 @@ def _walk_one_row_less(root: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        (_edit, "the code or what to walk changed while the walk waited"),
+        (_edit, "could not confirm, after it waited for its CPUs, what it read before"),
         (_edit_and_commit, "the code changed while the walk waited"),
         (_walk_one_row_less, "the strategy or the rows changed while the walk waited"),
         (_delete_and_ignore, "does not exist"),

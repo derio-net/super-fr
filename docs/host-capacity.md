@@ -281,11 +281,12 @@ Where the file is depends on the placement of the repo:
 
 - `repo`: `.fr/ci.yaml` in the repo, committed like any other file.
 - `quiet`: `.fr/ci.yaml` on the branch `fr-config`.
-- `stealth`: `.fr/ci.yaml` on the configuration branch, whose name is your tracking branch and
-  `-config`.
+- `stealth`: `<target-dir>/.fr/ci.yaml` in the tracking repo, on the branch whose name is your
+  tracking branch and `-config`.
 
-Under `quiet` and `stealth` fr ignores these keys until the forge enforces pull requests on that
-branch. Under `quiet` an
+Under `quiet` and `stealth` fr ignores these keys until the forge protects that branch: a change
+needs a pull request with an approving review that a later push cannot keep, and force-pushes and
+deletion are blocked. Under `quiet` an
 [owner grant](merge-protection.md#trust-one-quiet-configuration-commit) for the commit is enough
 too.
 
