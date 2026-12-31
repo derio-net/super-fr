@@ -9,10 +9,10 @@ opts)`, which runs *script* once in a fresh context, as a page load does, then f
 The page has a history of entries (`history.pushState`, `replaceState`, `back`, `forward`;
 a step through it fires `popstate`, and `hashchange` when the hash differs, on the next
 `settle()`), a `performance` navigation type (`opts.navigation`, `navigate` by default), a
-window `opts.width` wide, and a layout: an element's `getBoundingClientRect().top` is its `y`
-plus `opts.shift(document)` minus the window's scroll; `getClientRects()` is empty for an
-element that is hidden, and, as in Chrome, `checkVisibility()` is also false inside a closed
-`details` (but for its summary)."""
+window `opts.width` wide and `opts.height` high, and a layout: an element's
+`getBoundingClientRect().top` is its `y` plus `opts.shift(document, element)` minus the
+window's scroll; `getClientRects()` is empty for an element that is hidden, and, as in Chrome,
+`checkVisibility()` is also false inside a closed `details` (but for its summary)."""
 
 from __future__ import annotations
 
@@ -113,7 +113,7 @@ class El {
   }
   getBoundingClientRect() {
     const page = this.page;
-    return { top: this.y + (page ? page.shift() : 0) - (page ? page.window.scrollY : 0),
+    return { top: this.y + (page ? page.shift(this) : 0) - (page ? page.window.scrollY : 0),
              height: 20 };
   }
   is(simple) {
@@ -175,7 +175,8 @@ function openPage(body, script, opts) {
     back() { tasks.push(() => go(-1)); }, forward() { tasks.push(() => go(1)); },
     go(n) { tasks.push(() => go(n)); },
   };
-  const window = { addEventListener: listen(won), innerWidth: opts.width || 1440, innerHeight: 900,
+  const window = { addEventListener: listen(won),
+    innerWidth: opts.width || 1440, innerHeight: opts.height || 900,
     scrollY: 0, scrollBy(x, y) { this.scrollY += y; }, scrollTo(x, y) { this.scrollY = y; } };
   const html = new El("html", {}, [body]);
   const get = (id) => body.all().find((e) => e.id === id) || null;
@@ -196,7 +197,7 @@ function openPage(body, script, opts) {
   }
   const page = {
     window: window, history: history, location: location, document: document, get: get,
-    shift: () => (opts.shift ? opts.shift(document) : 0),
+    shift: (el) => (opts.shift ? opts.shift(document, el) : 0),
     entries: () => entries.map((e) => e.hash), at: () => at,
     settle: () => { while (tasks.length) { tasks.shift()(); } },
     // A link followed or an address typed: a new entry, unmarked.

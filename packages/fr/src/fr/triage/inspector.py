@@ -277,18 +277,25 @@ INSPECT_SCRIPT = """
     });
     return found;
   }
+  function barHeight() { return top ? top.getBoundingClientRect().height : 0; }
   function inView() {
-    var list = items(), edgeTop = top ? top.getBoundingClientRect().height : 0;
+    var list = items(), edgeTop = barHeight();
     for (var i = 0; i < list.length; i += 1) {
       if (list[i].getBoundingClientRect().top >= edgeTop) { return list[i]; }
     }
     return null;
   }
+  function inWindow(n) {
+    if (!shown(n)) { return false; }
+    var r = n.getBoundingClientRect();
+    return r.top + r.height > barHeight() && r.top < window.innerHeight;
+  }
 
   // Place (R3): the used item stays at the same height in the window while the page
-  // narrows or widens; if it is hidden by then, the first item in view takes its part.
+  // narrows or widens; if it is hidden by then, or out of the window (an anchor followed
+  // meanwhile), the first item in view takes its part.
   function place(item, change) {
-    var held = shown(item) ? item : inView();
+    var held = inWindow(item) ? item : inView();
     var before = held ? held.getBoundingClientRect().top : 0;
     change();
     if (held) {

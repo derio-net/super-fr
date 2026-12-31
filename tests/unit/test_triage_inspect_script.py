@@ -1,6 +1,7 @@
 """The inspector and its keys (spec 2026-12-batch-triage-interactions R1-R3, R6-R12):
 `INSPECT_SCRIPT` after `ADDRESS_SCRIPT`, under node, on a stub page with a layout in which the
-page's items move down 120px while the docked inspector narrows it."""
+page's items move down by a tenth of their height on the page while the docked inspector
+narrows it."""
 
 from __future__ import annotations
 
@@ -58,7 +59,8 @@ function load(opts) {
   const where = { "data-scope": opts.scope || "o/r", "data-page": opts.page || "overview" };
   const body = new El("body", where, [bar, main].concat(tpls));
   const p = openPage(body, SCRIPT, Object.assign({
-    storage: memory(), shift: (d) => (d.body.classList.contains("inspecting") ? 120 : 0),
+    storage: memory(), height: 1600,
+    shift: (d, el) => (d.body.classList.contains("inspecting") ? Math.round(el.y / 10) : 0),
   }, opts));
   p.window.scrollY = 50;
   p.panel = () => body.querySelector("aside.inspector");
@@ -121,7 +123,7 @@ const k3 = p.links("k3")[0], k5 = p.links("k5")[0];
 const was = p.top(k3);
 p.click(k3);
 assert.strictEqual(p.top(k3), was, "open: the page narrowed under it, the item did not move");
-assert.strictEqual(p.window.scrollY, 170);
+assert.strictEqual(p.window.scrollY, 150);
 const k5was = p.top(k5);
 p.click(k5);
 assert.strictEqual(p.top(k5), k5was, "change");
@@ -131,7 +133,11 @@ p.edge().fire("pointerup", {});
 assert.strictEqual(p.top(k5), k5was, "drag");
 p.button("insp-close").click();
 assert.strictEqual(p.top(k5), k5was, "close");
-assert.strictEqual(p.window.scrollY, 50);
+p.click(k3);
+p.window.scrollY = 1300;  // the reader went on: k3 is above the window, k5 in it
+const k5now = p.top(k5);
+p.button("insp-close").click();
+assert.strictEqual(p.top(k5), k5now, "an item out of the window gives its part to one in it");
 """)
 
 
