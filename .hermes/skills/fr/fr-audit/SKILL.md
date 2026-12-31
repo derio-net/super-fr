@@ -73,30 +73,13 @@ Six triage pages answer: "What do I do next?" (Overview), "What is open, and how
 $HOME/.cache/fr/usage/<name>.html`. Report the pooled shares and the per-session
 range, name the sessions, and state what was unavailable.
 
-**Architecture page (detailed).** The engine builds it: `fr triage architecture render --repo
-<owner/repo> [--checkout <clone>] [--now-ref <ref>]` writes `architecture.html` into the
-triage state directory (the usual `fr triage` scope options), and nothing else. Its sections
-are generated, so you never type a figure into it: the summary and measured
-sections (subsystem cards, size table),
-then your fragments. You supply three inputs, all in the state directory:
+**Architecture page (detailed).** The engine builds it: `fr triage architecture render --repo <owner/repo> [--checkout <clone>] [--now-ref <ref>]` writes `architecture.html` into the triage state directory (the usual `fr triage` scope options) and, when `subsystems.yaml` changed, one entry in `definitions/` there (below). Its sections are generated, so you never type a figure into it: the summary (lines then and now, and the share of lines at the now commit a subsystem's globs match), the subsystem cards with **Other** across the grid (its open issues by theme, `not judged` and `no theme` apart; the files no subsystem matches by directory, or `files not measured`), the size table with an Other row, **Definition changes**, then your fragments. The source line dates the forge facts, `code measured` (kept when the driver reuses a measurement), `definitions` (when the current definitions were recorded; `not recorded yet`, `unreadable` or `none`) and the render. You supply three inputs, all in the state directory:
 
-- `subsystems.yaml`: a `subsystems:` list, each with `name`, `path` (globs; `*` spans `/`),
-  `then_ref` (the git ref "then" is measured at) and `themes` (the judgement themes that place
-  an open issue on it); an issue whose theme maps nowhere lands under *Other*. Lines: every line
-  of every text file the globs match; binary files, symlinks and submodules are not counted, and
-  a moved file moves its lines. Each commit is named; a figure not taken is `—`.
-- `architecture/<name>.html`: authored fragments (diagrams, narrative, inline SVG), using the
-  page's tokens (`var(--accent)`, `var(--ink)`). Close every tag; self-closing only on void
-  elements and SVG shapes. Refused, by name, with nothing written: `<script>`, `<style>`, `<link>`,
-  `<iframe>`, `<object>`, `<embed>`, `<meta>`, `<base>`, `<form>`, `<html>`, `<head>`, `<body>`,
-  a page-level `<title>` (`<svg><title>` is fine), `on*` attributes and `javascript:` or
-  `data:text/html` URLs. That is all the check does, so a fragment must carry no untrusted
-  text: HTML-escape any issue title or other outside text yourself.
-- `architecture/manifest.yaml`: an ordered list of generated section names
-  (`summary`, `subsystems`, `size-table`) and fragment file names. A listed file that does not exist is reported
-  and shown on the page; a generated section you do not name is appended, with a note on
-  the page, before the fragments; with no manifest every generated section shows. (The timeline, waves,
-  filings and origins now live on the history and origins pages respectively.)
+- `subsystems.yaml`: a `subsystems:` list, each with `name`, `path` (globs; `*` spans `/`), `then_ref` (the git ref "then" is measured at) and `themes` (the judgement themes that place an open issue on it); an issue whose theme maps nowhere lands under *Other*. Lines: every line of every text file the globs match; binary files, symlinks and submodules are not counted, and a moved file moves its lines. Each commit is named; a figure not taken is `—`. Two subsystems with one name, or one named `Other`, are refused with the file's name. Other's "then" is measured only when every subsystem has the same `then_ref`.
+- `architecture/<name>.html`: authored fragments (diagrams, narrative, inline SVG), using the page's tokens (`var(--accent)`, `var(--ink)`). Close every tag; self-closing only on void elements and SVG shapes. Refused, by name, with nothing written: `<script>`, `<style>`, `<link>`, `<iframe>`, `<object>`, `<embed>`, `<meta>`, `<base>`, `<form>`, `<html>`, `<head>`, `<body>`, a page-level `<title>` (`<svg><title>` is fine), `on*` attributes and `javascript:` or `data:text/html` URLs. That is all the check does, so a fragment must carry no untrusted text: HTML-escape any issue title or other outside text yourself.
+- `architecture/manifest.yaml`: an ordered list of generated section names (`summary`, `subsystems`, `size-table`, `definition-changes`) and fragment file names. A listed file that does not exist is reported and shown on the page; a generated section you do not name is appended after your entries, with a note on the page; with no manifest every generated section shows. Give a fragment the date you wrote it, `{fragment: <file>, authored: YYYY-MM-DD}` (a fold group's member takes the same mapping): the page shows it above the fragment, and on this page a fragment without one says `Authorship date not recorded`. fr never guesses the date. (The timeline, waves, filings and origins now live on the history and origins pages respectively.)
+
+**The definition record.** fr keeps `definitions/` in the state directory, one file per change of `subsystems.yaml`; order, comments and formatting are no change. The first holds the definitions alone; each later one holds, for each subsystem and Other, the files and lines of one commit under the old and the new definitions: what redefinition alone moved. Definition changes shows them newest first; the size table's Change compares two commits under today's definitions, so a redefinition is never growth. A render that cannot measure records nothing and the page says the effect is not measured yet. fr never changes, remeasures or removes an entry; it travels in the state ref and in `fr triage state export`.
 
 **Measured versus projected is the rule.** The verb's sections are measurements. Everything
 you author is the future state, design: for each step the spec changes, state the turns it removes

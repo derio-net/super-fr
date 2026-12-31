@@ -1080,10 +1080,14 @@ or its notice changed (above). A page that cannot be written gives one warning f
 cause, and the pass goes on.
 
 Architecture counts lines with git, so the driver measures only on the first pass of a
-process that writes pages (a restart, or each wake of the cloud driver) and on a pass in
-which a wave finished. Within a process, every other pass reuses that measurement. When the
-scope's repo has no usable clone, Architecture renders with no measurement and the driver
-says so once. It never shows a remembered one.
+process that writes pages (a restart, or each wake of the cloud driver), on a pass in
+which a wave finished, and on a pass after `subsystems.yaml` changed. Within a process, every
+other pass reuses that measurement, and the page keeps the time it was taken (`code
+measured`). When the scope's repo has no usable clone, Architecture renders with no
+measurement and the driver says so once. It never shows a remembered one, and it never
+measures the directory it runs in. Any pass that renders Architecture may add an entry to the
+definition record, `definitions/`, which travels in the state ref: when two hosts record one
+change, a fetch keeps the branch's copy and the next render records what is still missing.
 
 The driver also stores a snapshot, the record that Overview's "Since last report" and the
 History replay read. It stores one on the first page-writing pass of a scope that has no

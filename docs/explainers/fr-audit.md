@@ -175,9 +175,22 @@ fr triage architecture render --repo example-org/example-repo --now-ref HEAD
 
 `subsystems.yaml` lists the subsystems. For each one it gives the name, the path globs,
 the git ref fr measures "then" at, and the judgement themes that place an open issue on
-it. `architecture/<name>.html` holds authored fragments, and `architecture/manifest.yaml`
-orders them with the generated sections. The generated sections (summary, subsystem cards,
-size table) are measurements: lines counted at each ref.
+it. No two may share a name, and none may be called `Other`. `architecture/<name>.html`
+holds authored fragments, and `architecture/manifest.yaml` orders them with the generated
+sections. Give a fragment the day you wrote it with `{fragment: <file>, authored:
+YYYY-MM-DD}`; the page shows it, and says `Authorship date not recorded` when there is none.
+
+The generated sections are measurements: lines counted at each ref. The summary also gives
+the share of lines at the now commit that a subsystem covers. The **Other** card, across the
+whole grid, lists the open issues no subsystem takes, grouped by theme (with `not judged` and
+`no theme` as their own groups), and the files no subsystem matches, grouped by directory.
+The size table has an Other row.
+
+A render also keeps a record of the definitions in `definitions/` beside the page. When
+`subsystems.yaml` changes, it adds one entry with the lines that one commit holds under the old
+and the new definitions. **Definition changes** shows these entries, so a redefinition is never
+read as growth. A render that cannot measure records nothing until one can. The masthead dates
+the forge facts, the measurement, the definitions and the render apart.
 
 Everything you author is the future state. So label every such figure a **projection**,
 in the fragment itself. When the change ships, render again and put the measured figure

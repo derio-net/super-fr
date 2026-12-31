@@ -218,7 +218,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage batch merge`: Merge pr-open batch PRs through the wave merge queue, in the foreground.
     - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id) while both limits have room: --max-inflight counts this drive's batches dispatched and not landed, --max-workers every active worker of the scope.
   - `fr triage architecture`: The architecture page: measured sections plus authored fragments.
-    - `fr triage architecture render`: Write the Architecture page: the summary, subsystem cards and size table, with the authored fragments `architecture/manifest.yaml` places among them.
+    - `fr triage architecture render`: Write the Architecture page from facts.json, judgements.yaml, subsystems.yaml and the clone's line counts, with the fragments `architecture/manifest.yaml` places among its sections, and record a change of subsystems.yaml in definitions/.
   - `fr triage scope`: This triage scope's identity and config.
     - `fr triage scope show`: Print the scope's name, id, state directory and scope config.
     - `fr triage scope retire`: Release every claim another scope holds in this scope's facts, in one pass: the operator's way to retire a scope that stopped.
@@ -250,7 +250,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage queue remove`: Take a PR `queue add` put in out again: the driver ejects it from a combination with reason `operator`, and a batch PR's preapproval ends.
     - `fr triage queue retry`: Let a halted merge queue try again.
     - `fr triage queue release`: Lift a blocked release, or ask the queue for a release with a number you name.
-  - `fr triage state`: Copy a scope's durable state (judgements, origins, manifests, fragments, snapshots) to a repo directory and back, or push and fetch its state ref.
+  - `fr triage state`: Copy a scope's durable state (judgements, origins, manifests, fragments, snapshots, definition record) to a repo directory and back, or push and fetch its state ref.
     - `fr triage state export`: Copy the scope's durable state to <dir>/<scope>/.
     - `fr triage state push`: Push the scope's state to its ref, refs/heads/fr-triage/<scope-id>.
     - `fr triage state fetch`: Restore the scope's state from its ref, refs/heads/fr-triage/<scope-id>.

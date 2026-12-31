@@ -182,9 +182,12 @@ def render_command(
     ] = "HEAD",
     open_: bool = typer.Option(False, "--open", help="Open the page in a browser."),
 ) -> None:
-    """Write the Architecture page: the summary, subsystem cards with Other, the size table
-    and Definition changes, with the authored fragments `architecture/manifest.yaml` places
-    among them.
+    """Write the Architecture page from facts.json, judgements.yaml, subsystems.yaml and the
+    clone's line counts, with the fragments `architecture/manifest.yaml` places among its
+    sections, and record a change of subsystems.yaml in definitions/.
+
+    The sections: the summary, the subsystem cards with Other (open issues no subsystem takes,
+    by theme; files no subsystem matches, by directory), the size table and Definition changes.
 
     Line counts are measured with `git ls-tree` and `git grep` at each subsystem's
     `then_ref` and at --now-ref; every measurement names its commit, and a figure that

@@ -689,7 +689,12 @@ each linked to the batch that addresses it and a one-line process change.
 - The engine ranks nothing. Every tier is your judgement.
 - `check` is as current as the last `collect`.
 - Each render rewrites the pages; hand-written analysis goes in the fragments listed in
-  each page's `manifest.yaml`, never in an edited page.
+  each page's `manifest.yaml`, never in an edited page. Give a fragment the day you wrote
+  it, `{fragment: <file>, authored: YYYY-MM-DD}`, and the page shows it; fr never guesses it.
+  On Architecture a fragment without one says `Authorship date not recorded`.
+- Architecture keeps one record of its own: `definitions/`, one file for each change of
+  `subsystems.yaml`, so a redefinition is never shown as growth. fr never changes or removes
+  an entry.
 - Keep state and pages local for any repo that is not yours. A privacy guard refuses to
   batch a private repo's issue into a scope whose state repo is public, and refuses to push
   or export a file that names such a repo.

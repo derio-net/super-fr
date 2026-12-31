@@ -1324,6 +1324,15 @@ def test_triage_origins_freshness(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-origins-freshness", installed, tmp_path)
 
 
+def test_triage_architecture_coverage(installed: Path, tmp_path: Path) -> None:
+    """Rows architecture-residual, architecture-definition-changes, architecture-source-dates
+    and triage-authored-dates (spec 2026-12-batch-origins-freshness R8-R17): the installed fr's
+    Architecture page breaks Other down by theme and by directory with a coverage figure,
+    records a definition change with what it moved apart from growth (and none it cannot
+    measure), dates its four sources, and shows a fragment's authored date."""
+    _scenario("triage-architecture-coverage", installed, tmp_path)
+
+
 for _name, _fn in list(globals().items()):
     if _name.startswith("test_") and callable(_fn) and _name not in _UNMARKED:
         globals()[_name] = pytest.mark.scenario(_fn)
