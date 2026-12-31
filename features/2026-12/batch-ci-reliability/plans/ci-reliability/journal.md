@@ -61,3 +61,73 @@ the change is declarative YAML plus one entry in ci_lane.LIGHT_SKIPPABLE; the re
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 the scenario plays each action once (cache_restore/cache_save, upload/download, shard, split_check, store_timings, plan) and every case reuses them; the step reader is one helper, _ci_step.py
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-31T09:09:34+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · split-check's seal, publish, restore, accept and save steps have no step time limit (phase 1)
+
+A stall hits the 5-minute job limit, the job is cancelled and ci-ok goes red after the shard check passed (ci.yml split-check).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-31T09:09:34+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · A job-level failure or cancellation of store-timings still fails ci-ok (phase 1)
+
+R3 says failing to store timings never turns a landing red.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-31T09:09:34+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · accept runs after a failed cache restore and treats it as nothing stored (phase 1)
+
+Older timings could replace newer ones; the pinned action also swallows its errors.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-31T09:09:34+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · The validator crashes on a huge integer and on deeply nested JSON (phase 1)
+
+plan would fail where R4 requires the fallback.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-31T09:09:34+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · The scenario claims to play each step's if, but does not read them (phase 1)
+
+A changed condition would pass the scenario.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-31T09:09:34+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · No test pins continue-on-error on split-check's seal and publish steps (phase 1)
+
+A failed upload could turn a green queue candidate red with every test passing.
+
+<!-- fr:journal kind=decision scope=plan id=p1-one-storing-job created=2026-12-31T09:09:34+00:00 phase=1 -->
+### p1-one-storing-job · decision · store-timings stores on a full main push too, instead of split-check (phase 1)
+
+Spec A says split-check stores a full main run's own timings. A step time limit is a whole number of minutes, so five steps would use up split-check's 5-minute job limit, which R8 keeps. One job now stores in both cases, reading the run it trusts or its own. R1 to R4 are unchanged.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review created=2026-12-31T09:09:34+00:00 phase=1 -->
+### phase-1-review · review · Independent review of phase 1: six findings, all fixed (phase 1)
+
+Reviewer Phase1Review raised p1-r1 to p1-r6. Fix check round 1 closed four and kept p1-r3 and p1-r4 open; round 2 closed both and raised nothing new. The suggested lens is covered by the errors lens.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-31T09:09:34+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: split-check's seal, publish, restore, accept and save steps have no step time limit (phase 1)
+
+split-check only seals and publishes, one minute each; storing is store-timings' alone. e0174992d4.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-31T09:09:34+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: A job-level failure or cancellation of store-timings still fails ci-ok (phase 1)
+
+verdict passes a bad store-timings in the landed and full lanes and names it. e0174992d4.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-31T09:09:34+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: accept runs after a failed cache restore and treats it as nothing stored (phase 1)
+
+accept needs a matched key whose file is there, or a successful listing of main's caches that shows none. cf37b39a04.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-31T09:09:34+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: The validator crashes on a huge integer and on deeply nested JSON (phase 1)
+
+Both are refused with a reason; an unchecked value is never formatted. cf37b39a04.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-31T09:09:34+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: The scenario claims to play each step's if, but does not read them (phase 1)
+
+It reads and compares every condition before acting. e0174992d4.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-31T09:09:34+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: No test pins continue-on-error on split-check's seal and publish steps (phase 1)
+
+Pinned with the time limits. e0174992d4.
