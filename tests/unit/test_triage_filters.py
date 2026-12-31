@@ -832,3 +832,37 @@ assert.strictEqual(p.document.activeElement.parentElement.id, "row-3",
 """.replace("IN_FLOW", json.dumps("position:" not in rule[1])),
         script=ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT,
     )
+
+
+@needs_node
+def test_a_mouse_press_with_an_empty_chips_menu_open_reaches_what_it_was_aimed_at() -> None:
+    _node("""
+const start = () => {
+  const p = load({ hash: "#size=S" });
+  p.click(p.bar.querySelector("button.fbar-add"));
+  p.pick("Stage");
+  same(p.chips(), ["Stage: choose", "Size: S"]);
+  return p;
+};
+const chip = (p, dim, part) => p.bar.querySelectorAll("span.fbar-chip")
+  .find((c) => c.getAttribute("data-chip") === dim).querySelector("button.fbar-chip-" + part);
+let p = start();
+p.press(chip(p, "size", "edit"));
+same(p.chips(), ["Size: S"], "the empty chip goes");
+same(p.entries(), ["XS", "S", "M"], "and the pressed chip's menu opens");
+p = start();
+p.press(chip(p, "size", "x"));
+same(p.chips(), [], "the pressed remove control removes its filter");
+assert.ok(p.menu().hidden);
+p = start();
+p.press(chip(p, "stage", "x"));
+same(p.chips(), ["Size: S"], "the empty chip's own remove control");
+assert.strictEqual(p.document.activeElement, p.bar.querySelector("button.fbar-add"));
+p = start();
+p.press(p.get("row-2").querySelector("a.num"));
+assert.ok(p.menu().hidden, "a press outside the bar closes the menu");
+same(p.chips(), ["Size: S"]);
+p = start();
+p.document.dispatchEvent({ type: "focusin", target: p.get("row-2").querySelector("a.num") });
+assert.ok(p.menu().hidden, "a focus the keyboard moved closes it");
+""")

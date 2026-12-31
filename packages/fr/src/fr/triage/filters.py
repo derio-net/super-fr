@@ -808,10 +808,18 @@ FILTER_SCRIPT = """
     closeMenu(false);
   });
   // The focus landing anywhere but the menu or its opener (Tab past its last control, round
-  // to the top bar) closes it, the focus staying where the reader sent it.
+  // to the top bar) closes it, the focus staying where the reader sent it. Not the focus a
+  // mouse press or a tap moves: closing may take an empty chip away and move what was pressed
+  // before the button is released, so its click closes the menu instead.
+  var pressing = false;
+  document.addEventListener("mousedown", function (e) { pressing = !e.button; }, true);
+  ["mouseup", "dragend"].forEach(function (t) {
+    document.addEventListener(t, function () { pressing = false; }, true);
+  });
   document.addEventListener("focusin", function (e) {
     var to = e.target;
-    if (menu.hidden || shutting || !to || menu.contains(to) || (opener && opener.contains(to))) {
+    if (menu.hidden || shutting || pressing || !to || menu.contains(to) ||
+        (opener && opener.contains(to))) {
       return;
     }
     closeMenu(false);

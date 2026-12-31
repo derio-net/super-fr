@@ -11,7 +11,8 @@ a step through it fires `popstate`, and `hashchange` when the hash differs, on t
 `settle()`, which also runs the `setTimeout` callbacks due), a `performance` navigation type
 (`opts.navigation`, `navigate` by default), a window `opts.width` wide and `opts.height` high,
 scrolled in whole pixels as a browser does (`scroll(y)` scrolls as the reader does, firing
-`scroll`), and a layout: an element's `getBoundingClientRect().top` is its `y` plus
+`scroll`; `press(el)` sends a whole mouse press), and a layout: an element's
+`getBoundingClientRect().top` is its `y` plus
 `opts.shift(document, element)` minus the window's scroll; `getClientRects()` is empty for an
 element that is hidden, and, as in Chrome, `checkVisibility()` is also false inside a closed
 `details` (but for its summary). As in Chrome, a history write made while the page is left
@@ -286,6 +287,31 @@ function openPage(body, script, opts) {
       for (let n = el; n; n = n.parentElement) { n.fire("click", e); }
       fire(on, "click", e);
       return e;
+    },
+    // A mouse press as a browser sends it: the focus moves on `mousedown`, and the click is
+    // lost when what was pressed is gone or elsewhere by the time the button is released.
+    press: (el) => {
+      const send = (t, to) => {
+        const e = { type: t, target: to, button: 0, defaultPrevented: false, preventDefault() {} };
+        for (let n = to; n; n = n.parentElement) { n.fire(t, e); }
+        fire(on, t, e);
+      };
+      const place = () => {
+        const at = [];
+        for (let n = el; n; n = n.parentElement) {
+          at.push(n.parentElement ? n.parentElement.children.indexOf(n) : n === html);
+        }
+        return at.join();
+      };
+      const was = place();
+      send("pointerdown", el);
+      send("mousedown", el);
+      focused = el.closest("button, input, select, a, summary");
+      if (focused) { send("focusin", focused); }
+      send("pointerup", el);
+      send("mouseup", el);
+      if (!html.contains(focused)) { focused = null; }
+      return place() === was ? page.click(el) : null;
     },
     key: (el, key, init) => {
       const e = Object.assign({ type: "keydown", key: key, target: el, defaultPrevented: false,
