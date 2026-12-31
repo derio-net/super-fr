@@ -30,9 +30,9 @@ What the code does today:
 | R1 | The conflict brief (queue ejection, reissue, early conflict and fresh conflict session), the carry brief and the red-CI brief follow the test policy of the repo that the pull request belongs to. They read it through the same function as the phase and `deliver` briefs. There is no second reader, and fr's code holds no test command of any repo. |
 | R2 | Under `tests: ci` with a `fast_tier`, these briefs tell the worker to run the tests that cover what it changed or resolved and then, last, the fast tier, printed as one command with `{base}` filled in as in a phase brief. |
 | R3 | Under `tests: ci` without a `fast_tier`, they ask for the covering tests only, and say that the repo names no fast tier and that nothing broader is to be run. |
-| R4 | Under `tests: ci` they also say not to run the full suite locally, that CI on the pushed head is the full-suite evidence, and that a green local run is advisory and proves neither delivery nor landing. |
+| R4 | Under `tests: ci` they also say that these checks are advisory and prove neither delivery nor landing, that CI on the pushed head is the full-suite evidence, and that the full suite is not to be run locally, except in the one case that the shared sentence of R7 names. |
 | R5 | In a repo that does not declare `tests: ci`, or whose declaration fr ignores because the configuration branch is not protected, the text of all briefs stays as it is today. |
-| R6 | When the policy cannot be read, or the fast tier needs a base that git cannot name, the driver sends no brief and records no hand-back. It gives the reason once per head and reason, and tries again on a later pass. The hand-back budget is not used, and one repo's unread policy does not stop another repo's hand-backs. |
+| R6 | When the policy cannot be read, or the fast tier needs a base that git cannot name, the driver sends no brief and records no hand-back. It gives the reason once per head and reason, tries again on a later pass, and does not count the held hand-back as work done. The hand-back budget is not used, and one repo's unread policy does not stop another repo's hand-backs. |
 | R7 | Under `tests: ci` the shared sentence at the end of these briefs names a newer pull-request run that reports the new base as the proof after the base moved. It names a local full-suite log only for the case that the forge keeps reporting the old base. |
 | R8 | Nothing else changes: the merge target, the push and force-push rules, the review renewal of a debug batch, the approval line, the hand-back budgets, the queue's gates, and what `deliver` and the queue accept as evidence. |
 | R9 | The wave driver's page says which checks a handed-back worker is asked to run, and what happens when the policy cannot be read. |
@@ -40,7 +40,9 @@ What the code does today:
 ### Not in this change
 
 - The dispatch brief, which starts a normal run: the run's own phase and `deliver` briefs carry
-  the policy.
+  the policy. It keeps the shared sentence as it is; the operator's answer on that sentence was
+  about recovery briefs. Both versions name the same two proofs that `deliver` accepts, in a
+  different order, so neither is wrong, and a later recovery brief gives the order to follow.
 - The archive-conflict brief. It serves only archive pull requests of an older fr and asks for no
   tests.
 - CI shards (super-fr#2354) and compute admission (super-fr#2366).
@@ -66,13 +68,26 @@ text about named blockers. The three briefs take a required `tests: SuitePolicy 
 caller can leave the policy out unnoticed.
 
 **The driver.** `RecoveryMixin` gets `_suite_policy(repo)`, which reads the policy at
-`self.checkout(repo).path`. `_hand_back`, `_probe_conflict` and `_red_hand_back` read it only when
-they are about to build a brief. A refusal returns before any message or event, so the existing
-retries (the owed hand-back, the probe, the red recovery) try again; the full reason is given
-once, and a later pass over the same head and reason gives at most a short line without it.
-`carry_hand_back` does the same before it builds its brief. The batch engine serves only repos on
-the quiet and stealth placements, where the policy comes from the protected configuration branch,
-so the branch that the driver's clone has checked out never decides it.
+`self.checkout(repo).path` and turns a refusal into `PolicyUnreadError` (in
+`fr.triage.recovery_tests`). `_hand_back`, `_probe_conflict`, `_red_hand_back` and
+`carry_hand_back` read it only when they are about to build a brief, before any message or event.
+
+The error is caught where each path reports, because the paths account for a pass differently:
+
+| Path | Caught in | What the pass says |
+|---|---|---|
+| early conflict | `_probe_conflict` | the reason once (`_probe_said`); not acted |
+| red CI | `_red_hand_back` | the reason once (`_said_once`); not acted |
+| owed hand-back of an ejection | `_eject_handback` | the reason once (`_once`); not acted |
+| the ejection itself | `QueueExecutor._eject` | `ejected; held: <reason>`; the ejection is work, the hand-back stays owed |
+| reissue and carry | `QueueExecutor.execute` | one line with the reason, once per head and reason through `QueuePorts.warned`; the line is in `quiet`, so the pass has not acted |
+
+The planner plans a reissue or a carry again while no conflict event is recorded, so each of these
+is retried. The hold never reads as "handed to the red recovery", the words for an empty red line.
+
+The batch engine serves only repos on the quiet and stealth placements, where the policy comes
+from the protected configuration branch, so the branch that the driver's clone has checked out
+never decides it.
 
 ## Design shape
 
@@ -92,11 +107,13 @@ packages/fr/src/fr/
   run/ci_evidence.py               + SuitePolicy, FastTierBaseError, suite_policy
   run/brief.py                     ~ tests_brief calls suite_policy
   settle/managed.py                + MERGE_TARGET_CI_SENTENCE
-  triage/recovery_tests.py         + the wording
+  triage/recovery_tests.py         + the wording, PolicyUnreadError
   triage/queue_handback.py         ~ conflict_brief, carry_brief take tests=
   triage/batch_dispatch.py         ~ red_brief takes tests=
   triage/wave_driver_recovery.py   ~ read the policy, hold when unread
   triage/operator_entries.py       ~ carry_hand_back does the same
+  triage/wave_driver_execute.py    ~ _eject_handback: a held hand-back stays owed
+  triage/queue_exec.py             ~ a held eject, reissue or carry; quiet, not acted
 docs/explainers/fr-wave-driver.md  ~ what a handed-back worker runs
 tests/scenarios/handback-test-policy.sh  + the installed driver against a fake forge
 ```
