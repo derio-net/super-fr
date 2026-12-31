@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import stat
 import subprocess
 import time
@@ -27,9 +26,9 @@ from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state
 from typer.testing import CliRunner
 
-from tests.conftest import REPO_ROOT
 from tests.unit.acceptance_helpers import write_matrix_fragments
 from tests.unit.compute_helpers import held
+from tests.unit.shipped_env import defaults_root
 
 runner = CliRunner()
 RUN = "w1"
@@ -599,18 +598,31 @@ def test_a_change_during_the_wait_stops_the_walk_before_anything_ran(
     assert host_compute().settle().holds == ()
 
 
+CANDIDATE = """\
+verification: candidate
+schema: 1
+description: the shipped one's keys
+when: pre-merge
+driver: agent
+install: .fr/candidate-install {prefix} {worktree}
+scenario: "{scenario}"
+source: worktree
+"""
+
+
 def test_a_manifest_that_changed_during_the_wait_stops_the_walk(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
 ) -> None:
     """l-tests-r7: the log names the manifest by its hash, so a comment counts too."""
     _budget(_home, 1)
-    shipped = tmp_path / "defaults"
-    shutil.copytree(REPO_ROOT / "plugins/super-fr/defaults", shipped)
-    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(shipped))
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    (shipped / "candidate.yaml").write_text(CANDIDATE)
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "verifications")))
     root = _repo(tmp_path, install=SHOWING)
 
     def comment() -> None:
-        with (shipped / "verifications/candidate.yaml").open("a") as manifest:
+        with (shipped / "candidate.yaml").open("a") as manifest:
             manifest.write("# another file now\n")
 
     _while_it_waits(monkeypatch, comment)
