@@ -1495,13 +1495,28 @@ def _simple_commands(command: str) -> Iterator[list[str]]:
             yield current
 
 
+_HOSTS_RUN_VALUES = frozenset({"--cpus", "--wait"})
+"""`fr hosts run` options whose value is the NEXT word (2026-12-batch-compute-admission R3)."""
+
+
+def _hosts_run_command(args: list[str]) -> list[str]:
+    """The command `fr hosts run` runs, after its options: they end at `--` or at the first
+    word that is no option."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        if args[i] == "--":
+            return args[i + 1 :]
+        i += 2 if args[i] in _HOSTS_RUN_VALUES else 1
+    return args[i:]
+
+
 def _program(words: list[str], depth: int = 0) -> list[str]:
     """The program(s) a simple command executes: its command word and, after an
     interpreter word (`_INTERPRETERS`, `uv run`, a `deno`/`bun` `run`), the first
     non-flag argument — recursively (`uv run python x`, `npx node x`). An
-    `fr isolation exec … --` prefix and the process wrappers (`_unwrap`:
-    `timeout`, `nice`, `nohup`, `env`, `time`, `stdbuf`, `caffeinate`) are
-    stepped over, and a lone quoted argument after `fr isolation exec --`, or
+    `fr isolation exec … --` or `fr hosts run [options] [--]` prefix and the process
+    wrappers (`_unwrap`: `timeout`, `nice`, `nohup`, `env`, `time`, `stdbuf`,
+    `caffeinate`) are stepped over, and a lone quoted argument after either fr prefix, or
     after `bash -c`/`sh -c`, is read as a command of its own."""
     if depth > 4:
         return []
@@ -1510,8 +1525,11 @@ def _program(words: list[str], depth: int = 0) -> list[str]:
         return []
     if words[:3] == ["uv", "run", "fr"]:
         words = words[2:]
-    if words[:3] == ["fr", "isolation", "exec"]:
-        rest = words[words.index("--") + 1 :] if "--" in words else []
+    if words[:3] in (["fr", "isolation", "exec"], ["fr", "hosts", "run"]):
+        if words[1] == "hosts":
+            rest = _hosts_run_command(words[3:])
+        else:
+            rest = words[words.index("--") + 1 :] if "--" in words else []
         if len(rest) == 1:
             return [p for sub in _simple_commands(rest[0]) for p in _program(sub, depth + 1)]
         return _program(rest, depth + 1)

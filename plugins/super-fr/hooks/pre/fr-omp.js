@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:2fcc624fdff00e0722a6cf925de595f1610d991f6d2c0ed6e4ba10b30e3123be body:ff2b66e9e2c0f51399c37613450d265c93c42142961763b5b2b53b2bfa9ff088
+// fr-omp-extension sha256:c36ec28ff30360d4d88519671ea3d9cf332bb5f8e4552f5a5c24b7415c530d8d body:98b3005b041ed365f933cc5ade4bd12cbfde82f398d36999ddf00cc83c9f79a2
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -1253,9 +1253,9 @@ function judge(cmd, queue) {
       wrapped = true;
     else if (word === "uv" && words[i + 1] === "run")
       [wrapped, i] = [true, i + 1];
-    else if (word === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec")
+    else if (word === "fr" && (words[i + 1] === "isolation" && words[i + 2] === "exec" || words[i + 1] === "hosts" && words[i + 2] === "run"))
       [wrapped, alone, i] = [true, true, i + 2];
-    else if (wrapped && /^(-[Iu]|--project|--repo|--branch)$/.test(w))
+    else if (wrapped && /^(-[Iu]|--project|--repo|--branch|--cpus|--wait)$/.test(w))
       i += 1;
     else if (!wrapped || !/^(-|[0-9.]+[smh]?$)/.test(w))
       break;
