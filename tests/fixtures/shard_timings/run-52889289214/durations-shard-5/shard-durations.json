@@ -1,0 +1,5 @@
+{
+    "tests/integration/test_scenarios.py::test_run_found_anywhere": 173.14480260799996,
+    "tests/integration/test_bridge_no_issue_create.py::test_tick_emits_zero_issue_creates_when_partial_dispatch": 0.05166044699998906,
+    "tests/integration/test_cncd_stub_server.py::test_a_symlink_in_the_plan_folder_refuses_the_dispatch": 0.5066187160000197
+}

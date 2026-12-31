@@ -1,0 +1,296 @@
+"""A green queue run's shard timings, sealed, stored on `main` and chosen by the next plan.
+
+Spec 2026-12-batch-ci-reliability §A (R1-R4). Stdlib only, and it must parse on the
+runner's own python3 (older than the repo's floor): `plan` and `store-timings` install no
+Python.
+
+  seal -o <out> <shard.json>...        split-check, after the check: one sealed file
+                                       from the shards' files and $GITHUB_* of this run
+  accept --incoming <f> --stored <f> --run <id> --sha <sha> -o <out>
+                                       whether a sealed file replaces the stored one: on
+                                       yes it writes <out> and `key=<cache key>` to
+                                       $GITHUB_OUTPUT; on no a warning, exit 0, no file
+  choose --stored <f> --committed <f> -o <out>
+                                       the plan's `{test: seconds}` file: the stored
+                                       timings when valid, else the committed file; one
+                                       notice and one $GITHUB_STEP_SUMMARY line
+
+The sealed file:
+`{schema: 1, run, attempt, sha, event, ref, measured_at, tests, durations: {<test>: <s>}}`.
+Every text a file supplies is printed on one line with no `::`, so it cannot start a
+workflow command.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from split_check import merge  # noqa: E402
+
+SCHEMA = 1
+KEY_PREFIX = "suite-timings-v1-"
+TITLE = "Shard timings"
+# `datetime.UTC` is Python 3.11+, and the runner's python3 may be older.
+_UTC = timezone.utc  # noqa: UP017
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def seal(
+    shard_files: Mapping[str, Mapping[str, float]], env: Mapping[str, str], now: datetime
+) -> dict[str, Any]:
+    """The shards' files merged into the sealed form, naming the run *env* describes and
+    the time *now* as the time of measurement."""
+    durations = merge(dict(shard_files))
+    return {
+        "schema": SCHEMA,
+        "run": int(env["GITHUB_RUN_ID"]),
+        "attempt": int(env["GITHUB_RUN_ATTEMPT"]),
+        "sha": env["GITHUB_SHA"],
+        "event": env["GITHUB_EVENT_NAME"],
+        "ref": env["GITHUB_REF"],
+        "measured_at": now.isoformat(),
+        "tests": len(durations),
+        "durations": durations,
+    }
+
+
+def _shown(value: object) -> str:
+    text = repr(value)
+    return text if len(text) <= 80 else text[:77] + "..."
+
+
+def _count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _seconds(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
+def _measured(doc: Mapping[str, Any]) -> datetime:
+    return datetime.fromisoformat(doc["measured_at"])
+
+
+def validated(text: str | None, now: datetime) -> tuple[dict[str, Any] | None, str | None]:
+    """The one validator `accept` and `choose` share: *text* (None for no file) parsed as
+    a sealed file measured no later than *now*, or None and why not."""
+    if text is None:
+        return None, "no file"
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return None, "not JSON"
+    if not isinstance(doc, dict):
+        return None, "not a JSON object"
+    if doc.get("schema") != SCHEMA or isinstance(doc.get("schema"), bool):
+        return None, f"schema {_shown(doc.get('schema'))}, expected {SCHEMA}"
+    for field in ("run", "attempt"):
+        if not _count(doc.get(field)):
+            return None, f"{field} {_shown(doc.get(field))} is not a number"
+    if not isinstance(doc.get("sha"), str) or not _SHA.fullmatch(doc["sha"]):
+        return None, f"sha {_shown(doc.get('sha'))} is not a commit"
+    for field in ("event", "ref"):
+        if not isinstance(doc.get(field), str):
+            return None, f"{field} {_shown(doc.get(field))} is not a text"
+    not_a_time = f"measured_at {_shown(doc.get('measured_at'))} is not a time"
+    if not isinstance(doc.get("measured_at"), str):
+        return None, not_a_time
+    try:
+        measured = _measured(doc)
+    except ValueError:
+        return None, not_a_time
+    if measured.tzinfo is None:
+        return None, "measured_at has no time zone"
+    if measured > now:
+        return None, f"measured_at {measured.isoformat()} is in the future"
+    durations = doc.get("durations")
+    if not isinstance(durations, dict) or not durations:
+        return None, "no durations"
+    for test, seconds in durations.items():
+        if not _seconds(seconds):
+            return None, f"duration of {_shown(test)} is {_shown(seconds)}"
+    if doc.get("tests") != len(durations) or isinstance(doc.get("tests"), bool):
+        return None, f"tests says {_shown(doc.get('tests'))}, the file holds {len(durations)}"
+    return doc, None
+
+
+def accept(
+    incoming: str | None, stored: str | None, *, run: str, sha: str, now: datetime
+) -> tuple[dict[str, Any] | None, str]:
+    """Whether the sealed *incoming* text replaces the *stored* one: (the file to store,
+    or None, and one line saying why). Only run *run* at commit *sha* is taken, and only
+    when it was measured after the stored timings."""
+    doc, why = validated(incoming, now)
+    if doc is None:
+        return None, f"not stored: incoming {why}"
+    if str(doc["run"]) != run:
+        return None, f"not stored: incoming run {doc['run']}, expected {run}"
+    if doc["sha"] != sha:
+        return None, f"not stored: incoming commit {doc['sha']}, expected {sha}"
+    old, old_why = validated(stored, now)
+    if old is not None and _measured(doc) <= _measured(old):
+        return None, (
+            f"not stored: incoming run {doc['run']} measured {doc['measured_at']} is not newer"
+            f" than the stored timings of run {old['run']} (measured {old['measured_at']})"
+        )
+    if old is not None:
+        before = f"replaced the stored timings of run {old['run']}"
+    elif old_why == "no file":
+        before = "no stored timings"
+    else:
+        before = f"replaced stored timings that were invalid: {old_why}"
+    return doc, (
+        f"stored run {doc['run']} attempt {doc['attempt']}, commit {doc['sha']},"
+        f" {doc['tests']} tests; {before}"
+    )
+
+
+def _age(seconds: float) -> str:
+    minutes = max(0, int(seconds // 60))
+    days, minutes = divmod(minutes, 24 * 60)
+    hours, minutes = divmod(minutes, 60)
+    if days:
+        return f"{days} d {hours} h"
+    if hours:
+        return f"{hours} h {minutes} min"
+    return f"{minutes} min"
+
+
+def choose(
+    stored: str | None,
+    committed: Mapping[str, float],
+    commit: tuple[str, datetime] | None,
+    now: datetime,
+) -> tuple[dict[str, float], str]:
+    """The plan's `{test: seconds}` and one line naming its source, run, commit, age and
+    test count. The stored timings when valid; else *committed*, whose *commit* is its
+    last commit and that commit's time (None when git cannot say)."""
+    doc, why = validated(stored, now)
+    if doc is not None:
+        age = _age((now - _measured(doc)).total_seconds())
+        return dict(doc["durations"]), (
+            f"source stored timings ({KEY_PREFIX}*), run {doc['run']} attempt"
+            f" {doc['attempt']}, commit {doc['sha']}, age {age}, {doc['tests']} tests"
+        )
+    name, age = "unknown", "unknown"
+    if commit is not None:
+        name, age = commit[0], _age((now - commit[1]).total_seconds())
+    return dict(committed), (
+        f"source .test_durations (stored timings: {why}), run none, commit {name},"
+        f" age {age}, {len(committed)} tests"
+    )
+
+
+def _one_line(text: str) -> str:
+    """*text* with no line break, no other control character and no `::`."""
+    flat = "".join(c if c.isprintable() else " " for c in text)
+    while "::" in flat:
+        flat = flat.replace("::", ": :")
+    return flat
+
+
+def _command(kind: str, message: str) -> str:
+    return f"::{kind} title={TITLE}::{_one_line(message).replace('%', '%25')}"
+
+
+def _read(path: Path) -> str | None:
+    """*path*'s text, None when there is none; bytes that are no UTF-8 read as not JSON."""
+    try:
+        return path.read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return None
+
+
+def _last_commit(path: Path) -> tuple[str, datetime] | None:
+    """*path*'s last commit and its committer time, or None when git cannot say."""
+    done = subprocess.run(
+        ["git", "-C", str(path.parent), "log", "-1", "--format=%H %ct", "--", path.name],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    parts = done.stdout.split()
+    if done.returncode != 0 or len(parts) != 2 or not parts[1].isdigit():
+        return None
+    return parts[0], datetime.fromtimestamp(int(parts[1]), _UTC)
+
+
+def _append(target: str | None, line: str) -> None:
+    if target:
+        with open(target, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+
+
+def _write_json(path: Path, doc: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, indent=4) + "\n", encoding="utf-8")
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    now: datetime | None = None,
+) -> int:
+    environ = os.environ if env is None else env
+    clock = now or datetime.now(_UTC)
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("seal")
+    s.add_argument("-o", "--output", required=True)
+    s.add_argument("shards", nargs="+")
+    a = sub.add_parser("accept")
+    a.add_argument("--incoming", required=True)
+    a.add_argument("--stored", required=True)
+    a.add_argument("--run", required=True)
+    a.add_argument("--sha", required=True)
+    a.add_argument("-o", "--output", required=True)
+    c = sub.add_parser("choose")
+    c.add_argument("--stored", required=True)
+    c.add_argument("--committed", required=True)
+    c.add_argument("-o", "--output", required=True)
+    args = ap.parse_args(argv)
+    if args.cmd == "seal":
+        shards = {p: json.loads(Path(p).read_text(encoding="utf-8")) for p in args.shards}
+        _write_json(Path(args.output), seal(shards, environ, clock))
+        return 0
+    if args.cmd == "accept":
+        incoming, stored = _read(Path(args.incoming)), _read(Path(args.stored))
+        doc, message = accept(incoming, stored, run=args.run, sha=args.sha, now=clock)
+        if doc is None:
+            print(_command("warning", message))
+            return 0
+        _write_json(Path(args.output), doc)
+        _append(environ.get("GITHUB_OUTPUT"), f"key={KEY_PREFIX}{doc['run']}-{doc['attempt']}")
+        print(_command("notice", message))
+        return 0
+    committed_path = Path(args.committed)
+    committed = json.loads(committed_path.read_text(encoding="utf-8"))
+    durations, line = choose(
+        _read(Path(args.stored)), committed, _last_commit(committed_path), clock
+    )
+    _write_json(Path(args.output), durations)
+    print(_command("notice", line))
+    _append(environ.get("GITHUB_STEP_SUMMARY"), f"{TITLE}: {_one_line(line)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

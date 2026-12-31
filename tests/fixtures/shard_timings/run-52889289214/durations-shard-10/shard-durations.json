@@ -1,0 +1,5 @@
+{
+    "tests/integration/test_scenarios.py::test_queue_delivery_evidence": 93.03289937600005,
+    "tests/integration/test_bootstrap_sh.py::test_bootstrap_delegates_to_install_sh_text": 0.00969717399996739,
+    "tests/integration/test_bridge_e2e.py::test_tick_is_idempotent": 0.024323730000020305
+}
