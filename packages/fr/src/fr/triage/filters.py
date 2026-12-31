@@ -20,8 +20,8 @@ R13-R19, R21).
   is remembered; one the page makes to show an anchor's target is not (R19). After each
   change it dispatches `fr:filtered` on `document`, which the page's own small script and the
   inspector's position text follow. Views (`:views`) are kept per scope and page (R16).
-- **Its height.** The bar sets `--local` (its height and a note's) at once whenever what it
-  shows changes, so an anchor scrolled to next lands below it; a size change from outside
+- **Its height.** The bar sets `--local` (its height, a note's line included) at once whenever
+  what it shows changes, so an anchor scrolled to next lands below it; a size change from outside
   (the window, the inspector docking, which says so with `fr:layout`) lays it out again.
 
 Nothing from the facts, the ranking, the address or the browser's storage reaches the script
@@ -213,9 +213,8 @@ FILTER_CSS = """
 .fbar[data-two] .fbar-in::after { content: ""; order: 5; flex: 0 0 100%; height: 0; }
 .fbar[data-two] .fbar-chips { order: 10; flex: 1 1 0; min-width: 0; overflow-x: auto;
   scrollbar-width: none; }
-main .fbar-note { position: absolute; left: 0; right: 0; top: 100%; max-width: none;
-  margin: 0; padding: 4px 0 6px; background: var(--ground); border-bottom: 1px solid var(--line);
-  font-size: .85rem; color: var(--sev-2); overflow-wrap: anywhere; }
+main .fbar-note { max-width: none; margin: 0; padding: 0 0 6px; font-size: .85rem;
+  color: var(--sev-2); overflow-wrap: anywhere; }
 html:has(.fbar-q:focus) { scroll-padding-top: 0; }
 .fbar :focus-visible, .fbar-menu :focus-visible { outline: 2px solid var(--accent);
   outline-offset: 1px; }
@@ -261,7 +260,7 @@ the first, the count and the chips on the second, scrolling sideways, after the 
 filters when some are out of sight. Narrow (a phone, or beside the docked inspector) it is
 always two lines, and the sort is a group of the Views menu. No chip is wider than its line,
 so the first is always whole; the pixel below the chips keeps their lower edge where their line
-scrolls. A note hangs below the bar and counts in its height. The search field's caret, which a
+scrolls. A note is a line of its own below these. The search field's caret, which a
 browser keeps in view at each key, lies in the page's scroll padding while the bar is stuck: the
 padding goes while the field has the focus, so typing does not scroll the page."""
 
@@ -541,12 +540,10 @@ FILTER_SCRIPT = """
     fit();
     if (changed) { into(changed); changed = null; }
   }
-  // The bar is the page's sticky bar: `--local` is its height and its note's, set at once
-  // whenever they change, so an anchor scrolled to next lands below it.
+  // The bar is the page's sticky bar: `--local` is its height, set at once
+  // whenever it changes, so an anchor scrolled to next lands below it.
   function height() {
-    var h = bar.getBoundingClientRect().height;
-    if (!note.hidden) { h += note.getBoundingClientRect().height; }
-    root.style.setProperty("--local", Math.ceil(h) + "px");
+    root.style.setProperty("--local", Math.ceil(bar.getBoundingClientRect().height) + "px");
   }
   // One line while everything fits, else the count and the chips on a second line, scrolling
   // sideways, after the number of filters in use when some are out of sight.

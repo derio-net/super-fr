@@ -9,6 +9,7 @@ import re
 
 import pytest
 from fr.triage.filters import (
+    FILTER_CSS,
     FILTER_SCRIPT,
     NOT_SET,
     Dimension,
@@ -570,11 +571,13 @@ def test_no_page_text_reaches_the_script(text: str) -> None:
 def test_the_bar_sets_its_height_at_once_on_load_and_when_a_note_shows() -> None:
     _node("""
 const p = load();
+const note = p.bar.querySelector("p.fbar-note");
+p.bar.getBoundingClientRect = () => ({ top: 0, height: note.hidden ? 20 : 40 });
 const local = () => p.document.documentElement.style.props["--local"];
 same(local(), "20px", "on load, before the observer's turn, so the first scroll lands below");
 p.add("Stage", ["backlog"]);
 p.go("#row-3");
-same(local(), "40px", "the note the cleared filters bring counts before the scroll");
+same(local(), "40px", "the line of the note the cleared filters bring counts before the scroll");
 """)
 
 
@@ -808,3 +811,24 @@ same(p.chips(), ["Stage: backlog, merged"], "so a second value can be ticked");
 p.scroll(100);
 assert.ok(p.menu().hidden, "the reader's own scroll closes it");
 """)
+
+
+@needs_node
+def test_j_skips_an_item_under_the_note_of_the_stuck_filter_bar() -> None:
+    """The note is a line of the bar, not an overlay the inspector does not measure (R3)."""
+    rule = re.search(r"\.fbar-note \{([^}]*)\}", FILTER_CSS)
+    assert rule is not None
+    _node(
+        """
+const p = load({ after: [], hash: "#stage=bogus", shift: (doc, el) => {
+  const r = el.closest ? el.closest("details.row") : null;
+  return r ? ({ "row-2": 30, "row-3": 70 }[r.id] || 600) : 0;
+} });
+assert.ok(p.note());
+p.bar.getBoundingClientRect = () => ({ top: 0, height: IN_FLOW && p.note() ? 60 : 20 });
+p.key(p.document.body, "j");
+assert.strictEqual(p.document.activeElement.parentElement.id, "row-3",
+  "the item 30px down lies under the note, which ends at 60");
+""".replace("IN_FLOW", json.dumps("position:" not in rule[1])),
+        script=ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT,
+    )
