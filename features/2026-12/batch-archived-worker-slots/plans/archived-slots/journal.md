@@ -322,3 +322,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2388.
 ### l-docs-accuracy-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2389] · resolves l-docs-accuracy-r8: fr-triage.md says the background pill is read from the herdr runner; the herdr-core runner reports it too
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2389.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved-2 created=2026-12-31T13:53:32+00:00 state=open resolves=l-docs-accuracy-r7 tracked_by=derio-net/super-fr#2388 -->
+### l-docs-accuracy-r7-resolved-2 · finding [deferred → derio-net/super-fr#2388] · resolves l-docs-accuracy-r7: herdr-control-sessions.md says archived batches are left out of the tab pass; session_tabs.py still shows those archived with 0
+
+The page side of p1-r10: the page is right as written once the one-line fix of that issue lands.
