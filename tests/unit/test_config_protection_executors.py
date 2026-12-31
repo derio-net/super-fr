@@ -136,11 +136,12 @@ def _manifest() -> Any:
 
 
 def _walk(root: Path, forge: object | None = None, manifest: Any = None, rows: Any = ()) -> Any:
-    from fr.verification.walk import run_walk
+    from fr.verification.walk import WalkPlan, run_walk
+
+    plan = WalkPlan(manifest or _manifest(), tuple(rows), "t")
 
     return run_walk(
-        repo_root=root, run="r", manifest=manifest or _manifest(), rows=rows, model="m",
-        harness="h", code_tree="t", forge=forge,
+        repo_root=root, run="r", read_plan=lambda: plan, model="m", harness="h", forge=forge,
     )  # fmt: skip
 
 

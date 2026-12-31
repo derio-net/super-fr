@@ -56,6 +56,7 @@ __all__ = [
     "WalkError",
     "WalkLog",
     "WalkOwed",
+    "WalkPlan",
     "WalkStep",
     "check_walk_log",
     "operator_fr_fingerprint",
@@ -371,6 +372,55 @@ def _run(name: str, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> t
     return _Ran(WalkStep(name, code, seconds), shown), out
 
 
+@dataclass(frozen=True)
+class WalkPlan:
+    """What a walk runs and vouches for: the strategy, the rows and the code tree of HEAD."""
+
+    manifest: StrategyManifest
+    rows: tuple[Row, ...]
+    code_tree: str
+
+
+def _check(
+    repo_root: Path, plan: WalkPlan, client: Path | None, forge: object | None
+) -> dict[str, Path]:
+    """Refuse a walk that cannot run; else the scenario of each row."""
+    manifest = plan.manifest
+    _protected(repo_root, manifest, forge, plan.rows)
+    _contract(repo_root, manifest)
+    if manifest.source == "prerelease":
+        raise WalkError(
+            f"strategy {manifest.verification!r} installs from a pre-release, which `walk` "
+            "does not run: the row is walked by its op (`fr ops stub` proposes it with the "
+            "route) through `fr ops gate --run <id> --gate ops-pre`"
+        )
+    scenarios: dict[str, Path] = {}
+    for row in plan.rows:
+        if not row.scenario:
+            raise WalkError(f"row {row.id!r} names no `scenario` — an agent-driven walk needs one")
+        path = repo_root / row.scenario
+        if not path.is_file():
+            raise WalkError(f"row {row.id!r}: scenario {row.scenario!r} does not exist")
+        scenarios[row.id] = path
+    if client is not None and not client.is_dir():
+        raise WalkError(f"--client {client} is not a directory")
+    return scenarios
+
+
+def _same_after_wait(plan: WalkPlan, read_plan: Callable[[], WalkPlan]) -> None:
+    """Refuse when what the walk read before it waited for its CPUs is no longer so: it would
+    install and run one code and vouch for another."""
+    changed = "changed while the walk waited for its CPUs, and nothing ran"
+    try:
+        now = read_plan()
+    except WalkError as exc:
+        raise WalkError(f"the code or what to walk {changed}: {exc}") from exc
+    if now.code_tree != plan.code_tree:
+        raise WalkError(f"the code {changed}: HEAD has another code tree; walk again")
+    if now != plan:
+        raise WalkError(f"the strategy or the rows {changed}; walk again")
+
+
 def _take_cpus(
     cap: HostCompute, argv: Sequence[str], repo_root: Path, env: Mapping[str, str], say: Say
 ) -> Grant:
@@ -488,11 +538,9 @@ def run_walk(
     *,
     repo_root: Path,
     run: str,
-    manifest: StrategyManifest,
-    rows: Sequence[Row],
+    read_plan: Callable[[], WalkPlan],
     model: str,
     harness: str,
-    code_tree: str,
     client: Path | None = None,
     env: Mapping[str, str] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -501,7 +549,10 @@ def run_walk(
 ) -> tuple[Path, WalkLog]:
     """Install, smoke, scenarios; write the log; return `(path, log)`.
 
-    *say* is told why the walk waits for its CPUs and what it was granted.
+    *read_plan* reads what to walk, and raises `WalkError` when HEAD's code tree is not what
+    is on disk. It is asked before the walk waits for its CPUs, which can take long, and
+    again after: a walk whose plan, code or checks no longer hold then runs nothing.
+    *say* is told why the walk waits and what it was granted.
 
     Raises `WalkError` before anything runs for a missing contract, scenario or
     unsupported source, or when it gets no CPUs, and AFTER the log is written
@@ -515,8 +566,9 @@ def run_walk(
     from fr.verification.resolve import strategy_identity
 
     base = dict(os.environ if env is None else env)
-    _protected(repo_root, manifest, forge, rows)
-    _contract(repo_root, manifest)
+    plan = read_plan()
+    manifest, rows = plan.manifest, plan.rows
+    scenarios = _check(repo_root, plan, client, forge)
 
     def current_identity() -> tuple[str, str]:
         identity = strategy_identity(manifest.verification, repo_root)
@@ -526,23 +578,7 @@ def run_walk(
             )
         return identity
 
-    if manifest.source == "prerelease":
-        raise WalkError(
-            f"strategy {manifest.verification!r} installs from a pre-release, which `walk` "
-            "does not run: the row is walked by its op (`fr ops stub` proposes it with the "
-            "route) through `fr ops gate --run <id> --gate ops-pre`"
-        )
-    scenarios: dict[str, Path] = {}
-    for row in rows:
-        if not row.scenario:
-            raise WalkError(f"row {row.id!r} names no `scenario` — an agent-driven walk needs one")
-        path = repo_root / row.scenario
-        if not path.is_file():
-            raise WalkError(f"row {row.id!r}: scenario {row.scenario!r} does not exist")
-        scenarios[row.id] = path
-    if client is not None and not client.is_dir():
-        raise WalkError(f"--client {client} is not a directory")
-
+    identity = current_identity()
     cap = host_compute()
     grant: Grant | None = None
     prefix = Path(tempfile.mkdtemp(prefix="fr-walk-")).resolve()
@@ -551,6 +587,13 @@ def run_walk(
     try:
         argv = ["fr", "verification", "walk", run, manifest.verification, *scenarios]
         grant = _take_cpus(cap, argv, repo_root, base, say)
+        _same_after_wait(plan, read_plan)
+        try:
+            _check(repo_root, plan, client, forge)
+        except WalkError as exc:
+            raise WalkError(
+                f"the walk waited for its CPUs and can no longer run, so nothing ran: {exc}"
+            ) from exc
         before = operator_fr_fingerprint(base)
         bin_dir = prefix / "bin"
         child = {
@@ -624,6 +667,11 @@ def run_walk(
         assert manifest.install is not None
         install = render_template(manifest.install)
         manifest_source, manifest_sha256 = current_identity()
+        if (manifest_source, manifest_sha256) != identity:
+            raise WalkError(
+                "the strategy's manifest changed while the walk waited for its CPUs, and "
+                "nothing ran; walk again"
+            )
         out = record(INSTALL, install, repo_root)
         moved = operator_fr_moved()
         if moved is None and ran[-1].step.exit == 0:
@@ -659,7 +707,7 @@ def run_walk(
         log = WalkLog(
             run=run,
             strategy=manifest.verification,
-            code_tree=code_tree,
+            code_tree=plan.code_tree,
             harness=harness,
             model=model,
             steps=steps,

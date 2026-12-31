@@ -684,10 +684,13 @@ def test_shipped_strategy_rechecks_export_after_manifest_lookup(
 
     site.grant()
     original = resolve.strategy_identity
+    lookups: list[str] = []
 
     def revoke_after_export(name: str, root: Path) -> tuple[str, str]:
         identity = original(name, root)
-        site.file.unlink()
+        lookups.append(name)
+        if len(lookups) == 2:  # the first is before the walk waits for its CPUs
+            site.file.unlink()
         return identity
 
     monkeypatch.setattr(resolve, "strategy_identity", revoke_after_export)

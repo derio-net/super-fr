@@ -252,7 +252,7 @@ def walk_cmd(
     from fr.verification.effective import install_problem
     from fr.verification.rows import raw_shape_default, run_verification
     from fr.verification.spec_section import SectionError
-    from fr.verification.walk import WalkError, plan_rows, run_walk
+    from fr.verification.walk import WalkError, WalkPlan, plan_rows, run_walk
 
     repo_root = resolve_repo_root()
 
@@ -260,11 +260,12 @@ def walk_cmd(
         err_console.print(f"[red]refused:[/red] {message}", soft_wrap=True)
         return typer.Exit(2)
 
-    try:
+    def read_plan() -> WalkPlan:
+        """What to walk, read from the run, its spec and a checkout with nothing uncommitted."""
         state = load_run_state(repo_root, run)
         spec_rel, verification = run_verification(repo_root, state)
         if spec_rel is None:
-            raise refuse(f"run {run!r} has not emitted a spec yet")
+            raise WalkError(f"run {run!r} has not emitted a spec yet")
         matrix, spec_ref = load_spec_matrix(repo_root, spec_rel)
         name = (
             strategy
@@ -279,36 +280,37 @@ def walk_cmd(
                 except StrategyError:
                     problem = None
                 if problem is not None:
-                    raise refuse(
+                    raise WalkError(
                         f"the workflow's default strategy {raw!r} does not apply: {problem}. "
                         "Say the spec needs no walk — per-row `- <row-id>: none — <reason>` "
                         "lines or `strategy: none` — or add the executable"
                     )
-            raise refuse(
+            raise WalkError(
                 f"run {run!r} names no strategy — give --strategy or add a "
                 "`strategy:` line to the spec's `## Verification`"
             )
         manifest = resolve_strategy(name, repo_root)
         if manifest.when != "pre-merge":
-            raise refuse(f"strategy {name!r} is {manifest.when}: there is nothing to walk")
+            raise WalkError(f"strategy {name!r} is {manifest.when}: there is nothing to walk")
         rows = plan_rows(matrix, spec_ref, verification, name, row)
-        if not model.strip():
-            raise refuse("--model is required (fr cannot detect a model)")
         dirty = dirty_code_paths(repo_root)
         if dirty:
-            raise refuse(
+            raise WalkError(
                 f"{len(dirty)} uncommitted code path(s), e.g. {dirty[0]} — the log records "
                 "HEAD's code tree, so commit before walking"
             )
+        return WalkPlan(manifest, tuple(rows), code_tree(repo_root))
+
+    if not model.strip():
+        raise refuse("--model is required (fr cannot detect a model)")
+    try:
         detected = harness or detect_harness(os.environ) or "unknown"
         path, log = run_walk(
             repo_root=repo_root,
             run=run,
-            manifest=manifest,
-            rows=rows,
+            read_plan=read_plan,
             model=model,
             harness=detected,
-            code_tree=code_tree(repo_root),
             client=client.resolve() if client is not None else None,
             say=lambda line: typer.echo(f"fr verification walk: {line}", err=True),
         )
