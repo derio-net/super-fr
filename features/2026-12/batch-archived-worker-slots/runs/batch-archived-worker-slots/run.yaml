@@ -249,7 +249,52 @@ steps:
           reviewer: SpecPlanReview2
           findings: s12,s13,s14,s15,s16
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-31T10:05:23+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-31T10:05:23+00:00'
+          ticket:
+            id: 104670dc7840142f5ddcc037477dd2934ddd9ddd76ffb090fc28140afd370b69
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-archived-worker-slots
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-archived-worker-slots
+              plan: plan:2026-12-batch-archived-worker-slots--archived-slots
+            effect: command
+            inputs:
+              spec: 201cb9d8a11f1ef3ff49ee9f08d2759dc62768e879f12dd7fe1b4b0ec999b19f
+              plan: 287d92ba37ed91e9187c0fa19105947552f32fc9ced1a50bd57cfa7e014b4f65
+            product_head: 6a7d65ebaac1a6a07c8b56ab1429e3ca974ab65f
+            code_tree: 67baf129bf8271b97d23ff7118a710fce74f46b0f2f39bac949cd0d1fa526394
+            changes: []
+            predecessor: eef43e820f35293b8a458ce77be9169de3bc29ab0f45086b9b411e5f9c49b8a7
+            revision: 6c00538806312d915ba0c503ad056e5a63764f9ea427fb8ecafa3df6e5ad9b81
+            transitions: []
   implement:
     state: pending
     members:
