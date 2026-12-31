@@ -3,7 +3,7 @@ run: 2026-12-batch-archived-worker-slots
 workflow: fr-goal-light@2
 branch: feat/batch-archived-worker-slots
 started: '2026-12-31T09:10:35+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -249,11 +249,12 @@ steps:
           reviewer: SpecPlanReview2
           findings: s12,s13,s14,s15,s16
   plan-review:
-    state: running
-    at: '2026-12-31T10:25:12+00:00'
-    exit: 124
-    stdout: killed by the driver's shell timeout before it returned; no result was
-      recorded
+    state: done
+    at: '2026-12-31T10:28:11+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-archived-worker-slots--archived-slots'\
+      \ is \n56 chars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -439,6 +440,10 @@ steps:
             predecessor: bf90ed42cd28d00f04d35e1d8dca8ef4fdd87b53f08d297e298440d1a58b31d9
             revision: 0403a7bfaac0d2faf0ee8fcabe0048beadf0a6ddd656eaa1662f820e63adf5c9
             transitions: []
+            receipt: 25e4445029201c9e23100cdbce2699a8d21b20e12a084de5564699523296d9d9
+            results: {}
+          returned: '2026-12-31T10:28:11+00:00'
+          outcome: done
   implement:
     state: pending
     members:
