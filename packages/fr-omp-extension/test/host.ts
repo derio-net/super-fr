@@ -13,6 +13,20 @@ export const FIXTURES = resolve(import.meta.dir, "..", "..", "..", "tests", "fix
 
 type Handler = (event: unknown, ctx: OmpContext) => unknown;
 
+/** omp's shell-config slice, `api.pi.settings.getShellConfig()`. omp 19.9.1 keeps a cached copy
+ * of process.env as the shells' environment and rebuilds it once the main session's
+ * session_start handlers have ended (spec 2026-12-batch-omp-command-visibility, Background).
+ * The switches stand for the hosts that do not: `absent` (no slice), `throws`, `drop` (names
+ * omp leaves out, as with a project `.env` that names them), `set` (other values), `stale`
+ * (never rebuilt). */
+export type ShellSlice = {
+  absent?: boolean;
+  throws?: boolean;
+  drop?: string[];
+  set?: Record<string, string>;
+  stale?: boolean;
+};
+
 export type FakeHost = {
   api: ExtensionAPI;
   events: () => string[];
@@ -23,8 +37,14 @@ export type FakeHost = {
   answer: (event: string, payload: unknown, ctx: OmpContext) => Promise<unknown>;
 };
 
-export function fakeHost(): FakeHost {
+export function fakeHost(shell: ShellSlice = {}): FakeHost {
   const handlers = new Map<string, Handler[]>();
+  const build = (): Record<string, string | undefined> => {
+    const env: Record<string, string | undefined> = { ...process.env, ...shell.set };
+    for (const name of shell.drop ?? []) delete env[name];
+    return env;
+  };
+  let shellEnv = build();
   const api: ExtensionAPI = {
     on(event: string, handler: Handler) {
       const list = handlers.get(event) ?? [];
@@ -32,12 +52,23 @@ export function fakeHost(): FakeHost {
       handlers.set(event, list);
     },
   };
+  if (!shell.absent) {
+    api.pi = {
+      settings: {
+        getShellConfig: () => {
+          if (shell.throws) throw new Error("no shell config");
+          return { shell: "/bin/sh", env: shellEnv };
+        },
+      },
+    };
+  }
   const dispatch = async (event: string, payload: unknown, ctx: OmpContext) => {
     const out: unknown[] = [];
     for (const handler of handlers.get(event) ?? []) {
       const answer = await handler(payload, ctx);
       if (answer !== undefined) out.push(answer);
     }
+    if (event === "session_start" && ctx.agent?.kind !== "sub" && !shell.stale) shellEnv = build();
     return out;
   };
   return {
