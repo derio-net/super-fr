@@ -398,3 +398,8 @@ The text was there before this change, and the other gaps it leaves out are not 
 ### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2399] · resolves l-docs-accuracy-r6: docs/omp.md says two gaps wait for a live walk, but other lines and the parity notes name more
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2399.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved-2 created=2026-12-31T21:56:58+00:00 phase=1 state=open resolves=p1-r16 tracked_by=https://github.com/derio-net/super-fr/issues/2400 -->
+### p1-r16-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2400] · resolves p1-r16: operator_fr_fingerprint still reads the identity string in FR_HARNESS_FR as a path, so a changed operator fr goes unnoticed (same as p1-r11) (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2400.
