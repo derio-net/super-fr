@@ -163,6 +163,42 @@ def test_a_forge_without_annotations_is_not_a_timeout() -> None:
     assert judge(checks, GATES, none).kind == "not"
 
 
+def _with_note(message: str) -> Any:
+    checks, notes = _run(52734142137, 2)
+    shard = _named(checks, "test (3)")
+    notes[shard["check_run_id"]] = [
+        {"annotation_level": "failure", "message": message},
+        {"annotation_level": "failure", "message": CANCELED},
+    ]
+    return judge(checks, GATES, _reader(notes))
+
+
+def test_the_captured_wording_is_a_timeout() -> None:
+    """The wording the forge gave for runs 52734142137 and 52742169137."""
+    assert _with_note(EXCEEDED).kind == "timed-out"
+
+
+def test_the_runner_wording_is_a_timeout() -> None:
+    """GitHub's documented form naming the runner; not captured here (no run of this repo
+    has carried it), so it is written out by hand."""
+    note = ("The job running on runner GitHub Actions 1000123 has exceeded the maximum "
+            "execution time of 360 minutes.")  # fmt: skip
+    assert _with_note(note).kind == "timed-out"
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        f"{EXCEEDED} (printed by a test)",
+        f"echo {EXCEEDED}",
+        "The job running on runner x has exceeded the maximum execution time of 360 minutes. "
+        "and more",
+    ],
+)
+def test_either_wording_must_match_whole(note: str) -> None:
+    assert _with_note(note).kind == "not"
+
+
 def test_annotations_are_read_only_for_the_cancelled_jobs_of_a_qualifying_run() -> None:
     checks, notes = _run(52742169137, 1)
     asked: list[int] = []

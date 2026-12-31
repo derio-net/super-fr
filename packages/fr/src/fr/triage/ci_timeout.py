@@ -37,8 +37,13 @@ from fr.run.ci_evidence import _run_going, _unreplaced
 QUEUE_EVENT = "push"
 """The event of the runs a push to `fr-queue/**` starts: the only runs judged here."""
 
-EXCEEDED = re.compile(r"The job has exceeded the maximum execution time of \S+")
-"""GitHub's own failure annotation on a job it cancelled at its time limit."""
+EXCEEDED = re.compile(
+    r"The job has exceeded the maximum execution time of \S+"
+    r"|The job running on runner .+ has exceeded the maximum execution time of \d+ \w+\."
+)
+"""GitHub's own failure annotation on a job it cancelled at its time limit, matched whole: the
+form captured from this repo's runs (`… of 20m0s`), and the form GitHub documents that names
+the runner (`The job running on runner <name> has exceeded … of 360 minutes.`)."""
 
 _UNREAD: tuple[type[Exception], ...] = (*_FORGE_FAILURES, OSError)
 """What a read of annotations can fail with for now: the candidate waits."""
