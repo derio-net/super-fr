@@ -9,10 +9,13 @@
 +     parallel.py         # pure: the count a command line asks for, and the line that fits
 +     alive.py            # is anything of this reservation left: lock file, process list
 +     host_compute.py     # HostCompute port, its file adapter, and the claim the callers share
++   command_prefix.py     # the options of env, nice, uv run and fr hosts run, for both readers
+~   stations/model.py     # its strict reader of versioned files also reads compute.yaml
 ~   file_lock.py          # opens a lock file without creating it; retries a create on macOS
 ~   ci_env.py             # on_ci_runner: CI alone is no CI in an omp shell
 +   commands/hosts_run_cmd.py       # fr hosts run
 +   commands/hosts_compute_cmd.py   # the CPU part of capacity and release
+~   commands/hosts_capacity_cmd.py  # shows the count it can read beside the other's error
 ~   verification/walk.py            # holds up to 2 CPUs; reads its plan again after the wait
 ~   harness/long_commands.py        # tells agents to use fr hosts run
 ~   run/telemetry.py                # reads the program behind fr hosts run
@@ -24,7 +27,7 @@
 ```
 
 ```text
-claim:  lock ledger -> a hold with a free lock? -> no: decide, write
+claim:  lock ledger -> a hold whose lock is not held? -> no: decide, write
                                                 -> yes: read processes twice, free what ended,
                                                         decide, write
 run:    granted N -> fit the command line to N -> exec it, the lock's descriptor kept open

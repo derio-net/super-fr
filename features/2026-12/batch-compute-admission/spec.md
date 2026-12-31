@@ -33,7 +33,7 @@ the driver's limits (#2352) and hosted CI (#2354) alone.
 | R14 | super-fr's own suite reserves for itself: outside CI, a pytest run of this repo with `-n`, however it was started, reserves its count or `-n auto`'s before it starts workers and starts only as many as it was granted. An omp shell on the operator's host sets `CI` too, and that alone is not CI. It waits as R6 says and then exits 75. The tests that run and the evidence fr accepts do not change. A run in CI, one without `-n` (`--tx` alone included) and one that only collects or prints reserve nothing. |
 | R15 | The long-command rule in every brief tells the agent to start a parallel suite or a build with `fr hosts run --`, in the detached or background form when its harness limits a call, since the wait counts toward that limit, and to leave `fr verification walk` bare. A repo opts its fast tier in by writing it that way in `.fr/ci.yaml`; fr rewrites no repo's command by itself. |
 | R16 | The command is no way around fr's guards: the approval guard judges the command behind `fr hosts run --` as it judges the one behind `fr isolation exec --`, on every harness, and evidence that reads which program a command ran reads past it. |
-| R17 | The operator pages explain the CPU budget, its file, the command, how a repo opts in and what to do about a stuck reservation. They name what is not covered: commands started without it; a command that ignores its grant; a worker that closed the files it inherited and whose environment fr cannot read, because it cleared it, because macOS hides that of its own programs (`/bin`, `/usr/bin`), or because Linux hides that of a protected process; containers that a command starts and leaves running (`docker run -d`); and GitHub Actions. They also say that a background process a command leaves behind (an ssh master, a build daemon) keeps the reservation until it ends, and how to find it. |
+| R17 | The operator pages explain the CPU budget, its file, the command, how a repo opts in and what to do about a stuck reservation. They name what is not covered: commands started without it; a command that ignores its grant; a worker that closed the files it inherited and whose environment fr cannot read, because it cleared it, because macOS hides that of its own programs (`/bin`, `/usr/bin`), or because Linux hides that of a protected process; containers that a command starts and leaves running (`docker run -d`); and GitHub Actions. They also say that a background process a command leaves behind (a build daemon) keeps the reservation until it ends, and how to find it. |
 
 ## Design
 
@@ -55,8 +55,9 @@ reason.
   `decide_compute(ledger, request, limits, memory, now)`, sharing one walk with the queue shown by
   the command, as `admission.py` does. The pool of a request is the host's budget or its parent's
   grant, less what is held there.
-- `parallel.py` is pure: `asked(argv, env)` reads a command's count, `fitted(argv, cpus)` lowers it,
-  and `tool_env(env, cpus)` gives the variables. A `MAKEFLAGS` that carries a make jobserver is left
+- `parallel.py` is pure: `asked(argv, env, cpus)` reads a command's count, `fit(argv, env, cpus)`
+  gives the line and the environment that fit a grant, and `tool_env(env, cpus)` the variables. The
+  options of the prefixes are in `fr/command_prefix.py`, which `fr.run.telemetry` reads too. A `MAKEFLAGS` that carries a make jobserver is left
   alone. A program is recognised only as the command word behind the prefixes of R4, never anywhere
   in the line, so `grep pytest -n 4 file` is left alone.
 - `alive.py` answers for one hold: `running` (with the processes it can name), `ended` or
@@ -64,7 +65,8 @@ reason.
 - `host_compute.py` is the port `HostCompute` and its file adapter: `claim`, `settle`, `look`,
   `release`.
 - `compute_config.py` reads `compute.yaml` (closed-world, strict YAML, `schema_version: 1`) and gives
-  the two limits with their sources. `fr.stations` is not edited.
+  the two limits with their sources, through the strict reader of versioned host files that
+  `fr.stations.model` has. What `hosts.yaml` may hold does not change.
 
 ### How a reservation ends
 
@@ -93,7 +95,7 @@ A waiter needs only its lock: it has started nothing.
 claim(request)
   repeat until granted, refused or waited out:
     ledger lock:  drop waiters whose lock is free; decide; write
-                  but when a hold's lock is free, before deciding:
+                  but when a hold's lock is not held, before deciding:
     no lock:      read the processes, twice
     ledger lock:  free those holds with no process and no nested hold; decide; write
 fr hosts run      exec CMD with the lock's descriptor and the variables
@@ -111,8 +113,9 @@ environment before xdist starts a worker.
 
 A waiter asks again after 3 seconds, and less often the longer it waits, up to every 10, each time
 with a random part. A round takes the ledger's lock once, and again only when a hold may have ended.
-A waiter that finds the lock busy tries again in its next round instead of failing, so waiting
-commands leave the lock to a session that reserves.
+A waiter that finds the lock busy, or cannot confirm it, says so and tries again in its next round
+instead of failing, so waiting commands leave the lock to a session that reserves. A wait names each
+reservation in its way that fr cannot judge, why, and the command that releases it.
 
 Python ignores SIGPIPE and SIGXFSZ, and the command would inherit that: both are set back to their
 defaults before the `exec`, as `subprocess` does for its children. A program that cannot be started
