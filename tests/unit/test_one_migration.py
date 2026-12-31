@@ -111,3 +111,23 @@ def test_a_scope_inside_another_shares_its_answers_and_none_outlives_it() -> Non
             runner.migrate_text("a", TEXT)
     runner.migrate_text("a", TEXT)
     assert CALLS["a"] == 2
+
+
+def _read_w(path: Path) -> int | None:
+    m = re.search(r"^w: (\d+)$", path.read_text(), re.M)
+    return int(m.group(1)) if m else None
+
+
+def test_one_text_is_dated_by_each_kinds_own_stamp(monkeypatch: pytest.MonkeyPatch) -> None:
+    """l-tests-r9: the same text declares version 1 to kind `a` and 2 to kind `w`, which reads
+    another stamp: each kind's answer is its own, inside the scope as outside."""
+    w = reg_mod.ArtifactKind(
+        name="w", current_version=2, locator="w/*.yaml", stamp="w",
+        read_stamp=_read_w, write_version=_write, validate=lambda _p: [],
+    )  # fmt: skip
+    monkeypatch.setattr(runner, "MIGRATIONS", runner.MigrationRegistry(kinds={"a": _kind("a"),
+                                                                              "w": w}))  # fmt: skip
+    both = "v: 1\nw: 2\n"
+    with runner.one_migration():
+        got = [runner.text_version(k, both) for k in ("a", "w", "a", "w")]
+    assert got == [1, 2, 1, 2] == [runner.text_version(k, both) for k in ("a", "w", "a", "w")]

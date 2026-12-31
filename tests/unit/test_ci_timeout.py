@@ -329,3 +329,15 @@ def test_the_driver_says_an_unread_timeout_once_and_reads_the_repo_again() -> No
     cause[0] = "HTTP 403: Forbidden"
     read("b" * 40)
     assert len(driver.said) == 3 and "HTTP 403" in driver.said[-1]
+
+
+def test_a_timeout_names_every_failed_check_it_excused() -> None:
+    """l-security-r2: a failed required check that started after every cut-off job ended is
+    excused as their gate, `ci-ok` or an ordinary job that started late alike (the checks say
+    nothing that separates them), and the timeout names each, for the hold to show."""
+    checks, notes = _run(52734142137, 1)
+    assert judge(checks, GATES, _reader(notes)).excused == ("ci-ok",)
+    late = _named(checks, "test (5)")
+    late.update(conclusion="failure", started_at="2026-12-30T11:09:50Z")
+    got = judge(checks, (*GATES, "test (5)"), _reader(notes))
+    assert (got.kind, got.jobs, got.excused) == ("timed-out", ("test (3)",), ("ci-ok", "test (5)"))

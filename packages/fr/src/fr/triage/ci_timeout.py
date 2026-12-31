@@ -14,7 +14,10 @@ gate checks the only failed checks are jobs concluded `timed_out`, the runs are 
 own annotation that it exceeded its maximum execution time, and each failed gate is shown to
 be an aggregator of those cut-off jobs: it belongs to their run and started at or after every
 one of them had completed (l-security-r1; a time missing or unreadable shows nothing, so a
-required ordinary job that really failed beside a timeout stays a real failure, R16). Any
+required ordinary job that really failed beside a timeout stays a real failure, R16). That is
+all the checks can show: an ordinary required job that started only after the cut-off jobs
+ended (queued for a runner, say) and failed reads as such a gate too, so a timeout names
+every failed check it excused (*excused*), and the hold shows them (l-security-r2). Any
 other read is *not* a timeout, and today's rules (`fr.triage.ci_rerun`) judge it; a forge
 with no annotations is one. Annotations are read only for the cancelled jobs of runs that
 otherwise qualify; a read that fails is *unread*, with its cause, and the candidate waits.
@@ -71,14 +74,16 @@ class TimedOutRun:
 
 @dataclass(frozen=True)
 class Timeout:
-    """What `judge` read: `timed-out` with its *runs*, `not`, `going` (a timeout's retry is
-    running), or `unread` with *why*. *since*
+    """What `judge` read: `timed-out` with its *runs* and the failed checks it *excused* as
+    their gates (as the forge names them), `not`, `going` (a timeout's retry is running), or
+    `unread` with *why*. *since*
     is when the queue's record says this unread spell began (`fr.triage.queue_facts.UNREAD`),
     set by `fr.triage.queue_exec.read_slots` for an `unread` one."""
 
     kind: Literal["timed-out", "not", "unread", "going"]
     runs: tuple[TimedOutRun, ...] = ()
     why: str = ""
+    excused: tuple[str, ...] = ()
     since: datetime | None = None
 
     @property
@@ -182,7 +187,9 @@ def judge(
                 f"read: {exc}", 300))  # fmt: skip
         if not _exceeded(notes):
             return NOT  # cancelled for another reason: by hand, a lost runner
-    return Timeout("timed-out", tuple(
+    excused = tuple(sorted({str(c.get("name")) for c in failing
+                            if _conclusion(c) != "timed_out"}))  # fmt: skip
+    return Timeout("timed-out", excused=excused, runs=tuple(
         TimedOutRun(run, max(_attempt(c) for c in every if _run_of(c) == run),
                     tuple(sorted(str(c.get("name")) for c in every if _run_of(c) == run
                                  and _conclusion(c) in ("cancelled", "timed_out"))))

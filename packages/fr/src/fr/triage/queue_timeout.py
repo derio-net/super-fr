@@ -179,6 +179,11 @@ def _runs(t: Timeout) -> str:
     return ", ".join(f"run {r.run} attempt {r.attempt}" for r in t.runs)
 
 
+def _also(excused: Sequence[str]) -> str:
+    """The failed checks a timeout excused, as a hold names them ("" for none), cleaned."""
+    return f"; also failed: {safe_reason(', '.join(excused), 300)}" if excused else ""
+
+
 def retry_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> QueueAction:
     """The re-run of *combo*'s failed jobs on the same commit (R11): `retry` records it first,
     `ask` asks again for one recorded (R12)."""
@@ -214,7 +219,7 @@ def hold_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> Que
         retry_action(qs, rep, combo, t), kind="queue-timeout-hold", reason="hold",
         attempts=attempts, cause=cause, refused=refused,
         detail=f"hold {what}: {_runs(t)} at {combo.tip[:12]} timed out ({_jobs(t)}) in "
-        f"{attempts} attempt{'s' if attempts != 1 else ''}{why}",
+        f"{attempts} attempt{'s' if attempts != 1 else ''}{why}{_also(t.excused)}",
     )  # fmt: skip
 
 
@@ -265,37 +270,43 @@ HOLD_STATE = "infrastructure hold"
 @dataclass(frozen=True)
 class HoldText:
     """What a hold's state says (R14): the runs with their jobs, the runs of CI the candidate
-    had, why it is held (`spent` or `unstarted`, with the forge's refusal) and whether it is a
-    release's (a release has no head: a move of `main` lifts it, p3-r5)."""
+    had, why it is held (`spent` or `unstarted`, with the forge's refusal), whether it is a
+    release's (a release has no head: a move of `main` lifts it, p3-r5) and the failed checks
+    the timeout excused as gates (l-security-r2)."""
 
     runs: Sequence[tuple[int, Sequence[str]]]
     attempts: int
     cause: str
     refused: str
     release: bool
+    excused: Sequence[str] = ()
 
 
 def hold_text(h: HoldText, retry: str) -> str:
     """The state of what is on an infrastructure hold (R14): the runs, the jobs, the attempts,
-    why and the next action; *retry* is the command that lifts it. The job names and the
-    refusal are the forge's, cleaned."""
+    why, the failed checks it excused beside the timed-out jobs (a late ordinary job reads as a
+    gate: l-security-r2) and the next action; *retry* is the command that lifts it. The job
+    and check names and the refusal are the forge's, cleaned."""
     named = ", ".join(f"run {run}" for run, _ in h.runs)
     jobs = safe_reason(", ".join(j for _, js in h.runs for j in js), 300)
     many = "s" if h.attempts != 1 else ""
     other = "or once main moves" if h.release else "or push a new head"
     said = f"{HOLD_STATE}: {named} timed out ({jobs}) in {h.attempts} attempt{many}"
+    also = _also(h.excused)
     if h.cause == "unstarted":
         why = safe_reason(h.refused, 300) if h.refused else "the forge never showed it"
-        return (f"{said}, and its re-run did not start ({why}); next: fix what stops the "
-                f"re-run, then `{retry} --yes`, {other}")  # fmt: skip
-    return f"{said}; next: read those jobs' logs, then `{retry} --yes`, {other}"
+        first = "read the logs of what also failed, then " if also else ""
+        return (f"{said}, and its re-run did not start ({why}){also}; next: {first}fix what "
+                f"stops the re-run, then `{retry} --yes`, {other}")  # fmt: skip
+    logs = "those jobs' logs and the logs of what also failed" if also else "those jobs' logs"
+    return f"{said}{also}; next: read {logs}, then `{retry} --yes`, {other}"
 
 
 def hold_state(hold: Hold, retry: str) -> str:
     """*hold*'s state (`hold_text`), from its event."""
     e = hold.event
     return hold_text(HoldText([(r.run, r.jobs) for r in e.runs], hold.attempts, e.cause or "",
-                              e.refused, e.entry is None), retry)  # fmt: skip
+                              e.refused, e.entry is None, e.excused), retry)  # fmt: skip
 
 
 def action_state(action: QueueAction, retry: str) -> str:
@@ -303,7 +314,8 @@ def action_state(action: QueueAction, retry: str) -> str:
     t = action.timeout
     runs = [(r.run, r.jobs) for r in t.runs] if t is not None else []
     return hold_text(HoldText(runs, action.attempts, action.cause, action.refused,
-                              not action.entries), retry)  # fmt: skip
+                              not action.entries, t.excused if t is not None else ()),
+                     retry)  # fmt: skip
 
 
 def release_hold_line(rep: Replay, base: str, retry: str) -> str:
@@ -391,7 +403,7 @@ def event_of(
         version=None if entry is not None else action.version,
         runs=[QueueTimeoutRun(run=r.run, attempt=r.attempt, jobs=list(r.jobs)) for r in t.runs],
         held=held, asked=asked, cause=cause, refused=refused if asked else (
-            action.refused if cause == "unstarted" else ""),
+            action.refused if cause == "unstarted" else ""), excused=list(t.excused),
     )  # fmt: skip
 
 

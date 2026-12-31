@@ -2050,7 +2050,9 @@ class QueueTimeoutEvent(_Strict):
     show runs from it. *held* is the infrastructure hold, for its *cause*: the retries are
     `spent`, or a re-run asked for was `unstarted` within `queue.check_wait_minutes` (*refused*
     as the forge answered); it stands until the operator's `fr triage queue retry` or (for an
-    entry) a new head. `fr.triage.wave_queue.replay` folds them. Needs judgements schema 22.
+    entry) a new head. *excused* are the failed checks the timeout excused as the cut-off jobs'
+    gates, as the forge named them (l-security-r2): a late ordinary job reads the same, so the
+    hold names them. `fr.triage.wave_queue.replay` folds them. Needs judgements schema 22.
     Written by the engine only."""
 
     kind: Literal["queue_timeout"]
@@ -2065,6 +2067,7 @@ class QueueTimeoutEvent(_Strict):
     asked: bool = False
     cause: Literal["spent", "unstarted"] | None = None
     refused: str = ""
+    excused: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _one_thing_said_whole(self) -> QueueTimeoutEvent:

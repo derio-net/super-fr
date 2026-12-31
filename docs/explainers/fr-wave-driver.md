@@ -457,8 +457,12 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     time limit, the combination has a *confirmed timeout*: no test failed and no job was
     cancelled for another reason. A failed required check counts as explained only when it is
     shown to sum up the cut-off jobs, as `ci-ok` does: it ran in their run and started after
-    every one of them had ended. A required ordinary job that really failed beside a timeout,
-    or a check whose start or end the forge does not give, keeps the recovery above. The
+    every one of them had ended. A required ordinary job that failed while they ran, or a check
+    whose start or end the forge does not give, keeps the recovery above. The checks cannot
+    tell an ordinary required job that only started after the cut-off jobs ended (it waited
+    for a runner, say) from such a gate, so one that then failed is excused too. That is why
+    every hold names the failed checks it excused beside the timed-out jobs ("also failed:
+    ci-ok") and says to read their logs as well. The
     driver then re-runs the failed jobs on the same commit,
     at most twice for one head of the pull request, so its CI runs three times. One re-run
     counts once, however many runs it starts again. It records each re-run in the queue's

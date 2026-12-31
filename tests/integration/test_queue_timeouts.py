@@ -98,6 +98,9 @@ class TimeoutForge(FakeForge):
                 c.update(status="in_progress", conclusion="", completed_at="")
             elif outcome == "mixed" and c["name"] == "test (5)":
                 c["conclusion"] = "failure"
+            elif outcome == "late-mixed" and c["name"] == "test (5)":  # queued for a runner
+                c.update(conclusion="failure", started_at="2026-12-30T11:09:50Z",
+                         completed_at="2026-12-30T11:09:58Z")  # fmt: skip
             going = outcome in ("running", "rerunning", "timedout-going")
             c["run_status"] = "in_progress" if going else "completed"
             out.append(c)
@@ -616,6 +619,33 @@ def test_a_required_job_failing_beside_a_timeout_is_handed_back_red(
     (eject,) = _ejected(d)
     assert "test (5)" in eject, eject
     assert d.w.main() == base
+
+
+def test_a_late_required_job_that_failed_is_named_wherever_the_hold_is_shown(
+    tmp_path: Path,
+) -> None:
+    """l-security-r2: `test (5)` is required and failed, but started only after the shard was
+    cut off, as an aggregator would: excused, so the PR is held; the hold names it beside the
+    timed-out shard (as it names `ci-ok`) on its event, its line, its state, its Need and its
+    queue comment."""
+    from fr.triage.queue_comment import entry_comments
+    from fr.triage.wave_queue import states
+
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.gates, f.script = ["ci-ok", "test (5)"], ["late-mixed"]
+    lines = [ln for p in _passes(d, 4) for ln in p]
+    hold = _timeouts(d)[-1]
+    assert hold.held and hold.excused == ["ci-ok", "test (5)"], lines
+    said = "also failed: ci-ok, test (5)"
+    assert any("queue-timeout-hold" in ln and said in ln for ln in lines), lines
+    _passes(d, 1)
+    assert said in states(d.snapshot())["b1"]
+    (need,) = _needs(d)
+    assert said in need
+    (comment,) = entry_comments(d.last_plan, d.records[-1], {"b1": 1})
+    assert said in comment.body
 
 
 # ---------------------------------------- a hold behind a landing that did not land (R13)

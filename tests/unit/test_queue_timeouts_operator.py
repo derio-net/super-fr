@@ -31,6 +31,26 @@ STATE = (f"infrastructure hold: run 7 timed out (test (3)) in 3 attempts; next: 
          f"logs, then `fr triage queue retry {REPO} --yes`, or push a new head")  # fmt: skip
 
 
+def test_a_hold_names_the_failed_checks_it_excused_cleaned_wherever_it_is_shown() -> None:
+    """l-security-r2: a failed required check that started after the cut-off jobs ended is
+    excused as their gate; nothing in the checks tells a late ordinary job from one, so the
+    hold names every check it excused beside the timed-out jobs, as the forge named them,
+    cleaned, with the advice to read their logs."""
+    held = {**HELD[5], "excused": ["ci-ok", "test (5)\x1b[31m\nhidden"]}
+    events = (*HELD[:5], held, HELD[6])
+    qs = _abc(*events)
+    plan = plan_queue(qs)
+    said = "also failed: ci-ok, test (5)"
+    advice = "read those jobs' logs and the logs of what also failed"
+    got = states(qs)["b"]
+    assert said in got and advice in got and "\x1b" not in got and "\nhidden" not in got
+    (need,) = [a for a in plan.actions if a.kind == "queue-need"]
+    assert said in need.detail and advice in need.detail
+    (comment,) = entry_comments(plan, _record(*events, wave=None), {"b": 101})
+    assert said in comment.body and "\x1b" not in comment.body
+    assert said in queue_line(plan, qs=qs)
+
+
 def test_a_held_entry_has_its_own_state_naming_run_jobs_attempts_and_next_action() -> None:
     qs = _abc(*HELD)
     got = states(qs)["b"]

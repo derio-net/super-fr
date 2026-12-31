@@ -537,7 +537,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     a combination whose CI is a confirmed timeout (`fr.triage.ci_timeout.judge`: every failure
     explained by the job time limit, GitHub's own annotation on every cancelled job, a failed
     gate excused only when its `started_at` is at or after every cut-off job's `completed_at`
-    in its run (`commit_checks` records carry both), asked before `ci_rerun`, whose
+    in its run (`commit_checks` records carry both; a late-starting ordinary required job reads
+    the same, so the event's `excused` names every failed check excused and the hold shows
+    them, `also failed: …`), asked before `ci_rerun`, whose
     cancelled-only rule for batch PRs is unchanged; a run still going with a recorded retry, or
     with a job concluded `timed_out`, is `going`: pending, nothing more read) is re-run on the
     same commit at most `queue_timeout.RETRIES` (2) retries (not run/attempt pairs) per
