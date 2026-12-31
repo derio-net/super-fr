@@ -26,7 +26,6 @@ def _hold() -> Hold:
         command="uv (pytest)",
         tool="pytest",
         directory="/work/a",
-        key="k",
         asked=8,
         least=3,
         granted=5,

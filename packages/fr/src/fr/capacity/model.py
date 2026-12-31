@@ -126,7 +126,6 @@ class Hold(_Frozen):
     command: str
     tool: str | None
     directory: str
-    key: str
     asked: Cpus
     least: Cpus
     granted: Cpus

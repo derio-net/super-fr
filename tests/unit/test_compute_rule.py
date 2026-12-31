@@ -16,7 +16,7 @@ from fr.capacity.compute import (
     parent_of,
 )
 from fr.capacity.compute_config import Budget
-from fr.capacity.model import ComputeAsk, ComputeLedger, Hold, Unread
+from fr.capacity.model import ComputeAsk, ComputeLedger, ComputeWaiter, Hold, Unread
 
 T0 = datetime(2026, 12, 31, 9, 0, tzinfo=UTC)
 CONFIG = Path("/cfg/fr/compute.yaml")
@@ -153,6 +153,16 @@ def test_a_least_above_what_a_command_can_ever_get_is_refused_at_once(
     assert host.ledger == ComputeLedger()
 
 
+def test_a_waiter_that_can_no_longer_be_granted_is_refused_and_leaves_the_queue() -> None:
+    host = Host()
+    host.ask(_ask(5))
+    waiter = _ask(5, lowerable=False)
+    assert host.ask(waiter).state == "wait"
+    host.limits = _limits(share=4)  # the operator lowered `per_command`
+    assert host.ask(waiter).state == "refused"
+    assert host.ledger.waiters == ()
+
+
 def test_a_lowerable_count_above_the_outer_grant_is_cut_to_it() -> None:
     got = Host().ask(_ask(8, outer_cpus=2, chain=("cpu-00000000000000ff",)))
     assert got.hold is not None and got.hold.granted == 2 and got.hold.parent is None
@@ -201,6 +211,12 @@ def test_a_gone_waiter_blocks_nobody_and_its_place_is_taken_back_once_within_10_
     host.ask(back)
     assert [w.id for w in host.ledger.waiters] == [back.id, other.id]
     assert host.ledger.waiters[0].since == T0 and host.ledger.left == ()
+    # still its own just before the 10 minutes are over
+    host.ledger = leave(host.ledger, {back.id}, host.now)
+    host.tick(minutes=9, seconds=59)
+    back = _ask(4, key="same")
+    host.ask(back)
+    assert host.ledger.waiters[0].id == back.id
     # once: leaving again and asking again after 11 minutes starts at the end
     host.ledger = leave(host.ledger, {back.id}, host.now)
     host.tick(minutes=11)
@@ -220,6 +236,24 @@ def test_low_memory_waits_only_while_another_hold_exists() -> None:
     assert waits.cause == "memory" and "10%" in waits.reason
     host.ledger = ComputeLedger()
     assert host.ask(_ask(2)).state == "granted"
+
+
+def test_low_memory_lets_only_the_oldest_waiter_start_once_no_hold_is_left() -> None:
+    host = Host(memory=0.1)
+    first = host.ask(_ask(2)).hold
+    assert first is not None
+    older = _ask(2)
+    assert host.ask(older).cause == "memory"
+    host.end(first.id)
+    host.tick(seconds=5)
+    assert host.ask(_ask(2)).cause == "memory"  # the older one starts, and then holds CPUs
+    assert host.ask(older).state == "granted"
+
+
+def test_an_unreadable_container_runtime_is_named_to_a_container_command_alone() -> None:
+    host = Host()
+    assert any("docker is not installed" in n for n in host.ask(_ask(2, container=True)).notes)
+    assert host.ask(_ask(2)).notes == ()
 
 
 def test_an_unreadable_memory_holds_nothing_back_and_is_named() -> None:
@@ -245,6 +279,42 @@ def test_a_nested_request_takes_from_its_outer_grant_and_never_grows_the_host_to
     assert inner.hold.granted == 1  # make's own 4 jobs fill the grant: 4 - 4 + 1
     top = [h for h in host.ledger.holds if h.parent is None]
     assert sum(h.granted for h in top) == 9
+
+
+def test_an_outer_command_whose_count_was_lowered_runs_as_many_workers_as_it_was_granted() -> None:
+    """l-tests-r3: `pytest -n 8` lowered to 5 leaves the CPU of the worker it runs in."""
+    host = Host()
+    outer = host.ask(_ask(8)).hold
+    assert outer is not None and (outer.granted, outer.jobs) == (5, 5)
+    inner = host.ask(_ask(1, lowerable=False, tool="make", chain=(outer.id,)))
+    assert inner.hold is not None and inner.hold.granted == 1, inner.reason
+
+
+def _queued(host: Host, *asks: ComputeAsk) -> list[object]:
+    """What holds each of *asks* back when they wait together, in this order; None: nothing."""
+    waiters = [
+        ComputeWaiter(**a.model_dump(), since=host.now + timedelta(seconds=n))
+        for n, a in enumerate(asks)
+    ]
+    ledger = host.ledger.model_copy(update={"waiters": tuple(waiters)})
+    return [cause for _, cause, _ in compute_queue(ledger, host.limits, host.memory)]
+
+
+def test_waiters_granted_together_inside_one_make_each_count_the_worker_they_run_in() -> None:
+    host = Host()
+    make = host.ask(_ask(4, tool="make", command="make", workers=None)).hold
+    assert make is not None
+    inner = [_ask(1, lowerable=False, chain=(make.id,)) for _ in range(5)]
+    assert _queued(host, *inner) == [None] * 4 + ["outer"]
+
+
+def test_a_waiter_behind_an_own_claim_sees_that_it_took_the_outer_workers() -> None:
+    host = Host()
+    outer = host.ask(_ask(5)).hold
+    assert outer is not None
+    own = _ask(2, chain=(outer.id,), own=True)
+    beside = _ask(3, lowerable=False, tool="make", chain=(outer.id,))
+    assert _queued(host, own, beside) == [None, None]  # 2 and 3 of the 5
 
 
 def test_inside_a_grant_a_lowerable_count_needs_one_and_waits_there_when_none_is_free() -> None:
@@ -316,6 +386,7 @@ def _check(host: Host, budget: int) -> None:
     commands inside one grant never hold more than it together."""
     ledger = host.ledger
     assert sum(h.granted for h in _outermost(host)) <= budget
+    assert all(h.jobs <= h.granted for h in ledger.holds)
     for parent in ledger.holds:
         children = [h for h in ledger.holds if h.parent == parent.id]
         assert sum(c.granted for c in children) <= parent.granted
@@ -479,6 +550,25 @@ def test_a_nested_container_command_counts_against_the_runtime() -> None:
     assert boxed is not None
     inside = host.ask(_ask(2, lowerable=False, container=True, chain=(boxed.id,)))
     assert inside.state == "granted", "inside a container command its runtime is counted once"
+
+
+@pytest.mark.parametrize("between", [False, True])
+def test_a_container_command_inside_another_is_counted_once_against_the_runtime(
+    between: bool,
+) -> None:
+    """l-tests-r6: also with a plain command between the two."""
+    host = Host(_limits(container=4))
+    outer = host.ask(_ask(2, lowerable=False, container=True, workers=1)).hold
+    assert outer is not None
+    chain = (outer.id,)
+    if between:
+        plain = host.ask(_ask(2, lowerable=False, workers=1, chain=chain)).hold
+        assert plain is not None
+        chain = (outer.id, plain.id)
+    inner = host.ask(_ask(2, lowerable=False, container=True, chain=chain))
+    assert inner.state == "granted", inner.reason
+    beside = host.ask(_ask(2, lowerable=False, container=True))  # 2 of the runtime's 4 are free
+    assert beside.state == "granted", beside.reason
 
 
 def test_min_max_cuts_max_to_the_share_and_keeps_min() -> None:

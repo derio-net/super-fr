@@ -98,19 +98,11 @@ def _own_taken(parent: Hold, children: Iterable[Hold]) -> bool:
     return _lends(parent) and any(c.own for c in children)
 
 
-def _allowance(parent: Hold, own_taken: bool, ask: ComputeAsk) -> int:
-    """The most ONE command inside *parent* gets, as *ask* sees it: its grant less the parent's
-    own workers but the one the inner command runs in; all of it once one claim took those
-    workers as its own."""
-    if own_taken or _own(ask, parent, own_taken):
-        return parent.granted
-    return parent.granted - (parent.jobs - 1)
-
-
 def _room(parent: Hold, own_taken: bool, ask: ComputeAsk, running: int) -> int:
     """What the commands inside *parent* may hold together once *ask* runs beside the
     *running* ones: each of the k occupies one of its J workers, so the grant less J plus k,
-    never more than the grant (R8)."""
+    never more than the grant, and all of it once one claim took those workers as its own
+    (R8). With none running it is the most ONE command inside *parent* gets."""
     if own_taken or _own(ask, parent, own_taken):
         return parent.granted
     return min(parent.granted, parent.granted - parent.jobs + running + 1)
@@ -151,7 +143,7 @@ def _bound(
     budget = limits.budget
     bounds = []
     if parent is not None:
-        cpus = _allowance(parent, own_taken, ask)
+        cpus = _room(parent, own_taken, ask, 0)
         jobs = "" if cpus == parent.granted else f" less its {parent.jobs - 1} other jobs"
         bounds.append(
             _Bound(
@@ -382,7 +374,6 @@ def decide_compute(
         command=ask.command,
         tool=ask.tool,
         directory=ask.directory,
-        key=ask.key,
         asked=ask.asked,
         least=least,
         granted=verdict,

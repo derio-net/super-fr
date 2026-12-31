@@ -36,7 +36,6 @@ def _hold(hold_id: str = ID, container: bool = False) -> Hold:
         command="make",
         tool="make",
         directory="/w",
-        key="k",
         asked=4,
         least=2,
         granted=4,
@@ -85,6 +84,14 @@ def test_a_link_at_the_lock_path_is_unknown_and_left_as_it_is(tmp_path: Path) ->
     got = lock_state(path)
     assert isinstance(got, Unread) and str(path) in got.reason
     assert path.is_symlink() and target.read_text() == "keep"
+
+
+def test_a_checked_lock_file_keeps_its_mode(tmp_path: Path) -> None:
+    path = tmp_path / f"{ID}.lock"
+    path.touch()
+    path.chmod(0o644)
+    assert lock_state(path) == "free"
+    assert path.stat().st_mode & 0o777 == 0o644
 
 
 def test_another_users_file_is_unknown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -224,6 +231,15 @@ def test_the_linux_reader_over_a_proc_tree(tmp_path: Path) -> None:
     assert got[10] == ("cpu-00000000000000ff", ID) and got[12] == (f"{ID}0",)
     assert 11 not in got
     assert judge(_hold(), "free", (got, got), ()).pids == (10,)
+
+
+def test_the_linux_reader_leaves_other_users_processes_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proc = tmp_path / "proc"
+    _environ(proc, 10, f"FR_COMPUTE_HOLD={ID}")
+    monkeypatch.setattr(os, "geteuid", lambda: os.getuid() + 1)
+    assert isinstance(read_linux(proc), Unread)
 
 
 def test_a_proc_tree_that_cannot_be_listed_is_unread(tmp_path: Path) -> None:

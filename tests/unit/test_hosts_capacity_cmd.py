@@ -400,7 +400,6 @@ class Cpus:
                 "command": command,
                 "tool": "pytest",
                 "directory": "/work/a",
-                "key": item_id,
                 "asked": granted + 3,
                 "least": 1,
                 "granted": granted,
