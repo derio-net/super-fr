@@ -138,6 +138,23 @@ assert.ok(!load("#batch-x").A.reloaded);
 
 
 @needs_node
+def test_the_browser_restores_no_position_and_a_reload_restores_the_one_left() -> None:
+    _node("""
+let p = load("");
+assert.strictEqual(p.history.scrollRestoration, "manual", "Back and Forward move nothing");
+p.A.write({ inspect: ["k#1"] }, "push");
+p.window.scrollY = 300;
+p.hide();
+const left = p.history.state;
+same(left, { fr: 1, y: 300, opened: 1 }, "the position is kept with the entry and its mark");
+p = load("#inspect=k%231", { navigation: "reload", state: left });
+assert.strictEqual(p.window.scrollY, 300, "a reload restores it");
+p = load("#inspect=k%231", { state: left });
+assert.strictEqual(p.window.scrollY, 0, "another visit does not");
+""")
+
+
+@needs_node
 def test_closing_goes_back_only_from_the_entry_the_open_pushed() -> None:
     _node("""
 let p = load("");

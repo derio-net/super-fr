@@ -81,7 +81,7 @@ class El {
   get firstElementChild() { return this.children[0] || null; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
   fire(t, e) { (this.on[t] || []).forEach((f) => f(e)); return e; }
-  focus() { focused = this; }
+  focus(opts) { focused = this; this.focusScrolls = !(opts && opts.preventScroll); }
   click() { return this.page.click(this); }
   scrollIntoView() { this.scrolled = true; }
   setPointerCapture() {}
@@ -224,6 +224,7 @@ function openPage(body, script, opts) {
     },
     resize: (width) => { window.innerWidth = width; fire(won, "resize"); },
     ready: () => fire(on, "DOMContentLoaded"),
+    hide: () => fire(won, "pagehide"),
   };
   html.all().forEach((e) => { e.page = page; });
   const navigation = opts.navigation || "navigate";

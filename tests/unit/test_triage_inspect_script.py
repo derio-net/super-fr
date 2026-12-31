@@ -289,6 +289,7 @@ assert.ok(focused === p.panel().querySelector("div.insp-body"), "focus moves in 
 p.button("insp-back").click();
 assert.ok(!p.open() && !p.main.hasAttribute("inert"));
 assert.ok(p.window.scrollY === at && focused === k3, "Back returns to the same place");
+assert.ok(!k3.focusScrolls, "and the focus it returns to the item scrolls nothing");
 """)
 
 

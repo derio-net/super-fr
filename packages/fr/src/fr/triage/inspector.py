@@ -5,11 +5,14 @@ Constants only: this module imports nothing from the renderers, so the shell imp
 - **`ADDRESS_SCRIPT`** is the first script of every page and the one reader and writer of the
   part of the address after `#`: `#[anchor][&]name=value&name=value`, names and values
   percent-encoded, a list comma-separated. It marks every history entry it has seen
-  (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry: it
-  is marked, the current state is added after its anchor, and `fr:anchor` announces the
+  (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry:
+  it is marked, the current state is added after its anchor, and `fr:anchor` announces the
   anchor), Back and Forward (a marked entry: only the inspected issue is taken from it, and
   `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
   the anchor once the page's scripts ran, never on a reload or a step through the history.
+  The browser restores no scroll position on a step through the history, which would move the
+  page when the inspector closes by going back; a reload restores the position its entry
+  was left at, kept in the entry's state.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
   place keeping; the keys and the key list.
@@ -69,9 +72,19 @@ var frAddress = (function () {
   var reloaded = how === "reload" || how === "back_forward";
   var cur = parse(location.hash);
   var seen = location.href;
-  if (!marked(history.state)) {
+  var entry = history.state;
+  if (!marked(entry)) {
     try { history.replaceState({ fr: 1 }, "", location.href); } catch (e) { /* none */ }
   }
+  // A step through the history moves nothing (R8): the browser restores no position, and a
+  // reload restores the one this entry was left at.
+  history.scrollRestoration = "manual";
+  window.addEventListener("pagehide", function () {
+    var state = marked(history.state) ? history.state : { fr: 1 };
+    var left = { fr: 1, y: window.scrollY };
+    if (state.opened === 1) { left.opened = 1; }
+    try { history.replaceState(left, "", location.href); } catch (e) { /* none */ }
+  });
   function put(state, push) {
     var url = base() + format(cur.anchor, cur.pairs);
     try {
@@ -113,6 +126,7 @@ var frAddress = (function () {
     }
   });
   document.addEventListener("DOMContentLoaded", function () {
+    if (reloaded && marked(entry) && typeof entry.y === "number") { window.scrollTo(0, entry.y); }
     if (!reloaded && cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
   });
   return {
@@ -373,9 +387,10 @@ INSPECT_SCRIPT = """
     full.setAttribute("aria-pressed", "false");
     body.classList.remove("inspect-full");
     if (write) { A.write({ inspect: null }, "close"); }
-    if (item && (focus || write)) { target(item).focus(); }
+    // The item is where it was: focusing it must not scroll it below the sticky bars.
+    if (item && (focus || write)) { target(item).focus({ preventScroll: true }); }
   }
-  function into() { inner.focus(); }
+  function into() { inner.focus({ preventScroll: true }); }
 
   // Revealing an issue an address names (R8, R9): the sections around it open for this visit,
   // on History the wave's row through its button, and a card so opened is marked, so the
