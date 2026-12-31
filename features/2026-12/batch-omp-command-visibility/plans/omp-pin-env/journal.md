@@ -131,3 +131,140 @@ Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e49
 ### p1-r9 · finding [open] (reviewer: in scope) · A backgrounded naming call collected with omp's wait tool never counts as ended, so the prefix stays for the rest of the session (phase 1)
 
 Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
+
+<!-- fr:journal kind=review scope=plan id=review-p1-final created=2026-12-31T21:17:01+00:00 phase=1 -->
+### review-p1-final · review · independent review of the final design, with two fix checks (phase 1)
+
+Reviewers: PhaseOneReviewer and PhaseOneReviewerB (first design, p1-r1 to p1-r11), PhaseOneReviewerC (final design, p1-r12 to p1-r16). Fix checks: FixCheckerOne (p1-r13, p1-r14, p1-r15 fixed), FixCheckerTwo (p1-r12 fixed; raised p1-r17).
+
+<!-- fr:journal kind=decision scope=plan id=design-prefix created=2026-12-31T21:17:01+00:00 phase=1 -->
+### design-prefix · decision · The pin moved from omp's environment plus tracking to omp's own command prefix (phase 1)
+
+Two reviews found ten gaps in tracking what may have changed omp's kept shell. PI_SHELL_PREFIX is a documented omp variable that omp applies when it runs a command, below approval, so each run sets the pin afresh and no state is kept. The spec was rewritten for it and reviewed by PhaseOneReviewerC with the code. The answer to design question 1 (visible prefix on the call after a naming command) is not needed any more: no prefix is visible and the pin returns with every command.
+
+<!-- fr:journal kind=decision scope=plan id=review-round-provenance created=2026-12-31T21:17:01+00:00 phase=1 -->
+### review-round-provenance · decision · The extra review round was granted by an orchestrator under the operator's delegation (phase 1)
+
+Request review-rounds-feat-batch-omp-command-visibility-1543ca1ba064, answer "One more round". Orchestrator agent 9165 stated that it selected this option, not a person typing, under the operator's delegation to decide such review-limit questions (its session 01a284a2-1579-7650-952d-a69d7cd8c7b6, user message #1609; read and confirmed). It stated that it did not answer the two design questions of the brainstorm; those are recorded as received through this session's form.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-31T21:17:01+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · LONE_CD accepts command substitution, so `!cd $(fr …)` runs fr without the pin, though omp does not treat it as a lone cd (phase 1)
+
+LONE_CD accepts command substitution, so `!cd $(fr …)` runs fr without the pin, though omp does not treat it as a lone cd
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2026-12-31T21:17:01+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · The prefix lifted for a lone cd stays off until the next holds(), so a model call already judged and waiting on its card runs with no pin and no prefix (phase 1)
+
+The prefix lifted for a lone cd stays off until the next holds(), so a model call already judged and waiting on its card runs with no pin and no prefix
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2026-12-31T21:17:01+00:00 phase=1 state=open review_scope=in -->
+### p1-r14 · finding [open] (reviewer: in scope) · docs/omp.md, parity.yaml and the spec say eval cells carry no pin, but an eval cell's sh() commands now do (phase 1)
+
+docs/omp.md, parity.yaml and the spec say eval cells carry no pin, but an eval cell's sh() commands now do
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2026-12-31T21:17:01+00:00 phase=1 state=open review_scope=in -->
+### p1-r15 · finding [open] (reviewer: in scope) · The scenario's "nothing still running" check and its cleanup cannot see the omp worker daemon it leaves behind (phase 1)
+
+The scenario's "nothing still running" check and its cleanup cannot see the omp worker daemon it leaves behind
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16 created=2026-12-31T21:17:01+00:00 phase=1 state=open review_scope=out same-as=p1-r11 -->
+### p1-r16 · finding [open] (reviewer: out of scope) (same as p1-r11) · operator_fr_fingerprint still reads the identity string in FR_HARNESS_FR as a path, so a changed operator fr goes unnoticed (same as p1-r11) (phase 1)
+
+operator_fr_fingerprint still reads the identity string in FR_HARNESS_FR as a path, so a changed operator fr goes unnoticed (same as p1-r11)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17 created=2026-12-31T21:17:01+00:00 phase=1 state=open review_scope=in -->
+### p1-r17 · finding [open] (reviewer: in scope) · LONE_CD accepts a backslash inside single quotes, so under a fish login shell `!cd '\''(fr x)\'` runs fr without the pin (phase 1)
+
+LONE_CD accepts a backslash inside single quotes, so under a fish login shell `!cd '\''(fr x)\'` runs fr without the pin
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: A naming call that timed out or ran as a service, or any with omp's shell visualization off, never counts as ended, so the prefix stays for the rest of the session (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: The direnv walk uses the path as written while omp uses the real path, so an .envrc above a symlink's target replaces the pin with no prefix (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: LEADING_CD misses escaped or mixed-quoted cd targets that omp reads, so an .envrc there replaces the pin with no prefix (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: A prefixed call with a shell syntax error never runs the export but clears the re-pin mark, so every later call is unprefixed and unpinned (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: A call judged unchanged that waits on its approval card runs without pin or prefix when a naming call of the same turn runs first (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: /reload drops the re-pin marks and the remembered absolute fr path while omp keeps the shell, so a lost pin is never restored and fr's children start another fr (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: leadingCd skips omp's path normalisation (file://, leading ":" or "@", Unicode spaces), so an .envrc there replaces the pin with no prefix (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: A backgrounded naming call collected with omp's wait tool never counts as ended, so the prefix stays for the rest of the session (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: Spec R4 and "The mark" still say a backgrounded or status-less naming call stays open for the session, which the code and docs no longer do (phase 1)
+
+The code that this finding is about no longer exists: the pin is in omp's PI_SHELL_PREFIX, which omp adds to every run. Confirmed fixed by PhaseOneReviewerC.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: LONE_CD accepts command substitution, so `!cd $(fr …)` runs fr without the pin, though omp does not treat it as a lone cd (phase 1)
+
+The pattern takes only plain, escaped and simply quoted words. FixCheckerTwo: fixed (6,000 fuzzed commands, bash and zsh).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: The prefix lifted for a lone cd stays off until the next holds(), so a model call already judged and waiting on its card runs with no pin and no prefix (phase 1)
+
+The lift lasts for one read of the prefix. FixCheckerOne reproduced the race before and not after.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r14 -->
+### p1-r14-resolved · finding [fixed] · resolves p1-r14: docs/omp.md, parity.yaml and the spec say eval cells carry no pin, but an eval cell's sh() commands now do (phase 1)
+
+docs/omp.md, parity.yaml and the spec text tell the cell's process from its sh() commands. FixCheckerOne: fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=fixed resolves=p1-r15 -->
+### p1-r15-resolved · finding [fixed] · resolves p1-r15: The scenario's "nothing still running" check and its cleanup cannot see the omp worker daemon it leaves behind (phase 1)
+
+The check and the cleanup find the daemon by its open files. FixCheckerOne: fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=open resolves=p1-r4 out_of_scope=true -->
+### p1-r4-resolved · finding [out-of-scope] · resolves p1-r4: operator_fr_fingerprint reads the identity string in FR_HARNESS_FR as a path, so a walk in a pinned shell cannot notice that the operator's fr changed (phase 1)
+
+Not caused by this change: walk.py is untouched, and the old command prefix exported the same identity string.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=open resolves=p1-r11 out_of_scope=true -->
+### p1-r11-resolved · finding [out-of-scope] · resolves p1-r11: operator_fr_fingerprint still reads the identity string in FR_HARNESS_FR as a path, so a walk in a pinned shell cannot notice a changed operator fr (same as p1-r4) (phase 1)
+
+Not caused by this change: walk.py is untouched, and the old command prefix exported the same identity string.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved created=2026-12-31T21:17:01+00:00 phase=1 state=open resolves=p1-r16 out_of_scope=true -->
+### p1-r16-resolved · finding [out-of-scope] · resolves p1-r16: operator_fr_fingerprint still reads the identity string in FR_HARNESS_FR as a path, so a changed operator fr goes unnoticed (same as p1-r11) (phase 1)
+
+Not caused by this change: walk.py is untouched, and the old command prefix exported the same identity string.
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-omp-command-visibility-1543ca1ba064 created=2026-12-31T21:17:04+00:00 phase=1 decided_by=operator -->
+### review-rounds-feat-batch-omp-command-visibility-1543ca1ba064 · decision · the operator marks 1 open finding(s) as follow-ups (phase 1)
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- p1-r17
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17-resolved created=2026-12-31T21:17:04+00:00 phase=1 state=open resolves=p1-r17 out_of_scope=true answered_by=operator -->
+### p1-r17-resolved · finding [out-of-scope] · resolves p1-r17: LONE_CD accepts a backslash inside single quotes, so under a fish login shell `!cd '\''(fr x)\'` runs fr without the pin (phase 1)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-omp-command-visibility-1543ca1ba064.

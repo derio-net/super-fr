@@ -3,7 +3,7 @@ run: 2026-12-batch-omp-command-visibility
 workflow: fr-goal-light@2
 branch: feat/batch-omp-command-visibility
 started: '2026-12-31T17:56:58+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -304,8 +304,8 @@ steps:
           returned: '2026-12-31T19:01:31+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-31T20:17:49+00:00'
+    state: done
+    at: '2026-12-31T21:17:40+00:00'
     members:
     - implement-phase
     - review-phase
@@ -375,7 +375,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T19:41:49+00:00'
           ticket:
@@ -542,7 +542,7 @@ steps:
             code_tree: 6545ebf990a3864c8f26b593e44ccad3f73c5c96b39efd3c1a0615d198e21f5c
             changes: []
             predecessor: cc7ef48a6e7689ed58b4c50b6321198d32ef6c61c0f207ba61d170747635a31a
-            revision: c69be72f66e5e0aac1ce9019bb4a93313262559636a182631a9a15a5254527c4
+            revision: 982514da683b58bc18e74b7d95e57b727fab0335425c71203109b84c29e900aa
             transitions:
             - predecessor: 892b9829b5e66b16407f59ba09ffcf8924ea8496ad5dd3c4d21587111c654468
               event: claim
@@ -575,10 +575,29 @@ steps:
                 session: cc40bb56-28de-4702-935f-8a35411cadb2
                 request: review-rounds-feat-batch-omp-command-visibility-1543ca1ba064
                 allowed: One more round
+            - predecessor: c69be72f66e5e0aac1ce9019bb4a93313262559636a182631a9a15a5254527c4
+              event: fix-checked
+              results:
+                round: '4'
+                checker: FixCheckerTwo
+                answers: p1-r12=fixed
+                raised: p1-r17:in
+            receipt: 9c283886bfa6b1873ed71ba19bef5fc70bd8e62214a6c2a992b324b8401c08d4
+            results:
+              journal:plan: d7ac0d3617661b5baba7314ba8e813e4327618c047999581eaf9ed30b24a91f8
             journaled: 20
           agent: PhaseOneReviewerC
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: cc40bb56-28de-4702-935f-8a35411cadb2
+          returned: '2026-12-31T21:17:39+00:00'
+          outcome: done
+        evidence:
+          review: review-p1-final
+          reviewer: PhaseOneReviewerC
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r10,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17
+          fix_checks: 3:FixCheckerOne:c4e014cbbad2..a974087e3528;4:FixCheckerTwo:a974087e3528..feec81e55eef
   journal-check:
     state: pending
   lens-review:
