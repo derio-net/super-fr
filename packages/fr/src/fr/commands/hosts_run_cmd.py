@@ -6,19 +6,23 @@ it was granted and why, and then `exec`s the command: the same process, standard
 signals and directory, and the command's own exit status. The lock of its reservation is the one
 descriptor the command inherits, so the reservation lasts until nothing of the command is left.
 Only with `--container` does fr stay as the parent: the command's processes in a container carry
-neither the lock nor the id, so fr frees the CPUs when it returns.
+neither the lock nor the id, so fr frees the CPUs when it returns. Until the command has
+started, every way out frees them: an error, a signal, a stderr that is closed.
 
-Exit codes before the command runs: 2 a wrong request, a refused one or a ledger that cannot be
-used; 75 a wait that ran out; 127 a command that cannot be found, 126 one that cannot be run.
+Exit codes before the command runs: 2 a wrong request, a refused one or a file that cannot be
+used; 75 a wait that ran out; 127 a command that cannot be found, 126 one that cannot be run;
+130 a Ctrl-C.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import signal
+import subprocess
 import sys
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import typer
 
@@ -26,11 +30,13 @@ from fr.capacity.host_compute import (
     WAITED_OUT,
     Grant,
     HostCompute,
+    Killed,
     NotGranted,
     ask_for,
     host_compute,
     take,
     wait_seconds,
+    working_directory,
 )
 from fr.capacity.model import CapacityError, ComputeAsk
 from fr.capacity.parallel import asked, fit
@@ -39,16 +45,22 @@ NOT_FOUND = 127
 CANNOT_RUN = 126
 FORWARDED = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
-compute = host_compute
-"""The host's CPU ledger; a test builds its own."""
-
 
 def _say(line: str) -> None:
     typer.echo(f"fr hosts run: {' '.join(line.split())}", err=True)
 
 
+def _say_last(line: str) -> None:
+    """`_say` where the exit status is settled: a stderr that is closed cannot change it, also
+    not when Python flushes it at the end."""
+    try:
+        _say(line)
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
+
+
 def _stop(line: str, code: int) -> NoReturn:
-    _say(line)
+    _say_last(line)
     raise typer.Exit(code)
 
 
@@ -80,39 +92,25 @@ def _found(argv: list[str], env: dict[str, str]) -> str:
 
 def _ask(argv: list[str], env: dict[str, str], cpus: str | None, container: bool) -> ComputeAsk:
     said = asked(argv, env, os.cpu_count())
-    count, lowerable, least = said.count, said.lowerable, None
-    if cpus is not None:
-        count, least = _cpus(cpus)
-        lowerable = said.lowerable or least is not None
+    count, least = (said.count, None) if cpus is None else _cpus(cpus)
     return ask_for(
         argv,
         env,
-        os.getcwd(),
+        working_directory(),
         command=said.command,
         tool=said.tool,
         asked=count,
         least=least,
-        lowerable=lowerable,
+        lowerable=said.lowerable,
         workers=said.workers,
         container=container,
     )
 
 
-def _exec(
-    cap: HostCompute, grant: Grant, path: str, argv: list[str], env: dict[str, str]
-) -> NoReturn:
-    """Become the command: its lock is the one descriptor it inherits."""
-    sys.stdout.flush()
-    sys.stderr.flush()
-    for name in ("SIGPIPE", "SIGXFSZ"):  # Python ignores both, and the command would inherit it
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), signal.SIG_DFL)
-    try:
-        os.execve(path, argv, env)
-    except OSError as exc:
-        cap.returned(grant)
-        code = NOT_FOUND if isinstance(exc, FileNotFoundError) else CANNOT_RUN
-        _stop(f"{argv[0]}: {exc.strerror}", code)
+def _cannot_start(argv: list[str], exc: OSError) -> NoReturn:
+    """The exit of a command that the system refused to start, as a shell's."""
+    code = NOT_FOUND if isinstance(exc, FileNotFoundError) else CANNOT_RUN
+    _stop(f"{argv[0]}: {exc.strerror}", code)
 
 
 def _foreground() -> bool:
@@ -132,51 +130,111 @@ def _foreground() -> bool:
         os.close(fd)
 
 
-def _contained(
-    cap: HostCompute, grant: Grant, path: str, argv: list[str], env: dict[str, str]
-) -> NoReturn:
-    """Run the command as a child, pass it SIGINT, SIGTERM and SIGHUP, and free its CPUs when
-    it returns; exit with its status, 128 plus the number for a signal. The handlers are set
-    before the child starts, and a signal that lands meanwhile is passed on once it runs. A
-    Ctrl-C from the terminal fr is in the foreground of reaches the command without fr."""
-    import subprocess
+class _Signals:
+    """What SIGINT, SIGTERM and SIGHUP do to fr while it is there (one that fr was started to
+    ignore stays ignored: nohup, a background job). Before the command starts they raise, so
+    that the claim is given up; while a `--container` command starts they are kept, and once it
+    runs they are passed on to it. A Ctrl-C from the terminal fr is in the foreground of reaches
+    the command without fr."""
 
-    child: subprocess.Popen[bytes] | None = None
-    pending: list[int] = []
+    def __init__(self) -> None:
+        self.child: subprocess.Popen[bytes] | None = None
+        self.keep = False
+        self._kept: list[int] = []
+        self._before: dict[int, Any] = {}
 
-    def forward(number: int, _frame: object) -> None:
+    def __enter__(self) -> _Signals:
+        for number in FORWARDED:
+            before = signal.getsignal(number)
+            if before != signal.SIG_IGN:
+                self._before[number] = before
+                signal.signal(number, self._on)
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        for number, before in self._before.items():
+            signal.signal(number, before)
+
+    def _on(self, number: int, _frame: object) -> None:
+        if self.child is None and not self.keep:
+            raise KeyboardInterrupt if number == signal.SIGINT else Killed(number)
         if number == signal.SIGINT and _foreground():  # asked now: `fg` may have moved it
             return
-        if child is None:
-            pending.append(number)
+        if self.child is None:
+            self._kept.append(number)
         else:
+            self._pass_on(self.child, number)
+
+    @staticmethod
+    def _pass_on(child: subprocess.Popen[bytes], number: int) -> None:
+        with contextlib.suppress(OSError):  # one that runs as another user (sudo) may refuse it
             child.send_signal(number)
 
-    for number in FORWARDED:
-        if signal.getsignal(number) != signal.SIG_IGN:  # nohup, a background job: stays ignored
-            signal.signal(number, forward)
-    try:
-        child = subprocess.Popen([path, *argv[1:]], env=env, pass_fds=(grant.fd,))
-    except OSError as exc:
-        _free(cap, grant)
-        _stop(
-            f"{argv[0]}: {exc.strerror}",
-            NOT_FOUND if isinstance(exc, FileNotFoundError) else CANNOT_RUN,
-        )
-    for waiting in pending:
-        child.send_signal(waiting)
-    status = child.wait()
-    _free(cap, grant)
-    raise typer.Exit(status if status >= 0 else 128 - status)
+    def start(self, path: str, argv: list[str], env: dict[str, str], lock: int) -> None:
+        """Run the command as the child, which inherits *lock*."""
+        self.keep = True
+        try:
+            self.child = subprocess.Popen([path, *argv[1:]], env=env, pass_fds=(lock,))
+        except OSError as exc:
+            _cannot_start(argv, exc)
+        for number in self._kept:
+            self._pass_on(self.child, number)
+
+    def become(self, path: str, argv: list[str], env: dict[str, str]) -> NoReturn:
+        """Become the command, with these signals at their defaults: SIGPIPE and SIGXFSZ, which
+        Python ignores and the command would inherit so, and those fr handles, since one that
+        came just before the `exec` would be lost."""
+        for stream in (sys.stdout, sys.stderr):
+            if stream is not None:
+                stream.flush()
+        python_ignores = [getattr(signal, n) for n in ("SIGPIPE", "SIGXFSZ") if hasattr(signal, n)]
+        before = {n: signal.signal(n, signal.SIG_DFL) for n in (*python_ignores, *self._before)}
+        try:
+            os.execve(path, argv, env)
+        except OSError as exc:
+            for number, had in before.items():
+                signal.signal(number, had)
+            _cannot_start(argv, exc)
 
 
 def _free(cap: HostCompute, grant: Grant) -> None:
-    """Free the CPUs of a returned container command; a ledger fr cannot use is said, and the
-    command's own status stays fr's."""
+    """Free the CPUs of a command that returned or never started; a ledger fr cannot use is
+    said, and changes no exit status."""
     try:
         cap.returned(grant)
-    except CapacityError as exc:
-        _say(f"its CPUs could not be freed: {exc}; `fr hosts capacity` shows the reservation")
+    except (CapacityError, OSError) as exc:
+        _say_last(f"its CPUs could not be freed: {exc}; `fr hosts capacity` shows the reservation")
+
+
+def _run(
+    signals: _Signals, argv: list[str], cpus: str | None, wait: float | None, container: bool
+) -> int:
+    """Ask, wait and run *argv*; the status of a `--container` command, 128 plus the number for
+    a signal. Any other command replaces this process."""
+    env = dict(os.environ)
+    grant: Grant | None = None
+    cap = host_compute()
+    try:
+        seconds = wait_seconds(wait, env)
+        ask = _ask(argv, env, cpus, container)
+        path = _found(argv, env)
+        grant, granted = take(cap, ask, seconds, _say)
+        fitted = fit(argv, env, grant.hold.granted)
+        lowered = f"; lowered: {', '.join(fitted.lowered)}" if fitted.lowered else ""
+        _say(f"{granted}{lowered}")
+        run_env = {**fitted.env, **grant.env}
+        if not container:
+            signals.become(path, fitted.argv, run_env)
+        signals.start(path, fitted.argv, run_env, grant.fd)
+    except BaseException:
+        if grant is not None:  # nothing was started on it
+            signals.keep = True
+            _free(cap, grant)
+        raise
+    assert signals.child is not None
+    status = signals.child.wait()
+    _free(cap, grant)
+    return status if status >= 0 else 128 - status
 
 
 def run_cmd(
@@ -211,26 +269,22 @@ def run_cmd(
     `fr hosts run [--cpus N|MIN-MAX] [--wait SECONDS] [--container] -- CMD ...`. A worker
     count on the line (pytest -n, make -j, ninja, cargo) is fitted to the grant; `{cpus}` in
     an argument becomes it. Works with or without a reserved session."""
-    argv = list(command or [])
-    if not argv:
+    if not command:
         _stop("no command: `fr hosts run [options] -- CMD ...`", 2)
-    env = dict(os.environ)
     try:
-        seconds = wait_seconds(wait, env)
-        if seconds < 0:
-            _stop(f"--wait {wait:g} is below 0", 2)
-        ask = _ask(argv, env, cpus, container)
-        path = _found(argv, env)
-        cap = compute()
-        grant, granted = take(cap, ask, seconds, _say)
+        with _Signals() as signals:
+            status = _run(signals, list(command), cpus, wait, container)
     except CapacityError as exc:
         _stop(str(exc), 2)
     except NotGranted as exc:
         _stop(str(exc), WAITED_OUT if exc.waited_out else 2)
-    fitted = fit(argv, env, grant.hold.granted)
-    lowered = f"; lowered: {', '.join(fitted.lowered)}" if fitted.lowered else ""
-    _say(f"{granted}{lowered}")
-    run_env = {**fitted.env, **grant.env}
-    if container:
-        _contained(cap, grant, path, fitted.argv, run_env)
-    _exec(cap, grant, path, fitted.argv, run_env)
+    except OSError as exc:  # fr's own stderr is closed: nobody would know what it waits for
+        _stop(f"nothing ran: {exc}", 2)
+    except KeyboardInterrupt:
+        _stop("interrupted before the command started; nothing ran", 128 + signal.SIGINT)
+    except Killed as exc:
+        name = signal.Signals(exc.number).name
+        _say_last(f"ended by {name} before the command started; nothing ran")
+        os.kill(os.getpid(), exc.number)  # its own action again, so the caller sees the signal
+        raise typer.Exit(128 + exc.number) from None
+    raise typer.Exit(status)

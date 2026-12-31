@@ -7,22 +7,24 @@ could never run inside the test's own. The ledger and `compute.yaml` are the tes
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import select
 import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from fr.capacity.alive import read_processes
+from fr.capacity.alive import lock_state, read_processes
 from fr.capacity.compute_config import Budget
 from fr.capacity.host_compute import FileHostCompute
 from fr.capacity.ledger import ledger_dir
 from fr.capacity.model import ComputeAsk, Unread
+from fr.commands.hosts_run_cmd import FORWARDED
 
 PY = sys.executable
 
@@ -72,11 +74,42 @@ def _until(condition: Callable[[], bool], what: str, seconds: float = 30.0) -> N
         time.sleep(0.05)
 
 
-def _holds() -> list[str]:
-    import json
-
+def _ledger() -> dict:  # type: ignore[type-arg]
     path = ledger_dir() / "compute.json"
-    return [h["id"] for h in json.loads(path.read_text())["holds"]] if path.exists() else []
+    return json.loads(path.read_text()) if path.exists() else {"holds": [], "waiters": []}
+
+
+def _holds() -> list[str]:
+    return [h["id"] for h in _ledger()["holds"]]
+
+
+_PATCHED = """
+import os, signal, subprocess, sys
+from fr.capacity.ledger import ledger_dir
+from fr.cli import app
+from fr.commands import hosts_run_cmd as cmd
+
+signal.signal(signal.SIGINT, signal.default_int_handler)  # a test run in the background ignores it
+{patch}
+app(["hosts", "run", *sys.argv[1:]])
+"""
+_AFTER_THE_GRANT = """
+real = cmd.fit
+
+def after_the_grant(*args):
+    {act}
+    return real(*args)
+
+cmd.fit = after_the_grant
+"""
+
+
+def _run_patched(env: dict[str, str], patch: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """`fr hosts run` in a child of its own whose module *patch* changed first."""
+    code = _PATCHED.format(patch=patch)
+    return subprocess.run(
+        [PY, "-c", code, *args], env=env, capture_output=True, text=True, timeout=60
+    )
 
 
 # -- it becomes the command ---------------------------------------------------------------------
@@ -147,7 +180,7 @@ def test_the_command_carries_the_id_and_holds_the_lock_while_it_runs(env: dict[s
         assert proc.stdout is not None
         hold = proc.stdout.readline().strip()
         assert hold in _holds()
-        assert (ledger_dir() / "compute" / f"{hold}.lock").exists()
+        assert lock_state(ledger_dir() / "compute" / f"{hold}.lock") == "held"
     finally:
         proc.kill()
         proc.wait(30)
@@ -177,6 +210,8 @@ def test_a_command_not_found_is_127_and_one_not_executable_126(
         ("--cpus", "x", "--", "touch", "ran"),
         ("--cpus", "6", "--", "touch", "ran"),  # refused: above the share, and it cannot be lowered
         ("--wait", "-1", "--", "touch", "ran"),
+        ("--wait", "nan", "--", "touch", "ran"),
+        ("--wait", "inf", "--", "touch", "ran"),
     ],
 )
 def test_a_wrong_request_exits_2_having_run_nothing(
@@ -233,6 +268,138 @@ def test_fr_compute_wait_bounds_the_wait(env: dict[str, str]) -> None:
         os.close(fd)
 
 
+def _waiting(env: dict[str, str]) -> subprocess.Popen[str]:
+    """An `fr hosts run` that waits behind the 5 CPUs of a keeper."""
+    proc = subprocess.Popen(
+        _fr("--cpus", "5", "--", "touch", "ran"),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),  # noqa: PLW1509
+    )
+    assert proc.stderr is not None and "waiting: " in proc.stderr.readline()
+    return proc
+
+
+def test_ctrl_c_while_it_waits_says_that_nothing_ran_and_exits_130(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """l-docs-accuracy-r9: 130 alone would read as the command's own."""
+    _, fd = _keeper(5)
+    proc = _waiting(env)
+    try:
+        proc.send_signal(signal.SIGINT)
+        _, err = proc.communicate(timeout=60)
+    finally:
+        os.close(fd)
+    assert proc.returncode == 130 and "nothing ran" in err and "Traceback" not in err, err
+    assert not (tmp_path / "ran").exists()
+    assert _ledger()["waiters"] == [] and _ledger()["left"] == []
+
+
+def test_a_waiter_that_is_ended_dies_of_the_signal_and_keeps_its_place(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    _, fd = _keeper(5)
+    proc = _waiting(env)
+    try:
+        proc.send_signal(signal.SIGTERM)
+        _, err = proc.communicate(timeout=60)
+    finally:
+        os.close(fd)
+    assert proc.returncode == -signal.SIGTERM and "nothing ran" in err, err
+    assert not (tmp_path / "ran").exists()
+    assert _ledger()["waiters"] == [] and len(_ledger()["left"]) == 1
+
+
+# -- what is given up after the grant (l-errors-r2, l-errors-r6) ----------------------------------
+
+BOTH = pytest.mark.parametrize("form", [(), ("--container",)], ids=["exec", "container"])
+
+
+@BOTH
+def test_a_closed_stderr_runs_nothing_and_leaves_no_reservation(
+    env: dict[str, str], tmp_path: Path, form: tuple[str, ...]
+) -> None:
+    read, write = os.pipe()
+    os.close(read)
+    try:
+        done = subprocess.run(
+            _fr("--cpus", "4", *form, "--", "touch", "ran"),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=write,
+            timeout=60,
+        )
+    finally:
+        os.close(write)
+    assert done.returncode == 2
+    assert _holds() == [] and not (tmp_path / "ran").exists()
+
+
+@BOTH
+@pytest.mark.parametrize(
+    ("number", "status"),
+    [(signal.SIGINT, 130), (signal.SIGTERM, -signal.SIGTERM), (signal.SIGHUP, -signal.SIGHUP)],
+)
+def test_a_signal_between_the_grant_and_the_start_leaves_no_reservation(
+    env: dict[str, str], tmp_path: Path, form: tuple[str, ...], number: int, status: int
+) -> None:
+    act = f"os.kill(os.getpid(), {int(number)})"
+    done = _run_patched(env, _AFTER_THE_GRANT.format(act=act), *form, "--", "touch", "ran")
+    assert done.returncode == status, done.stderr
+    assert "nothing ran" in done.stderr and "Traceback" not in done.stderr
+    assert _holds() == [] and not (tmp_path / "ran").exists()
+
+
+@BOTH
+@pytest.mark.parametrize("spoiled", [False, True])
+def test_a_program_the_system_refuses_is_126_and_freed_whatever_the_ledger_says(
+    env: dict[str, str], tmp_path: Path, form: tuple[str, ...], spoiled: bool
+) -> None:
+    plain = tmp_path / "noshebang"
+    plain.write_bytes(b"\x00\x01 not a program\n")
+    plain.chmod(0o755)
+    act = "(ledger_dir() / 'compute.json').write_text('not json')" if spoiled else "pass"
+    done = _run_patched(env, _AFTER_THE_GRANT.format(act=act), *form, "--", str(plain))
+    assert done.returncode == 126, done.stderr
+    assert "Exec format error" in done.stderr and "Traceback" not in done.stderr
+    if spoiled:
+        assert "compute.json" in done.stderr
+    else:
+        assert _holds() == []
+
+
+# -- what fr is handed (l-errors-r8) --------------------------------------------------------------
+
+
+def test_an_argument_that_is_not_utf_8_reaches_the_command(env: dict[str, str]) -> None:
+    done = subprocess.run(
+        [*map(os.fsencode, _fr("--")), b"printf", b"%s", b"\xff"],
+        env=env,
+        capture_output=True,
+        timeout=60,
+    )
+    assert (done.returncode, done.stdout) == (0, b"\xff"), done.stderr
+
+
+def test_a_working_directory_that_is_gone_is_a_refusal(env: dict[str, str], tmp_path: Path) -> None:
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    done = subprocess.run(
+        ["/bin/sh", "-c", 'rmdir "$0" && exec "$@"', str(gone), *_fr("--", "/bin/echo", "ran")],
+        env=env,
+        cwd=gone,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 2, done.stderr
+    assert "working directory" in done.stderr and "Traceback" not in done.stderr
+    assert done.stdout == ""
+
+
 # -- --container --------------------------------------------------------------------------------
 
 
@@ -242,28 +409,61 @@ def test_a_container_command_exits_with_its_status_and_is_freed(env: dict[str, s
     assert _holds() == []
 
 
-def test_a_container_command_is_passed_sigterm_and_fr_exits_128_plus_n(
-    env: dict[str, str],
-) -> None:
+_SLEEPS = "import time; print('ready', flush=True); time.sleep(30)"
+
+
+@contextlib.contextmanager
+def _contained(env: dict[str, str], code: str = _SLEEPS) -> Iterator[subprocess.Popen[str]]:
+    """A `--container` command that said "ready", in a session with no terminal and with every
+    signal at its default, ended with all it started."""
     proc = subprocess.Popen(
-        _fr(
-            "--container", "--", PY, "-c", "import time; print('ready', flush=True); time.sleep(30)"
-        ),
+        _fr("--container", "--", PY, "-c", code),
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        start_new_session=True,
+        preexec_fn=lambda: [signal.signal(n, signal.SIG_DFL) for n in FORWARDED],  # noqa: PLW1509
     )
     try:
         assert proc.stdout is not None and proc.stdout.readline().strip() == "ready"
-        assert len(_holds()) == 1
-        proc.send_signal(signal.SIGTERM)
-        assert proc.wait(30) == 128 + signal.SIGTERM
-        assert _holds() == []
+        yield proc
     finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait(30)
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait(30)
+
+
+@pytest.mark.parametrize("number", FORWARDED)
+def test_a_container_command_is_passed_each_signal_and_fr_exits_128_plus_n(
+    env: dict[str, str], number: signal.Signals
+) -> None:
+    """l-tests-r1: sent to fr alone, so only fr can pass it on."""
+    with _contained(
+        env, f"import signal; signal.signal({int(number)}, signal.SIG_DFL); {_SLEEPS}"
+    ) as proc:
+        assert len(_holds()) == 1
+        proc.send_signal(number)
+        assert proc.wait(30) == 128 + number
+        assert _holds() == []
+
+
+def test_a_container_command_is_one_in_the_ledger_and_holds_the_lock_itself(
+    env: dict[str, str],
+) -> None:
+    """l-tests-r2: killing fr alone frees nothing while the command runs."""
+    with _contained(env) as proc:
+        (hold,) = _ledger()["holds"]
+        assert hold["container"] is True
+        proc.kill()
+        proc.wait(30)
+        assert lock_state(ledger_dir() / "compute" / f"{hold['id']}.lock") == "held"
+
+
+def test_the_container_runtimes_cpus_cap_a_container_command(env: dict[str, str]) -> None:
+    """The stub docker has 4 CPUs, one command may have 5."""
+    done = _run(env, "--container", "--", "pytest", "-n", "8")
+    assert done.stdout.splitlines()[0] == "-n 4", done.stderr
 
 
 # -- the --container parent (review p1-r9, p1-r14, p1-r15, p1-r16) -------------------------------
@@ -328,36 +528,21 @@ def test_ctrl_c_reaches_a_container_command_once(env: dict[str, str]) -> None:
 
 
 _EARLY = """
-import os, signal, subprocess, sys, tempfile
-from fr.commands import hosts_run_cmd as cmd
-
-class Cap:
-    def returned(self, grant):
-        print("returned", flush=True)
-
-class Grant:
-    fd = os.open(tempfile.mkstemp()[1], os.O_RDONLY)
-
 real = subprocess.Popen
 
-def early(*args, **kw):  # a SIGTERM lands while the child is being started
-    os.kill(os.getpid(), signal.SIGTERM)
-    return real(*args, **kw)
+def early(argv, **kw):  # a SIGTERM lands while the command is being started
+    if argv[0] == "/bin/sleep":
+        os.kill(os.getpid(), signal.SIGTERM)
+    return real(argv, **kw)
 
 subprocess.Popen = early
-try:
-    cmd._contained(Cap(), Grant(), "/bin/sleep", ["sleep", "30"], dict(os.environ))
-except SystemExit as exc:
-    sys.exit(exc.code)
-except BaseException as exc:  # typer.Exit
-    sys.exit(getattr(exc, "exit_code", 99))
 """
 
 
 def test_a_signal_while_the_container_command_starts_is_passed_on(env: dict[str, str]) -> None:
-    done = subprocess.run([PY, "-c", _EARLY], env=env, capture_output=True, text=True, timeout=60)
+    done = _run_patched(env, _EARLY, "--container", "--", "/bin/sleep", "30")
     assert done.returncode == 128 + signal.SIGTERM, (done.returncode, done.stderr)
-    assert "returned" in done.stdout
+    assert _holds() == []
 
 
 def test_a_signal_fr_inherited_as_ignored_stays_ignored_in_a_container_command(

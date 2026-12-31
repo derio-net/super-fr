@@ -8,17 +8,19 @@ the command and every child that keeps it hold the lock until the last of them i
     claim(ask)
       repeat until granted, refused or waited out:
         ledger lock:  drop waiters whose lock is free; decide; write
-                      unless a hold's lock is free: then, before deciding,
+                      unless a hold's lock is not held: then, before deciding,
         no lock:      read the processes, twice
         ledger lock:  free the holds with no process and no nested hold; decide; write
 
-A hold whose lock is free is judged before anything is decided, so a command is never given
-less because of one that ended. A hold that keeps a free lock (its workers live on, or its
-command ran in a container) has every round read the processes again.
+A hold whose lock is not held is judged before anything is decided, so a command is never given
+less because of one that ended. A hold that stays so (its workers live on, its command ran in a
+container, its lock file is missing) has every round read the processes again; a waiter is told
+of each one in its way that fr cannot judge, and how to release it.
 
 A waiter asks again after 3 seconds, less often the longer it waits, up to every 10, each time
-with a random part. After the first round a busy ledger lock is no error: the waiter tries again
-in its next round, leaving the lock to a session that reserves.
+with a random part. Once a claim has its lock file, a ledger lock that is busy or cannot be
+confirmed is no error but the reason of that round: the waiter tries again in its next one,
+leaving the lock to a session that reserves.
 """
 
 from __future__ import annotations
@@ -31,9 +33,10 @@ import os
 import random
 import re
 import secrets
+import shlex
 import time
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence, Set
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
@@ -45,7 +48,10 @@ from fr.capacity.compute import (
     ComputeLimits,
     compute_queue,
     decide_compute,
+    describe,
     leave,
+    on_budget,
+    parent_of,
     reading_notes,
 )
 from fr.capacity.compute_config import Budget, read_budget
@@ -61,7 +67,7 @@ from fr.capacity.model import (
     Unread,
 )
 from fr.capacity.parallel import tool_env
-from fr.capacity.store import LockBusy, Store
+from fr.capacity.store import LockBusy, LockUnconfirmed, Store
 from fr.file_lock import (
     FileLockError,
     exclusive_file_lock,
@@ -102,7 +108,15 @@ class Claimed:
     reason: str
     notes: tuple[str, ...] = ()
     grant: Grant | None = None
-    cause: ComputeCause | None = None
+
+
+class Killed(BaseException):  # noqa: N818 - reads as what happened to the caller
+    """Raised by a caller's handler of a signal that ends it, *number*. A claim it ends frees
+    a grant, and keeps the caller's place in the queue, as that of a process killed outright."""
+
+    def __init__(self, number: int) -> None:
+        super().__init__(number)
+        self.number = number
 
 
 class NotGranted(Exception):  # noqa: N818 - reads as what happened to the claim
@@ -128,9 +142,11 @@ class ReleaseRefused(Exception):  # noqa: N818 - reads as what happened to the r
 @dataclass(frozen=True)
 class ComputeSnapshot:
     """The holds with what is left of each, the queue with what holds each waiter back, and
-    the holds freed now (from `look`: those the next caller would free)."""
+    the holds freed now (from `look`: those the next caller would free). *locks* is the
+    directory of the lock files."""
 
     taken_at: datetime
+    locks: Path
     limits: ComputeLimits
     memory: float | Unread
     holds: tuple[Hold, ...]
@@ -142,6 +158,32 @@ class ComputeSnapshot:
     @staticmethod
     def release_command(hold: Hold) -> str:
         return f"fr hosts release {hold.id} --yes"
+
+    def releasable(self, hold_id: str) -> Released:
+        """What a release of *hold_id* does: free it, or find that it ended already. One that
+        is absent, still runs or holds nested ones is `ReleaseRefused`."""
+        hold = next((h for h in self.holds if h.id == hold_id), None)
+        if hold is None:
+            ended = next((h for h in self.freed if h.id == hold_id), None)
+            if ended is not None:
+                return Released(ended, "ended")
+            raise ReleaseRefused(f"no CPU reservation {hold_id} is held")
+        nested = [h.id for h in self.holds if h.parent == hold_id]
+        if nested:
+            raise ReleaseRefused(
+                f"{hold_id} holds reservations nested in it: release {', '.join(nested)} first"
+            )
+        alive = self.alive[hold_id]
+        if alive.state == "running":
+            named = f"processes {', '.join(map(str, alive.pids))}" if alive.pids else "a process"
+            lock = shlex.quote(str(self.locks / f"{hold_id}.lock"))
+            raise ReleaseRefused(
+                f"{hold_id} still runs ({alive.reason}): {named}; `lsof {lock}` names those that "
+                f"hold its lock, and others that closed their files show "
+                f"`FR_COMPUTE_HOLD=…{hold_id}` in `ps -Eww -axo pid=,command=` (macOS) or "
+                "/proc/<pid>/environ (Linux)"
+            )
+        return Released(hold, "released")
 
 
 class HostCompute(Protocol):
@@ -162,7 +204,8 @@ class HostCompute(Protocol):
         ...
 
     def returned(self, grant: Grant) -> None:
-        """The `--container` command of *grant* returned: free it."""
+        """The `--container` command of *grant* returned, or nothing was started on it: free
+        it."""
         ...
 
     def end(self, grant: Grant) -> None:
@@ -171,19 +214,34 @@ class HostCompute(Protocol):
 
 
 def wait_seconds(given: float | None, env: Mapping[str, str]) -> float:
-    """`--wait`, else `FR_COMPUTE_WAIT`, else 30 minutes."""
-    if given is not None:
-        return given
+    """`--wait`, else `FR_COMPUTE_WAIT`, else 30 minutes; a finite number of at least 0."""
+    name, value = "--wait", given
     text = env.get("FR_COMPUTE_WAIT")
-    if text is None:
-        return WAIT_DEFAULT
+    if value is None:
+        if text is None:
+            return WAIT_DEFAULT
+        name = "FR_COMPUTE_WAIT"
+        with contextlib.suppress(ValueError):
+            value = float(text)
+    if value is None or not math.isfinite(value) or value < 0:
+        shown = text if given is None else given
+        raise CapacityError(f"{name}={shown!r} is no number of seconds of at least 0")
+    return value
+
+
+def working_directory() -> str:
+    """This process's directory; a `CapacityError` when it is gone."""
     try:
-        seconds = float(text)
-    except ValueError:
-        seconds = -1.0
-    if not math.isfinite(seconds) or seconds < 0:
-        raise CapacityError(f"FR_COMPUTE_WAIT={text!r} is no number of seconds of at least 0")
-    return seconds
+        return os.getcwd()
+    except OSError as exc:
+        raise CapacityError(
+            f"the working directory cannot be read ({exc.strerror}): change to one that exists"
+        ) from exc
+
+
+def _writable(text: str) -> str:
+    """*text* as the ledger can hold it: what is not UTF-8 in it replaced."""
+    return text.encode("utf-8", "replace").decode("utf-8")
 
 
 def ask_for(
@@ -207,10 +265,12 @@ def ask_for(
     return ComputeAsk(
         id=f"cpu-{secrets.token_hex(8)}",
         chain=chain,
-        command=command,
+        command=_writable(command),
         tool=tool,
-        directory=directory,
-        key=hashlib.sha256("\0".join([directory, *argv]).encode()).hexdigest(),
+        directory=_writable(directory),
+        key=hashlib.sha256(
+            "\0".join([directory, *argv]).encode("utf-8", "surrogatepass")
+        ).hexdigest(),
         asked=asked,
         least=least,
         lowerable=lowerable,
@@ -225,17 +285,25 @@ def take(
     cap: HostCompute, ask: ComputeAsk, wait: float, say: Callable[[str], None]
 ) -> tuple[Grant, str]:
     """The grant of *ask* and the line that says it, every wait and unread reading told on
-    *say*; `NotGranted` when there is none."""
-    claimed = cap.claim(ask, wait, report=lambda why: say(f"waiting: {why}"))
-    for note in claimed.notes:
-        say(note)
-    if claimed.state == "refused":
-        raise NotGranted(f"refused: {claimed.reason}", waited_out=False)
-    if claimed.grant is None:
-        raise NotGranted(
-            f"waited {wait:g} s, and the command did not start: {claimed.reason}", waited_out=True
-        )
-    return claimed.grant, f"{claimed.grant.hold.id}: {claimed.reason}"
+    *say*; `NotGranted` when there is none. A *say* or a signal that ends it frees the grant."""
+    claimed: Claimed | None = None
+    try:
+        claimed = cap.claim(ask, wait, report=lambda why: say(f"waiting: {why}"))
+        for note in claimed.notes:
+            say(note)
+        if claimed.state == "refused":
+            raise NotGranted(f"refused: {claimed.reason}", waited_out=False)
+        if claimed.grant is None:
+            raise NotGranted(
+                f"waited {wait:g} s, and the command did not start: {claimed.reason}",
+                waited_out=True,
+            )
+        return claimed.grant, f"{claimed.grant.hold.id}: {claimed.reason}"
+    except BaseException:
+        if claimed is not None and claimed.grant is not None:
+            with contextlib.suppress(CapacityError):
+                cap.returned(claimed.grant)
+        raise
 
 
 def granted_env(env: Mapping[str, str], grant: Grant) -> dict[str, str]:
@@ -249,6 +317,31 @@ def _boxed(ask: ComputeAsk | None, ledger: ComputeLedger) -> bool:
         (ask is not None and ask.container)
         or any(w.container for w in ledger.waiters)
         or any(h.container for h in ledger.holds)
+    )
+
+
+def _stuck(ask: ComputeAsk, ledger: ComputeLedger, alive: Mapping[str, Alive]) -> tuple[str, ...]:
+    """The holds in *ask*'s way that fr cannot judge, each with the reason and its release:
+    those of the pool it draws from, those that keep an ended one of that pool by being nested
+    in it, and for a container command those in the container runtime."""
+    parent = parent_of(ask, ledger.holds)
+    ahead = (
+        on_budget(ledger.holds)
+        if parent is None
+        else [h for h in ledger.holds if h.parent == parent.id]
+    )
+    if ask.container:
+        ahead += [h for h in ledger.holds if h.container]
+    found: dict[str, Hold] = {}
+    while ahead:
+        hold = ahead.pop(0)
+        if alive[hold.id].state == "unknown":
+            found[hold.id] = hold
+        ahead += [h for h in ledger.holds if h.id in alive[hold.id].nested]
+    return tuple(
+        f"{describe(h)} holds {h.granted} CPUs and fr cannot tell whether it still runs: "
+        f"{alive[h.id].reason}; if its command is over, `{ComputeSnapshot.release_command(h)}`"
+        for h in found.values()
     )
 
 
@@ -338,11 +431,11 @@ class FileHostCompute:
     def _free(
         self,
         ledger: ComputeLedger,
-        asked: Mapping[str, Hold],
+        asked: Set[str],
         readings: Sequence[Processes | Unread],
     ) -> tuple[ComputeLedger, tuple[Hold, ...], dict[str, Alive]]:
         """*ledger* without the holds that ended, judged on *readings* taken about *asked*: a
-        hold that changed or was not asked about is judged by its lock alone."""
+        hold that was not asked about is judged by its lock alone."""
         alive: dict[str, Alive] = {}
         locks: dict[str, LockState] = {h.id: lock_state(self._lock_of(h.id)) for h in ledger.holds}
         gone: set[str] = set()
@@ -372,24 +465,24 @@ class FileHostCompute:
     def _judge(
         hold: Hold,
         lock: LockState,
-        asked: Mapping[str, Hold],
+        asked: Set[str],
         readings: Sequence[Processes | Unread],
         nested: Sequence[str],
     ) -> Alive:
-        """*hold* judged by *readings* only when its lock was seen free under the ledger lock
-        before they were taken, and it is unchanged since: one whose lock was freed later is
-        judged on the next look."""
-        if asked.get(hold.id) == hold or lock == "held":  # a held lock ends nothing
+        """*hold* judged by *readings* only when its lock was seen not held under the ledger
+        lock before they were taken: one whose lock was freed later is judged on the next
+        look."""
+        if hold.id in asked or lock == "held":  # a held lock ends nothing
             return judge(hold, lock, readings, nested)
         if lock == "free" and not hold.returned and not nested:
             return Alive("running", "its lock was freed after its processes were read")
         return judge(hold, lock, (), nested)
 
-    def _limits(self, ask: ComputeAsk | None, ledger: ComputeLedger) -> ComputeLimits:
-        """The budget, and the container runtime's CPUs when a command asks for it."""
-        boxed = _boxed(ask, ledger)
-        container = self._container() if boxed else Unread(reason="no command asks for it")
-        return ComputeLimits(budget=self._budget(), container=container)
+    def _runtime(self, ask: ComputeAsk | None, ledger: ComputeLedger) -> int | Unread:
+        """The container runtime's CPUs, asked only when a command needs them: it is slow."""
+        if _boxed(ask, ledger):
+            return self._container()
+        return Unread(reason="no command asks for it")
 
     def _readings(self) -> tuple[Processes | Unread, Processes | Unread]:
         """Two readings in a row, taken with the ledger lock free."""
@@ -398,12 +491,7 @@ class FileHostCompute:
     # -- claim ---------------------------------------------------------------------------------
 
     def claim(self, ask: ComputeAsk, wait: float, report: Callable[[str], None]) -> Claimed:
-        # the container runtime is slow to ask: once per claim; the budget every round
-        container = (
-            self._container()
-            if _boxed(ask, self._store.read())
-            else Unread(reason="no command asks for it")
-        )
+        container = self._runtime(ask, self._store.read())  # once; the budget every round
         start = self._monotonic()
         deadline = start + wait
         fd: int | None = None
@@ -421,26 +509,27 @@ class FileHostCompute:
                         readings = self._readings()
                         with self._store.locked(wait=first):
                             admission = self._after_readings(ask, limits, maybe_ended, readings)
-                except LockBusy:
-                    admission = None
-                if admission is not None and admission.state != "wait":
+                except (LockBusy, LockUnconfirmed) as exc:
+                    if fd is None:
+                        raise
+                    admission = ComputeAdmission("wait", str(exc))
+                if admission.state != "wait":
                     return self._ended(ask, admission, fd)
                 now = self._monotonic()
-                if admission is not None and (
-                    admission.reason != said or now - said_at >= REPORT_EVERY
-                ):
+                if admission.reason != said or now - said_at >= REPORT_EVERY:
                     report(admission.reason)
                     said, said_at = admission.reason, now
                 if now >= deadline:
-                    reason = admission.reason if admission is not None else said
-                    return self._waited_out(ask, fd, reason, admission)
+                    break
                 delay = min(LAST_INTERVAL, interval * (1 + JITTER * self._rand()))
                 self._sleep(max(0.0, min(delay, deadline - now)))
                 interval = min(LAST_INTERVAL, interval * GROWTH)
-        except BaseException:
+        except BaseException as exc:
             if fd is not None:
-                self._abandon(ask, fd)
+                self._abandon(ask, fd, keep_place=isinstance(exc, Killed))
             raise
+        self._abandon(ask, fd)
+        return Claimed("waited-out", admission.reason, admission.notes)
 
     def _open(self, ask_id: str) -> int:
         """The new lock file of *ask_id*, created and locked under the ledger lock."""
@@ -461,11 +550,11 @@ class FileHostCompute:
 
     def _round(
         self, ask: ComputeAsk, limits: ComputeLimits
-    ) -> tuple[ComputeAdmission | None, dict[str, Hold]]:
-        """One decision under the lock; none, with the holds whose lock is free, when one of
-        them may have ended: those are judged first, on processes read with the lock free."""
+    ) -> tuple[ComputeAdmission | None, set[str]]:
+        """One decision under the lock; none, with the holds whose lock is not held, when there
+        is one: those are judged first, on processes read with the ledger lock free."""
         current = self._store.read()
-        maybe_ended = {h.id: h for h in current.holds if lock_state(self._lock_of(h.id)) == "free"}
+        maybe_ended = {h.id for h in current.holds if lock_state(self._lock_of(h.id)) != "held"}
         if maybe_ended:
             return None, maybe_ended
         now = self._clock()
@@ -478,15 +567,18 @@ class FileHostCompute:
         self,
         ask: ComputeAsk,
         limits: ComputeLimits,
-        asked: Mapping[str, Hold],
+        asked: Set[str],
         readings: Sequence[Processes | Unread],
     ) -> ComputeAdmission:
         now = self._clock()
         current = self._store.read()
         ledger = self._drop_gone(current, now, keep=ask.id)
-        ledger, _, _ = self._free(ledger, asked, readings)
-        admission, ledger = decide_compute(ledger, ask, limits, self._memory(), now)
-        self._write_if(ledger, current)
+        ledger, _, alive = self._free(ledger, asked, readings)
+        admission, after = decide_compute(ledger, ask, limits, self._memory(), now)
+        self._write_if(after, current)
+        if admission.state == "wait":
+            reason = "; ".join((admission.reason, *_stuck(ask, ledger, alive)))
+            admission = replace(admission, reason=reason)
         return admission
 
     def _write_if(self, ledger: ComputeLedger, current: ComputeLedger) -> None:
@@ -495,8 +587,7 @@ class FileHostCompute:
             self._store.write(ledger)
             self._sweep(ledger)
 
-    def _ended(self, ask: ComputeAsk, admission: ComputeAdmission, fd: int | None) -> Claimed:
-        assert fd is not None
+    def _ended(self, ask: ComputeAsk, admission: ComputeAdmission, fd: int) -> Claimed:
         if admission.state == "refused" or admission.hold is None:
             self._drop_lock(ask.id, fd)
             return Claimed("refused", admission.reason, admission.notes)
@@ -508,30 +599,20 @@ class FileHostCompute:
         }
         return Claimed("granted", admission.reason, admission.notes, Grant(hold, fd, env))
 
-    def _waited_out(
-        self, ask: ComputeAsk, fd: int | None, reason: str, admission: ComputeAdmission | None
-    ) -> Claimed:
-        if fd is not None:
-            self._abandon(ask, fd)
-        return Claimed(
-            "waited-out",
-            reason or "the host's ledger was busy",
-            admission.notes if admission else (),
-            cause=admission.cause if admission else None,
-        )
-
-    def _abandon(self, ask: ComputeAsk, fd: int) -> None:
-        """Give up a claim: drop its id from the waiters and the holds, and its lock file once
-        that was written. When it cannot be written the file stays: a free lock with no
-        process ends a hold by itself, a missing one would leave it unknown."""
+    def _abandon(self, ask: ComputeAsk, fd: int, *, keep_place: bool = False) -> None:
+        """Give up a claim: drop its id from the waiters (its place remembered with
+        *keep_place*) and the holds, and its lock file once that was written. When it cannot
+        be written the file stays: a free lock with no process ends a hold by itself, a
+        missing one would leave it unknown."""
         written = False
         with contextlib.suppress(CapacityError):
             with self._store.locked():
                 current = self._store.read()
-                after = current.model_copy(
+                after = leave(current, {ask.id}, self._clock()) if keep_place else current
+                after = after.model_copy(
                     update={
-                        "waiters": tuple(w for w in current.waiters if w.id != ask.id),
-                        "holds": tuple(h for h in current.holds if h.id != ask.id),
+                        "waiters": tuple(w for w in after.waiters if w.id != ask.id),
+                        "holds": tuple(h for h in after.holds if h.id != ask.id),
                     }
                 )
                 if after != current:
@@ -559,26 +640,21 @@ class FileHostCompute:
         with self._store.locked():
             seen = self._store.read()
             # only a hold whose lock is not held now may end on the readings that follow
-            asked = {h.id: h for h in seen.holds if lock_state(self._lock_of(h.id)) != "held"}
-        limits = self._limits(None, seen)
+            asked = {h.id for h in seen.holds if lock_state(self._lock_of(h.id)) != "held"}
+        limits = ComputeLimits(budget=self._budget(), container=self._runtime(None, seen))
         memory = self._memory()
         readings = self._readings() if seen.holds else ()  # also to name the processes
         with self._store.locked():
             current = self._store.read()
-            now = self._clock()
-            ledger = self._drop_gone(current, now, keep=None) if write else current
-            if not write:  # what the next caller would drop
-                ledger = leave(
-                    ledger,
-                    {w.id for w in ledger.waiters if lock_state(self._lock_of(w.id)) != "held"},
-                    now,
-                )
+            ledger = self._drop_gone(current, self._clock(), keep=None)
             after, freed, alive = self._free(ledger, asked, readings)
             if write:
-                self._write_if(after, current)
+                if after != current:
+                    self._store.write(after)
                 self._sweep(after)  # also the files of callers that never wrote themselves in
         return ComputeSnapshot(
             taken_at=self._clock(),
+            locks=self._locks,
             limits=limits,
             memory=memory,
             holds=after.holds,
@@ -589,30 +665,12 @@ class FileHostCompute:
         )
 
     def release(self, hold_id: str) -> Released:
-        snap = self.settle()
-        hold = next((h for h in snap.holds if h.id == hold_id), None)
-        if hold is None:
-            ended = next((h for h in snap.freed if h.id == hold_id), None)
-            if ended is not None:
-                return Released(ended, "ended")
-            raise ReleaseRefused(f"no CPU reservation {hold_id} is held")
-        nested = [h.id for h in snap.holds if h.parent == hold_id]
-        if nested:
-            raise ReleaseRefused(
-                f"{hold_id} holds reservations nested in it: release {', '.join(nested)} first"
-            )
-        state = snap.alive[hold_id]
-        if state.state == "running":
-            named = f"processes {', '.join(map(str, state.pids))}" if state.pids else "a process"
-            raise ReleaseRefused(
-                f"{hold_id} still runs ({state.reason}): {named}; others that closed their "
-                f"files show `FR_COMPUTE_HOLD=…{hold_id}` in `ps -Eww -axo pid=,command=` "
-                "(macOS) or /proc/<pid>/environ (Linux)"
-            )
+        found = self.settle().releasable(hold_id)
+        if found.how == "ended":
+            return found
         with self._store.locked():
             current = self._store.read()
-            same = next((h for h in current.holds if h == hold), None)
-            if same is None or any(h.parent == hold_id for h in current.holds):
+            if found.hold not in current.holds or any(h.parent == hold_id for h in current.holds):
                 raise ReleaseRefused(f"{hold_id} changed meanwhile: ask again")
             self._store.write(
                 current.model_copy(
@@ -620,11 +678,12 @@ class FileHostCompute:
                 )
             )
             _unlink_free(self._lock_of(hold_id))
-        return Released(hold, "released")
+        return found
 
     def returned(self, grant: Grant) -> None:
-        """Free the hold of a `--container` command that returned; while holds nested in it
-        still run, mark it returned instead, so it ends with them."""
+        """Free the hold of a `--container` command that returned, or of one that never
+        started; while holds nested in it still run, mark it returned instead, so it ends with
+        them."""
         try:
             with self._store.locked():
                 current = self._store.read()

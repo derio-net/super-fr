@@ -38,7 +38,8 @@ def is_cpu_id(text: str) -> bool:
     return text.startswith("cpu-") and "/" not in text
 
 
-def _age(delta: timedelta) -> str:
+def age(delta: timedelta) -> str:
+    """How long *delta* is, as the holder and waiter lines say it."""
     seconds = max(0, int(delta.total_seconds()))
     if seconds < 60:
         return f"{seconds}s"
@@ -52,9 +53,7 @@ def _granted(snap: ComputeSnapshot) -> int:
 
 
 def _state(snap: ComputeSnapshot, hold: Hold) -> str:
-    alive = snap.alive.get(hold.id)
-    if alive is None:
-        return "changed while it was read: ask again"
+    alive = snap.alive[hold.id]
     pids = f" (processes {', '.join(map(str, alive.pids))})" if alive.pids else ""
     return f"{alive.state}: {alive.reason}{pids}"
 
@@ -75,26 +74,25 @@ def text(snap: ComputeSnapshot) -> list[str]:
         lines += ["", "CPU holders:"]
         for hold in snap.holds:
             box = "  [container]" if hold.container else ""
-            age = _age(snap.taken_at - hold.granted_at)
+            held_for = age(snap.taken_at - hold.granted_at)
             lines.append(
                 f"  {hold.id}  {hold.command}  {hold.directory}  asked {hold.asked}, "
-                f"granted {hold.granted}  {age}{box}  {_state(snap, hold)}"
+                f"granted {hold.granted}  {held_for}{box}  {_state(snap, hold)}"
             )
             if hold.parent is not None:
                 lines.append(f"      inside {hold.parent}")
-            alive = snap.alive.get(hold.id)
-            if alive is not None and alive.state == "unknown":
+            if snap.alive[hold.id].state == "unknown":
                 lines.append(f"      release it: {snap.release_command(hold)}")
     if snap.queue:
         lines += ["", "CPU waiters, oldest first:"]
         for n, (waiter, cause, reason) in enumerate(snap.queue, 1):
             box = "  [container]" if waiter.container else ""
-            age = _age(snap.taken_at - waiter.since)
+            waits_for = age(snap.taken_at - waiter.since)
             held = f"{CAUSES[cause]}: {reason}" if cause else reason
             least = f" (least {waiter.least})" if waiter.least else ""
             lines.append(
                 f"  {n}. {waiter.id}  {waiter.command}  {waiter.directory}  asks "
-                f"{waiter.asked}{least}  {age}{box}  {held}"
+                f"{waiter.asked}{least}  {waits_for}{box}  {held}"
             )
     if snap.freed:
         lines += ["", "CPUs freed now, nothing of their commands is left:"]
@@ -103,7 +101,7 @@ def text(snap: ComputeSnapshot) -> list[str]:
 
 
 def _hold(snap: ComputeSnapshot, hold: Hold) -> dict[str, Any]:
-    alive = snap.alive.get(hold.id)
+    alive = snap.alive[hold.id]
     return {
         "id": hold.id,
         "parent": hold.parent,
@@ -118,10 +116,10 @@ def _hold(snap: ComputeSnapshot, hold: Hold) -> dict[str, Any]:
         "own": hold.own,
         "granted_at": hold.granted_at.isoformat(),
         "age_seconds": int((snap.taken_at - hold.granted_at).total_seconds()),
-        "state": alive.state if alive else "changed",
-        "detail": alive.reason if alive else None,
-        "pids": list(alive.pids) if alive else [],
-        "release": snap.release_command(hold) if alive and alive.state == "unknown" else None,
+        "state": alive.state,
+        "detail": alive.reason,
+        "pids": list(alive.pids),
+        "release": snap.release_command(hold) if alive.state == "unknown" else None,
     }
 
 
@@ -172,45 +170,32 @@ def data(snap: ComputeSnapshot) -> dict[str, Any]:
     }
 
 
-def _refuse(message: str) -> None:
-    typer.echo(f"fr hosts release: {message}", err=True)
-    raise typer.Exit(1)
-
-
 def release(hold_id: str, *, yes: bool) -> None:
     """`fr hosts release cpu-…`: free a reservation fr cannot judge, with `--yes`; without it
     only say what would be done. A command that still runs, or one with reservations nested in
     it, is refused."""
     cap = compute()
-    if yes:
-        try:
+    try:
+        if yes:
             done = cap.release(hold_id)
-        except ReleaseRefused as exc:
-            _refuse(str(exc))
-            return
-        if done.how == "ended":
-            typer.echo(f"{hold_id}: nothing of {done.hold.command} was left; its CPUs are freed")
         else:
-            typer.echo(f"released the {done.hold.granted} CPUs of {hold_id} ({done.hold.command})")
-        return
-    snap = cap.look()
-    hold = next((h for h in snap.holds if h.id == hold_id), None)
-    if hold is None:
-        if any(h.id == hold_id for h in snap.freed):
-            typer.echo(
-                f"{hold_id}: nothing of its command is left, so its CPUs will be freed when "
-                "the host's CPUs are next asked for"
-            )
-            return
-        _refuse(f"no CPU reservation {hold_id} is held")
-        return
-    nested = [h.id for h in snap.holds if h.parent == hold_id]
-    if nested:
-        _refuse(f"{hold_id} holds reservations nested in it: release {', '.join(nested)} first")
-    alive = snap.alive[hold_id]
-    if alive.state == "running":
-        _refuse(f"{hold_id} still runs: {_state(snap, hold)}")
-    typer.echo(
-        f"would release the {hold.granted} CPUs of {hold_id} ({_state(snap, hold)}); run again "
-        "with --yes to release them"
-    )
+            snap = cap.look()
+            done = snap.releasable(hold_id)
+    except ReleaseRefused as exc:
+        typer.echo(f"fr hosts release: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    hold = done.hold
+    if yes and done.how == "ended":
+        typer.echo(f"{hold_id}: nothing of {hold.command} was left; its CPUs are freed")
+    elif yes:
+        typer.echo(f"released the {hold.granted} CPUs of {hold_id} ({hold.command})")
+    elif done.how == "ended":
+        typer.echo(
+            f"{hold_id}: nothing of its command is left, so its CPUs will be freed when "
+            "the host's CPUs are next asked for"
+        )
+    else:
+        typer.echo(
+            f"would release the {hold.granted} CPUs of {hold_id} ({_state(snap, hold)}); run "
+            "again with --yes to release them"
+        )

@@ -36,7 +36,11 @@ class Write(Protocol):
 
 
 class LockBusy(CapacityError):  # noqa: N818 - reads as the state it names
-    """Another fr holds the host lock now, and the caller asked not to wait for it."""
+    """Another fr holds the host lock, now or for all of `LOCK_WAIT`."""
+
+
+class LockUnconfirmed(CapacityError):  # noqa: N818 - reads as the state it names
+    """The host lock could not be confirmed now, which may heal."""
 
 
 class Store[M: BaseModel]:
@@ -69,8 +73,9 @@ class Store[M: BaseModel]:
 
     @contextmanager
     def locked(self, *, wait: bool = True) -> Iterator[None]:
-        """The host lock, retried for `LOCK_WAIT` seconds; without *wait* a held lock is
-        `LockBusy` at once. One that cannot be used is a `CapacityError` at once."""
+        """The host lock, retried for `LOCK_WAIT` seconds, then `LockBusy`; without *wait* at
+        once. One that cannot be confirmed is `LockUnconfirmed`, and one that cannot be used
+        any other `CapacityError`, at once."""
         tries = round(LOCK_WAIT / LOCK_RETRY) if wait else 0
         with ExitStack() as stack:
             for attempt in range(tries + 1):
@@ -81,13 +86,13 @@ class Store[M: BaseModel]:
                     if not wait:
                         raise LockBusy(f"the host capacity lock {self.lock} is busy") from None
                     if attempt == tries:
-                        raise CapacityError(
+                        raise LockBusy(
                             f"the host capacity ledger is locked by another fr ({self.lock}) "
                             f"for more than {LOCK_WAIT:g} s"
                         ) from None
                     self._sleep(LOCK_RETRY)
                 except FileLockUnconfirmed as exc:
-                    raise CapacityError(
+                    raise LockUnconfirmed(
                         f"the host capacity lock {self.lock} cannot be confirmed now: {exc}; "
                         "try again"
                     ) from exc

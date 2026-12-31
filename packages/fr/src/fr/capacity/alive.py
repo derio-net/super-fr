@@ -37,11 +37,12 @@ RunPs = Callable[[Sequence[str], float, Mapping[str, str]], str]
 @dataclass(frozen=True)
 class Alive:
     """What is left of one hold: `running` with the processes fr can name, `ended`, or
-    `unknown`, each with the reason."""
+    `unknown`, each with the reason. *nested* are the holds in it when only they keep it."""
 
     state: Literal["running", "ended", "unknown"]
     reason: str
     pids: tuple[int, ...] = ()
+    nested: tuple[str, ...] = ()
 
 
 def lock_state(path: Path) -> LockState:
@@ -151,7 +152,8 @@ def judge(
     if pids:
         return Alive("running", "a process carries its id", pids)
     if nested:
-        return Alive("running", f"nested reservations remain: {', '.join(nested)}")
+        reason = f"nested reservations remain: {', '.join(nested)}"
+        return Alive("running", reason, nested=tuple(nested))
     if hold.returned:
         return Alive("ended", "its container command returned and nothing nested in it is left")
     unread = [r.reason for r in readings if isinstance(r, Unread)]
