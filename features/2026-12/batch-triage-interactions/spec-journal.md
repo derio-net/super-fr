@@ -53,3 +53,8 @@ epic:triage-experience#D5 keeps private observations out of shared reports. The 
 
 <!-- fr:journal kind=lens scope=spec id=lens-simplicity-1 created=2026-12-31T07:08:02+00:00 lens=simplicity step=brainstorm -->
 ### lens-simplicity-1 · lens · Four filter scripts become one and six pages share one inspector: no second convention may remain
+
+<!-- fr:journal kind=decision scope=spec id=filter-list-as-offered created=2026-12-31T07:23:46+00:00 -->
+### filter-list-as-offered · decision · The filter list of R15 is the one the operator chose
+
+The option the operator picked in round 1 question 3 names the filters: Issues (stage, tier, size, severity, theme, verified, CI, conflicts), Overview (issue kind, batch stage) and Origins (state, category). The decision filter-reach shortened that to 'today's filters'. R15 follows the option as offered.
