@@ -237,7 +237,52 @@ steps:
           returned: '2026-12-31T08:00:40+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-31T08:00:53+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-31T08:00:53+00:00'
+          ticket:
+            id: 202ce149f4a61086ee0351131e12415f7a221a49c8c9e7b073f165759689e748
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-interactions
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-interactions
+              plan: plan:2026-12-batch-triage-interactions--triage-interactions
+            effect: command
+            inputs:
+              spec: 12b55c1eec16a4d3b3c7d1cb580e45b99f664502bffcc81c8fca04b38979bef1
+              plan: 45ebe89cb7460db344a880457c0ff86c531b352a9009eb1b066fe024c4c2f086
+            product_head: 8cffc28bd63694875050e6e9e2db1afcb97071c0
+            code_tree: 4a9e48d2cebe8db79f0ef7ab27e140f732a8a825c7150a14f8da5adb7f60d08c
+            changes: []
+            predecessor: 7e370103443daa21feb194e46e6e2a9d4110dd838869c9758511cf9257f4a9b1
+            revision: ba193531dd4e7a4bdd210d9bf39d7216af6d0a0ad38edd73c4caa75772a4d796
+            transitions: []
   implement:
     state: pending
     members:
