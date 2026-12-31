@@ -392,3 +392,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p3 created=2026-12-29T23:23:33+00:00 -->
 ### phase-split-2026-12-batch-premerge-ops-coverage--premerge-ops-coverage-p3 · decision · ask: ops that change after delivery reach the open PR with one command, and the pages and skills say so
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-31T02:34:58+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: both scenarios run before the merge against the candidate build.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
