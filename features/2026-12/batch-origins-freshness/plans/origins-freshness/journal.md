@@ -788,3 +788,13 @@ Tested (or, for the shape file, corrected).
 ### l-simplicity-r15-resolved · finding [fixed] · resolves l-simplicity-r15: Overview's "Show all" control lost its CSS: render.py dropped the details.show-all rule but still calls show_all (lines 1023, 1069) and never adds components.SHOW_ALL_CSS to its CS
 
 The rule is in the CSS every page carries, with a test over the six pages.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved-2 created=2026-12-31T11:06:51+00:00 phase=2 state=open resolves=p2-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2386 -->
+### p2-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2386] · resolves p2-r10: A long subsystem name overflows the Where it hurts list at 390px (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2386.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r14-resolved-2 created=2026-12-31T11:06:51+00:00 state=open resolves=l-simplicity-r14 tracked_by=https://github.com/derio-net/super-fr/issues/2387 -->
+### l-simplicity-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2387] · resolves l-simplicity-r14: A subsystem named `other` in lowercase gets the same HTML id as the Other card
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2387.
