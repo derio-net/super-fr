@@ -593,11 +593,20 @@ def test_release_of_an_absent_cpu_id(world: World, cpus: Cpus) -> None:
         assert out.exit_code == 1 and "no CPU reservation" in out.output
 
 
-def test_a_broken_compute_ledger_exits_2_with_one_line(world: World) -> None:
+def test_a_broken_compute_ledger_still_shows_the_session_slots_then_exits_2(
+    world: World,
+) -> None:
     ledger_dir().mkdir(parents=True)
     (ledger_dir() / "compute.json").write_text("not json")
-    for args in (("capacity",), ("release", RUNNING, "--yes")):
-        out = world.run(*args)
-        assert out.exit_code == 2, out.output
-        assert "compute.json" in out.output and "Traceback" not in out.output
-        assert len(out.output.strip().splitlines()) == 1
+    out = world.run("capacity")
+    assert out.exit_code == 2, out.output
+    assert "0 of 2 slots held" in out.output and "Traceback" not in out.output
+    assert out.output.strip().splitlines()[-1].startswith("fr hosts:")
+    assert "compute.json" in out.output.strip().splitlines()[-1]
+    data = world.run("capacity", "--json")
+    assert data.exit_code == 2
+    shown = json.loads(data.stdout)
+    assert shown["slots"]["count"] == 2 and "compute.json" in shown["compute"]["unreadable"]
+    out = world.run("release", RUNNING, "--yes")
+    assert out.exit_code == 2 and "compute.json" in out.output
+    assert len(out.output.strip().splitlines()) == 1

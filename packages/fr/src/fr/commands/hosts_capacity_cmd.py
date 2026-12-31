@@ -276,7 +276,14 @@ def capacity_cmd(
     the container runtime, holders and waiters; then free the CPUs of ended commands and show
     the CPU budget, its holders and its waiters."""
     snap = _guarded(_capacity().settle)
-    cpus = _guarded(cpu.compute().settle)
+    try:
+        cpus = cpu.compute().settle()
+    except CapacityError as exc:  # the session slots are shown, then why the CPUs are not
+        if as_json:
+            typer.echo(json.dumps({**_json(snap), "compute": {"unreadable": str(exc)}}, indent=2))
+        else:
+            typer.echo("\n".join(_text(snap)))
+        _unusable(exc)
     if as_json:
         typer.echo(json.dumps({**_json(snap), "compute": cpu.data(cpus)}, indent=2))
         return
