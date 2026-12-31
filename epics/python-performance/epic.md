@@ -25,8 +25,9 @@ preserves the same failures and is still true on the next invocation.
   PR #2338 has landed. Measure remaining spec and cursor reads on top of
   that change; do not count the scans it already removed.
 - The YAML example in #1286 is an old, single large matrix. Today's fragments,
-  plans and cursors have different sizes and reader contracts. A faster parser
-  on one file is not evidence that a command is faster.
+  plans and cursors have different sizes and reader contracts. Separate the
+  cost of parsing once from the cost of repeated reads. If a caller stops
+  reading the same file twice, count that saving there, not again under YAML.
 
 ### How to compare
 
@@ -67,6 +68,7 @@ and drop the proposed optimization rather than introducing machinery.
 |----|----------|---------|
 | D1 | Require a repeatable end-to-end speedup or a regression test proving that total work grows more slowly across increasing input sizes. Report which was demonstrated. In both cases show before/after command timings, equivalent results and failures, and no material regression on small inputs or in peak memory. | speedup-or-scaling |
 | D2 | Share work within one operation first. Only persist immutable derived data if profiles still show a repeat-call bottleneck. Recheck mutable inputs and live gate evidence on every new operation; never reuse an old verdict. | profile-before-persisting |
+| D3 | Optimize only YAML readers that command profiles show are costly. S5 is separate from #1286, which owns the package-wide migration and enforcement. | measured-yaml-readers |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -75,13 +77,12 @@ and drop the proposed optimization rather than introducing machinery.
 | S2 | plan-review-reads | #1868 | S1 | Reduce repeated settings, spec, workflow and matrix work in `fr plan self-review` and a fixed corpus of reviews. Keep ordered diagnostics, exemptions and gate coverage; independent library calls must still see changes. |
 | S3 | debt-history-reads | | S1 | Make `fr debt --offline` spend less time dating plans as the number of open branches grows. Compare activity from local and pushed history, preserving merge ages, unknown dates, stale classifications and ordering. |
 | S4 | epic-read-scaling | | S1 | Reduce remaining spec and cursor work in `fr epic check --offline` and `fr epic status --offline` as charts and runs accumulate. Preserve archived and cross-feature links, every unreadable input and the distinction between absent and unknown. |
-| S5 | yaml-reader-cost | #1286 | S1 | Give readers one policy in `fr.yamlio` and prevent regressions. Use faster parsing where equivalent, preserving duplicate detection, source locations, foreign-input limits, fallback without libyaml and exact writer bytes. Measure real command gains separately. |
+| S5 | yaml-reader-cost | | S1 | Reduce parsing cost in the commands S1 identifies, using `fr.yamlio` where equivalent. Preserve each reader's duplicate-key behavior, source locations, foreign-input limits and fallback without libyaml. Leave writers unchanged. Demonstrate the gain on the affected commands, not just a parser benchmark. |
 | S6 | acceptance-history-cost | | S1 | Reduce work inside one acceptance fold in `fr acceptance check` and its readers. Under D2, distinguish processing fixed history and fragment bytes from deciding which versions and evidence count now. Preserve merge order, contested and retired rows, local edits, gate changes and failures. |
 
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q3 | Should this epic own the full reader policy in #1286, or only the measured hot readers, leaving the wider migration with that issue? | S5 |
 
 ## Non-goals
 
