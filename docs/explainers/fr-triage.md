@@ -152,11 +152,13 @@ state and category. Each item counts once, however often the page shows it.
 
 Once you change a filter, the address carries the filters, the search and the sort, so a
 copied address shows the same list: `issues.html#stage=pr-ready,in-progress&sort=cheap`, or
-`filter=none` when you cleared them. A filter or value the page does not have is left out,
-and the bar says so. The filters and the sort you used last come back on your next visit, per
-scope and page; the search does not. An address that carries filters wins for that visit and
-is not remembered until you change something. A link to a section, wave, batch, card or
-issue that the filters hide clears them first, and the bar says so.
+`filter=none` when you cleared them. A filter or value the bar does not know is left out, and
+the bar says so; a value it knows that no item on the page holds selects nothing. The
+filters and the sort you used last come back on your next visit, per scope and page; the
+search does not. An address that carries filters wins for that visit and is not remembered
+until you change something. A link to a section, wave, batch or card that the filters hide
+clears them first, and the bar says so; a link that opens an issue in the inspector keeps
+them.
 
 **Views** saves the current filters, search and sort under a name, and applies, replaces or
 deletes a saved view. Views are kept in your browser per scope and page. Issues has built-in
