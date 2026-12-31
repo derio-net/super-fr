@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: feat/batch-archived-worker-slots
+base: b7eea6dd4f1cbcade66c81481bd58723a045d8f5
