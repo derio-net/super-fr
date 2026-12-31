@@ -249,8 +249,8 @@ steps:
           reviewer: SpecPlanReview2
           findings: s12,s13,s14,s15,s16
   plan-review:
-    state: failed
-    at: '2026-12-31T10:05:45+00:00'
+    state: running
+    at: '2026-12-31T10:06:32+00:00'
     exit: 2
     stdout: ''
     units:
@@ -303,6 +303,47 @@ steps:
             reason: command exited 2
           returned: '2026-12-31T10:05:45+00:00'
           outcome: failed
+        - dispatched: '2026-12-31T10:06:32+00:00'
+          ticket:
+            id: 03cbd643a4ad7e1059908b54a8cc28756758b89106a82792247ec59a0b3f3c88
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-archived-worker-slots
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-archived-worker-slots
+              plan: plan:2026-12-batch-archived-worker-slots--archived-slots
+            effect: command
+            inputs:
+              spec: 010e14fbe7222df5c82da6d81fc5d0dfc11a6a44945bdc6ef33b916ddef6c9d8
+              plan: 287d92ba37ed91e9187c0fa19105947552f32fc9ced1a50bd57cfa7e014b4f65
+            product_head: 6a7d65ebaac1a6a07c8b56ab1429e3ca974ab65f
+            code_tree: 67baf129bf8271b97d23ff7118a710fce74f46b0f2f39bac949cd0d1fa526394
+            changes: []
+            predecessor: 9df0274cd4b68d3da3ec97a43ae95334c3f322995602fef55b90a9dcb47a2345
+            revision: 62df976c29d920f042e3b839210a6976bc95ebfbc64e1ca6c9a00681f6e89522
+            transitions: []
   implement:
     state: pending
     members:
