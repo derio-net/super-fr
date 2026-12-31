@@ -318,8 +318,11 @@ def test_a_collected_pr_shows_its_link_title_merge_date_and_the_issues_naming_it
     assert "Widget change 102" in row
     assert "2026-09-01 01:00 UTC" in row  # stamp_text of the PR's merged_at
     assert "not collected" not in row
-    # a plain details of the group's issues naming it: new-feature #3 and #11, each linked
-    detail = re.search(r"<details>(.*?)</details>", row, re.S)
+    # a plain details of the group's issues naming it: new-feature #3 and #11, each linked,
+    # with the id a history entry keeps it open by (spec 2026-12-batch-triage-interactions R9)
+    detail = re.search(
+        r'<details id="named-new-feature-example-org%2Fwidgets%23102">(.*?)</details>', row, re.S
+    )
     assert detail and "<summary>2</summary>" in detail.group(1)
     links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]*)</a>', detail.group(1))
     assert links == [
@@ -471,6 +474,50 @@ def _page_with_prs(
     (d / "judgements.yaml").write_text(JUDGEMENTS, encoding="utf-8")
     assert _run(monkeypatch, "render", d).exit_code == 0
     return (d / "origins.html").read_text(encoding="utf-8")
+
+
+def _details_without_id(page: str) -> list[str]:
+    """The opening tag of each `details` in *page*'s `main` that holds an inspectable link
+    and has no id; a `details` that is itself an item to inspect (an Issues row) opens in the
+    inspector, not in place, so it needs none."""
+    main = page[page.index("<main>") : page.index("</main>")]
+    out, stack = [], []
+    for m in re.finditer(r"<details\b[^>]*>|</details>|\sdata-inspect=", main):
+        tag = m.group(0)
+        if tag.startswith("<details"):
+            stack.append([tag, False])
+        elif tag == "</details>":
+            opened, holds = stack.pop()
+            itself = "data-inspect=" in opened
+            if holds and not itself and not re.search(r'\sid="[^"]+"', opened):
+                out.append(opened)
+        else:
+            for frame in stack:
+                frame[1] = True
+    return out
+
+
+def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all_six_pages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Review p1-r23 (spec 2026-12-batch-triage-interactions R9): the history entry keeps a
+    section open by its id, so a reload or a return keeps open every `details` around an
+    inspected issue only when each has one. Origins here holds its PR leaderboards' lists."""
+    from tests.unit.test_triage_shell import six
+
+    pages = six()
+    pages["origins"] = _page_with_prs(monkeypatch, tmp_path)
+    assert '<details id="named-new-feature-' in pages["origins"]
+    for key, page in pages.items():
+        assert _details_without_id(page) == [], key
+        main = page[page.index("<main>") : page.index("</main>")]
+        ids = re.findall(r'<details\b[^>]*\sid="([^"]+)"', main)
+        assert len(ids) == len(set(ids)), key
+    (tmp_path / "again").mkdir()
+    again = _page_with_prs(monkeypatch, tmp_path / "again")
+    assert re.findall(r'<details id="(named-[^"]+)"', again) == re.findall(
+        r'<details id="(named-[^"]+)"', pages["origins"]
+    ), "the same ids from the same inputs"
 
 
 def _folds(section: str) -> list[tuple[str, str, str]]:

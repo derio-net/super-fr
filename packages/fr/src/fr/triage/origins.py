@@ -723,14 +723,17 @@ def _time_to_fix(facts: OriginsFacts, origins: Origins) -> str:
 
 
 def _naming(facts: OriginsFacts, origins: Origins, category: str, linker: Linker) -> dict[str, str]:
-    """Per PR reference, a plain `details` of the *category* issues that name it, each linked."""
+    """Per PR reference, a plain `details` of the *category* issues that name it, each linked.
+    Its id, from the category and the reference, is the one the history entry keeps it open
+    by (spec 2026-12-batch-triage-interactions R9)."""
     named: dict[str, list[OriginIssue]] = {}
     for i in facts.issues:
         o = origins.issues.get(i.key)
         if o is not None and o.category == category and o.pr:
             named.setdefault(o.pr, []).append(i)
     return {
-        pr: f"<details><summary>{len(issues)}</summary><ul>"
+        pr: f'<details id="{esc(urllib.parse.quote(f"named-{category}-{pr}", safe="-_."))}">'
+        f"<summary>{len(issues)}</summary><ul>"
         + "".join(f"<li>{linker.key_link(i.key)} {issue_title(i.title)}</li>" for i in issues)
         + "</ul></details>"
         for pr, issues in named.items()
