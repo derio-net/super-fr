@@ -47,3 +47,78 @@ scrolls sideways (scrollWidth 390 at 390px) and a copied command is one line.
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 scenario, documentation and browser evidence only: no product code to clean; the one look fix the screenshots asked for (the classified share in parentheses) is its own commit
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-31T09:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · "Not collected yet" shows 0 when facts.json skipped a repo or truncated its issue list (phase 1)
+
+origins.py later_issues never read Facts.skipped or the truncations, so an unread repo looked complete.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-31T09:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · The classified share rounds to 100% while issues are still unclassified (phase 1)
+
+299 of 300 read 100%.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-31T09:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · A known count of 0 shows an intro and an empty list (phase 1)
+
+No sentence said there were none.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-31T09:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · After the three refresh steps the not-collected count is a dash, with no remedy named (phase 1)
+
+Collecting makes facts.json the older file; nothing named fr triage collect.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-31T09:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · The printed collect command drops a raised limit (phase 1)
+
+A window that needed a raised limit is refused with the defaults.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-31T09:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · The render help, cli.md and the fr-origins skill disagree about facts.json (phase 1)
+
+render reads facts.json too, and check exits 0 when it is unreadable.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-31T09:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · A full issue list always turns "Not collected yet" into a dash (phase 1)
+
+Even a list that goes back past the window start gave a dash, and the printed command could not clear it.
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-31T09:02:09+00:00 phase=1 -->
+### p1-review · review · Phase 1 review by ReviewOne: 7 findings in scope with its fix check, all fixed (phase 1)
+
+ReviewOne raised p1-r1 to p1-r6 and drove the pages in a browser with fresh screenshots. They were fixed in a030bfe60e. CheckOneA checked them and raised p1-r7, fixed in ea28375f29 and checked by CheckOneB.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-31T09:02:09+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: "Not collected yet" shows 0 when facts.json skipped a repo or truncated its issue list (phase 1)
+
+A skipped repo or a cut repo or issue list gives a dash with its reason; tested for both, with and without rows.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-31T09:02:09+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: The classified share rounds to 100% while issues are still unclassified (phase 1)
+
+Only everything is 100% and only nothing 0%: >99% and <1% otherwise. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-31T09:02:09+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: A known count of 0 shows an intro and an empty list (phase 1)
+
+It says None and still names the limit of the forge facts. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-31T09:02:09+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: After the three refresh steps the not-collected count is a dash, with no remedy named (phase 1)
+
+The page and check print the scope's own fr triage collect command; the skill says to run it after collecting. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-31T09:02:09+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: The printed collect command drops a raised limit (phase 1)
+
+Step 1 says to raise the limit collect names when it refuses. The limits are not recorded, since an older fr refuses a facts file with an unknown key.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-31T09:02:09+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: The render help, cli.md and the fr-origins skill disagree about facts.json (phase 1)
+
+Help, cli.md, skill and mirrors corrected.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-31T09:02:09+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: A full issue list always turns "Not collected yet" into a dash (phase 1)
+
+The figure is known when the list goes back past the window; where no option helps, no command is printed. Tested on both sides of the boundary.

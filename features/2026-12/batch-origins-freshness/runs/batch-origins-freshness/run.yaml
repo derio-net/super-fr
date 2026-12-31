@@ -315,7 +315,7 @@ steps:
         evidence:
           visual: origins-separate-dates:8:2f42159f3f36,origins-coverage:16:6043ed7f0461,origins-refresh-path:6:9fd14860e033
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T08:51:37+00:00'
           ticket:
@@ -366,7 +366,7 @@ steps:
             code_tree: e7692d0226c7dcc2386c667a358efcf45f738752fb066302ac7f910806af8556
             changes: []
             predecessor: 7676b1a47cec2a74b7bf5dea419544cf9c873f1069b3ba8d182fd4bb470096c4
-            revision: 3e5a782e288feb745467ce949801437810bdfb5de73ef1706fd1742597ef83ed
+            revision: 2939e24ca8b2bd94edac57feec8ed2a72d92a38e4d11d4ef3f875a78ee5f1a28
             transitions:
             - predecessor: e2a21ac67d93c60d5fd37c548d4994d0e3af07654938edac570232a0a0e1b761
               event: claim
@@ -398,10 +398,28 @@ steps:
                 findings: p1-r7
                 opened: '2026-12-31T09:00:09.945179+00:00'
                 session: 2f151700-4407-4619-88d4-610bfc7b267d
+            - predecessor: 3e5a782e288feb745467ce949801437810bdfb5de73ef1706fd1742597ef83ed
+              event: fix-checked
+              results:
+                round: '2'
+                checker: CheckOneB
+                answers: p1-r7=fixed
+            receipt: a114440a9cc64b46823d8a09fc62b2b5e7414c5c4ab36f543db6997035509c45
+            results:
+              journal:plan: 2f017a38145c73af1c0049757d6eb4c4964e8e1fc246679b202be3de6210d7e2
             journaled: 6
           agent: ReviewOne
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 2f151700-4407-4619-88d4-610bfc7b267d
+          returned: '2026-12-31T09:02:42+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: ReviewOne
+          visual: origins-separate-dates:2:9db9e643b69c,origins-coverage:6:85cbb5392799,origins-refresh-path:2:237088493d98
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7
+          fix_checks: 1:CheckOneA:ea8c4c74292b..a030bfe60e31;2:CheckOneB:a030bfe60e31..ea28375f2905
   journal-check:
     state: pending
   lens-review:
