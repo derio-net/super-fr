@@ -19,7 +19,7 @@ from fr.commands import (
     triage_kanban_cmd,
     triage_origins_cmd,
 )
-from fr.triage.architecture import Measured, Measurement, Residual, Subsystems
+from fr.triage.architecture import Measure, Measured, Measurement, Residual, Subsystems
 from fr.triage.definitions import canonical
 from fr.triage.gitseam import Checkout
 from typer.testing import CliRunner
@@ -159,7 +159,7 @@ class _CountingMeasure:
             definitions=canonical(subsystems.subsystems),
             subsystems={s.name: Measured(then=None, now=None) for s in subsystems.subsystems},
             residual=Residual(then=None, now=None, folders=()),
-            total=None,
+            total=Measure(ref="HEAD", commit="abc1234", files=0, lines=0),
             counts={},
         )
 

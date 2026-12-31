@@ -188,7 +188,8 @@ The size table has an Other row.
 
 A render also keeps a record of the definitions in `definitions/` beside the page. When
 `subsystems.yaml` changes, it adds one entry with the lines that one commit holds under the old
-and the new definitions. **Definition changes** shows these entries, so a redefinition is never
+and the new definitions. A render never changes or removes an entry. **Definition changes**
+shows these entries, so a redefinition is never
 read as growth. A render that cannot measure records nothing until one can. The masthead dates
 the forge facts, the measurement, the definitions and the render apart.
 

@@ -92,7 +92,7 @@ def _measurement(subsystems: Subsystems, at: Any, then: Measure | None = None) -
         definitions=canonical(subsystems.subsystems),
         subsystems={s.name: Measured(then=then, now=None) for s in subsystems.subsystems},
         residual=Residual(then=None, now=None, folders=()),
-        total=None,
+        total=Measure(ref="HEAD", commit="abc1234", files=0, lines=0),
         counts={},
     )
 

@@ -1087,7 +1087,9 @@ measured`). When the scope's repo has no usable clone, Architecture renders with
 measurement and the driver says so once. It never shows a remembered one, and it never
 measures the directory it runs in. Any pass that renders Architecture may add an entry to the
 definition record, `definitions/`, which travels in the state ref: when two hosts record one
-change, a fetch keeps the branch's copy and the next render records what is still missing.
+change, a fetch keeps the branch's copy and the next render records what is still missing. A
+push by an fr from before this record leaves it out of the branch, so upgrade every host of a
+shared scope together.
 
 The driver also stores a snapshot, the record that Overview's "Since last report" and the
 History replay read. It stores one on the first page-writing pass of a scope that has no

@@ -28,6 +28,7 @@ snapshot timeline are not here: `MOVED` names the page that owns each now.
 
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -39,8 +40,16 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from fr.triage.components import REPORT_CSS, show_all, when
-from fr.triage.definitions import Definitions, Moved, Record, canonical, change, matched, unmatched
-from fr.triage.definitions import Entry as RecordEntry
+from fr.triage.definitions import (
+    Definitions,
+    Effect,
+    Moved,
+    Record,
+    canonical,
+    change,
+    matched,
+    unmatched,
+)
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Resolved, splice
 from fr.triage.gitseam import Checkout, GitError
@@ -156,8 +165,14 @@ class Measurement:
     definitions: Definitions
     subsystems: Mapping[str, Measured]
     residual: Residual
-    total: Measure | None
+    total: Measure | None  # None: git could not count the now commit
     counts: Mapping[str, int]
+
+    @property
+    def dated(self) -> datetime | None:
+        """When it was taken; None when git gave no figure at all."""
+        figures = [m for ms in self.subsystems.values() for m in (ms.then, ms.now)]
+        return self.taken_at if self.total or any(figures) else None
 
 
 Tree = tuple[str, Mapping[str, int]] | None
@@ -190,6 +205,11 @@ def _held(ref: str, tree: Tree, globs: Sequence[str]) -> Measure | None:
 def _rest(ref: str, tree: Tree, globs: Sequence[Sequence[str]]) -> Measure | None:
     """What no glob list of *globs* matches in *tree*: zero is a figure here."""
     return None if tree is None else _sized(ref, tree, unmatched(tree[1], globs))
+
+
+def _shown(path: str) -> str:
+    """A git path as text a page can hold: a byte that is not UTF-8 shows as `\\xNN`."""
+    return os.fsencode(path).decode("utf-8", "backslashreplace")
 
 
 def _folder(path: str) -> str:
@@ -392,7 +412,7 @@ def _other_files(measurement: Measurement | None) -> str:
             "subsystem.</p>"
         )
     rows = [
-        f'<li data-dir="{esc(f.path)}"><code>{esc(f.path)}</code>'
+        f'<li data-dir="{esc(_shown(f.path))}"><code>{esc(_shown(f.path))}</code>'
         f'<span class="v">{plural(f.files, "file")} · {plural(f.lines, "line")}</span></li>'
         for f in measurement.residual.folders
     ]
@@ -450,7 +470,7 @@ def _subsystems(
     lede = (
         ""
         if subsystems.subsystems
-        else '<p class="lede">No subsystems.yaml: every open issue is under Other.</p>'
+        else '<p class="lede">No subsystem is defined: every open issue is under Other.</p>'
     )
     return (
         f'<section id="subsystems"><h2>Subsystems</h2>{lede}'
@@ -483,14 +503,14 @@ def _row(name: str, ms: Measured | None) -> str:
 def _size_table(subsystems: Subsystems, measurement: Measurement | None) -> str:
     measured = measurement.subsystems if measurement else {}
     rows = [_row(s.name, measured.get(s.name)) for s in subsystems.subsystems]
-    if subsystems.subsystems:
+    if subsystems.subsystems or measurement:
         residual = measurement.residual if measurement else None
         rows.append(_row(OTHER, Measured(residual.then, residual.now) if residual else None))
     cols = ("Subsystem", "Files then", "Files now", "Lines then", "Lines now", "Change", "Commits")
     head = "".join(
         f'<th class="n">{c}</th>' if 0 < i < 6 else f"<th>{c}</th>" for i, c in enumerate(cols)
     )
-    body = "".join(rows) or f'<tr><td colspan="7">{DASH} no subsystems.yaml</td></tr>'
+    body = "".join(rows) or f'<tr><td colspan="7">{DASH} no subsystem is defined</td></tr>'
     return (
         '<section id="size-table"><h2>Size</h2><p class="src">Lines: every line of every text file '
         "matched by the subsystem's globs; binary files, symlinks and submodules are not "
@@ -575,9 +595,10 @@ def _summary(
 # ------------------------------------------------------------ definition changes
 
 
-def definitions_source(record: Record | None, current: Definitions) -> datetime | str:
-    """The `definitions` source (R14): when the current definitions were recorded."""
-    if record is None:
+def definitions_source(record: Record, current: Definitions | None) -> datetime | str:
+    """The `definitions` source (R14): when the *current* definitions were recorded; None is
+    no subsystems.yaml."""
+    if current is None:
         return "none"
     if record.unreadable:
         return "unreadable"
@@ -587,8 +608,8 @@ def definitions_source(record: Record | None, current: Definitions) -> datetime 
     return latest.recorded_at
 
 
-def _what(previous: Definitions, entry: RecordEntry) -> str:
-    diff = change(previous, entry.definitions)
+def _what(eff: Effect, definitions: Definitions) -> str:
+    diff = change(eff.previous, definitions)
     items = [f"<li>added <b>{esc(n)}</b></li>" for n in diff.added]
     items += [f"<li>removed <b>{esc(n)}</b></li>" for n in diff.removed]
     items += [f"<li><b>{esc(n)}</b>: {esc('; '.join(what))}</li>" for n, what in diff.changed]
@@ -601,10 +622,7 @@ def _moved(row: Moved) -> int:
     return (row.after.lines if row.after else 0) - (row.before.lines if row.before else 0)
 
 
-def _effect(entry: RecordEntry) -> str:
-    eff = entry.effect
-    if eff is None:
-        return '<p class="quiet">This entry holds no measured effect.</p>'
+def _effect(eff: Effect) -> str:
     rows = "".join(
         f'<tr data-name="{esc(r.name)}"><td>{esc(r.name)}</td>'
         f'<td class="n">{_num(r.before.files if r.before else None)} → '
@@ -624,50 +642,54 @@ def _effect(entry: RecordEntry) -> str:
     )
 
 
-def _definition_changes(record: Record | None, current: Definitions) -> str:
-    head = '<section id="definition-changes"><h2>Definition changes</h2>'
-    if record is None:
-        return (
-            f'{head}<p class="lede">No subsystems.yaml, so no definitions are recorded.</p>'
-            "</section>"
-        )
-    parts = [
+def _definition_changes(record: Record, current: Definitions | None) -> str:
+    """The record as it stands (R13): every figure is the stored entry's. *current* is None
+    without a subsystems.yaml, which hides no entry."""
+    changes = [(e, e.effect) for e in reversed(record.entries) if e.effect is not None]
+    says = [
         f'<p class="lede" data-unreadable="{esc(name)}">definitions/{esc(name)} cannot be read '
-        f"({esc(why)}). Nothing is recorded until it is mended or removed.</p>"
+        f"({esc(why)}), so what it changed is not known. Nothing is recorded until the file is "
+        "restored or removed.</p>"
         for name, why in record.unreadable
     ]
-    entries = record.entries
-    if not entries:
-        parts.append(
-            '<p class="lede">No definitions are recorded yet: the first render that can write '
-            "the record starts it.</p>"
+    if current is None:
+        says.append('<p class="lede">No subsystems.yaml, so there are no definitions now.</p>')
+    if record.entries:
+        measured = (
+            " Each change was measured once, when it was recorded, and is never measured again."
+            if changes
+            else ""
         )
-        return head + "".join(parts) + "</section>"
-    parts.append(
-        f'<p class="lede">Changes are recorded since {esc(when(entries[0].recorded_at))}; '
-        "earlier changes are not known. Each entry was measured once, when it was recorded, "
-        "and is never measured again.</p>"
-    )
-    pending = not record.unreadable and entries[-1].definitions != current
-    if pending:
-        parts.append(
-            '<p class="lede" data-pending>The definitions changed since the last record; the '
-            "effect is not measured yet. The next render that can measure the now commit "
-            "records it.</p>"
+        says.append(
+            f'<p class="lede">Changes are recorded since '
+            f"{esc(when(record.entries[0].recorded_at))}; earlier changes are not known."
+            f"{measured}</p>"
         )
-    later = [
+    elif not record.unreadable:
+        says.append('<p class="lede">No definitions are recorded yet.</p>')
+    latest = record.latest
+    if current is not None and latest is not None and not record.unreadable:
+        if latest.definitions != current:
+            says.append(
+                '<p class="lede" data-pending>The definitions changed since the last record; the '
+                "effect is not measured yet. The next render that can measure the now commit "
+                "records it.</p>"
+            )
+        elif not changes:
+            says.append(
+                '<p class="lede">No change since then: '
+                f"{plural(len(latest.definitions), 'subsystem')} as first recorded.</p>"
+            )
+    cards = [
         f'<article class="change" data-entry="{esc(e.name)}"><h3>'
         f'<time datetime="{e.recorded_at.strftime("%Y-%m-%dT%H:%M:%SZ")}">'
-        f"{esc(when(e.recorded_at))}</time></h3>"
-        f"{_what(entries[i].definitions, e)}{_effect(e)}</article>"
-        for i, e in reversed(list(enumerate(entries[1:])))
+        f"{esc(when(e.recorded_at))}</time></h3>{_what(eff, e.definitions)}{_effect(eff)}</article>"
+        for e, eff in changes
     ]
-    if not later and not pending:
-        parts.append(
-            '<p class="lede">No change since then: '
-            f"{plural(len(entries[0].definitions), 'subsystem')} as first recorded.</p>"
-        )
-    return head + "".join(parts) + "".join(later) + "</section>"
+    return (
+        '<section id="definition-changes"><h2>Definition changes</h2>'
+        f"{''.join(says)}{''.join(cards)}</section>"
+    )
 
 
 def render_architecture(
@@ -676,8 +698,9 @@ def render_architecture(
     *,
     subsystems: Subsystems,
     measurement: Measurement | None,
-    record: Record | None,
     resolved: Resolved,
+    record: Record = Record(),  # noqa: B008 - frozen and empty
+    defined: bool = True,
     notes: Sequence[str] = (),
     present: Sequence[str] = ("architecture",),
     rendered_at: datetime | None = None,
@@ -685,8 +708,8 @@ def render_architecture(
     """The page: same inputs, same bytes. The generated sections and the authored fragments
     in the order *resolved* (the manifest) gives, a fragment exactly where it is listed;
     *rendered_at* is the moment the masthead states (triage-pages-ux R5). *measurement* is
-    None when nothing was measured; *record* is None when there is no subsystems.yaml."""
-    current = canonical(subsystems.subsystems)
+    None when nothing was measured; *defined* is whether there is a subsystems.yaml."""
+    current = canonical(subsystems.subsystems) if defined else None
     generated = {
         "summary": lambda: _summary(facts, judgements, subsystems, measurement),
         "subsystems": lambda: _subsystems(facts, judgements, subsystems, measurement),
@@ -699,7 +722,7 @@ def render_architecture(
         present=present,
         sources=[
             Source("forge facts", facts.collected_at),
-            Source("code measured", measurement.taken_at if measurement else None),
+            Source("code measured", measurement.dated if measurement else None),
             Source("definitions", definitions_source(record, current)),
             Source("rendered", rendered_at),
         ],

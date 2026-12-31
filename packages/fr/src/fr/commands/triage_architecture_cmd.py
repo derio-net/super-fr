@@ -84,23 +84,26 @@ def write_architecture(
     render time (spec 2026-11-18-triage-pages-ux §C), and record a definition change.
 
     Line counts are measured through *checkout* (a `Checkout`, or a path to a clone; None is
-    the current directory's) at *now_ref*, unless *measurement*, an earlier one, was taken
-    under the current definitions: then no git call is made and its time is kept. One taken
-    under other definitions is never shown (R15). With *measure_code* False nothing is
-    measured and no clone, nor the current directory, is read: the page shows dashes. The
-    measurement used is on the result. A clone that cannot be read is a warning and an
-    unmeasured page. Raises `TriageError` for a broken subsystems file or manifest."""
+    the current directory's) at *now_ref*, unless *measurement*, an earlier one, counted the
+    now commit under the current definitions: then no git call is made and its time is kept.
+    One taken under other definitions is never shown (R15), and one that failed is taken
+    again. With *measure_code* False nothing is measured and no clone, nor the current
+    directory, is read: the page shows dashes. The measurement used is on the result. A clone
+    that cannot be read is a warning and an unmeasured page. Raises `TriageError` for a
+    broken subsystems file or manifest."""
     _, facts, judgements = triage_cmd._load_state(scope, target, None, read_only=True)
     subsystems_file = target / SUBSYSTEMS_FILE
+    defined = subsystems_file.is_file()
     subsystems = load_subsystems(subsystems_file)
     folder, _ = fragment_dir(target, "architecture")
     resolved = resolve_manifest(folder, GENERATED, MOVED)
     current = canonical(subsystems.subsystems)
 
     used: Measurement | None = None
-    if measure_code and measurement is not None and measurement.definitions == current:
+    kept = measurement is not None and measurement.total and measurement.definitions == current
+    if measure_code and kept:
         used = measurement
-    elif measure_code and subsystems.subsystems:
+    elif measure_code and defined:
         try:
             clone = (
                 Checkout.at(checkout)
@@ -111,12 +114,12 @@ def write_architecture(
         except GitError as exc:
             warn(f"not measured: {exc}")
 
-    record = _record(target, current, used, now) if subsystems_file.is_file() else None
+    record = _recorded(target, current, used, now) if defined else load_record(target)
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
     notes += moved_notes(resolved) + appended_notes(resolved)
     notes += [
         f"definitions/{name} cannot be read ({why}); no definition change is recorded"
-        for name, why in (record.unreadable if record else ())
+        for name, why in record.unreadable
     ]
     for note in notes:
         warn(note)
@@ -129,6 +132,7 @@ def write_architecture(
             subsystems=subsystems,
             measurement=used,
             record=record,
+            defined=defined,
             resolved=resolved,
             notes=notes,
             present=pages_present(target, "architecture"),
@@ -144,26 +148,25 @@ def write_architecture(
     )
 
 
-def _record(target: Path, current: Definitions, used: Measurement | None, now: datetime) -> Record:
+def _recorded(
+    target: Path, current: Definitions, used: Measurement | None, now: datetime
+) -> Record:
     """The definition record after this render's one write, if it owes one (R11, R12): the
-    first entry holds the definitions alone; a change is recorded only with a measurement
-    taken under the new definitions, whose commit gives the effect. Nothing is written while
-    an entry cannot be read, or when the entry's name is taken."""
+    first entry holds the definitions alone; a change is recorded only with a measurement of
+    the now commit, whose counts give the effect. Nothing is written while an entry cannot be
+    read, or when the entry's name is taken."""
     record = load_record(target)
     latest = record.latest
     if record.unreadable or (latest is not None and latest.definitions == current):
         return record
-    if latest is None:
-        measured = None
-    elif used is None or used.total is None:
-        return record  # a change this render cannot measure: the page says so
-    else:
-        measured = effect(
-            latest.definitions, used.definitions, used.counts,
-            ref=used.total.ref, commit=used.total.commit,
-        )  # fmt: skip
-    if append(target, current, at=now, measured=measured) is None:
-        return record
+    moved = None
+    if latest is not None:
+        if used is None or used.total is None:
+            return record  # a change this render cannot measure: the page says so
+        moved = effect(
+            latest.definitions, current, used.counts, ref=used.total.ref, commit=used.total.commit
+        )
+    append(target, current, at=now, effect=moved, newest=record.newest)
     return load_record(target)
 
 

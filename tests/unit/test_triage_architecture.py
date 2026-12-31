@@ -37,6 +37,7 @@ from fr.triage.architecture import (
     measure,
     render_architecture,
 )
+from fr.triage.definitions import Record
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Entry, Resolved
 from fr.triage.gitseam import Checkout
@@ -248,7 +249,7 @@ def _page(
         jd,
         subsystems=subsystems or _subsystems(),
         measurement=measurement,
-        record=record,
+        record=record or Record(),
         resolved=Resolved(order=order, fragments=dict(fragments or [])),
         notes=notes or [],
     )
@@ -362,7 +363,6 @@ def test_where_it_hurts_lists_the_three_subsystems_with_most_open_defects() -> N
         jd2,
         subsystems=subs,
         measurement=None,
-        record=None,
         resolved=Resolved(order=[Entry("summary"), Entry("subsystems")]),
     )
     hurts = re.findall(r'<li><a href="#subsystem-([a-z-]+)">', page)
@@ -658,7 +658,6 @@ def test_a_subsystem_card_links_an_issue_only_through_an_https_url() -> None:
         jd,
         subsystems=Subsystems(),
         measurement=None,
-        record=None,
         resolved=Resolved(order=[Entry("subsystems")]),
     )
     assert "javascript:" not in page

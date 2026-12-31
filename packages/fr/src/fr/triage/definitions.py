@@ -14,8 +14,10 @@ globs sorted and unique, and each theme only on the subsystem it places issues i
 that lists it). Order, comments and formatting in `subsystems.yaml` are no change; an order
 that gives a shared theme to another subsystem is one.
 
-An entry is written under a temporary name and linked into place (`append`), so a write never
-replaces a file: when the name is taken nothing is written, and the next render looks again.
+An effect also holds the previous definitions, so each entry says what it changed without the
+one before it. An entry is written under a temporary name and linked into place (`append`), so
+a write never replaces a file: when the name is taken nothing is written, and the next render
+looks again. A new entry's name always sorts after the newest one's, whatever the clock says.
 Two renders racing on one change can both record it; `load_record` reads consecutive equal
 definitions as one, the first.
 
@@ -25,19 +27,23 @@ This module knows no page and no HTML: Architecture renders what it returns.
 from __future__ import annotations
 
 import fnmatch
-import json
 import os
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Literal, Protocol
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 DEFINITIONS_DIR = "definitions"
-SCHEMA = 1
 OTHER = "Other"
 _STAMP = "%Y%m%dT%H%M%S%fZ"  # the snapshots' file-name stamp
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
 
 class _Defined(Protocol):
@@ -53,8 +59,7 @@ class _Defined(Protocol):
     def themes(self) -> list[str]: ...
 
 
-@dataclass(frozen=True)
-class Definition:
+class Definition(_Strict):
     """One subsystem in canonical form."""
 
     name: str
@@ -109,51 +114,52 @@ def unmatched(names: Iterable[str], definitions: Iterable[Sequence[str]]) -> lis
 # --------------------------------------------------------------------- the record
 
 
-@dataclass(frozen=True)
-class Counted:
+class Counted(_Strict):
     """Text files and their lines at one commit."""
 
-    files: int
-    lines: int
+    files: int = Field(ge=0)
+    lines: int = Field(ge=0)
 
 
-@dataclass(frozen=True)
-class Moved:
+class Moved(_Strict):
     """One row of an effect: a subsystem (or `Other`) under the previous and the new
     definitions; None where that side does not define it."""
 
     name: str
-    before: Counted | None
-    after: Counted | None
+    before: Counted | None = None
+    after: Counted | None = None
 
 
-@dataclass(frozen=True)
-class Effect:
-    """What a redefinition alone moved, at the commit *commit* that *ref* named."""
+class Effect(_Strict):
+    """What a redefinition alone moved, from *previous*, at the commit *commit* that *ref*
+    named."""
 
+    previous: Definitions
     ref: str
     commit: str
     rows: tuple[Moved, ...]  # the subsystems by name, then Other
 
 
-@dataclass(frozen=True)
-class Entry:
-    """One file of the record: *name* (its file name), when it was recorded, the
-    definitions, and their effect (None on the first)."""
+class Entry(_Strict):
+    """One file of the record: when it was recorded, the definitions, and their effect (None
+    on the first). *name* is the file's own name, never in its content."""
 
-    name: str
-    recorded_at: datetime
+    version: Literal[1] = Field(default=1, alias="schema")
+    recorded_at: AwareDatetime
     definitions: Definitions
-    effect: Effect | None
+    effect: Effect | None = None
+    name: str = Field(default="", exclude=True)
 
 
 @dataclass(frozen=True)
 class Record:
     """The record, oldest first, consecutive equal definitions read as one (the first);
-    *unreadable* names each file that could not be read, with why."""
+    *unreadable* names each file that could not be read, with why; *newest* is the last file
+    name in the directory."""
 
     entries: tuple[Entry, ...] = ()
     unreadable: tuple[tuple[str, str], ...] = ()
+    newest: str | None = None
 
     @property
     def latest(self) -> Entry | None:
@@ -179,20 +185,20 @@ def effect(
     names = list(counts)
     rows = [
         Moved(
-            name,
-            _counted(counts, matched(names, before[name].path)) if name in before else None,
-            _counted(counts, matched(names, after[name].path)) if name in after else None,
+            name=name,
+            before=_counted(counts, matched(names, before[name].path)) if name in before else None,
+            after=_counted(counts, matched(names, after[name].path)) if name in after else None,
         )
         for name in sorted(before.keys() | after.keys())
     ]
     rows.append(
         Moved(
-            OTHER,
-            _counted(counts, unmatched(names, (d.path for d in previous))),
-            _counted(counts, unmatched(names, (d.path for d in current))),
+            name=OTHER,
+            before=_counted(counts, unmatched(names, (d.path for d in previous))),
+            after=_counted(counts, unmatched(names, (d.path for d in current))),
         )
     )
-    return Effect(ref=ref, commit=commit, rows=tuple(rows))
+    return Effect(previous=previous, ref=ref, commit=commit, rows=tuple(rows))
 
 
 @dataclass(frozen=True)
@@ -244,147 +250,61 @@ def change(previous: Definitions, current: Definitions) -> Change:
 # ------------------------------------------------------------------------- files
 
 
-def _definitions_json(definitions: Definitions) -> list[dict[str, Any]]:
-    return [
-        {"name": d.name, "path": list(d.path), "then_ref": d.then_ref, "themes": list(d.themes)}
-        for d in definitions
-    ]
-
-
-def _counted_json(c: Counted | None) -> dict[str, int] | None:
-    return None if c is None else {"files": c.files, "lines": c.lines}
-
-
-def entry_bytes(definitions: Definitions, *, at: datetime, measured: Effect | None) -> bytes:
-    """An entry's file content: deterministic JSON for the same inputs."""
-    body: dict[str, Any] = {
-        "schema": SCHEMA,
-        "recorded_at": at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "definitions": _definitions_json(definitions),
-    }
-    if measured is not None:
-        body["effect"] = {
-            "ref": measured.ref,
-            "commit": measured.commit,
-            "rows": [
-                {"name": r.name, "before": _counted_json(r.before), "after": _counted_json(r.after)}
-                for r in measured.rows
-            ],
-        }
-    return (json.dumps(body, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+def _moment(name: str) -> datetime:
+    """The moment an entry's file name records; `ValueError` when it is no such name."""
+    return datetime.strptime(name, f"{_STAMP}.json").replace(tzinfo=UTC)
 
 
 def append(
-    state_dir: Path, definitions: Definitions, *, at: datetime, measured: Effect | None
-) -> Path | None:
-    """Write one entry, named for *at*, into `<state_dir>/definitions/`: its path, or None
-    when that name is taken (nothing is written; the next render looks again). The file is
-    written under a temporary name and linked into place, so no file is ever replaced."""
+    state_dir: Path,
+    definitions: Definitions,
+    *,
+    at: datetime,
+    effect: Effect | None,
+    newest: str | None,
+) -> bool:
+    """Write one entry into `<state_dir>/definitions/`, named for *at*, or one microsecond
+    after *newest* (the record's last file name) when a clock puts *at* before it. False when
+    that name is taken (nothing is written; the next render looks again). The file is written
+    under a temporary name and linked into place, so no file is ever replaced."""
     folder = state_dir / DEFINITIONS_DIR
     folder.mkdir(parents=True, exist_ok=True)
-    final = folder / f"{at.astimezone(UTC).strftime(_STAMP)}.json"
+    named = at.astimezone(UTC)
+    if newest is not None:
+        named = max(named, _moment(newest) + timedelta(microseconds=1))
+    entry = Entry(recorded_at=at.astimezone(UTC), definitions=definitions, effect=effect)
+    body = entry.model_dump_json(indent=2, by_alias=True, exclude_none=True) + "\n"
     fd, tmp = tempfile.mkstemp(prefix=".entry-", dir=folder)
     try:
-        with os.fdopen(fd, "wb") as out:
-            out.write(entry_bytes(definitions, at=at, measured=measured))
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(body)
         try:
-            os.link(tmp, final)
+            os.link(tmp, folder / f"{named.strftime(_STAMP)}.json")
         except FileExistsError:
-            return None
-        return final
+            return False
+        return True
     finally:
         os.unlink(tmp)
-
-
-class _BadEntryError(ValueError):
-    """An entry that is not what `entry_bytes` writes."""
-
-
-def _text(raw: object, what: str) -> str:
-    if not isinstance(raw, str) or not raw:
-        raise _BadEntryError(f"{what} is not text")
-    return raw
-
-
-def _texts(raw: object, what: str) -> tuple[str, ...]:
-    if not isinstance(raw, list):
-        raise _BadEntryError(f"{what} is not a list")
-    return tuple(_text(x, what) for x in raw)
-
-
-def _count(raw: object, what: str) -> Counted | None:
-    if raw is None:
-        return None
-    if not isinstance(raw, dict) or set(raw) != {"files", "lines"}:
-        raise _BadEntryError(f"{what} is not files and lines")
-    files, lines = raw["files"], raw["lines"]
-    if not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in (files, lines)):
-        raise _BadEntryError(f"{what} is not files and lines")
-    return Counted(files, lines)
-
-
-def _parse(name: str, raw: object) -> Entry:
-    if not isinstance(raw, dict) or raw.get("schema") != SCHEMA:
-        raise _BadEntryError(f"not a schema {SCHEMA} definitions entry")
-    if not set(raw) <= {"schema", "recorded_at", "definitions", "effect"}:
-        raise _BadEntryError("unknown keys")
-    try:
-        at = datetime.strptime(_text(raw.get("recorded_at"), "recorded_at"), "%Y-%m-%dT%H:%M:%SZ")
-    except ValueError as exc:
-        raise _BadEntryError(f"recorded_at is not a UTC time: {exc}") from exc
-    items = raw.get("definitions")
-    if not isinstance(items, list):
-        raise _BadEntryError("definitions is not a list")
-    definitions = []
-    for item in items:
-        if not isinstance(item, dict) or set(item) != {"name", "path", "then_ref", "themes"}:
-            raise _BadEntryError("a definition is not name, path, then_ref and themes")
-        definitions.append(
-            Definition(
-                _text(item["name"], "name"),
-                _texts(item["path"], "path"),
-                _text(item["then_ref"], "then_ref"),
-                _texts(item["themes"], "themes"),
-            )
-        )
-    measured = None
-    if (eff := raw.get("effect")) is not None:
-        if not isinstance(eff, dict) or set(eff) != {"ref", "commit", "rows"}:
-            raise _BadEntryError("effect is not ref, commit and rows")
-        rows = eff["rows"]
-        if not isinstance(rows, list):
-            raise _BadEntryError("effect rows is not a list")
-        moved = []
-        for row in rows:
-            if not isinstance(row, dict) or set(row) != {"name", "before", "after"}:
-                raise _BadEntryError("an effect row is not name, before and after")
-            moved.append(
-                Moved(
-                    _text(row["name"], "name"),
-                    _count(row["before"], "before"),
-                    _count(row["after"], "after"),
-                )
-            )
-        measured = Effect(_text(eff["ref"], "ref"), _text(eff["commit"], "commit"), tuple(moved))
-    return Entry(name, at.replace(tzinfo=UTC), tuple(definitions), measured)
 
 
 def load_record(state_dir: Path) -> Record:
     """Every `definitions/*.json` of *state_dir*, oldest name first, consecutive equal
     definitions read as one (the first). A file that cannot be read is named in
     `unreadable` with why, never skipped silently and never raised."""
-    folder = state_dir / DEFINITIONS_DIR
-    if not folder.is_dir():
-        return Record()
+    paths = sorted((state_dir / DEFINITIONS_DIR).glob("*.json"))
     entries: list[Entry] = []
     unreadable: list[tuple[str, str]] = []
-    for path in sorted(folder.glob("*.json")):
+    for path in paths:
         try:
-            entry = _parse(path.name, json.loads(path.read_text(encoding="utf-8")))
-        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            _moment(path.name)
+            entry = Entry.model_validate_json(path.read_text(encoding="utf-8"))
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            where = ".".join(str(x) for x in first["loc"])
+            unreadable.append((path.name, f"{where}: {first['msg']}" if where else first["msg"]))
+        except (OSError, ValueError) as exc:
             unreadable.append((path.name, str(exc)))
-            continue
-        if entries and entries[-1].definitions == entry.definitions:
-            continue
-        entries.append(entry)
-    return Record(tuple(entries), tuple(unreadable))
+        else:
+            if not entries or entries[-1].definitions != entry.definitions:
+                entries.append(entry.model_copy(update={"name": path.name}))
+    return Record(tuple(entries), tuple(unreadable), paths[-1].name if paths else None)

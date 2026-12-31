@@ -167,8 +167,8 @@ def six(
         "architecture": render_architecture(
             f, jd, subsystems=_subsystems(), measurement=None,
             record=Record((Recorded(
-                "20261229T200000000000Z.json", datetime(2026, 12, 29, 20, tzinfo=UTC),
-                canonical(_subsystems().subsystems), None,
+                recorded_at=datetime(2026, 12, 29, 20, tzinfo=UTC),
+                definitions=canonical(_subsystems().subsystems),
             ),)),
             resolved=Resolved(order=[Entry(g) for g in A]), present=present, rendered_at=at,
         ),

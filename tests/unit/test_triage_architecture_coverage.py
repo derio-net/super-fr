@@ -48,7 +48,7 @@ from fr.triage.definitions import (
 )
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Entry, Resolved
-from fr.triage.gitseam import Checkout
+from fr.triage.gitseam import Checkout, GitError
 from typer.testing import CliRunner
 
 from tests.unit.triage_board_fixtures import busy, facts, issue, j, judgements
@@ -117,7 +117,6 @@ def _page(**kw: Any) -> str:
         f, jd,
         subsystems=kw.pop("subsystems", _subs()),
         measurement=kw.pop("measurement", None),
-        record=kw.pop("record", None),
         resolved=kw.pop("resolved", Resolved(order=[Entry(g) for g in (
             "summary", "subsystems", "size-table", "definition-changes")])),
     )  # fmt: skip
@@ -371,6 +370,7 @@ def test_the_first_render_writes_one_entry_with_the_definitions_alone(
         section
     )
     assert "No change since then: 2 subsystems as first recorded." in section
+    assert "measured" not in section  # the first entry holds no measurement
 
 
 def test_reordered_commented_or_reformatted_definitions_write_nothing(
@@ -411,6 +411,7 @@ def test_a_glob_change_records_what_it_moved_at_the_named_commit(
     first, second = _entries(state)
     head = _git(checkout.path, "rev-parse", "--short", "HEAD")
     effect = json.loads(second.read_text("utf-8"))["effect"]
+    assert effect.pop("previous") == json.loads(first.read_text("utf-8"))["definitions"]
     assert effect == {
         "ref": "HEAD",
         "commit": head,
@@ -495,17 +496,18 @@ def test_a_taken_name_is_not_replaced(tmp_path: Path, checkout: Checkout) -> Non
     taken.write_bytes(first.read_bytes())  # another host's copy, under the name this render takes
     _define(state, WIDER)
     page = _render(state, later, checkout.path)
-    assert taken.read_bytes() == first.read_bytes() and len(_entries(state)) == 2
-    assert _source(page, "definitions") == "not recorded yet"
-    _render(state, later + timedelta(seconds=1), checkout.path)  # the next render looks again
-    assert len(_entries(state)) == 3
+    assert taken.read_bytes() == first.read_bytes()
+    assert [p.name for p in _entries(state)][1:] == [
+        taken.name, "20261231T094100000001Z.json",
+    ]  # fmt: skip
+    assert _source(page, "definitions").startswith('<time datetime="2026-12-31T09:41:00Z">')
 
 
 def test_two_equal_consecutive_entries_read_as_one(tmp_path: Path) -> None:
     defs = canonical(_subs().subsystems)
-    assert append(tmp_path, defs, at=AT, measured=None) is not None
-    assert append(tmp_path, defs, at=AT + timedelta(seconds=1), measured=None) is not None
-    assert append(tmp_path, defs, at=AT, measured=None) is None  # taken
+    assert append(tmp_path, defs, at=AT, effect=None, newest=None)
+    assert append(tmp_path, defs, at=AT + timedelta(seconds=1), effect=None, newest=None)
+    assert not append(tmp_path, defs, at=AT, effect=None, newest=None)  # taken
     record = load_record(tmp_path)
     assert [e.name for e in record.entries] == ["20261231T084100000000Z.json"]
     assert not list((tmp_path / DEFINITIONS_DIR).glob(".entry-*"))  # no temporary file left
@@ -538,7 +540,126 @@ def test_no_subsystems_yaml_writes_no_record(tmp_path: Path, checkout: Checkout)
     page = _render(state, AT, checkout.path)
     assert not (state / DEFINITIONS_DIR).exists()
     assert _source(page, "definitions") == "none"
-    assert "No subsystems.yaml, so no definitions are recorded." in page
+    assert "No subsystems.yaml, so there are no definitions now." in page
+
+
+def test_a_deleted_subsystems_yaml_hides_no_entry(tmp_path: Path, checkout: Checkout) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    _define(state, WIDER)
+    _render(state, AT + timedelta(hours=1), checkout.path)
+    (state / "subsystems.yaml").unlink()
+    page = _render(state, AT + timedelta(hours=2), checkout.path)
+    section = _between(page, 'id="definition-changes"', "</section>")
+    assert "there are no definitions now" in section and "globs + docs/**" in section
+    assert _source(page, "definitions") == "none" and len(_entries(state)) == 2
+
+
+def test_emptied_definitions_are_a_change_like_any_other(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    _define(state, {"subsystems": []})
+    page = _render(state, AT + timedelta(hours=1), checkout.path)
+    section = _between(page, 'id="definition-changes"', "</section>")
+    assert "removed <b>cli</b>" in section and "removed <b>core</b>" in section
+    other = re.search(r'<tr data-name="Other">(.*?)</tr>', section, re.S)
+    assert other and '<td class="n">9 → 29</td>' in other.group(1)
+
+
+def test_a_clock_behind_the_newest_entry_still_records_one_entry_after_it(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    _define(state, WIDER)
+    for minutes in (10, 9, 8):  # every clock here is behind the first entry's
+        page = _render(state, AT - timedelta(minutes=minutes), checkout.path)
+    assert [p.name for p in _entries(state)] == [
+        "20261231T084100000000Z.json", "20261231T084100000001Z.json",
+    ]  # fmt: skip
+    assert "globs + docs/**" in page and "globs − docs/**" not in page
+    assert _source(page, "definitions").startswith('<time datetime="2026-12-31T08:31:00Z">')
+
+
+def test_an_empty_glob_and_theme_are_read_back(tmp_path: Path, checkout: Checkout) -> None:
+    core = {**SUBSYSTEMS["subsystems"][0], "path": ["core/**", ""], "themes": [""]}
+    state = _state(tmp_path, {"subsystems": [core]})
+    _render(state, AT, checkout.path)
+    record = load_record(state)
+    assert record.unreadable == () and record.latest is not None
+    assert record.latest.definitions[0].path == ("", "core/**")
+
+
+def test_a_lost_middle_entry_changes_no_other_entrys_change(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    _define(state, WIDER)
+    _render(state, AT + timedelta(hours=1), checkout.path)
+    wider_cli = {**SUBSYSTEMS["subsystems"][1], "path": ["cli/*.py", "shared/*", "deep/**"]}
+    _define(state, {"subsystems": [WIDER["subsystems"][0], wider_cli]})
+    _render(state, AT + timedelta(hours=2), checkout.path)
+    _, middle, _ = _entries(state)
+    middle.write_text("{not json", encoding="utf-8")
+    for lost in (False, True):
+        if lost:
+            middle.unlink()
+        page = _render(state, AT + timedelta(hours=3), checkout.path)
+        section = _between(page, 'id="definition-changes"', "</section>")
+        assert "globs + deep/**" in section and "docs/**" not in section
+        assert ("so what it changed is not known" in section) is not lost
+
+
+def test_an_unreadable_newest_entry_never_reads_as_no_change(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    (state / DEFINITIONS_DIR / "20261231T090000000000Z.json").write_text("{", encoding="utf-8")
+    assert "No change since then" not in _render(state, AT + timedelta(hours=1), checkout.path)
+
+
+def test_a_directory_name_that_is_not_utf8_shows_its_bytes(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    blob = _git(checkout.path, "rev-parse", "HEAD:README.md")
+    subprocess.run(
+        ["git", "update-index", "--add", "--cacheinfo", b"100644," + blob.encode() + b",caf\xe9/x"],
+        cwd=checkout.path, check=True,
+    )  # fmt: skip
+    _git(checkout.path, "commit", "--quiet", "-m", "latin-1 path")
+    page = _render(_state(tmp_path), AT, checkout.path)
+    assert "<code>caf\\xe9</code>" in page
+
+
+def test_a_measurement_that_failed_is_not_dated_and_is_taken_again(
+    tmp_path: Path, checkout: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    _define(state, WIDER)
+
+    def write(at: datetime, kept: Any) -> Any:
+        return triage_architecture_cmd.write_architecture(
+            triage_cmd._scope(SCOPE, None), state, now=at, warn=lambda m: None,
+            checkout=Checkout(checkout.path), measurement=kept,
+        )  # fmt: skip
+
+    with monkeypatch.context() as broken:
+
+        def fail(self: Checkout, commit: str) -> dict[str, int]:
+            raise GitError("timed out")
+
+        broken.setattr(Checkout, "line_counts_at", fail)
+        failed = write(AT + timedelta(hours=1), None)
+    page = failed.path.read_text("utf-8")
+    assert _source(page, "code measured") == "never" and len(_entries(state)) == 1
+    good = write(AT + timedelta(hours=2), failed.measured)
+    assert len(_entries(state)) == 2
+    assert _source(good.path.read_text("utf-8"), "code measured").startswith("<time")
 
 
 def test_definition_changes_is_after_the_size_table_newest_first_and_appended_when_unnamed(
@@ -570,4 +691,6 @@ def test_the_effect_rows_are_read_back_as_written(tmp_path: Path, checkout: Chec
     _render(state, AT + timedelta(hours=1), checkout.path)
     latest = load_record(state).latest
     assert latest is not None and latest.effect is not None
-    assert latest.effect.rows[-1] == Moved("Other", Counted(3, 9), Counted(2, 5))
+    assert latest.effect.rows[-1] == Moved(
+        name="Other", before=Counted(files=3, lines=9), after=Counted(files=2, lines=5)
+    )

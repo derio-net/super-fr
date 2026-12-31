@@ -693,8 +693,11 @@ each linked to the batch that addresses it and a one-line process change.
   it, `{fragment: <file>, authored: YYYY-MM-DD}`, and the page shows it; fr never guesses it.
   On Architecture a fragment without one says `Authorship date not recorded`.
 - Architecture keeps one record of its own: `definitions/`, one file for each change of
-  `subsystems.yaml`, so a redefinition is never shown as growth. fr never changes or removes
-  an entry.
+  `subsystems.yaml`, so a redefinition is never shown as growth. A render never changes or
+  removes an entry.
+- Upgrade every host of a shared scope together. A push by an older fr leaves `definitions/`
+  out of the state branch, and the next fetch then removes it here. An older fr also refuses
+  `origins.yaml` with `schema: 3` and a manifest with `authored:`.
 - Keep state and pages local for any repo that is not yours. A privacy guard refuses to
   batch a private repo's issue into a scope whose state repo is public, and refuses to push
   or export a file that names such a repo.

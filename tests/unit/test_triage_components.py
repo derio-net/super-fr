@@ -80,7 +80,6 @@ def _every_page() -> dict[str, str]:
             jd,
             subsystems=Subsystems(),
             measurement=None,
-            record=None,
             resolved=Resolved(order=[]),
         ),
         "origins": render_origins(
@@ -138,9 +137,7 @@ def _architecture_with_tabs() -> str:
     validate_fragment("pipeline.html", TAB_FRAGMENT)
     f, jd = busy()
     resolved = Resolved(order=[Entry("pipeline.html")], fragments={"pipeline.html": TAB_FRAGMENT})
-    return render_architecture(
-        f, jd, subsystems=Subsystems(), measurement=None, record=None, resolved=resolved
-    )
+    return render_architecture(f, jd, subsystems=Subsystems(), measurement=None, resolved=resolved)
 
 
 def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None:
