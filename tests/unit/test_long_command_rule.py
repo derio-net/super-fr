@@ -64,3 +64,19 @@ def test_fr_goal_tells_the_orchestrator_to_relay_the_rule() -> None:
         "fr-goal §5 must tell the orchestrator to put the brief's `long_commands` "
         "rule into the executor's task prompt verbatim (gh#582)"
     )
+
+
+@pytest.mark.parametrize("harness", [*sorted(LOAD_BEARING), None])
+def test_every_rule_reserves_cpus_and_leaves_the_walk_bare(harness: str | None) -> None:
+    """Spec 2026-12-batch-compute-admission R15."""
+    rule = long_command_rule(harness)
+    assert "a parallel suite or a build with `fr hosts run -- " in rule
+    assert "The wait counts toward the limit of the call" in rule
+    assert "Exit 75" in rule
+    assert "Leave `fr verification walk` bare" in rule
+
+
+def test_fr_goal_reserves_cpus_for_the_full_local_suite() -> None:
+    (line,) = [ln for ln in FR_GOAL.read_text().splitlines() if "run the full suite YOURSELF" in ln]
+    after = line.split("run the full suite YOURSELF", 1)[1]
+    assert "`fr hosts run --`" in after[:200]
