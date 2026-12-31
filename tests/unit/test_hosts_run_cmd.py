@@ -262,3 +262,97 @@ def test_a_container_command_is_passed_sigterm_and_fr_exits_128_plus_n(
         if proc.poll() is None:
             proc.kill()
             proc.wait(30)
+
+
+# -- the --container parent (review p1-r9, p1-r14, p1-r15, p1-r16) -------------------------------
+
+
+def test_a_container_command_that_cannot_start_is_126_and_freed(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    plain = tmp_path / "noshebang"
+    plain.write_bytes(b"\x00\x01 not a program\n")
+    plain.chmod(0o755)
+    done = _run(env, "--container", "--", str(plain))
+    assert done.returncode == 126, done.stderr
+    assert "Traceback" not in done.stderr
+    assert _holds() == []
+
+
+def test_a_ledger_error_on_return_keeps_the_commands_status(env: dict[str, str]) -> None:
+    spoil = 'printf "not json" > "$FR_HOST_CACHE_DIR/compute.json"; exit 4'
+    done = _run(env, "--container", "--", "sh", "-c", spoil)
+    assert done.returncode == 4, done.stderr
+    assert "compute.json" in done.stderr and "Traceback" not in done.stderr
+
+
+def test_ctrl_c_reaches_a_container_command_once(env: dict[str, str]) -> None:
+    import pty
+    import select
+
+    counter = (
+        "import signal, sys, time\n"
+        "n = [0]\n"
+        "signal.signal(signal.SIGINT, lambda *a: n.__setitem__(0, n[0] + 1))\n"
+        "print('ready', flush=True)\n"
+        "end = time.monotonic() + 3\n"
+        "while time.monotonic() < end: time.sleep(0.05)\n"
+        "print('count', n[0], flush=True)\n"
+    )
+    pid, master = pty.fork()
+    if pid == 0:  # the child leads a session whose terminal is the pty, in its foreground
+        os.execve(PY, _fr("--container", "--", PY, "-c", counter), env)
+    out = b""
+    try:
+        deadline = time.monotonic() + 30
+        while b"count" not in out and time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], 0.2)
+            if not ready:
+                continue
+            try:
+                chunk = os.read(master, 1024)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+            if b"ready" in out and b"\x03" not in out:
+                os.write(master, b"\x03")  # the terminal's Ctrl-C, to the foreground group
+                out += b"\x03"
+    finally:
+        _, status = os.waitpid(pid, 0)
+        os.close(master)
+    assert b"count 1" in out, repr(out)
+
+
+_EARLY = """
+import os, signal, subprocess, sys, tempfile
+from fr.commands import hosts_run_cmd as cmd
+
+class Cap:
+    def returned(self, grant):
+        print("returned", flush=True)
+
+class Grant:
+    fd = os.open(tempfile.mkstemp()[1], os.O_RDONLY)
+
+real = subprocess.Popen
+
+def early(*args, **kw):  # a SIGTERM lands while the child is being started
+    os.kill(os.getpid(), signal.SIGTERM)
+    return real(*args, **kw)
+
+subprocess.Popen = early
+try:
+    cmd._contained(Cap(), Grant(), "/bin/sleep", ["sleep", "30"], dict(os.environ))
+except SystemExit as exc:
+    sys.exit(exc.code)
+except BaseException as exc:  # typer.Exit
+    sys.exit(getattr(exc, "exit_code", 99))
+"""
+
+
+def test_a_signal_while_the_container_command_starts_is_passed_on(env: dict[str, str]) -> None:
+    done = subprocess.run([PY, "-c", _EARLY], env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 128 + signal.SIGTERM, (done.returncode, done.stderr)
+    assert "returned" in done.stdout

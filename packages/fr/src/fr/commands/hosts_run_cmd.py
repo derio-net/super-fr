@@ -115,21 +115,62 @@ def _exec(
         _stop(f"{argv[0]}: {exc.strerror}", code)
 
 
+def _foreground() -> bool:
+    """Whether fr is in its terminal's foreground group, to which the terminal itself sends
+    the Ctrl-C that the command, in the same group, then gets once already."""
+    for fd in (0, 1, 2):
+        try:
+            return os.tcgetpgrp(fd) == os.getpgrp()
+        except OSError:
+            continue
+    return False
+
+
 def _contained(
     cap: HostCompute, grant: Grant, path: str, argv: list[str], env: dict[str, str]
 ) -> NoReturn:
     """Run the command as a child, pass it SIGINT, SIGTERM and SIGHUP, and free its CPUs when
-    it returns; exit with its status, 128 plus the number for a signal."""
+    it returns; exit with its status, 128 plus the number for a signal. The handlers are set
+    before the child starts, and a signal that lands meanwhile is passed on once it runs. A
+    Ctrl-C from the terminal fr is in the foreground of reaches the command without fr."""
     import subprocess
 
-    child = subprocess.Popen([path, *argv[1:]], env=env, pass_fds=(grant.fd,))
+    child: subprocess.Popen[bytes] | None = None
+    pending: list[int] = []
+    terminal = _foreground()
+
+    def forward(number: int, _frame: object) -> None:
+        if number == signal.SIGINT and terminal:
+            return
+        if child is None:
+            pending.append(number)
+        else:
+            child.send_signal(number)
+
     for number in FORWARDED:
-        signal.signal(number, lambda n, _frame: child.send_signal(n))
+        signal.signal(number, forward)
     try:
-        status = child.wait()
-    finally:
-        cap.returned(grant)
+        child = subprocess.Popen([path, *argv[1:]], env=env, pass_fds=(grant.fd,))
+    except OSError as exc:
+        _free(cap, grant)
+        _stop(
+            f"{argv[0]}: {exc.strerror}",
+            NOT_FOUND if isinstance(exc, FileNotFoundError) else CANNOT_RUN,
+        )
+    for waiting in pending:
+        child.send_signal(waiting)
+    status = child.wait()
+    _free(cap, grant)
     raise typer.Exit(status if status >= 0 else 128 - status)
+
+
+def _free(cap: HostCompute, grant: Grant) -> None:
+    """Free the CPUs of a returned container command; a ledger fr cannot use is said, and the
+    command's own status stays fr's."""
+    try:
+        cap.returned(grant)
+    except CapacityError as exc:
+        _say(f"its CPUs could not be freed: {exc}; `fr hosts capacity` shows the reservation")
 
 
 def run_cmd(
