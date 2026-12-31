@@ -556,7 +556,7 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21,p1-r22
           fix_checks: 1:CheckPhase1:a1e51b5f9886..abb4568af79b;2:CheckPhase1b:abb4568af79b..961ab09070fd;3:CheckPhase1c:961ab09070fd..94838be11a45;4:CheckPhase1d:94838be11a45..868e34bc0a2d
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T14:06:23+00:00'
           ticket:
@@ -605,12 +605,20 @@ steps:
             - predecessor: decc59dedcd9a7d97d94fae49e782079364ec6b7ee3cb0c23f1aee628d3f9787
               event: claim
               results: {}
+            receipt: 6a1fa44dff6eaaabeccad19e0f9865ec701feb04f2eb5829701a5a3c9b805f9a
+            results:
+              plan: 69bde3a47dd20b80d428d633e9634bf7b1a64a44ab2e86fc41819004769701f4
           agent: FiltersPhase2
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+          returned: '2026-12-31T15:48:02+00:00'
+          outcome: done
+        evidence:
+          visual: triage-inspect-link:14:68ec729aa381,triage-filter-bar:25:fcce300edcc8,triage-saved-views:11:3148cedb770e
   journal-check:
     state: pending
   lens-review:

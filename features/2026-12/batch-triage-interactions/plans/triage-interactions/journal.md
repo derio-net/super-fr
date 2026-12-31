@@ -395,3 +395,83 @@ Fixed with a test that failed before; CheckPhase1d confirmed it.
 ### p1-r22-resolved · finding [fixed] · resolves p1-r22: After Back or a move to another issue, a reload leaves the section an anchor had opened closed, and the scroll position is lost (phase 1)
 
 Fixed with a test that failed before; CheckPhase1d confirmed it.
+
+<!-- fr:journal kind=decision scope=plan id=p2-known-value-selects-nothing created=2026-12-31T15:47:27+00:00 phase=2 -->
+### p2-known-value-selects-nothing · decision · A value a filter knows but the page does not hold selects nothing, rather than being dropped (phase 2)
+
+Each filter's markup lists every value it knows (all stages, sizes, the declared tiers,
+the themes of the ranking), the ones the page holds marked `data-held`; the menus offer the
+held ones and any chosen one. The one check (`check()` in `FILTER_SCRIPT`) drops only a
+name or value the filter does not know. So the built-in view Done on a page with no closed
+issue shows nothing, as the old chip did, instead of a filter dropped to nothing that would
+show everything (R14, R16, R17).
+
+<!-- fr:journal kind=decision scope=plan id=p2-bar-before-first-acted-section created=2026-12-31T15:47:27+00:00 phase=2 -->
+### p2-bar-before-first-acted-section · decision · The bar goes before the first section it acts on by wrapping that section's builder (phase 2)
+
+`filters.noting` wraps the builders of the sections the bar acts on and notes what they
+render; `filters.place` puts the bar before the first of them in the body splice gives
+(compared by identity, so authored fragments in between keep their place). The values the
+bar marks as held are read from those sections' own markup (`data-f-*`), as `page_shell`
+reads the markers. A page that shows none of the sections, or no item, has no bar and no
+filter script.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-filter-probe created=2026-12-31T15:47:27+00:00 phase=2 -->
+### p2-filter-probe · discovery · The filter state, model-checked in Chrome over every sequence of three actions on Issues and Overview (phase 2)
+
+A scratch probe (filters-machine.cjs) drove 4235 applicable sequences of three of: add a
+value, add a second value, add another filter, remove a chip, search, clear, sort, a built-in
+view, save, replace, delete and apply a view, follow an anchor (on Overview to a card the
+state hides), open and close an issue, Back, Forward, reload, leave and come back, and an
+address typed over. After each step it compared with a model of the spec the items shown,
+the count, the chips, the address (as a set of pairs), what is stored (filters and views),
+the search and sort, and the inspector (open, marked item, position text). 0 failed. The two
+kinds it caught while being written were the probe's own (domain order of values, a value
+already chosen being a no-op); the real defect it caught was the note squeezing the chips,
+fixed in `FILTER_CSS`.
+The phase-1 inspector probe (machine.cjs on Overview, every applicable sequence of four
+actions in three modes, 5304 sequences) run again on the phase-2 pages: 0 page errors, 90
+failures, all of one kind (finding p2-resize-open-moves-item).
+
+<!-- fr:journal kind=finding scope=plan id=p2-resize-open-moves-item created=2026-12-31T15:47:27+00:00 phase=2 state=open review_scope=in -->
+### p2-resize-open-moves-item · finding [open] (reviewer: in scope) · Opening an issue after the window widens from phone width moves the clicked link (probe or page, not yet settled) (phase 2)
+
+machine.cjs on the phase-2 Overview: in phone mode (390 px), open an issue, close it (Esc,
+Close, Back control or browser Back), widen the window to 1440 px, then click the issue's
+second link: the link moves from 43 px to 482 px from the top of the window (90 sequences,
+all `open1 <close> resize open2`). The phase-1 run had no failure. The probe's in-window
+test measures only `.topbar` (`__p.bar()`), not the sticky filter bar below it, so it
+leaves the link at 43 px, under the filter bar, and clicks it there; the inspector then
+brings the link out from under the bar, which is what the page should do. Likely the
+probe, not the page: to settle, make `__p.bar()` the bottom of `.fbar` and rerun
+`machine.cjs` limited to `phone`.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-tests-beside-the-script created=2026-12-31T15:47:27+00:00 phase=2 -->
+### p2-tests-beside-the-script · discovery · The bar's node tests were written in the same pass as FILTER_SCRIPT, not each one first (phase 2)
+
+tests/unit/test_triage_filters.py and the migrated tests were written beside filters.py and
+run against it together, so most were not seen failing before the code existed. The p1-r23
+test was checked red against origins.py without the ids. The browser probe and the capture
+checks are the evidence that the script does what the tests say.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-title-weight created=2026-12-31T15:47:27+00:00 phase=2 -->
+### p2-title-weight · discovery · The inspected title has one weight on every page (p1-seen-at-head) (phase 2)
+
+`INSPECT_CSS` makes a row's cloned summary title inherit the heading's weight, so an issue
+opened from an Issues row and one from a template read the same
+(tests/unit/test_triage_inspect_script.py::test_the_inspected_title_has_one_weight_whether_cloned_from_a_row_or_a_template).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r23-resolved created=2026-12-31T15:47:27+00:00 phase=2 state=fixed resolves=p1-r23 -->
+### p1-r23-resolved · finding [fixed] · resolves p1-r23: On Origins, a reload or a return closes the leaderboard issue list (a details with no id) that holds the inspected issue, which then reads "not in the list", and the content below moves (phase 2)
+
+Each Origins list of issues naming a PR is a `details` with the id
+`named-<category>-<the PR reference, percent-encoded>`, so the history entry keeps it open
+on a reload or a return. Covered by
+tests/unit/test_triage_origins.py::test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all_six_pages
+(every `details` in `main` that holds an inspectable link has an id, unique on the page, on
+all six pages, Origins with its leaderboards; the same ids from the same inputs).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-31T15:47:27+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+a check-and-docs task: the two defects the browser showed (a note squeezing the chips, Replace and Delete broken mid-word) were fixed in filters.py and the evidence taken again, and the docs hold no code to clean
