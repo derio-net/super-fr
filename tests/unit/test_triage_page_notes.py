@@ -141,6 +141,22 @@ def test_a_batch_past_24_hours_last_seen_working_holds_no_slot_and_is_read_again
     assert "holds no worker slot" in note.text and "next pass" in note.text
 
 
+def test_a_batch_past_24_hours_the_driver_read_as_working_is_said_to_hold_its_slot() -> None:
+    """l-docs-accuracy-r9: only the page's read failed, so the warning must not deny the slot
+    that the limits line counts."""
+    unread = [Unread("hc", "could not report sessions", ("b4", "b3"), "boom")]
+    record = _record(workers={"b4": WORKING})
+    looked = {"b4": "watched", "b3": "watched"}
+    (note,) = session_notes(unread, looked, WAVES, record)
+    assert "b4 is past its 24 hours and held a worker slot at the driver's last pass" in note.text
+    assert "b3 was last seen working or blocked and is past its 24 hours: it holds no" in note.text
+    archived = [Unread("hc", "could not report sessions", ("a1", "a2"), "boom")]
+    (info,) = session_notes(archived, {"a1": "watched"}, WAVES,
+                            _record(workers={"a1": WORKING}), archived={"a1", "a2"})  # fmt: skip
+    assert info.kind == "info" and "no worker slot" not in info.text
+    assert "The driver's last pass read a1 itself and counted a worker slot." in info.text
+
+
 def test_a_repo_not_in_the_facts_and_an_unread_ledger_are_warnings_of_their_own() -> None:
     record = _record(workers={"b5": unknown_words(NO_REPO), "b6": unknown_words(NO_LEDGER)})
     looked = {"b5": "in flight", "b6": "in flight"}
