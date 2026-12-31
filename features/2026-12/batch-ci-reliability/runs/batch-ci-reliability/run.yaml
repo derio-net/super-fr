@@ -732,7 +732,52 @@ steps:
           findings: p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r10
           fix_checks: 1:Phase3Check:17dfe77a5a0b..d176d0403fef;2:Phase3CheckB:d176d0403fef..f258503f158a
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T15:45:06+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T15:45:06+00:00'
+          ticket:
+            id: a85ca4cd581efdb594bf45717776b6bb51fc245c8801f67525e1ff841465352d
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-ci-reliability
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-ci-reliability--ci-reliability
+              journal:plan: journal:plan:2026-12-batch-ci-reliability--ci-reliability
+            effect: command
+            inputs:
+              plan: 5e169a26e25451e80931c876435bdd2fab501863308efb604bd18be6683f5b87
+              journal:plan: d17dcef684dd74df0f1e8905ecace66c59ea4abeaa359b9d1a18619dbfb36572
+            product_head: f258503f158a8105ffc52df47f8bf7d26fc9ceb8
+            code_tree: 9cc9a4d24e65d1ff0a16f967733b4e24d4bd7f68b82edf15b32c24b57c424135
+            changes: []
+            predecessor: 329d5e267111cd0eafdffe352112d3a7c936e1e5206705b664ca3c2b56b15170
+            revision: cf371e2692ef8d396d6d7a28e1009dbb76e106c7b5abc024b047c12077acc3a8
+            transitions: []
   lens-review:
     state: pending
   deliver:
