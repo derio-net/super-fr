@@ -3,7 +3,7 @@ run: 2026-12-batch-omp-command-visibility
 workflow: fr-goal-light@2
 branch: feat/batch-omp-command-visibility
 started: '2026-12-31T17:56:58+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -599,8 +599,11 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r10,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17
           fix_checks: 3:FixCheckerOne:c4e014cbbad2..a974087e3528;4:FixCheckerTwo:a974087e3528..feec81e55eef
   journal-check:
-    state: running
-    at: '2026-12-31T21:17:58+00:00'
+    state: done
+    at: '2026-12-31T21:18:07+00:00'
+    exit: 0
+    stdout: |
+      2 out-of-scope finding(s): p1-r16, p1-r17
     units:
       step/journal-check:
         attempts:
@@ -645,6 +648,10 @@ steps:
             predecessor: 4749e95ac236a4c4a2f85f030af1eccab245fe84af1c80b24459a4792e76a4b6
             revision: 058c47f9d7987aa0fae8c8092e24236b5c69463e5fbf2ba55a0f732d9ac0659a
             transitions: []
+            receipt: d93c5854aacb83346c861c5aced26f9c3463d51d492409cdf751d561505f73e5
+            results: {}
+          returned: '2026-12-31T21:18:07+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
