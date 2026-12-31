@@ -791,7 +791,7 @@ steps:
           fix_checks: 1:LensFixChecker:feec81e55eef..5c7b60827e13
   deliver:
     state: running
-    at: '2026-12-31T21:52:46+00:00'
+    at: '2026-12-31T22:35:17+00:00'
     units:
       step/deliver:
         attempts:
@@ -898,6 +898,60 @@ steps:
             changes: []
             predecessor: 393ac10620f13041d1438abf9f14f79bf52cc378564468b310c9b9fdcf1b4126
             revision: b74287712709a2f2fffcb2c883fa97116775dc12c768e9311d361d65ee9130ae
+            transitions: []
+          harness: omp
+          session: cc40bb56-28de-4702-935f-8a35411cadb2
+          returned: '2026-12-31T22:35:17+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-31T22:35:17+00:00'
+          ticket:
+            id: 2dd9df9afbe105b129ff7b35298e5f0073e4e5275b05fd15e1ec59087919a3d3
+            number: 3
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-omp-command-visibility
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-omp-command-visibility
+              plan: plan:2026-12-batch-omp-command-visibility--omp-pin-env
+            effect: agent
+            inputs:
+              spec: d3769fd66a7ec3a186e03f21bc7c6b953f251d852b9c27bee337fc4833c87b21
+              plan: 5c12e416fb6ededd4c5bd75d2a6c86723e8257d334c93415f36edad395b30123
+            product_head: 357edef2f322464ccd38b20a18a2d240757fa942
+            code_tree: bef8a4dcc99b85d25c593793bfa92e7f189afc9af2908abe233e0db9a4444bea
+            changes: []
+            predecessor: d78a7767734a520523f3230633bb8e4d2af615b91678a99d38c7e74f94662431
+            revision: e9d6a75d80750b796a3bc5b69f2b123ed3e787dd93bab5942bcf90acda39eb3e
             transitions: []
           harness: omp
           session: cc40bb56-28de-4702-935f-8a35411cadb2
