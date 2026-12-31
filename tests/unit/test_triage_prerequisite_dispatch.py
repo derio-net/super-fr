@@ -440,6 +440,22 @@ def test_hand_dispatch_asks_the_rule_the_pass_asks(world: Any, case: str) -> Non
     assert runner.dispatched == [] and git(o.clone, "branch", "--list", BRANCH) == ""
 
 
+def test_a_malformed_record_value_is_held_with_the_command_that_removes_it(world: Any) -> None:
+    """l-errors-r6: running the command again never helps; the printed command removes that
+    value, and the dispatch run again then launches the batch."""
+    state, o, client, runner = world
+    _land(o, client)
+    git(o.clone, "config", "--add", f"branch.{BRANCH}.fr-requires", "not a landing")
+    code, out = _dispatch(state, "dep", "--yes")
+    flat = _flat(out)
+    assert code == 2 and runner.dispatched == [], out
+    command = flat.split("remove it with `", 1)[1].split("`")[0]
+    assert flat.split(command, 1)[1].startswith("`, then run the same command again"), out
+    subprocess.run(shlex.split(command), check=True, capture_output=True)
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 0 and len(runner.dispatched) == 1, out
+
+
 def test_a_cancelled_batchs_stale_branch_on_origin_follows_its_steps_to_a_launch(
     world: Any,
 ) -> None:

@@ -37,6 +37,14 @@ class RequiresError(IsolationError):
     """A record that cannot be written or read, or a checkout that lacks a landing."""
 
 
+class MalformedRecordError(RequiresError):
+    """A record value that names no landing: *fix* is the one command that removes it."""
+
+    def __init__(self, problem: str, fix: str) -> None:
+        super().__init__(f"{problem}; remove it with `{fix}`")
+        self.problem, self.fix = problem, fix
+
+
 @dataclass(frozen=True)
 class Landing:
     sha: str
@@ -143,12 +151,20 @@ def required(root: Path, branch: str, *, run: Runner = subprocess_runner) -> tup
     for value in _read_all(run, root, branch, "fr-requires"):
         sha, _, label = value.strip().partition(" ")
         if not _FULL_ID.fullmatch(sha):
-            raise RequiresError(
-                f"{_key(branch, 'fr-requires')} holds {value.strip()!r}, whose first word is "
-                "not a full commit id"
-            )
+            key = _key(branch, "fr-requires")
+            raise MalformedRecordError(
+                f"{key} holds {value.strip()!r}, whose first word is not a full commit id",
+                shlex.join(["git", "-C", str(root), "config", "--local", "--fixed-value",
+                            "--unset-all", key, value]),
+            )  # fmt: skip
         out.append(Landing(sha, label.strip()))
     return tuple(out)
+
+
+def clear_command(root: Path, branch: str) -> str:
+    """The command that removes *branch*'s whole record of landings."""
+    return shlex.join(["git", "-C", str(root), "config", "--local", "--unset-all",
+                       _key(branch, "fr-requires")])  # fmt: skip
 
 
 def fr_start(root: Path, branch: str, *, run: Runner = subprocess_runner) -> str | None:

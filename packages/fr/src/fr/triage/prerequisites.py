@@ -28,10 +28,12 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from fr.isolation.requires import (
     Landing,
+    MalformedRecordError,
     RequiresError,
     Start,
     StartRefusedError,
     check,
+    clear_command,
     commit_at,
     drop,
     full_commit_id,
@@ -641,19 +643,23 @@ def prove(
         start = start_of(root, branch) if at is None else Start(head_of(at), "workspace", str(at))
     except READ_ERRORS as exc:
         where = f"{own_repo}'s clone" if own is None else f"{branch}'s start"
-        return replace(
-            proof,
-            hold=Hold(
-                "start-unread",
-                label,
-                where,
-                f"it could not be read: {_words(exc)}",
-                f"{reads.again} once git can read it",
-            ),
-        )
+        said, way = f"it could not be read: {_words(exc)}", f"{reads.again} once git can read it"
+        return replace(proof, hold=_record_hold(exc, label, where, said, way, reads.again))
     every = (*landings, *recorded)
     hold = _start_hold(root, branch, start, default, every, name, reads.again) if every else None
     return replace(proof, landings=every, dropped=dropped, default=default, start=start, hold=hold)
+
+
+def _record_hold(
+    exc: BaseException, label: str, where: str, found: str, way: str, again: str
+) -> Hold:
+    """The hold of a record or start git cannot read or write (*found*, *way*): a record value
+    that names no landing gives the one command that removes it instead (l-errors-r6)."""
+    if isinstance(exc, MalformedRecordError):
+        return Hold(
+            "start-unread", label, where, exc.problem, f"remove it with `{exc.fix}`, then {again}"
+        )
+    return Hold("start-unread", label, where, found, way)
 
 
 def ensure_start(proof: StartProof, checkout: Checkout, again: str = AGAIN) -> StartProof:
@@ -677,13 +683,8 @@ def ensure_start(proof: StartProof, checkout: Checkout, again: str = AGAIN) -> S
             checkout.make_branch(proof.branch, proof.default)
         start = start_of(root, proof.branch)
     except READ_ERRORS as exc:
-        hold = Hold(
-            "start-unread",
-            label,
-            f"{proof.branch} recorded and made",
-            _words(exc),
-            f"{again} once git can write it",
-        )
+        where, way = f"{proof.branch} recorded and made", f"{again} once git can write it"
+        hold = _record_hold(exc, label, where, _words(exc), way, again)
         raise PrerequisiteHoldError(proof.batch, hold_text(hold)) from exc
     if start is None:
         hold = Hold(
@@ -711,7 +712,8 @@ def forgotten(
     try:
         gone = tuple(ln for ln in required(checkout.main_worktree(), branch) if ln.label in known)
     except READ_ERRORS as exc:
-        hold = Hold("start-unread", "", f"{branch}'s record", _words(exc), f"{again} once git can")
+        way = f"{again} once git can"
+        hold = _record_hold(exc, "", f"{branch}'s record", _words(exc), way, again)
         return StartProof(batch.id, branch, True, hold=hold)
     return StartProof(batch.id, branch, True, dropped=gone) if gone else None
 
@@ -731,7 +733,12 @@ def continuing(root: Path, branch: str, again: str = AGAIN) -> str | None:
         why = clean_text(_words(exc))
         return f"{branch}'s record of landings or its start cannot be read: {why}"
     if start is None:
-        return f"{branch} has a record of landings, and no branch or workspace in {root}"
+        fetch = shlex.join(["git", "-C", str(root), "fetch", "origin"])
+        return (
+            f"{branch} has a record of landings, and no branch or workspace in {root}: fetch it "
+            f"with `{fetch}`; if origin has no {branch} either, remove the record with "
+            f"`{clear_command(root, branch)}`"
+        )
     hold = _start_hold(root, branch, start, "", landings, name, again, offline=True)
     return None if hold is None else hold_text(hold)
 
@@ -855,7 +862,8 @@ def record_landings(proof: StartProof, checkout: Checkout) -> None:
         record(root, proof.branch, proof.landings)
     except READ_ERRORS as exc:
         label = proof.landings[0].label if proof.landings else ""
-        hold = Hold("start-unread", label, f"{proof.branch}'s record", _words(exc), COMMAND_AGAIN)
+        where = f"{proof.branch}'s record"
+        hold = _record_hold(exc, label, where, _words(exc), COMMAND_AGAIN, COMMAND_AGAIN)
         raise PrerequisiteHoldError(proof.batch, hold_text(hold)) from exc
 
 

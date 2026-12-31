@@ -10,6 +10,8 @@ landings on the batch's branch. Real throwaway repositories, fake forge and runn
 
 from __future__ import annotations
 
+import shlex
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -71,6 +73,52 @@ def test_a_record_that_cannot_be_read_does_not_continue(tmp_path: Path) -> None:
     git(o.clone, "config", "--add", "branch.feat/x.fr-requires", "nonsense")
     why = continuing(o.clone, "feat/x")
     assert why is not None and "cannot be read" in why
+
+
+def _follow(why: str, after: str) -> None:
+    """Run the command *why* prints in backticks right after *after*, as printed."""
+    command = why.split(after, 1)[1].split("`")[1]
+    subprocess.run(shlex.split(command), check=True, capture_output=True)
+
+
+def test_a_malformed_record_value_prints_the_one_command_that_removes_it(tmp_path: Path) -> None:
+    """l-errors-r6: rerunning never helps; the printed command removes that value alone."""
+    o = origin(tmp_path)
+    git(o.clone, "branch", "feat/x")
+    kept = f"{git(o.clone, 'rev-parse', 'feat/x')} pre"
+    git(o.clone, "config", "--add", "branch.feat/x.fr-requires", kept)
+    git(o.clone, "config", "--add", "branch.feat/x.fr-requires", "not a landing")
+    why = continuing(o.clone, "feat/x")
+    assert why is not None, why
+    _follow(why, "remove it with ")
+    assert _values(o, "feat/x") == [kept] and continuing(o.clone, "feat/x") is None
+
+
+def test_a_record_with_no_branch_or_workspace_says_how_to_go_on(tmp_path: Path) -> None:
+    """l-errors-r6: fetched as printed, origin's branch is the start; a branch origin lacks
+    too has a record no branch keeps, and the printed command clears it."""
+    o = origin(tmp_path)
+    git(o.dev, "push", "-q", "origin", "HEAD:refs/heads/feat/gone")  # not fetched here yet
+    landing = git(o.dev, "rev-parse", "HEAD")
+    for branch in ("feat/gone", "feat/never"):
+        git(o.clone, "config", "--add", f"branch.{branch}.fr-requires", f"{landing} pre")
+    why = continuing(o.clone, "feat/gone")
+    assert why is not None and "no branch or workspace" in why, why
+    _follow(why, "fetch it with ")
+    assert continuing(o.clone, "feat/gone") is None
+    why = continuing(o.clone, "feat/never")
+    assert why is not None, why
+    _follow(why, "remove the record with ")
+    assert _values(o, "feat/never") == [] and continuing(o.clone, "feat/never") is None
+
+
+def _values(o: Origin, branch: str) -> list[str]:
+    res = subprocess.run(
+        ["git", "-C", str(o.clone), "config", "--get-all", f"branch.{branch}.fr-requires"],
+        capture_output=True,
+        text=True,
+    )
+    return res.stdout.splitlines()
 
 
 # ------------------------------------------------------------------ replace
