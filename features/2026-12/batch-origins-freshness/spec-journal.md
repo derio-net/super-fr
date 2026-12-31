@@ -351,3 +351,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-origins-freshness--origins-freshness-p2 created=2026-12-31T07:55:19+00:00 -->
+### phase-split-2026-12-batch-origins-freshness--origins-freshness-p2 · decision · ask: super-fr#2321 is its own issue, and each is verified on its own
