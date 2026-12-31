@@ -191,7 +191,7 @@ def test_every_card_is_a_closed_details_with_its_stage_and_a_linkable_id() -> No
     assert len(cards) == len(JUDGEMENTS.batches) == 3
     for tag, b in zip(cards, JUDGEMENTS.batches, strict=True):
         assert f'id="batch-{b.id}"' in tag
-        assert f'data-stage="{derive_batch_stage(b, FACTS)}"' in tag
+        assert f'data-f-stage="{derive_batch_stage(b, FACTS)}"' in tag
         assert " open" not in tag
 
 

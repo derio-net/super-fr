@@ -124,7 +124,7 @@ def test_a_judged_issue_renders_in_its_own_tier_with_its_data_attributes(
     assert _section_of(page, "super-fr#529") == "1"
     assert _section_of(page, "super-fr#333") == "2"
     row = _row(page, "super-fr#529")
-    for attr in ('data-tier="1"', 'data-cx="S"', 'data-theme="isolation"', "data-stage="):
+    for attr in ('data-f-tier="1"', 'data-f-size="S"', 'data-f-theme="isolation"', "data-f-stage="):
         assert attr in row
 
 
@@ -135,9 +135,9 @@ def test_stage_comes_from_the_model_not_from_facts_json(tmp_path: Path) -> None:
 
     assert '"stage"' not in (tmp_path / "facts.json").read_text(encoding="utf-8")
     for issue in facts.issues:
-        assert f'data-stage="{issue.stage}"' in _row(page, issue.key)
-    assert 'data-stage="pr-draft"' in _row(page, "super-fr#529")
-    assert 'data-stage="blocked"' in _row(page, "super-fr#333")
+        assert f'data-f-stage="{issue.stage}"' in _row(page, issue.key)
+    assert 'data-f-stage="pr-draft"' in _row(page, "super-fr#529")
+    assert 'data-f-stage="blocked"' in _row(page, "super-fr#333")
 
 
 def test_hostile_facts_render_inert_and_never_inside_a_script(tmp_path: Path) -> None:

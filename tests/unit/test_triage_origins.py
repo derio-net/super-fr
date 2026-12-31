@@ -545,7 +545,7 @@ def test_every_issue_is_a_plain_section_with_a_closed_fold_per_group(
     assert [n for _, n, _ in folds] == ["3", "2", "3", "3", "2", "2", "0"]
     assert not re.search(r'<details id="issue-group-[^>]*\bopen\b', section)
     for category, count, body in folds:
-        rows = re.findall(r'<tr data-category="([a-z-]+)"', body)
+        rows = re.findall(r'<tr data-key=[^>]*data-f-category="([a-z-]+)"', body)
         assert rows == [category] * int(count), category
     # the folds replace the category buttons
     assert 'data-filter="' not in page
@@ -592,7 +592,9 @@ def test_each_row_carries_its_state_for_the_filter_to_read(
     section = _section(_page(monkeypatch, tmp_path), "issue-table")
     states = {
         key: state
-        for state, key in re.findall(r'data-state="([a-z]+)" data-key="([^"]+)"', section)
+        for key, state in re.findall(
+            r'<tr [^>]*data-item="([^"]+)"[^>]*data-f-state="([a-z]+)"', section
+        )
     }
     assert len(states) == 15
     # by hand from ROWS: 3, 8, 11 and 13 are still open

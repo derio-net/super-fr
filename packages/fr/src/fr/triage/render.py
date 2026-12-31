@@ -413,11 +413,7 @@ def _row(
     severity = judgement.severity if judgement else None
     attrs = {
         "data-key": issue.key,
-        "data-tier": tier,
-        "data-stage": stage,
-        "data-cx": cx,
         "data-cxrank": str(CX_RANK[cx]),
-        "data-theme": theme,
         "data-num": str(issue.number),
         "data-filed": filed,
         "data-order": str(order),
@@ -637,7 +633,7 @@ def _batch_card(
         lines.append(f'<p>{link} <span class="mono">{esc(pr.state.lower())}</span></p>')
     return (
         f'<details class="batch" data-batch="{esc(batch.id)}" id="batch-{esc(batch.id)}" '
-        f'data-stage="{stage}" {_batch_item(batch, stage, judgements)}>'
+        f"{_batch_item(batch, stage, judgements)}>"
         f'<summary><span class="mono">{esc(batch.id)}</span> '
         f'{esc(batch.title)} <span class="pill bstage-{stage}">{stage}</span></summary>'
         f'{epic_order_warning(warnings)}<div class="detail">{"".join(lines)}</div></details>'

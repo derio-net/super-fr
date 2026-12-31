@@ -901,7 +901,7 @@ def _issue_row(
     )
     item = item_attrs(i.key, f"{i.key} {i.title} {cat}", {"state": [i.state], "category": [cat]})
     return (
-        f'<tr data-category="{cat}" data-state="{i.state}" data-key="{esc(i.key)}" '
+        f'<tr data-key="{esc(i.key)}" '
         f'id="origin-{esc(i.key)}" {item}>'
         f"<td>{linker.key_link(i.key, url=i.url)}</td>"
         f'<td class="wrap">{issue_title(i.title)}</td><td>{cat_cell}</td>'
