@@ -621,7 +621,52 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12
           fix_checks: 1:Phase1FixCheck:e791d0f4a6e5..506fdc1ca118;2:Phase1FixCheck2:506fdc1ca118..6561c3904f4b
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T13:01:33+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T13:01:33+00:00'
+          ticket:
+            id: df5f6246252518f506531171a3c5af2f99b2f075b850be909e7b9aec1fb217fc
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-archived-worker-slots
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-archived-worker-slots--archived-slots
+              journal:plan: journal:plan:2026-12-batch-archived-worker-slots--archived-slots
+            effect: command
+            inputs:
+              plan: 7368720da2d415b520ee7c773dcff705b8193ad05d92d244811461c964f833d3
+              journal:plan: 8877aa847c068642fa999ff85d8b92ab535792226ff6162bcecb651dc4b9f232
+            product_head: 6561c3904f4b44ff423370d768139986f551f4e3
+            code_tree: 8931f352e4b2eef88c6d3b5a40091dc1739cfbb832a3131d9dee472817b46600
+            changes: []
+            predecessor: 5ae23b3bb921f63ef0b24bacdf306357487c6c7c3bf25a584cdaf91bb626129a
+            revision: 270727f0d601a9dcfcfcecb767269b17f0f347c61b12dd7c5db718131172d6e0
+            transitions: []
   lens-review:
     state: pending
   deliver:
