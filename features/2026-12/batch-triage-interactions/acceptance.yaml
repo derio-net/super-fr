@@ -84,9 +84,15 @@ rows:
       the same place in the list
     origin:
     - spec:2026-12-batch-triage-interactions#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_full_width_and_back_and_the_phone_view
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_when_the_covering_view_ends_the_item_stepped_to_is_brought_into_the_window
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_interactions
+    status: ci
+    notes: Shipped by super-fr#2311. Scripts run under node in CI and were driven in
+      a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
