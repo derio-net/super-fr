@@ -3,7 +3,7 @@ run: 2026-12-batch-compute-admission
 workflow: fr-goal@2
 branch: feat/batch-compute-admission
 started: '2026-12-31T05:52:40+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-31T07:19:31+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-31T07:20:45+00:00'
+    state: done
+    at: '2026-12-31T07:50:43+00:00'
     units:
       step/spec-review:
         attempts:
@@ -109,11 +109,22 @@ steps:
             predecessor: 63c5141ad269e87f13fb0caa1766d3fea9b727e7f065a90582f49beee00744d8
             revision: a75e753b2a2d320adbe67f5e56dd8e4023903363724238de6b737cedaeb93cd4
             transitions: []
+            receipt: 8c18b6ff212f6eca3a79aff782bf48fdbc79563e900118b4ec820a88b7ebab32
+            results:
+              spec: 1abbe72f7994c91b7b81bc778a63fe3d478cdab74dfcdc6262ee9535e18d2436
+          agent: SpecReviewer
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
+          returned: '2026-12-31T07:50:13+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReviewer
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18,s19,s20,s21
   plan:
     state: pending
   plan-review:

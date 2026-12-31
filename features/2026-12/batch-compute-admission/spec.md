@@ -18,22 +18,22 @@ the driver's limits (#2352) and hosted CI (#2354) alone.
 | ID | Requirement |
 |----|-------------|
 | R1 | A host has one count of reserved CPUs for all local repos, worktrees, sessions and drivers. It is kept in `compute.json` beside `capacity.json`, in the same directory, changed only under the same verified lock and owned by the same package. The CPUs granted to commands that are not nested never add up to more than the budget, also when several callers ask for the last one at once. `capacity.json`, its version and every rule about sessions stay as they are, so an fr from before this feature keeps counting sessions on the same host. A compute file that cannot be read, is not one, or was written by a newer fr is an error that grants nothing, and is never replaced by an empty one. |
-| R2 | The budget is `compute.budget` in `~/.config/fr/hosts.yaml`. Without it the budget is three quarters of the host's CPUs, rounded down, at least 1; the rest is headroom for everything fr does not manage. One command gets at most `compute.per_command`; without it that is half the budget, rounded up. Both are whole numbers of at least 1, `per_command` is at most the budget, and a wrong value is an error that grants nothing. The default budget applies when the host's file says nothing. |
-| R3 | `fr hosts run [--cpus N or MIN-MAX] [--wait SECONDS] [--container] -- CMD ...` is how a command gets CPUs. It works with or without a reserved session. It asks, waits, says on stderr what it was granted and why, and then becomes the command: the same process, the same standard streams, signals and working directory, and the command's own exit status. |
-| R4 | The number asked for is `--cpus`, else what the command line says, else 1. fr reads the worker count of `pytest` (`-n N`, `-n auto`, `-n logical`, `--numprocesses`), `make` and `gmake` (`-j`), `ninja` and `cargo` (`-j`, and every CPU when it is absent), also behind `uv run`, `python -m`, `env`, `nice` and `fr isolation exec --`. A count above the grant is lowered to the grant in the command line, and a count without a number (`auto`, a bare `-j`) becomes the grant. `{cpus}` in an argument becomes the grant. The command also gets the grant in `FR_COMPUTE_CPUS` and in the variables that stop pytest-xdist, cargo, uv and Go from taking every CPU, never above a lower value the caller had set. Nothing else on the command line changes. |
-| R5 | A command whose count fr can lower waits until at least half of what it asked for is free, rounded up, and then gets what is free up to what it asked for. One whose count fr cannot lower, `--cpus N` on a command it does not know, gets exactly N or waits. With `--cpus MIN-MAX` the caller sets both. A request whose least number is above what a command can ever get is refused at once, naming the limit and the key that sets it; it never waits. |
-| R6 | The longest waiter goes first, and no later one passes it. A waiter that only the container runtime holds back does not block one that needs no container. A waiter whose process is gone has left the queue at once. A caller waits at most `--wait` seconds, 30 minutes by default and not at all with 0, then exits 75 with the reason, having run nothing. While it waits it says on stderr why, when the reason changes and at least every minute. |
+| R2 | The budget is `budget` in `~/.config/fr/compute.yaml` (`$XDG_CONFIG_HOME` honoured as for `hosts.yaml`). Without the file or the key it is three quarters of the host's CPUs, rounded down, at least 1; the rest is headroom for everything fr does not manage. One command gets at most `per_command`; without it that is half the budget, rounded up. Both are whole numbers of at least 1, `per_command` is at most the budget, and a wrong value is an error that grants nothing. The file is its own because an fr from before this feature refuses a `hosts.yaml` with a key it does not know, and would then lose `slots:` too. |
+| R3 | `fr hosts run [--cpus N or MIN-MAX] [--wait SECONDS] [--container] -- CMD ...` is how a command gets CPUs. It works with or without a reserved session. It asks, waits, says on stderr what it was granted and why, and then becomes the command: the same process, the same standard streams, signals and working directory, and the command's own exit status. Only with `--container` does fr stay as the parent (R10). |
+| R4 | The number asked for is `--cpus`, else what the command line says, else 1. fr reads the worker count of `pytest` (`-n N`, `-n auto`, `-n logical`, `--numprocesses`), `make` and `gmake` (`-j`, also from `MAKEFLAGS`), `ninja` and `cargo` (`-j`, and every CPU when it is absent), also behind `uv run`, `python -m`, `env`, `nice` and `fr isolation exec --`. A count above the grant is lowered to the grant, one without a number (`auto`, a bare `-j`) becomes the grant, and `ninja` without a count gets `-j` with the grant. `{cpus}` in an argument becomes the grant. The command also gets the grant in `FR_COMPUTE_CPUS` and in the variables that stop pytest-xdist, cargo, uv and Go from taking every CPU, never above a lower value the caller had set. Nothing else on the command line changes. |
+| R5 | A command whose count fr can lower waits until at least half of what it asked for is free, rounded up, and then gets what is free up to what it asked for. One whose count fr cannot lower, `--cpus N` on a command it does not know, gets exactly N or waits. With `--cpus MIN-MAX` the caller sets both. Both numbers are first cut to the most one command gets, except a count that cannot be lowered. A request whose least number is above what a command can ever get is refused at once, naming the limit and the key that sets it; it never waits. |
+| R6 | The longest waiter goes first, and no later one passes it. A waiter that only the container runtime holds back does not block one that needs no container. A waiter whose process is gone blocks nobody from that moment, but its place is remembered for 10 minutes: the same command asked for again from the same directory takes it back, so a caller whose tool call was cut off does not start over at the end. A caller waits at most `--wait` seconds (else `FR_COMPUTE_WAIT`, else 30 minutes; 0 is not at all), then exits 75 with the reason, having run nothing. While it waits it says on stderr why, when the reason changes and at least every minute. |
 | R7 | A new command that is not nested waits while less than 15% of the host's memory is available and another reservation is held. With none held it runs. The load is shown and holds nothing back. A memory reading fr cannot take holds nothing back and is named. |
-| R8 | A command started inside a granted one takes its CPUs from that grant and never from the host again: the commands running directly inside one grant never hold more than it together, at every depth. Its count is lowered to what is free there, at least 1. When the outer reservation is not in this host's file, the inner one reserves like any other but never above the CPUs the outer one was granted. |
-| R9 | A reservation ends only when nothing of its command is left: no process holds the lock file it inherited, no process of the user carries its id in the environment it was started with, and no reservation nested in it remains. So a command that finished, failed, was cancelled or was killed frees its CPUs with no step of its own and without touching its session; a killed launcher whose workers live on frees nothing until they end; and a reused process id frees nothing. When fr cannot tell (the process list cannot be read, the lock file is missing), the reservation stays and says why. fr never ends a process. |
-| R10 | `--container` is for a command that works in a container. It counts against the budget and also against the container runtime's own CPUs. fr stays beside such a command, because the kernel of the host does not see the processes in the container: its CPUs are freed when the command returns. When fr or its client was killed before that, the reservation stays, as unknown. A runtime fr cannot read adds no limit and is named. |
-| R11 | `fr hosts capacity` also shows the CPU budget and where it comes from, what is granted and what is free, the most one command gets, every holder with its command, directory, asked and granted CPUs, age, state and parent, and every waiter in order with what holds it back. `--json` prints the same as data under `compute`, and every key it had before keeps its meaning. A wait names its cause: the CPU budget, the container runtime, memory, the outer grant, or an earlier waiter. The text says that this count is apart from the session slots, from a drive's limits and from open pull requests, and that a command started without it is not counted. |
-| R12 | `fr hosts release <id>` also takes the id of a CPU reservation. It frees one fr cannot judge, with `--yes`; without it it only says what it would do. It refuses one whose processes still run, naming those it can, and one that holds reservations nested in it. fr proposes that command wherever it shows a reservation it cannot judge. |
-| R13 | `fr verification walk` holds up to 2 CPUs, at least 1, while it installs and runs its scenarios, without a change to how it is called or witnessed. |
-| R14 | super-fr's own suite reserves for itself: outside CI, a pytest run of this repo with workers, however it was started, reserves its count or `-n auto`'s before it starts them and starts only as many as it was granted. The tests that run and the evidence fr accepts do not change. A run in CI, one without workers and one that only collects reserve nothing. |
-| R15 | The long-command rule in every brief tells the agent to start a parallel suite or a build with `fr hosts run --` and that the wait counts toward its call's limit. A repo opts its fast tier in by writing it that way in `.fr/ci.yaml`; fr rewrites no repo's command by itself. |
+| R8 | A command started inside a granted one takes its CPUs from that grant and never from the host again: the commands running directly inside one grant never hold more than it together, at every depth. When nothing is free there it waits, in that grant's own queue. The outer command's own workers count: where fr knows that the outer command runs J of them, one inner command gets at most the grant less J, plus the 1 of the worker it runs in. Inside a grant a count fr can lower needs only 1 free, a count it cannot lower is given whole or waits, and one above what the grant can ever give is refused at once. When no outer reservation is in this host's file, the inner one reserves like any other but never above the CPUs the outer one was granted. |
+| R9 | A reservation ends only when nothing of its command is left: no process holds the lock file it inherited, no process of the user is seen to carry its id in the environment it was started with, twice in a row, and no reservation nested in it remains. So a command that finished, failed, was cancelled or was killed frees its CPUs with no step of its own and without touching its session; a killed launcher whose workers live on frees nothing until they end; and a reused process id frees nothing, as none is ever compared. When fr cannot tell (the process list cannot be read, the lock file is missing), the reservation stays and says why. A single process that hides its environment does not make the others unknown (R17). fr never ends a process. |
+| R10 | `--container` is for a command that works in a container. It counts against the budget and also against the container runtime's own CPUs. fr stays as the parent of such a command, because its processes in the container carry neither the lock nor the id: SIGINT, SIGTERM and SIGHUP are passed on to it, fr exits with its status, 128 plus the number for a signal, and its CPUs are freed when it returns. When fr was killed before that, the reservation stays, as unknown. A runtime fr cannot read adds no limit and is named. |
+| R11 | `fr hosts capacity` also shows the CPU budget and where it comes from, what is granted and what is free, the most one command gets, every holder with its id, command, directory, asked and granted CPUs, age, state, parent and the processes of it that fr can name, and every waiter in order with what holds it back. `--json` prints the same as data under `compute`, and every key it had before keeps its meaning. A wait names its cause: the CPU budget, the container runtime, memory, the outer grant, or an earlier waiter. The text says that this count is apart from the session slots, from a drive's limits and from open pull requests, and that a command started without it is not counted. |
+| R12 | `fr hosts release <id>` also takes the id of a CPU reservation. Such an id starts with `cpu-` and holds no `/`, which every work item id does, so the two never meet. It frees a reservation fr cannot judge, with `--yes`; without it it only says what it would do. It refuses one whose processes still run, naming those it can and how to find the others, and one that holds reservations nested in it, naming the ones to release first. fr proposes that command wherever it shows a reservation it cannot judge. |
+| R13 | `fr verification walk` holds up to 2 CPUs, at least 1, while it installs and runs its scenarios, without a change to how it is called or witnessed. It waits as R6 says, with the same limit and the same lines on stderr. |
+| R14 | super-fr's own suite reserves for itself: outside CI, a pytest run of this repo with workers, however it was started, reserves its count or `-n auto`'s before it starts them and starts only as many as it was granted. It waits as R6 says and then exits 75. The tests that run and the evidence fr accepts do not change. A run in CI, one without workers and one that only collects reserve nothing. |
+| R15 | The long-command rule in every brief tells the agent to start a parallel suite or a build with `fr hosts run --`, in the detached or background form when its harness limits a call, since the wait counts toward that limit, and to leave `fr verification walk` bare. A repo opts its fast tier in by writing it that way in `.fr/ci.yaml`; fr rewrites no repo's command by itself. |
 | R16 | The command is no way around fr's guards: the approval guard judges the command behind `fr hosts run --` as it judges the one behind `fr isolation exec --`, on every harness, and evidence that reads which program a command ran reads past it. |
-| R17 | The operator pages explain the CPU budget, its keys, the command, how a repo opts in, what to do about a stuck reservation, and what is not covered: commands started without it, a command that ignores its grant, workers that both close inherited files and clear their environment, background processes a command leaves behind, and GitHub Actions. |
+| R17 | The operator pages explain the CPU budget, its file, the command, how a repo opts in and what to do about a stuck reservation. They name what is not covered: commands started without it; a command that ignores its grant; a worker that closed the files it inherited and whose environment fr cannot read, because it cleared it, because macOS hides that of its own programs (`/bin`, `/usr/bin`), or because Linux hides that of a protected process; containers that a command starts and leaves running (`docker run -d`); and GitHub Actions. They also say that a background process a command leaves behind (an ssh master, a build daemon) keeps the reservation until it ends, and how to find it. |
 
 ## Design
 
@@ -43,78 +43,107 @@ the driver's limits (#2352) and hosted CI (#2354) alone.
 move to `store.py`, one small class over a file name and a model, which both ledgers use. The
 compute file has its own name because the ledger model is closed (`extra="forbid"`): an older fr
 would refuse a `capacity.json` with new keys and stop reserving sessions. The operator chose this
-over a second version of `capacity.json`.
+over a second version of `capacity.json`. `compute.yaml` is apart from `hosts.yaml` for the same
+reason.
 
-- `model.py` gains `Hold` (id, parent, command, directory, asked, least, granted, container,
-  granted_at), `ComputeWaiter` (the same request with `since`) and `ComputeLedger`
-  (`version: 1`). `command` is the program's name and its recognised tool, never the arguments,
-  which can hold a secret.
+- `model.py` gains `Hold` (id, parent, command, directory, asked, least, granted, jobs, container,
+  granted_at), `ComputeWaiter` (the same request with `since`), `LeftWaiter` (a remembered place)
+  and `ComputeLedger` (`version: 1`). `command` is the program's name and its recognised tool,
+  never the arguments, which can hold a secret; a remembered place is matched by a hash of
+  directory and command line. `jobs` is the outer command's own count of R8, 1 when fr knows none.
 - `compute.py` is pure: `ComputeLimits` (budget, per command, container CPUs, sources) and
   `decide_compute(ledger, request, limits, memory, now)`, sharing one walk with the queue shown by
   the command, as `admission.py` does. The pool of a request is the host's budget or its parent's
   grant, less what is held there.
-- `parallel.py` is pure: `asked(argv)` reads a command's count, `fitted(argv, cpus)` lowers it, and
-  `tool_env(env, cpus)` gives the variables. A program is recognised only as the command word
-  behind the prefixes of R4, never anywhere in the line, so `grep pytest -n 4 file` is left alone.
+- `parallel.py` is pure: `asked(argv, env)` reads a command's count, `fitted(argv, cpus)` lowers it,
+  and `tool_env(env, cpus)` gives the variables. A `MAKEFLAGS` that carries a make jobserver is left
+  alone. A program is recognised only as the command word behind the prefixes of R4, never anywhere
+  in the line, so `grep pytest -n 4 file` is left alone.
 - `alive.py` answers for one hold: `running` (with the processes it can name), `ended` or
   `unknown` with the reason.
 - `host_compute.py` is the port `HostCompute` and its file adapter: `claim`, `settle`, `look`,
   `release`.
-- `host.py` gains `host_compute_limits`, read through `load_host` like `slots:`.
-  `fr.stations.model.HostFile` gains the optional `compute:` key.
+- `compute_config.py` reads `compute.yaml` (closed-world, strict YAML, `schema_version: 1`) and gives
+  the two limits with their sources. `fr.stations` is not edited.
 
 ### How a reservation ends
 
-Each hold and each waiter has a file `compute/<id>.lock` in the ledger's directory, opened by
-`open_lock_file`. The caller takes its `flock` under the ledger's lock before it writes itself
-into the file, and makes the descriptor inheritable. `exec` keeps it, so the command holds it,
-and so does every child that does not close inherited files. The kernel drops it when the last
-of them is gone, whatever killed them. A process id is never stored as proof.
+Each hold and each waiter has a file `compute/<id>.lock` in the ledger's directory. The caller
+creates it with `open_lock_file`, takes its `flock` under the ledger's lock before it writes itself
+into the file, and makes the descriptor inheritable. A checker opens it without creating it, by the
+same rules (this user's own regular file, no link): a missing file is unknown, never free. `exec`
+keeps the descriptor, so the command holds it, and so does every child that does not close inherited
+files. The kernel drops the lock when the last of them is gone, whatever killed them. A process id is
+never stored as proof.
 
 Python and Node close inherited files in their children, so a pytest controller that was killed
-could leave workers without the lock. They still carry `FR_COMPUTE_HOLD=<id>` in the environment
-they started with. When the lock is free, fr reads the user's processes once: `/proc/<pid>/environ`
-on Linux, `ps -Eww -axo pid=,command=` on macOS, outside the ledger's lock. The reader itself runs
-without the variable. macOS hides the environment of its own programs (`/bin`, `/usr/bin`); those
-that a shell or make starts keep the lock instead. R17 names what is left.
+could leave workers without the lock. They still carry `FR_COMPUTE_HOLD` in the environment they
+started with. It holds the chain of ids, outermost first, so a worker of an inner reservation also
+speaks for the outer ones, also when the two are in different files. When the lock is free, fr reads
+the user's processes: `/proc/<pid>/environ` on Linux, `ps -Eww -axo pid=,command=` on macOS, outside
+the ledger's lock. One reading is no snapshot, so a hold is freed only when two in a row show no
+process with its id. The reader itself runs without the variable. A process whose environment cannot
+be read is passed over: `ssh-agent` on Linux or any `/bin` program on macOS would otherwise keep
+every reservation for ever. Those that a shell or make starts keep the lock instead, and R17 names
+what is left.
 
 A waiter needs only its lock: it has started nothing.
 
 ```text
 claim(request)
   repeat until granted, refused or waited out:
-    ledger lock:  drop waiters whose lock is free
-                  note the holds whose lock is free
-    no lock:      read the processes, only when a hold's lock is free
-    ledger lock:  free those with no process and no nested hold; decide; write
-fr hosts run      exec CMD with the lock's descriptor and FR_COMPUTE_HOLD
+    ledger lock:  drop waiters whose lock is free; decide; write
+                  done, unless a hold's lock is free too:
+    no lock:      read the processes, twice
+    ledger lock:  free the holds with no process and no nested hold; decide; write
+fr hosts run      exec CMD with the lock's descriptor and the variables
 in-process        the walk and pytest keep the descriptor until they end
 --container       run CMD as a child, then record that it returned
 ```
 
-SIGPIPE is set back to its default before the `exec`, since Python ignores it and the command
-would inherit that. A program that cannot be started exits 127 or 126 as in a shell.
+Every claim gives its variables (`FR_COMPUTE_HOLD`, `FR_COMPUTE_CPUS` and R4's) to what it starts:
+`fr hosts run` in the `exec`, the walk in the environment it builds for each step, pytest in its own
+environment before xdist starts a worker.
+
+A waiter asks again after 3 seconds, and less often the longer it waits, up to every 10, each time
+with a random part. A round takes the ledger's lock once, and again only when a hold may have ended.
+A waiter that finds the lock busy tries again in its next round instead of failing, so waiting
+commands leave the lock to a session that reserves.
+
+Python ignores SIGPIPE and SIGXFSZ, and the command would inherit that: both are set back to their
+defaults before the `exec`, as `subprocess` does for its children. A program that cannot be started
+exits 127 or 126 as in a shell.
 
 ### Nested commands
 
-`FR_COMPUTE_HOLD` in the caller's environment names the outer hold. A nested request draws from
-the outer grant, so an outer command that waits for an inner one never makes it wait for the host.
-Requests in one grant queue among themselves. Memory is not asked about again.
+The last id of `FR_COMPUTE_HOLD` that is in this host's file is the outer hold. A nested request
+draws from the outer grant, so an outer command that waits for an inner one never makes it wait for
+the host. Requests in one grant queue among themselves. Memory is not asked about again.
 
-fr's own tests run with a sandboxed ledger directory (`FR_HOST_CACHE_DIR`), in which the outer id
-is unknown: R8's last sentence keeps a pytest that a test starts within the outer grant.
+A pytest that fr started with 5 workers and whose conftest then claims is one command, not two. Its
+claim says so (`own`): the first live one inside a hold whose recognised tool is pytest takes that
+hold's workers as its own and may have the whole grant. A pytest that one of its tests starts is
+nested in that claim, whose 5 workers are counted, so it gets 1.
+
+A test or scenario that builds its own ledger (`FR_HOST_CACHE_DIR`) first removes `FR_COMPUTE_HOLD`,
+`FR_COMPUTE_CPUS` and R4's variables: an autouse fixture in `tests/conftest.py`, and `unset` at the
+top of the scenario. Otherwise the suite's or the walk's own grant would cap what it asks for. Tests
+of that cap set the variables themselves.
 
 ### fr's own runs
 
 - `fr verification walk` claims in process around the install and the scenarios. Its command
   line stays bare, so its witness (`fr.run.observed.walks_run`) is unchanged. A wait that runs
   out is a `WalkError`.
-- `tests/conftest.py` claims in a `pytest_cmdline_main` hook that runs before xdist's, only in the
-  controller, when `numprocesses` is set, `CI` is not true and the run does more than collect.
-  `auto_workers` still says what `-n auto` asks for, and `FR_PYTEST_WORKERS` still replaces it; both
-  are now a request. A ledger that cannot be used stops the run with its reason. Under
-  `fr hosts run` the claim is nested, so nothing is counted twice.
-- `fr.harness.long_commands` gets one sentence, shared by every harness's rule.
+- `tests/conftest.py` claims in a `pytest_cmdline_main` hook. xdist's own is `tryfirst` and turns
+  `numprocesses` into its worker list, so this one is `tryfirst` too, which pluggy calls earlier
+  because a conftest registers later, and it returns None, as the first other value would end the
+  run. It claims only in the controller, when `numprocesses` is set, `CI` is not true and the run
+  does more than collect. It resolves `auto` as xdist does: none under `--pdb`, at most
+  `--maxprocesses`, and `auto_workers` with `FR_PYTEST_WORKERS` still says how many are asked for.
+  It then sets `numprocesses` to the grant, and xdist does the rest. `tests/` is in `testpaths`, so
+  a run of this suite loads it in time. A ledger that cannot be used stops the run with its reason.
+- `fr.harness.long_commands` gets one text, shared by every harness's rule.
 
 A cli step of a workflow and a repo's own `fast_tier` stay as written: their author puts
 `fr hosts run --` in front when the step is heavy.
@@ -140,22 +169,23 @@ coordination with GitHub Actions.
 ~     model.py            # Hold, ComputeWaiter, ComputeLedger beside the session shapes
 +     store.py            # one JSON file under the host lock: strict read, atomic write
 ~     ledger.py           # FileHostCapacity, now over store.py
-~     host.py             # the CPU budget and the most one command gets
++     compute_config.py   # compute.yaml: the CPU budget and the most one command gets
 +     compute.py          # pure: who gets how many CPUs now, and why the others wait
 +     parallel.py         # pure: the count a command line asks for, and the line that fits
 +     alive.py            # is anything of this reservation left: lock file, process list
 +     host_compute.py     # HostCompute port and its file adapter
-~   stations/model.py     # HostFile: compute: {budget, per_command}
 +   commands/hosts_run_cmd.py       # fr hosts run
+~   commands/hosts_cmd.py           # registers it in the group
 ~   commands/hosts_capacity_cmd.py  # capacity and release also show and free CPUs
 ~   verification/walk.py            # holds CPUs for the install and the scenarios
 ~   harness/long_commands.py        # tells agents to use fr hosts run
 ~   run/telemetry.py                # reads the program behind fr hosts run
 ~ plugins/super-fr/hooks/lib/fr-approval-command.sh  # judges the command behind it
 ~ packages/fr-harness-core/src/approval.ts           # the same for OpenCode and omp
+~ tests/fixtures/approval-commands.json              # the cases both matchers share
 ~ tests/conftest.py                 # this repo's parallel pytest reserves for itself
 + tests/scenarios/host-compute.sh   # with fixtures/host-compute.py
-~ docs/host-capacity.md, docs/stations.md
+~ docs/host-capacity.md             # the operator page
 ```
 
 ```text
@@ -165,22 +195,22 @@ coordination with GitHub Actions.
   pytest -n 4       asks 4, least 2               -> granted 4   runs -n 4
   make -j4          asks 4, least 2               -> waits: 0 of 9 CPUs are free
   first one ends    5 free                        -> granted 4   runs -j4
-    pytest inside it asks 8                       -> at most 4, from make's grant
+    pytest inside it asks 8                       -> granted 1: make's own 4 jobs fill the grant
 ```
 
 ## Verification
 
 strategy: candidate
 gate: developer
-- host-compute-one-budget: candidate — R1, R2, R3, R5, R7: `tests/scenarios/host-compute.sh` runs the installed fr against a scratch ledger with a budget of 9, from two repos and two worktrees at once, with 8, 4 and more workers asked for, and samples what is granted and how many workers really run.
-- host-compute-fits-command: candidate — R4, R8, R10: the same scenario runs a stand-in pytest, a real `make -j` build, a stub container command and a nested command, and counts the jobs each runs at once.
-- host-compute-queue: candidate — R6: the same scenario queues several callers, frees CPUs, kills a waiter, asks for too much and lets a wait run out.
-- host-compute-ends-with-its-processes: candidate — R9, R12: the same scenario ends a command well, badly and by a signal, kills a launcher whose workers live on, and releases what fr cannot judge.
+- host-compute-one-budget: candidate — R1, R2, R3, R5, R7: `tests/scenarios/host-compute.sh` runs the installed fr against a scratch ledger with a budget of 9, from two repos and two worktrees at once, with 8, 4 and more workers asked for, races several callers for the last CPU, and samples what is granted and how many workers really run. R7 needs little memory: on macOS the scenario puts a stub `sysctl` on the PATH, and unit tests with an injected reading prove it everywhere.
+- host-compute-fits-command: candidate — R4, R8, R10: the same scenario runs a stand-in pytest with `-n 8` and `-n auto`, a real `make -j` build, a stub container command that is ended by a signal, and nested commands, and counts the jobs each runs at once.
+- host-compute-queue: candidate — R6: the same scenario queues several callers, frees CPUs, kills a waiter and asks again in its place, asks for too much and lets a wait run out.
+- host-compute-ends-with-its-processes: candidate — R9, R12: the same scenario ends a command well, badly and by a signal, kills a launcher whose workers live on, one of them with its inherited files closed, reads the count again with a new fr as after a restart, deletes the lock file of a live hold, and releases what fr cannot judge. The scenario runs on Linux in CI and on macOS in the walk, so both readers of the process list meet real processes.
 - host-compute-shown: candidate — R11 and R1's second half: the same scenario reads `fr hosts capacity` with holders and waiters, with and without a reserved session, and checks that `capacity.json` is byte for byte what the session ledger wrote.
-- host-compute-own-runs: none — R13, R14: CI runs the walk's own tests and a real parallel pytest of a small tree with this repo's conftest hook, against a scratch ledger; the walk that covers the other rows is itself one such run.
+- host-compute-own-runs: none — R13, R14: a test in CI runs a real parallel pytest of a small tree with this repo's conftest hook, `CI` removed from its environment and a scratch ledger, and a second one with `CI=true` that must reserve nothing; the walk's own tests prove its claim.
 - host-compute-guards: none — R16: both matchers and the program reader are held to the same cases by tests in CI.
 
-R15 and R17 have no row: a test holds the sentence in every harness's rule, and `fr docs check` with
+R15 and R17 have no row: a test holds the text in every harness's rule, and `fr docs check` with
 the docs-accuracy review holds the pages.
 
 ## Test Plan
