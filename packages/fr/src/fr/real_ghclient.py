@@ -853,6 +853,18 @@ class RealGhClient:
 
         return RealGhRestClient(host=self._host).commit_checks(repo, sha)
 
+    def check_annotations(self, repo: str, check_run_id: int) -> list[dict[str, Any]]:
+        """Spec 2026-12-batch-queue-delivery-evidence R3: the `github-rest` backend's route."""
+        from fr.real_ghrestclient import RealGhRestClient
+
+        return RealGhRestClient(host=self._host).check_annotations(repo, check_run_id)
+
+    def ruleset(self, repo: str, ruleset_id: int) -> Any:
+        """Spec 2026-12-batch-queue-delivery-evidence R1: the `github-rest` backend's route."""
+        from fr.real_ghrestclient import RealGhRestClient
+
+        return RealGhRestClient(host=self._host).ruleset(repo, ruleset_id)
+
     def required_check_names(self, repo: str, base: str) -> list[str]:
         """Spec §I (p2-r1): the `github-rest` backend's REST routes, on this host."""
         from fr.real_ghrestclient import RealGhRestClient

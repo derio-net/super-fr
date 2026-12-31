@@ -2172,6 +2172,51 @@ def test_the_driver_and_the_board_carry_a_batch_prs_files_on_its_queue_entry(
     assert drive_snapshot(facts, jd).live["b1"].files == ("a.py", "pkg/b.py")
 
 
+@pytest.mark.parametrize("missed", ["carried", "skipped"])
+def test_a_pass_that_does_not_read_a_repo_keeps_since_when_its_queue_proof_is_unread(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    missed: str,
+) -> None:  # fmt: skip
+    """Spec 2026-12-batch-queue-delivery-evidence R7, l-errors-r1: the pacer carries a repo
+    between two reads of it, so a pass that carried or skipped it neither starts the wait
+    again nor asks the forge; else no Need is ever due."""
+    from fr.triage.batch_drive import queue_snapshot
+    from fr.triage.model import Skipped
+
+    world.config = {"queue": {"ci": "push"}}
+    _pr_open(world, tmp_path, cursor=DELIVERED.model_copy(update={"queue_evidence": True}))
+    asked: list[datetime] = []
+
+    def down(repo: str, branch: str) -> list[dict[str, Any]]:
+        asked.append(clock[0])
+        raise GhError("HTTP 502: Bad Gateway", returncode=1)
+
+    monkeypatch.setattr(world, "branch_rules", down)
+    clock = [NOW]
+    ports = replace(triage_batch_cmd.command_ports(), now=lambda: clock[0])
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO: checkout.path}, max_inflight=4, yes=False, ports=ports,
+    )  # fmt: skip
+    facts, jd = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+
+    def snapshot(hour: int, **kw: Any) -> Any:
+        clock[0] = NOW + timedelta(hours=hour)
+        return driver.snapshot(kw.pop("facts", facts), jd, clock[0], **kw)
+
+    assert snapshot(0).queue_enforcement[REPO].state == "unread"
+    first = len(asked)
+    assert first
+    if missed == "carried":
+        snapshot(1, carried=frozenset({REPO}))
+    else:
+        snapshot(1, facts=facts.model_copy(update={"skipped": [Skipped(repo=REPO, reason="502")]}))
+    assert len(asked) == first
+    late = snapshot(5)
+    assert late.queue_enforcement[REPO].state == "unread"
+    assert queue_snapshot(late, REPO).enforcement_since == NOW
+
+
 def test_the_board_ignores_the_generated_and_version_files_the_driver_ignores(
     tmp_path: Path, world: World, checkout: DriveCheckout
 ) -> None:

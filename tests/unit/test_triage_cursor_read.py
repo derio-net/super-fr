@@ -305,7 +305,8 @@ def test_a_schema_18_facts_files_delivered_cursor_is_not_admitted(tmp_path: Path
 
     pr = {"repo": REPO, "number": 101, "title": "b1", "state": "OPEN", "is_draft": True,
           "url": f"https://github.com/{REPO}/pull/101", "head_ref": BRANCH, "head_oid": R_HEAD,
-          "cursor": {"run": "r1", "step": "deliver", "kind": "deliver-done"}}  # fmt: skip
+          "cursor": {"run": "r1", "step": "deliver", "kind": "deliver-done",
+                     "queue_evidence": False}}  # fmt: skip
     old = {"schema": 18, "scope": REPO, "kind": "repo", "collected_at": "2026-09-25T06:00:00Z",
            "repos": [REPO], "issues": [], "batch_prs": [pr]}  # fmt: skip
     (tmp_path / "facts.json").write_text(json.dumps(old))

@@ -1,0 +1,7 @@
+reviewed: 2026-12-30
+pages:
+  docs/explainers/fr-triage.md: "still true after the driver holds a batch whose CI proof relies on the merge queue; the wave driver page describes that hold"
+  docs/explainers/index.md: "still true after the queue-evidence admission hold; the index names no verdict or admission rule"
+  docs/herdr-control-sessions.md: "still true after the driver reads whether the forge enforces the merge queue; no session command or brief transport changed"
+  docs/reference/cli.md: "still true after queue-verified delivery; no command, option or help line changed"
+  docs/explainers/why-fr.md: "still true after fr-goal says to merge the base only for a named blocker; the page names no settle step"

@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""A fake `gh` for tests/scenarios/queue-delivery-evidence.sh (this directory's README).
+
+The forge of merge-train-label-gate (its world in $FAKE_FORGE: issue 1074 and the batch's PR
+1080, whose head is the bare remote's branch) with the CI and the rules this scenario is
+about, each from captures DERIVED for the scenario's own commits:
+
+- a commit's check runs, status and Actions runs: the captured `green-head` moment
+  (`tests/fixtures/github_rest/commit_checks/green-head/`), its runs listing PR 1080 at that
+  commit against `main`, created just after the scenario's merge commit was written;
+- the ci-ok check run's annotations: the captured ci-lane annotation, then the same one
+  retitled `fr-tested-merge` with FAKE_TESTED_MERGE as its message (only the first when that
+  is empty);
+- `rules/branches/main` and `rulesets/<id>`: this repo's captured rules
+  (`tests/fixtures/github_rest/queue_enforcement/`), weakened by FAKE_WEAKEN; `outage` has
+  every ruleset read answer HTTP 502;
+- `rules/branches/fr-config`: the captured rules fr reads as protected.
+
+Anything neither serves fails loudly, so a new forge call cannot slip through.
+"""
+
+import json
+import os
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
+FIXTURES = Path(__file__).resolve().parent.parent.parent
+CAPS = FIXTURES.parent.parent / "fixtures" / "github_rest"
+R = "repos/derio-net/super-fr"
+PR = 1080
+CI_OK = 113374481054  # the captured green head's ci-ok check run
+REQUIRE, PROTECT = 27838472, 17365086  # the captured rulesets: strict ci-ok, force-push block
+RUN_CREATED = "2026-12-01T10:00:05Z"
+
+
+def load(*parts: str) -> object:
+    return json.loads(CAPS.joinpath(*parts).read_text())
+
+
+def env(name: str) -> str:
+    return os.environ.get(name, "")
+
+
+def runs(world: dict, sha: str) -> dict:
+    doc = load("commit_checks", "green-head", "actions-runs.json")
+    branch = world["pr"]["branch"]
+    for run in doc["workflow_runs"]:
+        run.update(head_sha=sha, head_branch=branch, event="pull_request", created_at=RUN_CREATED)
+        run["pull_requests"] = [{"number": PR, "head": {"ref": branch, "sha": sha},
+                                 "base": {"ref": "main", "sha": env("FAKE_BASE")}}]
+    return doc
+
+
+def check_runs(sha: str) -> dict:
+    doc = load("commit_checks", "green-head", "check-runs.json")
+    for run in doc["check_runs"]:
+        run["head_sha"] = sha
+        for pr in run.get("pull_requests") or []:
+            pr["base"]["sha"] = env("FAKE_BASE")
+    return doc
+
+
+def annotations() -> list:
+    merge = env("FAKE_TESTED_MERGE")
+    (lane,) = load("queue_enforcement", "annotations-162815645434.json")
+    return [lane, dict(lane, title="fr-tested-merge", message=merge)] if merge else [lane]
+
+
+def rules() -> object:
+    doc = load("queue_enforcement", "rules-main.json")
+    weak = env("FAKE_WEAKEN")
+    if weak == "malformed-rules":
+        return {"rules": doc}
+    if weak == "forge-merge-queue":
+        doc.append({"type": "merge_queue", "ruleset_id": REQUIRE})
+    if weak == "no-force-push-block":
+        doc = [r for r in doc if r["type"] != "non_fast_forward"]
+    for r in doc:
+        params = r.get("parameters") or {}
+        if r["type"] == "required_status_checks" and weak == "gate-not-required":
+            params["required_status_checks"] = [{"context": "lint"}]
+        if r["type"] == "required_status_checks" and weak == "not-strict":
+            params["strict_required_status_checks_policy"] = False
+    return doc
+
+
+def ruleset(ruleset_id: int) -> object:
+    weak = env("FAKE_WEAKEN")
+    if weak == "outage":
+        print("gh: Bad Gateway (HTTP 502)", file=sys.stderr)
+        sys.exit(1)
+    doc = load("queue_enforcement", f"ruleset-{ruleset_id}.json")
+    if ruleset_id == REQUIRE and weak == "ruleset-disabled":
+        doc["enforcement"] = "disabled"
+    if ruleset_id == REQUIRE and weak == "bypass-actor":
+        doc["bypass_actors"] = [{"actor_id": 5, "actor_type": "RepositoryRole",
+                                 "bypass_mode": "always"}]
+    if ruleset_id == PROTECT and weak == "bypass-hidden":
+        doc.pop("bypass_actors", None)
+    return doc
+
+
+def own(world: dict, route: str) -> object:
+    """What this forge serves itself; None for the rest."""
+    if route.startswith(f"{R}/check-runs/{CI_OK}/annotations?"):
+        return annotations()
+    if route == f"{R}/rules/branches/main":
+        return rules()
+    if route == f"{R}/rules/branches/fr-config":
+        return load("rules", "pull-request-approved-dismiss-stale.json")
+    if route.startswith(f"{R}/rulesets/"):
+        return ruleset(int(route.rsplit("/", 1)[1]))
+    if route.startswith(f"{R}/commits/"):
+        sha, _, rest = route.removeprefix(f"{R}/commits/").partition("/")
+        if rest.startswith("check-runs"):
+            return check_runs(sha) if "page=1" in rest.split("&") else {"check_runs": []}
+        if rest == "status":
+            return load("commit_checks", "green-head", "status.json")
+    prefix = f"{R}/actions/runs?head_sha="
+    if route.startswith(prefix) and route.endswith("&page=1"):
+        return runs(world, route.removeprefix(prefix).split("&")[0])
+    return None
+
+
+def rest_of_the_forge():
+    path = FIXTURES / "merge-train-label-gate" / "bin" / "gh"
+    loader = SourceFileLoader("merge_train_gh", str(path))
+    sys.dont_write_bytecode = True
+    module = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+if __name__ == "__main__":
+    base = rest_of_the_forge()
+    theirs = base.answer
+
+    def answer(world: dict, method: str, route: str, fields: dict) -> object:
+        got = own(world, route) if method == "GET" else None
+        return theirs(world, method, route, fields) if got is None else got
+
+    base.answer = answer
+    sys.exit(base.main(sys.argv[1:]))

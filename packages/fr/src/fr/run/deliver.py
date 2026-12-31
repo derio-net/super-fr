@@ -335,11 +335,15 @@ def warn_premerge_rows(repo_root: Path, state: RunState, warn: Warn) -> None:
         warn(Say(f"warning: {message}", markup=False, soft_wrap=True))
 
 
-def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn) -> None:
+def deliver_pr_gate(
+    repo_root: Path, state: RunState, pr: str | None, warn: Warn, *, tests: str | None = None
+) -> None:
     """Render the PR body fr owns, then refuse `deliver` until the LIVE PR
     carries every required section (spec 2026-09-25 §5.C.4). The render is
     the one file a refusal leaves behind: it is what the agent opens the PR
     with. On success the render is removed — it goes with the delivered step.
+    *tests* is the `tests` evidence this resolve verified: the PR's base is checked by
+    its rule (`ci_evidence.delivery_pr`).
 
     Under `forge.pr_body: minimal` (spec 2026-11-04-repo-feature-settings R10) the
     live PR stays a plain summary: the render is kept durable at
@@ -395,7 +399,9 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             from fr.run.ci_evidence import CiEvidenceRefused, delivery_pr
 
             try:
-                identity = delivery_pr(repo_root, client, state.base_branch or "", state.branch)
+                identity = delivery_pr(
+                    repo_root, client, state.base_branch or "", state.branch, witness=tests
+                )
             except CiEvidenceRefused as error:
                 raise RunRefusal((Say(f"refused: {error}", markup=False),)) from error
             actual = identity["url"]

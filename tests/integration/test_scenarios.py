@@ -574,6 +574,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-unconverted",
         "run-found-anywhere",
         "host-capacity",
+        "queue-delivery-evidence",
         "triage-shell",
     }
     assert on_disk == here
@@ -1318,6 +1319,16 @@ def test_host_capacity(installed: Path, tmp_path: Path) -> None:
     2026-12-batch-host-capacity R1-R10): the installed fr's ledger against a stub herdr and
     docker, its HOME, config and host cache in scratch directories."""
     _scenario("host-capacity", installed, tmp_path)
+
+
+def test_queue_delivery_evidence(installed: Path, tmp_path: Path) -> None:
+    """Rows queue-evidence-main-advances, -lapse and -standalone (spec
+    2026-12-batch-queue-delivery-evidence R1-R7, R9, R10): the installed build delivers with
+    `fr run resolve` after two main advances, recovers an interrupted delivery after a third,
+    rechecks the recorded witness under each weakened fact and a failed read, is held and then
+    landed by the driver, binds a local log across an advance, and keeps the current-base
+    rule on a branch that is not a batch branch. The forge is a fake `gh`."""
+    _scenario("queue-delivery-evidence", installed, tmp_path)
 
 
 def test_triage_shell(installed: Path, tmp_path: Path) -> None:

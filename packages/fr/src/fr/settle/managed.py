@@ -16,6 +16,28 @@ MANAGED_SENTENCE: Final = (
 )
 """The one sentence every driver brief carries (R5)."""
 
+MERGE_TARGET_SENTENCE: Final = (
+    "Merge the target branch into this PR only for a named blocker: a conflict, an upstream "
+    "fix the PR needs, or an integration failure that needs a change in the PR. Being behind, "
+    "stale base metadata or a normal landing is none: a merge changes the revision, which then "
+    "needs its own checks. If `deliver` refuses its proof because the base moved, fetch the "
+    "target and give it a full-suite log. `tests: ci` then counts only from a newer pull-request "
+    "run that also reports the new base: a re-run keeps the merge it first tested, and the forge "
+    "may go on reporting the old base after a push."
+)
+"""The text beside `MANAGED_SENTENCE` in every driver brief (the queue-delivery-evidence
+spec, R12). It reaches repos whose queue proves nothing (`queue.ci: none`) and runs under the
+current-base rule, so it promises no queue proof and names the way to fresh proof."""
+
+
+def is_batch_branch(branch: str) -> bool:
+    """True for a batch's own head, the only driver-managed PR the queue admits by its run's
+    evidence (the queue-delivery-evidence spec, R1): narrower than `driver_managed`,
+    whose close-out, archive, export and housekeeping heads have no admission hold."""
+    from fr.triage.batch import BRANCH_PREFIX, FIX_BRANCH_PREFIX
+
+    return branch.startswith((BRANCH_PREFIX, FIX_BRANCH_PREFIX))
+
 
 def driver_managed(branch: str) -> bool:
     """True for a head only the wave driver produces: a batch branch, a collected

@@ -25,7 +25,7 @@ from fr.ghclient import GhClient, UnsupportedForgeOperation, live_close_verdict
 from fr.hostclient import FORGE_ERRORS
 from fr.issue_relations import QualifiedIssue
 from fr.labels import FR_IN_PROGRESS
-from fr.settle.managed import MANAGED_SENTENCE
+from fr.settle.managed import MANAGED_SENTENCE, MERGE_TARGET_SENTENCE
 from fr.triage.admit_recheck import recheck_admitted
 from fr.triage.approval_labels import ensure_approval_label
 from fr.triage.batch import (
@@ -327,6 +327,7 @@ def render_brief(
         "- Do not name any member issue as a phase `tracking_issue` in the plan: the "
         "bridge would then own that issue's `fr:` labels.",
         f"- {MANAGED_SENTENCE}",
+        f"- {MERGE_TARGET_SENTENCE}",
     ]
     if debug:
         lines += [
@@ -364,6 +365,7 @@ def red_brief(batch: Batch, *, pr_url: str, head: str, checks: Sequence[str]) ->
                 "Leave the PR's draft or ready state and its labels alone.",
                 *renewal(batch),
                 MANAGED_SENTENCE,
+                MERGE_TARGET_SENTENCE,
                 NO_APPROVAL_LINE,
             ]
         )
@@ -389,6 +391,7 @@ def archive_conflict_brief(batch: Batch, *, pr: int, head: str, branch: str, bas
             f"3. Commit the merge and `git push origin {branch}`. The driver merges the "
             "archive PR once it is mergeable and its checks are green.",
             MANAGED_SENTENCE,
+            MERGE_TARGET_SENTENCE,
             NO_APPROVAL_LINE,
         ]
     )

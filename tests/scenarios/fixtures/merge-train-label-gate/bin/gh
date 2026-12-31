@@ -32,6 +32,9 @@ the PR's `adders` and `added_at` name who added a label last and when, each writ
 captured record. A label fr adds is `viewer`'s. `labels_made` lists the labels the repo has
 beside `approved-fr`; with it the PR's own comments and label writes are served too.
 
+The PR's `body` replaces its `Closes` line (queue-delivery-evidence.sh, whose fake serves
+the checks and rules itself and everything else from here).
+
 Two more for gate-pass-comment.sh: `merged_listed` lists the merged PR among the closed ones
 (`fr release status` reads merged PRs), and `settings` is served as `.fr/settings.yaml`
 in place of the captured 404.
@@ -84,7 +87,7 @@ def pull(world: dict) -> dict:
     p["head"]["ref"] = pr["branch"]
     p["head"]["sha"] = head(world)
     p["draft"] = pr["draft"]
-    p["body"] = "Closes #1074"
+    p["body"] = pr.get("body", "Closes #1074")
     p["labels"] = [label(n) for n in pr["labels"]]
     p["mergeable"], p["mergeable_state"] = True, "clean"
     if pr["merged"]:

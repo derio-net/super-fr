@@ -382,6 +382,10 @@ class DriverState(Protocol):
         self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
     ) -> dict[str, Any]: ...
 
+    def _enforcement_reads(
+        self, facts: Facts, queue: Iterable[Any], repos: Mapping[str, str], skip: Iterable[str]
+    ) -> dict[str, Any]: ...
+
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]: ...
 
     def _ops_pre_reads(

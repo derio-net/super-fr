@@ -189,3 +189,21 @@ Captured for phase 6 (version drift, R17/R18), in the root index:
 `releases/latest` (`repo_releases_latest.json`), the route
 `GhClient.latest_release` reads: release `v5.17.1`, captured 2026-10-08 with
 `gh api` through a sandboxed session's egress proxy, byte for byte.
+
+## `queue_enforcement/` — is the merge queue enforced (spec 2026-12-batch-queue-delivery-evidence R1, R3)
+
+Captured live on **2026-12-30** (`captured-at`) with `gh api` 2.101.0 against
+`derio-net/super-fr`, from an operator's session whose token may read the rulesets'
+bypass lists. Each file is gh's stdout, byte for byte:
+
+- `rules-main.json` — `gh api repos/derio-net/super-fr/rules/branches/main`: the
+  force-push block of ruleset 17365086 and the strict `ci-ok` rule of ruleset 27838472.
+- `ruleset-17365086.json`, `ruleset-27838472.json` — `gh api
+  repos/derio-net/super-fr/rulesets/<id>`: both `enforcement: active`, `bypass_actors: []`.
+- `annotations-162815645434.json` — `gh api
+  'repos/derio-net/super-fr/check-runs/162815645434/annotations?per_page=100&page=1'`: a
+  `ci-ok` check run's one annotation, its `ci-lane` notice.
+
+A token that may not see a bypass list gets the ruleset without `bypass_actors`; the
+tests derive that case, and every other weakened fact, from a copy of these replies and
+say so.
