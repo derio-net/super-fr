@@ -57,9 +57,15 @@ rows:
       for ever
     origin:
     - spec:2026-12-batch-compute-admission#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_compute_rule.py
+      - super-fr:tests/unit/test_compute_host.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_compute
+    status: ci
+    notes: the queue rule in unit tests; the scenario kills a waiter, asks again in
+      its place, asks for too much and lets a wait run out
     verify: candidate
     scenario: tests/scenarios/host-compute.sh
   - id: host-compute-ends-with-its-processes
