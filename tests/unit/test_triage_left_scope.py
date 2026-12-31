@@ -93,5 +93,5 @@ def test_a_dependency_on_a_left_scope_batch_is_unsatisfiable() -> None:
     from fr.triage.batch import dependency_state
 
     f = _gone(facts([issue(1)]))
-    dep = _b("a", events=[dispatch("a")])
-    assert dependency_state("a", [dep, _b("b", after=["a"])], f) == "unsatisfiable"
+    dep, waiter = _b("a", events=[dispatch("a")]), _b("b", after=["a"])
+    assert dependency_state(waiter, "a", [dep, waiter], f) == "unsatisfiable"

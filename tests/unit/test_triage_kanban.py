@@ -306,7 +306,7 @@ def test_a_waiting_batch_names_the_batches_not_yet_merged() -> None:
         ],
         [issue(1), issue(2), issue(3)],
     )
-    assert _hint("b", f, jd) == "waits on a, c"
+    assert _hint("b", f, jd) == "waits for a (it is dispatched), c (it is dispatched)"  # the gate's
 
 
 def test_a_running_batch_with_no_pr_reads_session_running() -> None:

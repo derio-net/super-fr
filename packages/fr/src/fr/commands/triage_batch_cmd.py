@@ -129,13 +129,10 @@ from fr.triage.batch import (
     batch_repo,
     check_dependencies,
     check_open_membership,
-    closeout_state,
-    dependency_state,
     derive_batch_stage,
     effective_handle,
     last_dispatch,
     left_scope,
-    left_scope_note,
     mixed_themes,
     parse_refs,
     pr_open_queue,
@@ -145,13 +142,14 @@ from fr.triage.batch import (
     save_batches,
     session_state,
     suggest,
+    wave_columns,
     withdrawal_body,
     withdrawn_already,
 )
 from fr.triage.batch_adopt import _adopter as _adopter
 from fr.triage.batch_adopt import _untrusted as _untrusted
 from fr.triage.batch_adopt import adopt_batch as _adopt_batch
-from fr.triage.batch_dispatch import LIVE_STAGES
+from fr.triage.batch_dispatch import DISPATCHABLE, LIVE_STAGES
 from fr.triage.batch_dispatch import _reservation as _reservation_of
 from fr.triage.batch_dispatch import dispatch_batch as _dispatch_batch
 from fr.triage.batch_drive import (
@@ -203,6 +201,7 @@ from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
 from fr.triage.placement_gate import refuse_checkout
 from fr.triage.plan_overlap import cwd_plans
+from fr.triage.prerequisites import COMMAND_AGAIN, continuing
 from fr.triage.privacy import VisibilityUnreadable, guard_write
 from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_record import queue_writer  # noqa: F401  (a driver port)
@@ -499,8 +498,9 @@ AfterOpt = Annotated[
     list[str] | None,
     typer.Option(
         "--after",
-        help="A batch id that must be done first: merged with no ops-post gate owed, or obsolete; "
-        "repeat (on edit: replaces the set).",
+        help="A batch id that must be done first: merged with no ops-post gate owed and its "
+        "landing in this batch's start, or waived (`batch waive`); repeat (on edit: replaces the "
+        "set).",
     ),
 ]
 BumpOpt = Annotated[str | None, typer.Option("--bump", help="patch | minor | major.")]
@@ -530,7 +530,8 @@ ClaimYesOpt = Annotated[
 
 
 LIVE_WAVE_EDIT = frozenset({"proposed", "dispatched", "pr-open"})
-"""The stages where `--wave` and `--after` may still change: the driver reads them live."""
+"""The stages where `--wave` and `--after` may still change: the driver reads them live. `--after`
+changes at every stage a batch is dispatched from too (prerequisite-ancestry p2-r9)."""
 
 
 def _launch(runner: str | None, harness: str | None, model: str | None) -> dict[str, str]:
@@ -621,18 +622,6 @@ def _write(
         _fail(str(exc))
 
 
-def _wave_columns(batch: Batch, batches: list[Batch], facts: Facts | None) -> str:
-    """The `batch list` wave, dependency and close-out columns (wave-driver §A)."""
-    deps = ",".join(
-        f"{d}({dependency_state(d, batches, facts)})" if facts is not None else d
-        for d in batch.after
-    )
-    closeout = closeout_state(batch)
-    wave = "-" if batch.wave is None else str(batch.wave)
-    after = f"  after {deps}" if deps else ""
-    return f"  wave {wave}{after}  close-out {closeout}{left_scope_note(batch, facts)}"
-
-
 def _warn_mixed_themes(batch: Batch, judgements: Judgements) -> None:
     """Print the §C d3 warning after a create/edit write; never a refusal."""
     if themes := mixed_themes(batch, judgements):
@@ -667,7 +656,7 @@ def batch_list_command(
         _fail(str(exc))
     for b in batches:
         console.print(
-            f"{b.id}  {plural(len(b.ids), 'issue')}  {b.title}{_wave_columns(b, batches, facts)}",
+            f"{b.id}  {plural(len(b.ids), 'issue')}  {b.title}{wave_columns(b, batches, facts)}",
             markup=False,
             soft_wrap=True,
         )
@@ -793,7 +782,9 @@ def batch_edit_command(
             f"batch {batch.id!r} is {stage}; past proposed only --order, --wave and --after "
             "may change"
         )
-    if (set_wave or set_after) and stage not in LIVE_WAVE_EDIT:
+    if (set_wave and stage not in LIVE_WAVE_EDIT) or (
+        set_after and stage not in LIVE_WAVE_EDIT | DISPATCHABLE
+    ):
         _fail(f"batch {batch.id!r} is {stage}; --wave and --after change only until it merges")
     if order is not None:
         changes["order"] = order
@@ -801,6 +792,9 @@ def batch_edit_command(
         changes["wave"] = wave  # None under --no-wave
     if set_after:
         changes["after"] = list(after or [])
+        # a waiver of a prerequisite no longer waited for goes with it (prerequisite-ancestry R9)
+        kept = {a.lower() for a in after or []}
+        changes["waivers"] = [w for w in batch.waivers if w.prerequisite in kept]
     try:
         doc = batch.model_dump(by_alias=True, exclude_defaults=True) | changes
         new = Batch.model_validate(doc)
@@ -1150,6 +1144,8 @@ def _replacement_transaction(
     refuse_workflow_release(command_ports(), facts, repo)
     checkout = _open_checkout(checkout_path, repo)
     refuse_checkout(repo, checkout.path, _fail)  # p4-r11: R30, before a session
+    if why := continuing(checkout.main_worktree(), original.branch, COMMAND_AGAIN):  # R14
+        _fail(f"replacement refused: {why}")
     dispatch_index = batch.events.index(original)
     audits = [e for e in batch.events[dispatch_index + 1 :] if isinstance(e, ReplacementEvent)]
     latest = audits[-1] if audits else None

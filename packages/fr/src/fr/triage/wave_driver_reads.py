@@ -26,8 +26,11 @@ from fr.triage.approved_fragment import (
 from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.batch import (
     BatchStage,
+    Obligations,
+    Unread,
     allowed_authors,
     batch_branch,
+    batch_repo,
     batch_workflow,
     distrust,
     last_dispatch,
@@ -49,6 +52,7 @@ from fr.triage.batch_drive_types import Action, ChecksVerdict, LivePr
 from fr.triage.batch_merge import pr_checks_verdict
 from fr.triage.batch_preflight import _orchestrator as _orchestrator
 from fr.triage.batch_preflight import _with_runner as _with_runner
+from fr.triage.checkouts import cwd_origin
 from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify
 from fr.triage.errors import TriageError
@@ -60,6 +64,13 @@ from fr.triage.model import (
     Facts,
     Launch,
     PullRequest,
+)
+from fr.triage.prerequisites import (
+    NoCloneError,
+    StartProof,
+    pass_proofs,
+    runs_here,
+    unread_wait,
 )
 from fr.triage.runview import view_of
 from fr.triage.session_tabs import batch_sessions
@@ -207,6 +218,89 @@ class ReadsMixin(DriverState):
             self._rerun_memo, self.ports.say, handed=handed,
         )  # fmt: skip
         return pr if verdict is None else replace(pr, rerun=verdict)
+
+    def _landing_view(self, facts: Facts) -> Callable[[str, int], Mapping[str, Any]]:
+        """`pr_view` of a prerequisite's merged PR, kept for the process once it names its
+        merge commit (2026-12-batch-prerequisite-ancestry R1): a merged PR never changes. Any
+        other answer, a failure too, is kept for this view alone (one per pass, p2-r17)."""
+        other: dict[tuple[str, int], Mapping[str, Any] | Exception] = {}
+
+        def view(repo: str, number: int) -> Mapping[str, Any]:
+            if (repo, number) in self._landings:
+                return self._landings[repo, number]
+            if (repo, number) not in other:
+                try:
+                    answer = self.client(facts, repo).pr_view(repo, number)
+                except Exception as exc:  # noqa: BLE001 — raised again, read on the next pass
+                    other[repo, number] = exc
+                else:
+                    merged = answer.get("state") == "MERGED" and answer.get("merge_commit")
+                    (self._landings if merged else other)[repo, number] = answer
+            got = self._landings.get((repo, number)) or other[repo, number]
+            if isinstance(got, Exception):
+                raise got
+            return got
+
+        return view
+
+    def _proofs(
+        self,
+        facts: Facts,
+        batches: Sequence[Batch],
+        chosen: Sequence[Batch],
+        stages: Mapping[str, str],
+        labels: Mapping[str, tuple[str, ...] | None],
+        lifecycle: Mapping[str, Obligations],
+    ) -> dict[str, StartProof]:
+        """The landings' proofs of the chosen batches that could start (R1-R6), asked every
+        pass. A remote runner's start is never read (R3). A proposed batch that waits on typed
+        obligations no read answered is said held, once per batch and cause (R12)."""
+
+        def local(batch: Batch) -> bool:
+            try:
+                return runs_here(batch, facts, self.adapter.runner_for(batch))
+            except TriageError:
+                return True  # refused: never dispatched by this driver, `refused` holds it
+
+        proofs = pass_proofs(
+            chosen, batches, facts, stages=stages, labels=labels, lifecycle=lifecycle,
+            view=self._landing_view(facts), clone=self._proof_clone, local=local,
+            scope=tuple(self.scope_args),
+        )  # fmt: skip
+        by_id = {b.id: b for b in batches}
+        for b in chosen:  # p2-r10, p2-r19, p2-r20: each hold asked again, counted on its own
+            if (p := proofs.get(b.id)) and p.hold and (repo := batch_repo(b, facts)):
+                self._hold_again[f"{b.id}\0{p.hold.kind}\0{p.hold.found}"] = repo
+            for d in b.after if stages.get(b.id) == "proposed" else ():  # p2-r25: gated one
+                if not isinstance(life := lifecycle.get(d, ""), Unread):
+                    continue
+                if labels.get(d, ()) is not None:  # l-errors-r4: why, with its cause
+                    wait = unread_wait(b, d, life, self.scope_args)
+                    self._report_once(
+                        f"obligations\0{b.id}\0{d}\0{life.cause}", f"held {b.id}: waits for {wait}"
+                    )
+                if repo := batch_repo(by_id[d], facts):
+                    self._hold_again[f"{b.id}\0obligations-unread\0{d}"] = repo
+        return proofs
+
+    def _proof_clone(self, repo: str) -> Checkout:
+        """*repo*'s fetched clone for a proof (2026-12-batch-prerequisite-ancestry p2a-r1): with
+        no `--checkout` for it, the working directory's clone only when its origin is *repo*,
+        never another repository's; a checkout the command refuses is a `TriageError`, so it
+        holds that batch alone and never ends the pass. A working directory in no clone is no
+        clone here; one git cannot read raises git's words (l-errors-r5)."""
+        if self.path_of(repo) is None:
+            here = cwd_origin(self.ports.make_checkout)  # l-errors-r8: no origin, no clone
+            if (here or "").lower() != repo.lower():
+                raise NoCloneError(repo, "the driver was given no `--checkout` for it")
+        try:
+            return self._fetched_reader(repo)
+        except TriageError:
+            raise
+        except Exception as exc:
+            if self.ports.is_refusal(exc):  # `open_checkout` refused it, as printed above
+                raise NoCloneError(repo, "its clone was refused") from exc
+            raise
 
     def _fetched_reader(self, repo: str) -> Checkout:
         """`_reader`, fetched once per pass (p4-r7): every read of `origin/<default>` a

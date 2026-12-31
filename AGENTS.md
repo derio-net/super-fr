@@ -393,7 +393,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 20 (read 1–20): 20 adds an approval's `fragment` and `voided_by`
+     writers stamp 21 (read 1–21): 21 adds `Batch.waivers` (2026-12-batch-prerequisite-ancestry
+     R9); 20 adds an approval's `fragment` and `voided_by`
      (2026-12-batch-release-fragment-pin R6, R7); 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence
      R5: one `BaselineRecord` per merged gated PR, the commit it landed with, or the reason
      no later read can tell it, written only by `save_baselines`); 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
@@ -1182,7 +1183,10 @@ for one deliberate base-clone edit. Two docker-less modes now exist alongside
 the default devcontainer mode: **host-worktree** (`FR_ISOLATION_TARGET=worktree`,
 else `isolation: worktree` in the host's `hosts.yaml`, the one answer being
 `fr.isolation.mode.creation_mode` — fr worktree in the host env, no profile) and **external** (a preparer-written
-`mode: external` marker fr adopts, validated by container evidence). Full
+`mode: external` marker fr adopts, validated by container evidence).
+`fr.isolation.requires` keeps the landings a branch's checkout must contain in the clone's git
+config (`branch.<b>.fr-requires`); `up` in every mode and `fr run start` refuse a checkout that lacks
+one, and a branch with no record behaves as before. Full
 decision tree in `plugins/super-fr/rules/fr-isolation-required.md`. (On both
 harnesses the shell is judged by the bash guard's decision while a pipeline is
 live — the OpenCode port judges the `shell` tool's whole command line in
@@ -1262,6 +1266,44 @@ order, and holds on a file only the release would take; carried as the patch-id 
 `repo` and stealth): a change voids it, an unread one holds it, a first label records only the fragment that
 stood when it was added, and a slot is not built when its PR's fragment at the release's `fr`
 commit is not the approved one.
+
+**A dependent starts from its prerequisites' landings** (spec
+`2026-12-batch-prerequisite-ancestry`). `fr/triage/prerequisites.py` (in
+`test_triage_driver_layering.py`'s named list) proves a batch's landings: `prove(batch, batches,
+facts, Reads)` asks `dependency_gate` first (the one stage, waiver and `ops-post` rule, typed
+obligations included: `StartProof.gate`), then reads each unwaived prerequisite's merged PR
+(`merge_commit`, `base_ref`) and checks the fetched default branch holds it, then, on a local
+runner, the start (`fr.isolation.requires.start_of`); anything unread is a `Hold`
+(`fetch-failed`, `landing-unread`, `other-base`, `not-landed`, `shallow`, `stale-start`,
+`start-unread`, `branch-taken`), worded once by `hold_text`, its forge and git text cleaned
+(`redact`, `visible`) when the `Hold` is made. Git and file reads catch only `READ_ERRORS`;
+the two forge reads (the merged PR's view in `_landing`, `obligations_of`) take any failure as
+unread, at those calls alone, typed obligations as `batch.Unread` with the cleaned cause, which
+the driver says once per batch and cause; a repository with no clone raises `NoCloneError`. A hold, and a
+proposed chosen batch's prerequisite whose typed obligations went unread, goes into
+`WaveDriver._hold_again` keyed `batch\0kind\0finding`: `PacingState.holds` counts each one's
+planned passes apart from the queue's `retrying`, and the next pass reads its repo while the
+count is below `pacing.QUEUE_TRIES`, which `AGAIN` names. `Reads` carries what each caller reads through, its printed scope
+options and whether a person runs it (`COMMAND_AGAIN`) or the driver (`AGAIN`); `command_reads`
+builds a command's. `pass_gate` is `drive_pass`'s question (held before the cap counts),
+`pass_proofs` the driver's snapshot read (`WaveDriver._proofs` over `_proof_clone`, a merged PR's
+answer kept for the process and shared with its pages through `DriverVerdicts.landings`),
+`ensure_start` the dispatch's record (`requires.drop` of the entries of waived or removed
+prerequisites, `forgotten` for a batch with no `after`, `requires.record`) then
+branch (`gitseam.Checkout.make_branch`), `continuing` the check of `batch replace`, the idle
+restart and the fresh recovery session (origin's default from the clone, `known_default`, or
+the steps in words: `check(offline=True)`, no `ls-remote`), `adopt_proof` `batch adopt`'s,
+`board_reads.board_proofs` the pages' (no fetch, no `set-head`: a clone with no `origin/HEAD`, or one it
+cannot read, is not checked; one view per merged PR per render, a failure too; the page's own
+`scope_args` from `BoardReads`, and the typed obligations it read in `BoardReads.lifecycle`, which
+the page's snapshot judges by; `queue list` asks none). A gate that waits puts its Batches card in
+Waiting with the reason and the dependency as its party (`kanban._card` asks `pass_gate` on the
+page's snapshot, as `next_up` does, whether or not the page proved the batch, and for a card its
+prerequisite's labels put in Waiting too).
+`batch.dependency_state_at(batch, dep, stage, labels=, lifecycle=, moved=)` is the one stage-and-gate rule, waivers included (a waiver older
+than `last_moved(dep)` does not count). Judgements schema 21 adds `Batch.waivers`
+(`fr triage batch waive`, `commands/triage_waive_cmd.py`). The budgets were not raised: the pass's
+checks moved to `prerequisites.py` and `_cloud_preflight` to `triage/cloud_brief.py`.
 
 **A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56).
 Under `queue.release: train` (needs `land: push`, a `queue.release_program`

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import webbrowser
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -1456,6 +1456,7 @@ def write_overview(
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
     told: DriverVerdicts | None = None,
+    scope_args: Sequence[str] | None = None,
 ) -> PageWritten:
     """Render the Overview and Issues pages into the state directory *target* from the
     facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
@@ -1464,8 +1465,9 @@ def write_overview(
     whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
     (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in
     and with what a driver knows (*rerun_memo*, *told*); what could not be read is a page
-    note. Raises `TriageError` for a broken
-    manifest. Takes no snapshot into the store: the caller stores the one it returns, or not."""
+    note. Its printed commands carry *scope_args* (the facts' scope when None). Raises
+    `TriageError` for a broken manifest. Takes no snapshot into the store: the caller stores
+    the one it returns, or not."""
     from fr.commands.triage_kanban_cmd import (  # it imports this
         board_final_envs,
         board_gated,
@@ -1503,7 +1505,8 @@ def write_overview(
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
         overview_notes = [*overview_notes, *unread]
-    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, told,
+                        scope_args=scope_args)  # fmt: skip
     # the open waits for an answer (wait-alerts R8): the record, observed here in memory
     final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
     record, record_notes = page_record(
@@ -1569,8 +1572,13 @@ def overview_command(
         matrix_path: Path | None = matrix
     else:
         matrix_path = matrix_for_scope(scope.target if scope.kind == "repo" else None, Path.cwd())
+    from fr.commands.triage_kanban_cmd import scope_args  # it imports this
+
+    args = scope_args(repo, org, dir_override, workspace)  # its commands' own (p2-r15)
     try:
-        written = write_overview(scope, target_dir, now=datetime.now(UTC), matrix=matrix_path)
+        written = write_overview(
+            scope, target_dir, now=datetime.now(UTC), matrix=matrix_path, scope_args=args
+        )
     except TriageError as exc:
         raise refuse(exc) from exc
     out = written.path

@@ -16,13 +16,15 @@ from fr.triage.batch_drive import fact_ledger_unknown, fact_ledgers
 from fr.triage.collect import _gated_prs, _ledger_reads
 from fr.triage.gated_merged import PASSED_CUT, gated_reads
 from fr.triage.lanes import lane_of
-from fr.triage.model import Facts, PullRequest, Truncation
+from fr.triage.model import Batch, Facts, PullRequest, Truncation
 
 from tests.unit.gate_pass_table import ROWS, marker
 from tests.unit.test_ops_pre_pass import PassClient
 from tests.unit.triage_board_fixtures import REPO, dispatch, facts, issue, j, judgements, pr
 from tests.unit.triage_board_fixtures import batch as mk_batch
 
+WAITER = Batch.model_validate({"id": "waiter", "title": "w", "ids": ["widgets#99"]})
+"""The batch whose `after` is asked about: it waives nothing (dependency_state's dependent)."""
 WINDOW = "2026-10-01T00:00:00+00:00"
 
 
@@ -54,14 +56,14 @@ def test_a_pass_whose_count_was_not_read_is_unknown_never_passed() -> None:
     f, jd = _landed(["gate:tester-passed"], None)
     assert fact_ledgers(jd.batches, f, {"a": "merged"}) == {}
     assert fact_ledger_unknown(jd.batches, f, {"a": "merged"}) == {"a"}
-    assert dependency_state("a", jd.batches, f) == "waiting"
+    assert dependency_state(WAITER, "a", jd.batches, f) == "waiting"
 
 
 def test_an_after_on_a_batch_with_an_uncounted_ops_post_pass_waits() -> None:
     f, jd = _landed(["gate:ops-post-passed"], [])
-    assert dependency_state("a", jd.batches, f) == "waiting"
+    assert dependency_state(WAITER, "a", jd.batches, f) == "waiting"
     f, jd = _landed(["gate:ops-post-passed"], ["gate:ops-post-passed"])
-    assert dependency_state("a", jd.batches, f) == "satisfied"
+    assert dependency_state(WAITER, "a", jd.batches, f) == "satisfied"
 
 
 # -- collect: what it reads, and how often ----------------------------------------------------
@@ -261,14 +263,14 @@ def test_an_after_on_a_pr_whose_labels_were_not_read_asks_the_listed_count() -> 
                 passes_counted=[])  # fmt: skip
     jd = judgements({"widgets#1": j(1)}, [mk_batch("a", [1], events=[dispatch("a")])])
     f = facts([issue(1, state="closed", prs=[p])], schema=27, passed_prs=[listed])
-    assert dependency_state("a", jd.batches, f) == "waiting"
+    assert dependency_state(WAITER, "a", jd.batches, f) == "waiting"
     f = facts([issue(1, state="closed", prs=[p])], schema=27,
               passed_prs=[{**listed, "passes_counted": None}])  # fmt: skip
-    assert dependency_state("a", jd.batches, f) == "waiting"
+    assert dependency_state(WAITER, "a", jd.batches, f) == "waiting"
     f = facts([issue(1, state="closed", prs=[p])], schema=27, passed_cut={REPO: "unknown"})
-    assert dependency_state("a", jd.batches, f) == "waiting"
+    assert dependency_state(WAITER, "a", jd.batches, f) == "waiting"
     f = facts([issue(1, state="closed", prs=[p])], schema=27)
-    assert dependency_state("a", jd.batches, f) == "satisfied"
+    assert dependency_state(WAITER, "a", jd.batches, f) == "satisfied"
 
 
 def test_a_loose_pr_held_by_an_uncounted_pass_gets_a_card_and_a_driver_ledger() -> None:

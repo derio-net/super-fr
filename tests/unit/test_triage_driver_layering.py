@@ -23,6 +23,7 @@ NAMED = (
     "batch_dispatch.py",
     "batch_adopt.py",
     "session_tabs.py",
+    "prerequisites.py",
 )
 MAX_LINES = 1000
 BANNED = ("fr.commands", "fr_dispatch", "typer")
@@ -72,6 +73,7 @@ def test_the_driver_modules_import_no_command_layer() -> None:
     assert TRIAGE_DIR / "batch_dispatch.py" in modules
     assert TRIAGE_DIR / "batch_adopt.py" in modules  # #1520 step 6: `batch adopt`
     assert TRIAGE_DIR / "session_tabs.py" in modules  # #2290: the show step the driver runs
+    assert TRIAGE_DIR / "prerequisites.py" in modules  # #2351: the proof the dispatch asks
     found = [
         (module.name, name)
         for module in modules

@@ -1,8 +1,8 @@
 """Network environment and `up --branch` classification of the isolation lifecycle (#1517).
 
 `network_env`, `fetch_placement`, `run_network`, `resolve_branch_refs`,
-`classify_branch` and the value types they return. Split out of `local.py`; it
-never imports `fr.isolation.local`.
+`classify_branch`, `cold_start_base` and the value types they return. Split out of
+`local.py`; it never imports `fr.isolation.local`.
 """
 
 from __future__ import annotations
@@ -407,3 +407,65 @@ def classify_branch(
             ),
         )
     return BranchDecision("cold", None, ())
+
+
+# ----- cold-start base resolution (#322) -----
+
+
+@dataclass(frozen=True)
+class ColdStart:
+    """Where a NEW branch starts. `start_point` is the ref to append after
+    `-b <branch>`, or None meaning "append nothing" — git then defaults to the
+    current HEAD (byte-identical to the legacy behaviour). `line` is printed by
+    the caller, to stderr. `fallback` names why local HEAD was taken when origin's
+    default branch was wanted (None for a found ref and for `--base`): a branch with
+    recorded landings is refused that fallback (spec 2026-12-batch-prerequisite-ancestry R7)."""
+
+    start_point: str | None
+    line: str
+    fallback: str | None = None
+
+
+def _local_head(branch: str, reason: str) -> ColdStart:
+    return ColdStart(None, f"WARNING: {reason} — basing {branch} on local HEAD", reason)
+
+
+def cold_start_base(
+    branch: str,
+    base: str | None,
+    no_fetch: bool,
+    *,
+    origin_reachable: bool,
+    has_origin: Callable[[], bool],
+    fetch: Callable[[], bool],
+    default_branch: Callable[[], str],
+    ref_exists: Callable[[str], bool],
+) -> ColdStart:
+    """Resolve the start-point for a NEW branch per the spec matrix. The four
+    callables are the lifecycle's own git reads, called only when a row needs them."""
+    # Operator named an explicit start-point — use it verbatim, no fetch, no
+    # default-branch resolution. `--base HEAD` is the documented opt-in to the
+    # old "fork from current checkout" behaviour (stacking / current-branch).
+    if base is not None:
+        if base == "HEAD":
+            return ColdStart(None, f"isolation: basing new branch {branch} on HEAD (--base)")
+        return ColdStart(base, f"isolation: basing new branch {branch} on {base} (--base)")
+    if no_fetch:
+        ref = f"origin/{default_branch()}"
+        if ref_exists(ref):
+            return ColdStart(
+                ref, f"isolation: basing new branch {branch} on {ref} (local, --no-fetch)"
+            )
+        return _local_head(branch, f"--no-fetch but no local {ref} tracking ref")
+    if not has_origin():
+        return _local_head(branch, "no origin remote")
+    if not origin_reachable:
+        # The <B> probe just failed to reach origin; a second, full fetch
+        # would only repeat that wait (#438 review).
+        return _local_head(branch, "origin unreachable")
+    if not fetch():
+        return _local_head(branch, "git fetch origin failed")
+    ref = f"origin/{default_branch()}"
+    if ref_exists(ref):
+        return ColdStart(ref, f"isolation: basing new branch {branch} on {ref} (fetched)")
+    return _local_head(branch, f"{ref} not found after fetch")

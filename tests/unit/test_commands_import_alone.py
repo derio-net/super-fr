@@ -44,7 +44,7 @@ _TRIAGE_TREE: dict[str, set[str]] = {
     },
     "triage batch": {
         "adopt", "cancel", "create", "defer", "dispatch", "drive", "edit", "focus", "list",
-        "merge", "queue-retry", "replace", "requeue", "suggest",
+        "merge", "queue-retry", "replace", "requeue", "suggest", "waive",
     },
     "triage architecture": {"render"},
     "triage scope": {"retire", "show"},

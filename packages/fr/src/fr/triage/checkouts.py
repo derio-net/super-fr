@@ -116,3 +116,20 @@ def cwd_toplevel(make: Callable[[Path | None], Any]) -> Path | None:
     except NotAClone:
         return None
     return path
+
+
+def cwd_origin(make: Callable[[Path | None], Any]) -> str | None:
+    """The `origin` repository of the working directory's clone through *make(None)* (a
+    `Checkout.at`): None when it is in no git clone or has no `origin` remote (git's own words,
+    untranslated), either way no clone of any repository; any other git failure raises."""
+    from fr.triage.gitseam import GitError, NotAClone
+
+    try:
+        origin: str | None = make(None).origin_repo()
+    except NotAClone:
+        return None
+    except GitError as exc:
+        if "no such remote" in str(exc).lower():
+            return None
+        raise
+    return origin

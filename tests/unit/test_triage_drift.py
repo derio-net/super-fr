@@ -456,6 +456,27 @@ def test_a_pending_rehome_takes_no_hand_back_and_holds_its_slot_until_recorded(
     assert messages == [(ITEM, "s-b3-new")], third.output
 
 
+def test_a_dependent_dispatched_after_an_obsolete_prerequisite_is_still_rehomed(
+    tmp_path: Path, world: World, drive: list[Any]
+) -> None:
+    """2026-12-batch-prerequisite-ancestry R15: a dispatched batch is left alone, so a re-home
+    of one whose prerequisite became obsolete is asked as before, with main's brief, and asks
+    no landing of a prerequisite that has none."""
+    ws, state = _workspace(tmp_path, "ws")
+    world.issues[2] = "closed"  # b2 never dispatched, its member closed: obsolete
+    _drifting(world, state, cursors={3: "5.17.1"})
+    path = state / "judgements.yaml"
+    text = path.read_text(encoding="utf-8").replace(
+        'ids: ["super-fr#3"]\n    wave: 1\n', 'ids: ["super-fr#3"]\n    wave: 1\n    after: [b2]\n'
+    )
+    path.write_text(text + _batch("b2", 2), encoding="utf-8")
+    outbox = tmp_path / "outbox.json"
+    result = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
+    (rehome,) = _requests(outbox, "rehome")
+    assert rehome["item"] == ITEM, result.output
+    assert rehome["prompt"] == drift.resume_brief("r-b3", "feat/batch-b3", "v6.0.0")
+
+
 def test_the_rehomed_drivers_command_keeps_both_limits() -> None:
     brief = drift.driver_brief(
         scope_args=["--repo", REPO], state_repo=None, host_id="h", release="v7.0.0",
