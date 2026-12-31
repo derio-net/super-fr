@@ -240,6 +240,12 @@ class _Count:
     value: int | None
 
 
+def _number(text: str) -> bool:
+    """Whether *text* is a count in a word of its own after an option whose value is
+    optional: a number, or `{cpus}`, which becomes one."""
+    return text.isdigit() or text == CPUS_WORD
+
+
 def _value(tool: Tool, text: str) -> tuple[bool, int | None]:
     """Whether *text* is a count fr reads, and its value (None: every CPU)."""
     if text == CPUS_WORD or text in tool.words:
@@ -266,7 +272,7 @@ def _short(tool: Tool, arg: str, nxt: str | None, i: int) -> tuple[_Count | None
         return (_Count(i, "joined", head, value) if ok else None), 1
     if nxt is not None:
         ok, value = _value(tool, nxt)
-        if ok and (not tool.optional or nxt.isdigit() or nxt == CPUS_WORD):
+        if ok and (not tool.optional or _number(nxt)):
             return _Count(i, "split", head, value), 2
     if tool.optional:
         return _Count(i, "bare", head, None), 1
@@ -289,7 +295,7 @@ def _counts(argv: Sequence[str], word: Word, tool: Tool) -> list[_Count] | None:
                 if not ok:
                     return None
                 found.append(_Count(i, "long-equals", tool.long + "=", value))
-            elif nxt is not None and (_value(tool, nxt)[0] and (not tool.bare or nxt.isdigit())):
+            elif nxt is not None and _value(tool, nxt)[0] and (not tool.bare or _number(nxt)):
                 found.append(_Count(i, "long-split", tool.long, _value(tool, nxt)[1]))
                 taken = 2
             elif tool.bare:
@@ -318,6 +324,8 @@ def _makeflags(flags: str) -> tuple[int, int, int | None] | None:
         w = words[n]
         if w == "-j":
             nxt = words[n + 1] if n + 1 < len(words) else ""
+            if nxt == CPUS_WORD:
+                return n, 2, None
             return (n, 2, int(nxt)) if nxt.isdigit() else (n, 1, None)
         if w.startswith("-j") and w[2:].isdigit():
             return n, 1, int(w[2:])
@@ -350,11 +358,16 @@ def asked(argv: Sequence[str], env: Mapping[str, str], cpus: int | None) -> Aske
     word = command_word(argv)
     tool = _BY_PROGRAM.get(word.name) if word is not None else None
     placeholder = any(CPUS_WORD in a for a in argv)
+    # behind `fr hosts run`, the workers are the inner command's own: it reserves for them
+    wrapped = word is not None and word.wrapped
+    own = 1 if wrapped or not placeholder else None
     if tool is None or word is None:
-        return Asked(1, placeholder, None if placeholder else 1, None, _command(argv, None))
+        return Asked(1, placeholder, own, None, _command(argv, None))
     command = _command(argv, tool)
     counts = _counts(argv, word, tool)
-    if counts is None:
+    if counts is None:  # unread: a tool that takes every CPU by itself still does
+        if tool.absent == "every":
+            return Asked(every, True, 1 if wrapped else None, tool.name, command)
         return Asked(1, True, 1, tool.name, command)
     if counts:
         value = counts[-1].value
@@ -363,12 +376,11 @@ def asked(argv: Sequence[str], env: Mapping[str, str], cpus: int | None) -> Aske
     elif tool.absent == "every":
         value = None
     else:
-        return Asked(1, True, None if placeholder else 1, tool.name, command)
+        return Asked(1, True, own, tool.name, command)
     if value == 0 or (value is None and _pdb(argv, word, tool)):
         return Asked(1, True, 1, tool.name, command)
     count = every if value is None else value
-    # behind `fr hosts run`, the workers are the inner command's own: it reserves for them
-    workers = 1 if word.wrapped else (None if value is None else value)
+    workers = 1 if wrapped else (None if value is None else value)
     return Asked(count, True, workers, tool.name, command)
 
 

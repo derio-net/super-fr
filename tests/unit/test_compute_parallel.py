@@ -126,6 +126,18 @@ CASES: list[tuple[str, dict[str, str], int, int, bool, str, str | None]] = [
     ("make -kjx", {}, 3, 1, True, "make -kjx", None),
     # p1-r11: pytest refuses workers under --pdb: auto stays, one CPU is asked
     ("pytest --pdb -n auto", {}, 5, 1, True, "pytest --pdb -n auto", None),
+    # p1-r23: {cpus} as the separate value of every count flag
+    ("make --jobs {cpus} all", {}, 2, CPUS, True, "make --jobs 2 all", None),
+    ("cargo build --jobs {cpus}", {}, 2, CPUS, True, "cargo build --jobs 2", None),
+    ("pytest --numprocesses {cpus}", {}, 2, CPUS, True, "pytest --numprocesses 2", None),
+    ("ninja -j {cpus}", {}, 2, CPUS, True, "ninja -j 2", None),
+    ("MAKEFLAGS='-j {cpus}' make", {}, 2, CPUS, True, "MAKEFLAGS=-j2 make", None),
+    # p1-r24: a count a tool that takes every CPU by itself gives fr cannot read: every CPU
+    ("cargo build -j default", {}, 4, CPUS, True, "cargo build -j default", None),
+    ("cargo build -j -2", {}, 4, CPUS, True, "cargo build -j -2", None),
+    ("cargo build --jobs=-2", {}, 4, CPUS, True, "cargo build --jobs=-2", None),
+    ("cargo build --jobs -2", {}, 4, CPUS, True, "cargo build --jobs -2", None),
+    ("ninja -j x", {}, 4, CPUS, True, "ninja -j x", None),
 ]
 
 
@@ -164,6 +176,8 @@ def test_a_line_asks_and_is_fitted(
         ("fr hosts run -- pytest -n 4", "fr (pytest)", "pytest", 1),
         ("fr hosts run --cpus 4 -- fr hosts run -- pytest -n 4", "fr (pytest)", "pytest", 1),
         ("fr isolation exec -- make -j4", "fr (make)", "make", 4),
+        # p1-r25: a tool fr does not know, wrapped, has one worker of its own
+        ("fr hosts run -- tool -j {cpus}", "fr", None, 1),
     ],
 )
 def test_the_command_is_its_program_and_tool_never_its_arguments(
