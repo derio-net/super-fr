@@ -1043,7 +1043,7 @@ def _write_classification(d: Path, body: str, *, schema: int = 2) -> None:
     (d / "origins.yaml").write_text(f"schema: {schema}\n" + body, encoding="utf-8")
 
 
-def test_facts_are_schema_2_and_origins_yaml_loads_1_to_3(
+def test_facts_are_schema_2_and_origins_yaml_loads_1_and_2(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from fr.triage.origins import (
