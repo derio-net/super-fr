@@ -169,3 +169,335 @@ Each matcher gained one alternative on the line that already steps over `fr isol
 ### no-refactor-p1-t9 · discovery · no-refactor-because P1.T9 (phase 1)
 
 The scenario's helper verbs are each one bounded wait or one reading; its only rework (background commands started as simple commands, never subshells, so a pid is the command's own) was made while it went green.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · A returning --container parent drops its hold while nested holds live, so their CPUs are counted free (phase 1)
+
+host_compute.returned() removed the hold though nested ones remained; reproduced with 14 CPUs held on a budget of 9.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · An ended outer hold stays counted for one more pass when its nested hold ended too (phase 1)
+
+The outer one was judged before the ended nested ones were removed; the next command waited or got less.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · settle frees a hold on process readings taken while its lock was still held (phase 1)
+
+settle passed every hold as asked about, not only those whose lock was free before the reading.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · An interrupt right after the grant is written deletes the lock file and leaves an unknown hold (phase 1)
+
+_abandon removed the waiter, not the hold, and then the lock file.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · A younger container command passes an older one that the container runtime holds back (phase 1)
+
+No blocker was kept for later container waiters, against R6.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · Inner commands of one make -jN run one at a time: the per-command cap is applied to all together (phase 1)
+
+R8 sets the grant less J plus 1 for one inner command, not for all of them; make -j4 with four recipes took 25 s.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · fr hosts run wrapped twice counts the inner workers as the outer's and runs one worker (phase 1)
+
+The outer command's recognised tool was the inner command's.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · Rewriting make --jobs N, -j {cpus} and MAKEFLAGS "-j N" leaves a stray number that make reads as a target (phase 1)
+
+The rewriter did not follow make's own grammar for a separate number.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · A --container command that cannot start gives a traceback and leaves its CPUs held as unknown (phase 1)
+
+Popen's error was not handled as the exec's is.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · Counts are missed in clustered flags, ninja -j0, env MAKEFLAGS=, uv global options and some uv run options (phase 1)
+
+make -kj8, pytest -xn8, ninja -j0, env MAKEFLAGS=-j8 make, uv -q run and others reserved 1 CPU and ran all workers.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · pytest --pdb -n auto is rewritten to a number and fails (phase 1)
+
+xdist refuses --pdb with a worker count.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · A waiter keeps the budget it started with, so a lowered budget can be exceeded and a raised one is ignored (phase 1)
+
+The limits were read once per claim.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · A --container command nested in a plain one ignores the container runtime's CPUs (phase 1)
+
+Decision p1-nested-not-boxed holds only when the outer command is a container command itself.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r14 · finding [open] (reviewer: in scope) · A ledger error when a --container command returns loses the command's exit status (phase 1)
+
+A damaged or busy ledger turned a success into a traceback and exit 1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r15 · finding [open] (reviewer: in scope) · Ctrl-C reaches a --container command twice (phase 1)
+
+Once from the terminal and once from fr.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r16 · finding [open] (reviewer: in scope) · Signal handlers of the --container parent are installed only after the child started (phase 1)
+
+A signal in between ended fr and left the command running.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r17 · finding [open] (reviewer: in scope) · A wait longer than about 7.5 hours crashes with OverflowError (phase 1)
+
+1.3 ** rounds.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r18 · finding [open] (reviewer: in scope) · A damaged compute file makes fr hosts capacity hide the session slots (phase 1)
+
+The command printed only the compute error.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r19 · finding [open] (reviewer: in scope) · The host-compute scenario fails on a macOS host with under 15% memory available (phase 1)
+
+It read the host's real memory.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r20 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r20 · finding [open] (reviewer: in scope) · --cpus MIN-MAX keeps MIN and refuses, while R5 says both numbers are cut: amend the spec (phase 1)
+
+Cutting a least number the caller set would run a command on fewer CPUs than it says it needs.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r21 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=out -->
+### p1-r21 · finding [open] (reviewer: out of scope) · The approval matcher already missed gh pr merge behind nice, uv run --with x fr and python -m fr (phase 1)
+
+The first passes with no fr prefix at all, the others also with fr isolation exec.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r22 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r22 · finding [open] (reviewer: in scope) · A --container command started with SIGHUP or SIGINT ignored (nohup, a background job) no longer ignores it and is ended (phase 1)
+
+Caused by the fix of p1-r16.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r23 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r23 · finding [open] (reviewer: in scope) · make --jobs {cpus} is rewritten to --jobs=N N, and make reads the second number as a target (phase 1)
+
+p1-r8 in another spelling.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r24 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r24 · finding [open] (reviewer: in scope) · cargo -j default and negative cargo counts now reserve 1 CPU while cargo runs on nearly every CPU (phase 1)
+
+Caused by the fix of p1-r10.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r25 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r25 · finding [open] (reviewer: in scope) · A {cpus} command of a tool fr does not know is refused when fr hosts run wraps it twice (phase 1)
+
+What was left of p1-r7.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r26 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r26 · finding [open] (reviewer: in scope) · Ctrl-C still reaches a --container command twice when its job was started in the background and brought forward (phase 1)
+
+What was left of p1-r15.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r27 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r27 · finding [open] (reviewer: in scope) · Closing the terminal leaves a --container hold unknown: the lock probe cannot start on the closed standard input (phase 1)
+
+The probe inherited fr's standard input.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r28 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r28 · finding [open] (reviewer: in scope) · Ctrl-C reaches a --container command twice when fr is in the foreground with all three standard streams redirected (phase 1)
+
+The foreground was read from the standard streams, not from the controlling terminal.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r29 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r29 · finding [open] (reviewer: in scope) · A {cpus} command wrapped twice is refused when the outer grant is below the inner --cpus, because the outer fr replaces the inner {cpus} (phase 1)
+
+The inner run then saw a count it could not lower.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r30 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r30 · finding [open] (reviewer: in scope) · A worker count behind `fr isolation exec -- fr hosts run --` is no longer lowered to the outer grant, and the inner fr in a devcontainer cannot see that grant, so the command runs more workers than were reserved (phase 1)
+
+Caused by the fix of p1-r29.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r31 created=2026-12-31T11:01:54+00:00 phase=1 state=open review_scope=in -->
+### p1-r31 · finding [open] (reviewer: in scope) · On a host worktree, `{cpus}` behind `fr isolation exec -- fr hosts run --cpus N --` is filled in by the outer run again, so an inner --cpus above the outer grant with a tool fr does not know is refused (phase 1)
+
+It refuses with exit 2 and grants nothing too much. A fix that covers both isolation modes passes FR_COMPUTE_HOLD and FR_COMPUTE_CPUS into the container (isolation/local.py).
+
+<!-- fr:journal kind=decision scope=plan id=p1-round-answer-delegated created=2026-12-31T11:01:54+00:00 phase=1 -->
+### p1-round-answer-delegated · decision · The answer to the review-limit question came from the wave 40 orchestrator, by the operator's delegation, not from the operator in person (phase 1)
+
+Request review-rounds-feat-batch-compute-admission-46edd8b41204, answered One more round. The orchestrator (agent 9165) said it submitted the form. The operator had written in its session (01a284a2-1579-7650-952d-a69d7cd8c7b6, message 1609): if session reviewers ask for a 3rd review, you decide based on the context and answer them so they can continue. fr's own record of the answer cannot tell the two apart.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-31T11:01:54+00:00 phase=1 -->
+### review-p1 · review · Independent review of phase 1: 21 findings, 10 more from four checks of the fixes (phase 1)
+
+Reviewer PhaseOneReview; checkers FixCheckOne to FixCheckFour. p1-r1 to p1-r30 except p1-r21 are confirmed fixed, p1-r21 is out of scope, p1-r31 stays a known defect under the answer at the limit.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: A returning --container parent drops its hold while nested holds live, so their CPUs are counted free (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: An ended outer hold stays counted for one more pass when its nested hold ended too (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: settle frees a hold on process readings taken while its lock was still held (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: An interrupt right after the grant is written deletes the lock file and leaves an unknown hold (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: A younger container command passes an older one that the container runtime holds back (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: Inner commands of one make -jN run one at a time: the per-command cap is applied to all together (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: fr hosts run wrapped twice counts the inner workers as the outer's and runs one worker (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: Rewriting make --jobs N, -j {cpus} and MAKEFLAGS "-j N" leaves a stray number that make reads as a target (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: A --container command that cannot start gives a traceback and leaves its CPUs held as unknown (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: Counts are missed in clustered flags, ninja -j0, env MAKEFLAGS=, uv global options and some uv run options (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: pytest --pdb -n auto is rewritten to a number and fails (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: A waiter keeps the budget it started with, so a lowered budget can be exceeded and a raised one is ignored (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: A --container command nested in a plain one ignores the container runtime's CPUs (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r14 -->
+### p1-r14-resolved · finding [fixed] · resolves p1-r14: A ledger error when a --container command returns loses the command's exit status (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r15 -->
+### p1-r15-resolved · finding [fixed] · resolves p1-r15: Ctrl-C reaches a --container command twice (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r16 -->
+### p1-r16-resolved · finding [fixed] · resolves p1-r16: Signal handlers of the --container parent are installed only after the child started (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r17 -->
+### p1-r17-resolved · finding [fixed] · resolves p1-r17: A wait longer than about 7.5 hours crashes with OverflowError (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r18 -->
+### p1-r18-resolved · finding [fixed] · resolves p1-r18: A damaged compute file makes fr hosts capacity hide the session slots (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r19 -->
+### p1-r19-resolved · finding [fixed] · resolves p1-r19: The host-compute scenario fails on a macOS host with under 15% memory available (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r22-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r22 -->
+### p1-r22-resolved · finding [fixed] · resolves p1-r22: A --container command started with SIGHUP or SIGINT ignored (nohup, a background job) no longer ignores it and is ended (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r23-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r23 -->
+### p1-r23-resolved · finding [fixed] · resolves p1-r23: make --jobs {cpus} is rewritten to --jobs=N N, and make reads the second number as a target (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r24-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r24 -->
+### p1-r24-resolved · finding [fixed] · resolves p1-r24: cargo -j default and negative cargo counts now reserve 1 CPU while cargo runs on nearly every CPU (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r25-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r25 -->
+### p1-r25-resolved · finding [fixed] · resolves p1-r25: A {cpus} command of a tool fr does not know is refused when fr hosts run wraps it twice (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r26-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r26 -->
+### p1-r26-resolved · finding [fixed] · resolves p1-r26: Ctrl-C still reaches a --container command twice when its job was started in the background and brought forward (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r27-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r27 -->
+### p1-r27-resolved · finding [fixed] · resolves p1-r27: Closing the terminal leaves a --container hold unknown: the lock probe cannot start on the closed standard input (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r28-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r28 -->
+### p1-r28-resolved · finding [fixed] · resolves p1-r28: Ctrl-C reaches a --container command twice when fr is in the foreground with all three standard streams redirected (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r29-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r29 -->
+### p1-r29-resolved · finding [fixed] · resolves p1-r29: A {cpus} command wrapped twice is refused when the outer grant is below the inner --cpus, because the outer fr replaces the inner {cpus} (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r30-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r30 -->
+### p1-r30-resolved · finding [fixed] · resolves p1-r30: A worker count behind `fr isolation exec -- fr hosts run --` is no longer lowered to the outer grant, and the inner fr in a devcontainer cannot see that grant, so the command runs more workers than were reserved (phase 1)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r20-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-r20 -->
+### p1-r20-resolved · finding [fixed] · resolves p1-r20: --cpus MIN-MAX keeps MIN and refuses, while R5 says both numbers are cut: amend the spec (phase 1)
+
+test_min_max_cuts_max_to_the_share_and_keeps_min pins it; R5 is amended right after this review closes: MAX is cut, a MIN the caller set is kept
+
+<!-- fr:journal kind=finding scope=plan id=p1-r21-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=open resolves=p1-r21 out_of_scope=true -->
+### p1-r21-resolved · finding [out-of-scope] · resolves p1-r21: The approval matcher already missed gh pr merge behind nice, uv run --with x fr and python -m fr (phase 1)
+
+the matcher passes nice gh pr merge with no fr prefix at all, and the other two forms with fr isolation exec: older than this change
+
+<!-- fr:journal kind=finding scope=plan id=p1-scenario-keeper-died-resolved created=2026-12-31T11:01:54+00:00 phase=1 state=fixed resolves=p1-scenario-keeper-died -->
+### p1-scenario-keeper-died-resolved · finding [fixed] · resolves p1-scenario-keeper-died: Twice in 17 macOS runs of host-compute.sh the worker that kept the lock was gone after its launcher's SIGKILL (phase 1)
+
+968e671f17 starts the worker in a session of its own; FixCheckFour showed that a kill of the launcher's group ends the old fixture's worker and not the new one's
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-compute-admission-46edd8b41204 created=2026-12-31T11:01:59+00:00 phase=1 decided_by=operator -->
+### review-rounds-feat-batch-compute-admission-46edd8b41204 · decision · the operator marks 1 open finding(s) as follow-ups (phase 1)
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- p1-r31
+
+<!-- fr:journal kind=finding scope=plan id=p1-r31-resolved created=2026-12-31T11:01:59+00:00 phase=1 state=open resolves=p1-r31 out_of_scope=true answered_by=operator -->
+### p1-r31-resolved · finding [out-of-scope] · resolves p1-r31: On a host worktree, `{cpus}` behind `fr isolation exec -- fr hosts run --cpus N --` is filled in by the outer run again, so an inner --cpus above the outer grant with a tool fr does not know is refused (phase 1)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-compute-admission-46edd8b41204.

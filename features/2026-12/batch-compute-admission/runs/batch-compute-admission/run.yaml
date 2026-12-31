@@ -312,7 +312,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T09:22:56+00:00'
           ticket:
@@ -363,7 +363,7 @@ steps:
             code_tree: 381ffebff1d0290b874bdab6bde5985b34ee0b4fb7f4ad814877a1cec7c6a53c
             changes: []
             predecessor: 2510d6729659cee0843d665d85cd13dbe4a21689285d1043b100f00d24793924
-            revision: f38d802ae68c7c7fbfa3f142a8b0a1c24407163e5944601cf79970f7703de5e8
+            revision: aee6401b3c1d81a6143220ad9416aa69e72d93aa1f894d7ea5e14ac4abd51148
             transitions:
             - predecessor: 6fe99edfae9a039af18489d0eaa891368b0310cbe66d0eb03164069cc872ad43
               event: claim
@@ -431,10 +431,29 @@ steps:
                 session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
                 request: review-rounds-feat-batch-compute-admission-46edd8b41204
                 allowed: One more round
+            - predecessor: f38d802ae68c7c7fbfa3f142a8b0a1c24407163e5944601cf79970f7703de5e8
+              event: fix-checked
+              results:
+                round: '4'
+                checker: FixCheckFour
+                answers: p1-r30=fixed
+                raised: p1-r31:in
+            receipt: 0820495b5c1662374ad2ac16b3f022c4976870f24b94716a735d69bbcfc40b71
+            results:
+              journal:plan: 0a524c81c6551f5bb9b1430fde839db9fe515983d7895c81d94f0b8f47c5d307
             journaled: 21
           agent: PhaseOneReview
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
+          returned: '2026-12-31T11:02:51+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: PhaseOneReview
+          visual: none
+          findings: p1-scenario-keeper-died,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21,p1-r22,p1-r23,p1-r24,p1-r25,p1-r26,p1-r27,p1-r28,p1-r29,p1-r30,p1-r31
+          fix_checks: 1:FixCheckOne:4b55c0b63508..c6c58510d87a;2:FixCheckTwo:c6c58510d87a..0e7148ca7ef5;3:FixCheckThree:0e7148ca7ef5..270386768b52;4:FixCheckFour:270386768b52..27eb65a4575d
   journal-check:
     state: pending
   lens-review:
