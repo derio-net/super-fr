@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2391":
+    tier: 3
+    theme: ci-reliability
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "The queue conflict and carry briefs request the suite regardless of tests: ci. After the two-line conflict on #2384 the worker began a full local run beside a broad triage run, then stopped both under high host load."
+    note: "Apply the established verification policy to recovery briefs, including the bounded fast tier where configured. Keep CI as the full-suite evidence here and retain local-suite behavior where required."
   "super-fr#2383":
     tier: 3
     theme: worker-capacity
@@ -63607,6 +63616,21 @@ batches:
     head: ba796b9e3053fa5ff18a79d31548f19d40547cff
     patch_id: 67b17f5ecade2894f30476ed403c2b4b45f88c82
     fragment: 5fdf354459114d3d3a422ee2ce0622e92b179e44e8002ceed6e57e3bb161a94f
+- id: handback-test-policy
+  title: Honor the repository test policy in queue recovery briefs
+  ids:
+  - super-fr#2391
+  rationale: 'One wave 40 bug fix for #2391. Align conflict, carry, reissue and any related recovery guidance
+    with the effective per-repo test policy. Respect CI-only suite evidence and bounded fast tier; do
+    not broaden local work or weaken gates. Use disposable fixtures, targeted tests and the configured
+    fast tier, not a local full suite or live wave. Independent of CI shard economics #2354 and compute
+    allocation #2366; do not change either policy. Leave the PR draft, do not approve or merge.'
+  order: 21
+  wave: 40
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
