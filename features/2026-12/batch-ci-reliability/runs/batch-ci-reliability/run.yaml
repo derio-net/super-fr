@@ -566,7 +566,7 @@ steps:
           findings: p2-own-artifacts-red,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5
           fix_checks: 1:Phase2Check:43e74962df74..86764efe84c6
       phase/3/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T12:48:44+00:00'
           ticket:
@@ -615,12 +615,20 @@ steps:
             - predecessor: 46f9040fd322af5f8c10840f7b8818399b90d3bdf9e622567e400efd6e37540d
               event: claim
               results: {}
+            receipt: 872e8e818bd79edead6c4c5fea36326acb7ba9582084bfc10866f7ec25c1f4d1
+            results:
+              plan: 5e169a26e25451e80931c876435bdd2fab501863308efb604bd18be6683f5b87
           agent: Phase3Timeouts
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+          returned: '2026-12-31T14:10:08+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:

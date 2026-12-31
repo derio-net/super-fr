@@ -388,3 +388,122 @@ The trap stops the read and its child, waits, then removes the directory; tested
 ### p2-own-artifacts-red-resolved · finding [out-of-scope] · resolves p2-own-artifacts-red: test_this_repos_own_artifacts_are_structurally_valid fails on origin/fr, with or without this phase (phase 2)
 
 Not caused by this change: the test reads origin/fr, where another feature's plan (batch-archived-worker-slots) lacks two step ids. It fails the same without this phase.
+
+<!-- fr:journal kind=decision scope=plan id=p3-schema-22 created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-schema-22 · decision · Merged origin/main (v11.19.0, 48b43fc77e); main keeps judgements schema 21 for waivers and queue_timeout takes 22 (phase 3)
+
+Main had taken 21 for a batch's `waivers` (2026-12-batch-prerequisite-ancestry R9). In the merge
+commit 48b43fc77e (an ordinary merge, no rebase), `queue_timeout` moved to 22: the constant, the `schema_`
+Literal, `SCHEMA_22_EVENTS` and its `_EVENT_SCHEMAS` row, the comments, the fr-triage skill and both
+mirrors, `docs/explainers/fr-triage.md`, `docs/herdr-control-sessions.md`, `AGENTS.md`, and the schema
+in the scenario's world and in the operator tests. Main's own 21 tests stay; its "the current schema is
+21" pins now read "21 and older are read" and "a write stamps the current schema"
+(`test_triage_judgements_schema21.py`, `test_triage_waivers.py`). `test_triage_judgements_schema22.py`
+pins 22, refuses a `queue_timeout` in a file stamped 21 or 20, and reads a 21 file without one. The
+conflicts were the schema comment and pins, the skill's schema line and its driver line, `AGENTS.md`
+and `fr-triage.md` (both sides kept); `ci.yml` and `.test_durations` did not conflict. Main's new
+readers (`prerequisites.py`, the landing views in `wave_driver_reads`/`_slots`/`_snapshot`) read merged
+PRs and batch waivers, never queue events or slots, so a held or retried slot is simply an unlanded
+open PR to them; no main module reads `STATE_KINDS` beyond what this branch already checked.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-merge-moved-phase-2-pins created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-merge-moved-phase-2-pins · discovery · The merge changed two of phase 2's pins; main's new commands and its ops artifact 4 explain both (17dfe77a5a) (phase 3)
+
+After the merge the fast tier failed in three tests of phase 2's own pins. `tests/fixtures/cli/command_tree.tsv`
+now lists main's `triage batch waive` and `ops publish` (`test_cli_lazy_groups`, `test_cli_help_brackets`).
+`test_convert_check_once` counts 10 stale artifacts, not 9, because main raised the ops artifact from version 3
+to 4, so the fixture's `plans/a/ops.yaml` is stale too. A probe listed all ten. No other count moved.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-captured-fixtures created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-captured-fixtures · discovery · The timeout fixtures are the forge's own answers for runs 52734142137 and 52742169137, both attempts (phase 3)
+
+`tests/fixtures/ci_timeout/run-<run>.json`: attempt 2 is `commit_checks`' answer, built by
+`fr.real_ghrestclient._commit_check_records` from the raw check-runs, status and workflow-runs replies;
+attempt 1 is the attempt's own jobs list (a job's id is its check run's), since `filter=latest` no
+longer returns it. Annotations are `check-runs/<id>/annotations` of every cancelled or failed check:
+a timed-out shard carries "The job has exceeded the maximum execution time of 20m0s" and "The operation
+was canceled."; `ci-ok` carries "Process completed with exit code 1.". Run 52742169137's first attempt
+cut off three shards (test (1), (3), (4)), each other attempt one.
+
+<!-- fr:journal kind=decision scope=plan id=p3-hold-state-kind created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-hold-state-kind · decision · `infrastructure hold` joins STATE_KINDS, so the closed-set pin in test_triage_queue_states moved (phase 3)
+
+Spec §C gives a held entry its own state, `infrastructure hold: …`, and R14 wants it on the line, the
+board, `queue list` and the comment, which all read `wave_queue.states`. The closed set is pinned by
+`test_the_closed_set_is_exactly_these_kinds`; that one assertion now lists the new kind. It is the one
+existing queue test changed beside the schema-20 pins; the spec wins over the brief's "unchanged".
+The refusal text of `fr triage queue retry` keeps "no halted merge queue" (`test_triage_batch_leave_wave`
+pins it) and adds "and no infrastructure hold".
+
+<!-- fr:journal kind=decision scope=plan id=p3-ask-again-and-wait created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-ask-again-and-wait · decision · A recorded retry the forge does not show is asked again without a new event, and held after check_wait_minutes from its record (phase 3)
+
+Spec §C case 1. `queue_timeout.step` reads the record alone: every run and attempt of the read already
+recorded is `ask` (the executor asks without writing; `already running` counts as started) until
+`queue.check_wait_minutes` after the first record, then `hold`. So "never asked twice for one attempt"
+holds in the sense R12 states: one event per attempt, and the forge never starts a second re-run of one
+attempt, since a started re-run shows a new attempt (or a running run) on the next read. A refused ask
+is said only (quiet), never recorded again.
+
+<!-- fr:journal kind=decision scope=plan id=p3-unread-clock-durable created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-unread-clock-durable · decision · When a timeout's evidence became unreadable is a queue_wait in the record, so a driver of one process per pass asks too (phase 3)
+
+R17's Need comes after `check_wait_minutes` of failed annotation reads, and the cloud driver runs one
+process per pass, so the clock is the record's (5efcd77f01): `read_slots` owes a
+`queue_wait` `timeout-unread:<tip>` when an unread spell begins and `timeout-read:<tip>` when a read of
+a slot with an open spell is not unread; `queue_facts.check_waits` folds them (a train's end or the
+slot's loss also ends a spell, a landing or a halt every wait), and `read_slots` gives the unread
+slot's `Timeout.since` from it. The driver records the owed events after its reads, under `--yes` only,
+as it records `queue_trusted`. The in-memory `_timeout_unread` is gone. Tests: a new process per pass
+raises the Need at 30 min and not before, one failed read asks nobody, a later spell counts from its
+own start, and a plan-mode pass writes nothing (`test_queue_timeouts.py`, and the driver's own pass in
+`test_triage_batch_drive_cmd.py`).
+
+<!-- fr:journal kind=decision scope=plan id=p3-hold-keeps-fault-streak created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-hold-keeps-fault-streak · decision · Any train that ends on an infrastructure hold keeps the release fault streak as it was (phase 3)
+
+R19 says this of a release-only train; `replay` applies it to every train whose end follows a held
+`queue_timeout` in it, a PR's too: a hold says nothing about the release either way, and R13 forbids
+calling a release at fault on a timeout.
+
+<!-- fr:journal kind=decision scope=plan id=p3-readers-checked created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-readers-checked · decision · Of the other queue-event readers only readiness and queue_comment changed; wave_report, move_blockers and operator_entries did not (phase 3)
+
+`readiness._ejected` now names a hold as why an approved PR is `not-queued`, and the queue comment shows
+the hold's state as it is (it names the next action). `wave_report` lists how a PR's queue ended; a hold
+ends nothing (the PR returns on a retry or a new head), so it is not reported. `move_blockers` reads
+train events (a hold ends with `train_end`) and `operator_entries` reads builds and replay, which a hold
+leaves as they are. `replay` now folds `queue_retry`, but only into the timeout counts and holds; halts
+are still lifted by `_last_halt`.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-change-fragment-pushed created=2026-12-31T14:09:34+00:00 phase=3 -->
+### p3-change-fragment-pushed · discovery · `fr change add` committed and pushed the fragment on `fr` itself (388a372d41) (phase 3)
+
+Under quiet the command writes `features/2026-12/batch-ci-reliability/change.yaml` on the shared `fr`
+worktree and pushes it; that is the command's own write, not a push of the feature branch. Bump minor,
+one line for the three parts (queue timings, faster `fr` start and conversion check, the timeout hold).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-31T14:09:34+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+ci_timeout.judge is one pure function over the records and an annotation reader; it reuses ci_request's and ci_evidence's record readers (_finished, _rerunnable, _attempt, _run_going, _unreplaced) instead of copies, so nothing was left to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-31T14:09:34+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+the fold is one small class (queue_timeout.TimeoutFold) that replay calls from two new branches; the schema change is one event class, one schema set and one row of _EVENT_SCHEMAS, the shape every earlier schema bump took
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-12-31T14:09:34+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+the planner, executor and driver each gained one call into queue_timeout (timeout_asks, hold_action/step, act, _slot_timeout); the hold reuses _decided's landing and train-end path rather than a second one
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-12-31T14:09:34+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+the state text has one builder (queue_timeout.hold_text) that the state, the leaving state, the Need, the release line and the retry preview all call; the retry verb extends the halt preview in place
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t5 created=2026-12-31T14:09:34+00:00 phase=3 -->
+### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
+
+the scenario's world lives in one helper (_queue_timeouts.py) the .sh drives step by step; the docs are prose edits and the mirrors and CLI tables are generated
