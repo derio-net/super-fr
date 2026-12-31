@@ -3,7 +3,7 @@ run: 2026-12-batch-compute-admission
 workflow: fr-goal@2
 branch: feat/batch-compute-admission
 started: '2026-12-31T05:52:40+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -241,8 +241,8 @@ steps:
           returned: '2026-12-31T07:58:12+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-31T12:10:07+00:00'
+    state: done
+    at: '2026-12-31T12:58:54+00:00'
     members:
     - implement-phase
     - review-phase
@@ -519,7 +519,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T12:10:07+00:00'
           ticket:
@@ -570,7 +570,7 @@ steps:
             code_tree: 39fb4696d1c39157bcb203ff4012bdd27e12b13c8e75d258dc798db03fe5653f
             changes: []
             predecessor: bb825ba258b57dc2a12bdc6c61bb47a1c99e8b0512d780fb4b91b26eceacb956
-            revision: fc6ebcbfc2bce53c23ed432baf4acd688161964fafd4bc58378ceb8a090d8a28
+            revision: 808c3092bb28574c4d2d756e212039cca0716feec895105fb87d119d89859cb3
             transitions:
             - predecessor: f07806364694fb33a493cac3e477cc54b6ed0856facd21fc6b5ea01a601cc258
               event: claim
@@ -602,10 +602,28 @@ steps:
                 findings: p2-r8
                 opened: '2026-12-31T12:55:59.493981+00:00'
                 session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
+            - predecessor: fc6ebcbfc2bce53c23ed432baf4acd688161964fafd4bc58378ceb8a090d8a28
+              event: fix-checked
+              results:
+                round: '2'
+                checker: FixCheckSix
+                answers: p2-r8=fixed
+            receipt: c0d81b2cad493a66b4e6e3df96cc7ee952018b2106ffd4c4750bdba2439bf9ec
+            results:
+              journal:plan: de3244de4df52def1267aeac0682cc1c82d6b09d4277d809caba61c574ca843e
             journaled: 93
           agent: PhaseTwoReview
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
+          returned: '2026-12-31T12:58:51+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: PhaseTwoReview
+          visual: none
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8
+          fix_checks: 1:FixCheckFive:5b24ec26310c..b46873d32e32;2:FixCheckSix:b46873d32e32..0fc708b47337
   journal-check:
     state: pending
   lens-review:

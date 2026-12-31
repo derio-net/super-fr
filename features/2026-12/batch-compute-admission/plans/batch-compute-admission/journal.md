@@ -551,3 +551,88 @@ A full `fr verification walk` of this repo was not run.
 ### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
 
 The green step itself moved the building of a claim, its messages and its environment out of hosts_run_cmd.py into host_compute.py (ask_for, take, granted_env), so the three callers share one way; nothing was left to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · The walk checks and records the code tree before it waits for CPUs, so a log can certify HEAD while other code was installed and run (phase 2)
+
+Reproduced: a scenario edited during the wait passed under the clean HEAD's code tree.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · Two new tests assert the CPU reason but use the real memory reading, so they fail on a host with under 15% memory available (phase 2)
+
+Reproduced with a stub sysctl.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · The suite hook misses workers started with --tx, and reserves (and may wait) for --help, --markers and --fixtures (phase 2)
+
+The chosen answer: -n is what reserves, as the pages and R14 say; options that only print start no worker and reserve nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · FR_PYTEST_WORKERS has no effect behind fr hosts run, while AGENTS.md and the header line say it sets what -n auto asks for (phase 2)
+
+The wrapper has put a number on the line by then.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · The long-command text does not say that the bare walk's wait counts toward the call limit, though the walk cannot be detached (phase 2)
+
+Its witness refuses every other form.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · The macOS ps and grep command for a stuck reservation always lists the grep process itself (phase 2)
+
+In 3 of 3 runs with an id that does not exist.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Ctrl-C while this repo's pytest waits for CPUs ends in a Python traceback instead of a clean interrupted exit (phase 2)
+
+The wait runs before pytest's own interrupt handling.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-31T12:58:08+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · The captured brief fixture build_member_brief-grouped.json lacks the fr hosts run text that every long-command rule now ends with, so test_run_verdict_brief.py fails (phase 2)
+
+Written in by hand, as the module's own rule asks.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-31T12:58:08+00:00 phase=2 -->
+### review-p2 · review · Independent review of phase 2: 7 findings, 1 more from the check of the fixes (phase 2)
+
+Reviewer PhaseTwoReview; checkers FixCheckFive and FixCheckSix. All 8 are confirmed fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: The walk checks and records the code tree before it waits for CPUs, so a log can certify HEAD while other code was installed and run (phase 2)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: Two new tests assert the CPU reason but use the real memory reading, so they fail on a host with under 15% memory available (phase 2)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: The suite hook misses workers started with --tx, and reserves (and may wait) for --help, --markers and --fixtures (phase 2)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: FR_PYTEST_WORKERS has no effect behind fr hosts run, while AGENTS.md and the header line say it sets what -n auto asks for (phase 2)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: The long-command text does not say that the bare walk's wait counts toward the call limit, though the walk cannot be detached (phase 2)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: The macOS ps and grep command for a stuck reservation always lists the grep process itself (phase 2)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Ctrl-C while this repo's pytest waits for CPUs ends in a Python traceback instead of a clean interrupted exit (phase 2)
+
+confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-31T12:58:08+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: The captured brief fixture build_member_brief-grouped.json lacks the fr hosts run text that every long-command rule now ends with, so test_run_verdict_brief.py fails (phase 2)
+
+confirmed fixed by a check of this review
