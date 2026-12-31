@@ -833,3 +833,8 @@ One issue covers the eight documentation findings.
 ### l-docs-accuracy-r13-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r13: fr-triage skill names .fr/settings.yaml for triage.state_repo without saying it is on fr-config under quiet
 
 One issue covers the eight documentation findings.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14-resolved-2 created=2026-12-31T11:11:40+00:00 state=open resolves=l-docs-accuracy-r14 tracked_by=derio-net/super-fr#2385 -->
+### l-docs-accuracy-r14-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r14: AGENTS.md describes a durable copy and README in docs/triage/, which is not in the tree
+
+One issue covers the eight documentation findings.
