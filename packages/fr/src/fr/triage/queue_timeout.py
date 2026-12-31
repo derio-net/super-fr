@@ -3,11 +3,15 @@
 
 A slot whose CI is a confirmed timeout (`fr.triage.ci_timeout`) is re-run on the same commit,
 its failed jobs only, at most `RETRIES` times per pull-request head (per version and base for a
-release-only train). Each retry is a `queue_timeout` event written before the forge is asked;
-the count survives a restart, a rebuild and a move of `main`. When the retries are spent, or a
-recorded retry never shows within `queue.check_wait_minutes`, the entry (or the release) is set
-aside as an *infrastructure hold*: no rebuild, no hand-back, no release fault. The operator's
-`fr triage queue retry` lifts every hold and count; a new head lifts its own.
+release-only train). Each retry is a `queue_timeout` event written before the forge is asked,
+and its first request the forge answered another (`asked`), written once it answered; the count
+survives a restart, a rebuild and a move of `main`. When the retries are spent, or a re-run fr
+asked for does not show within `queue.check_wait_minutes` of that first request, the entry (or
+the release) is set aside as an *infrastructure hold*: no rebuild, no hand-back, no release
+fault. A crash between the record and the request, or between the request and its `asked`,
+only repeats a request (the forge answers `already running`); it never skips one. The
+operator's `fr triage queue retry` lifts every hold and count; a new head lifts its own, and a
+move of `main` a release's.
 
 `TimeoutFold` is what `fr.triage.wave_queue.replay` folds the events into; the planner's
 pieces below read it and a slot's `SlotCheck.timeout`. `act` is the executor's. Pure but for
@@ -35,7 +39,11 @@ RETRIES = 2
 """Re-runs of a timed-out candidate per pull-request head: three runs in all (R11)."""
 
 Attempt = tuple[int, int]
-"""A run and its attempt: what one retry is counted by (R12)."""
+"""A run and its attempt: what recognises a retry already recorded (R12)."""
+
+Step = Literal["retry", "ask", "ask-again", "hold"]
+"""What a timed-out slot gets: a retry recorded and asked for, the first request for one
+recorded, a further request for one asked, or the hold."""
 
 _ALREADY_RUNNING = "already running"
 """What the forge says to a re-run of a run that is re-running: it counts as started."""
@@ -46,22 +54,34 @@ _REFUSED: tuple[type[Exception], ...] = (*_FORGE_FAILURES, UnsupportedForgeOpera
 
 @dataclass(frozen=True)
 class Hold:
-    """An infrastructure hold: its event, and how many runs it counts (the retries recorded
-    for its head, and the held run)."""
+    """An infrastructure hold: its event, and the runs of CI its candidate had (the highest
+    attempt the event names)."""
 
     event: QueueTimeoutEvent
     attempts: int
 
 
+@dataclass
+class Count:
+    """One head's (or one release's) timeouts: the retries recorded (p3-r7: each a retry,
+    however many runs it re-ran), each run and attempt they covered with when it was recorded
+    (what recognises an attempt already recorded), and the first request for each with the
+    forge's refusal ("" when it started)."""
+
+    retries: int = 0
+    seen: dict[Attempt, datetime] = field(default_factory=dict)
+    asked: dict[Attempt, tuple[datetime, str]] = field(default_factory=dict)
+
+
 @dataclass(frozen=True)
 class Timeouts:
-    """What the record says of timeouts: per (entry key, head) and per (version, base) each
-    retried run and attempt with when it was first recorded, and the holds (an entry's by its
-    key, at the head its event names; a release's by version and base)."""
+    """What the record says of timeouts: the `Count` per (entry key, head) and per (version,
+    base), and the holds (an entry's by its key, at the head its event names; a release's by
+    version and base)."""
 
-    retries: Mapping[tuple[str, str], Mapping[Attempt, datetime]] = field(default_factory=dict)
+    retries: Mapping[tuple[str, str], Count] = field(default_factory=dict)
     held: Mapping[str, Hold] = field(default_factory=dict)
-    releases: Mapping[tuple[str, str], Mapping[Attempt, datetime]] = field(default_factory=dict)
+    releases: Mapping[tuple[str, str], Count] = field(default_factory=dict)
     held_releases: Mapping[tuple[str, str], Hold] = field(default_factory=dict)
 
 
@@ -69,26 +89,32 @@ class TimeoutFold:
     """`replay`'s fold of `queue_timeout` and `queue_retry` (R11, R12, R15, R19)."""
 
     def __init__(self) -> None:
-        self.retries: dict[tuple[str, str], dict[Attempt, datetime]] = {}
+        self.retries: dict[tuple[str, str], Count] = {}
         self.held: dict[str, Hold] = {}
-        self.releases: dict[tuple[str, str], dict[Attempt, datetime]] = {}
+        self.releases: dict[tuple[str, str], Count] = {}
         self.held_releases: dict[tuple[str, str], Hold] = {}
 
     def timeout(self, event: QueueTimeoutEvent, key: str | None) -> None:
         """One `queue_timeout`: *key* is its entry's (None for a release)."""
         if key is not None:
-            mine = self.retries.setdefault((key, event.head or ""), {})
+            mine = self.retries.setdefault((key, event.head or ""), Count())
         else:
             where = (event.version or "", event.base or "")
-            mine = self.releases.setdefault(where, {})
-        runs = {(r.run, r.attempt) for r in event.runs}
-        if not event.held:
-            for run in sorted(runs):
-                mine.setdefault(run, event.at)
-        elif key is not None:
-            self.held[key] = Hold(event, len(mine.keys() | runs))
-        else:
-            self.held_releases[where] = Hold(event, len(mine.keys() | runs))
+            mine = self.releases.setdefault(where, Count())
+        runs = sorted({(r.run, r.attempt) for r in event.runs})
+        if event.held:
+            hold = Hold(event, max(r.attempt for r in event.runs))
+            if key is not None:
+                self.held[key] = hold
+            else:
+                self.held_releases[where] = hold
+        elif event.asked:
+            for run in runs:
+                mine.asked.setdefault(run, (event.at, event.refused))
+        elif any(run not in mine.seen for run in runs):  # an attempt recorded again counts once
+            mine.retries += 1
+            for run in runs:
+                mine.seen.setdefault(run, event.at)
 
     def built(self, key: str, head: str) -> None:
         """*key* built at *head*: a hold at another head no longer stands."""
@@ -107,25 +133,33 @@ class TimeoutFold:
 # ------------------------------------------------------------------ planning
 
 
-def _counted(rep: Replay, combo: Combo) -> Mapping[Attempt, datetime]:
+def _counted(rep: Replay, combo: Combo) -> Count:
     if not combo.chain:  # a release-only train: per version and base (R19)
         version = combo.released.version if combo.released else ""
-        return rep.timeouts.releases.get((version, combo.base), {})
-    return rep.timeouts.retries.get((combo.chain[-1], combo.heads[-1]), {})
+        return rep.timeouts.releases.get((version, combo.base), Count())
+    return rep.timeouts.retries.get((combo.chain[-1], combo.heads[-1]), Count())
 
 
-def step(rep: Replay, combo: Combo, t: Timeout, qs: QueueSnapshot) -> Literal["ask", "retry",
-                                                                               "hold"]:  # fmt: skip
-    """What a timed-out *combo* gets (spec §C): its runs recorded already, asked again until
-    `check_wait_minutes` after the first record, then held; else a retry while fewer than
-    `RETRIES` are counted for its head; else the hold."""
-    counted = _counted(rep, combo)
-    asked = [counted.get(a) for a in t.attempts]
-    if asked and all(at is not None for at in asked):
-        first = min(at for at in asked if at is not None)
+def step(rep: Replay, combo: Combo, t: Timeout, qs: QueueSnapshot) -> Step:
+    """What a timed-out *combo* gets (spec §C): a retry already recorded for its runs is asked
+    for until a request was answered (p3-r2: however long ago it was recorded), then asked
+    again until `check_wait_minutes` after that first request, then held; any other timeout is
+    retried while fewer than `RETRIES` retries are counted for its head, else held."""
+    c = _counted(rep, combo)
+    if all(a in c.seen for a in t.attempts):
+        asked = [c.asked.get(a) for a in t.attempts]
+        if any(x is None for x in asked):
+            return "ask"
+        first = min(x[0] for x in asked if x is not None)
         waited = qs.now - first >= timedelta(minutes=qs.config.check_wait_minutes)
-        return "hold" if waited else "ask"
-    return "retry" if len(counted) < RETRIES else "hold"
+        return "hold" if waited else "ask-again"
+    return "retry" if c.retries < RETRIES else "hold"
+
+
+def _refusal(rep: Replay, combo: Combo, t: Timeout) -> str:
+    """What the forge answered the first request for *t*'s re-run ("": it accepted it)."""
+    asked = _counted(rep, combo).asked
+    return next((asked[a][1] for a in t.attempts if a in asked and asked[a][1]), "")
 
 
 def _jobs(t: Timeout) -> str:
@@ -142,8 +176,10 @@ def retry_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> Qu
     from fr.triage.wave_queue import QueueAction
 
     how = step(rep, combo, t, qs)
-    n = len(_counted(rep, combo)) + (how == "retry")
-    said = "asked again, not shown yet" if how == "ask" else f"retry {n} of {RETRIES}"
+    n = _counted(rep, combo).retries + (how == "retry")
+    said = {"ask": f"retry {n} of {RETRIES}, recorded, asking for it now",
+            "ask-again": "asked again, not shown yet"}.get(
+                how, f"retry {n} of {RETRIES}")  # fmt: skip
     return QueueAction(
         "queue-timeout-retry", qs.repo,
         f"re-run the failed jobs of {_runs(t)} at {combo.tip[:12]}: {_jobs(t)} exceeded the "
@@ -154,14 +190,21 @@ def retry_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> Qu
 
 
 def hold_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> QueueAction:
-    """The infrastructure hold of *combo*'s entry, or of its release (R13, R19)."""
-    attempts = len(_counted(rep, combo).keys() | set(t.attempts))
+    """The infrastructure hold of *combo*'s entry, or of its release (R13, R19), with why
+    (p3-r5): its retries are spent, or the re-run it asked for did not start in time."""
+    attempts = max(r.attempt for r in t.runs)
+    recorded = all(a in _counted(rep, combo).seen for a in t.attempts)
+    cause = "unstarted" if recorded else "spent"
+    refused = _refusal(rep, combo, t) if recorded else ""
     what = combo.chain[-1] if combo.chain else (
         f"release {combo.released.version if combo.released else ''}")  # fmt: skip
+    why = ("" if cause == "spent" else
+           f"; its re-run did not start ({refused or 'the forge never showed it'})")  # fmt: skip
     return replace(
         retry_action(qs, rep, combo, t), kind="queue-timeout-hold", reason="hold",
-        attempts=attempts, detail=f"hold {what}: {_runs(t)} at {combo.tip[:12]} timed out "
-        f"({_jobs(t)}) in {attempts} attempt{'s' if attempts != 1 else ''}",
+        attempts=attempts, cause=cause, refused=refused,
+        detail=f"hold {what}: {_runs(t)} at {combo.tip[:12]} timed out ({_jobs(t)}) in "
+        f"{attempts} attempt{'s' if attempts != 1 else ''}{why}",
     )  # fmt: skip
 
 
@@ -209,27 +252,48 @@ HOLD_STATE = "infrastructure hold"
 """The queue state (`fr.triage.wave_queue.STATE_KINDS`) of an entry set aside here."""
 
 
-def hold_text(runs: Sequence[tuple[int, Sequence[str]]], attempts: int, retry: str) -> str:
-    """The state of what is on an infrastructure hold (R14): the runs, the jobs, the attempts
-    and the next action; *retry* is the command that lifts it. The job names are the forge's,
-    cleaned."""
-    named = ", ".join(f"run {run}" for run, _ in runs)
-    jobs = safe_reason(", ".join(j for _, js in runs for j in js), 300)
-    many = "s" if attempts != 1 else ""
-    return (f"{HOLD_STATE}: {named} timed out ({jobs}) in {attempts} attempt{many}; next: read "
-            f"those jobs' logs, then `{retry} --yes`, or push a new head")  # fmt: skip
+@dataclass(frozen=True)
+class HoldText:
+    """What a hold's state says (R14): the runs with their jobs, the runs of CI the candidate
+    had, why it is held (`spent` or `unstarted`, with the forge's refusal) and whether it is a
+    release's (a release has no head: a move of `main` lifts it, p3-r5)."""
+
+    runs: Sequence[tuple[int, Sequence[str]]]
+    attempts: int
+    cause: str
+    refused: str
+    release: bool
+
+
+def hold_text(h: HoldText, retry: str) -> str:
+    """The state of what is on an infrastructure hold (R14): the runs, the jobs, the attempts,
+    why and the next action; *retry* is the command that lifts it. The job names and the
+    refusal are the forge's, cleaned."""
+    named = ", ".join(f"run {run}" for run, _ in h.runs)
+    jobs = safe_reason(", ".join(j for _, js in h.runs for j in js), 300)
+    many = "s" if h.attempts != 1 else ""
+    other = "or once main moves" if h.release else "or push a new head"
+    said = f"{HOLD_STATE}: {named} timed out ({jobs}) in {h.attempts} attempt{many}"
+    if h.cause == "unstarted":
+        why = safe_reason(h.refused, 300) if h.refused else "the forge never showed it"
+        return (f"{said}, and its re-run did not start ({why}); next: fix what stops the "
+                f"re-run, then `{retry} --yes`, {other}")  # fmt: skip
+    return f"{said}; next: read those jobs' logs, then `{retry} --yes`, {other}"
 
 
 def hold_state(hold: Hold, retry: str) -> str:
     """*hold*'s state (`hold_text`), from its event."""
-    return hold_text([(r.run, r.jobs) for r in hold.event.runs], hold.attempts, retry)
+    e = hold.event
+    return hold_text(HoldText([(r.run, r.jobs) for r in e.runs], hold.attempts, e.cause or "",
+                              e.refused, e.entry is None), retry)  # fmt: skip
 
 
 def action_state(action: QueueAction, retry: str) -> str:
     """The state a `queue-timeout-hold` *action* leaves its entry in, this pass."""
     t = action.timeout
     runs = [(r.run, r.jobs) for r in t.runs] if t is not None else []
-    return hold_text(runs, action.attempts, retry)
+    return hold_text(HoldText(runs, action.attempts, action.cause, action.refused,
+                              not action.entries), retry)  # fmt: skip
 
 
 def release_hold_line(rep: Replay, base: str, retry: str) -> str:
@@ -246,9 +310,11 @@ def hold_reason(rep: Replay, key: str, head: str) -> str | None:
     hold = rep.timeouts.held.get(key)
     if hold is None or hold.event.head != head:
         return None
+    why = "and its re-run did not start" if hold.event.cause == "unstarted" else "each time"
     return (
-        f"set aside at {head[:12]}: its CI timed out in {hold.attempts} attempts; it "
-        "re-enters after `fr triage queue retry` or once its head moves"
+        f"set aside at {head[:12]}: its CI timed out in {hold.attempts} attempt"
+        f"{'s' if hold.attempts != 1 else ''} {why}; it re-enters after `fr triage queue "
+        "retry` or once its head moves"
     )
 
 
@@ -268,16 +334,21 @@ def hold_needs(qs: QueueSnapshot, rep: Replay, retry: str) -> list[QueueAction]:
             continue
         out.append(QueueAction(
             "queue-need", qs.repo, f"{key} (PR #{pr.number}) is set aside in {qs.repo}'s merge "
-            f"queue at {pr.head[:12]}: {hold_state(hold, retry)}. {_HANGS} It keeps its "
+            f"queue at {pr.head[:12]}: {hold_state(hold, retry)}.{_hangs(hold)} It keeps its "
             "approval; the others go on without it", entries=(key,)))  # fmt: skip
     for (version, base), hold in sorted(rep.timeouts.held_releases.items()):
         if base != (qs.base or rep.base):
             continue
         out.append(QueueAction(
             "queue-need", qs.repo, f"{qs.repo}'s release {version} is set aside on "
-            f"{base[:12]}: {hold_state(hold, retry)}. {_HANGS} No release-only train forms "
-            "on this main until then; PR trains go on", version=version))  # fmt: skip
+            f"{base[:12]}: {hold_state(hold, retry)}.{_hangs(hold)} No release-only train "
+            "forms on this main until then; PR trains go on", version=version))  # fmt: skip
     return out
+
+
+def _hangs(hold: Hold) -> str:
+    """The warning a hold of spent retries owes: a hanging change times out the same way."""
+    return f" {_HANGS}" if hold.event.cause == "spent" else ""
 
 
 def release_on_hold(rep: Replay) -> bool:
@@ -288,12 +359,20 @@ def release_on_hold(rep: Replay) -> bool:
 # ------------------------------------------------------------------ executing
 
 
-def event_of(action: QueueAction, record: QueueRecord | None, at: datetime) -> QueueTimeoutEvent:
-    """The `queue_timeout` a timeout *action* records."""
+def event_of(
+    action: QueueAction, record: QueueRecord | None, at: datetime, *, asked: bool = False,
+    refused: str = "",
+) -> QueueTimeoutEvent:  # fmt: skip
+    """The `queue_timeout` a timeout *action* records: its hold, its retry, or (*asked*) the
+    first request for that retry the forge answered, with its *refused* answer."""
     from fr.triage.queue_exec import ref_of
 
     t = action.timeout
     assert t is not None
+    held = action.kind == "queue-timeout-hold"
+    cause: Literal["spent", "unstarted"] | None = None
+    if held:
+        cause = "unstarted" if action.cause == "unstarted" else "spent"
     entry = ref_of(action.entries[0], record) if action.entries else None
     return QueueTimeoutEvent(
         kind="queue_timeout", at=at, sha=action.sha, entry=entry,
@@ -301,24 +380,32 @@ def event_of(action: QueueAction, record: QueueRecord | None, at: datetime) -> Q
         base=None if entry is not None else action.base,
         version=None if entry is not None else action.version,
         runs=[QueueTimeoutRun(run=r.run, attempt=r.attempt, jobs=list(r.jobs)) for r in t.runs],
-        held=action.kind == "queue-timeout-hold",
+        held=held, asked=asked, cause=cause, refused=refused if asked else (
+            action.refused if cause == "unstarted" else ""),
     )  # fmt: skip
 
 
 def act(ports: Any, action: QueueAction, record: QueueRecord | None) -> tuple[str, bool]:
-    """Run a timeout *action* (R11-R13): a hold is recorded; a `retry` is recorded before the
-    forge is asked, an `ask` only asked. Returns what it came to, and whether it moved
-    anything: a refused ask is recorded already and held after the wait, so it is said only."""
+    """Run a timeout *action* (R11-R13): a hold is recorded. A `retry` is recorded, then the
+    forge is asked, then that it answered (`asked`, with its refusal); an `ask` (a recorded
+    retry never asked for) skips the first write, an `ask-again` writes nothing. Returns what
+    it came to, and whether it moved anything: an ask-again the forge refused is said only."""
     if action.kind == "queue-timeout-hold":
         ports.record(event_of(action, record, ports.now()))
-        return "held: set aside until `fr triage queue retry` or a new head", True
+        lifts = "a move of main" if not action.entries else "a new head"
+        return f"held: set aside until `fr triage queue retry` or {lifts}", True
     if action.reason == "retry":
         ports.record(event_of(action, record, ports.now()))
+    refused = ""
     for run in action.runs:
         try:
             ports.client.rerun_failed_jobs(ports.repo, run)
         except _REFUSED as exc:
             if _ALREADY_RUNNING in str(exc).lower():
                 continue  # a re-run is going, as if this ask had started it
-            return f"not re-run: {safe_reason(exc, 300)}", action.reason == "retry"
-    return "re-ran", True
+            refused = safe_reason(exc, 300)
+            break
+    first = action.reason in ("retry", "ask")
+    if first:  # the wait for the re-run to show runs from here (p3-r2)
+        ports.record(event_of(action, record, ports.now(), asked=True, refused=refused))
+    return (f"not re-run: {refused}" if refused else "re-ran"), first or not refused

@@ -344,9 +344,12 @@ class QueueAction:
     release_fault: str = ""
     version: str = ""
     runs: tuple[int, ...] = ()  # rerun: the CI runs to start again, at `sha`
-    # timeout retry and hold (ci-reliability R11-R13): what was read, and the runs a hold counts
+    # timeout retry and hold (ci-reliability R11-R13): what was read, the runs of CI a held
+    # candidate had, why it is held (`spent` or `unstarted`) and the forge's refusal
     timeout: Timeout | None = None
     attempts: int = 0
+    cause: str = ""
+    refused: str = ""
 
 
 @dataclass(frozen=True)
@@ -683,23 +686,25 @@ def replay(record: QueueRecord) -> Replay:
         if isinstance(event, QueueTrainOpenEvent):
             train, trains = Train(tuple(entry_key(m) for m in event.members), event.base), True
             base = event.base
-            builds = {}  # R53: a red slot is tested once more in each train
+            builds, hold_ends = {}, False  # R53: a red slot is tested once more in each train
         elif isinstance(event, QueueTrainEndEvent):
             # R35b: slots after a red one are not kept standing; nothing stands between trains
             train, trains, combos, release_train = None, True, {}, None
-            if not hold_ends:  # ci-reliability R19: a hold neither adds a fault nor clears one
-                faults = faults + 1 if event.release_fault else 0
+            if not hold_ends:  # ci-reliability R19: a release's hold neither adds a fault nor
+                faults = faults + 1 if event.release_fault else 0  # clears one
             hold_ends = False
         elif isinstance(event, QueueTimeoutEvent):  # ci-reliability R11-R13, R19
             held = entry_key(event.entry) if event.entry is not None else None
             timeouts.timeout(event, held)
             if event.held and held is not None:  # out of the queue at its head, not ejected
                 order = [k for k in order if k != held]
-            hold_ends = hold_ends or event.held
+            # R19 exempts only the release-only train its held release ends (p3-r4)
+            hold_ends = hold_ends or (event.held and held is None)
         elif isinstance(event, QueueRetryEvent):  # R15: the operator lifts holds and counts
             timeouts.retry()
         elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
             train, trains, combos, base = Train((), event.base), True, {}, event.base
+            hold_ends = False
             release_train = Combo(event.slot, event.base, event.base, (), (), event.base,
                                   event.release.sha, event.release)  # fmt: skip
         elif isinstance(event, QueueReleaseBlockedEvent):
@@ -1175,6 +1180,8 @@ def _plan_release_train(rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
         c.tip, SlotCheck("pending"))  # fmt: skip
     version = c.released.version if c.released else ""
     if (t := timed_out(check)) is not None:  # ci-reliability R19: retried, then held
+        if (version, c.base) in rep.timeouts.held_releases:  # p3-r3: held once, then ended
+            return [_train_end(qs, f"release {version} is set aside: its CI timed out")]
         if step(rep, c, t, qs) != "hold":
             return [retry_action(qs, rep, c, t)]
         return [hold_action(qs, rep, c, t),

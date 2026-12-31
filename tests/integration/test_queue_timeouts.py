@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
@@ -21,13 +22,20 @@ from typing import Any
 import pytest
 from fr.gh import GhError
 from fr.triage.ci_timeout import judge
-from fr.triage.model import QueueBuiltEvent, QueueLandEvent, QueueTimeoutEvent, QueueWaitEvent
-from fr.triage.queue_exec import read_slots
+from fr.triage.model import (
+    QueueBuiltEvent,
+    QueueLandEvent,
+    QueueReleaseTrainEvent,
+    QueueTimeoutEvent,
+    QueueTrainEndEvent,
+    QueueWaitEvent,
+)
+from fr.triage.queue_exec import QueuePorts, pause_landings, read_slots
 from fr.triage.queue_trust import Proof
-from fr.triage.wave_queue import Combo, QueueConfig, QueueSnapshot
+from fr.triage.wave_queue import Combo, QueueConfig, QueueSnapshot, replay
 
 from tests.integration.queue_git import REPO, FakeForge, World, git, identity, world
-from tests.integration.test_queue_resume import Driver, KilledError
+from tests.integration.test_queue_resume import _REL, Driver, KilledError
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ci_timeout" / "run-52734142137.json"
 GATES = ["ci-ok"]
@@ -130,7 +138,12 @@ def _passes(d: TimeoutDriver, n: int, minutes: int = 1) -> list[list[str]]:
 
 
 def _timeouts(d: Driver) -> list[QueueTimeoutEvent]:
-    return d.events(QueueTimeoutEvent)
+    """The retries and holds recorded (each retry's ask is `_asks`)."""
+    return [e for e in d.events(QueueTimeoutEvent) if not e.asked]
+
+
+def _asks(d: Driver) -> list[QueueTimeoutEvent]:
+    return [e for e in d.events(QueueTimeoutEvent) if e.asked]
 
 
 def test_the_retry_is_recorded_before_the_forge_is_asked(tmp_path: Path) -> None:
@@ -150,16 +163,58 @@ def test_a_driver_stopped_between_the_two_asks_again_without_a_second_event(
     d = _driver(tmp_path)
     f = d.f
     assert isinstance(f, TimeoutForge)
-    d.kill_on = lambda e: isinstance(e, QueueTimeoutEvent)
+    d.kill_on = lambda e: isinstance(e, QueueTimeoutEvent) and not e.asked
     _passes(d, 1)  # builds
     with pytest.raises(KilledError):
         _passes(d, 1)
-    assert len(_timeouts(d)) == 1 and f.reruns == []
+    assert len(_timeouts(d)) == 1 and f.reruns == [] and _asks(d) == []
     d.kill_on = lambda e: False
     lines = _passes(d, 1)[0]
-    assert len(_timeouts(d)) == 1 and len(f.reruns) == 1
-    assert any("queue-timeout-retry" in ln and "asked again" in ln and ln.endswith("re-ran")
+    assert len(_timeouts(d)) == 1 and len(f.reruns) == 1 and len(_asks(d)) == 1
+    assert any("queue-timeout-retry" in ln and "asking for it now" in ln and ln.endswith("re-ran")
                for ln in lines), lines  # fmt: skip
+
+
+def test_a_driver_stopped_longer_than_the_wait_asks_before_it_can_hold(tmp_path: Path) -> None:
+    """p3-r2: stopped between the record and the request, the driver stays down past
+    `check_wait_minutes` (30 here). The next pass asks; the wait runs from that request, and
+    only a re-run that then does not show is held, as never started."""
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    d.kill_on = lambda e: isinstance(e, QueueTimeoutEvent) and not e.asked
+    _passes(d, 1)
+    with pytest.raises(KilledError):
+        _passes(d, 1)
+    d.kill_on = lambda e: False
+    f.unseen = True  # the forge takes the request and never shows the re-run
+    _passes(d, 1, minutes=45)
+    assert len(f.reruns) == 1 and len(_asks(d)) == 1
+    assert [e.held for e in _timeouts(d)] == [False]
+    _passes(d, 2, minutes=10)  # 20 min since the request: asked again, not held
+    assert [e.held for e in _timeouts(d)] == [False] and len(f.reruns) == 3
+    _passes(d, 1, minutes=10)
+    hold = _timeouts(d)[-1]
+    assert (hold.held, hold.cause, hold.refused) == (True, "unstarted", "")
+
+
+def test_a_crash_after_the_request_repeats_it_and_never_skips_it(tmp_path: Path) -> None:
+    """p3-r2: stopped after the forge was asked and before its answer was recorded, the next
+    pass asks again: the forge answers `already running`, which counts as started."""
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    d.kill_on = lambda e: isinstance(e, QueueTimeoutEvent) and e.asked
+    _passes(d, 1)
+    with pytest.raises(KilledError):
+        _passes(d, 1)
+    assert len(f.reruns) == 1
+    d.records[-1] = d.records[-1].model_copy(update={"events": d.records[-1].events[:-1]})
+    f.attempt = dict.fromkeys(f.attempt, 1)  # the re-run is still to show
+    f.refuse, d.kill_on = "HTTP 403: This workflow is already running", lambda e: False
+    lines = _passes(d, 1, minutes=45)[0]
+    assert len(f.reruns) == 2 and len(_asks(d)) == 1 and _asks(d)[0].refused == ""
+    assert any(ln.endswith("re-ran") for ln in lines), lines
 
 
 def test_already_running_counts_as_started(tmp_path: Path) -> None:
@@ -187,6 +242,74 @@ def test_a_refused_or_unseen_rerun_becomes_a_hold_after_the_wait(tmp_path: Path,
     assert [e.held for e in _timeouts(d)] == [False, True]
     assert d.w.main() == base and not d.events(QueueLandEvent)
     assert not [e for r in d.records for e in r.events if e.kind == "queue_eject"]
+    hold = _timeouts(d)[-1]
+    assert hold.cause == "unstarted"  # p3-r5: the hold says why
+    if how == "refused":
+        assert "Resource not accessible by integration" in hold.refused
+
+
+class ReleaseDriver(TimeoutDriver):
+    """`TimeoutDriver` under `queue.release: train`: with no PR ready, a release-only train."""
+
+    def ports(self) -> QueuePorts:
+        from fr.triage.queue_exec import ReleaseRun
+        from fr.triage.queue_release import ReleaseInputs
+
+        def inputs(entries: Any) -> ReleaseInputs:
+            return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], fr_sha=None,
+                                 slot_prs={})  # fmt: skip
+
+        run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+        return replace(super().ports(), release=run)
+
+
+def _release_driver(tmp_path: Path, *, paused: bool = False) -> ReleaseDriver:
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": _REL})
+    w.fetch()
+    worker = tmp_path / "worker"
+    git(tmp_path, "clone", "--quiet", str(w.origin), str(worker))
+    identity(worker)
+    config = QueueConfig(ci="push", depth=2, check_wait_minutes=30, release="train",
+                         release_program=("python3", "scripts/rel.py"))  # fmt: skip
+    d = ReleaseDriver(w, TimeoutForge(w, worker), config=config)
+    if paused:  # an earlier landing's post_merge keeps failing: landings and train ends wait
+        d.executor.gate = lambda plan, record, batches: pause_landings(  # type: ignore[method-assign]
+            plan, "post_merge failed"
+        )
+    return d
+
+
+def test_a_release_only_train_is_retried_held_and_ended_by_the_executor(tmp_path: Path) -> None:
+    d = _release_driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.script = ["timeout"]
+    base = d.w.main()
+    _passes(d, 4)
+    assert [(e.version, e.held, e.cause) for e in _timeouts(d)] == [
+        ("1.0.1", False, None), ("1.0.1", False, None), ("1.0.1", True, "spent")]  # fmt: skip
+    ends = d.events(QueueTrainEndEvent)
+    assert len(ends) == 1 and ends[0].release_fault == ""
+    _passes(d, 3)  # R19: no release-only train forms again on the same main
+    assert len(d.events(QueueReleaseTrainEvent)) == 1 and d.w.main() == base
+    assert replay(d.records[-1]).faults == 0
+
+
+def test_a_paused_release_only_train_records_its_hold_once(tmp_path: Path) -> None:
+    """p3-r3: while landings are paused the train's end waits, and the hold is not recorded
+    again on every pass; once the pause lifts, the train ends."""
+    d = _release_driver(tmp_path, paused=True)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.script = ["timeout"]
+    _passes(d, 7)
+    assert [e.held for e in _timeouts(d)] == [False, False, True]
+    assert d.events(QueueTrainEndEvent) == []
+    del d.executor.gate  # the pause lifts
+    _passes(d, 1)
+    assert len(d.events(QueueTrainEndEvent)) == 1
+    assert [e.held for e in _timeouts(d)] == [False, False, True]
 
 
 _SHA = re.compile(r"\b[0-9a-f]{12,40}\b")

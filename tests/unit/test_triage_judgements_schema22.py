@@ -44,12 +44,36 @@ def test_judgements_schema_is_22_and_reads_every_older_one() -> None:
         assert Judgements.model_validate({"schema": schema}).schema_ == schema
 
 
-@pytest.mark.parametrize("held", [False, True])
-def test_a_timeout_needs_schema_22(held: bool) -> None:
-    Judgements.model_validate(_doc(22, _timeout(held=held)))
+HOW: list[dict[str, Any]] = [
+    {},  # a retry
+    {"asked": True},  # its first ask, which started it
+    {"asked": True, "refused": "HTTP 403: Resource not accessible by integration"},
+    {"held": True, "cause": "spent"},
+    {"held": True, "cause": "unstarted", "refused": "HTTP 403"},
+]
+
+
+@pytest.mark.parametrize("how", HOW)
+def test_a_timeout_needs_schema_22(how: dict[str, Any]) -> None:
+    Judgements.model_validate(_doc(22, _timeout(**how)))
     for older in (21, 20):
         with pytest.raises(ValidationError, match="`queue_timeout` events need schema 22"):
-            Judgements.model_validate(_doc(older, _timeout(held=held)))
+            Judgements.model_validate(_doc(older, _timeout(**how)))
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        {"held": True},  # a hold says why
+        {"cause": "spent"},  # a retry has no cause
+        {"held": True, "asked": True, "cause": "spent"},  # an ask is no hold
+        {"refused": "x"},  # a retry was refused nothing
+        {"held": True, "cause": "spent", "refused": "x"},  # spent retries were refused nothing
+    ],
+)
+def test_a_timeout_says_what_it_is_and_why(how: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        QueueTimeoutEvent.model_validate(_timeout(**how))
 
 
 def test_a_schema_21_queue_record_without_a_timeout_still_reads() -> None:
@@ -60,7 +84,7 @@ def test_a_schema_21_queue_record_without_a_timeout_still_reads() -> None:
 
 def test_a_release_timeout_names_its_version_and_base_and_no_entry() -> None:
     event = QueueTimeoutEvent.model_validate(
-        _timeout(entry=None, head=None, version="1.2.0", base="m" * 40, held=True)
+        _timeout(entry=None, head=None, version="1.2.0", base="m" * 40, held=True, cause="spent")
     )
     assert (event.entry, event.version, event.base, event.held) == (None, "1.2.0", "m" * 40, True)
     for wrong in (

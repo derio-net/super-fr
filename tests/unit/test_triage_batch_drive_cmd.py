@@ -6286,8 +6286,9 @@ def test_a_combination_that_timed_out_is_retried_once_recorded_never_rebuilt(
     assert "queue-rerun" not in out and "rebuilt fresh" not in out, out
     events = [e for q in load_judgements(tmp_path / "judgements.yaml").queues
               for e in q.events if e.kind == "queue_timeout"]  # fmt: skip
-    assert [(e.sha, e.runs[0].run, e.runs[0].attempt, e.runs[0].jobs, e.held)
-            for e in events] == [(SLOT_SHA, 7, 1, ["shard-3"], False)]  # fmt: skip
+    assert [(e.sha, e.runs[0].run, e.runs[0].attempt, e.runs[0].jobs, e.held, e.asked)
+            for e in events] == [(SLOT_SHA, 7, 1, ["shard-3"], False, False),
+                                 (SLOT_SHA, 7, 1, ["shard-3"], False, True)]  # fmt: skip
 
 
 def test_an_unread_timeout_starts_its_clock_in_the_record_only_with_yes(

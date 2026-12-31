@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -53,6 +54,7 @@ from fr.triage.model import (
     Facts,
     Judgements,
     QueueAddEvent,
+    QueueEntryRef,
     QueueRemoveEvent,
     Scope,
 )
@@ -113,6 +115,17 @@ def _batch_of(repo: str, number: int, facts: Facts, judgements: Judgements) -> s
             if p.number == number:
                 return batch.id
     return None
+
+
+def _entry_head(facts: Facts, judgements: Judgements, repo: str, ref: QueueEntryRef) -> str | None:
+    """The head of queue entry *ref*'s PR as the collected facts give it, None when they give
+    none (spec 2026-12-batch-ci-reliability, p3-r6): a batch's PR, else the PR by number."""
+    if ref.batch is not None:
+        batch = next((b for b in judgements.batches if b.id == ref.batch), None)
+        pr = batch_pr(batch, facts) if batch is not None else None
+    else:
+        pr = next((p for p in facts.collected_prs(repo) if p.number == ref.pr), None)
+    return (pr.head_oid or None) if pr is not None else None
 
 
 def _refuse(repo: str, number: int, why: str) -> NoReturn:
@@ -436,7 +449,8 @@ def queue_retry_command(
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     sid = scope_id(scope)
     halts = halted(list(judgements.queues), sid, queue_repo)
-    holds = timeout_holds(list(judgements.queues), sid, queue_repo)
+    holds = timeout_holds(list(judgements.queues), sid, partial(_entry_head, facts, judgements),
+                          queue_repo)  # fmt: skip
     stopped = sorted(halts.keys() | holds.keys())
     if not stopped:
         where = f" for {queue_repo}" if queue_repo else ""
@@ -463,6 +477,10 @@ def queue_retry_command(
                 "a new candidate with fresh retries",
                 markup=False,
             )
+        console.print(  # p3-r6: the event lifts more than what is listed
+            f"every timeout count of {name}'s queue starts again, not only the held ones'",
+            markup=False,
+        )
     if not yes:
         console.print("nothing written; re-run with --yes to act", markup=False)
         return

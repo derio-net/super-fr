@@ -96,6 +96,19 @@ def test_a_held_release_is_on_the_queue_line() -> None:
     qs = _abc(*held, config=TRAIN, stages=dict.fromkeys("abc", "merged"), live={})
     line = queue_line(plan_queue(qs), qs=qs)
     assert "release 9.6.0 infrastructure hold: run 9 timed out (test (4))" in line
+    assert "or once main moves" in line and "new head" not in line  # p3-r5: no head to push
+
+
+def test_a_hold_of_a_rerun_never_started_says_so_with_the_forges_refusal() -> None:
+    """p3-r5: the operator is told to fix what stops the re-run, not to read test logs."""
+    refused = "HTTP 403: Resource not accessible by integration\x1b[31m"
+    unstarted = timeout("b", 7, 1, sha="s2", held=True, cause="unstarted", refused=refused)
+    got = states(_abc(*HELD[:3], timeout("b", 7, 1, sha="s2"), unstarted, HELD[6]))["b"]
+    assert got.startswith("infrastructure hold: run 7 timed out (test (3)) in 1 attempt, and "
+                          "its re-run did not start (HTTP 403: Resource not accessible by "
+                          "integration")  # fmt: skip
+    assert "fix what stops the re-run" in got and "\x1b" not in got
+    assert "read those jobs' logs" not in got
 
 
 def test_queue_list_prints_the_hold(monkeypatch: Any, tmp_path: Path) -> None:
@@ -120,7 +133,7 @@ def test_queue_list_prints_the_hold(monkeypatch: Any, tmp_path: Path) -> None:
     code, out = cmd._run(monkeypatch, tmp_path, cmd.FakeClient(), "list")
 
     assert code == 0, out
-    assert "a infrastructure hold: run 7 timed out (test (3)) in 1 attempt; next:" in out
+    assert "a infrastructure hold: run 7 timed out (test (3)) in 3 attempts; next:" in out
 
 
 # ------------------------------------------------------------------ fr triage queue retry
@@ -161,6 +174,7 @@ def test_retry_previews_the_holds_it_lifts_and_writes_only_with_yes(tmp_path: Pa
     code, out = _run(tmp_path, "retry", REPO)
     assert code == 0, out
     assert "infrastructure hold on b" in out and "run 7" in out and "nothing written" in out
+    assert f"every timeout count of {REPO}'s queue starts again" in out  # p3-r6
     assert path.read_bytes() == before
     code, out = _run(tmp_path, "retry", REPO, "--yes")
     assert code == 0 and "retried 1" in out, out
@@ -186,6 +200,42 @@ def test_retry_of_every_repo_lifts_each(tmp_path: Path) -> None:
     assert code == 0 and "infrastructure hold on b" in out and "infrastructure hold on x" in out
     code, out = _run(tmp_path, "retry", "--yes")
     assert code == 0 and "retried 2" in out, out
+
+
+def _operator_hold(head: str) -> dict[str, Any]:
+    return {**timeout("x", 7, 3, held=True), "entry": {"pr": 7, "kind": "operator"},
+            "head": head}  # fmt: skip
+
+
+def _with_pr(tmp_path: Path, head: str) -> None:
+    """The facts read PR #7 at *head*."""
+    from tests.unit.test_triage_queue_cmd import _facts, _pr
+
+    pr = _pr(7, "fix/seven").model_copy(update={"head_oid": head})
+    facts = _facts().model_copy(update={"prs": [pr]})
+    (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
+
+
+def test_retry_lists_only_holds_that_stand(tmp_path: Path) -> None:
+    """p3-r6: a PR hold at a head the facts no longer give, and a release hold on a `main` the
+    queue has moved from, stand no more: nothing to retry. A hold whose PR head cannot be read
+    is listed."""
+    moved = {"kind": "train_open", "at": "2026-11-20T11:30:00Z", "base": "m2" * 20,
+             "members": [{"batch": "c"}]}  # fmt: skip
+    _state(tmp_path, [_operator_hold("old" * 13 + "d"), release_timeout(9, 3, held=True), _end(),
+                      moved])  # fmt: skip
+    _with_pr(tmp_path, "new" * 13 + "w")
+    before = (tmp_path / "judgements.yaml").read_bytes()
+    code, out = _run(tmp_path, "retry", "--yes")
+    assert code == 1 and "no halted merge queue and no infrastructure hold" in out, out
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+    _state(tmp_path, [_operator_hold("h" * 40)])
+    _with_pr(tmp_path, "h" * 40)
+    code, out = _run(tmp_path, "retry")
+    assert code == 0 and "infrastructure hold on operator#7" in out, out
+    _state(tmp_path, [_operator_hold("h" * 40)])  # facts list no PR #7: its head is unread
+    code, out = _run(tmp_path, "retry")
+    assert code == 0 and "infrastructure hold on operator#7" in out, out
 
 
 @pytest.mark.parametrize("events", [[], [timeout("b", 7, 1)]])

@@ -2043,11 +2043,15 @@ class QueueTimeoutRun(_Strict):
 class QueueTimeoutEvent(_Strict):
     """A confirmed CI timeout of the candidate at *sha* (spec 2026-12-batch-ci-reliability R11,
     R12, R13, R19): *entry* at *head*, or for a release-only train the release at *version* on
-    *base*; *runs* each with its attempt and its timed-out jobs. *held* False is one retry,
-    written before the forge is asked to re-run those runs' failed jobs; True is the
-    infrastructure hold, until the operator's `fr triage queue retry` or (for an entry) a new
-    head. `fr.triage.wave_queue.replay` folds both. Needs judgements schema 22. Written by the
-    engine only."""
+    *base*; *runs* each with its attempt and its timed-out jobs. A plain one is one retry,
+    written before the forge is asked to re-run those runs' failed jobs. *asked* is the first
+    request the forge answered for that retry, written once it answered (*refused*: its cleaned
+    refusal, "" when the re-run started or was running already); the wait for the re-run to
+    show runs from it. *held* is the infrastructure hold, for its *cause*: the retries are
+    `spent`, or a re-run asked for was `unstarted` within `queue.check_wait_minutes` (*refused*
+    as the forge answered); it stands until the operator's `fr triage queue retry` or (for an
+    entry) a new head. `fr.triage.wave_queue.replay` folds them. Needs judgements schema 22.
+    Written by the engine only."""
 
     kind: Literal["queue_timeout"]
     at: AwareDatetime
@@ -2058,6 +2062,19 @@ class QueueTimeoutEvent(_Strict):
     version: str | None = None
     runs: list[QueueTimeoutRun] = Field(min_length=1)
     held: bool = False
+    asked: bool = False
+    cause: Literal["spent", "unstarted"] | None = None
+    refused: str = ""
+
+    @model_validator(mode="after")
+    def _one_thing_said_whole(self) -> QueueTimeoutEvent:
+        if self.held and self.asked:
+            raise ValueError("a queue timeout is a retry, its ask or its hold, not two")
+        if self.held != (self.cause is not None):
+            raise ValueError("a queue timeout's hold, and only its hold, names its cause")
+        if self.refused and not (self.asked or self.cause == "unstarted"):
+            raise ValueError("only an ask, or a hold of a re-run never started, was refused")
+        return self
 
     @model_validator(mode="after")
     def _an_entry_at_its_head_or_a_release_on_its_base(self) -> QueueTimeoutEvent:

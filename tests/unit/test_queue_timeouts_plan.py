@@ -58,14 +58,39 @@ def test_a_second_timeout_plans_the_second_retry() -> None:
     assert "retry 2 of 2" in retry.detail
 
 
-def test_a_recorded_retry_the_forge_does_not_show_is_asked_again_then_held() -> None:
-    asked = timeout("b", 7, 1, sha="s2", at=RECENT)
-    plan = _train(asked, slots={"s1": GREEN, "s2": _timed_out(1)})
+def test_a_recorded_retry_never_asked_for_is_asked_however_long_ago_it_was_recorded() -> None:
+    """p3-r2: the driver stopped between the record and the request, and stayed down past the
+    wait: the next pass asks, it never holds on a re-run fr did not ask for."""
+    recorded = timeout("b", 7, 1, sha="s2", at=AT)  # two hours before NOW
+    plan = _train(recorded, slots={"s1": GREEN, "s2": _timed_out(1)})
     assert [(a.kind, a.reason) for a in plan.actions] == [("queue-timeout-retry", "ask")]
-    late = timeout("b", 7, 1, sha="s2", at=AT)  # two hours before NOW: past the 60 min wait
-    plan = _train(late, slots={"s1": GREEN, "s2": _timed_out(1)})
+
+
+def test_an_asked_retry_the_forge_does_not_show_is_asked_again_then_held() -> None:
+    """The wait runs from the first request the forge answered."""
+    recorded = timeout("b", 7, 1, sha="s2", at=AT)
+    asked = timeout("b", 7, 1, sha="s2", asked=True, at=RECENT)
+    plan = _train(recorded, asked, slots={"s1": GREEN, "s2": _timed_out(1)})
+    assert [(a.kind, a.reason) for a in plan.actions] == [("queue-timeout-retry", "ask-again")]
+    assert "asked again, not shown yet" in plan.actions[0].detail
+    late = timeout("b", 7, 1, sha="s2", asked=True, refused="HTTP 403: not allowed", at=AT)
+    plan = _train(recorded, late, slots={"s1": GREEN, "s2": _timed_out(1)})
     assert _kinds(plan) == ["queue-land", "queue-timeout-hold", "queue-train-end"]
-    assert _one(plan, "queue-timeout-hold").attempts == 1
+    hold = _one(plan, "queue-timeout-hold")
+    assert (hold.attempts, hold.cause, hold.refused) == (1, "unstarted", "HTTP 403: not allowed")
+    assert "did not start" in hold.detail and "HTTP 403: not allowed" in hold.detail
+
+
+def test_one_retry_of_two_runs_spends_one_retry() -> None:
+    """p3-r7: a candidate with two `ci.yml` runs timed out on both is retried once for both,
+    and its next timeout is the second retry, not a hold."""
+    first = timeout("b", 7, 1, sha="s2", more=(8,))
+    asked = timeout("b", 7, 1, sha="s2", more=(8,), asked=True)
+    both = SlotCheck("failing", ("ci-ok",), timeout=Timeout("timed-out", (
+        TimedOutRun(7, 2, ("test (3)",)), TimedOutRun(8, 2, ("test (3)",)))))  # fmt: skip
+    plan = _train(first, asked, slots={"s1": GREEN, "s2": both})
+    retry = _one(plan, "queue-timeout-retry")
+    assert retry.reason == "retry" and "retry 2 of 2" in retry.detail
 
 
 def test_the_third_timeout_holds_once_the_slots_ahead_are_green_and_lands_them() -> None:
@@ -75,6 +100,7 @@ def test_the_third_timeout_holds_once_the_slots_ahead_are_green_and_lands_them()
     assert _one(plan, "queue-land").entries == ("a",)
     hold = _one(plan, "queue-timeout-hold")
     assert (hold.entries, hold.sha, hold.head, hold.attempts) == (("b",), "s2", "head-b", 3)
+    assert (hold.cause, hold.refused) == ("spent", "")
     end = _one(plan, "queue-train-end")
     assert (end.release_fault, end.checks) == ("", ())
     assert plan.entries == ("c",)  # out at its head; the others go on
@@ -145,6 +171,16 @@ def test_a_release_only_train_retries_then_holds_with_no_fault() -> None:
     assert _one(plan, "queue-timeout-hold").attempts == 3
 
 
+def test_a_release_held_while_its_train_still_stands_plans_only_the_train_end() -> None:
+    """p3-r3: the pass that held it did not end the train (landings were paused, or the driver
+    stopped): the hold is recorded once, the train's end is all that is left."""
+    held = (release_timeout(9, 1), release_timeout(9, 2),
+            release_timeout(9, 3, held=True, at="2026-11-20T10:30:00Z"))  # fmt: skip
+    for _ in range(3):
+        plan = _release(*held, slot=_timed_out(3, run=9))
+        assert _kinds(plan) == ["queue-need", "queue-train-end"]
+
+
 def test_a_held_release_forms_no_release_train_on_the_same_main() -> None:
     held = (release_timeout(9, 3, held=True, at="2026-11-20T10:30:00Z"),
             _end(at="2026-11-20T10:30:00Z"))  # fmt: skip
@@ -153,6 +189,7 @@ def test_a_held_release_forms_no_release_train_on_the_same_main() -> None:
     assert "queue-release-train" not in _kinds(plan)
     (need,) = [a for a in plan.actions if a.kind == "queue-need"]
     assert "9.6.0" in need.detail and "fr triage queue retry" in need.detail
+    assert "new head" not in need.detail and "main moves" in need.detail  # p3-r5
     rep = replay(_record(*held, wave=None))
     assert rep.faults == 0
     moved = plan_queue(_abc(*held, config=TRAIN, stages=stages, live={}, base="m2" * 20))
