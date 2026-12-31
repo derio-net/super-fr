@@ -467,3 +467,13 @@ def test_a_nested_container_command_counts_against_the_runtime() -> None:
     assert boxed is not None
     inside = host.ask(_ask(2, lowerable=False, container=True, chain=(boxed.id,)))
     assert inside.state == "granted", "inside a container command its runtime is counted once"
+
+
+def test_min_max_cuts_max_to_the_share_and_keeps_min() -> None:
+    """R5 as amended (review p1-r20): MAX is cut to the most one command gets; a MIN the
+    caller set is kept, and refused at once when it can never be granted."""
+    host = Host()
+    got = host.ask(_ask(8, least=2))
+    assert got.hold is not None and (got.hold.least, got.hold.granted) == (2, 5)
+    refused = Host().ask(_ask(8, least=6))
+    assert refused.state == "refused" and "per_command" in refused.reason
