@@ -3,7 +3,7 @@ run: 2026-12-batch-compute-admission
 workflow: fr-goal@2
 branch: feat/batch-compute-admission
 started: '2026-12-31T05:52:40+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -126,8 +126,10 @@ steps:
           reviewer: SpecReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18,s19,s20,s21
   plan:
-    state: running
-    at: '2026-12-31T07:52:33+00:00'
+    state: done
+    at: '2026-12-31T07:55:30+00:00'
+    emitted:
+      plan: plans/batch-compute-admission
     units:
       step/plan:
         attempts:
@@ -176,8 +178,13 @@ steps:
               event: plan-table
               results:
                 spec: 7392ea34e64e05a2200fe89ba7faf041a4092510a38f609e8a4e677eb0dff5b8
+            receipt: 35694965af5757165181d900fca5d9aab295bf60abbe6ac98f6a0fd7b397322b
+            results:
+              spec: 7392ea34e64e05a2200fe89ba7faf041a4092510a38f609e8a4e677eb0dff5b8
           harness: omp
           session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
+          returned: '2026-12-31T07:55:30+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
