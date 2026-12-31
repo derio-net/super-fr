@@ -536,11 +536,21 @@ steps:
             code_tree: a4463b2225427200c32a3992c585faaa3711af643682b0ac72b792918b363a72
             changes: []
             predecessor: 12c51df45e9572b10631ec8e08629d6e1626b8e6146fc81795a4ee787358464b
-            revision: f263c09ec443ac8e29f048a1db0c8d335c903a476ddf4ca22405b81e15ed6546
+            revision: 9fda09d68511932e410eb969af740b80b352583484396e073af034ea28d8dd07
             transitions:
             - predecessor: 7c1232d78bd32e136f79c1aaaaa8455e627918f0f029cb82618666b229668809
               event: claim
               results: {}
+            - predecessor: f263c09ec443ac8e29f048a1db0c8d335c903a476ddf4ca22405b81e15ed6546
+              event: fix-check
+              results:
+                round: '1'
+                from: 39ad32f0a2b43e260aeae9e5f88fd97ea6d61a43
+                to: c147dfd25e0aac583c61b78691985b4bd88ebfd6
+                tree: 5fe5d20fd997725744c8f078bc76305fd68f9d6ac55566c11b580c26bb6343c2
+                findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9
+                opened: '2026-12-31T09:59:24.608025+00:00'
+                session: 2f151700-4407-4619-88d4-610bfc7b267d
             journaled: 29
           agent: ReviewTwo
           harness: omp
