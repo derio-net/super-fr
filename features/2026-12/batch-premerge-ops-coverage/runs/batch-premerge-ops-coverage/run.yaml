@@ -1083,7 +1083,63 @@ steps:
           lenses: docs-accuracy=36:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14;errors=40:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5;security=38:l-security-r1,l-security-r2,l-security-r3,l-security-r4,l-security-r5;tests=71:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8
           fix_checks: 1:LensChecker:362322d0cb3b..88c82cd5a63d;2:LensChecker2:88c82cd5a63d..50b3a2376fca
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-31T01:13:55+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-31T01:13:55+00:00'
+          ticket:
+            id: cc2a2f83801edcf6ec15e10ce2dfccc036370be483c5bb9faab881fe50c84e4c
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-premerge-ops-coverage
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-premerge-ops-coverage
+              plan: plan:2026-12-batch-premerge-ops-coverage--premerge-ops-coverage
+            effect: agent
+            inputs:
+              spec: 32bfd2d65c453252bd329dfca726c8ada44c64dec09a7105e103e376ee4d790a
+              plan: d385b97f8cdbcbdd70a2882f4f89c0eb5c64b7d3a2d9e60514ba0245a351a27c
+            product_head: 50b3a2376fca314a5b4b4e30a75d34550ba5a1db
+            code_tree: dd43ebadf41de02a9a6d3d66e8fc008a67813f3fec686c8c2ef16194108fdf9d
+            changes: []
+            predecessor: d1fc7f88eaabb0a6a7da8d991107ba2543cc65363fc044f3e706d4b4761e4227
+            revision: 10e6a4a5ba0d23cd4b633d5c27d2cf930da78297e7da18510e8cd929182eee65
+            transitions: []
+          harness: omp
+          session: 40395819-c4bc-452c-bcb9-82fb157bfde9
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
