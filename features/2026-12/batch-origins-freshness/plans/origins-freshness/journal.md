@@ -828,3 +828,8 @@ One issue covers the eight documentation findings.
 ### l-docs-accuracy-r12-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r12: fr-origins skill lists the board as a page with fragments, but Batches takes none
 
 One issue covers the eight documentation findings.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved-2 created=2026-12-31T11:11:21+00:00 state=open resolves=l-docs-accuracy-r13 tracked_by=derio-net/super-fr#2385 -->
+### l-docs-accuracy-r13-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r13: fr-triage skill names .fr/settings.yaml for triage.state_repo without saying it is on fr-config under quiet
+
+One issue covers the eight documentation findings.
