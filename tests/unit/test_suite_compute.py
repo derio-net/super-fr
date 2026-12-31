@@ -154,7 +154,8 @@ def test_a_parallel_run_starts_as_many_workers_as_it_was_granted_and_leaves_noth
     }
     assert f"-n {args[1]}: asked for {asked} workers, granted {granted}" in done.stdout
     assert f"asked {asked}" in done.stderr and f"granted {granted} of 2 CPUs" in done.stderr
-    assert host_compute().settle().holds == ()
+    # freed by the run itself, not by the next caller
+    assert json.loads((ledger_dir() / "compute.json").read_text())["holds"] == []
     assert list((ledger_dir() / "compute").iterdir()) == []
 
 

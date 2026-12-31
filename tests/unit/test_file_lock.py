@@ -426,6 +426,41 @@ def test_open_lock_file_returns_a_descriptor_of_the_private_file(native_herdr_ca
         os.close(fd)
 
 
+def _missing_once(monkeypatch: pytest.MonkeyPatch, times: int) -> None:
+    """The first *times* creates of a lock file answer ENOENT, as macOS does in a race."""
+    import fr.file_lock as fl
+
+    real, left = os.open, [times]
+
+    def racing(path: object, flags: int, *args: object, **kw: object) -> int:
+        if flags & os.O_CREAT and left[0]:
+            left[0] -= 1
+            raise FileNotFoundError(2, "No such file or directory", str(path))
+        return real(path, flags, *args, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fl.os, "open", racing)
+
+
+def test_a_create_that_races_another_on_macos_is_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.file_lock as fl
+
+    _missing_once(monkeypatch, 1)
+    os.close(fl.open_lock_file(tmp_path / "x.lock"))
+    assert (tmp_path / "x.lock").exists()
+
+
+def test_a_create_that_never_finds_its_directory_is_the_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.file_lock as fl
+
+    _missing_once(monkeypatch, 1000)
+    with pytest.raises(FileNotFoundError):
+        fl.open_lock_file(tmp_path / "x.lock")
+
+
 def test_the_probe_never_reads_frs_own_stdin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

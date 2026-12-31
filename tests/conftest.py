@@ -1062,8 +1062,8 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
     before `pytest_configure` starts the fast tier's deadline. A wait that runs out ends the
     run with 75; None lets xdist and pytest go on."""
     option = config.option
-    said = getattr(option, "numprocesses", None)
-    if not said or hasattr(config, "workerinput") or on_ci_runner(os.environ):
+    said = getattr(option, "numprocesses", None)  # xdist gives a worker none
+    if not said or on_ci_runner(os.environ):
         return None
     if option.collectonly or option.usepdb:  # xdist starts no worker with either
         return None
@@ -1078,6 +1078,7 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
         host_compute,
         take,
         wait_seconds,
+        working_directory,
     )
     from fr.capacity.model import CapacityError
 
@@ -1099,7 +1100,7 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
         ask = ask_for(
             args,
             env,
-            os.getcwd(),
+            working_directory(),
             command="pytest",
             tool="pytest",
             asked=asked,
