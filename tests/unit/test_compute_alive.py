@@ -183,7 +183,7 @@ def test_ps_that_prints_nothing_is_unread() -> None:
 def test_the_macos_reader_runs_ps_without_the_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[Mapping[str, str]] = []
 
-    def run(argv: Sequence[str], env: Mapping[str, str], timeout: float) -> str:
+    def run(argv: Sequence[str], timeout: float, env: Mapping[str, str]) -> str:
         seen.append(env)
         assert list(argv) == ["ps", "-Eww", "-axo", "pid=,command="]
         return FIXTURE.read_text()
@@ -196,7 +196,7 @@ def test_the_macos_reader_runs_ps_without_the_variables(monkeypatch: pytest.Monk
 
 
 def test_a_failing_ps_is_unread() -> None:
-    def run(argv: Sequence[str], env: Mapping[str, str], timeout: float) -> str:
+    def run(argv: Sequence[str], timeout: float, env: Mapping[str, str]) -> str:
         raise SampleFailed("`ps -Eww -axo pid=,command=` did not answer within 10 s")
 
     got = read_processes("darwin", run=run)

@@ -40,6 +40,7 @@ from fr.capacity.compute import (
     compute_queue,
     decide_compute,
     leave,
+    reading_notes,
 )
 from fr.capacity.compute_config import Budget, read_budget
 from fr.capacity.host import read_container, read_memory
@@ -164,6 +165,15 @@ def wait_seconds(given: float | None, env: Mapping[str, str]) -> float:
     return seconds
 
 
+def _boxed(ask: ComputeAsk | None, ledger: ComputeLedger) -> bool:
+    """Whether *ask* or a command in *ledger* runs in a container."""
+    return (
+        (ask is not None and ask.container)
+        or any(w.container for w in ledger.waiters)
+        or any(h.container for h in ledger.holds)
+    )
+
+
 def _unlink_free(path: Path) -> bool:
     """Remove the lock file *path* while holding its lock, so a live one's never is; whether
     it is gone."""
@@ -277,11 +287,8 @@ class FileHostCompute:
         return ledger.model_copy(update={"holds": kept}), tuple(ended), alive
 
     def _limits(self, ask: ComputeAsk | None, ledger: ComputeLedger) -> ComputeLimits:
-        boxed = (
-            (ask is not None and ask.container)
-            or any(w.container for w in ledger.waiters)
-            or any(h.container for h in ledger.holds)
-        )
+        """The budget, and the container runtime's CPUs when a command asks for it."""
+        boxed = _boxed(ask, ledger)
         container = self._container() if boxed else Unread(reason="no command asks for it")
         return ComputeLimits(budget=self._budget(), container=container)
 
@@ -451,9 +458,6 @@ class FileHostCompute:
             if write:
                 self._write_if(after, current)
                 self._sweep(after)
-        notes = []
-        if isinstance(memory, Unread):
-            notes.append(f"memory sample unreadable ({memory.reason}); it holds nothing back")
         return ComputeSnapshot(
             taken_at=self._clock(),
             limits=limits,
@@ -462,7 +466,7 @@ class FileHostCompute:
             alive=alive,
             queue=tuple(compute_queue(after, limits, memory)),
             freed=freed,
-            notes=tuple(notes),
+            notes=reading_notes(limits, memory, boxed=_boxed(None, after)),
         )
 
     def release(self, hold_id: str) -> Released:

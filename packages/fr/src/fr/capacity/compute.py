@@ -219,13 +219,13 @@ def _walk(
     return out
 
 
-def _notes(
-    ask: ComputeAsk | None, limits: ComputeLimits, memory: float | Unread
-) -> tuple[str, ...]:
+def reading_notes(limits: ComputeLimits, memory: float | Unread, *, boxed: bool) -> tuple[str, ...]:
+    """One note per reading that could not be taken; the container runtime's only when a
+    command in a container is *boxed* in."""
     notes = []
     if isinstance(memory, Unread):
         notes.append(f"memory sample unreadable ({memory.reason}); it holds nothing back")
-    if isinstance(limits.container, Unread) and (ask is None or ask.container):
+    if isinstance(limits.container, Unread) and boxed:
         notes.append(f"container runtime unreadable ({limits.container.reason}); it limits nothing")
     return tuple(notes)
 
@@ -274,7 +274,7 @@ def decide_compute(
     now: datetime,
 ) -> tuple[ComputeAdmission, ComputeLedger]:
     """Grant, wait or refuse, and the ledger after it (R5-R8, R10)."""
-    notes = _notes(ask, limits, memory)
+    notes = reading_notes(limits, memory, boxed=ask.container)
     held = next((h for h in ledger.holds if h.id == ask.id), None)
     if held is not None:
         return ComputeAdmission(

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from fr.capacity.model import CapacityError, Container, Sample, Slots, Unread
@@ -48,9 +48,10 @@ def _half(count: int | None, why: str) -> Slots:
     return Slots(count=max(1, count // 2), source=f"half of the host's {count} CPUs ({why})")
 
 
-def run_bounded(argv: Sequence[str], timeout: float) -> str:
-    """Run *argv* in the C locale for at most *timeout* seconds; its stdout, or `SampleFailed`."""
-    return _finish(argv, timeout).stdout
+def run_bounded(argv: Sequence[str], timeout: float, env: Mapping[str, str] | None = None) -> str:
+    """Run *argv* in the C locale for at most *timeout* seconds, in *env* (else this one); its
+    stdout, or `SampleFailed`."""
+    return _finish(argv, timeout, env).stdout
 
 
 def run_docker(argv: Sequence[str], timeout: float) -> str:
@@ -67,7 +68,9 @@ def _last_line(stderr: str | None) -> str:
     return said[-1] if said else "no stderr"
 
 
-def _finish(argv: Sequence[str], timeout: float) -> subprocess.CompletedProcess[str]:
+def _finish(
+    argv: Sequence[str], timeout: float, env: Mapping[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     name = argv[0]
     try:
         done = subprocess.run(
@@ -77,7 +80,7 @@ def _finish(argv: Sequence[str], timeout: float) -> subprocess.CompletedProcess[
             errors="replace",  # undecodable output then fails to parse, with its reason
             timeout=timeout,
             check=False,
-            env={**os.environ, "LC_ALL": "C"},
+            env={**(os.environ if env is None else env), "LC_ALL": "C"},
         )
     except FileNotFoundError as exc:
         raise SampleFailed(f"{name} is not installed") from exc

@@ -12,14 +12,13 @@ from __future__ import annotations
 import fcntl
 import os
 import re
-import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from fr.capacity.host import SampleFailed
+from fr.capacity.host import SampleFailed, run_bounded
 from fr.capacity.model import Hold, Unread
 from fr.file_lock import FileLockUnsafe, open_existing_lock_file
 
@@ -31,8 +30,8 @@ _CARRIED = re.compile(rf"(?:^|\s){HOLD_VARIABLE}=(\S*)")
 LockState = Literal["held", "free"] | Unread
 Processes = Mapping[int, tuple[str, ...]]
 """The user's processes that carry `FR_COMPUTE_HOLD`, by pid: the ids of its chain."""
-RunPs = Callable[[Sequence[str], Mapping[str, str], float], str]
-"""Runs a command with an environment and a timeout; its stdout, or `SampleFailed`."""
+RunPs = Callable[[Sequence[str], float, Mapping[str, str]], str]
+"""Runs a command with a timeout in an environment; its stdout, or `SampleFailed`."""
 
 
 @dataclass(frozen=True)
@@ -86,34 +85,7 @@ def parse_ps(text: str) -> Processes | Unread:
 
 def _without_variables() -> dict[str, str]:
     """This environment without fr's own variables, so the reader never finds itself."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("FR_COMPUTE_")} | {
-        "LC_ALL": "C"
-    }
-
-
-def run_ps(argv: Sequence[str], env: Mapping[str, str], timeout: float) -> str:
-    try:
-        done = subprocess.run(
-            list(argv),
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=timeout,
-            check=False,
-            env=dict(env),
-        )
-    except FileNotFoundError as exc:
-        raise SampleFailed(f"{argv[0]} is not installed") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise SampleFailed(f"`{' '.join(argv)}` did not answer within {timeout:g} s") from exc
-    except OSError as exc:
-        raise SampleFailed(f"{argv[0]} could not run: {exc}") from exc
-    if done.returncode != 0:
-        said = (done.stderr or "").strip().splitlines()
-        raise SampleFailed(
-            f"`{' '.join(argv)}` exited {done.returncode}: {said[-1] if said else 'no stderr'}"
-        )
-    return done.stdout
+    return {k: v for k, v in os.environ.items() if not k.startswith("FR_COMPUTE_")}
 
 
 def read_linux(proc: Path = Path("/proc")) -> Processes | Unread:
@@ -143,13 +115,13 @@ def read_linux(proc: Path = Path("/proc")) -> Processes | Unread:
     return found
 
 
-def read_processes(platform: str = sys.platform, run: RunPs = run_ps) -> Processes | Unread:
+def read_processes(platform: str = sys.platform, run: RunPs = run_bounded) -> Processes | Unread:
     """One reading of the user's processes that carry an id, now."""
     if platform.startswith("linux"):
         return read_linux()
     if platform == "darwin":
         try:
-            return parse_ps(run(PS, _without_variables(), PS_TIMEOUT))
+            return parse_ps(run(PS, PS_TIMEOUT, _without_variables()))
         except SampleFailed as exc:
             return Unread(reason=str(exc))
     return Unread(reason=f"processes cannot be read on {platform}")
