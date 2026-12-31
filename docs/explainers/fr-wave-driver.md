@@ -707,10 +707,13 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
 4. **Dispatches what may start.** It starts the next batch by wave, then merge order, then
    id, while both limits have room (see [Why are there two limits?](#why-are-there-two-limits)).
    A batch with an `after` that is not met or a landing that is not proven, one a claim or
-   intake holds, and one that waits for a live walk takes no slot: it is reported for that
-   reason first, except one whose prerequisite is not finished yet or owes its post-merge
-   operations, which the pass line only counts as pending while the pages say why; one that
-   waits on typed obligations the driver could not read is said once. A pull request on the
+   intake holds, and one that waits for a live walk takes no slot. Each is reported with its
+   reason first: a prerequisite that can never be met as blocked, a landing or a start that is
+   not proven as held. A batch that only waits for a prerequisite is not reported: the pass line
+   counts it as pending and the pages say why. That is one whose prerequisite is not finished
+   yet, owes its post-merge operations (a `gate:ops-post` label or typed obligations), or has
+   pull request labels that could not be read. One whose prerequisite's typed obligations could
+   not be read is counted as pending too, and the driver says why once. A pull request on the
    waiting list (its wave's gates are not open) holds no outstanding slot, so later waves'
    finished work never starves a batch of the open wave. The planning step and the step that
    starts sessions count the same way: the plan names who holds each slot, and the second
