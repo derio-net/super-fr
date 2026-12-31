@@ -328,7 +328,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     driver waits for the new run. If no new run comes within `queue.check_wait_minutes`, the
     check shows under **Needs you now**, the same as a check that never reported. When the
     required check of a combination failed only because a job of its `ci.yml` run was
-    cancelled, for example because it ran out of time, the driver starts the failed jobs
+    cancelled, by hand or because its runner was lost, the driver starts the failed jobs
     again, once. If the check fails again, the combination counts as failed. It also counts as
     failed when the jobs have not started again `queue.check_wait_minutes` after the driver
     first asked for it. Some
@@ -360,6 +360,33 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     until every `ops-post` instance of that batch's PR has passed. After it lands, **Needs you
     now** names `fr ops gate --run <id>`, where the id is the name of the run's cursor file.
 
+    **When a job runs out of time.** GitHub cancels a job at its time limit and marks it with
+    its own note, "The job has exceeded the maximum execution time". The driver reads those
+    notes for the cancelled jobs of a red combination. When every failure is explained by the
+    time limit, the combination has a *confirmed timeout*: no test failed and no job was
+    cancelled for another reason. The driver then re-runs the failed jobs on the same commit,
+    at most twice for one head of the pull request, so its CI runs three times. It records each
+    re-run in the queue's record before it asks the forge, so a driver that restarts neither
+    asks twice for one attempt nor counts it twice. The count holds across a restart, a
+    rebuild and a move of the base branch. Only the front-most combination that timed out is
+    re-run: the ones behind it hold the same pull requests and wait. When the re-runs are
+    spent, or a re-run does not start within `queue.check_wait_minutes`, and every combination
+    ahead is green, those land and the pull request is set aside on an **infrastructure
+    hold**. It keeps its approval, no session is asked for a fix, no release is called at
+    fault, and the other pull requests go on without it. The queue line, the Batches page,
+    `fr triage queue list` and the pull request's queue comment show `infrastructure hold:`
+    with the run, the jobs that timed out, the number of attempts and what to do next, and
+    **Needs you now** shows it once. A change that makes tests hang looks the same, so read
+    the logs of the named jobs first. Then `fr triage queue retry <owner/repo> --yes` lifts the
+    hold and gives the pull request fresh re-runs, and a new push to its branch lifts its own
+    hold. Either way it joins a new combination, which needs its own green CI. A timeout is
+    never a pass. A release-only train that times out gets the same two re-runs; then the
+    train ends with the release on hold and no release fault, and no release-only train
+    forms again on the same base branch until `fr triage queue retry`. While the notes of a
+    cancelled job cannot be read, the combination waits, and after
+    `queue.check_wait_minutes` **Needs you now** says why. A real test failure, beside a
+    timeout or not, and a job cancelled by hand keep the recovery above.
+
     **How you see the queue.** Each pass prints one line for each repo it reads that has a batch or a pull request you
     added: the base, then each
     pull request the queue knows with exactly one state, then what has landed. The states
@@ -377,7 +404,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       the label, in a repo with an `approvers:` list. The next pass reads it again. A gated pull request that waits for an earlier wave shows
       `waiting: gates of wave <N> (#<n>, …)` with the merged pull requests it waits on;
     - `in train <base> slot <n>`: it is in a combination under test;
-    - `landed <sha>`, and `legacy` for an entry of a kind the queue no longer has.
+    - `landed <sha>`, and `legacy` for an entry of a kind the queue no longer has;
+    - `infrastructure hold: <runs> timed out (<jobs>) in <n> attempts; next: …`: its CI ran
+      out of time on every attempt (see **When a job runs out of time**). A release on such a
+      hold shows on the line too, after the base.
 
     A pull request that closes without landing leaves the line. The Batches page shows the
     same lines, and `fr triage queue list` prints them at a terminal. It changes nothing. It
@@ -399,7 +429,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     **When the queue halts.** A push the remote refuses, or a merge the forge refuses, halts
     the queue. It then builds and lands nothing, and **Needs you now** says why. Fix the
     cause and run `fr triage queue retry <owner/repo> --yes`. Without `--yes` the
-    command only prints what it would do. The next pass builds again. A refusal that
+    command only prints what it would do: the halt and every infrastructure hold it lifts.
+    Without `<owner/repo>` it acts on every queue of the scope that has either. It refuses
+    when there is neither. The next pass builds again. A refusal that
     persists halts the queue anew. One refusal is not a halt: a push refused only because a
     check the base branch requires has not yet reported on that commit, when no other rule
     refused it. The driver tries the push again on the next passes (see
@@ -551,7 +583,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     this once for each head. While that re-run goes, the driver says once that it waits and
     hands nothing back. If the forge still does not show the re-run after 30 minutes, the
     driver hands the pull request back. If the re-run fails again, or the forge refuses to read or to re-run, the
-    driver hands the pull request back as before and says so once. The merge queue follows the same rule for its own builds.
+    driver hands the pull request back as before and says so once. The merge queue follows the same rule for its own builds, except for a combination whose jobs ran out of time (see **When a job runs out of time**).
     The driver decides no approval itself, and it never waits for CI inside a pass.
 
     **When you upgrade:** the old driver merged a ready pull request in any repo. The queue

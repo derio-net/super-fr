@@ -88,7 +88,9 @@ issue that has none), and `cx` is your size estimate of the fix: `XS`, `S`, `S-M
 Some lists in the file are the engine's alone, and you never write them: the batches' events,
 the merge queues, and `baselines:`, where the driver keeps the commit each merged gated PR
 landed with (schema 19), so it judges the PR's gates by what that commit held. From schema 20
-an approval also holds the digest of the PR's change fragment on `fr`.
+an approval also holds the digest of the PR's change fragment on `fr`. From schema 21 a merge
+queue also records each re-run of a combination whose CI ran out of time, and the hold that
+follows them (see [the wave driver](fr-wave-driver.md)).
 
 Then draw the pages:
 

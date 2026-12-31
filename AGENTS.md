@@ -399,7 +399,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 20 (read 1–20): 20 adds an approval's `fragment` and `voided_by`
+     writers stamp 21 (read 1–21): 21 adds the queue's `queue_timeout` event (a confirmed CI
+     timeout's retry or infrastructure hold, 2026-12-batch-ci-reliability R11-R13, R19); 20
+     adds an approval's `fragment` and `voided_by`
      (2026-12-batch-release-fragment-pin R6, R7); 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence
      R5: one `BaselineRecord` per merged gated PR, the commit it landed with, or the reason
      no later read can tell it, written only by `save_baselines`); 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
@@ -527,6 +529,16 @@ uv workspace monorepo, version lockstepped across every manifest (see
     17; a halt's `refused` keeps it past a move of `main`), and a gated PR of a later wave is on
     `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which the outstanding limit
     (`drive_limits.outstanding`) spares;
+    a combination whose CI is a confirmed timeout (`fr.triage.ci_timeout.judge`: every failure
+    explained by the job time limit, GitHub's own annotation on every cancelled job, asked
+    before `ci_rerun`, whose cancelled-only rule for batch PRs is unchanged) is re-run on the
+    same commit at most `queue_timeout.RETRIES` (2) times per (entry, head) or (version, base),
+    each a `queue_timeout` event written before the forge is asked, then set aside as
+    `infrastructure hold: …` (a `STATE_KINDS` state, one Need, no hand-back, no release fault,
+    a train ended on it keeps the fault streak) until `fr triage queue retry` (a `queue_retry`,
+    which `replay` folds to clear every count and hold) or a new head; the fold, planning
+    pieces and executor step live in `fr.triage.queue_timeout` (spec
+    2026-12-batch-ci-reliability R10-R19);
     whether an instance holds a final is `fr.gates.holds_final` over `Settings.final_envs()`
     (`environments:`, a mapping `<name>: {holds_final: <bool>}`, settings schema 4, R36b), which
     `fr release status` reads too; the driver and the board read it through the one reader
