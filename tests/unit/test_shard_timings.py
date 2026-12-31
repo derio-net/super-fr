@@ -108,6 +108,10 @@ def test_accept_replaces_invalid_stored_timings() -> None:
     assert "not JSON" in message
 
 
+# Deeper than json.loads can recurse: it raises RecursionError, not ValueError.
+NESTED = "[" * 100_000 + "]" * 100_000
+
+
 def _tampered(**changes: object) -> str:
     doc = _sealed()
     doc.update(changes)
@@ -143,6 +147,8 @@ def _with_duration(value: str) -> str:
         (_tampered(measured_at="2026-12-31T03:07:00"), "no time zone"),
         (_tampered(measured_at="2026-12-31T05:00:00+00:00"), "in the future"),
         (_tampered(measured_at="yesterday"), "not a time"),
+        (_with_duration("1" + "0" * 400), "duration of"),
+        (NESTED, "not JSON"),
     ],
     ids=[
         "missing",
@@ -161,6 +167,8 @@ def _with_duration(value: str) -> str:
         "naive time",
         "future time",
         "no time",
+        "huge integer",
+        "deeply nested",
     ],
 )
 def test_accept_refuses_with_its_reason(incoming: str | None, reason: str) -> None:
@@ -234,7 +242,14 @@ def test_choose_takes_valid_stored_timings() -> None:
 
 @pytest.mark.parametrize(
     ("stored", "reason"),
-    [(None, "no file"), ("{not json", "not JSON"), (_tampered(tests=3), "tests says 3")],
+    [
+        (None, "no file"),
+        ("{not json", "not JSON"),
+        (_tampered(tests=3), "tests says 3"),
+        (_with_duration("1" + "0" * 400), "duration of"),
+        (NESTED, "not JSON"),
+    ],
+    ids=["missing", "not JSON", "tests miscounted", "huge integer", "deeply nested"],
 )
 def test_choose_falls_back_to_the_committed_file_and_says_why(
     stored: str | None, reason: str

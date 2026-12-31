@@ -783,6 +783,13 @@ LANDED_REQUIRED = ("validate-artifacts",)
 # R23. The reused lane runs no job but the classifier: ci-ok passes on classify's proof.
 REUSED_REQUIRED: tuple[str, ...] = ()
 CLASSIFIER = "classify"
+# 2026-12-batch-ci-reliability R3: failing to store the shard timings never turns a run red.
+# `store-timings` runs only in these lanes (a landing, a full push to main); there a failed
+# or cancelled result of it passes and is named. Every other lane stays strict on it.
+OPTIONAL_JOBS: dict[str, frozenset[str]] = {
+    LANDED: frozenset({"store-timings"}),
+    FULL: frozenset({"store-timings"}),
+}
 
 # One row per lane that can pass: the jobs that must have succeeded, and the jobs that may
 # be skipped (None: any job, by its own condition).
@@ -798,7 +805,8 @@ def verdict(lane: str | None, needs: Mapping[str, Any]) -> tuple[bool, str]:
     """Whether `ci-ok` passes: (ok, one-line reason).
 
     *needs* is `toJSON(needs)`: `{job: {"result": ..., "outputs": {...}}}`. A failed or
-    cancelled job fails every lane, and so does any result but success and skipped.
+    cancelled job fails every lane, and so does any result but success and skipped, except
+    a job `OPTIONAL_JOBS` names for the lane, which passes and is named in the reason.
     Then `LANE_RULES` names, per lane, the jobs that must have succeeded and the jobs that
     may be skipped: `full`, `landed` and `reused` any job by its own condition,
     `light` only `LIGHT_SKIPPABLE`. `deferred` never passes: its run is cancelled, and
@@ -810,7 +818,13 @@ def verdict(lane: str | None, needs: Mapping[str, Any]) -> tuple[bool, str]:
     if lane not in LANE_RULES:
         return False, f"no known lane ({lane!r}): the classify job did not choose one"
     results = {job: str((v or {}).get("result")) for job, v in needs.items()}
-    bad = sorted(job for job, r in results.items() if r not in ("success", "skipped"))
+    optional = OPTIONAL_JOBS.get(lane, frozenset())
+    excused = sorted(
+        job for job in optional if results.get(job) not in (None, "success", "skipped")
+    )
+    bad = sorted(
+        job for job, r in results.items() if r not in ("success", "skipped") and job not in excused
+    )
     if bad:
         detail = ", ".join(f"{job}={results[job]}" for job in bad)
         return False, f"lane {lane}: {detail}"
@@ -824,7 +838,11 @@ def verdict(lane: str | None, needs: Mapping[str, Any]) -> tuple[bool, str]:
         )
     if missing:
         return False, f"lane {lane}: did not run: {', '.join(missing)}"
-    return True, f"lane {lane}: every needed job did what the lane asks"
+    reason = f"lane {lane}: every needed job did what the lane asks"
+    if excused:
+        detail = ", ".join(f"{job}={results[job]}" for job in excused)
+        reason += f"; {detail}, which never fails a run (the timings were not stored)"
+    return True, reason
 
 
 def _verdict_from_env(env: Mapping[str, str]) -> tuple[bool, str]:

@@ -37,7 +37,6 @@ def _pytest_step(job: str) -> dict[str, Any]:
     return steps[0]
 
 
-MAIN_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 QUEUE_OR_MAIN_PUSH = (
     "github.event_name == 'push' && (github.ref == 'refs/heads/main'"
     " || startsWith(github.ref, 'refs/heads/fr-queue/'))"
@@ -137,7 +136,9 @@ def test_a_shard_uploads_its_timings_only_when_it_succeeded() -> None:
 
 def test_split_check_seals_and_publishes_only_queue_and_main_pushes_after_the_check() -> None:
     """R1: the sealed file is uploaded as `suite-timings`, kept 7 days, and only after the
-    check passed (a step with no status function runs only when the steps before it did)."""
+    check passed (a step with no status function runs only when the steps before it did).
+    R3: neither step can fail the job or outlast it. Step limits are whole minutes, so each
+    has one, and the 5-minute job keeps 3 for checkout, downloads and the check."""
     sc = JOBS["split-check"]
     assert set(_needs("split-check")) == {"classify", "test", "collect"}  # ci-economy R15
     assert sc["timeout-minutes"] == 5
@@ -158,67 +159,78 @@ def test_split_check_seals_and_publishes_only_queue_and_main_pushes_after_the_ch
     for step in (seal, upload):
         assert step["if"] == QUEUE_OR_MAIN_PUSH
         assert "success()" not in step["if"] and "always()" not in step["if"]
+        assert step["continue-on-error"] is True
+        assert step["timeout-minutes"] == 1
     assert steps.index(check) < steps.index(seal) < steps.index(upload)
+    assert [s for s in steps if "if" in s] == [seal, upload]
+    assert sc["timeout-minutes"] - sum(s["timeout-minutes"] for s in (seal, upload)) >= 3
 
 
-def _store_steps(job: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    (restore,) = _uses(job, "actions/cache/restore")
-    accept = _running(job, "shard_timings.py accept")
-    (save,) = _uses(job, "actions/cache/save")
-    steps = JOBS[job]["steps"]
+def test_split_check_stores_nothing_itself() -> None:
+    """Storing lives in one job, `store-timings`, also for a full run on main."""
+    text = yaml.safe_dump(JOBS["split-check"])
+    assert "actions/cache" not in text and "shard_timings.py accept" not in text
+
+
+STORE_IF = (
+    "!cancelled() && (needs.classify.outputs.lane == 'landed'"
+    " || (needs.classify.outputs.lane == 'full' && github.event_name == 'push'"
+    " && github.ref == 'refs/heads/main' && needs.split-check.result == 'success'))"
+)
+TIMINGS_RUN = (
+    "${{ needs.classify.outputs.lane == 'landed' && needs.classify.outputs.trusted_run"
+    " || github.run_id }}"
+)
+
+
+def _store_steps() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    (restore,) = _uses("store-timings", "actions/cache/restore")
+    accept = _running("store-timings", "shard_timings.py accept")
+    (save,) = _uses("store-timings", "actions/cache/save")
+    steps = JOBS["store-timings"]["steps"]
     assert steps.index(restore) < steps.index(accept) < steps.index(save)
     return restore, accept, save
 
 
-def _assert_stores(job: str, run: str) -> None:
-    """The store steps of *job*: the stored file restored, `accept` judging the sealed file
-    against the run *run* names, and a save under the key `accept` printed, only then."""
-    restore, accept, save = _store_steps(job)
-    assert restore["with"] == {
-        "path": STORED,
-        "key": f"{KEY_PREFIX}none",
-        "restore-keys": KEY_PREFIX,
-    }
-    assert accept["id"] == "accept"
-    run_text = " ".join(accept["run"].split())
-    assert f"--stored {STORED}" in run_text and f"-o {STORED}" in run_text
-    assert f'--run "{run}" --sha "$GITHUB_SHA"' in run_text
-    assert "${{" not in accept["run"]
-    assert save["with"] == {"path": STORED, "key": "${{ steps.accept.outputs.key }}"}
-    assert "steps.accept.outputs.key != ''" in save["if"]
-
-
-def test_split_check_stores_its_own_timings_only_on_a_full_main_push() -> None:
-    """R3: through the same accept and save, `continue-on-error`, so storing never fails
-    the job; its check of the shards still does."""
-    _assert_stores("split-check", "$GITHUB_RUN_ID")
-    restore, accept, save = _store_steps("split-check")
-    assert restore["if"] == accept["if"] == MAIN_PUSH
-    assert save["if"] == f"{MAIN_PUSH} && steps.accept.outputs.key != ''"
-    for step in (restore, accept, save):
-        assert step["continue-on-error"] is True
-    assert "--incoming sealed/suite-timings.json" in accept["run"]
-
-
-def test_store_timings_runs_only_in_the_landed_lane_with_read_scopes() -> None:
-    """R2: the landing stores the trusted queue run's sealed timings in main's cache."""
+def test_store_timings_runs_on_a_landing_and_a_full_main_push_with_read_scopes() -> None:
+    """R2: the landing stores the trusted queue run's sealed timings in main's cache; a full
+    run on main stores its own, once its split-check succeeded. A cancelled run starts it
+    not at all."""
     job = JOBS["store-timings"]
-    assert _needs("store-timings") == ["classify"]
-    assert job["if"] == "needs.classify.outputs.lane == 'landed'"
+    assert set(_needs("store-timings")) == {"classify", "split-check"}
+    assert job["if"] == STORE_IF
     assert job["permissions"] == {"actions": "read", "contents": "read"}
+    assert job["env"] == {"TIMINGS_RUN": TIMINGS_RUN}
     (checkout,) = _uses("store-timings", "actions/checkout")
     assert checkout["with"]["persist-credentials"] is False
     (download,) = _uses("store-timings", "download-artifact")
     assert download["with"] == {
         "name": "suite-timings",
         "path": "incoming",
-        "run-id": "${{ needs.classify.outputs.trusted_run }}",
+        "run-id": "${{ env.TIMINGS_RUN }}",
         "github-token": "${{ github.token }}",
     }
-    _assert_stores("store-timings", "$TRUSTED_RUN")
-    _, accept, save = _store_steps("store-timings")
-    assert accept["env"] == {"TRUSTED_RUN": "${{ needs.classify.outputs.trusted_run }}"}
-    assert "--incoming incoming/suite-timings.json" in accept["run"]
+
+
+def test_store_timings_accepts_and_saves_only_after_a_restore_that_succeeded() -> None:
+    """R3: the stored file restored (a miss is a success), `accept` judging the sealed file
+    against the run it must come from, and a save under the key `accept` printed, only then.
+    A restore that failed or timed out says nothing of what is stored, so nothing is."""
+    restore, accept, save = _store_steps()
+    assert restore["id"] == "restore"
+    assert restore["with"] == {
+        "path": STORED,
+        "key": f"{KEY_PREFIX}none",
+        "restore-keys": KEY_PREFIX,
+    }
+    assert accept["id"] == "accept"
+    assert accept["if"] == "steps.restore.outcome == 'success'"
+    assert " ".join(accept["run"].split()) == (
+        "python3 scripts/shard_timings.py accept --incoming incoming/suite-timings.json"
+        f' --stored {STORED} --run "$TIMINGS_RUN" --sha "$GITHUB_SHA" -o {STORED}'
+    )
+    assert "env" not in accept  # TIMINGS_RUN is the job's, never interpolated into the script
+    assert save["with"] == {"path": STORED, "key": "${{ steps.accept.outputs.key }}"}
     assert save["if"] == "steps.accept.outputs.key != ''"
 
 

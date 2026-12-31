@@ -76,12 +76,12 @@ def _count(value: object) -> bool:
 
 
 def _seconds(value: object) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-        and value >= 0
-    )
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value) and value >= 0
+    except OverflowError:  # an integer too large for a float
+        return False
 
 
 def _measured(doc: Mapping[str, Any]) -> datetime:
@@ -93,10 +93,13 @@ def validated(text: str | None, now: datetime) -> tuple[dict[str, Any] | None, s
     a sealed file measured no later than *now*, or None and why not."""
     if text is None:
         return None, "no file"
+    # One `except` per type: the runner's python3 cannot parse 3.14's unparenthesised form.
     try:
         doc = json.loads(text)
     except ValueError:
         return None, "not JSON"
+    except RecursionError:
+        return None, "not JSON (nested too deep)"
     if not isinstance(doc, dict):
         return None, "not a JSON object"
     if doc.get("schema") != SCHEMA or isinstance(doc.get("schema"), bool):

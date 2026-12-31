@@ -904,10 +904,12 @@ The `test` job in CI is sharded 10 ways with pytest-split, and every shard of a 
 splits by the one timing file its `plan` job chose (spec `2026-12-batch-ci-reliability`
 R1-R5). A queue run's `split-check`, once its check passed, seals the shards'
 measurements with `scripts/shard_timings.py seal` and uploads them as `suite-timings`.
-The landing on `main` stores the trusted queue run's file in main's cache
-(`store-timings`, key `suite-timings-v1-<run>-<attempt>`) when it is valid and newer
-than the stored one, and a full run on `main` stores its own the same way; storing never
-turns a run red. `plan` takes the newest valid stored file, else the committed
+One job, `store-timings`, stores a sealed file in main's cache (key
+`suite-timings-v1-<run>-<attempt>`) when it is valid, from the run it must come from, and
+newer than the stored one: on a landing on `main`, the trusted queue run's file; on a full
+push to `main`, that run's own. Its steps continue on error, and `ci-ok` passes a failed or
+cancelled `store-timings` in those two lanes, naming it, so storing never turns a run red.
+`plan` takes the newest valid stored file, else the committed
 `.test_durations`, and its notice and job summary name the source, the measuring run, the
 commit and the age. A shard uploads its `durations-shard-<n>` only when it succeeded: one
 cut off by the time limit would upload its untouched copy of the plan. Refresh the

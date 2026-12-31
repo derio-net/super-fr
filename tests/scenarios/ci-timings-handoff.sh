@@ -8,8 +8,10 @@
 # Every command a step runs is read from this repo's own ci.yml and run as the runner runs
 # it (`bash -e`), in this fixture repo, which holds the scripts and a committed
 # `.test_durations`. Only what an action does is played here: the cache (newest entry by
-# prefix, a key never overwritten), the artifacts of each run, and a step's `if`. The shard
-# files are a real queue run's (tests/fixtures/shard_timings/README.md).
+# prefix, a key never overwritten) and the artifacts of each run. Each `if` the scenario
+# plays (the shard upload, seal, publish, store-timings, accept, save) is read from ci.yml
+# and compared with the expression below before the step acts. The shard files are a real
+# queue run's (tests/fixtures/shard_timings/README.md).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 scenario_require_fresh_repo
@@ -42,8 +44,22 @@ cp "$fixture/test_durations.json" .test_durations || fail "copy .test_durations"
 git add -A && git commit -qm "the committed timings" || fail "commit .test_durations"
 committed_head="$(git rev-parse HEAD)"
 
-# step <job> <step> <field>: one field of a ci.yml step (tests/scenarios/_ci_step.py).
+# step <job> <step>|--job <field>: one field of a ci.yml step or job (_ci_step.py).
 step() { py "$here/_ci_step.py" "$ci" "$@" || fail "ci.yml: $*"; }
+# expect_if <expression> <job> <step>|--job: ci.yml's `if` there is exactly <expression>.
+expect_if() {
+  local got; got="$(step "$2" "$3" if)"
+  [ "$got" = "$1" ] || fail "ci.yml: the if of $2 $3 is: $got (the scenario plays: $1)"
+}
+# The `if`s played here, and the run store-timings reads (its job env), as ci.yml holds them.
+PUBLISH_IF="github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fr-queue/'))"
+STORE_IF="!cancelled() && (needs.classify.outputs.lane == 'landed' || (needs.classify.outputs.lane == 'full' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.split-check.result == 'success'))"
+ACCEPT_IF="steps.restore.outcome == 'success'"
+SAVE_IF="steps.accept.outputs.key != ''"
+# shellcheck disable=SC2016  # expressions ci.yml holds, literally
+TIMINGS_RUN_EXPR='${{ needs.classify.outputs.lane == '"'landed'"' && needs.classify.outputs.trusted_run || github.run_id }}'
+# shellcheck disable=SC2016
+RUN_ID_EXPR='${{ env.TIMINGS_RUN }}'
 # run_step <job> <step>: the step's own command, the way the runner runs it.
 run_step() { local cmd; cmd="$(step "$1" "$2" run)"; bash -e -c "$cmd"; }
 # A fresh runner: a checkout with none of the files an earlier job left.
@@ -92,7 +108,7 @@ shard() {
 }
 
 # split_check <run> <sha> <ref>: the job after the shards of a push run. The check fails the
-# job, so nothing after it runs; then the seal and the upload, on their `if`.
+# job, so nothing after it runs; then the seal and the upload, on their `if` (PUBLISH_IF).
 split_check() {
   fresh_runner
   mkdir -p shards collected
@@ -101,6 +117,9 @@ split_check() {
   done
   cp "$real/collected/collected.txt" collected/
   CHECK_OUT="$(run_step split-check 'Shards ran exactly what was collected' 2>&1)" || return 1
+  expect_if "$PUBLISH_IF" split-check "Seal the shards' timings"
+  expect_if "$PUBLISH_IF" split-check 'Publish them for the landing'
+  case "$3" in refs/heads/main|refs/heads/fr-queue/*) ;; *) return 0 ;; esac  # PUBLISH_IF
   export GITHUB_RUN_ID="$1" GITHUB_RUN_ATTEMPT=1 GITHUB_SHA="$2" GITHUB_EVENT_NAME=push GITHUB_REF="$3"
   run_step split-check "Seal the shards' timings" || fail "the seal failed"
   upload "$1" suite-timings "$(step split-check 'Publish them for the landing' with.path)"
@@ -114,16 +133,24 @@ queue_run() {
   split_check "$1" "$2" "$QREF"
 }
 
-# store_timings <trusted run> <landed sha>: the landed lane's job, each step continuing on error.
+# store_timings <run> <sha>: main's store job, each step continuing on error. <run> is what
+# TIMINGS_RUN comes to: the trusted run on a landing, the run itself on a full push to main.
+# Its restore here always succeeds (a miss included), so accept runs (ACCEPT_IF).
 store_timings() {
   fresh_runner
   local out="$world/output"; : > "$out"
-  download "$1" suite-timings "$(step store-timings "Download the trusted run's sealed timings" with.path)"
+  local fetch="Download the measuring run's sealed timings"
+  local judge="Accept them if they are valid, the measuring run's and newer"
+  expect_if "$STORE_IF" store-timings --job
+  [ "$(step store-timings --job env.TIMINGS_RUN)" = "$TIMINGS_RUN_EXPR" ] || fail "TIMINGS_RUN"
+  [ "$(step store-timings "$fetch" with.run-id)" = "$RUN_ID_EXPR" ] || fail "the download's run"
+  download "$1" suite-timings "$(step store-timings "$fetch" with.path)"
   cache_restore store-timings 'Restore the stored timings'
-  STORE_OUT="$(TRUSTED_RUN="$1" GITHUB_SHA="$2" GITHUB_OUTPUT="$out" \
-    run_step store-timings "Accept them if they are valid, the trusted run's and newer" 2>&1)" ||
-    fail "accept exited non-zero: $STORE_OUT"
+  expect_if "$ACCEPT_IF" store-timings "$judge"
+  STORE_OUT="$(TIMINGS_RUN="$1" GITHUB_SHA="$2" GITHUB_OUTPUT="$out" \
+    run_step store-timings "$judge" 2>&1)" || fail "accept exited non-zero: $STORE_OUT"
   STORE_KEY="$(sed -n 's/^key=//p' "$out")"
+  expect_if "$SAVE_IF" store-timings 'Store them for the next plans'
   if [ -n "$STORE_KEY" ]; then cache_save store-timings 'Store them for the next plans' "$STORE_KEY"; fi
 }
 
@@ -272,19 +299,14 @@ unchanged "a corrupt file"
 plan
 expect_grep "^::notice .*source stored timings .*run $QUEUE attempt 1" "$PLAN_OUT" "the stored timings held"
 
-# --- (7) a full run on main stores its own timings through the same accept and save ----------
+# --- (7) a full run on main stores its own timings through the same store job --------------
 MAINRUN=52900000005
 for n in 1 2 3 4 5 6 7 8 9 10; do shard "$MAINRUN" "$n" success; done
 split_check "$MAINRUN" "$LSHA" refs/heads/main || fail "the main run's check: $CHECK_OUT"
-cache_restore split-check 'Restore the stored timings'
-out="$world/main-output"; : > "$out"
-MAIN_OUT="$(GITHUB_RUN_ID="$MAINRUN" GITHUB_SHA="$LSHA" GITHUB_OUTPUT="$out" \
-  run_step split-check "Accept this run's timings if they are newer" 2>&1)" || fail "accept on main: $MAIN_OUT"
+store_timings "$MAINRUN" "$LSHA"
 expect_grep "^::notice .*stored run $MAINRUN attempt 1, .*replaced the stored timings of run $QUEUE" \
-  "$MAIN_OUT" "a full run on main replaces the stored timings"
-key="$(sed -n 's/^key=//p' "$out")"
-[ "$key" = "suite-timings-v1-$MAINRUN-1" ] || fail "main's key is $key"
-cache_save split-check 'Store them for the next plans' "$key"
+  "$STORE_OUT" "a full run on main replaces the stored timings"
+[ "$STORE_KEY" = "suite-timings-v1-$MAINRUN-1" ] || fail "main's key is $STORE_KEY"
 plan
 expect_grep "^::notice .*source stored timings .*run $MAINRUN attempt 1, commit $LSHA" "$PLAN_OUT" \
   "the next plan takes main's own timings"

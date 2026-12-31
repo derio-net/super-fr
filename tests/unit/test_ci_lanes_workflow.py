@@ -23,7 +23,6 @@ NOT_LANDED = "needs.classify.outputs.lane != 'landed'"
 NOT_DEFERRED = "needs.classify.outputs.lane != 'deferred'"
 DEFERRED = "needs.classify.outputs.lane == 'deferred'"
 NOT_REUSED = "needs.classify.outputs.lane != 'reused'"
-LANDED = "needs.classify.outputs.lane == 'landed'"
 
 
 def _needs(job: str) -> list[str]:
@@ -185,8 +184,8 @@ def test_change_fragment_keeps_its_own_condition() -> None:
     )
 
 
-# R7, as changed by 2026-12-batch-ci-reliability R2-R4: on main, split-check (a full run)
-# and store-timings (a landing) are the only jobs that save a cache, and only the timings.
+# R7, as changed by 2026-12-batch-ci-reliability R2-R4: store-timings is the one job that
+# saves a cache, the timings, and it runs only on main: a landing or a full push there.
 def test_only_main_saves_the_timings_cache() -> None:
     saves = {
         name: s
@@ -194,12 +193,17 @@ def test_only_main_saves_the_timings_cache() -> None:
         for s in job["steps"]
         if "actions/cache/save" in str(s.get("uses", ""))
     }
-    assert set(saves) == {"split-check", "store-timings"}
-    assert saves["split-check"]["if"].startswith(
-        "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    assert set(saves) == {"store-timings"}
+    assert saves["store-timings"]["with"]["key"] == "${{ steps.accept.outputs.key }}"
+    for lane in ("full", "light", "reused", "deferred"):
+        for event in ("pull_request", "push", "merge_group"):
+            for ref in ("refs/heads/fr-queue/s/slot-1", "refs/heads/feat/x"):
+                assert not _runs_in("store-timings", lane, event, ref=ref), (lane, event, ref)
+    assert _runs_in("store-timings", "landed", "push", ref="refs/heads/main")
+    assert _runs_in("store-timings", "full", "push", ref="refs/heads/main")
+    assert not _runs_in(
+        "store-timings", "full", "push", ref="refs/heads/main", split_check="failure"
     )
-    assert JOBS["store-timings"]["if"] == LANDED
-    assert {s["with"]["key"] for s in saves.values()} == {"${{ steps.accept.outputs.key }}"}
 
 
 # Lens review l-security-r2: the jobs this feature added hold read-only tokens and keep
@@ -254,26 +258,37 @@ def test_ci_ok_needs_defer() -> None:
     assert "defer" in _needs("ci-ok")
 
 
-# R4, R16: only classify, defer and ci-ok can run in the deferred lane.
+# R4, R16: only classify, defer and ci-ok can run in the deferred lane, whatever the event.
 @pytest.mark.parametrize("job", sorted(set(JOBS) - {"classify", "defer", "ci-ok"}))
-def test_every_other_job_is_skipped_in_the_deferred_lane(job: str) -> None:
-    cond = str(JOBS[job].get("if", ""))
-    assert NOT_DEFERRED in cond or cond in (FULL, LIGHT, LANDED), f"{job}: {cond!r}"
+@pytest.mark.parametrize("event", ["pull_request", "push", "merge_group"])
+def test_every_other_job_is_skipped_in_the_deferred_lane(job: str, event: str) -> None:
+    assert not _runs_in(job, "deferred", event, ref="refs/heads/main"), JOBS[job].get("if")
 
 
 # ── Five lanes: the bookkeeping lane and `artifact-tests` are gone (spec
 # 2026-12-09-quiet-cutover R26) ──
 
 
-def _runs_in(job: str, lane: str, event: str = "pull_request") -> bool:
-    """Evaluate a job's `if` for one lane and event: the conditions here use only `==`,
-    `!=`, `&&` and `||` over the lane output and the event name."""
+def _runs_in(
+    job: str,
+    lane: str,
+    event: str = "pull_request",
+    *,
+    ref: str = "refs/pull/1/merge",
+    split_check: str = "success",
+) -> bool:
+    """Evaluate a job's `if` for one lane, event and ref in a run that was not cancelled:
+    the conditions here use only `==`, `!=`, `&&`, `||` and `!cancelled()` over the lane
+    output, the event name, the ref and split-check's result."""
     cond = JOBS[job].get("if")
     if cond is None:
         return True
     expr = (
-        cond.replace("needs.classify.outputs.lane", repr(lane))
+        cond.replace("!cancelled()", "True")
+        .replace("needs.classify.outputs.lane", repr(lane))
+        .replace("needs.split-check.result", repr(split_check))
         .replace("github.event_name", repr(event))
+        .replace("github.ref", repr(ref))
         .replace("&&", " and ")
         .replace("||", " or ")
     )
@@ -342,6 +357,14 @@ def test_every_job_but_classify_and_ci_ok_skips_in_the_reused_lane(event: str) -
 def test_each_other_lane_runs_the_jobs_it_ran_before(lane: str, jobs: set[str]) -> None:
     ran = {job for job in set(JOBS) - {"ci-ok"} if _runs_in(job, lane)}
     assert ran == jobs
+
+
+# 2026-12-batch-ci-reliability R3: a full push to main also stores its own timings.
+def test_a_full_push_to_main_also_stores_its_timings() -> None:
+    ran = {
+        job for job in set(JOBS) - {"ci-ok"} if _runs_in(job, "full", "push", ref="refs/heads/main")
+    }
+    assert ran == set(JOBS) - {"defer", "scoped-tests", "change-fragment", "ci-ok"}
 
 
 # R12: ci-ok records `<lane> <tree>` on its own check run before the verdict.
