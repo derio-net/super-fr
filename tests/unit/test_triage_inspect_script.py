@@ -264,6 +264,19 @@ assert.strictEqual(p.edge().getAttribute("aria-valuenow"), "480", "another scope
 
 
 @needs_node
+def test_a_page_with_nothing_to_inspect_gets_no_panel_and_no_keys() -> None:
+    _node("""
+const bar = new El("div", { class: "topbar" }, [new El("div", { class: "topbar-in" })]);
+const link = new El("a", { href: "https://forge/o/r/issues/1" });
+const p = openPage(new El("body", { "data-scope": "o/r", "data-page": "batches" },
+  [bar, new El("main", {}, [link])]), SCRIPT, { storage: memory() });
+assert.strictEqual(p.document.body.querySelector("aside.inspector"), null);
+assert.strictEqual(p.document.body.querySelector("button.keys-btn"), null);
+assert.ok(!p.click(link).defaultPrevented && !p.key(p.document.body, "?").defaultPrevented);
+""")
+
+
+@needs_node
 def test_a_storage_that_throws_changes_nothing() -> None:
     _node("""
 const p = load({ storage: broken() });

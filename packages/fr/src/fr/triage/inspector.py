@@ -190,6 +190,9 @@ INSPECT_SCRIPT = """
     var k = t.getAttribute("data-record");
     if (!(k in tpls)) { tpls[k] = t; }
   });
+  // A page with nothing to inspect (the published Batches copy, R22) gets no panel, keys
+  // or key list: no control that does nothing.
+  if (!Object.keys(rows).length && !Object.keys(tpls).length) { return; }
   function has(k) { return k in rows || k in tpls; }
   function keyOf(n) { return n.getAttribute("data-inspect") || ""; }
   // An item of the list: a row, or a link outside the panel and outside a row's record (a
