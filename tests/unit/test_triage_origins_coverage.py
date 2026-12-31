@@ -22,7 +22,7 @@ import pytest
 from fr.cli import app
 from fr.commands.triage_origins_cmd import read_forge, write_origins
 from fr.triage.errors import TriageError
-from fr.triage.model import Facts, Issue, Scope
+from fr.triage.model import Facts, Issue, Scope, Skipped, Truncation
 from fr.triage.origins import (
     ForgeGap,
     OriginIssue,
@@ -279,6 +279,72 @@ def test_no_answer_is_a_dash_with_its_reason_never_zero(
     assert 'data-coverage="not-collected">—</b>' in cov
     assert f"— Not known: {reason}." in _text(cov)
     assert "<li data-key" not in cov.split("<h3>Unclassified</h3>")[0]
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (
+            {"skipped": [Skipped(repo="example-org/gears", reason="HTTP 502")]},
+            "the forge facts could not read example-org/gears, so newer issues there cannot be "
+            "known",
+        ),
+        (
+            {"warnings": [Truncation(source="issues", target=REPO, limit=100)]},
+            f"a list of {REPO} in the forge facts stopped at its limit, so newer issues may be "
+            "missing",
+        ),
+    ],
+    ids=["skipped-repo", "issue-list-cut"],
+)
+def test_forge_facts_that_did_not_read_everything_give_no_figure(
+    tmp_path: Path, change: dict[str, object], reason: str
+) -> None:
+    for extra, listed in ((NEW, 3), ([], 0)):
+        forge = _forge(extra).model_copy(update=change)
+        page = _page(_state(tmp_path / str(listed), forge=forge))
+        later = _section(page, "coverage").split("<h3>Unclassified</h3>")[0]
+        assert _counts(page)[2] == "— not collected yet"
+        assert f"— Not known: {reason}." in _text(later)
+        assert later.count("<li data-key") == listed
+
+
+def test_a_cut_pr_list_does_not_hide_the_figure(tmp_path: Path) -> None:
+    cut = [Truncation(source="prs", target=REPO, limit=100)]
+    page = _page(_state(tmp_path, forge=_forge().model_copy(update={"warnings": cut})))
+    assert _counts(page)[2] == "3 not collected yet"
+
+
+def test_nothing_new_says_none_and_shows_no_empty_list(tmp_path: Path) -> None:
+    page = _page(_state(tmp_path, forge=_forge([])))
+    later = _section(page, "coverage").split("<h3>Unclassified</h3>")[0]
+    assert _counts(page)[2] == "0 not collected yet"
+    assert "None: the defect facts hold every issue of the forge facts" in _text(later)
+    assert "there can be more" in _text(later) and "<ul" not in later
+
+
+@pytest.mark.parametrize(
+    ("total", "classified", "share"), [(300, 299, ">99%"), (300, 1, "<1%"), (300, 300, "100%")]
+)
+def test_only_everything_is_100_percent(
+    tmp_path: Path, total: int, classified: int, share: str
+) -> None:
+    issues = [_held(1).model_copy(update={"key": f"widgets#{n}"}) for n in range(1, total + 1)]
+    defect = _defect().model_copy(update={"issues": issues})
+    page = _page(_state(tmp_path, defect=defect, classified=range(1, classified + 1)))
+    assert f"classified {classified} of {total} ( {share} )" in _text(_section(page, "coverage"))
+
+
+def test_the_remedy_for_an_unknown_figure_is_the_scopes_own_collect(tmp_path: Path) -> None:
+    d = _state(tmp_path / "my state dir")
+    r = CliRunner().invoke(app, ["triage", "origins", "render", "--repo", REPO, "--dir", str(d)])
+    assert r.exit_code == 0, r.output
+    text = _text(_section((d / "origins.html").read_text(encoding="utf-8"), "coverage"))
+    want = shlex.join(["fr", "triage", "collect", "--repo", REPO, "--dir", str(d.resolve())])
+    assert f"To read the forge facts again: {want}" in text
+    assert f"to read the forge facts again: {want}" in _check(d)
+    known = _page(_state(tmp_path / "known", forge=_forge()))
+    assert "To read the forge facts again" not in _text(known)
 
 
 def test_forge_facts_collected_before_the_defect_facts_still_list_what_they_hold(

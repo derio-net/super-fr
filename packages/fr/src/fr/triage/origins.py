@@ -564,6 +564,24 @@ class Later:
         return None if self.unknown else len(self.issues)
 
 
+def _unread_part(forge: Facts) -> str | None:
+    """Why *forge* may miss whole repos or issues: a repo collect skipped, or a list of
+    repos or issues that stopped at its limit. None when it read them all."""
+    skipped = sorted({s.repo for s in forge.skipped})
+    if skipped:
+        return (
+            f"the forge facts could not read {', '.join(skipped)}, so newer issues there "
+            "cannot be known"
+        )
+    cut = sorted({w.target for w in forge.warnings if w.source in ("repos", "issues")})
+    if cut:
+        return (
+            f"a list of {', '.join(cut)} in the forge facts stopped at its limit, so newer "
+            "issues may be missing"
+        )
+    return None
+
+
 def later_issues(facts: OriginsFacts, forge: ForgeRead) -> Later:
     """Every issue of *forge* that *facts* do not hold and that was created on or after the
     window's start, or has no readable creation date (R4). Pure."""
@@ -590,7 +608,7 @@ def later_issues(facts: OriginsFacts, forge: ForgeRead) -> Later:
             "the forge facts were collected before the defect facts, so newer issues cannot "
             "be known",
         )
-    return Later(issues)
+    return Later(issues, _unread_part(forge))
 
 
 # --------------------------------------------------------------- rollups
@@ -1055,6 +1073,19 @@ def _coverage_row(key: str, url: str, title: str, created: str | None) -> str:
     )
 
 
+def _share(n: int, total: int) -> str:
+    """*n* of *total* in percent, where only all is 100% and only none is 0%."""
+    if 0 < n < total and (pct := round(100 * n / total)) in (0, 100):
+        return "<1%" if pct == 0 else ">99%"
+    return _pct(n, total)
+
+
+def forge_command(scope_args: Sequence[str]) -> str:
+    """The command that reads the scope's forge facts again, quoted for a shell: the remedy
+    when the issues not collected yet cannot be known."""
+    return shlex.join(["fr", "triage", "collect", *scope_args])
+
+
 def refresh_commands(scope_args: Sequence[str], since: str) -> tuple[str, str, str]:
     """The three commands of the refresh path (R6) for the scope *scope_args* name: collect
     for the window starting *since*, check, render; each quoted for a shell."""
@@ -1076,20 +1107,30 @@ def _coverage(
     figure = DASH if later.count is None else str(later.count)
     chips = (
         f'<span class="chip">classified <b data-coverage="classified">{total - loose}</b> of '
-        f'{total} (<span data-coverage="share">{_pct(total - loose, total)}</span>)</span>'
+        f'{total} (<span data-coverage="share">{esc(_share(total - loose, total))}</span>)</span>'
         f'<span class="chip">unclassified <b data-coverage="unclassified">{loose}</b></span>'
         f'<span class="chip">not collected yet <b data-coverage="not-collected">{figure}</b>'
         "</span>"
     )
     rows = [_coverage_row(i.key, i.url, i.title, i.created_at) for i in later.issues]
-    if later.unknown is None:
+    limits = "The forge facts hold open and judged issues only, so there can be more."
+    if later.unknown is None and not rows:
+        new = (
+            f'<p class="lede">None: the defect facts hold every issue of the forge facts filed '
+            f"on or after {esc(facts.since)}. {limits}</p>"
+        )
+    elif later.unknown is None:
         new = (
             f'<p class="lede">In the forge facts, filed on or after {esc(facts.since)}, and not '
-            "in the defect facts. The forge facts hold open and judged issues only, so there "
-            "can be more.</p>" + show_all(rows, COVERAGE_SHOWN, "coverage-later-all")
+            f"in the defect facts. {limits}</p>"
+            + show_all(rows, COVERAGE_SHOWN, "coverage-later-all")
         )
     else:
-        new = f'<p class="lede" data-unknown>{DASH} Not known: {esc(later.unknown)}.</p>'
+        new = (
+            f'<p class="lede" data-unknown>{DASH} Not known: {esc(later.unknown)}.</p>'
+            '<p class="lede">To read the forge facts again:</p>'
+            f'<code class="cmd forge">{esc(forge_command(scope_args))}</code>'
+        )
         if rows:
             new += (
                 '<p class="lede">What the forge facts hold, filed on or after '
@@ -1106,7 +1147,8 @@ def _coverage(
     steps = (
         '<ol class="steps">'
         f"<li><b>Collect</b> the issues filed since {esc(facts.since)}: "
-        f'<code class="cmd">{esc(collect)}</code></li>'
+        f'<code class="cmd">{esc(collect)}</code> If it refuses the window, raise the limit '
+        "it names.</li>"
         f'<li><b>Classify</b>: <code class="cmd">{esc(check)}</code> lists what is not '
         "classified; the fr-origins skill fills <code>origins.yaml</code> and sets "
         "<code>classified_at</code>.</li>"

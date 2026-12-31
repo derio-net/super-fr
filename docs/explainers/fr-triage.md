@@ -653,8 +653,10 @@ first section, Coverage, gives three figures: issues classified (count and share
 unclassified, and not collected yet. The last two are also in the masthead. Not collected
 yet are the issues in `facts.json` filed on or after `--since` that the defect facts do not
 hold. They count in no category, share or chart. `facts.json` holds open and judged issues
-only, so there can be more. When it is missing, unreadable, for another scope or collected
-before the defect facts, the figure is a dash with the reason, never 0. Coverage lists the
+only, so there can be more. When it is missing, unreadable, for another scope, collected
+before the defect facts, or did not read every repo or a whole list, the figure is a dash with
+the reason, never 0, and the page gives the `fr triage collect` command that reads it again.
+Coverage lists the
 unclassified issues and the ones not collected yet, ten each and the rest behind "Show all",
 and gives the collect, check and render commands for the page's scope. `check` prints the
 classification date and the issues not collected yet too.

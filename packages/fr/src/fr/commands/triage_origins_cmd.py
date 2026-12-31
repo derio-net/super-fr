@@ -50,6 +50,7 @@ from fr.triage.origins import (
     OriginsFacts,
     check_origins,
     collect_origins,
+    forge_command,
     later_issues,
     load_origins,
     load_scope_origins_facts,
@@ -168,6 +169,8 @@ def check_command(
     file is unreadable. A missing, unreadable or other-scope facts.json is a reason it
     prints, never an error.
     """
+    from fr.commands.triage_kanban_cmd import scope_args
+
     scope = triage_cmd._scope(repo, org)
     target, facts, origins = _load(scope, dir_override, workspace)
     result = check_origins(facts, origins)
@@ -202,7 +205,9 @@ def check_command(
         console.print(f"  not known: {escape(later.unknown)}", soft_wrap=True)
         if isinstance(forge, ForgeGap):
             console.print(f"  {escape(forge.detail)}", soft_wrap=True)
-        elif later.issues:
+        again = forge_command(scope_args(repo, org, dir_override, workspace))
+        console.print(f"  to read the forge facts again: {escape(again)}", soft_wrap=True)
+        if later.issues:
             console.print("  what facts.json holds:")
     for new in later.issues:
         console.print(
@@ -268,8 +273,9 @@ def render_command(
     workspace: WorkspaceOpt = None,
     open_: bool = typer.Option(False, "--open", help="Open the page in a browser."),
 ) -> None:
-    """Write the Origins page from origins-facts.json, origins.yaml and (for links) judgements.yaml,
-    with the fragments `origins/manifest.yaml` places among the sections."""
+    """Write the Origins page from origins-facts.json, origins.yaml, facts.json when present and
+    (for links) judgements.yaml, with the fragments `origins/manifest.yaml` places among the
+    sections. It neither collects nor classifies."""
     from fr.commands.triage_kanban_cmd import scope_args
 
     scope = triage_cmd._scope(repo, org)
