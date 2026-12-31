@@ -615,7 +615,7 @@ steps:
             code_tree: e059597c534b39bedcc02ff00da200c269af9b9916b98db8a8b6b48e010bf21a
             changes: []
             predecessor: 8a4bbe578b8faa49778e1da87c3c2a1b2da2a2f855673dbf5c2f9ba1b8ae11c4
-            revision: 5748bc7ff049b0cfd622bd1a18dc24238d0dec9fc0d9764345e5efbf71ca3a1f
+            revision: 25275cc25abf8d97b06c4a5b826af044bb5da30b520ac9a1199f7a10bd7aea5a
             transitions:
             - predecessor: a3a712534b5b8aa8ac9d8b8e0bbb004cb124ccd3221da809e3f9f87319cae3b1
               event: claim
@@ -629,6 +629,23 @@ steps:
                 tree: 28aa543d6e3149d6e28c374079cee10a16434f697682334355685f2c57c7bb47
                 findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4
                 opened: '2026-12-31T20:05:26.996486+00:00'
+                session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+            - predecessor: 5748bc7ff049b0cfd622bd1a18dc24238d0dec9fc0d9764345e5efbf71ca3a1f
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckLens
+                answers: l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed,l-docs-accuracy-r5=fixed,l-errors-r1=fixed,l-errors-r2=fixed,l-errors-r3=fixed,l-errors-r4=fixed
+                raised: l-errors-r5:in,l-errors-r6:in
+            - predecessor: 5748bc7ff049b0cfd622bd1a18dc24238d0dec9fc0d9764345e5efbf71ca3a1f
+              event: fix-check
+              results:
+                round: '2'
+                from: 15c82d891d07913634a04e480532f17ef3632fef
+                to: 2b40dd148d482daba94913542745645c8f251419
+                tree: ae67a4a3608bedf3aaadacd788e1b4b1a87ae9cb755195df023a09f768e25a28
+                findings: l-errors-r5,l-errors-r6
+                opened: '2026-12-31T20:11:44.386257+00:00'
                 session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
             journaled: 19
           agent: LensDocs
