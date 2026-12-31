@@ -334,6 +334,56 @@ def test_a_forge_message_that_varies_is_one_reason(
     assert _sent(messenger) == []
 
 
+def test_each_kind_of_failed_read_has_its_own_key() -> None:
+    """l-errors-r6: a request id, a time and a countdown are one failure; a lost login, another
+    HTTP status and a wrong origin, all of the same class, are others."""
+    from fr.config.protection import ProtectionReadError
+    from fr.run.ci_evidence import CiEvidenceRefused
+    from fr.triage.wave_driver_recovery import _read_cause
+
+    def key(words: str) -> str:
+        cause = ProtectionReadError(words)
+        refused = CiEvidenceRefused(f"fr will not read tests: {words}")
+        refused.__cause__ = cause
+        return _read_cause(refused)
+
+    limited = "HTTP 403: rate limit, request C0DE:1A2B:3F at 2026-12-31T16:19:12Z, retry in 37 s"
+    again = "HTTP 403: rate limit, request F00D:9C8D:7E at 2026-12-31T16:24:12Z, retry in 9 s"
+    assert key(limited) == key(again)
+    others = ["HTTP 403: resource not accessible", "HTTP 502: bad gateway", "HTTP 404: bad gateway",
+              "origin is not the repository whose rules are read"]  # fmt: skip
+    assert len({key(limited), *map(key, others)}) == 5
+    # a refused value is fr's own words about the file: every change of it is another cause
+    assert _read_cause(CiEvidenceRefused("tests: 'a1'")) != _read_cause(
+        CiEvidenceRefused("tests: 'b2'")
+    )
+
+
+def test_a_pass_that_meets_no_hold_forgets_the_unread_policy(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-errors-r5: the session starts to work, so the red hand-back waits for it and reads no
+    policy; the driver's pages then name the session, not the old error."""
+    _policy(checkout.path, UNREAD)
+    _red_pr(world, tmp_path, checkout, messenger)
+    _held_first(world, tmp_path, monkeypatch)
+    seen: list[dict[str, str]] = []
+    settle = WaveDriver._write_owed
+
+    def _look(self: WaveDriver) -> None:
+        seen.append(dict(self._told.policy_unread))
+        messenger.status[BATCH_ITEM_B1] = "working"
+        settle(self)
+
+    monkeypatch.setattr(WaveDriver, "_write_owed", _look)
+
+    out = _two_passes(tmp_path, monkeypatch)
+
+    assert [list(s) for s in seen] == [[REPO], []], out
+    assert _sent(messenger) == []
+
+
 def test_a_held_red_ejection_says_so_also_when_its_reason_was_said(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
 ) -> None:  # fmt: skip

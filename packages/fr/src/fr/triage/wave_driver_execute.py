@@ -256,6 +256,7 @@ class ExecuteMixin(DriverState):
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids, self._queue_again, self._hold_again = {}, set(), {}
+        self._policy_refused = set()
         self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
@@ -411,6 +412,8 @@ class ExecuteMixin(DriverState):
             unread = self._unread_repos(facts, carried)
             for repo in self._told.refused_builds.keys() - tried - unread:
                 del self._told.refused_builds[repo]  # held, or nothing to build: no refusal
+            for repo in self._told.policy_unread.keys() - self._policy_refused - unread:
+                del self._told.policy_unread[repo]  # not what holds a hand-back now (l-errors-r5)
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))

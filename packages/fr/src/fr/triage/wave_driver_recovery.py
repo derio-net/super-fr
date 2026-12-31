@@ -7,6 +7,7 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
+import re
 import shlex
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -62,15 +63,18 @@ from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
 
+_VARIES = re.compile(r"(?<!HTTP )\b[\w:.-]*\d[\w:.-]*")
+"""A word with a digit in it, but for an HTTP status: a request id, a time, a countdown."""
+
 
 def _read_cause(exc: BaseException) -> str:
-    """A stable key for why a test policy was refused (l-errors-r3): the kind of a failed forge
-    or git read, whose words may carry a request id or a time; else the refusal's own words,
-    which follow the file's content."""
+    """A stable key for why a test policy was refused: its words, and of a failed forge or git
+    read, whose words may carry a request id or a time, those without them (l-errors-r3), so
+    a second failure with another fix still has a key of its own (l-errors-r6)."""
     step: BaseException | None = exc
     while step is not None:
         if isinstance(step, (SettingsError, GitUnavailableError)):
-            return type(step).__name__
+            return _VARIES.sub("#", str(exc))
         step = step.__cause__
     return str(exc)
 
@@ -293,12 +297,14 @@ class RecoveryMixin(DriverState):
         """*repo*'s test policy, read at its clone by the reader of the phase and `deliver`
         briefs (spec 2026-12-batch-handback-test-policy R1). One fr refuses, or a fast tier
         whose base git cannot name, is `PolicyUnreadError`: the hand-back is held (R6), and
-        the next paced pass reads the repo again. The pages say why, until a read succeeds."""
+        the next paced pass reads the repo again. The pages say why, until a read succeeds or
+        a pass over the repo meets no such hold."""
         path = self.checkout(repo).path
         try:
             policy = suite_policy(path)
         except CiEvidenceRefused as exc:
             self._queue_again.add(repo)  # it may be a failed read of the protection rules
+            self._policy_refused.add(repo)
             self._told.policy_unread[repo] = clean_text(str(exc))
             raise PolicyUnreadError(
                 repo, str(exc), cause=_read_cause(exc), where=str(path)
